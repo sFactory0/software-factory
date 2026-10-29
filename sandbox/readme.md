@@ -50,7 +50,22 @@ python sandbox/main.py -r <repo-name> [flags]
 
 ## 3. Access & Ingress
 
-- **SSH**: Uses tracked public key `shared/ssh-key.pub` and client private key `~/.ssh/modal-sandbox`:
+- **1-Click IDE Links (Zero-Config)**: Launch output generates self-contained Remote-SSH URIs with hex-encoded authorities for VS Code and Cursor:
+  ```text
+  • VS Code:  vscode://vscode-remote/ssh-remote+<hex_authority>/root/<repo>
+  • Cursor:   cursor://vscode-remote/ssh-remote+<hex_authority>/root/<repo>
+  • Attach:   code --folder-uri "vscode-remote://ssh-remote+<hex_authority>/root/<repo>"
+  ```
+  *(Works immediately without editing `~/.ssh/config` per sandbox, even when sandboxes are created remotely).*
+- **Permanent Local SSH Config (One-Time Setup)**: Add this one-time wildcard rule to your local computer's `~/.ssh/config` to resolve keys and disable host-checking for all Modal sandboxes forever:
+  ```sshconfig
+  Host *.modal.host
+    User root
+    IdentityFile ~/.ssh/modal-sandbox
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+  ```
+- **Direct Terminal SSH**: Uses tracked public key `shared/ssh-key.pub` and client private key `~/.ssh/modal-sandbox`:
   ```bash
   ssh -i ~/.ssh/modal-sandbox -p <port> root@<host>
   # Or via Modal CLI:

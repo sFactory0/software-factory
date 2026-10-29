@@ -667,3 +667,85 @@ class TestT3CodeIntegration(unittest.TestCase):
         args = parser.parse_args(["-r", "my-repo", "--t3-ssh-host", "box1"])
         with pytest.raises(SystemExit):
             validate_args(parser, args)
+
+    def test_generate_vscode_remote_uri(self):
+        import json
+        from sandbox.cli import generate_vscode_remote_uri
+
+        uri = generate_vscode_remote_uri("r3.modal.host", 23447, target_path="/root/my-repo", scheme="vscode")
+        self.assertTrue(uri.startswith("vscode://vscode-remote/ssh-remote+"))
+        self.assertTrue(uri.endswith("/root/my-repo"))
+
+        hex_auth = uri.split("ssh-remote+")[1].split("/root/my-repo")[0]
+        data = json.loads(bytes.fromhex(hex_auth).decode("utf-8"))
+        self.assertEqual(data["hostName"], "r3.modal.host")
+        self.assertEqual(data["port"], 23447)
+        self.assertEqual(data["user"], "root")
+
+        cursor_uri = generate_vscode_remote_uri("r3.modal.host", 23447, target_path="my-repo", scheme="cursor")
+        self.assertTrue(cursor_uri.startswith("cursor://vscode-remote/ssh-remote+"))
+        self.assertTrue(cursor_uri.endswith("/my-repo"))
+
+        cli_uri = generate_vscode_remote_uri("r3.modal.host", 23447, target_path="/root", scheme="vscode-remote")
+        self.assertTrue(cli_uri.startswith("vscode-remote://ssh-remote+"))
+
+    def test_print_access_info_includes_1click_vscode_and_cursor_uris(self):
+        import io
+        import json
+        from unittest.mock import patch, MagicMock
+        from sandbox.cli import print_access_info
+
+        mock_sb = MagicMock()
+        mock_sb.object_id = "sb-999"
+
+        stdout_buf = io.StringIO()
+        with patch("sys.stdout", stdout_buf):
+            print_access_info(
+                sandbox=mock_sb,
+                app_name="test-app",
+                sandbox_name="test-app-1234",
+                ssh_info=("r5.modal.host", 28192),
+                repo_name="my-cool-project",
+                cloudflare_enabled=False,
+            )
+
+        output = stdout_buf.getvalue()
+        self.assertIn("• VS Code:  vscode://vscode-remote/ssh-remote+", output)
+        self.assertIn("• Cursor:   cursor://vscode-remote/ssh-remote+", output)
+        self.assertIn("• Attach:   code --folder-uri \"vscode-remote://ssh-remote+", output)
+        self.assertIn("/root/my-cool-project", output)
+        self.assertIn("Host *.modal.host", output)
+        self.assertIn("IdentityFile ~/.ssh/modal-sandbox", output)
+
+    @patch("modal.Sandbox.create")
+    @patch("modal.App.lookup")
+    @patch("sandbox.main.build_sandbox_image")
+    @patch("sandbox.main.load_ssh_pub_key", return_value="ssh-rsa dummy")
+    @patch("sandbox.main.print_access_info")
+    def test_run_sandbox_launch_passes_repo_name_to_print_access_info(
+        self,
+        mock_print_access,
+        mock_load_pubkey,
+        mock_build_image,
+        mock_app_lookup,
+        mock_sandbox_create,
+    ):
+        from sandbox.main import create_parser, run_sandbox_launch
+        import tempfile
+
+        mock_sandbox = MagicMock()
+        mock_sandbox.object_id = "sb-t3-ssh-3"
+        mock_sandbox.tunnels.return_value = {}
+        mock_sandbox_create.return_value = mock_sandbox
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            secrets_file = Path(tmpdir) / "secrets" / "github-orgs.env"
+            secrets_file.parent.mkdir(parents=True)
+            secrets_file.write_text("SFACTORY0_GH_TOKEN=dummy\n")
+
+            parser = create_parser()
+            args = parser.parse_args(["-r", "awesome-app"])
+            run_sandbox_launch(args, repo_root=Path(tmpdir))
+
+        call_kwargs = mock_print_access.call_args.kwargs
+        self.assertEqual(call_kwargs["repo_name"], "awesome-app")

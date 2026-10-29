@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import json
 
 import modal
 
@@ -27,11 +28,36 @@ def generate_ascii_qr(data: str) -> str | None:
         return None
 
 
+def generate_vscode_remote_uri(
+    ssh_host: str,
+    ssh_port: int,
+    target_path: str = "/root",
+    scheme: str = "vscode",
+    user: str = "root",
+) -> str:
+    """Generates a self-contained 1-click Remote-SSH URI with a hex-encoded authority.
+
+    This allows VS Code, Cursor, or VSCodium on the developer's workstation to connect
+    directly to the remote container without requiring per-sandbox Host entries in ~/.ssh/config.
+    """
+    payload = {
+        "hostName": ssh_host,
+        "port": ssh_port,
+        "user": user,
+    }
+    hex_auth = json.dumps(payload, separators=(",", ":")).encode("utf-8").hex()
+    clean_path = target_path if target_path.startswith("/") else f"/{target_path}"
+    if scheme == "vscode-remote":
+        return f"vscode-remote://ssh-remote+{hex_auth}{clean_path}"
+    return f"{scheme}://vscode-remote/ssh-remote+{hex_auth}{clean_path}"
+
+
 def print_access_info(
     sandbox: modal.Sandbox,
     app_name: str,
     sandbox_name: str | None = None,
     ssh_info: tuple[str, int] | None = None,
+    repo_name: str | None = None,
     opencode_url: str | None = None,
     opencode_port: int | None = None,
     opencode_password: str | None = None,
@@ -86,13 +112,35 @@ def print_access_info(
             f"ssh -i ~/.ssh/modal-sandbox -o StrictHostKeyChecking=no -p {ssh_port} root@{ssh_host}"
         )
         print(f"  • SSH:      {ssh_cmd}")
-        print("\nVS Code / SSH Config snippet:")
+
+        target_path = f"/root/{repo_name}" if repo_name else "/root"
+        vscode_uri = generate_vscode_remote_uri(
+            ssh_host, ssh_port, target_path=target_path, scheme="vscode"
+        )
+        cursor_uri = generate_vscode_remote_uri(
+            ssh_host, ssh_port, target_path=target_path, scheme="cursor"
+        )
+        cli_uri = generate_vscode_remote_uri(
+            ssh_host, ssh_port, target_path=target_path, scheme="vscode-remote"
+        )
+        print(f"  • VS Code:  {vscode_uri}")
+        print(f"  • Cursor:   {cursor_uri}")
+        print(f'  • Attach:   code --folder-uri "{cli_uri}"')
+
+        print("\nVS Code / SSH Config snippet (optional; zero-config via 1-click links above):")
         print(f"Host {instance_name}")
         print(f"  HostName {ssh_host}")
         print(f"  Port {ssh_port}")
         print("  User root")
         print("  IdentityFile ~/.ssh/modal-sandbox")
         print("  StrictHostKeyChecking no")
+
+        print("\n💡 Permanent zero-config tip: add this one-time wildcard to your local ~/.ssh/config:")
+        print("Host *.modal.host")
+        print("  User root")
+        print("  IdentityFile ~/.ssh/modal-sandbox")
+        print("  StrictHostKeyChecking no")
+        print("  UserKnownHostsFile /dev/null")
     if t3_qr_code:
         print("\n📱 Scan with T3 Code Mobile App (iOS / Android):")
         for line in t3_qr_code.splitlines():

@@ -36,6 +36,7 @@ from sandbox.cli import (
     validate_args,
     capture_snapshot,
     generate_ascii_qr,
+    generate_vscode_remote_uri,
     print_access_info,
 )
 
@@ -411,6 +412,7 @@ def run_sandbox_launch(
         app_name,
         sandbox_name=sandbox_name,
         ssh_info=ssh_info,
+        repo_name=bare_repo,
         opencode_url=opencode_url,
         opencode_port=args.opencode_port if args.opencode else None,
         opencode_password=opencode_password,
