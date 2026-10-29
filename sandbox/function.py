@@ -22,7 +22,6 @@ APP_NAME = "sandbox-control-plane"
 app = modal.App(APP_NAME)
 
 repo_root = Path(__file__).resolve().parent.parent
-orgs_secret_path = repo_root / "secrets" / "github-orgs.env"
 
 image = (
     modal.Image.debian_slim()
@@ -33,12 +32,12 @@ image = (
         "qrcode>=7.4.2",
     )
     .add_local_python_source("shared", "sandbox")
-    .add_local_file(str(repo_root / "shared" / "startup.sh"), "/root/shared/startup.sh")
-    .add_local_file(str(repo_root / "shared" / "ssh-key.pub"), "/root/shared/ssh-key.pub")
+    .add_local_dir(str(repo_root / "shared"), "/root/shared")
+    .add_local_dir(str(repo_root / "scripts"), "/root/scripts")
 )
 
-if orgs_secret_path.is_file():
-    image = image.add_local_file(str(orgs_secret_path), "/root/secrets/github-orgs.env")
+if (repo_root / "secrets").is_dir():
+    image = image.add_local_dir(str(repo_root / "secrets"), "/root/secrets")
 
 web_app = FastAPI(
     title="Modal Sandbox Control Plane",
