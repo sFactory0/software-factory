@@ -255,6 +255,8 @@ class TestSandboxImageStaging(unittest.TestCase):
             REMOTE_ANTIGRAVITY_ENV,
             LOCAL_MODAL_SECRET,
             REMOTE_MODAL_SECRET,
+            LOCAL_T3_SETTINGS,
+            REMOTE_T3_SETTINGS,
             LOCAL_T3_KEYBINDINGS,
             REMOTE_T3_KEYBINDINGS,
         )
@@ -311,6 +313,7 @@ class TestSandboxImageStaging(unittest.TestCase):
         mock_add_files.assert_any_call(
             ANY,
             [
+                (LOCAL_T3_SETTINGS, REMOTE_T3_SETTINGS),
                 (LOCAL_T3_KEYBINDINGS, REMOTE_T3_KEYBINDINGS),
             ],
         )

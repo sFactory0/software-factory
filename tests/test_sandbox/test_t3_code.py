@@ -282,6 +282,8 @@ class TestT3CodeIntegration(unittest.TestCase):
             REMOTE_ANTIGRAVITY_SECRET_MGH,
             REMOTE_ANTIGRAVITY_SECRET_ANV,
             REMOTE_ANTIGRAVITY_ENV,
+            LOCAL_T3_SETTINGS,
+            REMOTE_T3_SETTINGS,
             LOCAL_T3_KEYBINDINGS,
             REMOTE_T3_KEYBINDINGS,
         )
@@ -314,6 +316,7 @@ class TestT3CodeIntegration(unittest.TestCase):
                     call(
                         mock_img2,
                         [
+                            (LOCAL_T3_SETTINGS, REMOTE_T3_SETTINGS),
                             (LOCAL_T3_KEYBINDINGS, REMOTE_T3_KEYBINDINGS),
                         ],
                     ),
@@ -476,6 +479,7 @@ class TestT3CodeIntegration(unittest.TestCase):
         self.assertIn("T3_PUBLIC_URL", exec_calls[0].args[2])
         self.assertIn("https://t3.modal.run", exec_calls[0].args[2])
         self.assertIn("devUrl", exec_calls[0].args[2])
+        self.assertIn("onboardingCompletedAt", exec_calls[0].args[2])
         call_kwargs = mock_print_access.call_args.kwargs
         self.assertEqual(call_kwargs["t3_pair_url"], "https://t3.modal.run/pair#token=SECRET_TOKEN_XYZ")
         self.assertIsNotNone(call_kwargs["t3_qr_code"])
@@ -667,3 +671,13 @@ class TestT3CodeIntegration(unittest.TestCase):
         args = parser.parse_args(["-r", "my-repo", "--t3-ssh-host", "box1"])
         with pytest.raises(SystemExit):
             validate_args(parser, args)
+
+    def test_t3_skips_welcome_window_via_preconfigured_onboarding(self):
+        t3_settings_file = self.repo_root / "shared" / "t3-settings.json"
+        self.assertTrue(t3_settings_file.exists())
+        data = json.loads(t3_settings_file.read_text())
+        self.assertIn("onboardingCompletedAt", data)
+        self.assertIsNotNone(data["onboardingCompletedAt"])
+
+        startup_content = self.startup_sh.read_text()
+        self.assertIn("onboardingCompletedAt", startup_content)

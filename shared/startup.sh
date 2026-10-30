@@ -892,6 +892,8 @@ if "codex" not in settings["providerInstances"]:
         "driver": "codex",
         "enabled": False
     }
+if not settings.get("onboardingCompletedAt"):
+    settings["onboardingCompletedAt"] = "2026-01-01T00:00:00.000Z"
 with open(t3_settings_path, "w") as fp:
     json.dump(settings, fp, indent=2)
 os.chmod(t3_settings_path, 0o644)

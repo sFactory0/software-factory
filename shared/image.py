@@ -28,6 +28,8 @@ LOCAL_PI_SETTINGS = SHARED_DIR / "pi-settings.json"
 REMOTE_PI_SETTINGS = "/root/.pi/agent/settings.json"
 LOCAL_PI_MODELS = SHARED_DIR / "pi-models.json"
 REMOTE_PI_MODELS = "/root/.pi/agent/models.json"
+LOCAL_T3_SETTINGS = SHARED_DIR / "t3-settings.json"
+REMOTE_T3_SETTINGS = "/root/.t3/userdata/settings.json"
 LOCAL_T3_KEYBINDINGS = SHARED_DIR / "t3-keybindings.json"
 REMOTE_T3_KEYBINDINGS = "/root/.t3/userdata/keybindings.json"
 LOCAL_ANTIGRAVITY_SECRET = (
@@ -86,7 +88,7 @@ def add_local_files_if_present(
     return image
 
 
-BASE_IMAGE_FILES: list[tuple[Path, str]] = [\
+BASE_IMAGE_FILES: list[tuple[Path, str]] = [
     (LOCAL_STARTUP_SCRIPT, REMOTE_STARTUP_SCRIPT),
     (LOCAL_ALIASES_BASH, REMOTE_ALIASES_BASH),
     (LOCAL_GITCONFIG, REMOTE_GITCONFIG),
@@ -172,8 +174,7 @@ def browser_enabled(
 
     A standalone `--browser` launch is supported, but any agent surface that can
     drive a browser implies it: `--opencode` and `--agy` enable it so their
-    browser MCP servers work out of the box.
-    """
+    browser MCP servers work out of the box."""
     return browser or opencode or agy
 
 
@@ -368,6 +369,7 @@ def build_sandbox_image(
         image = add_local_files_if_present(
             image,
             [
+                (LOCAL_T3_SETTINGS, REMOTE_T3_SETTINGS),
                 (LOCAL_T3_KEYBINDINGS, REMOTE_T3_KEYBINDINGS),
             ],
         )
