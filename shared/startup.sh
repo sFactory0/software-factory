@@ -327,6 +327,32 @@ fi
 grep -qxF "export HOSTNAME=0.0.0.0" ~/.bashrc 2>/dev/null || echo "export HOSTNAME=0.0.0.0" >> ~/.bashrc
 grep -qxF "export PORT=${PORT:-3000}" ~/.bashrc 2>/dev/null || echo "export PORT=${PORT:-3000}" >> ~/.bashrc
 
+# Ensure /usr/local/bin is present in PATH for all login and interactive shells
+grep -qxF 'export PATH="/usr/local/bin:$PATH"' ~/.bashrc 2>/dev/null || echo 'export PATH="/usr/local/bin:$PATH"' >> ~/.bashrc
+
+# Ensure developer CLI tools in /usr/local/bin are executable and symlinked
+chmod +x /usr/local/bin/agyq /usr/local/bin/ghls /usr/local/bin/ghpr /usr/local/bin/agyprofile 2>/dev/null || true
+ln -sf /usr/local/bin/agyprofile /usr/local/bin/switch-agy-profile 2>/dev/null || true
+ln -sf /usr/local/bin/agyprofile /usr/local/bin/switch-agy-profile.sh 2>/dev/null || true
+
+# If staged in /root/scripts, ensure symlinks in /usr/local/bin exist
+for cmd in agyq ghls ghpr agyprofile; do
+    if [ -f "/root/scripts/$cmd" ] && [ ! -f "/usr/local/bin/$cmd" ]; then
+        ln -sf "/root/scripts/$cmd" "/usr/local/bin/$cmd"
+        chmod +x "/usr/local/bin/$cmd" 2>/dev/null || true
+    fi
+done
+
+# Ensure convenience symlinks in /root/scripts point to /usr/local/bin
+mkdir -p /root/scripts 2>/dev/null || true
+for cmd in agyq ghls ghpr agyprofile; do
+    if [ -f "/usr/local/bin/$cmd" ] && [ ! -e "/root/scripts/$cmd" ]; then
+        ln -sf "/usr/local/bin/$cmd" "/root/scripts/$cmd" 2>/dev/null || true
+    fi
+done
+ln -sf /usr/local/bin/agyprofile /root/scripts/switch-agy-profile 2>/dev/null || true
+ln -sf /usr/local/bin/agyprofile /root/scripts/switch-agy-profile.sh 2>/dev/null || true
+
 # sshd builds a clean environment for login sessions, so image-level PATH alone
 # does not reach interactive shells.
 if [ "${ENABLE_OPENCODE:-}" = "1" ]; then
