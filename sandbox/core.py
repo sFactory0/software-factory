@@ -104,7 +104,12 @@ class SnapshotResponse(BaseModel):
 
 
 def validate_launch_request(req: LaunchRequest) -> None:
-    """Validates configuration parameters and port assignments."""
+    """Validate configuration parameters and enabled service port assignments.
+
+    Raises ValueError for incompatible T3 settings, memory below 1 GB or
+    memory without a VM, or enabled ports that conflict or use the reserved
+    web port.
+    """
     if req.memory is not None:
         if not req.vm or req.memory < 1:
             raise ValueError("--memory must be positive GB and can only be used with --vm.")
@@ -149,7 +154,17 @@ def launch_sandbox(
     client: modal.Client | None = None,
     log_cb: Callable[[str], None] | None = None,
 ) -> tuple[modal.Sandbox, LaunchResponse]:
-    """Provisions a Modal sandbox and executes the post-launch setup pipeline."""
+    """Provision a Modal sandbox and return it with its connection details.
+
+    Progress messages are printed and passed to ``log_cb`` if supplied;
+    exceptions from the callback are ignored. Tunnel lookup failures are
+    reported as progress and may leave connection details unavailable.
+
+    Raises ValueError for an invalid request, FileNotFoundError for missing
+    organization credentials or SSH public key, and RuntimeError when the new
+    container reports a nonzero exit code on the initial poll. Other setup
+    errors propagate, possibly after the sandbox has been created.
+    """
     def emit_log(msg: str) -> None:
         if log_cb:
             try:
@@ -368,7 +383,12 @@ def capture_snapshot_core(
     profile: str | None = None,
     client: modal.Client | None = None,
 ) -> SnapshotResponse:
-    """Flushes buffers and captures a filesystem snapshot of an active sandbox."""
+    """Flush buffers and capture a filesystem snapshot of an active sandbox.
+
+    ``ttl_days`` sets the snapshot lifetime in days. If ``terminate`` is true,
+    terminate the sandbox after capture. Registry recording is best effort;
+    capture and termination errors propagate to the caller.
+    """
     from sandbox.profiles import get_all_clients, get_client_for_profile
 
     target_client = client

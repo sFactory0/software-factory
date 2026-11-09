@@ -48,7 +48,12 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 def check_authentication(request: Request) -> None:
-    """Enforces HTTP Basic authentication against WEB_UI_USERNAME and WEB_UI_PASSWORD."""
+    """Enforce HTTP Basic authentication against WEB_UI_USERNAME and WEB_UI_PASSWORD.
+
+    Favicon and health paths are exempt. Raise HTTPException with status 500
+    if credentials are not configured, or 401 if authentication is missing or
+    invalid.
+    """
     if request.url.path in ("/favicon.ico", "/health"):
         return
 
@@ -178,6 +183,11 @@ def api_list_sandboxes(
 
 
 def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchRequest:
+    """Build a launch request, requiring a repository or name for its mode.
+
+    Raise HTTPException with status 400 for an unsupported mode or a blank
+    required field. An empty branch defaults to ``main``.
+    """
     if payload.mode == "repo":
         if not payload.repo or not payload.repo.strip():
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Target repository is required when launching a repository sandbox.")
@@ -212,7 +222,12 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
 
 @router.post("/api/sandboxes", response_model=LaunchResponse)
 def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchResponse:
-    """Launches a fresh Modal sandbox (repository-backed or standalone)."""
+    """Launch a fresh repository-backed or standalone sandbox.
+
+    Raise HTTPException with status 400 for invalid input or profile, 404 for
+    a missing file, 409 for an existing sandbox, or 500 for missing
+    organization credentials or other launch failures.
+    """
     req = _build_fresh_launch_request(payload)
     client = None
     if payload.profile:
@@ -244,7 +259,12 @@ def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchRespon
 
 @router.post("/api/sandboxes/stream")
 def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> StreamingResponse:
-    """Launches a fresh sandbox while streaming live provisioning progress and startup logs via SSE."""
+    """Launch a fresh sandbox and stream provisioning progress via SSE.
+
+    JSON data events contain ``log`` messages, followed by either a ``done``
+    event with the launch response or an ``error`` event with failure details.
+    Launch failures and mode validation failures are sent as events in the stream.
+    """
     def event_stream():
         q: queue.Queue[dict[str, Any] | None] = queue.Queue()
 
@@ -302,7 +322,10 @@ def api_terminate_sandbox(sandbox_id: str, profile: str | None = Query(None, des
 
 @router.post("/api/sandboxes/{sandbox_id}/snapshot", response_model=SnapshotResponse)
 def api_create_snapshot(sandbox_id: str, payload: SnapshotCreatePayload) -> SnapshotResponse:
-    """Captures a filesystem snapshot of a running sandbox."""
+    """Capture a filesystem snapshot of a running sandbox.
+
+    Raise HTTPException with status 500 if capture or termination fails.
+    """
     try:
         return capture_snapshot_core(
             sandbox_id=sandbox_id,
@@ -328,7 +351,7 @@ def api_list_snapshots(profile: str | None = Query(None, description="Filter sna
 
 @router.delete("/api/snapshots/{image_id}")
 def api_delete_snapshot(image_id: str) -> dict[str, Any]:
-    """Removes a snapshot record from the registry."""
+    """Remove a snapshot record, or raise HTTP 404 if no record was deleted."""
     if not delete_snapshot(image_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Snapshot {image_id} not found in registry")
     return {"image_id": image_id, "deleted": True}
@@ -336,7 +359,11 @@ def api_delete_snapshot(image_id: str) -> dict[str, Any]:
 
 @router.post("/api/snapshots/{image_id}/launch", response_model=LaunchResponse)
 def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> LaunchResponse:
-    """Launches a new sandbox instantiated directly from a snapshot image."""
+    """Launch a new sandbox from a snapshot image.
+
+    Raise HTTPException with status 400 for an invalid profile or request,
+    404 for a missing file, or 500 for other launch failures.
+    """
     req = LaunchRequest(
         name=payload.name,
         from_snapshot=image_id,
