@@ -258,12 +258,12 @@ export default function ProjectDetailPage({
 	// Selected Storage for Object Browser Tab
 	// ----------------------------------------------------
 	const [browserStorageId, setBrowserStorageId] = useState<string>(
-		storages[0]?.id || "",
+		storages.find((storage) => storage.lifecycleStatus !== "deleting")?.id || "",
 	);
 
 	useEffect(() => {
-		if (!browserStorageId && storages.length > 0) {
-			setBrowserStorageId(storages[0].id);
+		if (!storages.some((storage) => storage.id === browserStorageId && storage.lifecycleStatus !== "deleting")) {
+			setBrowserStorageId(storages.find((storage) => storage.lifecycleStatus !== "deleting")?.id || "");
 		}
 	}, [storages, browserStorageId]);
 
@@ -410,7 +410,7 @@ export default function ProjectDetailPage({
 	};
 
 	const openStorageCredentialsModal = async (storage: ObjectStorage) => {
-		setSelectedStorage(storage);
+		if (storage.lifecycleStatus === "deleting") return;
 		setIsSecretVisible(false);
 		setStorageCredTab("env");
 		setCopiedKey(null);
@@ -418,18 +418,18 @@ export default function ProjectDetailPage({
 
 		try {
 			const creds = await getStorageCredentialsFn({ data: storage.id });
+			if (!creds) {
+				closeStorageCredentialsModal();
+				startTransition(() => router.refresh());
+				return;
+			}
+			setSelectedStorage({ ...storage, ...creds });
 			setStorageCredentials(creds);
 		} catch (err) {
 			console.error("Failed to load credentials:", err);
-			setStorageCredentials({
-				id: storage.id,
-				projectId: storage.projectId,
-				bucketName: storage.bucketName,
-				accessKeyId: storage.accessKeyId,
-				secretAccessKey: storage.secretAccessKey,
-				endpoint: storage.endpoint,
-				region: storage.region,
-			});
+			setSelectedStorage(null);
+			setStorageCredentials(null);
+			startTransition(() => router.refresh());
 		} finally {
 			setIsLoadingStorageCreds(false);
 		}
@@ -478,6 +478,7 @@ export default function ProjectDetailPage({
 			});
 		} catch (err: any) {
 			setDeleteStorageError(err.message || "Failed to delete storage bucket");
+			startTransition(() => router.refresh());
 		} finally {
 			setIsDeletingStorage(false);
 		}
@@ -867,7 +868,7 @@ export default function ProjectDetailPage({
 												</div>
 												<span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(0,229,153,0.3)] bg-[rgba(0,229,153,0.1)] px-2.5 py-0.5 text-[11px] font-semibold text-[#009b67] dark:text-[#00e599]">
 													<span className="h-1.5 w-1.5 rounded-full bg-[#00e599] animate-pulse" />
-													Ready
+													{storage.lifecycleStatus === "deleting" ? "Deletion incomplete" : "Ready"}
 												</span>
 											</div>
 
@@ -891,6 +892,7 @@ export default function ProjectDetailPage({
 											<div className="flex items-center gap-2">
 												<HydratedButton
 													type="button"
+													disabled={storage.lifecycleStatus === "deleting"}
 													onClick={() => openStorageCredentialsModal(storage)}
 													className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--sea-ink)] hover:bg-[var(--chip-bg)] hover:text-[#00e599] transition"
 												>
@@ -899,7 +901,9 @@ export default function ProjectDetailPage({
 												</HydratedButton>
 												<HydratedButton
 													type="button"
+													disabled={storage.lifecycleStatus === "deleting"}
 													onClick={() => {
+														if (storage.lifecycleStatus === "deleting") return;
 														setBrowserStorageId(storage.id);
 														setActiveTab("browser");
 													}}
@@ -915,7 +919,7 @@ export default function ProjectDetailPage({
 												className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-1.5 text-xs font-semibold text-red-500 hover:bg-red-500/10 hover:border-red-500/40 transition"
 											>
 												<Trash2 className="h-3.5 w-3.5" />
-												Delete
+												{storage.lifecycleStatus === "deleting" ? "Retry deletion" : "Delete"}
 											</HydratedButton>
 										</div>
 									</div>
@@ -951,7 +955,7 @@ export default function ProjectDetailPage({
 						fallback={<TabPanelSkeleton title="Loading Object Browser..." />}
 					>
 						<LazyObjectBrowserPanel
-							storages={storages}
+							storages={storages.filter((storage) => storage.lifecycleStatus !== "deleting")}
 							initialStorageId={browserStorageId}
 							onProvisionStorage={openCreateStorageModal}
 						/>

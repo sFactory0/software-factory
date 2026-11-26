@@ -1,4 +1,6 @@
 export interface ObjectStorage {
+	lifecycleStatus?: "deleting";
+	lifecycleError?: string | null;
 	id: string;
 	projectId: string;
 	bucketName: string;

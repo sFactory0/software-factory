@@ -5,11 +5,7 @@ import {
 	GetObjectCommand,
 } from "@aws-sdk/client-s3";
 import { z } from "zod";
-import { eq, or } from "drizzle-orm";
-import { db } from "../db/index";
-import { objectStorages } from "../db/schema";
-import { getAdminS3Client } from "./storage";
-import { ensureSystemReady } from "./bootstrap";
+import { getAdminS3Client, getStorageCredentials } from "./storage";
 
 export interface BucketObject {
 	key: string;
@@ -47,22 +43,8 @@ export interface DownloadObjectResult {
  * Resolves an object storage record from neon_control_plane by storageId or bucketName.
  */
 export async function resolveStorageRecord(storageIdOrBucketName: string) {
-	await ensureSystemReady().catch(() => {});
-
-	const [record] = await db
-		.select()
-		.from(objectStorages)
-		.where(
-			or(
-				eq(objectStorages.id, storageIdOrBucketName),
-				eq(objectStorages.bucketName, storageIdOrBucketName),
-			),
-		)
-		.limit(1);
-
-	if (!record) {
-		throw new Error(`Object storage not found for "${storageIdOrBucketName}"`);
-	}
+	const record = await getStorageCredentials(storageIdOrBucketName);
+	if (!record) throw new Error(`Object storage not found for "${storageIdOrBucketName}"`);
 
 	return record;
 }

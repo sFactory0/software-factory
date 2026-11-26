@@ -20,6 +20,14 @@ A PostgreSQL login dedicated to a Database, with access restricted to that Datab
 **Storage Credentials**:
 The application connection details and access keys issued for one Object Storage bucket.
 
+**Storage Lifecycle Operation**:
+A recoverable request to create or delete an Object Storage, retaining its identity and progress until the request completes.
+_Avoid_: Storage job, bucket task, provisioning attempt
+
+**System Database**:
+The Resource Plane's internal PostgreSQL database (`neon_control_plane`) storing Resource Plane Projects, resource definitions, credentials, and Storage Lifecycle Operations, separate from application Databases.
+_Avoid_: State db, config store
+
 ### Console features
 
 **SQL Scratchpad**:

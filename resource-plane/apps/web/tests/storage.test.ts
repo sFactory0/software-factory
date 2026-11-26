@@ -10,6 +10,11 @@ import {
   getAdminS3Client,
 } from '../services/storage'
 import { createProject } from '../services/projects'
+import { listBucketObjects } from '../services/browser'
+import { resolveStorageCredentials } from '../mcp/server'
+import { StorageLifecycle } from '../services/storage/_lifecycle'
+import { PostgresStorageRepository } from '../services/storage/_repository'
+import { SeaweedStorageEngine } from '../services/storage/_engine'
 import { db } from '../db/index'
 import { projects, objectStorages } from '../db/schema'
 import { eq } from 'drizzle-orm'
@@ -169,6 +174,26 @@ test('Storage Provisioning Service Seam', async (t) => {
     // Credential fetch should return null
     const credsAfter = await getStorageCredentials(created.id)
     assert.strictEqual(credsAfter, null)
+  })
+
+  await t.test('incomplete deletion blocks credentials and Object Browser access through public callers', async () => {
+    const storage = await createObjectStorage({
+      projectId: testProject.id,
+      bucketName: `retry-bkt-${Date.now().toString(36)}`,
+    })
+    const engine = new SeaweedStorageEngine()
+    engine.removeBucket = async () => { throw new Error('injected bucket failure') }
+    try {
+      await assert.rejects(new StorageLifecycle(new PostgresStorageRepository(), engine).delete(storage.id), /injected bucket failure/)
+      const listed = (await listObjectStorages(testProject.id)).find((item) => item.id === storage.id)
+      assert.equal(listed?.lifecycleStatus, 'deleting')
+      assert.equal(listed?.secretAccessKey, '')
+      await assert.rejects(getStorageCredentials(storage.id), /deletion is incomplete/)
+      await assert.rejects(listBucketObjects(storage.id), /deletion is incomplete/)
+      await assert.rejects(resolveStorageCredentials({ bucketName: storage.bucketName, projectId: testProject.id }), /deletion is incomplete/)
+    } finally {
+      assert.equal(await deleteObjectStorage(storage.id), true)
+    }
   })
 
   await t.test('validateBucketName enforces S3 naming rules', () => {

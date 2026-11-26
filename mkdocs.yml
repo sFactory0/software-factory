@@ -78,6 +78,7 @@ nav:
   - Application Creation & Deployment: guides/applications.md
   - Hosted Sandbox Control Plane: guides/control-plane.md
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
+  - Object Storage Recovery: guides/storage-recovery.md
   - AI Developer Tooling: guides/ai-tooling.md
   - Deploying Documentation: guides/deploying-documentation.md
 - Architecture Decisions (ADRs):
@@ -184,6 +185,7 @@ nav:
     - '0098: Simplified modal-sandbox infra CLI and Isolated Dashboard Self-Deploy': adr/0098-simplified-infra-cli-and-isolated-dashboard-deploys.md
     - '0099: Standalone Dashboard Deployer and Staging Dashboard Removal': adr/0099-standalone-dashboard-deployer-and-staging-removal.md
     - '0100: Cloudflare Documentation Web App in Dashboard Deployer and Modal Docs Retirement': adr/0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md
+    - '0101: Recoverable Object Storage Lifecycle': adr/0101-recoverable-object-storage-lifecycle.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

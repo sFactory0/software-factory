@@ -13,6 +13,7 @@ Software Factory combines development environments, persistent application resou
 - [First sandbox](getting-started/quickstart.md): launch a standalone workspace and use its printed connection details.
 - [Application creation and deployment](guides/applications.md): scaffold locally, wire cloud resources, and deploy to wildcard HTTPS.
 - [Resource Plane deployment](guides/resource-plane-deployment.md): run persistence services locally or deploy them over SSH.
+- [Object Storage recovery](guides/storage-recovery.md): retry interrupted provisioning and deletion safely.
 - [Hosted Sandbox Control Plane and dashboard](guides/control-plane.md): deploy the Hosted Sandbox Control Plane and Next.js dashboard, and use the REST API.
 - [AI tooling](guides/ai-tooling.md): configure T3 Code providers and Codex Credential Profiles.
 

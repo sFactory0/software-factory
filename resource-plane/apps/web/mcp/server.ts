@@ -142,15 +142,9 @@ export async function resolveStorageCredentials(input: {
 			throw new Error(`Object storage bucket "${input.bucketName}" not found`);
 		}
 
-		return {
-			id: found.id,
-			projectId: found.projectId,
-			bucketName: found.bucketName,
-			accessKeyId: found.accessKeyId,
-			secretAccessKey: found.secretAccessKey,
-			endpoint: found.endpoint,
-			region: found.region,
-		};
+		const credentials = await getStorageCredentials(found.id);
+		if (!credentials) throw new Error(`Object storage bucket "${input.bucketName}" not found`);
+		return credentials;
 	}
 
 	throw new Error("Either storageId or bucketName must be provided");
