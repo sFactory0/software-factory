@@ -414,6 +414,10 @@ ln -sf /usr/local/bin/create-app /root/.scripts/create-app 2>/dev/null || true
 # does not reach interactive shells.
 if [ "${ENABLE_T3:-}" = "1" ]; then
     grep -qxF 'export PATH="/root/.opencode/bin:/usr/local/bin:$PATH"' ~/.bashrc 2>/dev/null || echo 'export PATH="/root/.opencode/bin:/usr/local/bin:$PATH"' >> ~/.bashrc
+    # Keep Antigravity's self-updater from replacing T3's checksum-managed CLI binary.
+    export AGY_CLI_DISABLE_AUTO_UPDATE=true
+    grep -qxF 'export AGY_CLI_DISABLE_AUTO_UPDATE=true' ~/.bashrc 2>/dev/null || \
+        echo 'export AGY_CLI_DISABLE_AUTO_UPDATE=true' >> ~/.bashrc
     if [ -x /usr/local/bin/codexprofile ] && command -v codex >/dev/null 2>&1; then
         export CODEX_RUNTIME_INSTALLED=1
         python3 - <<'PYPROFILE'
