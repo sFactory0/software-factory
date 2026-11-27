@@ -1,6 +1,6 @@
 # Factory Dashboard
 
-Next.js 16 + React 19 web dashboard and same-origin Basic-Auth BFF proxy for the Hosted Sandbox Control Plane ([sandboxes/sandbox/web.py](../sandboxes/sandbox/web.py) and [sandboxes/sandbox/function.py](../sandboxes/sandbox/function.py)).
+Next.js 16 + React 19 web dashboard and same-origin Basic-Auth BFF proxy for the Factory Backend ([sandboxes/sandbox/web.py](../sandboxes/sandbox/web.py) and [sandboxes/sandbox/function.py](../sandboxes/sandbox/function.py)).
 
 ## Pages & BFF Routes
 
@@ -47,7 +47,7 @@ modal-sandbox infra dashboard
 modal-sandbox infra deployer
 ```
 
-Apex deployment wires `/opt/caddy/conf/sites/apps-wildcard.caddy` to route `https://<APPS_BASE_DOMAIN>` to `sandbox-dashboard-web:3000` while forwarding `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` directly to the Hosted Sandbox Control Plane origin, and cleans up any retired `/opt/sandbox-dashboard-staging` stack or route. Each deploy bakes `NEXT_PUBLIC_DASHBOARD_COMMIT` so the UI displays its deployed commit beside the Hosted Sandbox Control Plane commit badge.
+Apex deployment wires `/opt/caddy/conf/sites/apps-wildcard.caddy` to route `https://<APPS_BASE_DOMAIN>` to `sandbox-dashboard-web:3000` while forwarding `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` directly to the Factory Backend origin, and cleans up any retired `/opt/sandbox-dashboard-staging` stack or route. Each deploy bakes `NEXT_PUBLIC_DASHBOARD_COMMIT` so the UI displays its deployed commit beside the Factory Backend commit badge.
 
 
 Production deployment also builds and starts `quota-cron`, a VPS scheduler dispatching the authenticated Modal quota webhook every 30 minutes at UTC minute 00/30. Deploy the updated control plane first. The scheduler receives only the control-plane URL and existing Basic credentials; provider secrets stay on Modal. Automatic runs skip 00:00–06:00 IST and paused refreshers; manual runs bypass those two controls. Both enforce the weekly 3% guard, unused-window rule, and duplicate suppression. Fetch failures appear on the Quotas page and prevent dummy messages. B must be signed in and released from any older sandbox before use.

@@ -1,6 +1,6 @@
-# Hosted Sandbox Control Plane & Dashboard
+# Factory Backend & Dashboard
 
-The **Hosted Sandbox Control Plane** is a FastAPI backend and Launch Coordinator hosted on Modal (`sandboxes/sandbox/function.py`). The **Factory Dashboard** is its Next.js 16 + React 19 browser interface and same-origin BFF proxy (`dashboard/apps/web`), deployed to the VPS at `/opt/sandbox-dashboard`. The backend launches Development Sandboxes through the same launcher used by the local CLI. The **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`) and **Resource Plane Management API** manage persistent application resources separately. See [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md) and [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
+The **Factory Backend** is a FastAPI backend and Launch Coordinator hosted on Modal (`sandboxes/sandbox/function.py`). The **Factory Dashboard** is its Next.js 16 + React 19 browser interface and same-origin BFF proxy (`dashboard/apps/web`), deployed to the VPS at `/opt/sandbox-dashboard`. The backend launches Development Sandboxes through the same launcher used by the local CLI. The **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`) and **Resource Plane Management API** manage persistent application resources separately. See [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md) and [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
 
 ## Configuration and deployment
 
@@ -21,7 +21,7 @@ Before migrating from the earlier independently mounted workers, stop accepting 
 
 To verify state coordination against Modal without provisioning a sandbox or touching production state, run `python sandboxes/scripts/test_live_factory_state.py`. It uses an ephemeral App and Volume to check competing workers, ownership, workspace and port uniqueness, and duplicate execution.
 
-Deploy the Modal backend from a clean checkout:
+After [bootstrapping Deployment Backend](deployment-backend.md#bootstrap) and draining the previous authority, deploy Factory Backend from a clean checkout:
 
 ```bash
 modal deploy sandboxes/sandbox/function.py
@@ -33,7 +33,9 @@ For development with local edits:
 ALLOW_DIRTY_DEPLOY=1 modal serve sandboxes/sandbox/function.py
 ```
 
-The deployed Hosted Sandbox Control Plane receives captured factory configuration (including `RESOURCE_PLANE_SSH_*`, reading `RESOURCE_PLANE_SSH_KEY` into `RESOURCE_PLANE_SSH_PRIVATE_KEY`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN`) plus Git provenance. Edit `.env` and redeploy to update production secrets or staged files; modifying a local checkout does not update an already deployed app. `GET /` directly on the Modal origin returns an authenticated API status page, `GET /api/version` returns provenance, and the Next.js dashboard displays both the Hosted Sandbox Control Plane commit (`CP`) and its own deployed build commit (`UI`) in its header.
+The deployed Factory Backend receives captured factory configuration (including `RESOURCE_PLANE_SSH_*`, reading `RESOURCE_PLANE_SSH_KEY` into `RESOURCE_PLANE_SSH_PRIVATE_KEY`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN`) plus Git provenance. Edit `.env` and redeploy to update production secrets or staged files; modifying a local checkout does not update an already deployed app. `GET /` directly on the Modal origin returns an authenticated API status page, `GET /api/version` returns provenance, and the Next.js dashboard displays both the Factory Backend commit (`Backend`) and its own deployed build commit (`UI`) in its header.
+
+Deployment Backend must be bootstrapped before enabling maintenance-tracked Factory Backend requests. Its API and durable deployment state are independent of `factory-state-v1`. See [Deployment Backend setup](deployment-backend.md). The Factory Backend deployment paths below forward to that service; Dashboard Deployer connects directly to it, so polling and Factory Docs deployment remain available during backend maintenance.
 
 ## Next.js Dashboard & Custom Base Domain via Caddy
 
@@ -48,7 +50,8 @@ modal-sandbox infra deployer
 ```
 
 - **Production Dashboard (`modal-sandbox infra dashboard`)**: Syncs `dashboard/` to `/opt/sandbox-dashboard`, writes `.env` (`SANDBOX_CONTROL_PLANE_URL`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `APPS_BASE_DOMAIN`, `DASHBOARD_CONTAINER_NAME=sandbox-dashboard-web`, `DASHBOARD_COMPOSE_PROJECT=sandbox-dashboard`, `NEXT_PUBLIC_DASHBOARD_COMMIT`), builds/starts `sandbox-dashboard-web:3000` on `dbhost-network`, configures `/opt/caddy/conf/sites/apps-wildcard.caddy` so apex browser UI and `/api/*` go to `sandbox-dashboard-web:3000` while `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` route directly to Modal, routes `https://resources.<APPS_BASE_DOMAIN>` to `db-host-web:3000`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or route. When `APPS_BASE_DOMAIN` is configured, the Factory Dashboard header links directly to **Resources Dashboard**, **Dashboard Deployer**, and **Factory Docs**.
-- **Dashboard Deployer (`modal-sandbox infra deployer`)**: Syncs `dashboard-deployer/` to `/opt/dashboard-deployer`, builds/starts an independent container (`dashboard-deployer-web:3000`, Compose project `dashboard-deployer`) behind the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` Basic Auth middleware, and wires `https://deploy.<APPS_BASE_DOMAIN>` via `/opt/caddy/conf/apps/dashboard-deployer.caddy`. Its **Deploy Factory Dashboard** button triggers `POST /api/dashboard/deploy` to clone `main` from `${GH_ORG_NAME}/software-factory` asynchronously, rebuild/deploy `dashboard/` to `https://<APPS_BASE_DOMAIN>` (without redeploying Modal backend functions), and stream live status/logs. Its **Deploy Factory Docs** button triggers `POST /api/docs/deploy` independently in a dedicated `docs_deploy_image` worker (`run_docs_deploy`) to clone `main`, run `zensical build --strict`, write `/deploy-info.json`, and publish to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`.
+- **Dashboard Deployer (`modal-sandbox infra deployer`)**: Syncs `dashboard-deployer/` to `/opt/dashboard-deployer`, starts `dashboard-deployer-web:3000`, and serves `https://deploy.<APPS_BASE_DOMAIN>`. Requires `DEPLOYMENT_BACKEND_URL` for authenticated deployment/status requests; `SANDBOX_CONTROL_PLANE_URL` remains the Factory Backend version-probe origin. **Deploy Factory Dashboard** pins remote `main`, drains old backend activity, deploys/verifies Factory Backend, then deploys the dashboard from that same full commit. Failed backend replacements attempt restoration before traffic resumes; failed dashboard updates retain the verified backend and support dashboard-only retry. **Deploy Factory Docs** runs independently in Deployment Backend's dedicated documentation worker. See [bootstrap, maintenance, configuration snapshots, and recovery](deployment-backend.md).
+
 
 Running `modal-sandbox infra caddy --wildcard` directly configures wildcard DNS-01 TLS and Modal CLI apex routes (`404` for browser paths) until `modal-sandbox infra dashboard` deploys the apex Next.js UI.
 
@@ -97,7 +100,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/scratchpad/suggest` | Basic | Refine raw Idea draft into title + Markdown via free OpenCode CLI model |
 | `POST` | `/api/scratchpad/notes` | Basic | Commit an Idea Note (`config/scratchpad/<slug>.md`) or verbatim Raw Note (`config/raw/<slug>.md`) |
 | `DELETE` | `/api/scratchpad/notes/{filename}` | Basic | Delete an Idea Note or Raw Note (`?section=ideas|raw`) from GitHub and update cache |
-| `GET` | `/health` | None | Hosted Sandbox Control Plane liveness |
+| `GET` | `/health` | None | Factory Backend liveness |
 | `GET` | `/api/version` | Basic | Deployed factory provenance |
 | `GET` | `/api/profiles` | Basic | Modal Profiles |
 | `GET` | `/api/models` | Basic | Available builder provider/model choices |
@@ -122,9 +125,10 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/snapshots` | Basic | List snapshot registry records |
 | `DELETE` | `/api/snapshots/{image_id}` | Basic | Delete registry record; leaves the underlying image intact |
 | `POST` | `/api/snapshots/{image_id}/launch` | Basic | Start a new sandbox from a Filesystem Snapshot with launch options |
-| `POST` | `/api/dashboard/deploy` | Basic | Queue async build and deploy of `dashboard/` (`main`) to the App Base Domain |
+| `POST` | `/api/dashboard/deploy` | Basic | Queue combined Factory Backend then Factory Dashboard deployment from one pinned `main` commit |
 | `GET` | `/api/dashboard/deploy` | Basic | Return latest dashboard self-deployment record and status |
 | `GET` | `/api/dashboard/deploy/{deploy_id}` | Basic | Poll status and logs for one dashboard self-deployment job |
+| `POST` | `/api/dashboard/deploy/{deploy_id}/retry` | Basic | Retry only the dashboard from a partial deployment’s pinned commit |
 | `POST` | `/api/docs/deploy` | Basic | Queue async Zensical build and Cloudflare Pages deploy (`main`) to `docs.<APPS_BASE_DOMAIN>` |
 | `GET` | `/api/docs/deploy` | Basic | Return latest documentation deployment record and status |
 | `GET` | `/api/docs/deploy/{deploy_id}` | Basic | Poll status and logs for one documentation deployment job |
@@ -155,6 +159,6 @@ All three routes require Basic Auth. `check` is quota-read-only; manual refresh 
 
 ## Credentials, snapshots, and service lifecycle
 
-The Hosted Sandbox Control Plane reads the factory root `.env`, resolves authentication and provenance, and fills selected missing values from the host environment. Child sandbox propagation has a separate path; it may include factory secrets even for standalone launches. See [resolution rules](../reference/environment.md#resolution-and-propagation).
+The Factory Backend reads the factory root `.env`, resolves authentication and provenance, and fills selected missing values from the host environment. Child sandbox propagation has a separate path; it may include factory secrets even for standalone launches. See [resolution rules](../reference/environment.md#resolution-and-propagation).
 
 `modal serve` is tied to the development session. `modal deploy` publishes a persistent app that can scale to zero; launched sandboxes have their own lifecycle. Filesystem snapshots retain files written by startup or tools, including credential files. Review [secrets](../architecture/secrets.md) and [snapshots](../architecture/snapshots.md) before sharing or retaining them.

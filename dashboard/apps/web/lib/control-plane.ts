@@ -164,7 +164,7 @@ export async function proxyToControlPlane(
     }
     const detail = err instanceof Error ? err.message : String(err);
     return Response.json(
-      { detail: `Failed connecting to Sandbox Control Plane: ${detail}` },
+      { detail: `Failed connecting to Factory Backend: ${detail}` },
       { status: 502 },
     );
   }

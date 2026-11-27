@@ -22,8 +22,12 @@ _Avoid_: App Workspace, Resource Plane Console, DB Host Control Plane, unqualifi
 The programmatic interface for managing Resource Plane Projects, application databases, object storage, and their access credentials.
 _Avoid_: Unqualified control plane API
 
-**Hosted Sandbox Control Plane**:
-The backend responsible for managing Development Sandboxes, Builder Workspaces, Launch Requests, and Filesystem Snapshots.
+**Factory Backend**:
+The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible for managing Development Sandboxes, Builder Workspaces, Launch Requests, and Filesystem Snapshots.
+_Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
+
+**Deployment Backend**:
+The backend for deploying the Factory Backend, Factory Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
 
 **Factory Dashboard**:
 The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, and Scratchpad notes, hosted at the bare App Base Domain.
@@ -36,15 +40,16 @@ The area of the Factory Dashboard for creating and opening Builder Workspaces.
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
 **Dashboard Deployer**:
-The separate deployment interface for updating the Factory Dashboard and Factory Docs.
+The browser interface to the Deployment Backend for updating the Factory Backend, Factory Dashboard, and Factory Docs.
 _Avoid_: Staging dashboard, self-deploy UI
 
 **Factory Docs**:
-The factory's public documentation site, hosted on Cloudflare Pages under the App Base Domain independently of the Hosted Sandbox Control Plane.
+The factory's public documentation site, hosted on Cloudflare Pages under the App Base Domain independently of the Factory Backend.
 _Avoid_: Documentation Web App, Factory Documentation, Modal docs app
 
-**Control Plane Provenance**:
-The identity of the factory source revision used to deploy the Hosted Sandbox Control Plane, including whether that source contained local modifications.
+**Factory Backend Provenance**:
+The identity of the factory source revision used to deploy the Factory Backend, including whether that source contained local modifications.
+_Avoid_: Control Plane Provenance
 
 ### Applications and workspaces
 
@@ -176,7 +181,7 @@ Factory-maintained agent skills available across workspaces in a fresh Developme
 ### Configuration and secrets
 
 **Factory Environment Configuration**:
-The factory settings and credentials used to configure control plane deployment and sandbox launches.
+The factory settings and credentials used to configure Factory Backend deployment and sandbox launches.
 
 **Central Config Store**:
 The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Idea Notes, Raw Notes, and Project Feature Manifests.

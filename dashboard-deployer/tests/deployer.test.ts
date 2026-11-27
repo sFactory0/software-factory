@@ -77,7 +77,7 @@ describe("dashboard-deployer", () => {
           dirty: false,
         });
       }
-      if (url === "https://cp.modal.run/api/dashboard/deploy" && (!init?.method || init.method === "GET")) {
+      if (url === "https://deployment.modal.run/api/dashboard/deploy" && (!init?.method || init.method === "GET")) {
         return Response.json({
           deploy: {
             deploy_id: "dash-1",
@@ -92,7 +92,7 @@ describe("dashboard-deployer", () => {
           },
         });
       }
-      if (url === "https://cp.modal.run/api/dashboard/deploy" && init?.method === "POST") {
+      if (url === "https://deployment.modal.run/api/dashboard/deploy" && init?.method === "POST") {
         return Response.json(
           {
             deploy_id: "dash-2",
@@ -105,7 +105,7 @@ describe("dashboard-deployer", () => {
           { status: 202 },
         );
       }
-      if (url === "https://cp.modal.run/api/docs/deploy" && (!init?.method || init.method === "GET")) {
+      if (url === "https://deployment.modal.run/api/docs/deploy" && (!init?.method || init.method === "GET")) {
         return Response.json({
           deploy: {
             deploy_id: "docs-1",
@@ -122,7 +122,7 @@ describe("dashboard-deployer", () => {
           },
         });
       }
-      if (url === "https://cp.modal.run/api/docs/deploy" && init?.method === "POST") {
+      if (url === "https://deployment.modal.run/api/docs/deploy" && init?.method === "POST") {
         return Response.json(
           {
             deploy_id: "docs-2",
@@ -151,6 +151,7 @@ describe("dashboard-deployer", () => {
     const env: NodeJS.ProcessEnv = {
       NODE_ENV: "test",
       SANDBOX_CONTROL_PLANE_URL: "https://cp.modal.run",
+      DEPLOYMENT_BACKEND_URL: "https://deployment.modal.run",
       APPS_BASE_DOMAIN: "apps.example.com",
       WEB_UI_USERNAME: "admin",
       WEB_UI_PASSWORD: "secret",
@@ -197,5 +198,50 @@ describe("dashboard-deployer", () => {
       return new Response("Not Found", { status: 404 });
     });
     expect(unreachableDocs).toEqual({ commit: null, reachable: false });
+  });
+});
+
+describe("independent deployment status and recovery", () => {
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "test", SANDBOX_CONTROL_PLANE_URL: "https://backend.modal.run",
+    DEPLOYMENT_BACKEND_URL: "https://deployment.modal.run", APPS_BASE_DOMAIN: "apps.example.com",
+    WEB_UI_USERNAME: "operator", WEB_UI_PASSWORD: "password",
+  };
+
+  it("continues reporting jobs while Factory Backend is unavailable", async () => {
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith("https://backend.modal.run")) return new Response(null, { status: 503 });
+      if (url === "https://deployment.modal.run/api/dashboard/deploy") {
+        return Response.json({ deploy: { deploy_id: "dash-1", status: "backend", current_label: "Replacing backend",
+          commit: "a".repeat(40), logs: ["Old backend drained"], created_at: "now", updated_at: "now" } });
+      }
+      if (url === "https://deployment.modal.run/api/docs/deploy") return Response.json({ deploy: null });
+      return Response.json({ status: "ok", dashboard_commit: "old" });
+    };
+    const status = await gatherDeployerStatus({ env, fetchImpl });
+    expect(status.deployment_backend_configured).toBe(true);
+    expect(status.deployment_backend_error).toBeNull();
+    expect(status.control_plane_error).toMatch(/maintenance/);
+    expect(status.latest_deploy?.logs).toEqual(["Old backend drained"]);
+    expect(status.latest_deploy?.commit).toBe("a".repeat(40));
+    expect(isActiveDashboardDeploy(status.latest_deploy)).toBe(true);
+  });
+
+  it("requires an independent origin instead of deploying through Factory Backend", async () => {
+    const missing = { ...env, DEPLOYMENT_BACKEND_URL: undefined };
+    const fetchImpl = async () => { throw new Error("Must not call Factory Backend"); };
+    const response = await proxyControlPlaneRequest("/api/dashboard/deploy", { env: missing, fetchImpl });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ detail: expect.stringContaining("DEPLOYMENT_BACKEND_URL") });
+  });
+
+  it("treats a partial deployment as terminal and retains its pinned revision", () => {
+    const partial = DashboardDeployRecordSchema.parse({ deploy_id: "dash-1", status: "partial",
+      current_label: "Dashboard failed", commit: "a".repeat(40), backend_verified: true,
+      created_at: "now", updated_at: "now" });
+    expect(isActiveDashboardDeploy(partial)).toBe(false);
+    expect(partial.backend_verified).toBe(true);
+    expect(partial.commit).toBe("a".repeat(40));
   });
 });

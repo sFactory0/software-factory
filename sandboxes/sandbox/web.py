@@ -26,7 +26,8 @@ from shared.image import DEFAULT_T3_USAGE_VOLUME
 from sandbox.apps import apps_router
 from sandbox.apps._store import get_default_store
 from sandbox.costs import costs_router
-from sandbox.dashboard_self_deploy import dashboard_deploy_router
+from sandbox.deployments._api import router as dashboard_deploy_router
+from sandbox.deployments._admission import enabled as maintenance_tracking, start_thread
 from sandbox.docs_deploy import docs_deploy_router
 from sandbox.config import (
     DEFAULT_SNAPSHOT_TIMEOUT,
@@ -191,6 +192,7 @@ def api_get_version() -> dict[str, Any]:
         "commit_short": prov.get("SOFTWARE_FACTORY_COMMIT_SHORT", "unknown"),\
         "ref": prov.get("SOFTWARE_FACTORY_REF", "unknown"),\
         "dirty": prov.get("SOFTWARE_FACTORY_DIRTY") == "1",\
+        "maintenance_tracking": maintenance_tracking(),\
     }
 
 
@@ -335,7 +337,7 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
             finally:
                 q.put(None)
 
-        threading.Thread(target=run_launch, daemon=True).start()
+        start_thread(run_launch, "Streaming sandbox launch")
 
         while True:
             item = q.get()
@@ -442,8 +444,8 @@ def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> L
 def index_page() -> HTMLResponse:
     """Serves a minimal authenticated status page for the Control Plane API."""
     return HTMLResponse(
-        "<!doctype html><html><head><title>Modal Sandbox Control Plane</title></head>"
-        "<body><h2>Modal Sandbox Control Plane API</h2>"
+        "<!doctype html><html><head><title>Factory Backend</title></head>"
+        "<body><h2>Factory Backend API</h2>"
         "<p>The web dashboard is served by the Next.js frontend. "
         "API health: <a href=\"/health\">/health</a>.</p></body></html>"
     )

@@ -26,7 +26,7 @@ import {
   type DocsDeployRecord,
 } from "@/lib/deploy-types";
 
-type ConfirmTarget = "dashboard" | "docs" | null;
+type ConfirmTarget = "dashboard" | "docs" | "retry" | null;
 
 function formatTimestamp(raw: string | null | undefined): string {
   if (!raw) return "—";
@@ -44,11 +44,12 @@ function StatusBadge({ status }: { status: AnyDeployStatus }) {
           Ready
         </span>
       );
+    case "partial":
     case "failed":
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-error/15 text-error border border-error/30">
           <XCircle className="w-3.5 h-3.5" />
-          Failed
+          {status === "partial" ? "Partial deployment" : "Failed"}
         </span>
       );
     default:
@@ -71,6 +72,7 @@ interface DeployStackSectionProps {
   deployRunning: boolean;
   activeDeploy: AnyDeployRecord | null;
   onDeployClick: () => void;
+  onRetryClick?: () => void;
   domainTileLabel: string;
   domainText: string | null;
   targetUrl: string | null;
@@ -93,6 +95,7 @@ function DeployStackSection({
   deployRunning,
   activeDeploy,
   onDeployClick,
+  onRetryClick,
   domainTileLabel,
   domainText,
   targetUrl,
@@ -222,6 +225,12 @@ function DeployStackSection({
               </div>
             )}
 
+            {activeDeploy.status === "partial" && onRetryClick && (
+              <button type="button" disabled={buttonDisabled} onClick={onRetryClick}
+                className="px-4 py-2 rounded-lg bg-primary text-on-primary disabled:opacity-50">
+                Retry Dashboard at {activeDeploy.commit_short}
+              </button>
+            )}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-muted">
                 <span className="inline-flex items-center gap-1.5 font-medium">
@@ -376,12 +385,14 @@ export function DeployerConsole() {
     };
   }, [runningDocsDeployId, loadStatus]);
 
-  const triggerDashboardDeploy = useCallback(async () => {
+  const triggerDashboardDeploy = useCallback(async (retry = false) => {
     setConfirmTarget(null);
     setSubmittingDashboard(true);
     setBannerError(null);
     try {
-      const res = await fetch("/api/deploy", { method: "POST" });
+      const endpoint = retry && activeDeploy
+        ? `/api/deploy/${encodeURIComponent(activeDeploy.deploy_id)}/retry` : "/api/deploy";
+      const res = await fetch(endpoint, { method: "POST" });
       if (!res.ok) {
         throw new Error(await extractApiError(res));
       }
@@ -392,7 +403,7 @@ export function DeployerConsole() {
     } finally {
       setSubmittingDashboard(false);
     }
-  }, []);
+  }, [activeDeploy]);
 
   const triggerDocsDeploy = useCallback(async () => {
     setConfirmTarget(null);
@@ -421,7 +432,7 @@ export function DeployerConsole() {
   const targetUrl = status?.target_url ?? activeDeploy?.target_url ?? null;
   const docsTargetUrl = status?.docs_target_url ?? activeDocsDeploy?.target_url ?? null;
   const cpVersion = status?.control_plane_version;
-  const cpDisabled = loading || status?.control_plane_configured === false;
+  const cpDisabled = loading || status?.deployment_backend_configured === false;
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
@@ -436,10 +447,10 @@ export function DeployerConsole() {
                 <span>Dashboard Deployer</span>
                 {cpVersion?.commit_short && cpVersion.commit_short !== "unknown" && (
                   <span
-                    title={`Control Plane Ref: ${cpVersion.ref} | Commit: ${cpVersion.commit}`}
+                    title={`Factory Backend Ref: ${cpVersion.ref} | Commit: ${cpVersion.commit}`}
                     className="text-[11px] px-2 py-0.5 rounded-full bg-surface-card text-muted font-mono border border-hairline"
                   >
-                    CP {cpVersion.commit_short}
+                    Backend {cpVersion.commit_short}
                     {cpVersion.dirty ? "*" : ""}
                   </span>
                 )}
@@ -468,10 +479,10 @@ export function DeployerConsole() {
       </header>
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
-        {bannerError && (
+        {(bannerError || status?.deployment_backend_error) && (
           <div className="rounded-xl border border-error/40 bg-error/10 p-4 text-sm text-error flex items-start gap-3">
             <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            <div className="min-w-0 break-words">{bannerError}</div>
+            <div className="min-w-0 break-words">{bannerError || status?.deployment_backend_error}</div>
           </div>
         )}
 
@@ -481,10 +492,9 @@ export function DeployerConsole() {
           title="Factory Dashboard"
           description={
             <>
-              Clones the latest <span className="font-mono text-ink">main</span> branch from GitHub
-              inside the Hosted Sandbox Control Plane and rebuilds{" "}
-              <span className="font-mono text-ink">dashboard/</span> on{" "}
-              <span className="font-mono text-ink">{targetDomain}</span>.
+              Deploys Factory Backend first, verifies it, then deploys Factory Dashboard from the
+              same commit on <span className="font-mono text-ink">main</span>. Backend operations pause
+              during replacement; running sandboxes stay available.
             </>
           }
           buttonLabel="Deploy Factory Dashboard"
@@ -492,6 +502,7 @@ export function DeployerConsole() {
           deployRunning={dashboardDeployRunning}
           activeDeploy={activeDeploy}
           onDeployClick={() => setConfirmTarget("dashboard")}
+          onRetryClick={() => setConfirmTarget("retry")}
           domainTileLabel="App Base Domain"
           domainText={status?.apps_base_domain ? targetDomain : null}
           targetUrl={targetUrl}
@@ -511,7 +522,7 @@ export function DeployerConsole() {
           description={
             <>
               Clones the latest <span className="font-mono text-ink">main</span> branch from GitHub
-              inside the Hosted Sandbox Control Plane, builds{" "}
+              through Deployment Backend, builds{" "}
               <span className="font-mono text-ink">docs/</span> with Zensical, and publishes to
               Cloudflare Pages at <span className="font-mono text-ink">{docsDomain}</span>.
             </>
@@ -548,9 +559,7 @@ export function DeployerConsole() {
           >
             <div className="flex items-start justify-between gap-3">
               <h3 id="deploy-confirm-title" className="text-base font-semibold text-ink">
-                {confirmTarget === "dashboard"
-                  ? "Deploy Factory Dashboard"
-                  : "Deploy Factory Docs"}
+                {confirmTarget === "docs" ? "Deploy Factory Docs" : confirmTarget === "retry" ? "Retry Factory Dashboard" : "Deploy Factory Dashboard"}
               </h3>
               <button
                 type="button"
@@ -562,22 +571,18 @@ export function DeployerConsole() {
               </button>
             </div>
 
-            {confirmTarget === "dashboard" ? (
-              <p className="text-sm text-body">
-                Pull the latest <span className="font-mono text-ink">main</span> branch from GitHub
-                and rebuild and deploy <span className="font-mono text-ink">dashboard/</span> (and
-                Caddy apex routing) to{" "}
-                <span className="font-mono text-ink">{targetDomain}</span>? Hosted Sandbox Control
-                Plane functions will not be redeployed.
-              </p>
-            ) : (
-              <p className="text-sm text-body">
-                Pull the latest <span className="font-mono text-ink">main</span> branch from GitHub,
-                build <span className="font-mono text-ink">docs/</span> with Zensical, and publish to
-                Cloudflare Pages at <span className="font-mono text-ink">{docsDomain}</span>? VPS
-                containers and Hosted Sandbox Control Plane functions will not be modified.
-              </p>
-            )}
+            <p className="text-sm text-body">
+              {confirmTarget === "retry" ? (
+                <>Retry only Factory Dashboard at commit {activeDeploy?.commit_short}?
+                  The verified Factory Backend stays deployed.</>
+              ) : confirmTarget === "dashboard" ? (
+                <>Deploy Factory Backend and Factory Dashboard from one commit on main?
+                  Backend operations pause while existing work drains, for up to 15 minutes,
+                  and while the backend is replaced. Running sandboxes keep running.</>
+              ) : (
+                <>Build Factory Docs from main and publish to {docsDomain}?</>
+              )}
+            </p>
 
             <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-hairline">
               <button
@@ -590,9 +595,7 @@ export function DeployerConsole() {
               <button
                 type="button"
                 onClick={() =>
-                  void (confirmTarget === "dashboard"
-                    ? triggerDashboardDeploy()
-                    : triggerDocsDeploy())
+                  void (confirmTarget === "docs" ? triggerDocsDeploy() : triggerDashboardDeploy(confirmTarget === "retry"))
                 }
                 className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-semibold text-on-primary"
               >

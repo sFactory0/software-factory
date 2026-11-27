@@ -427,7 +427,7 @@ class TestWebAPI(unittest.TestCase):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
-        self.assertIn("Modal Sandbox Control Plane API", response.text)
+        self.assertIn("Factory Backend API", response.text)
 
         shell_src = (Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web" / "components" / "dashboard-shell.tsx").read_text(encoding="utf-8")
         for label in ("Factory Dashboard", "Sandboxes", "Snapshots", "Scratchpad"):

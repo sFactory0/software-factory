@@ -358,8 +358,17 @@ def compile_control_plane_secrets(
 ) -> list[Any]:
     """Compiles discovered control plane environment secrets into a modal.Secret list."""
     import modal
-
+    from sandbox.deployments._configuration import encode_configuration
+    snapshot = os.environ.get("FACTORY_CONFIG_SECRET")
+    if snapshot:
+        from sandbox.provenance import resolve_host_software_factory_provenance
+        metadata = resolve_host_software_factory_provenance(repo_root)
+        metadata.update({"FACTORY_MAINTENANCE_TRACKING": "1", "FACTORY_CONFIG_SECRET": snapshot})
+        return [modal.Secret.from_name(snapshot), modal.Secret.from_dict(metadata)]
     secrets_dict = collect_control_plane_secrets_dict(repo_root=repo_root)
     if extra_secrets:
         secrets_dict.update(extra_secrets)
-    return [modal.Secret.from_dict(secrets_dict)]
+    encoded = encode_configuration(secrets_dict)
+    encoded.update({k: v for k, v in secrets_dict.items() if k.startswith("SOFTWARE_FACTORY_")})
+    encoded["FACTORY_MAINTENANCE_TRACKING"] = "1"
+    return [modal.Secret.from_dict(encoded)]

@@ -24,7 +24,7 @@ from sandbox._deploy_state import (
     read_full_head_commit,
     update_deploy_job,
 )
-from sandbox.apps._models import utc_now_iso
+from sandbox._deploy_state import utc_now_iso
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.env_store import resolve_gh_token
 
@@ -375,7 +375,20 @@ def execute_docs_deploy(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def _docs_store():
+    if os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1" or os.environ.get("DEPLOYMENT_BACKEND_MODE") == "1":
+        from sandbox.deployments._api import store
+        return store()
+    from sandbox.apps._store import get_default_store
+    return get_default_store()
+
+
 def _dispatch_docs_deploy(deploy_id: str) -> None:
+    if os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1":
+        import modal
+        from sandbox.deployments._configuration import APP_NAME
+        modal.Function.from_name(APP_NAME, "run_docs_deploy").spawn(deploy_id)
+        return
     if _DOCS_DEPLOY_DISPATCHER is not None:
         _DOCS_DEPLOY_DISPATCHER(deploy_id)
         return
@@ -395,7 +408,7 @@ def api_trigger_docs_deploy() -> DocsDeployRecord:
     """Queues an async Zensical build and Cloudflare Pages deployment from GitHub main."""
     from sandbox.apps._store import get_default_store
 
-    store = get_default_store()
+    store = _docs_store()
     try:
         record = store.create_docs_deploy()
     except DocsDeployConflictError as exc:
@@ -412,7 +425,7 @@ def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
     """Returns the latest documentation deployment record, if one exists."""
     from sandbox.apps._store import get_default_store
 
-    return DocsDeployStatusResponse(deploy=get_default_store().get_latest_docs_deploy())
+    return DocsDeployStatusResponse(deploy=_docs_store().get_latest_docs_deploy())
 
 
 @docs_deploy_router.get(
@@ -423,7 +436,7 @@ def api_get_docs_deploy(deploy_id: str) -> DocsDeployRecord:
     """Returns current durable status and logs for one documentation deployment."""
     from sandbox.apps._store import get_default_store
 
-    record = get_default_store().get_docs_deploy(deploy_id)
+    record = _docs_store().get_docs_deploy(deploy_id)
     if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

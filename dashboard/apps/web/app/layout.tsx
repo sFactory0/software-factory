@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Factory Dashboard",
   description:
-    "Software Factory Control Plane dashboard for Builder Workspaces, sandboxes, snapshots, and Scratchpad",
+    "Software Factory dashboard for Builder Workspaces, sandboxes, snapshots, and Scratchpad",
 };
 
 export const viewport: Viewport = {

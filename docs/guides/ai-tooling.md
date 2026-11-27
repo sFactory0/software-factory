@@ -48,7 +48,7 @@ Set `CODEX_PROFILE_VOLUME_PREFIX` in the factory environment to enable saved Cod
 - `codexprofile login` starts device sign-in for this sandbox and saves the session on its assigned volume. With no attached Codex Profile, the login is local to the sandbox.
 - `codexprofile status` shows the local login and which sandbox owns each Codex Profile if pool-wide status is configured. A saved login indicates a credential file is present. If the session stops working, sign in again from the sandbox holding that session. An unknown owner keeps the Codex Profile unavailable until the launcher can verify its last sandbox.
 
-For pool-wide status, set the HTTPS `MODAL_SANDBOX_ENDPOINT_URL` and a random `CODEX_STATUS_SECRET` on both the launch host and the Hosted Sandbox Control Plane. Configure both for the same Modal workspace and environment. The launch host gives the sandbox a credential that only grants access to the Codex Profile status endpoint.
+For pool-wide status, set the HTTPS `MODAL_SANDBOX_ENDPOINT_URL` and a random `CODEX_STATUS_SECRET` on both the launch host and the Factory Backend. Configure both for the same Modal workspace and environment. The launch host gives the sandbox a credential that only grants access to the Codex Profile status endpoint.
 
 ## 2. Headless Chromium & Browser Tooling (`--browser`)
 

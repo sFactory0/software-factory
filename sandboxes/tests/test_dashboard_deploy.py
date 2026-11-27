@@ -30,6 +30,11 @@ class TestDashboardDeploy(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.tmp_path = Path(self.tmp.name)
+        for name in ("dashboard", "dashboard-deployer"):
+            source = self.tmp_path / name
+            source.mkdir()
+            (source / "deploy.sh").touch()
+            (source / "docker-compose.prod.yml").touch()
         self.key_file = self.tmp_path / "vps_key"
         self.key_file.write_text("dummy", encoding="utf-8")
         self.key_file.chmod(0o600)
@@ -109,6 +114,7 @@ class TestDashboardDeploy(unittest.TestCase):
     ):
         dotenv = {
             "APPS_BASE_DOMAIN": "apps.example.com",
+            "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run",
             "SANDBOX_DASHBOARD_UPSTREAM": "https://ws.modal.run",
             "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
             "WEB_UI_USERNAME": "admin",
@@ -155,6 +161,7 @@ class TestDashboardDeploy(unittest.TestCase):
     ):
         dotenv = {
             "APPS_BASE_DOMAIN": "apps.example.com",
+            "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run",
             "SANDBOX_DASHBOARD_UPSTREAM": "https://ws.modal.run",
             "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
             "WEB_UI_USERNAME": "admin",

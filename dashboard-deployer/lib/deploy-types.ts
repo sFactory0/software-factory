@@ -3,6 +3,10 @@ import { z } from "zod";
 export const DashboardDeployStatusSchema = z.enum([
   "queued",
   "cloning",
+  "draining",
+  "backend",
+  "restoring",
+  "partial",
   "deploying",
   "ready",
   "failed",
@@ -27,6 +31,9 @@ export const DashboardDeployRecordSchema = z.object({
   target_url: z.string().nullable().optional().default(null),
   commit_short: z.string().nullable().optional().default(null),
   control_plane_url: z.string().nullable().optional().default(null),
+  commit: z.string().nullable().optional().default(null),
+  backend_verified: z.boolean().optional().default(false),
+  dashboard_only: z.boolean().optional().default(false),
   logs: z.array(z.string()).optional().default([]),
   error: z.string().nullable().optional().default(null),
   created_at: z.string(),
@@ -77,6 +84,8 @@ export interface DeployerStatusPayload {
   target_url: string | null;
   docs_target_url: string | null;
   deployer_commit: string | null;
+  deployment_backend_configured: boolean;
+  deployment_backend_error: string | null;
   control_plane_configured: boolean;
   control_plane_error: string | null;
   control_plane_version: VersionInfo | null;
@@ -92,7 +101,7 @@ export type AnyDeployStatus = DashboardDeployStatus | DocsDeployStatus;
 export type AnyDeployRecord = DashboardDeployRecord | DocsDeployRecord;
 
 export function isActiveDeployStatus(status: AnyDeployStatus | null | undefined): boolean {
-  return status === "queued" || status === "cloning" || status === "building" || status === "deploying";
+  return Boolean(status && !["ready", "failed", "partial"].includes(status));
 }
 
 export function isActiveDashboardDeploy(

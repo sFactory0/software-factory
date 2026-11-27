@@ -1,4 +1,4 @@
-"""Modal cloud control plane function hosting the FastAPI sandbox management API."""
+"""Factory Backend: sandbox operations, launch workers, and the serialized state authority."""
 
 import logging
 import os
@@ -42,14 +42,7 @@ from sandbox.core import (
     SnapshotResponse,
     capture_snapshot_core,
 )
-from sandbox.dashboard_self_deploy import (
-    execute_dashboard_self_deploy,
-    set_dashboard_deploy_dispatcher,
-)
-from sandbox.docs_deploy import (
-    execute_docs_deploy,
-    set_docs_deploy_dispatcher,
-)
+from sandbox.deployments import MaintenanceMiddleware, activity, spawn, current_activity
 from sandbox.launcher import (
     RunningSandbox,
     SandboxLauncher,
@@ -206,32 +199,6 @@ quota_image = _with_control_plane_sources(
 )
 
 
-DOCS_DEPLOY_APT_PACKAGES: tuple[str, ...] = (
-    "curl",
-    "ca-certificates",
-    "git",
-    "gnupg",
-)
-
-DOCS_DEPLOY_PIP_PACKAGES: tuple[str, ...] = (
-    *CONTROL_PLANE_PIP_PACKAGES,
-    "zensical>=0.1.1",
-)
-
-DOCS_DEPLOY_RUN_COMMANDS: tuple[str, ...] = (
-    "curl -fsSL https://deb.nodesource.com/setup_24.x | bash -",
-    "apt-get install -y nodejs",
-    "npm install -g wrangler",
-)
-
-docs_deploy_image = (
-    modal.Image.debian_slim()
-    .apt_install(*DOCS_DEPLOY_APT_PACKAGES)
-    .run_commands(*DOCS_DEPLOY_RUN_COMMANDS)
-    .pip_install(*DOCS_DEPLOY_PIP_PACKAGES)
-    .add_local_python_source("sandbox", "shared")
-)
-
 # Secrets are injected via modal.Secret, not staged to filesystem
 auth_env = resolve_and_validate_web_credentials(repo_root)
 for k, v in auth_env.items():
@@ -247,12 +214,13 @@ else:
     function_secrets = [modal.Secret.from_dict({})]
 
 web_app = FastAPI(
-    title="Modal Sandbox Control Plane",
+    title="Factory Backend",
     description="Synchronous HTTP API and Web UI for provisioning and snapshotting Modal sandboxes.",
     version="1.0.0",
 )
 web_app.include_router(web_router)
 web_app.include_router(codex_router)
+web_app.add_middleware(MaintenanceMiddleware)
 
 
 @web_app.get("/health")
@@ -332,56 +300,39 @@ factory_state_volume = get_factory_state_volume()
     max_containers=1,
     timeout=60,
 )
-def factory_state_operation(operation: str, args: tuple, kwargs: dict):
+def factory_state_operation(operation: str, args: tuple, kwargs: dict, parent: str | None = None):
     """Sole Volume reader/writer: one container, one input at a time, no provisioning."""
     store = FactoryStateStore(root_dir=FACTORY_STATE_MOUNT_PATH, volume=factory_state_volume)
-    return dispatch_state_operation(store, operation, args, kwargs)
+    with activity("Factory state operation", parent=parent):
+        return dispatch_state_operation(store, operation, args, kwargs)
 
 
-@app.function(
-    image=image,
-    secrets=function_secrets,
-    timeout=600,
-)
-def run_launch_request(request_id: str) -> dict[str, Any]:
-    """Modal background worker executing a Factory App Launch Request."""
-    store = FactoryStateClient(factory_state_operation.remote)
-    set_default_store(store)
-    result = LaunchCoordinator(store=store).execute_launch_request(request_id)
-    return result.model_dump()
+def _state_client():
+    return FactoryStateClient(lambda operation, args, kwargs:
+        factory_state_operation.remote(operation, args, kwargs, parent=current_activity()))
 
 
-@app.function(
-    image=image,
-    secrets=function_secrets,
-    timeout=600,
-)
-def run_dashboard_deploy(deploy_id: str) -> dict[str, Any]:
-    """Modal background worker cloning main and deploying dashboard/ to the VPS."""
-    store = FactoryStateClient(factory_state_operation.remote)
-    set_default_store(store)
-    result = execute_dashboard_self_deploy(deploy_id, store=store)
-    return result.model_dump()
+@app.function(image=image, secrets=function_secrets, timeout=600)
+def run_launch_request(request_id: str, activity_token: str | None = None) -> dict[str, Any]:
+    """Execute a launch under admission reserved before dispatch."""
+    with activity("Launch Request", token=activity_token):
+        store = _state_client()
+        set_default_store(store)
+        return LaunchCoordinator(store=store).execute_launch_request(request_id).model_dump()
 
 
-@app.function(
-    image=docs_deploy_image,
-    secrets=function_secrets,
-    timeout=600,
-)
-def run_docs_deploy(deploy_id: str) -> dict[str, Any]:
-    """Modal background worker cloning main, building docs, and publishing to Cloudflare Pages."""
-    store = FactoryStateClient(factory_state_operation.remote)
-    set_default_store(store)
-    result = execute_docs_deploy(deploy_id, store=store)
-    return result.model_dump()
+@app.function(image=image, secrets=function_secrets, timeout=60)
+def deployment_configuration():
+    """Workspace-authenticated configuration export for immutable rollback snapshots."""
+    from sandbox.deployments._configuration import configuration
+    return configuration()
 
 
 @app.function(image=quota_image, secrets=function_secrets, max_containers=1, timeout=600)
-def run_quota_refresh(run):
+def run_quota_refresh(run, activity_token: str | None = None):
     """Checks providers and pings eligible windows without launching a sandbox."""
-    store = FactoryStateClient(factory_state_operation.remote)
-    return execute_refresh(store, run).model_dump(mode="json")
+    with activity("Quota refresh", token=activity_token):
+        return execute_refresh(_state_client(), run).model_dump(mode="json")
 
 
 @app.function(
@@ -392,9 +343,7 @@ def run_quota_refresh(run):
 @modal.asgi_app()
 def fastapi_app():
     """Serves the control plane ASGI application."""
-    set_default_store(FactoryStateClient(factory_state_operation.remote))
-    set_launch_dispatcher(lambda request_id: run_launch_request.spawn(request_id))
-    set_dashboard_deploy_dispatcher(lambda deploy_id: run_dashboard_deploy.spawn(deploy_id))
-    set_docs_deploy_dispatcher(lambda deploy_id: run_docs_deploy.spawn(deploy_id))
-    set_refresh_dispatcher(lambda run: run_quota_refresh.spawn(run))
+    set_default_store(_state_client())
+    set_launch_dispatcher(lambda request_id: spawn(run_launch_request, "Launch Request", request_id))
+    set_refresh_dispatcher(lambda run: spawn(run_quota_refresh, "Quota refresh", run))
     return web_app

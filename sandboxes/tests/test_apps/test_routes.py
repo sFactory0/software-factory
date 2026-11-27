@@ -164,7 +164,7 @@ class TestAppRoutes(unittest.TestCase):
     def test_homepage_serves_status_page_and_nextjs_builder_exposes_operator_flows(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
-        self.assertIn("Modal Sandbox Control Plane API", res.text)
+        self.assertIn("Factory Backend API", res.text)
 
         web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
         builder_tsx = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")

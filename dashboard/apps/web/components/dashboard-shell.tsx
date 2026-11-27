@@ -119,16 +119,16 @@ export function DashboardShell({
               <h1 className="text-sm sm:text-lg font-semibold tracking-tight text-ink flex flex-wrap items-center gap-1.5 sm:gap-2 leading-tight">
                 <span className="truncate">Factory Dashboard</span>
                 <span className="hidden sm:inline-flex text-xs px-2 py-0.5 rounded-full bg-primary/15 text-primary-active font-mono">
-                  Control Plane
+                  Factory Backend
                 </span>
                 {version &&
                   version.commit_short &&
                   version.commit_short !== "unknown" && (
                     <span
-                      title={`Control Plane Ref: ${version.ref} | Commit: ${version.commit}`}
+                      title={`Factory Backend Ref: ${version.ref} | Commit: ${version.commit}`}
                       className="text-[11px] px-1.5 sm:px-2 py-0.5 rounded-full bg-surface-card text-muted font-mono border border-hairline"
                     >
-                      CP {version.commit_short}
+                      Backend {version.commit_short}
                       {version.dirty ? "*" : ""}
                     </span>
                   )}

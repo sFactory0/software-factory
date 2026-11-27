@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from dataclasses import dataclass
 from pathlib import Path
 import shlex
@@ -82,6 +83,11 @@ DEPLOYER_TARGET = VpsWebStackTarget(
 def _find_compose_source_dir(folder_name: str, start_path: Path | None = None) -> Path:
     """Discovers a local Next.js stack directory containing deploy.sh and docker-compose.prod.yml."""
     current = (start_path or Path(__file__)).resolve()
+    if start_path is not None:
+        source = current / folder_name
+        if source.is_dir() and (source / "deploy.sh").is_file() and (source / "docker-compose.prod.yml").is_file():
+            return source
+        raise FileNotFoundError(f"Missing {folder_name} deployment sources in selected checkout: {current}")
     candidates = [
         resolve_factory_root() / folder_name,
         current.parent.parent / folder_name,
@@ -292,6 +298,9 @@ def _deploy_vps_nextjs_stack(
             raise ValueError(lookup_err or "Could not resolve Modal Control Plane URL.")
         creds = resolve_web_ui_credentials(repo_root=root, env=env_map or None, enforce=True)
         resolved_cf = resolve_cloudflare_dns_token(None, dotenv=env_map)
+        deployment_url = (env_map.get("DEPLOYMENT_BACKEND_URL") or os.environ.get("DEPLOYMENT_BACKEND_URL", "")).strip().rstrip("/")
+        if target == DEPLOYER_TARGET and not deployment_url:
+            raise ValueError("DEPLOYMENT_BACKEND_URL is required; deploy Deployment Backend first.")
     except (ValueError, RuntimeError) as exc:
         _emit(f"❌ {exc}", err=True)
         return 1
@@ -319,6 +328,8 @@ def _deploy_vps_nextjs_stack(
         compose_project=target.compose_project,
         dashboard_commit=commit_label,
     )
+    if target == DEPLOYER_TARGET:
+        remote_env["DEPLOYMENT_BACKEND_URL"] = deployment_url
     ok_env, msg_env = _write_remote_b64(
         target_cfg, f"{target_cfg.remote_dir}/.env", serialize_dotenv(remote_env), mode="0600",
     )

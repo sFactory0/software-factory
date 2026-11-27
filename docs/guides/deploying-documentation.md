@@ -18,11 +18,11 @@ The requirements select `.[dev,docs]`, including pytest, Zensical, MkDocs Materi
 zensical serve
 ```
 
-This serves a local development preview. The static build output goes to `site/`. The documentation test builds in strict mode when Zensical is on `PATH`; the manually dispatched CI workflow installs the docs extras so this check is exercised. Contract checks cover local links, CLI option references, registered MCP tool names, ADR indexing, and Hosted Sandbox Control Plane API routes.
+This serves a local development preview. The static build output goes to `site/`. The documentation test builds in strict mode when Zensical is on `PATH`; the manually dispatched CI workflow installs the docs extras so this check is exercised. Contract checks cover local links, CLI option references, registered MCP tool names, ADR indexing, and Factory Backend API routes.
 
 ## One-time Cloudflare Pages & DNS Setup
 
-Set the following values in the root `.env` (or environment) and redeploy the **Hosted Sandbox Control Plane** (`modal deploy sandboxes/sandbox/function.py`):
+Set the following values in the root `.env` (or environment) and refresh the **Deployment Backend** configuration through its [CLI upgrade sequence](deployment-backend.md#cli-recovery-and-independent-upgrades):
 
 ```env
 CLOUDFLARE_ACCOUNT_ID=your-account-id
@@ -40,7 +40,7 @@ Because `*.<APPS_BASE_DOMAIN>` routes to the VPS Host Ingress Proxy, wire `https
 
 Open **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) and click **Deploy Factory Docs**.
 
-The **Hosted Sandbox Control Plane** (`POST /api/docs/deploy`) spawns `run_docs_deploy` in a dedicated `docs_deploy_image` container, clones `main` from GitHub, runs `zensical build --strict`, writes `/deploy-info.json` (`commit`, `commit_short`, `deployed_at`) into `site/`, and uploads `site/` to Cloudflare Pages via Wrangler. **Dashboard Deployer** polls deployment logs independently of **Factory Dashboard** deploys and displays the live deployed commit from `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`.
+The **Deployment Backend** (`POST /api/docs/deploy`) spawns `run_docs_deploy` in a dedicated `docs_deploy_image` container, clones `main` from GitHub, runs `zensical build --strict`, writes `/deploy-info.json` (`commit`, `commit_short`, `deployed_at`) into `site/`, and uploads `site/` to Cloudflare Pages via Wrangler. **Dashboard Deployer** polls deployment logs independently of **Factory Dashboard** deploys and displays the live deployed commit from `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`.
 
 ## Manual CLI Deployment on Cloudflare Pages
 

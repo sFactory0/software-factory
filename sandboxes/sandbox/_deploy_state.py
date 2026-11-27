@@ -10,7 +10,11 @@ from typing import Any, Callable, TypeVar
 
 from pydantic import BaseModel
 
-from sandbox.apps._models import MAX_LAUNCH_LOG_LINES, utc_now_iso
+MAX_DEPLOY_LOG_LINES = 200
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 ACTIVE_DEPLOY_STATUSES: frozenset[str] = frozenset({"queued", "cloning", "building", "deploying"})
 STALE_DEPLOY_MINUTES = 20
@@ -171,7 +175,7 @@ def update_deploy_job(
     def _mutate(cur: _TDeployRecord) -> _TDeployRecord:
         merged = dict(updates)
         if append_logs:
-            merged["logs"] = [*cur.logs, *append_logs][-MAX_LAUNCH_LOG_LINES:]
+            merged["logs"] = [*cur.logs, *append_logs][-MAX_DEPLOY_LOG_LINES:]
         merged.setdefault("updated_at", utc_now_iso())
         return cur.model_copy(update=merged)
 

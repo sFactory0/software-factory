@@ -30,12 +30,12 @@ modal-sandbox [OPTIONS]
 | `--no-cloudflare` | flag | `False` | Disable Cloudflare application ingress; without a tunnel token startup also skips initialization. |
 | `--no-ssh-config` | flag | `False` | Do not automatically append SSH connection details to `~/.ssh/config`. |
 | `--sops` | flag | `False` | Retain Age private key in `~/.config/sops` for interactive debugging. |
-| `--remote` | flag | `False` | Delegate sandbox execution to the Hosted Sandbox Control Plane function. |
+| `--remote` | flag | `False` | Delegate sandbox execution to the Factory Backend function. |
 | `--snapshot <id>` | string | `None` | Capture a filesystem snapshot of a running sandbox ID. |
 | `--from-snapshot <img-id>` | string | `None` | Launch a fresh sandbox from an existing filesystem snapshot image ID. |
 | `--snapshot-ttl <days>` | integer | `30` | Snapshot retention period in days (used with `--snapshot`). |
 | `--terminate` | flag | `False` | Terminate the sandbox immediately after taking a snapshot. |
-| `--endpoint-url` | URL | `MODAL_SANDBOX_ENDPOINT_URL` | Hosted Sandbox Control Plane URL; only valid with `--remote`. |
+| `--endpoint-url` | URL | `MODAL_SANDBOX_ENDPOINT_URL` | Factory Backend URL; only valid with `--remote`. |
 | `--snapshot-timeout` | integer | `180` | Capture timeout in seconds; only valid with `--snapshot`, must be positive. |
 | `--profile` | string | `None` | Modal Profile for launch and in-sandbox tooling. |
 | `--t3-port` | integer | `3775` | T3 server port, used with `--t3`. |
@@ -207,7 +207,7 @@ modal-sandbox infra deploy
 | `--check-only` | flag | `False` | Probe SSH connection and remote Docker status without deploying files or starting containers. |
 
 ### `modal-sandbox infra dashboard`
-Deploys the Next.js **Factory Dashboard** (`dashboard/`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (or Modal SDK auto-discovery), and Cloudflare DNS-01 configuration from `.env`. Each deploy bakes `NEXT_PUBLIC_DASHBOARD_COMMIT` into the dashboard build so its commit badge appears alongside the Hosted Sandbox Control Plane badge, configures Caddy split apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` to Modal) alongside `https://resources.<APPS_BASE_DOMAIN>`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
+Deploys the Next.js **Factory Dashboard** (`dashboard/`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (or Modal SDK auto-discovery), and Cloudflare DNS-01 configuration from `.env`. Each deploy bakes `NEXT_PUBLIC_DASHBOARD_COMMIT` into the dashboard build so its commit badge appears alongside the Factory Backend badge, configures Caddy split apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` to Modal) alongside `https://resources.<APPS_BASE_DOMAIN>`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
 # Build and deploy production dashboard to /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
@@ -217,6 +217,8 @@ modal-sandbox infra dashboard
 Takes no additional flags; configuration is read from `.env`.
 
 ### `modal-sandbox infra deployer`
+
+Requires `DEPLOYMENT_BACKEND_URL` pointing to the independently bootstrapped Deployment Backend. See [deployment setup and recovery](deployment-backend.md). The web button deploys Factory Backend before Factory Dashboard; the CLI subcommand here updates only the deployment console itself.
 Deploys the standalone Next.js **Dashboard Deployer** (`dashboard-deployer/`) to `/opt/dashboard-deployer` (`dashboard-deployer-web:3000`) on the VPS, wires `https://deploy.<APPS_BASE_DOMAIN>` through `/opt/caddy/conf/apps/dashboard-deployer.caddy`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash

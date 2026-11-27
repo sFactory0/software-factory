@@ -16,18 +16,15 @@ from sandbox.core import LaunchResponse, SnapshotResponse
 from sandbox.function import (
     CONTROL_PLANE_APT_PACKAGES,
     CONTROL_PLANE_PIP_PACKAGES,
-    DOCS_DEPLOY_APT_PACKAGES,
-    DOCS_DEPLOY_PIP_PACKAGES,
-    DOCS_DEPLOY_RUN_COMMANDS,
     collect_control_plane_secrets,
-    docs_deploy_image,
     image as control_plane_image,
     resolve_and_validate_web_credentials,
-    run_docs_deploy,
     validate_clean_working_tree,
     validate_deployment_credentials,
     web_app,
 )
+from sandbox.deployments._images import (DOCS_DEPLOY_APT_PACKAGES, DOCS_DEPLOY_PIP_PACKAGES,
+    DOCS_DEPLOY_RUN_COMMANDS, docs_deploy_image)
 from sandbox.main import run_remote_request, run_sandbox_launch
 from shared.image import SOPS_INSTALL_COMMANDS, SOPS_VERSION
 
@@ -466,7 +463,8 @@ class TestSandboxCliRemoteIntegration(unittest.TestCase):
         }
         self.assertIn("/root/sandbox/docs_deploy.py", mounted_files)
         self.assertIn("/root/shared/image.py", mounted_files)
-        self.assertIsNotNone(run_docs_deploy)
+        import sandbox.function as backend
+        self.assertFalse(hasattr(backend, "run_docs_deploy"))
 
 
 if __name__ == "__main__":

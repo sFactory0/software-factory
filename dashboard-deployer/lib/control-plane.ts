@@ -82,6 +82,18 @@ export function resolveControlPlaneOrigin(env: NodeJS.ProcessEnv = process.env):
   return `${parsed.protocol}//${parsed.host}`;
 }
 
+export function resolveDeploymentBackendOrigin(env: NodeJS.ProcessEnv = process.env): string {
+  try {
+    return resolveControlPlaneOrigin({ ...env,
+      SANDBOX_CONTROL_PLANE_URL: env.DEPLOYMENT_BACKEND_URL,
+      SANDBOX_DASHBOARD_UPSTREAM: undefined,
+    });
+  } catch (error) {
+    throw new ControlPlaneConfigError(String(error instanceof Error ? error.message : error)
+      .replaceAll("SANDBOX_CONTROL_PLANE_URL", "DEPLOYMENT_BACKEND_URL"));
+  }
+}
+
 export function resolveControlPlaneAuthHeader(env: NodeJS.ProcessEnv = process.env): string {
   const user = env.WEB_UI_USERNAME?.trim();
   const pass = env.WEB_UI_PASSWORD?.trim();
@@ -111,7 +123,7 @@ export async function proxyControlPlaneRequest(
   let targetUrl: string;
   let authHeader: string;
   try {
-    const origin = resolveControlPlaneOrigin(env);
+    const origin = resolveDeploymentBackendOrigin(env);
     authHeader = resolveControlPlaneAuthHeader(env);
     targetUrl = `${origin}${path}`;
   } catch (err) {
@@ -139,7 +151,7 @@ export async function proxyControlPlaneRequest(
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     return Response.json(
-      { detail: `Failed connecting to Sandbox Control Plane: ${detail}` },
+      { detail: `Failed connecting to Deployment Backend: ${detail}` },
       { status: 502 },
     );
   }
@@ -232,76 +244,49 @@ export async function gatherDeployerStatus(
   const docsTargetUrl = baseDomain ? `https://docs.${baseDomain}` : null;
   const deployerCommit = env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() || null;
 
-  let origin: string | null = null;
+  let backendOrigin: string | null = null;
+  let deployOrigin: string | null = null;
   let authHeader: string | null = null;
-  let configError: string | null = null;
+  let backendError: string | null = null;
+  let deploymentError: string | null = null;
+  try { backendOrigin = resolveControlPlaneOrigin(env); }
+  catch (error) { backendError = String(error instanceof Error ? error.message : error); }
   try {
-    origin = resolveControlPlaneOrigin(env);
+    deployOrigin = resolveDeploymentBackendOrigin(env);
     authHeader = resolveControlPlaneAuthHeader(env);
-  } catch (err) {
-    configError = err instanceof Error ? err.message : "Invalid Control Plane configuration.";
-  }
+  } catch (error) { deploymentError = String(error instanceof Error ? error.message : error); }
 
+  const headers = { Authorization: authHeader ?? "", Accept: "application/json" };
+  async function probe(origin: string | null, path: string): Promise<Response | null> {
+    if (!origin || !authHeader) return null;
+    return fetchImpl(`${origin}${path}`, { headers, cache: "no-store", signal: AbortSignal.timeout(5000) });
+  }
+  const [versionResult, deploymentResult, docsResult, liveHealth, liveDocs] = await Promise.all([
+    probe(backendOrigin, "/api/version").catch(() => null),
+    probe(deployOrigin, "/api/dashboard/deploy").catch(() => null),
+    probe(deployOrigin, "/api/docs/deploy").catch(() => null),
+    fetchLiveDashboardHealth(targetUrl, fetchImpl), fetchLiveDocsInfo(docsTargetUrl, fetchImpl),
+  ]);
   let controlPlaneVersion: VersionInfo | null = null;
   let latestDeploy: DashboardDeployRecord | null = null;
   let latestDocsDeploy: DocsDeployRecord | null = null;
-  let cpError = configError;
-
-  const liveDashboardPromise = fetchLiveDashboardHealth(targetUrl, fetchImpl);
-  const liveDocsPromise = fetchLiveDocsInfo(docsTargetUrl, fetchImpl);
-
-  if (origin && authHeader) {
-    const headers = { Authorization: authHeader, Accept: "application/json" };
-    const [versionRes, deployRes, docsDeployRes] = await Promise.allSettled([
-      fetchImpl(`${origin}/api/version`, { headers, cache: "no-store" }),
-      fetchImpl(`${origin}/api/dashboard/deploy`, { headers, cache: "no-store" }),
-      fetchImpl(`${origin}/api/docs/deploy`, { headers, cache: "no-store" }),
-    ]);
-
-    if (versionRes.status === "fulfilled" && versionRes.value.ok) {
-      try {
-        controlPlaneVersion = VersionInfoSchema.parse(await versionRes.value.json());
-      } catch {
-        // Ignore malformed version payload.
-      }
-    } else if (versionRes.status === "rejected" && !cpError) {
-      cpError = `Failed reaching Sandbox Control Plane: ${String(versionRes.reason)}`;
-    } else if (versionRes.status === "fulfilled" && !versionRes.value.ok && !cpError) {
-      cpError = `Sandbox Control Plane returned HTTP ${versionRes.value.status}.`;
-    }
-
-    if (deployRes.status === "fulfilled" && deployRes.value.ok) {
-      try {
-        latestDeploy = DashboardDeployStatusResponseSchema.parse(await deployRes.value.json()).deploy;
-      } catch {
-        // Ignore malformed deploy payload.
-      }
-    }
-
-    if (docsDeployRes.status === "fulfilled" && docsDeployRes.value.ok) {
-      try {
-        latestDocsDeploy = DocsDeployStatusResponseSchema.parse(await docsDeployRes.value.json()).deploy;
-      } catch {
-        // Ignore malformed docs deploy payload.
-      }
-    }
-  }
-
-  const [liveHealth, liveDocs] = await Promise.all([liveDashboardPromise, liveDocsPromise]);
-
+  if (versionResult?.ok) {
+    controlPlaneVersion = VersionInfoSchema.safeParse(await versionResult.json().catch(() => null)).data ?? null;
+  } else if (backendOrigin) { backendError ??= "Factory Backend is unavailable or in maintenance."; }
+  if (deploymentResult?.ok) {
+    latestDeploy = DashboardDeployStatusResponseSchema.safeParse(await deploymentResult.json().catch(() => null)).data?.deploy ?? null;
+  } else if (deployOrigin) { deploymentError ??= "Deployment Backend is unavailable."; }
+  if (docsResult?.ok) {
+    latestDocsDeploy = DocsDeployStatusResponseSchema.safeParse(await docsResult.json().catch(() => null)).data?.deploy ?? null;
+  } else if (deployOrigin) { deploymentError ??= "Deployment Backend documentation status is unavailable."; }
   return {
-    apps_base_domain: baseDomain,
-    target_url: targetUrl,
-    docs_target_url: docsTargetUrl,
+    apps_base_domain: baseDomain, target_url: targetUrl, docs_target_url: docsTargetUrl,
     deployer_commit: deployerCommit,
-    control_plane_configured: Boolean(origin && authHeader),
-    control_plane_error: cpError,
+    control_plane_configured: Boolean(backendOrigin && authHeader), control_plane_error: backendError,
     control_plane_version: controlPlaneVersion,
-    live_dashboard_commit: liveHealth.commit,
-    live_dashboard_reachable: liveHealth.reachable,
-    live_docs_commit: liveDocs.commit,
-    live_docs_reachable: liveDocs.reachable,
-    latest_deploy: latestDeploy,
-    latest_docs_deploy: latestDocsDeploy,
+    deployment_backend_configured: Boolean(deployOrigin && authHeader), deployment_backend_error: deploymentError,
+    live_dashboard_commit: liveHealth.commit, live_dashboard_reachable: liveHealth.reachable,
+    live_docs_commit: liveDocs.commit, live_docs_reachable: liveDocs.reachable,
+    latest_deploy: latestDeploy, latest_docs_deploy: latestDocsDeploy,
   };
 }

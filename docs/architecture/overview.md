@@ -2,7 +2,7 @@
 
 Software Factory partitions cloud execution environments, the Factory Dashboard, persistent database and storage infrastructure, and the App Template (see [ADR 0081](../adr/0081-monorepo-architecture-for-execution-and-resource-planes.md), [ADR 0087](../adr/0087-app-template-and-scaffolder-integration.md), and [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md)):
 
-1. **Execution Plane (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes running on [Modal](https://modal.com) with OpenSSH, Cloudflare ingress, integrated AI developer tooling, the Python App Scaffolder (`create-app`), and the Hosted Sandbox Control Plane built with FastAPI (`sandboxes/sandbox/function.py`).
+1. **Execution Plane (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes running on [Modal](https://modal.com) with OpenSSH, Cloudflare ingress, integrated AI developer tooling, the Python App Scaffolder (`create-app`), and the Factory Backend built with FastAPI (`sandboxes/sandbox/function.py`).
 2. **Factory Dashboard (`dashboard/`)**: Modular Next.js 16 + React 19 browser interface and same-origin Basic-Auth BFF proxy (`dashboard/apps/web`) hosted on the VPS (`/opt/sandbox-dashboard`) behind Caddy (`https://<APPS_BASE_DOMAIN>`).
 3. **Resource Plane (`resource-plane/`)**: Persistent application resource subsystem hosted on a dedicated Linux VPS or local Docker environment, providing isolated PostgreSQL 16 databases, SeaweedFS S3 object storage buckets, root TLS CA generation, the Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), and the Resource Plane Management API over MCP (`POST /api/mcp`).
 4. **App Template (`app-template/`)**: Canonical Next.js 16 + optional Expo React Native starter blueprint materialized by `create-app` (and staged into `/opt/app-template` inside Modal sandboxes).
@@ -16,7 +16,7 @@ flowchart TD
     subgraph ControlSurfaces["Control Surfaces"]
         CLI["modal-sandbox CLI<br/>(sandboxes/sandbox/main.py)"]
         DashboardWeb["Factory Dashboard & BFF<br/>(dashboard/ -> /opt/sandbox-dashboard)"]
-        Dashboard["Hosted Sandbox Control Plane API & Coordinator<br/>(sandboxes/sandbox/function.py)"]
+        Dashboard["Factory Backend API & Coordinator<br/>(sandboxes/sandbox/function.py)"]
         RPConsole["Resources Dashboard &<br/>Resource Plane Management API<br/>(resource-plane/apps/web)"]
     end
 
@@ -69,7 +69,7 @@ flowchart TD
 ### 1. Execution Plane (`sandboxes/`)
 
 - **`sandboxes/sandbox/main.py`**: The primary CLI entrypoint (`modal-sandbox`). Parses runtime flags, resolves local configuration, triggers snapshots, and dispatches subcommands (including `modal-sandbox infra deploy`).
-- **`sandboxes/sandbox/function.py`**: Hosted Sandbox Control Plane served through FastAPI via `@modal.asgi_app()`. Exposes the REST API (`POST /api/apps`, `GET /api/primes`, `GET /api/github/repos`, `GET /api/sandboxes/costs`, `POST /api/sandboxes`, `POST /launch`, etc.), spawned Launch Request worker (`run_launch_request`), serialized **Factory State Authority** (`factory-state-v1`), and minimal authenticated status page (`GET /`).
+- **`sandboxes/sandbox/function.py`**: Factory Backend served through FastAPI via `@modal.asgi_app()`. Exposes the REST API (`POST /api/apps`, `GET /api/primes`, `GET /api/github/repos`, `GET /api/sandboxes/costs`, `POST /api/sandboxes`, `POST /launch`, etc.), spawned Launch Request worker (`run_launch_request`), serialized **Factory State Authority** (`factory-state-v1`), and minimal authenticated status page (`GET /`).
 - **`sandboxes/sandbox/launcher.py`**: Unified sandbox runner orchestrating container and Linux VM creation via the Modal client SDK.
 - **`sandboxes/shared/image.py`**: Composable base and runtime image definitions with prebaked developer utilities and toolchains.
 - **`sandboxes/sandbox/env_store.py`**: Retrieves and decrypts target repository secrets host-side from the Central Config Store (`config` under `env/<repo>/`) before injecting them into sandboxes via `modal.Secret`.
@@ -79,8 +79,9 @@ flowchart TD
 ### 2. Factory Dashboard (`dashboard/`) & Dashboard Deployer (`dashboard-deployer/`)
 
 - **`dashboard/apps/web`**: Next.js 16 + React 19 UI providing the Builder (`/`), Sandboxes (`/sandboxes`), Snapshots (`/snapshots`), and Scratchpad (`/scratchpad` Ideas & Raw) views, plus header links to Resources Dashboard, Dashboard Deployer, and Factory Docs when `APPS_BASE_DOMAIN` is configured.
-- **`dashboard-deployer/`**: Standalone Next.js 16 + React 19 deployment console (`/opt/dashboard-deployer`, `https://deploy.<APPS_BASE_DOMAIN>`, deployed via `modal-sandbox infra deployer`) that independently triggers async GitHub `main` builds and deploys of `dashboard/` to `https://<APPS_BASE_DOMAIN>` (`POST /api/dashboard/deploy`) and **Factory Docs** to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` (`POST /api/docs/deploy`).
-- **Same-Origin BFF Proxy**: Next.js middleware enforces HTTP Basic Authentication (`WEB_UI_USERNAME` / `WEB_UI_PASSWORD`) and forwards `/api/[...path]` (with SSE streaming support in `dashboard/`) to `SANDBOX_CONTROL_PLANE_URL`.
+- **`sandboxes/sandbox/deployment_function.py`**: Independent Deployment Backend with durable jobs and maintenance admission on `factory-deployment-state-v1`; deploys/verifies Factory Backend before Factory Dashboard at one pinned commit and runs independent Factory Docs publishing. See [deployment operations](../guides/deployment-backend.md).
+- **`dashboard-deployer/`**: Standalone Next.js 16 + React 19 deployment console (`/opt/dashboard-deployer`, `https://deploy.<APPS_BASE_DOMAIN>`, deployed via `modal-sandbox infra deployer`) that independently triggers async GitHub `main` combined Factory Backend and Factory Dashboard deploys to `https://<APPS_BASE_DOMAIN>` (`POST /api/dashboard/deploy`) and **Factory Docs** to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` (`POST /api/docs/deploy`).
+- **Same-Origin BFF Proxy**: Next.js middleware enforces HTTP Basic Authentication (`WEB_UI_USERNAME` / `WEB_UI_PASSWORD`) and forwards `/api/[...path]` (with SSE streaming support in `dashboard/`) to `SANDBOX_CONTROL_PLANE_URL`. Dashboard Deployer sends deployment/status requests to `DEPLOYMENT_BACKEND_URL` independently of Factory Backend availability.
 - **VPS Stack**: **Factory Dashboard** is deployed to `/opt/sandbox-dashboard` (`https://<APPS_BASE_DOMAIN>`) via `modal-sandbox infra dashboard`, keeping Modal CLI paths (`/launch`, `/snapshot`, `/health`, `/api/codex/profiles`) routed directly to Modal.
 
 ### 3. Resource Plane (`resource-plane/`)

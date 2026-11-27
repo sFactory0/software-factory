@@ -1,192 +1,232 @@
-"""Unit tests for Control-Plane-backed dashboard deployment."""
+"""Independent deployment policy exercised through its durable state interface."""
 
-from __future__ import annotations
-
-import base64
-from datetime import datetime, timedelta, timezone
-import os
 from pathlib import Path
-import tempfile
-import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+import pytest
 
-from sandbox.apps._store import FactoryStateStore, set_default_store
-from sandbox.dashboard_self_deploy import (
-    DashboardDeployConflictError,
-    DashboardDeployRecord,
-    clone_latest_main,
-    ensure_headless_ssh_config,
-    execute_dashboard_self_deploy,
-    resolve_control_plane_ssh_private_key,
-    set_dashboard_deploy_dispatcher,
-)
-from sandbox.function import web_app
+from sandbox.deployments._api import router
+from sandbox.deployments._configuration import encode_configuration, deployment_identity
+from sandbox.deployments._pipeline import execute
+from sandbox.deployments._state import DeploymentState, dispatch
+from sandbox.dashboard_self_deploy import DashboardDeployConflictError
+from sandbox.web import check_authentication
 
-AUTH_ENV = {
-    "WEB_UI_USERNAME": "admin",
-    "WEB_UI_PASSWORD": "secretpassword",
-}
-BASIC_AUTH = {
-    "Authorization": f"Basic {base64.b64encode(b'admin:secretpassword').decode('utf-8')}",
-}
+NEW, OLD = "a" * 40, "b" * 40
 
 
-class TestDashboardSelfDeploy(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.tmp_path = Path(self.tmp.name)
-        self.store = FactoryStateStore(self.tmp_path / "state")
-        set_default_store(self.store)
-        set_dashboard_deploy_dispatcher(None)
-
-    def tearDown(self):
-        set_dashboard_deploy_dispatcher(None)
-        set_default_store(None)
-        self.tmp.cleanup()
-
-    def test_store_create_single_flight_and_stale_recovery(self):
-        rec = self.store.create_dashboard_deploy(control_plane_url="https://cp.modal.run")
-        self.assertEqual(rec.target, "apex")
-        self.assertEqual(rec.status, "queued")
-        self.assertEqual(self.store.get_latest_dashboard_deploy().deploy_id, rec.deploy_id)
-
-        with self.assertRaises(DashboardDeployConflictError):
-            self.store.create_dashboard_deploy()
-
-        stale_ts = (datetime.now(timezone.utc) - timedelta(minutes=25)).isoformat()
-        self.store.update_dashboard_deploy(rec.deploy_id, updated_at=stale_ts)
-        rec2 = self.store.create_dashboard_deploy()
-        self.assertEqual(rec2.target, "apex")
-        self.assertNotEqual(rec2.deploy_id, rec.deploy_id)
-
-    def test_resolve_control_plane_ssh_private_key_env_and_vault(self):
-        with patch.dict(os.environ, {"RESOURCE_PLANE_SSH_PRIVATE_KEY": "KEY_DATA\n"}, clear=True):
-            self.assertEqual(resolve_control_plane_ssh_private_key(), "KEY_DATA\n")
-
-        with (
-            patch.dict(
-                os.environ,
-                {"GH_ORG_NAME": "org", "GH_TOKEN": "tok", "AGE_PRIVATE_KEY": "AGE-SECRET"},
-                clear=True,
-            ),
-            patch("sandbox.dashboard_self_deploy.fetch_vault_env_raw", return_value="VAULT_KEY\n") as mock_fetch,
-        ):
-            self.assertEqual(resolve_control_plane_ssh_private_key(), "VAULT_KEY\n")
-            mock_fetch.assert_called_once_with(
-                "software-factory",
-                org_name="org",
-                gh_token="tok",
-                age_key="AGE-SECRET",
-                target_filename="resource_plane_ssh",
-            )
-
-        with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaises(ValueError):
-                resolve_control_plane_ssh_private_key()
-
-    def test_ensure_headless_ssh_config_is_idempotent(self):
-        ssh_dir = self.tmp_path / "ssh"
-        ensure_headless_ssh_config(ssh_dir)
-        cfg = ssh_dir / "config"
-        first = cfg.read_text(encoding="utf-8")
-        self.assertIn("StrictHostKeyChecking accept-new", first)
-        ensure_headless_ssh_config(ssh_dir)
-        self.assertEqual(cfg.read_text(encoding="utf-8"), first)
-
-    @patch("sandbox.dashboard_self_deploy.subprocess.run")
-    def test_clone_latest_main_returns_short_sha(self, mock_run):
-        mock_run.side_effect = [
-            type("CP", (), {"returncode": 0, "stdout": "", "stderr": ""})(),
-            type("CP", (), {"returncode": 0, "stdout": "abc1234\n", "stderr": ""})(),
-        ]
-        sha = clone_latest_main(self.tmp_path / "repo", org_name="sFactory0", gh_token="ghp_test")
-        self.assertEqual(sha, "abc1234")
-        clone_args = mock_run.call_args_list[0].args[0]
-        self.assertIn("https://github.com/sFactory0/software-factory.git", clone_args)
-        self.assertIn("main", clone_args)
-
-    def test_execute_dashboard_self_deploy_success_and_failure(self):
-        rec = self.store.create_dashboard_deploy(control_plane_url="https://cp.modal.run")
-        env = {
-            "GH_ORG_NAME": "sFactory0",
-            "GH_TOKEN": "ghp_tok",
-            "RESOURCE_PLANE_SSH_HOST": "1.2.3.4",
-            "APPS_BASE_DOMAIN": "apps.example.com",
-            "WEB_UI_USERNAME": "admin",
-            "WEB_UI_PASSWORD": "pw",
-        }
-        seen_calls: list[dict] = []
-
-        def _fake_deploy(vps_cfg, **kwargs):
-            seen_calls.append({"vps": vps_cfg, **kwargs})
-            kwargs["log_cb"]("Deployed apex")
-            return 0
-
-        with patch.dict(os.environ, env, clear=True), patch("sandbox.dashboard_self_deploy.ensure_headless_ssh_config"):
-            done = execute_dashboard_self_deploy(
-                rec.deploy_id,
-                store=self.store,
-                clone_fn=lambda dest, **_kw: "deadbee",
-                resolve_ssh_key_fn=lambda: "-----BEGIN TEST-----\n",
-                deploy_fn=_fake_deploy,
-            )
-        self.assertEqual(done.status, "ready")
-        self.assertEqual(done.target_url, "https://apps.example.com")
-        self.assertEqual(done.commit_short, "deadbee")
-        self.assertNotIn("subdomain", seen_calls[0])
-        self.assertEqual(seen_calls[0]["dashboard_commit"], "deadbee")
-        self.assertFalse(seen_calls[0]["vps"].key_path.exists())
-
-        rec_fail = self.store.create_dashboard_deploy()
-        with patch.dict(os.environ, env, clear=True), patch("sandbox.dashboard_self_deploy.ensure_headless_ssh_config"):
-            failed = execute_dashboard_self_deploy(
-                rec_fail.deploy_id,
-                store=self.store,
-                clone_fn=lambda dest, **_kw: "cafebabe",
-                resolve_ssh_key_fn=lambda: "-----BEGIN TEST-----\n",
-                deploy_fn=lambda _vps, **kwargs: (kwargs["log_cb"]("SSH error"), 1)[1],
-            )
-        self.assertEqual(failed.status, "failed")
-        self.assertIn("SSH error", failed.error or "")
-
-    def test_api_routes_queue_conflict_and_status(self):
-        dispatched: list[str] = []
-        set_dashboard_deploy_dispatcher(lambda deploy_id: dispatched.append(deploy_id))
-        with patch.dict(os.environ, AUTH_ENV, clear=True):
-            client = TestClient(web_app)
-            empty_res = client.get("/api/dashboard/deploy", headers=BASIC_AUTH)
-            self.assertEqual(empty_res.status_code, 200)
-            self.assertIsNone(empty_res.json()["deploy"])
-
-            bad_res = client.post(
-                "/api/dashboard/deploy",
-                headers=BASIC_AUTH,
-                json={"target": "subdomain"},
-            )
-            self.assertEqual(bad_res.status_code, 422)
-
-            create_res = client.post("/api/dashboard/deploy", headers=BASIC_AUTH)
-            self.assertEqual(create_res.status_code, 202)
-            body = DashboardDeployRecord.model_validate(create_res.json())
-            self.assertEqual(body.target, "apex")
-            self.assertEqual(dispatched, [body.deploy_id])
-
-            conflict_res = client.post(
-                "/api/dashboard/deploy",
-                headers=BASIC_AUTH,
-                json={"target": "apex"},
-            )
-            self.assertEqual(conflict_res.status_code, 409)
-
-            get_res = client.get(f"/api/dashboard/deploy/{body.deploy_id}", headers=BASIC_AUTH)
-            self.assertEqual(get_res.status_code, 200)
-            self.assertEqual(get_res.json()["deploy_id"], body.deploy_id)
-
-            missing_res = client.get("/api/dashboard/deploy/missing-id", headers=BASIC_AUTH)
-            self.assertEqual(missing_res.status_code, 404)
+@pytest.fixture
+def store(tmp_path):
+    return DeploymentState(root_dir=tmp_path)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def job(store):
+    record = store.create_dashboard_deploy()
+    return store.update_dashboard_deploy(record.deploy_id, commit=NEW, commit_short=NEW[:7])
+
+
+class Runtime:
+    def __init__(self, log):
+        self.log = log
+        self.values = {"CUSTOM_SETTING": "preserve-me"}
+        self.origin = "https://backend.modal.run"
+        self.events = []
+        self.fail_backend = False
+        self.fail_dashboard = False
+        self.fail_restore = False
+        self.fail_preflight = False
+
+    def checkout(self, path, commit):
+        self.events.append(("checkout", commit))
+        definition = path / "sandboxes/sandbox/function.py"
+        definition.parent.mkdir(parents=True)
+        definition.touch()
+        return path
+
+    def version(self):
+        return {"commit": OLD}
+
+    def previous_configuration(self):
+        return {"CUSTOM_SETTING": "old-value"}
+
+    def snapshot(self, values):
+        return values["CUSTOM_SETTING"]
+
+    def stop_backend(self):
+        self.events.append(("stop",))
+
+    def preflight_backend(self, root):
+        self.events.append(("preflight",))
+        if self.fail_preflight:
+            raise RuntimeError("Maintenance protocol missing")
+
+    def use_verified_configuration(self, secret):
+        assert secret == "preserve-me"
+
+    def deploy_backend(self, path, config):
+        self.events.append(("backend", config))
+
+    def verify_backend(self, commit):
+        self.events.append(("verify", commit))
+        if (commit == NEW and self.fail_backend) or (commit == OLD and self.fail_restore):
+            raise RuntimeError("Verification failed")
+
+    def deploy_dashboard(self, path, commit):
+        self.events.append(("dashboard", commit))
+        self.log("Dashboard build started")
+        if self.fail_dashboard:
+            raise RuntimeError("Dashboard build failed")
+        return "https://apps.example.com"
+
+
+def run(store, record, **failures):
+    runtime = Runtime(lambda msg: store.update_dashboard_deploy(record.deploy_id, append_logs=[msg]))
+    for name, value in failures.items():
+        setattr(runtime, name, value)
+    result = execute(record.deploy_id, store, runtime_factory=lambda log: runtime)
+    return result, runtime
+
+
+def test_backend_first_same_commit_and_durable_logs(store):
+    result, runtime = run(store, job(store))
+    assert result.status == "ready"
+    assert result.backend_verified
+    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
+    assert ("backend", "preserve-me") in runtime.events
+    assert result.previous_config_secret == "old-value"
+    assert result.commit == NEW
+    assert "Dashboard build started" in store.get_dashboard_deploy(result.deploy_id).logs
+    assert store.admission_status()["owner"] is None
+
+
+def test_failed_replacement_restores_old_revision_and_configuration(store):
+    result, runtime = run(store, job(store), fail_backend=True)
+    assert result.status == "failed"
+    assert ("backend", "old-value") in runtime.events
+    assert ("verify", OLD) in runtime.events
+    assert not any(event[0] == "dashboard" for event in runtime.events)
+    assert store.admission_status()["owner"] is None
+
+
+def test_failed_restoration_preserves_maintenance_and_blocks_new_jobs(store):
+    result, _ = run(store, job(store), fail_backend=True, fail_restore=True)
+    assert "operator intervention" in result.error
+    assert store.admission_status()["owner"] == result.deploy_id
+    with pytest.raises(DashboardDeployConflictError):
+        store.create_dashboard_deploy()
+
+
+def test_dashboard_failure_and_retry_never_redeploy_backend(store):
+    partial, _ = run(store, job(store), fail_dashboard=True)
+    assert partial.status == "partial" and partial.backend_verified
+    retry = store.retry_dashboard(partial.deploy_id)
+    assert retry.commit == NEW and retry.dashboard_only
+    result, runtime = run(store, retry)
+    assert result.status == "ready"
+    assert ("verify", NEW) in runtime.events
+    assert not any(event[0] in ("backend", "stop") for event in runtime.events)
+
+
+def test_active_job_does_not_expire_during_long_build(store):
+    first = job(store)
+    store.update_dashboard_deploy(first.deploy_id, status="backend", updated_at="2000-01-01T00:00:00+00:00")
+    with pytest.raises(DashboardDeployConflictError):
+        store.create_dashboard_deploy()
+
+
+def test_duplicate_worker_delivery_does_not_execute_twice(store):
+    record = job(store)
+    assert store.claim_deployment(record.deploy_id, "first-owner")
+    factory = Mock()
+    execute(record.deploy_id, store, runtime_factory=factory)
+    factory.assert_not_called()
+
+
+def test_drain_timeout_preserves_old_backend_and_reports_blockers(store):
+    record = job(store)
+    store.admit("busy", "Launch Request 123")
+    runtime = Runtime(lambda message: None)
+    ticks = iter([0, 901])
+    result = execute(record.deploy_id, store, runtime_factory=lambda log: runtime,
+                     clock=lambda: next(ticks), sleep=lambda seconds: None)
+    assert result.status == "failed" and "Launch Request 123" in result.error
+    assert not any(event[0] == "stop" for event in runtime.events)
+    assert store.admission_status()["owner"] is None
+    assert "busy" in store.admission_status()["active"]
+
+
+def test_gate_tracks_children_and_state_calls_but_denies_new_requests(store):
+    dispatch(store, "admit", ("http", "HTTP request"), {})
+    dispatch(store, "close_admission", ("deployment",), {})
+    with pytest.raises(RuntimeError):
+        dispatch(store, "admit", ("new", "New HTTP request"), {})
+    dispatch(store, "admit", ("worker", "Queued launch"), {"parent": "http"})
+    dispatch(store, "release", ("http",), {})
+    dispatch(store, "admit", ("state", "State RPC"), {"parent": "worker"})
+    assert set(store.admission_status()["active"]) == {"worker", "state"}
+    restarted = DeploymentState(root_dir=store.root_dir)
+    assert restarted.admission_status()["owner"] == "deployment"
+    with pytest.raises(RuntimeError):
+        restarted.open_admission("unrelated")
+
+
+def test_retry_rejects_failed_and_superseded_jobs(store):
+    first = job(store)
+    store.update_dashboard_deploy(first.deploy_id, status="failed")
+    with pytest.raises(ValueError):
+        store.retry_dashboard(first.deploy_id)
+    store.update_dashboard_deploy(first.deploy_id, status="partial", backend_verified=True)
+    second = job(store)
+    store.update_dashboard_deploy(second.deploy_id, status="ready")
+    with pytest.raises(ValueError):
+        store.retry_dashboard(first.deploy_id)
+
+
+def test_configuration_preserves_unknown_keys_and_requires_explicit_identity():
+    values = {"CUSTOM_SETTING": "custom", "WEB_UI_PASSWORD": "secret", "SOFTWARE_FACTORY_COMMIT": OLD}
+    encoded = encode_configuration(values)
+    assert "CUSTOM_SETTING" in encoded["DEPLOYMENT_FACTORY_CONFIG"]
+    assert "SOFTWARE_FACTORY_COMMIT" not in encoded["DEPLOYMENT_FACTORY_CONFIG"]
+    assert encoded["FACTORY_CONFIG_ID"] == encode_configuration(dict(reversed(list(values.items()))))["FACTORY_CONFIG_ID"]
+    with pytest.raises(ValueError):
+        deployment_identity(values)
+    identity = deployment_identity({"MODAL_TOKENS": '[{"name":"prod","token_id":"id","token_secret":"secret","active":true}]'})
+    assert identity["MODAL_TOKEN_ID"] == "id"
+
+
+def test_api_pins_main_at_enqueue_and_status_does_not_use_factory_state(store, monkeypatch):
+    from sandbox.deployments import _api
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "password")
+    monkeypatch.setenv("DEPLOYMENT_BACKEND_MODE", "1")
+    monkeypatch.setenv("DEPLOYMENT_FACTORY_CONFIG", '{"GH_ORG_NAME":"example","GH_TOKEN":"token"}')
+    monkeypatch.setattr(_api, "store", lambda: store)
+    monkeypatch.setattr(_api, "resolve_main", lambda values: NEW)
+    app = FastAPI()
+    app.include_router(router, dependencies=[Depends(check_authentication)])
+    client = TestClient(app)
+    assert client.post("/api/dashboard/deploy").status_code == 401
+    with patch("sandbox.deployments._api.modal.Function.from_name") as worker:
+        response = client.post("/api/dashboard/deploy", auth=("operator", "password"))
+        assert response.status_code == 202
+        data = response.json()
+        assert data["commit"] == NEW
+        worker.return_value.spawn.assert_called_once_with(data["deploy_id"])
+        latest = client.get("/api/dashboard/deploy", auth=("operator", "password")).json()
+        assert latest["deploy"]["commit"] == NEW
+
+
+def test_incompatible_selected_source_fails_before_maintenance(store):
+    result, runtime = run(store, job(store), fail_preflight=True)
+    assert result.status == "failed"
+    assert not any(event[0] == "stop" for event in runtime.events)
+    assert store.admission_status()["owner"] is None
+
+
+def test_lost_dispatch_acknowledgment_cannot_overwrite_a_running_or_finished_job(store):
+    record = job(store)
+    assert store.claim_deployment(record.deploy_id, "worker")
+    store.update_dashboard_deploy(record.deploy_id, status="ready", backend_verified=True)
+    assert store.fail_dispatch(record.deploy_id).status == "ready"

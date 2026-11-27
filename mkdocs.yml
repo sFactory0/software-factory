@@ -76,7 +76,8 @@ nav:
 - User Guides:
   - CLI Reference: guides/cli.md
   - Application Creation & Deployment: guides/applications.md
-  - Hosted Sandbox Control Plane: guides/control-plane.md
+  - Factory Backend: guides/control-plane.md
+  - Deployment Backend: guides/deployment-backend.md
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
   - Object Storage Recovery: guides/storage-recovery.md
   - AI Developer Tooling: guides/ai-tooling.md
@@ -123,7 +124,7 @@ nav:
     - '0037: Git History Secret Sanitization and OAuth Parameterization': adr/0037-git-history-secret-sanitization-and-oauth-parameterization.md
     - '0038: Centralized Organization Credentials and In-Repo Secrets Architecture': adr/0038-centralized-org-credentials-and-in-repo-secrets.md
     - '0039: Pre-bake GitHub CLI in Shared Base Image': adr/0039-prebake-github-cli-in-shared-base-image.md
-    - '0040: Hosted Sandbox Control Plane Function': adr/0040-hosted-sandbox-control-plane-function.md
+    - '0040: Factory Backend Function': adr/0040-hosted-sandbox-control-plane-function.md
     - '0041: Automatic SSH Config Registration for Modal Sandboxes': adr/0041-automatic-ssh-config-registration-for-sandboxes.md
     - '0042: Modal Tunnel Pairing URL and QR Code in T3 Code CLI': adr/0042-modal-tunnel-pairing-url-in-t3-code-cli.md
     - '0043: Sandbox Dot Directories for Staged Secrets and Scripts': adr/0043-sandbox-dot-directories-for-secrets-and-scripts.md
@@ -189,6 +190,7 @@ nav:
     - '0102: Factory Project Inventory and App Template Releases': adr/0102-factory-project-inventory-and-app-template-releases.md
     - '0103: Factory UI Consolidation and Resources Dashboard Auth': adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md
     - '0104: Quota Refresher and VPS Cron': adr/0104-quota-refresher-and-vps-cron.md
+    - '0105: Combined Factory Backend and Dashboard Deployment': adr/0105-combined-factory-backend-and-dashboard-deployment.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

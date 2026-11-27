@@ -129,7 +129,7 @@ class TestWebFreshLaunch(unittest.TestCase):
     def test_index_html_has_software_factory_and_sops(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
-        self.assertIn("Modal Sandbox Control Plane", res.text)
+        self.assertIn("Factory Backend", res.text)
         modal_src = (
             Path(__file__).resolve().parents[3]
             / "dashboard"

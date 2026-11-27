@@ -2,7 +2,7 @@
 
 Software Factory combines development environments, persistent application resources, and an application starter:
 
-1. **Execution Plane (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes with SSH, T3 Code, Filesystem Snapshots, and optional Cloudflare application ingress, managed by the Hosted Sandbox Control Plane built with FastAPI (`sandboxes/sandbox/function.py`).
+1. **Execution Plane (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes with SSH, T3 Code, Filesystem Snapshots, and optional Cloudflare application ingress, managed by the Factory Backend built with FastAPI (`sandboxes/sandbox/function.py`).
 2. **Factory Dashboard (`dashboard/`)**: A Next.js 16 + React 19 web dashboard and same-origin BFF proxy deployed to `/opt/sandbox-dashboard` and exposed at `https://<APPS_BASE_DOMAIN>` for launching Builder Workspaces, monitoring sandboxes and Modal costs, managing snapshots, editing Scratchpad notes, and jumping to the Resources Dashboard, Dashboard Deployer, and Factory Docs.
 3. **Resource Plane (`resource-plane/`)**: The Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`) and Resource Plane Management API for PostgreSQL 16 databases and SeaweedFS S3 buckets. Run it locally with the Node development server and Docker, or deploy the production stack to a VPS.
 4. **App Template (`app-template/`)**: A Next.js 16 starter with optional Expo mobile, database, authentication, and agent skills. Materialize it with `create-app`, then optionally provision resources and deploy a Hosted App.
@@ -14,7 +14,7 @@ Software Factory combines development environments, persistent application resou
 - [Application creation and deployment](guides/applications.md): scaffold locally, wire cloud resources, and deploy to wildcard HTTPS.
 - [Resource Plane deployment](guides/resource-plane-deployment.md): run persistence services locally or deploy them over SSH.
 - [Object Storage recovery](guides/storage-recovery.md): retry interrupted provisioning and deletion safely.
-- [Hosted Sandbox Control Plane and dashboard](guides/control-plane.md): deploy the Hosted Sandbox Control Plane and Next.js dashboard, and use the REST API.
+- [Factory Backend and dashboard](guides/control-plane.md): deploy the Factory Backend and Next.js dashboard, and use the REST API.
 - [AI tooling](guides/ai-tooling.md): configure T3 Code providers and Codex Profiles.
 
 ## Reference
