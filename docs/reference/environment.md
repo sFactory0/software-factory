@@ -22,12 +22,12 @@ Factory configuration starts with the repository root `.env`; copy the tracked [
 | `SANDBOX_DASHBOARD_UPSTREAM` | Optional Hosted Sandbox Control Plane origin URL (`*.modal.run`) used by Caddy apex/CLI route proxying and `modal-sandbox infra dashboard` (auto-discovered via Modal SDK when unset) |
 | `SANDBOX_CONTROL_PLANE_URL` | Hosted Sandbox Control Plane origin URL configured in the Next.js Factory Dashboard and Dashboard Deployer environments (`dashboard/`, `dashboard-deployer/`, `/opt/sandbox-dashboard/.env`, and `/opt/dashboard-deployer/.env`) |
 | `NEXT_PUBLIC_DASHBOARD_COMMIT` | Optional short commit badge baked into the Next.js Factory Dashboard and Dashboard Deployer builds and `/api/health` output by `modal-sandbox infra dashboard` / `deployer` |
-| `CODEX_PROFILE_VOLUME_PREFIX` | Opt-in pool of three Codex Credential Profile volumes with `-a`, `-b`, and `-c` suffixes; testing uses a separate prefix |
-| `CODEX_STATUS_SECRET` | Signing secret for pool-wide Codex Credential Profile status; configure the same secret on launch host and Hosted Sandbox Control Plane |
+| `CODEX_PROFILE_VOLUME_PREFIX` | Pool of Codex Profile volumes: `-a` and `-c` serve sandboxes; `-b` is reserved for the Quota Refresher and requires a saved sign-in. Testing sandbox launches use a separate prefix |
+| `CODEX_STATUS_SECRET` | Signing secret for pool-wide Codex Profile status; configure the same secret on launch host and Hosted Sandbox Control Plane |
 | `ALLOW_DIRTY_DEPLOY` | Set to `1` to bypass the Hosted Sandbox Control Plane's clean-working-tree check for development |
 | `FACTORY_STATE_DIR` | Override directory for `FactoryStateStore` metadata outside `/root/.factory-state` (`factory-state-v1` volume) |
 
-Pool-wide Codex status also requires an HTTPS `MODAL_SANDBOX_ENDPOINT_URL`. Child sandboxes receive scoped status access rather than the signing secret. See [AI tooling](../guides/ai-tooling.md#codex-credential-profiles).
+Pool-wide Codex status also requires an HTTPS `MODAL_SANDBOX_ENDPOINT_URL`. Child sandboxes receive scoped status access rather than the signing secret. See [AI tooling](../guides/ai-tooling.md#codex-profiles).
 
 ## Resource Plane clients and deployment
 
@@ -82,6 +82,6 @@ Lookup rules differ between loading factory credentials and sending values to a 
 | Child sandbox without root `.env` | Forward selected GitHub, Cloudflare, SSH, provider, Age, Modal, dashboard, and Resource Plane environment keys listed in `sandboxes/sandbox/launcher.py` |
 | Repository vault | Fetch and decrypt `config/env/<repo>/env.map` and mapped files, then add the repository bundle and Git identity |
 
-The Hosted Sandbox Control Plane's host fallback list also includes Codex Credential Profile and status settings and the remote endpoint URL. The child launcher has a separate fallback list, so these lists must not be treated as interchangeable. An explicit allowlist restricts ambient host fallbacks; it does not restrict all keys in a factory `.env`.
+The Hosted Sandbox Control Plane's host fallback list also includes Codex Profile and status settings and the remote endpoint URL. The child launcher has a separate fallback list, so these lists must not be treated as interchangeable. An explicit allowlist restricts ambient host fallbacks; it does not restrict all keys in a factory `.env`.
 
 GitHub helpers may additionally resolve `GITHUB_TOKEN` or authenticated `gh` access; Modal Profile management may read `~/.modal.toml`. Scope credentials in the factory `.env` for the sandboxes it will launch. See [credential lifecycle](../architecture/secrets.md) for files created after injection and snapshot implications.

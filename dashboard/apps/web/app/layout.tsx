@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DashboardProvider } from "@/components/dashboard-provider";
+import { QuotaProvider } from "@/components/quota-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { loadWorkspaceEnv } from "@/lib/env";
 import { buildFactoryExternalLinks } from "@/lib/factory-links";
@@ -31,7 +32,9 @@ export default function RootLayout({
     <html lang="en" className="h-full bg-canvas text-ink">
       <body className="min-h-full font-sans antialiased bg-canvas text-ink selection:bg-primary selection:text-on-primary">
         <DashboardProvider>
-          <DashboardShell externalLinks={externalLinks}>{children}</DashboardShell>
+          <QuotaProvider>
+            <DashboardShell externalLinks={externalLinks}>{children}</DashboardShell>
+          </QuotaProvider>
         </DashboardProvider>
       </body>
     </html>

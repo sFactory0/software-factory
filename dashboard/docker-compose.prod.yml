@@ -1,4 +1,14 @@
 services:
+  quota-cron:
+    build: ./quota-cron
+    restart: unless-stopped
+    environment:
+      SANDBOX_CONTROL_PLANE_URL: ${SANDBOX_CONTROL_PLANE_URL}
+      WEB_UI_USERNAME: ${WEB_UI_USERNAME}
+      WEB_UI_PASSWORD: ${WEB_UI_PASSWORD}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
   web:
     build:
       context: .

@@ -25,7 +25,7 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | Antigravity and OpenCode provider credentials | Provider configuration and authentication files; Antigravity credentials may be preserved in filesystem snapshots |
 | Modal Profiles with `--modal` | `/root/.modal.toml`, populated from `MODAL_TOKENS` |
 | Age key | Can enter the sandbox through factory injection. Normal startup removes temporary SOPS state and unsets `AGE_PRIVATE_KEY`; `--sops` deliberately retains it in configuration and shell files |
-| Codex saved login | With an assigned Codex Credential Profile, a dedicated Modal Volume mounted at `/root/.codex-profile`; otherwise local sandbox state |
+| Codex saved login | With an assigned Codex Profile, a dedicated Modal Volume mounted at `/root/.codex-profile`; otherwise local sandbox state |
 | T3 history and transcripts | Copied between local state and the `t3code-usage-v1` volume mounted at `/root/.t3-storage` when persistence is enabled |
 
 Removing an environment variable from a shell does not erase copies already written to files, child processes, logs, snapshots, or volumes. `0600` restricts file access; it does not exclude a file from a filesystem snapshot.

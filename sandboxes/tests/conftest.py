@@ -1,4 +1,4 @@
-"""Keep unit tests out of operator HTTP endpoints and Codex credential profiles."""
+"""Keep unit tests out of operator HTTP endpoints and Codex profiles."""
 
 from unittest.mock import patch
 

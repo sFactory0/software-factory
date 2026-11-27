@@ -59,7 +59,8 @@ def main() -> int:
         saved = "saved login" if entry["saved_login"] else "no saved login"
         owner = entry["sandbox"] or "—"
         here = " (here)" if entry["profile"] == profile else ""
-        print(f'{entry["profile"]}{here}: {saved}, {entry["state"]}, sandbox {owner}')
+        role = entry.get("role", "sandbox")
+        print(f'{entry["profile"]}{here}: {saved}, {entry["state"]}, {role}, sandbox {owner}')
     return 0
 
 

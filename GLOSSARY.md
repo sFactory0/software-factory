@@ -156,9 +156,16 @@ An access link authorizing a browser or desktop app to connect to a sandbox's T3
 A named credential configuration used to select Modal access for factory operations.
 _Avoid_: Unqualified profile, multi-profile configuration
 
-**Codex Credential Profile**:
-One reusable ChatGPT sign-in session for the Codex Provider. Multiple profiles can belong to the same ChatGPT account, and each profile can serve one running sandbox at a time.
+**Codex Profile**:
+One reusable ChatGPT sign-in session for the Codex Provider. Multiple profiles can belong to the same ChatGPT account, and each profile has a dedicated usage role. Profiles belonging to the same account share its quota.
+_Avoid_: Unqualified profile, Codex Credential Profile
+
+**Antigravity Profile**:
+One configured Antigravity sign-in identity used by the Antigravity Provider.
 _Avoid_: Unqualified profile
+
+**Quota Refresher**:
+The factory capability that checks provider quota windows and starts eligible unused windows with a minimal request.
 
 **Shared Agent Configuration**:
 Factory-maintained editor and agent settings supplied to Development Sandboxes.

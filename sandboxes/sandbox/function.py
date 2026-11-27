@@ -23,7 +23,11 @@ from sandbox.apps import (
     set_launch_dispatcher,
 )
 from sandbox.apps._state_rpc import FactoryStateClient, dispatch_state_operation
-from shared.image import SOPS_INSTALL_COMMANDS, stage_app_template_into_image
+from shared.image import (
+    SOPS_INSTALL_COMMANDS, stage_app_template_into_image,
+    CODEX_VERSION, T3_ANTIGRAVITY_URL, T3_ANTIGRAVITY_SHA512,
+)
+from sandbox.quotas import execute_refresh, set_refresh_dispatcher
 from sandbox.config import (
     collect_control_plane_secrets_dict,
     compile_control_plane_secrets,
@@ -167,21 +171,39 @@ OPENCODE_INSTALL_COMMANDS: tuple[str, ...] = (
     "ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode",
 )
 
-image = (
+control_plane_base_image = (
     modal.Image.debian_slim()
     .apt_install(*CONTROL_PLANE_APT_PACKAGES)
     .run_commands(*SOPS_INSTALL_COMMANDS, *OPENCODE_INSTALL_COMMANDS)
     .pip_install(*CONTROL_PLANE_PIP_PACKAGES)
-    .add_local_python_source("sandbox")
-    .add_local_dir(execution_root / "shared", "/root/shared", ignore=["**/__pycache__"])
-    .add_local_dir(execution_root / "scripts", "/root/.scripts", ignore=["**/__pycache__"])
 )
-image = stage_app_template_into_image(
-    image,
-    template_dir=repo_root / "app-template",
-    factory_root=repo_root,
-    copy=False,
+
+
+def _with_control_plane_sources(base_image):
+    runtime = (
+        base_image.add_local_python_source("sandbox")
+        .add_local_dir(execution_root / "shared", "/root/shared", ignore=["**/__pycache__"])
+        .add_local_dir(execution_root / "scripts", "/root/.scripts", ignore=["**/__pycache__"])
+    )
+    return stage_app_template_into_image(
+        runtime, template_dir=repo_root / "app-template", factory_root=repo_root, copy=False,
+    )
+
+
+image = _with_control_plane_sources(control_plane_base_image)
+
+# Install before adding source mounts: Modal forbids build steps after copy=False.
+quota_image = _with_control_plane_sources(
+    control_plane_base_image.apt_install("nodejs", "npm").run_commands(
+        f"npm install -g @openai/codex@{CODEX_VERSION}",
+        f"curl -fsSL {T3_ANTIGRAVITY_URL} -o /tmp/antigravity.tar.gz",
+        f"echo '{T3_ANTIGRAVITY_SHA512}  /tmp/antigravity.tar.gz' | sha512sum -c -",
+        "tar -xzf /tmp/antigravity.tar.gz -C /usr/local/bin",
+        "chmod 0755 /usr/local/bin/antigravity",
+        "rm /tmp/antigravity.tar.gz",
+    ).env({"AGY_CLI_DISABLE_AUTO_UPDATE": "1"})
 )
+
 
 DOCS_DEPLOY_APT_PACKAGES: tuple[str, ...] = (
     "curl",
@@ -354,6 +376,13 @@ def run_docs_deploy(deploy_id: str) -> dict[str, Any]:
     return result.model_dump()
 
 
+@app.function(image=quota_image, secrets=function_secrets, max_containers=1, timeout=600)
+def run_quota_refresh(run):
+    """Checks providers and pings eligible windows without launching a sandbox."""
+    store = FactoryStateClient(factory_state_operation.remote)
+    return execute_refresh(store, run).model_dump(mode="json")
+
+
 @app.function(
     image=image,
     secrets=function_secrets,
@@ -366,4 +395,5 @@ def fastapi_app():
     set_launch_dispatcher(lambda request_id: run_launch_request.spawn(request_id))
     set_dashboard_deploy_dispatcher(lambda deploy_id: run_dashboard_deploy.spawn(deploy_id))
     set_docs_deploy_dispatcher(lambda deploy_id: run_docs_deploy.spawn(deploy_id))
+    set_refresh_dispatcher(lambda run: run_quota_refresh.spawn(run))
     return web_app

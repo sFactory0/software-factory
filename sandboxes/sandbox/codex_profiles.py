@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from sandbox.core import LaunchRequest
 
 LABELS = ("A", "B", "C")
+SANDBOX_LABELS = ("A", "C")
+REFRESHER_LABEL = "B"
 CODEX_HOME = "/root/.codex-profile"
 OWNER = "/owner.json"
 AUTH_FILE = "/codex-home/auth.json"
@@ -39,9 +41,12 @@ class Profile:
         return {
             "profile": self.label, "saved_login": self.saved_login,
             "state": self.state, "sandbox": self.sandbox_name,
+            "role": "quota refresher" if self.label == REFRESHER_LABEL else "sandbox",
         }
 
     def attach(self, env: dict, volumes: dict, tags: dict) -> None:
+        if self.label not in SANDBOX_LABELS:
+            raise ValueError(f"Codex profile {self.label} is reserved for the Quota Refresher")
         self.record(tags["instance_name"], tags["app_name"], None)
         env.update(CODEX_PROFILE=self.label, CODEX_HOME=CODEX_HOME)
         volumes[CODEX_HOME] = self.volume.with_mount_options(sub_path="/codex-home")
@@ -105,7 +110,7 @@ def list_profiles(
 
 
 def select_profile(prefix: str, client: modal.Client | None) -> Profile | None:
-    available = [p for p in list_profiles(prefix, client, create=True) if p.state == "available"]
+    available = [p for p in list_profiles(prefix, client, create=True) if p.label in SANDBOX_LABELS and p.state == "available"]
     return next((p for p in available if p.saved_login), available[0] if available else None)
 
 

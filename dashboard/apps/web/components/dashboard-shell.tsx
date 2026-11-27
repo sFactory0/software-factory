@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
+  Gauge,
   BookOpen,
   Check,
   ChevronDown,
@@ -21,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
+import { QuotaIndicator } from "@/components/quota-indicator";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const EXTERNAL_LINK_ICONS = {
@@ -77,6 +79,7 @@ export function DashboardShell({
     (scratchpadCatalog.ideas?.length ?? 0) + (scratchpadCatalog.raw?.length ?? 0);
 
   const navItems = [
+    { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {
       href: "/sandboxes",
@@ -142,6 +145,7 @@ export function DashboardShell({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+            <QuotaIndicator />
             {externalLinks.length > 0 && (
               <nav aria-label="Factory services" className="flex items-center gap-1.5">
                 {externalLinks.map((item) => {
@@ -299,7 +303,7 @@ export function DashboardShell({
                 >
                   <Icon className="w-4 h-4 flex-shrink-0" />
                   <span className="truncate">{label}</span>
-                  <span
+                  {count !== null && <span
                     className={`ml-0.5 px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-xs rounded-full flex-shrink-0 ${
                       active
                         ? "bg-on-primary/20 text-on-primary"
@@ -307,7 +311,7 @@ export function DashboardShell({
                     }`}
                   >
                     {count}
-                  </span>
+                  </span>}
                 </Link>
               );
             })}

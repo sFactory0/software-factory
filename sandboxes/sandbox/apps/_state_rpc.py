@@ -6,6 +6,7 @@ from ._store import FactoryStateStore
 
 # No callback-based mutations cross the worker seam. The authority owns transitions.
 _OPERATIONS = frozenset({
+    "get_quota_state", "set_quota_enabled", "claim_quota_run", "finish_quota_run", "reserve_quota_ping",
     "get_app", "list_apps", "delete_app", "delete_apps_for_sandbox", "update_app_if_current_request",
     "get_launch", "create_app_and_launch", "record_launch_stage", "append_launch_logs",
     "get_prime", "list_primes", "claim_prime", "bind_prime_sandbox", "mark_prime_ready",

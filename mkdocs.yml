@@ -188,6 +188,7 @@ nav:
     - '0101: Recoverable Object Storage Lifecycle': adr/0101-recoverable-object-storage-lifecycle.md
     - '0102: Factory Project Inventory and App Template Releases': adr/0102-factory-project-inventory-and-app-template-releases.md
     - '0103: Factory UI Consolidation and Resources Dashboard Auth': adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md
+    - '0104: Quota Refresher and VPS Cron': adr/0104-quota-refresher-and-vps-cron.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

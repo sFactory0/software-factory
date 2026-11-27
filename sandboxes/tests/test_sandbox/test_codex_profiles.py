@@ -1,4 +1,4 @@
-"""Codex credential profile selection and credential-free status tests."""
+"""Codex profile selection and credential-free status tests."""
 
 import json
 from types import SimpleNamespace
@@ -75,3 +75,18 @@ def test_empty_created_modal_volume_is_available():
     with patch("modal.Volume.from_name", return_value=volume):
         profiles = codex_profiles.list_profiles("prefix", create=True)
     assert all(entry.state == "available" and not entry.saved_login for entry in profiles)
+
+
+def test_reserved_b_is_never_selected_or_attached():
+    profiles = [
+        codex_profiles.Profile("A", MagicMock(), False, "in use", "a-sandbox"),
+        codex_profiles.Profile("B", MagicMock(), True, "available", None),
+        codex_profiles.Profile("C", MagicMock(), False, "unknown", None),
+    ]
+    with patch.object(codex_profiles, "list_profiles", return_value=profiles):
+        assert codex_profiles.select_profile("prefix", None) is None
+    import pytest
+    with pytest.raises(ValueError, match="reserved"):
+        profiles[1].attach({}, {}, {"instance_name": "new", "app_name": "repo"})
+    profiles[1].volume.batch_upload.assert_not_called()
+    assert profiles[1].status()["role"] == "quota refresher"

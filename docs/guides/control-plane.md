@@ -130,11 +130,28 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/docs/deploy/{deploy_id}` | Basic | Poll status and logs for one documentation deployment job |
 | `POST` | `/launch` | Basic | Launch a sandbox from `core.LaunchRequest` configuration |
 | `POST` | `/snapshot` | Basic | Headless snapshot capture |
-| `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Credential Profile pool status |
+| `GET` | `/api/quotas` | Basic | Cached numeric provider quotas, enable state, active run and history |
+| `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run |
+| `POST` | `/api/quotas/settings` | Basic | Enable or pause automatic quota refresher runs |
+| `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Profile pool status |
 
 For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked Builder provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).
 
 The source request models and FastAPI `/openapi.json` schema provide field-level details. The Resource Plane Management API uses its own Admin Token, separate from sandbox dashboard Basic credentials and the scoped Codex status credential.
+
+## Quota Refresher
+
+The authenticated `/quotas` dashboard page shows numeric five-hour/weekly remaining quotas, reset countdowns, last check/ping timestamps, per-profile errors, and the last 20 run records. A header indicator links to the page. The feature monitors dynamically configured `ANTIGRAVITY_TOKENS` profiles and **Codex B only**; A/C are reserved for sandbox launches.
+
+Deploying the dashboard also starts the `quota-cron` sidecar from `dashboard/quota-cron/` on the VPS. It dispatches `POST /api/quotas/refresh` with `{"source":"cron"}` every 30 minutes at UTC minute 00/30 using the existing Basic credentials. Provider tokens remain on Modal. The webhook returns 202 after claiming a durable run and dispatching `run_quota_refresh`, a dedicated single-container worker with pinned native provider CLIs. It does not launch a Development Sandbox. Concurrent requests return 409. Quota state remains behind the single Factory State Authority.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/quotas` | Cached observations, enable state, current run, and history |
+| POST | `/api/quotas/settings` | Set `{"enabled":true}` or `false` for automatic runs |
+| POST | `/api/quotas/refresh` | Dispatch `source`: `cron`, `manual`, or `check` |
+
+All three routes require Basic Auth. `check` is quota-read-only; manual refresh bypasses quiet hours and automatic pause. Both ping sources enforce the weekly/unused-window guards, profile-B ownership checks, and durable duplicate suppression. Failures never replace missing numbers with guesses. See [AI tooling](ai-tooling.md#quota-refresher) for eligibility and [ADR 0104](../adr/0104-quota-refresher-and-vps-cron.md) for rollout constraints. Deploy the updated Modal backend before starting the new dashboard scheduler.
 
 ## Credentials, snapshots, and service lifecycle
 
