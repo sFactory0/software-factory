@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 # Ensure sandboxes package root is on sys.path when invoked directly as script
 _SANDBOXES_ROOT = Path(__file__).resolve().parent.parent
@@ -169,6 +169,24 @@ def main(argv: list[str] | None = None) -> int:
         res = scaffold_app(scaffold_req)
         print(f"✓ Scaffolded App Template ({'web + mobile' if res.mobile_app else 'web'})")
 
+        if cloud_opts.github and res.template_release:
+            from sandbox.app_scaffolder._verification import verify_app_template_project
+
+            verification = verify_app_template_project(
+                res.project_dir,
+                dependencies_installed=res.installed_deps,
+                committed=res.git_committed,
+                expected_commit=res.git_commit,
+            )
+            cloud_opts.app_template_release = res.template_release.as_dict()
+            cloud_opts.app_template_verified = verification.passed
+            for message in verification.messages:
+                icon = "✓" if message.endswith("passed") else "⚠"
+                print(f"{icon} App Template verification: {message}")
+        elif cloud_opts.github:
+            cloud_opts.app_template_verified = False
+            print(f"⚠ App Template release not recorded: {res.template_release_error}")
+
         has_cloud = any([
             cloud_opts.github,
             cloud_opts.provision_db,
@@ -180,9 +198,28 @@ def main(argv: list[str] | None = None) -> int:
         if has_cloud:
             from sandbox.app_scaffolder import wire_cloud_resources
 
-            cloud_res = wire_cloud_resources(res.project_name, res.project_dir, cloud_opts)
+            def report_inventory_retry(receipt_id: str) -> None:
+                print(
+                    "⚠ Project work succeeded, but its inventory update is pending. "
+                    f"Retry only that update with: modal-sandbox projects retry {receipt_id}",
+                    file=sys.stderr,
+                )
+
+            cloud_res = wire_cloud_resources(
+                res.project_name,
+                res.project_dir,
+                cloud_opts,
+                inventory_pending_fn=report_inventory_retry,
+            )
             if cloud_res.github_repo:
                 print(f"✓ Pushed GitHub repository: https://github.com/{cloud_res.github_repo}")
+            if cloud_res.project_registered:
+                print(f"✓ Connected Factory Project: {cloud_res.github_repo}")
+            if cloud_res.template_recorded:
+                version = cloud_opts.app_template_release["version"] if cloud_opts.app_template_release else "unknown"
+                print(f"✓ Recorded App Template {version} in the Project Feature Manifest")
+            elif cloud_res.inventory_message:
+                print(f"⚠ Project inventory: {cloud_res.inventory_message}")
             if cloud_res.database_info:
                 print(f"✓ Provisioned PostgreSQL DB: {cloud_res.database_info.name}")
             if cloud_res.s3_info:
@@ -206,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
     print("  pnpm dev")
     if res.mobile_app:
         print("  pnpm mobile")
-    return 0
+    return 2 if has_cloud and cloud_res.inventory_receipt_id else 0
 
 
 if __name__ == "__main__":

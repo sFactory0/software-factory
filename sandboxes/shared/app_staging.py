@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
+
 import modal
+from sandbox.app_scaffolder._release import ATTESTATION_FILE, create_staging_attestation
 
 
 def stage_app_template_into_image(
@@ -26,8 +30,24 @@ def stage_app_template_into_image(
         tmpl_dir,
         remote_app_template_dir,
         copy=copy,
-        ignore=["node_modules", "**/node_modules", ".next", "**/.next", "_skills_source"],
+        ignore=[".git", "**/.git", "node_modules", "**/node_modules", ".next", "**/.next",
+                "_skills_source", "__pycache__", "**/__pycache__"],
     )
+
+    attestation = create_staging_attestation(tmpl_dir)
+    if attestation:
+        marker_dir = Path(tempfile.gettempdir()) / "software-factory-app-template-release"
+        marker_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        marker_name = f"{attestation['tree_sha256']}.json"
+        attestation_file = marker_dir / marker_name
+        temp_file = attestation_file.with_suffix(f".{os.getpid()}.tmp")
+        temp_file.write_text(json.dumps(attestation, sort_keys=True) + "\n", encoding="utf-8")
+        temp_file.replace(attestation_file)
+        image = image.add_local_file(
+            attestation_file,
+            f"{remote_app_template_dir}/{ATTESTATION_FILE}",
+            copy=True,
+        )
 
     pre_staged = tmpl_dir / "_skills_source"
     src_root = pre_staged if (pre_staged / ".agents" / "skills").is_dir() else (factory_root or tmpl_dir.parent)

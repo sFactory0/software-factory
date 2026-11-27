@@ -144,6 +144,8 @@ Use [Resource Plane deployment](docs/guides/resource-plane-deployment.md) for SS
 
 Other installed commands include `push-repo-env`, `pull-repo-env`, and `deploy-app` alongside `modal-sandbox infra <deploy|dashboard|deployer|caddy>`. The [CLI reference](docs/guides/cli.md) describes their options.
 
+Factory Projects are registered in the Central Config Store at `projects/<repo>/features.yml`, where the manifest records implemented factory capabilities and the applied App Template release. Connect an existing repository explicitly with `modal-sandbox projects connect <repo>`; a GitHub repository newly created through the App Scaffolder enrolls automatically. App Template recording requires its immutable `app-template/v<VERSION>` tag and successful install, typecheck, build, and default-branch checks. A saved inventory retry receipt makes `create-app` return status 2; use the printed `modal-sandbox projects retry <receipt>` command to complete only that update. See [ADR 0102](docs/adr/0102-factory-project-inventory-and-app-template-releases.md) for details.
+
 ## Verification and documentation
 
 Ensure `.venv` is activated (`source .venv/bin/activate`) and `pnpm install` has been run at the repository root:

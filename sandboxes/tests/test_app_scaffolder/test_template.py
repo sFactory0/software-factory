@@ -55,6 +55,11 @@ class TestAppScaffolderTemplate(unittest.TestCase):
 
         self.assertTrue((target / "apps" / "web" / "lib" / "env.ts").is_file())
         self.assertTrue((target / "apps" / "web" / "next.config.ts").is_file())
+        web_tsconfig = json.loads((target / "apps" / "web" / "tsconfig.json").read_text(encoding="utf-8"))
+        self.assertIn(".next/dev/types/**/*.ts", web_tsconfig["include"])
+        gitignore = (target / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("next-env.d.ts", gitignore)
+        self.assertIn("*.tsbuildinfo", gitignore)
         next_cfg = (target / "apps" / "web" / "next.config.ts").read_text(encoding="utf-8")
         self.assertIn("loadWorkspaceEnv()", next_cfg)
         self.assertIn('output: "standalone"', next_cfg)

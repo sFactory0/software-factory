@@ -51,12 +51,34 @@ The identity of the factory source revision used to deploy the Hosted Sandbox Co
 **App Template**:
 The factory's canonical starter blueprint for new web applications with optional mobile support.
 
+**App Template Release**:
+An immutable, explicitly versioned edition of the App Template, identified independently of a generated application's version.
+
+**Applied Template Baseline**:
+The latest App Template Release whose required changes have been fully integrated and verified in a Factory Project. Application-specific changes may coexist with this baseline.
+
 **App Scaffolder**:
 The factory tool for creating an application workspace from the App Template.
 _Avoid_: Create-base-app, bootstrap script
 
 **Target Repository**:
 The source repository selected for sandbox work.
+
+**Factory Project**:
+A repository explicitly registered as connected to Software Factory. Registration is distinct from availability in the Repository Catalog and independent of any Builder Workspace or Resource Plane Project.
+_Avoid_: Unqualified project
+
+**Project Connection**:
+The explicit enrollment of a selected existing repository as a Factory Project. Existing repositories remain outside the factory until individually connected; successful creation of a new GitHub repository through the App Scaffolder also establishes membership.
+
+**Factory Feature**:
+A capability supplied by Software Factory whose required code and configuration have been integrated and verified in a Factory Project, such as the App Template or authentication integration. Its implementation is independent of temporary changes in live resource availability.
+
+**Project Feature Manifest**:
+The inventory of Factory Features implemented in a Factory Project. It records implemented capabilities rather than desired changes or application-specific product features.
+
+**Inventory Retry Receipt**:
+A retained record of a pending Project Feature Manifest update after successful implementation. It supports completing the inventory update without repeating the implementation or provisioning.
 
 **Builder Workspace**:
 A development workspace created through the Builder, with its own coding conversation and sandbox association; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates.
@@ -150,7 +172,7 @@ Factory-maintained agent skills available across workspaces in a fresh Developme
 The factory settings and credentials used to configure control plane deployment and sandbox launches.
 
 **Central Config Store**:
-The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Idea Notes, and Raw Notes.
+The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Idea Notes, Raw Notes, and Project Feature Manifests.
 _Avoid_: Central secrets repo, env-store, caddy-store
 
 **Environment Mapping Manifest**:

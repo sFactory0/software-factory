@@ -190,5 +190,5 @@ class CentralConfigStore:
                if owner.get("type") == "Organization" else "https://api.github.com/user/repos")
         self._call(url, method="POST", payload={
             "name": self.repo, "private": True, "auto_init": True,
-            "description": "Private Central Config Store (env/, caddy/, scratchpad/) for Software Factory",
+            "description": "Private Central Config Store (env/, caddy/, scratchpad/, raw/, projects/) for Software Factory",
         }, accepted=(200, 201))

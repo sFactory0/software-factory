@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import shutil
 import subprocess
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from sandbox.app_scaffolder._release import TemplateRelease, inspect_template_release
 from sandbox.config import resolve_factory_root
 
 DEFAULT_SANDBOX_TEMPLATE_DIR = Path("/opt/app-template")
@@ -40,6 +41,8 @@ class CloudWiringOptions:
     subdomain: str | None = None
     base_domain: str | None = None
     skip_migrate: bool = False
+    app_template_release: dict[str, str] | None = None
+    app_template_verified: bool = False
 
 
 @dataclass
@@ -73,6 +76,11 @@ class AppScaffoldResult:
     git_initialized: bool
     git_committed: bool
     reused_existing_git: bool
+    template_dir: Path
+    template_release: TemplateRelease | None
+    template_release_error: str | None
+    git_commit: str | None
+    git_branch: str | None
 
 
 def sanitize_identifiers(project_name: str) -> tuple[str, str, str]:
@@ -345,6 +353,10 @@ def _initialize_git_repo(project_dir: Path, reused_existing_git: bool) -> tuple[
 def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
     """Materializes the App Template into req.project_dir according to selected options."""
     template_dir = resolve_app_template_dir(req.template_dir)
+    staged_template = template_dir.resolve() == DEFAULT_SANDBOX_TEMPLATE_DIR.resolve()
+    template_release, template_release_error = inspect_template_release(
+        template_dir, allow_staged_attestation=staged_template,
+    )
     skills_source_dir = resolve_skills_source_dir(template_dir, req.skills_source_dir) if req.skills else None
 
     project_dir = req.project_dir.resolve()
@@ -375,6 +387,14 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
     if req.git:
         git_initialized, git_committed = _initialize_git_repo(project_dir, reused_existing_git)
 
+    head = subprocess.run(
+        ["git", "-C", str(project_dir), "rev-parse", "--verify", "HEAD"],
+        capture_output=True, text=True, check=False,
+    )
+    branch = subprocess.run(
+        ["git", "-C", str(project_dir), "branch", "--show-current"],
+        capture_output=True, text=True, check=False,
+    )
     return AppScaffoldResult(
         project_name=req.project_name,
         project_dir=project_dir,
@@ -386,4 +406,9 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
         git_initialized=git_initialized,
         git_committed=git_committed,
         reused_existing_git=reused_existing_git,
+        template_dir=template_dir,
+        template_release=template_release,
+        template_release_error=template_release_error,
+        git_commit=head.stdout.strip() if head.returncode == 0 else None,
+        git_branch=branch.stdout.strip() if branch.returncode == 0 and branch.stdout.strip() else None,
     )

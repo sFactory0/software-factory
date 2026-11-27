@@ -256,6 +256,10 @@ def run_infra_cli(argv: list[str]) -> int:
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "projects":
+        from sandbox.projects._cli import main as projects_main
+        sys.exit(projects_main(sys.argv[2:]))
+
     if len(sys.argv) > 1 and sys.argv[1] == "create-app":
         from scripts.create_app import main as create_app_main
         sys.exit(create_app_main(sys.argv[2:]))

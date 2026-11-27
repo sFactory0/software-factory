@@ -1,0 +1,247 @@
+"""Factory Project connect, retry, and automatic scaffolder enrollment behavior."""
+
+from __future__ import annotations
+
+import subprocess
+from types import SimpleNamespace
+
+from sandbox.app_scaffolder._cloud import (
+    GitHubPushResult,
+    ensure_github_repo_and_push_details,
+    wire_cloud_resources,
+)
+from sandbox.config_store import ConfigStoreError, StoredCommit, StoredFile
+from sandbox.projects import InventoryReceipt, ProjectManifestStore, parse_manifest
+from sandbox.projects._cli import main as projects_main
+from sandbox.projects._github import RemoteProjectRevision, get_default_branch_revision
+from sandbox.projects._operations import record_scaffold_project
+from sandbox.projects._receipts import InventoryReceiptStore
+
+
+class MemoryStore:
+    def __init__(self):
+        self.file = None
+        self.calls = 0
+
+    def read(self, path):
+        return self.file
+
+    def write(self, path, content, message, *, expected_sha=None):
+        self.calls += 1
+        self.file = StoredFile(path, content, f"sha-{self.calls}")
+        return StoredCommit(path, f"sha-{self.calls}", f"commit-{self.calls}")
+
+
+def test_new_github_repository_enrollment_writes_verified_app_template_entry(tmp_path):
+    remote = MemoryStore()
+    result = record_scaffold_project(
+        owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
+        feature_entry={"version": "1.0.0", "verified_commit": "a" * 40},
+        project_commit="a" * 40, default_branch="main",
+        manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
+    )
+    assert result.registered and result.recorded_feature == "app-template"
+    assert parse_manifest(remote.file.content).features["app-template"]["version"] == "1.0.0"
+
+
+def test_created_repo_is_connected_empty_if_release_verification_did_not_pass(tmp_path):
+    remote = MemoryStore()
+    result = record_scaffold_project(
+        owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
+        feature_entry=None, project_commit=None, default_branch="main",
+        manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
+    )
+    assert result.registered and result.recorded_feature is None
+    assert parse_manifest(remote.file.content).features == {}
+
+
+def test_existing_unconnected_repository_is_not_enrolled_implicitly(tmp_path):
+    remote = MemoryStore()
+    result = record_scaffold_project(
+        owner="factory-org", config_owner="factory-org", token="token", repo="existing", created=False,
+        feature_entry={"version": "1.0.0", "verified_commit": "a" * 40},
+        project_commit="a" * 40, default_branch="main",
+        manifest_store=ProjectManifestStore(remote), receipt_store=InventoryReceiptStore(tmp_path),
+    )
+    assert result.registered is False
+    assert "connect first" in result.skipped_reason
+    assert remote.file is None
+
+
+def test_connect_command_creates_empty_manifest_for_one_repo(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("GH_ORG_NAME", "factory-org")
+    remote_store = MemoryStore()
+    monkeypatch.setattr(
+        "sandbox.projects._cli.get_default_branch_revision",
+        lambda *a, **k: RemoteProjectRevision("main", "a" * 40),
+    )
+    monkeypatch.setattr(
+        "sandbox.projects._cli.ProjectManifestStore",
+        lambda _store: ProjectManifestStore(remote_store),
+    )
+    receipts = InventoryReceiptStore(tmp_path / "retry")
+    status = projects_main(["connect", "sample"], receipt_store=receipts)
+    assert status == 0
+    assert parse_manifest(remote_store.file.content).features == {}
+
+
+def test_retry_checks_remote_revision_then_applies_and_removes_receipt(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("GH_ORG_NAME", "factory-org")
+    remote_store = MemoryStore()
+    manifests = ProjectManifestStore(remote_store)
+    manifests.register("sample")
+    receipts = InventoryReceiptStore(tmp_path / "retry")
+    receipt = InventoryReceipt.create(
+        owner="factory-org", repo="sample", feature_id="app-template",
+        entry={"version": "1.0.0", "verified_commit": "a" * 40}, expected_feature=None,
+        project_commit="a" * 40, default_branch="main",
+    )
+    receipts.save(receipt)
+    monkeypatch.setattr(
+        "sandbox.projects._cli.get_default_branch_revision",
+        lambda *a, **k: RemoteProjectRevision("main", "a" * 40),
+    )
+    monkeypatch.setattr(
+        "sandbox.projects._cli.ProjectManifestStore",
+        lambda _store: ProjectManifestStore(remote_store),
+    )
+    assert projects_main(["retry", receipt.receipt_id], receipt_store=receipts) == 0
+    assert parse_manifest(remote_store.file.content).features["app-template"]["version"] == "1.0.0"
+    assert not (receipts.directory / f"{receipt.receipt_id}.json").exists()
+
+
+def test_retry_refuses_a_changed_default_branch(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("GH_ORG_NAME", "factory-org")
+    receipts = InventoryReceiptStore(tmp_path / "retry")
+    receipt = InventoryReceipt.create(
+        owner="factory-org", repo="sample", feature_id="app-template",
+        entry={"version": "1.0.0", "verified_commit": "a" * 40}, expected_feature=None,
+        project_commit="a" * 40, default_branch="main",
+    )
+    receipts.save(receipt)
+    monkeypatch.setattr(
+        "sandbox.projects._cli.get_default_branch_revision",
+        lambda *a, **k: RemoteProjectRevision("main", "b" * 40),
+    )
+    assert projects_main(["retry", receipt.receipt_id], receipt_store=receipts) == 1
+    assert (receipts.directory / f"{receipt.receipt_id}.json").exists()
+
+
+def test_default_branch_revision_reads_branch_head_with_encoded_path():
+    calls = []
+
+    def request(method, path, token):
+        calls.append(path)
+        if path.endswith("/repos/org/repo"):
+            return 200, {"default_branch": "release/candidate"}
+        return 200, {"sha": "b" * 40}
+
+    state = get_default_branch_revision("org", "repo", "token", request=request)
+    assert state.default_branch == "release/candidate"
+    assert state.commit_sha == "b" * 40
+    assert calls[-1].endswith("/commits/release%2Fcandidate")
+
+
+def test_scaffolder_records_feature_only_for_verified_default_branch_commit(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("GH_ORG_NAME", "factory-org")
+    remote = MemoryStore()
+    project_dir = tmp_path / "demo"
+    project_dir.mkdir()
+    pushed = GitHubPushResult("factory-org/demo", True, "main", "main", "a" * 40, "a" * 40)
+    result = wire_cloud_resources(
+        "demo", project_dir,
+        SimpleNamespace(
+            github=True, repo_name=None, org_name=None, public_repo=False, app_template_verified=True,
+            app_template_release={"version": "1.0.0"}, provision_db=False, provision_s3=False,
+            push_vault=False, launch=False, deploy=False,
+        ),
+        repo_root=tmp_path,
+        github_fn=lambda *a, **k: pushed,
+        manifest_store=ProjectManifestStore(remote),
+        receipt_store=InventoryReceiptStore(tmp_path / "retry"),
+    )
+    assert result.github_repo_created and result.project_registered and result.template_recorded
+    assert parse_manifest(remote.file.content).features["app-template"]["verified_commit"] == "a" * 40
+
+
+def test_scaffolder_connects_new_repo_but_leaves_unverified_template_unrecorded(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("GH_ORG_NAME", "factory-org")
+    remote = MemoryStore()
+    project_dir = tmp_path / "demo"
+    project_dir.mkdir()
+    pushed = GitHubPushResult("factory-org/demo", True, "main", "main", "a" * 40, "b" * 40)
+    result = wire_cloud_resources(
+        "demo", project_dir,
+        SimpleNamespace(
+            github=True, repo_name=None, org_name=None, public_repo=False, app_template_verified=True,
+            app_template_release={"version": "1.0.0"}, provision_db=False, provision_s3=False,
+            push_vault=False, launch=False, deploy=False,
+        ),
+        repo_root=tmp_path,
+        github_fn=lambda *a, **k: pushed,
+        manifest_store=ProjectManifestStore(remote),
+        receipt_store=InventoryReceiptStore(tmp_path / "retry"),
+    )
+    assert result.project_registered and not result.template_recorded
+    assert parse_manifest(remote.file.content).features == {}
+
+
+def test_new_repository_push_targets_github_default_branch(tmp_path, monkeypatch):
+    project = tmp_path / "repo"
+    project.mkdir()
+    subprocess.run(["git", "-C", str(project), "init", "-b", "main"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(project), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(project), "config", "user.email", "test@example.com"], check=True)
+    (project / "README.md").write_text("repo\n")
+    subprocess.run(["git", "-C", str(project), "add", "README.md"], check=True)
+    subprocess.run(["git", "-C", str(project), "commit", "-m", "initial"], check=True, capture_output=True)
+    head = subprocess.run(["git", "-C", str(project), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    api_calls = []
+
+    def api(method, path, token, payload):
+        api_calls.append((method, path))
+        if method == "GET" and path == "/repos/factory-org/new-app":
+            return 404, {"message": "Not Found"}
+        if method == "POST":
+            return 201, {
+                "full_name": "factory-org/new-app", "clone_url": "https://github.com/factory-org/new-app.git",
+                "default_branch": "develop",
+            }
+        return 200, {"sha": head}
+
+    monkeypatch.setattr("sandbox.app_scaffolder._cloud._push_git_branch", lambda *a, **k: api_calls.append(("PUSH", k.get("target_branch"))))
+    pushed = ensure_github_repo_and_push_details(
+        project, "factory-org", "new-app", gh_token="token", api_fn=api,
+    )
+    assert pushed.created and pushed.branch == pushed.default_branch == "develop"
+    assert pushed.project_commit == pushed.default_branch_commit == head
+    assert ("PUSH", "develop") in api_calls
+
+
+def test_failed_manifest_write_saves_receipt_for_inventory_only_retry(tmp_path):
+    class FlakyStore(MemoryStore):
+        def write(self, path, content, message, *, expected_sha=None):
+            if self.calls == 0:
+                self.calls += 1
+                raise ConfigStoreError("config temporarily unavailable")
+            return super().write(path, content, message, expected_sha=expected_sha)
+
+    remote = FlakyStore()
+    manifests = ProjectManifestStore(remote)
+    receipts = InventoryReceiptStore(tmp_path / "retry")
+    result = record_scaffold_project(
+        owner="factory-org", config_owner="factory-org", token="token", repo="new-app", created=True,
+        feature_entry={"version": "1.0.0", "verified_commit": "a" * 40},
+        project_commit="a" * 40, default_branch="main",
+        manifest_store=manifests, receipt_store=receipts,
+    )
+    assert result.receipt_id
+    receipt = receipts.load(result.receipt_id)
+    manifests.apply_receipt(receipt.repo, receipt.feature_id, receipt.entry, receipt.expected_feature)
+    assert parse_manifest(remote.file.content).features["app-template"]["version"] == "1.0.0"
+    assert remote.calls == 2

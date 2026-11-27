@@ -90,6 +90,25 @@ modal-sandbox --from-snapshot im-9876543210 --name resumed-dev
 
 ## Central Config Store CLI Utilities (`config/env/`)
 
+### `modal-sandbox projects`
+
+Registers repositories explicitly in `config/projects/<repo>/features.yml` and retries pending inventory writes. A connected project can have an empty `features` mapping until a factory capability has been verified.
+
+```bash
+# Explicitly connect one existing repository in GH_ORG_NAME
+modal-sandbox projects connect my-service
+
+# Retry only an inventory write after scaffolding or registration reported a receipt
+modal-sandbox projects retry a1b2c3d4e5f6
+```
+
+`connect` requires `GH_ORG_NAME` and a GitHub repository-write token (`GH_TOKEN` or `--token`). Existing project names are bare repository names in that organization. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
+
+| Option | Command | Description |
+| :--- | :--- | :--- |
+| `--org` | `connect` | Organization containing the selected repository and Central Config Store (defaults to `GH_ORG_NAME`). |
+| `--token` | `connect`, `retry` | GitHub token (defaults to `GH_TOKEN`). |
+
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
 

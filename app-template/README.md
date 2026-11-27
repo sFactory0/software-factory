@@ -2,6 +2,8 @@
 
 Canonical Next.js 16 web and optional Expo React Native blueprint for Software Factory. It is materialized by `create-app` on a workstation or from `/opt/app-template` inside a sandbox.
 
+The App Template release line begins at `1.0.0` (`VERSION`). A release is published by tagging the committed template tree as `app-template/v<VERSION>`. Published tag content is immutable; breaking generated-project changes require a major version, compatible additions a minor version, and fixes a patch version. Scaffolding records a release only when the selected template tree matches that tag and the generated project's dependency installation, typecheck, production build, and default-branch commit all pass.
+
 ```bash
 # Full-stack defaults: web, database, authentication, skills, install, and Git.
 create-app my-app -y

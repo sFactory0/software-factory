@@ -25,6 +25,8 @@ Configure `DATABASE_URL` before using database-backed features. The generated ap
 
 The template directory is a blueprint excluded from the factory pnpm workspace. Build and run the generated application in its destination, rather than running pnpm against `app-template/` itself. Sandboxes receive a copy of the blueprint at `/opt/app-template`.
 
+The App Template has its own `app-template/VERSION`, starting at `1.0.0`; publish each immutable release with a matching `app-template/v<VERSION>` Git tag. When `create-app --github` creates a new GitHub repository, it registers that repository as a Factory Project. Existing repositories remain unregistered until connected individually with `modal-sandbox projects connect <repo>`. For a connected repository, create-app records an App Template release only when the input template matches its tag and dependency installation, `pnpm typecheck`, `pnpm build`, and the pushed default-branch revision are verified. Failed Central Config Store writes leave a retry receipt; run the printed `modal-sandbox projects retry <receipt>` command to retry the inventory update alone. `create-app` returns status 2 when project work succeeds while inventory is pending.
+
 ## Optional cloud wiring
 
 | Action | Prerequisites |
