@@ -5,8 +5,8 @@ Provision Modal development sandboxes, manage persistent PostgreSQL and S3 resou
 | Subsystem | Purpose |
 | :--- | :--- |
 | `sandboxes/` | Python CLI, Hosted Sandbox Control Plane built with FastAPI, images, snapshots, and deployment tools |
-| [`dashboard/`](dashboard/README.md) | Next.js 16 / React 19 Sandbox Web Dashboard and same-origin BFF proxy fronting the Hosted Sandbox Control Plane |
-| [`resource-plane/`](resource-plane/README.md) | Resource Plane Console and Resource Plane Management API, PostgreSQL 16, and SeaweedFS S3 |
+| [`dashboard/`](dashboard/README.md) | Next.js 16 / React 19 Factory Dashboard and same-origin BFF proxy fronting the Hosted Sandbox Control Plane |
+| [`resource-plane/`](resource-plane/README.md) | Resources Dashboard and Resource Plane Management API, PostgreSQL 16, and SeaweedFS S3 |
 | [`app-template/`](app-template/README.md) | Next.js 16 starter with optional Expo mobile client, database, authentication, and agent skills |
 
 ## Architecture
@@ -14,14 +14,14 @@ Provision Modal development sandboxes, manage persistent PostgreSQL and S3 resou
 ```mermaid
 flowchart LR
     CLI["CLI"] --> Launcher["Sandbox launcher"]
-    Dashboard["Sandbox Web Dashboard<br/>(dashboard/ BFF)"] --> ControlPlane["Hosted Sandbox Control Plane API<br/>(sandboxes/sandbox/function.py)"]
+    Dashboard["Factory Dashboard<br/>(dashboard/ BFF)"] --> ControlPlane["Hosted Sandbox Control Plane API<br/>(sandboxes/sandbox/function.py)"]
     ControlPlane --> Launcher
     Launcher --> Sandbox["Modal container or VM<br/>SSH, T3 Code, optional Cloudflare ingress"]
     Template["app-template/"] --> Scaffold["create-app"]
     Scaffold --> App["Application repository"]
     App --> Deploy["deploy-app over SSH"]
     Deploy --> VPS["VPS: Hosted Apps, dashboard/, /opt/caddy"]
-    Sandbox --> Resources["Resource Plane<br/>Console, MCP, PostgreSQL, S3"]
+    Sandbox --> Resources["Resource Plane<br/>Resources Dashboard, MCP, PostgreSQL, S3"]
     App --> Resources
 ```
 
@@ -41,7 +41,7 @@ modal-sandbox --help
 
 `requirements.txt` installs the package with `dev` and `docs` extras, including pytest and Zensical. For just the runtime CLI, use `python -m pip install -e .`.
 
-If you plan to run `create-app`, the Sandbox Web Dashboard (`dashboard/`), or the Resource Plane (`resource-plane/`) locally, also install **Node.js 20+** and **pnpm 10.31.0**, then install workspace dependencies from the repository root:
+If you plan to run `create-app`, the Factory Dashboard (`dashboard/`), or the Resource Plane (`resource-plane/`) locally, also install **Node.js 20+** and **pnpm 10.31.0**, then install workspace dependencies from the repository root:
 
 ```bash
 pnpm install
@@ -98,7 +98,7 @@ modal deploy sandboxes/sandbox/function.py
 
 For local edits without committing first, run `ALLOW_DIRTY_DEPLOY=1 modal serve sandboxes/sandbox/function.py`. When `RESOURCE_PLANE_SSH_KEY` is configured in `.env`, `modal deploy` reads its key material into `RESOURCE_PLANE_SSH_PRIVATE_KEY` for Hosted Sandbox Control Plane-backed dashboard self-deploys.
 
-You can run the Next.js Sandbox Web Dashboard (`dashboard/`) and standalone **Dashboard Deployer** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
+You can run the Next.js Factory Dashboard (`dashboard/`) and standalone **Dashboard Deployer** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
 
 ```bash
 # Local dashboard development server
@@ -107,14 +107,14 @@ pnpm --dir dashboard dev
 # Local Dashboard Deployer development server
 pnpm --dir dashboard-deployer dev
 
-# Build and deploy production Sandbox Web Dashboard to https://<APPS_BASE_DOMAIN>
+# Build and deploy production Factory Dashboard to https://<APPS_BASE_DOMAIN>
 modal-sandbox infra dashboard
 
 # Build and deploy standalone Dashboard Deployer to https://deploy.<APPS_BASE_DOMAIN>
 modal-sandbox infra deployer
 ```
 
-The Next.js dashboard provides the Builder for launching Builder Workspaces (including Prime Sandbox reuse, Repository Catalog selection, and model selection), live sandbox inspection with accrued Modal costs and lifespan timers, snapshot management, and Scratchpad (`Ideas` and `Raw` notes). The standalone **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) provides independent **Deploy Sandbox Web Dashboard** (`https://<APPS_BASE_DOMAIN>`) and **Deploy Documentation Web App** (Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`) buttons backed by the Hosted Sandbox Control Plane cloning GitHub `main`. The CLI can also use the backend through `--remote --endpoint-url <url>`. See the [Hosted Sandbox Control Plane guide](docs/guides/control-plane.md), [documentation deployment guide](docs/guides/deploying-documentation.md), [dashboard README](dashboard/README.md), and [Dashboard Deployer README](dashboard-deployer/README.md).
+The Next.js dashboard provides the Builder for launching Builder Workspaces (including Prime Sandbox reuse, Repository Catalog selection, and model selection), live sandbox inspection with accrued Modal costs and lifespan timers, snapshot management, Scratchpad (`Ideas` and `Raw` notes), and header links to the **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`), **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`), and **Factory Docs** (`https://docs.<APPS_BASE_DOMAIN>`). The standalone **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) provides independent **Deploy Factory Dashboard** (`https://<APPS_BASE_DOMAIN>`) and **Deploy Factory Docs** (Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`) buttons backed by the Hosted Sandbox Control Plane cloning GitHub `main`. The CLI can also use the backend through `--remote --endpoint-url <url>`. See the [Hosted Sandbox Control Plane guide](docs/guides/control-plane.md), [documentation deployment guide](docs/guides/deploying-documentation.md), [dashboard README](dashboard/README.md), and [Dashboard Deployer README](dashboard-deployer/README.md).
 
 A Builder Workspace is a development workspace with its own coding conversation. Multiple Builder Workspaces can use the same Target Repository and share a Prime Sandbox; Hosted Apps have independent deployment lifecycles. The [glossary](GLOSSARY.md) defines these concepts.
 
@@ -131,7 +131,7 @@ To provision persistent PostgreSQL 16 and SeaweedFS S3 on a Linux VPS with Docke
 ```bash
 modal-sandbox infra deploy --check-only
 modal-sandbox infra deploy
-modal-sandbox infra caddy --bootstrap --domain resources.example.com
+modal-sandbox infra caddy --bootstrap --wildcard
 
 create-db app-db --write-env
 create-s3 app-assets --write-env

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Base Template - Modern Full-Stack App",
-  description: "Bare-minimum modern full-stack web and mobile template",
+  title: "Resources Dashboard",
+  description: "Software Factory persistence dashboard for PostgreSQL databases and SeaweedFS object storage",
 };
 
 export default function RootLayout({

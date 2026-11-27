@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Dashboard Deployer",
   description:
-    "Standalone deployment console for Sandbox Web Dashboard and Documentation Web App (GitHub main)",
+    "Standalone deployment console for Factory Dashboard and Factory Docs (GitHub main)",
 };
 
 export const viewport: Viewport = {

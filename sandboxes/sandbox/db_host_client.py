@@ -19,6 +19,7 @@ import urllib.request
 
 import httpx
 
+from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 from sandbox.env_store import detect_repo_name
 
 
@@ -66,6 +67,7 @@ def resolve_db_host_config(
         or os.environ.get("RESOURCE_PLANE_URL")
         or os.environ.get("DB_HOST_DOMAIN")
         or os.environ.get("DB_HOST_URL")
+        or resolve_default_resource_plane_domain()
     )
     if not resolved_domain or not resolved_domain.strip():
         raise ValueError(

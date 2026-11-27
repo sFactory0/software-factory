@@ -18,6 +18,7 @@ from sandbox.caddy_wildcard import (
     ensure_wildcard_caddy,
     resolve_apps_base_domain,
     resolve_cloudflare_dns_token,
+    resolve_default_resource_plane_domain,
 )
 from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_factory_root
 from sandbox.db_host_client import get_or_download_ca_cert, normalize_base_url
@@ -259,6 +260,7 @@ def deploy_app(
             or dotenv.get("RESOURCE_PLANE_DOMAIN")
             or os.environ.get("DB_HOST_DOMAIN")
             or dotenv.get("DB_HOST_DOMAIN")
+            or resolve_default_resource_plane_domain(dotenv=dotenv)
         )
         stage_remote_ca_cert(vps_config, remote_dir, rp_domain, local_dir=target.local_dir)
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# DB Host Control Plane - Production Single-Command Deployment
+# Resource Plane / Resources Dashboard - Production Single-Command Deployment
 # ==============================================================================
 
 BOLD="\033[1m"
@@ -13,7 +13,7 @@ RED="\033[0;31m"
 NC="\033[0m"
 
 echo -e "\n${BOLD}${CYAN}======================================================${NC}"
-echo -e "${BOLD}${CYAN}   DB Host Control Plane - Production Deployment      ${NC}"
+echo -e "${BOLD}${CYAN}   Resources Dashboard - Production Deployment        ${NC}"
 echo -e "${BOLD}${CYAN}======================================================${NC}\n"
 
 # 1. Verify Docker Engine & Compose availability
@@ -39,6 +39,18 @@ cd "${SCRIPT_DIR}"
 
 ENV_FILE=".env"
 FIRST_RUN=false
+INCOMING_WEB_UI_USERNAME="${WEB_UI_USERNAME:-}"
+INCOMING_WEB_UI_PASSWORD="${WEB_UI_PASSWORD:-}"
+
+if [ -f ".web-ui.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  source ".web-ui.env"
+  set +a
+  rm -f ".web-ui.env"
+  INCOMING_WEB_UI_USERNAME="${WEB_UI_USERNAME:-${INCOMING_WEB_UI_USERNAME}}"
+  INCOMING_WEB_UI_PASSWORD="${WEB_UI_PASSWORD:-${INCOMING_WEB_UI_PASSWORD}}"
+fi
 
 # Helper for secure random hex strings
 generate_secret() {
@@ -49,20 +61,39 @@ generate_secret() {
   fi
 }
 
+upsert_env_key() {
+  local file="$1"
+  local key="$2"
+  local val="$3"
+  local tmp escaped
+  tmp="$(mktemp)"
+  escaped="${val//\\/\\\\}"
+  escaped="${escaped//\"/\\\"}"
+  escaped="${escaped//\$/\\\$}"
+  if [ -f "${file}" ]; then
+    grep -vE "^[[:space:]]*(export[[:space:]]+)?${key}=" "${file}" > "${tmp}" || true
+  fi
+  printf '%s="%s"\n' "${key}" "${escaped}" >> "${tmp}"
+  mv "${tmp}" "${file}"
+  chmod 600 "${file}"
+}
+
 # 2. Check and generate .env if missing
 if [ ! -f "${ENV_FILE}" ]; then
   FIRST_RUN=true
   echo -e "${CYAN}==> First-time setup detected. Generating secure production secrets in .env...${NC}"
 
   GEN_POSTGRES_PW="$(generate_secret 24)"
-  GEN_CP_PW="$(generate_secret 24)"
+  GEN_WEB_UI_PW="$(generate_secret 24)"
   GEN_ADMIN_TOKEN="$(generate_secret 32)"
   GEN_S3_KEY="admin_$(generate_secret 8)"
   GEN_S3_SECRET="$(generate_secret 24)"
+  EFFECTIVE_WEB_UI_USER="${INCOMING_WEB_UI_USERNAME:-admin}"
+  EFFECTIVE_WEB_UI_PASS="${INCOMING_WEB_UI_PASSWORD:-${GEN_WEB_UI_PW}}"
 
   cat <<EOF > "${ENV_FILE}"
 # ==============================================================================
-# DB HOST CONTROL PLANE - PRODUCTION CONFIGURATION
+# RESOURCE PLANE - PRODUCTION CONFIGURATION
 # Auto-generated on $(date -u)
 # ==============================================================================
 
@@ -75,9 +106,9 @@ S3_PORT=8333
 # Public Host / Domain for TLS and Client Connection Strings
 PUBLIC_POSTGRES_HOST=localhost
 
-# Control Plane Dashboard Authentication (HTTP Basic Auth)
-CONTROL_PLANE_USERNAME=admin
-CONTROL_PLANE_PASSWORD=${GEN_CP_PW}
+# Shared Factory Web UI Authentication (HTTP Basic Auth)
+WEB_UI_USERNAME=admin
+WEB_UI_PASSWORD=
 
 # MCP Server Authentication (Bearer Token)
 ADMIN_TOKEN=${GEN_ADMIN_TOKEN}
@@ -91,10 +122,17 @@ SEAWEEDFS_ADMIN_ACCESS_KEY=${GEN_S3_KEY}
 SEAWEEDFS_ADMIN_SECRET_KEY=${GEN_S3_SECRET}
 EOF
 
+  upsert_env_key "${ENV_FILE}" "WEB_UI_USERNAME" "${EFFECTIVE_WEB_UI_USER}"
+  upsert_env_key "${ENV_FILE}" "WEB_UI_PASSWORD" "${EFFECTIVE_WEB_UI_PASS}"
   chmod 600 "${ENV_FILE}"
   echo -e "${GREEN}==> Created ${ENV_FILE} with strict 0600 permissions.${NC}"
 else
-  echo -e "${CYAN}==> Existing ${ENV_FILE} found. Reusing existing credentials.${NC}"
+  echo -e "${CYAN}==> Existing ${ENV_FILE} found. Reusing existing persistence credentials.${NC}"
+  if [ -n "${INCOMING_WEB_UI_USERNAME}" ] && [ -n "${INCOMING_WEB_UI_PASSWORD}" ]; then
+    upsert_env_key "${ENV_FILE}" "WEB_UI_USERNAME" "${INCOMING_WEB_UI_USERNAME}"
+    upsert_env_key "${ENV_FILE}" "WEB_UI_PASSWORD" "${INCOMING_WEB_UI_PASSWORD}"
+    echo -e "${GREEN}==> Synchronized WEB_UI_USERNAME and WEB_UI_PASSWORD in ${ENV_FILE}.${NC}"
+  fi
 fi
 
 # Load variables from .env
@@ -102,6 +140,11 @@ set -a
 # shellcheck disable=SC1091
 source "${ENV_FILE}"
 set +a
+
+if [ -z "${WEB_UI_USERNAME:-}" ] || [ -z "${WEB_UI_PASSWORD:-}" ]; then
+  echo -e "${RED}[ERROR] WEB_UI_USERNAME and WEB_UI_PASSWORD must be configured in ${ENV_FILE}.${NC}" >&2
+  exit 1
+fi
 
 # 3. Clean up any unmanaged standalone containers from local dev
 for cname in neon-postgres neon-seaweedfs db-host-web; do
@@ -171,12 +214,12 @@ fi
 
 # 7. Output Access & Credentials Banner
 echo -e "${BOLD}${GREEN}======================================================================${NC}"
-echo -e "${BOLD}${GREEN}           DB Host Control Plane is Live & Ready!                     ${NC}"
+echo -e "${BOLD}${GREEN}           Resources Dashboard is Live & Ready!                       ${NC}"
 echo -e "${BOLD}${GREEN}======================================================================${NC}"
 echo -e ""
 echo -e "  ${BOLD}Dashboard URL:${NC}         http://${HOST_DISPLAY}:${WEB_PORT}"
-echo -e "  ${BOLD}Username:${NC}              ${CONTROL_PLANE_USERNAME:-admin}"
-echo -e "  ${BOLD}Password:${NC}              ${CONTROL_PLANE_PASSWORD}"
+echo -e "  ${BOLD}Username:${NC}              ${WEB_UI_USERNAME}"
+echo -e "  ${BOLD}Password:${NC}              ${WEB_UI_PASSWORD}"
 echo -e ""
 echo -e "  ${BOLD}PostgreSQL Host:${NC}       ${HOST_DISPLAY}:${POSTGRES_PORT:-5432} ${CYAN}(TLS enforced)${NC}"
 echo -e "  ${BOLD}Postgres Superuser:${NC}    ${POSTGRES_USER:-postgres}"

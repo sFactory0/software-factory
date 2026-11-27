@@ -1,6 +1,6 @@
 # Resource Plane Architecture
 
-The Resource Plane provides persistent PostgreSQL databases and S3 buckets for applications developed in Modal sandboxes or on workstations. The Next.js 16 / React 19 application provides the Resource Plane Console and Resource Plane Management API over MCP, alongside PostgreSQL 16 and SeaweedFS containers. Resource Plane Projects group application databases and object storage independently of T3 Projects and Builder Workspaces.
+The Resource Plane provides persistent PostgreSQL databases and S3 buckets for applications developed in Modal sandboxes or on workstations. The Next.js 16 / React 19 application provides the Resources Dashboard and Resource Plane Management API over MCP, alongside PostgreSQL 16 and SeaweedFS containers. Resource Plane Projects group application databases and object storage independently of T3 Projects and Builder Workspaces.
 
 ## Topology
 
@@ -8,7 +8,7 @@ The Resource Plane provides persistent PostgreSQL databases and S3 buckets for a
 flowchart LR
     Browser["Browser"] -->|"HTTPS + Basic auth"| Caddy["/opt/caddy"]
     Agent["Factory CLI or MCP client"] -->|"HTTPS + bearer token"| Caddy
-    Caddy --> Console["Resource Plane Console &<br/>Resource Plane Management API<br/>db-host-web:3000"]
+    Caddy --> Console["Resources Dashboard &<br/>Resource Plane Management API<br/>db-host-web:3000"]
     Console --> SystemDB["PostgreSQL<br/>neon_control_plane metadata"]
     Console --> S3["SeaweedFS S3:8333"]
     App["Application"] -->|"TLS + database role"| Postgres["PostgreSQL published port"]
@@ -16,13 +16,13 @@ flowchart LR
     Caddy --> S3
 ```
 
-Production runs `web`, `postgres`, and `seaweedfs` from `docker-compose.prod.yml` on the external `dbhost-network`. Caddy is a sibling stack at `/opt/caddy`; the Resource Plane defaults to `/opt/resource-plane`. Local development runs the Next.js process on the host and lets its bootstrapper manage service containers through the Docker socket.
+Production runs `web`, `postgres`, and `seaweedfs` from `docker-compose.prod.yml` on the external `dbhost-network`. Caddy is a sibling stack at `/opt/caddy` (exposing Resources Dashboard at `https://resources.<APPS_BASE_DOMAIN>`); the Resource Plane defaults to `/opt/resource-plane`. Local development runs the Next.js process on the host and lets its bootstrapper manage service containers through the Docker socket.
 
-The default `docker-compose.yml` contains only PostgreSQL and SeaweedFS. It does not launch the Resource Plane Console or perform the full production preflight. Follow [deployment](../guides/resource-plane-deployment.md) for complete local or production setup.
+The default `docker-compose.yml` contains only PostgreSQL and SeaweedFS. It does not launch the Resources Dashboard or perform the full production preflight. Follow [deployment](../guides/resource-plane-deployment.md) for complete local or production setup.
 
 ## Authentication and API
 
-The Resource Plane Console uses `BASIC_AUTH_USERNAME` / `BASIC_AUTH_PASSWORD`, falling back to `CONTROL_PLANE_USERNAME` / `CONTROL_PLANE_PASSWORD`. These are separate from the Sandbox Web Dashboard's `WEB_UI_*` credentials. Production setup generates Resource Plane Console Credentials; local development must explicitly configure one to require Basic authentication.
+The Resources Dashboard enforces HTTP Basic Authentication strictly against `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` (shared with Factory Dashboard and Dashboard Deployer, with no legacy credential fallback and fail-closed `500` in production if unset). `modal-sandbox infra deploy` synchronizes `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` from the factory `.env` into `/opt/resource-plane/.env`; local development must configure them in `resource-plane/apps/web/.env.local` to require Basic authentication. See [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
 
 The Resource Plane Management API endpoints `POST /api/mcp` and the compatibility `POST /mcp` route use the server's `ADMIN_TOKEN` (fallback `NEON_ADMIN_TOKEN`). Factory clients supply that value through `RESOURCE_PLANE_ADMIN_TOKEN` or the legacy `DB_HOST_ADMIN_TOKEN`.
 

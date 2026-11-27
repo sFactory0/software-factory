@@ -1,6 +1,6 @@
 # Resource Plane VPS Deployment Guide
 
-This guide walks through deploying the **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, the Resource Plane Console, and the Resource Plane Management API over MCP) to a dedicated Linux VPS or local Docker environment.
+This guide walks through deploying the **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, the Resources Dashboard, and the Resource Plane Management API over MCP) to a dedicated Linux VPS or local Docker environment.
 
 ---
 
@@ -81,15 +81,15 @@ The pipeline executes the following stages automatically:
 1. **Connectivity Check**: Tests SSH reachability.
 2. **Environment Validation**: Runs `docker info` remotely to verify the daemon.
 3. **File Synchronization**: Streams `resource-plane/` to `/opt/resource-plane` using SSH and tar. The archive excludes `.env`, `.data`, `.git`, `node_modules`, and `.next`.
-4. **Idempotent Container Orchestration**: Executes `./deploy.sh` remotely, ensuring the `dbhost-network` Docker bridge network exists, starting/rebuilding containers via Docker Compose, applying migrations, and polling the health endpoint.
-5. **Deterministic Credential Synchronization**: Automatically retrieves the remote `ADMIN_TOKEN` and writes `RESOURCE_PLANE_DOMAIN` and `RESOURCE_PLANE_ADMIN_TOKEN` into the local root `.env` (preserving any existing values).
+4. **Idempotent Container Orchestration**: Synchronizes `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` from the factory environment and executes `./deploy.sh` remotely, ensuring the `dbhost-network` Docker bridge network exists, starting/rebuilding containers via Docker Compose, applying migrations, and polling the health endpoint.
+5. **Deterministic Credential Synchronization**: Automatically retrieves the remote `ADMIN_TOKEN` and writes `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into the local root `.env` (preserving any existing values).
 
    Output on completion:
 ```text
 ✅ Resource Plane successfully deployed to VPS!
-   Dashboard / Web UI: http://203.0.113.10:3000
-   PostgreSQL Port:   <read the remote .env / Compose binding>
-   SeaweedFS S3 Port: 8333
+   Resources Dashboard: http://203.0.113.10:3000
+   PostgreSQL Port:     <read the remote .env / Compose binding>
+   SeaweedFS S3 Port:   8333
 
    ✓ Synchronized RESOURCE_PLANE_DOMAIN, RESOURCE_PLANE_ADMIN_TOKEN to .env
 ```
@@ -126,7 +126,7 @@ modal-sandbox infra caddy --check-only
 
 - `/opt/caddy` lives as a sibling stack to `/opt/resource-plane` (strictly canonical with no `.env` path overrides).
 - Resource Plane routes are isolated in `/opt/caddy/conf/sites/resource-plane.caddy` via `import /etc/caddy/sites/*.caddy`, keeping co-located VPS apps isolated. `--domain` and `--s3-domain` are normalized (stripping accidental schemes/paths) and never fall back implicitly to `RESOURCE_PLANE_DOMAIN` in `.env`.
-- Wildcard Hosted App ingress uses `resource-plane/caddy/Dockerfile` (`caddy-dns/cloudflare`), writes `CLOUDFLARE_DNS_API_TOKEN` to `/opt/caddy/.env` (`0600`), configures `/opt/caddy/conf/sites/apps-wildcard.caddy` for `<APPS_BASE_DOMAIN>, *.<APPS_BASE_DOMAIN>`, and imports per-app snippets from `/opt/caddy/conf/apps/*.caddy` so new apps add zero Let's Encrypt round-trips. `modal-sandbox infra caddy --wildcard` configures Modal CLI apex routes (`/launch`, `/snapshot`, `/health`, `/api/codex/profiles`) with HTTP `404` on browser paths until `modal-sandbox infra dashboard` deploys the apex Next.js Sandbox Web Dashboard (`sandbox-dashboard-web:3000`).
+- Wildcard Hosted App ingress uses `resource-plane/caddy/Dockerfile` (`caddy-dns/cloudflare`), writes `CLOUDFLARE_DNS_API_TOKEN` to `/opt/caddy/.env` (`0600`), configures `/opt/caddy/conf/sites/apps-wildcard.caddy` for `<APPS_BASE_DOMAIN>, *.<APPS_BASE_DOMAIN>`, routes `https://resources.<APPS_BASE_DOMAIN>` to `db-host-web:3000` (`/opt/caddy/conf/apps/resource-plane.caddy`), and imports per-app snippets from `/opt/caddy/conf/apps/*.caddy` so new apps add zero Let's Encrypt round-trips. `modal-sandbox infra caddy --wildcard` configures Modal CLI apex routes (`/launch`, `/snapshot`, `/health`, `/api/codex/profiles`) with HTTP `404` on browser paths until `modal-sandbox infra dashboard` deploys the apex Next.js Factory Dashboard (`sandbox-dashboard-web:3000`).
 
 #### Persisting and Restoring `/opt/caddy` via Central Config Store (`config/caddy/`)
 
@@ -188,8 +188,8 @@ cd resource-plane/apps/web
 Create `.env.local` in this web application directory:
 
 ```env
-CONTROL_PLANE_USERNAME=admin
-CONTROL_PLANE_PASSWORD=replace-with-a-strong-local-password
+WEB_UI_USERNAME=admin
+WEB_UI_PASSWORD=replace-with-a-strong-local-password
 ADMIN_TOKEN=replace-with-a-random-local-mcp-token
 ```
 
@@ -197,7 +197,7 @@ ADMIN_TOKEN=replace-with-a-random-local-mcp-token
 pnpm dev
 ```
 
-Open `http://localhost:3000`. Resource operations trigger Docker service initialization and migrations. Master database/storage credentials are generated into `.env.local` when missing. Dashboard authentication requires the password configured above. Development data defaults to `resource-plane/apps/web/.data/`; PostgreSQL prefers 5432 and can fall back to 54320, while S3 uses 8333. Inspect `/api/health` and issued credentials for selected ports.
+Open `http://localhost:3000`. Resource operations trigger Docker service initialization and migrations. Master database/storage credentials are generated into `.env.local` when missing. Dashboard authentication requires `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` above (with no fallback to legacy variables). Development data defaults to `resource-plane/apps/web/.data/`; PostgreSQL prefers 5432 and can fall back to 54320, while S3 uses 8333. Inspect `/api/health` and issued credentials for selected ports.
 
 The default `resource-plane/docker-compose.yml` defines only PostgreSQL and SeaweedFS, not the web service or the full TLS/S3 initialization workflow. `docker compose up` alone is not a complete console quickstart. For a complete local production-style stack, run `./deploy.sh` from `resource-plane/` on a host with Docker, rather than copying its incomplete `.env.example` into a production `.env`.
 

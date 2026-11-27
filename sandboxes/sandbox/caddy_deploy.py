@@ -19,6 +19,7 @@ from sandbox.caddy_wildcard import (
     DEFAULT_CADDY_CONTAINER,
     DEFAULT_CADDY_DIR,
     DEFAULT_CADDY_NETWORK,
+    DEFAULT_RESOURCES_SUBDOMAIN,
     DEFAULT_S3_UPSTREAM,
     DEFAULT_WEB_UPSTREAM,
     SITES_IMPORT_PATTERN,
@@ -248,7 +249,7 @@ def setup_reverse_proxy(
             dotenv=dotenv,
         )
         if not dash_ok:
-            return False, f"Sandbox Web Dashboard setup failed: {dash_note}"
+            return False, f"Factory Dashboard setup failed: {dash_note}"
         wc_ok, wc_msg = ensure_wildcard_caddy(
             vps_config, active_base, resolved_cf, bootstrap=bootstrap, email=email,
             dashboard_upstream=effective_dash, dashboard_web_upstream=dashboard_web_upstream,
@@ -280,10 +281,13 @@ def setup_reverse_proxy(
     net_ok, net_msg = ensure_caddy_network(vps_config, cfg)
     if not net_ok:
         return False, f"Caddy network attachment failed: {net_msg}"
-    if not domain or not domain.strip():
+
+    clean_domain = domain.strip() if domain and domain.strip() else ""
+    if not clean_domain and active_base and not s3_domain:
+        clean_domain = f"{DEFAULT_RESOURCES_SUBDOMAIN}.{active_base}"
+    if not clean_domain:
         return True, wc_msg or f"Host Ingress Proxy at {cfg.caddy_dir} is running and attached to '{cfg.network}'."
 
-    clean_domain = domain.strip()
     if active_base and is_subdomain_of(clean_domain, active_base) and not s3_domain:
         from sandbox.app_deploy._caddy import ensure_app_caddy_route
         rp_ok, rp_msg = ensure_app_caddy_route(
@@ -319,7 +323,7 @@ def build_caddy_parser() -> argparse.ArgumentParser:
         prog="modal-sandbox infra caddy",
         description="Configure Host Ingress Proxy (/opt/caddy) for Resource Plane and wildcard ingress.",
     )
-    parser.add_argument("--domain", help="Public domain for Resource Plane web console & MCP endpoint.")
+    parser.add_argument("--domain", help="Public domain for Resources Dashboard & MCP endpoint (defaults to resources.<APPS_BASE_DOMAIN> with --wildcard).")
     parser.add_argument("--s3-domain", default=None, help="Optional public domain for SeaweedFS S3 API endpoint.")
     parser.add_argument("--bootstrap", action="store_true", help=f"Provision {DEFAULT_CADDY_DIR} via Docker Compose on a fresh VPS.")
     parser.add_argument("--email", default=None, help="Optional ACME email written during --bootstrap.")

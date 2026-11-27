@@ -265,19 +265,25 @@ class TestInfraDeploy(unittest.TestCase):
         mock_exec.return_value = (0, "Success output")
         mock_env_sync.return_value = (True, ["RESOURCE_PLANE_DOMAIN"])
 
-        code = deploy_resource_plane(self.sample_config, stream=False)
+        with patch.dict(os.environ, {"WEB_UI_USERNAME": "admin", "WEB_UI_PASSWORD": "secret"}, clear=True):
+            code = deploy_resource_plane(self.sample_config, stream=False)
         self.assertEqual(code, 0)
         mock_ssh.assert_called_once()
         mock_docker.assert_called_once()
         mock_sync.assert_called_once()
         mock_exec.assert_called_once()
+        self.assertEqual(
+            mock_exec.call_args.kwargs["env_vars"],
+            {"WEB_UI_USERNAME": "admin", "WEB_UI_PASSWORD": "secret"},
+        )
         mock_env_sync.assert_called_once()
 
     @patch("sandbox.infra_deploy.check_ssh_connection")
     def test_deploy_resource_plane_pipeline_ssh_failure(self, mock_ssh):
         """Aborts deployment immediately when SSH connectivity check fails."""
         mock_ssh.return_value = False
-        code = deploy_resource_plane(self.sample_config)
+        with patch.dict(os.environ, {"WEB_UI_USERNAME": "admin", "WEB_UI_PASSWORD": "secret"}, clear=True):
+            code = deploy_resource_plane(self.sample_config)
         self.assertEqual(code, 1)
 
     @patch("sandbox.infra_deploy.check_ssh_connection")
@@ -398,7 +404,8 @@ class TestInfraDeploy(unittest.TestCase):
             mock_exec.return_value = (0, "Success output")
             mock_token.return_value = "synced_token_abc"
 
-            code = deploy_resource_plane(self.sample_config, stream=False, sync_env=True)
+            with patch.dict(os.environ, {"WEB_UI_USERNAME": "admin", "WEB_UI_PASSWORD": "secret"}, clear=True):
+                code = deploy_resource_plane(self.sample_config, stream=False, sync_env=True)
             self.assertEqual(code, 0)
             mock_token.assert_called_once_with(self.sample_config)
 
@@ -431,6 +438,8 @@ class TestInfraDeploy(unittest.TestCase):
         env = {
             "RESOURCE_PLANE_SSH_HOST": "vps.example.com",
             "RESOURCE_PLANE_SSH_KEY": str(self.dummy_key),
+            "WEB_UI_USERNAME": "admin",
+            "WEB_UI_PASSWORD": "secret",
         }
         with patch.dict(os.environ, env, clear=True):
             code = main([])

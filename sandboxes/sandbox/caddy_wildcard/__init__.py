@@ -16,6 +16,7 @@ from ._rendering import (
     DASHBOARD_CLI_PROXY_RE,
     DASHBOARD_PROXY_RE,
     DEFAULT_DASHBOARD_WEB_UPSTREAM,
+    DEFAULT_RESOURCES_SUBDOMAIN,
     DEFAULT_S3_UPSTREAM,
     DEFAULT_WEB_UPSTREAM,
     DNS_LABEL_RE,
@@ -34,6 +35,7 @@ from ._rendering import (
     render_wildcard_site,
     resolve_apps_base_domain,
     resolve_cloudflare_dns_token,
+    resolve_default_resource_plane_domain,
     sanitize_app_slug,
     validate_subdomain_label,
 )
@@ -226,7 +228,7 @@ def resolve_wildcard_dashboard_upstream(
         return True, upstream, f"Routing apex 'https://{base_domain}' -> '{upstream}'."
 
     if require_dashboard or (explicit_upstream and explicit_upstream.strip()):
-        return False, None, lookup_note or "Sandbox Web Dashboard upstream URL could not be resolved."
+        return False, None, lookup_note or "Factory Dashboard upstream URL could not be resolved."
 
     note = f"{lookup_note} " if lookup_note else ""
     return True, None, (
@@ -297,6 +299,7 @@ __all__ = [
     "DEFAULT_CADDY_DIR",
     "DEFAULT_CADDY_NETWORK",
     "DEFAULT_DASHBOARD_WEB_UPSTREAM",
+    "DEFAULT_RESOURCES_SUBDOMAIN",
     "DEFAULT_S3_UPSTREAM",
     "DEFAULT_WEB_UPSTREAM",
     "DNS_LABEL_RE",
@@ -326,6 +329,7 @@ __all__ = [
     "resolve_apps_base_domain",
     "resolve_cloudflare_dns_token",
     "resolve_dashboard_upstream",
+    "resolve_default_resource_plane_domain",
     "resolve_factory_configuration",
     "resolve_wildcard_dashboard_upstream",
     "sanitize_app_slug",

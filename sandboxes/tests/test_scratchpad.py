@@ -1,4 +1,4 @@
-"""Unit and API tests for the Sandbox Web Dashboard Scratchpad module."""
+"""Unit and API tests for the Factory Dashboard Scratchpad module."""
 
 from __future__ import annotations
 

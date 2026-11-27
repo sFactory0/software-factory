@@ -1,4 +1,4 @@
-"""Remote deployment and Caddy ingress orchestration for Sandbox Web Dashboard and Dashboard Deployer."""
+"""Remote deployment and Caddy ingress orchestration for Factory Dashboard and Dashboard Deployer."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ class VpsWebStackTarget:
 
 
 DASHBOARD_TARGET = VpsWebStackTarget(
-    label="Sandbox Web Dashboard",
+    label="Factory Dashboard",
     folder_name="dashboard",
     remote_dir=DEFAULT_DASHBOARD_REMOTE_DIR,
     container_name=DEFAULT_DASHBOARD_CONTAINER,
@@ -444,7 +444,7 @@ def build_dashboard_deploy_parser() -> argparse.ArgumentParser:
     """Builds the CLI argument parser for modal-sandbox infra dashboard."""
     return argparse.ArgumentParser(
         prog="modal-sandbox infra dashboard",
-        description="Build and deploy the Sandbox Web Dashboard to the App Base Domain.",
+        description="Build and deploy the Factory Dashboard to the App Base Domain.",
     )
 
 
@@ -474,7 +474,7 @@ def _run_stack_cli(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for deploying the Sandbox Web Dashboard to the VPS."""
+    """CLI entrypoint for deploying the Factory Dashboard to the VPS."""
     return _run_stack_cli(build_dashboard_deploy_parser(), DASHBOARD_TARGET, deploy_dashboard, argv)
 
 

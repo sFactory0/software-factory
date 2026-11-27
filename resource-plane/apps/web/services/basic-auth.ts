@@ -86,23 +86,14 @@ export function ensureControlPlaneCredentialsInEnv(
 	}
 
 	const parsed = parseEnvContent(fileContent);
-	const envUser =
-		process.env.BASIC_AUTH_USERNAME ||
-		process.env.CONTROL_PLANE_USERNAME ||
-		parsed.BASIC_AUTH_USERNAME ||
-		parsed.CONTROL_PLANE_USERNAME;
+	const envUser = process.env.WEB_UI_USERNAME || parsed.WEB_UI_USERNAME;
+	const envPass = process.env.WEB_UI_PASSWORD || parsed.WEB_UI_PASSWORD;
 
-	const envPass =
-		process.env.BASIC_AUTH_PASSWORD ||
-		process.env.CONTROL_PLANE_PASSWORD ||
-		parsed.BASIC_AUTH_PASSWORD ||
-		parsed.CONTROL_PLANE_PASSWORD;
-
-	if (envPass?.trim()) {
-		const username = envUser?.trim() || "admin";
+	if (envUser?.trim() && envPass?.trim()) {
+		const username = envUser.trim();
 		const password = envPass.trim();
-		process.env.BASIC_AUTH_USERNAME = username;
-		process.env.BASIC_AUTH_PASSWORD = password;
+		process.env.WEB_UI_USERNAME = username;
+		process.env.WEB_UI_PASSWORD = password;
 		return { username, password };
 	}
 
@@ -112,9 +103,9 @@ export function ensureControlPlaneCredentialsInEnv(
 
 	const appendLines = [
 		"",
-		"# Neon Control Plane Basic Authentication",
-		`BASIC_AUTH_USERNAME="${username}"`,
-		`BASIC_AUTH_PASSWORD="${password}"`,
+		"# Resources Dashboard Basic Authentication",
+		`WEB_UI_USERNAME="${username}"`,
+		`WEB_UI_PASSWORD="${password}"`,
 		"",
 	].join("\n");
 
@@ -130,27 +121,25 @@ export function ensureControlPlaneCredentialsInEnv(
 		);
 	}
 
-	process.env.BASIC_AUTH_USERNAME = username;
-	process.env.BASIC_AUTH_PASSWORD = password;
+	process.env.WEB_UI_USERNAME = username;
+	process.env.WEB_UI_PASSWORD = password;
 
 	return { username, password };
 }
 
 /**
- * Retrieves the Control Plane credentials from process.env or .env.local.
+ * Retrieves the Resources Dashboard credentials from process.env or .env.local.
  * Strictly decoupled from the system database.
  */
 export function getOrCreateControlPlaneCredentials(
 	envFilePath = DEFAULT_ENV_FILE,
 ): BasicAuthCredentials {
-	const envPass =
-		process.env.BASIC_AUTH_PASSWORD || process.env.CONTROL_PLANE_PASSWORD;
-	const envUser =
-		process.env.BASIC_AUTH_USERNAME || process.env.CONTROL_PLANE_USERNAME;
+	const envPass = process.env.WEB_UI_PASSWORD;
+	const envUser = process.env.WEB_UI_USERNAME;
 
-	if (envPass?.trim()) {
+	if (envUser?.trim() && envPass?.trim()) {
 		return {
-			username: envUser?.trim() || "admin",
+			username: envUser.trim(),
 			password: envPass.trim(),
 		};
 	}
@@ -202,11 +191,11 @@ export function validateControlPlaneCredentials(
  */
 export function createBasicAuthChallengeResponse(): Response {
 	return new Response(
-		"Unauthorized: Neon Control Plane requires authentication.\n",
+		"Unauthorized: Resources Dashboard requires authentication.\n",
 		{
 			status: 401,
 			headers: {
-				"WWW-Authenticate": 'Basic realm="Neon Control Plane", charset="UTF-8"',
+				"WWW-Authenticate": 'Basic realm="Resources Dashboard", charset="UTF-8"',
 				"Content-Type": "text/plain; charset=utf-8",
 			},
 		},

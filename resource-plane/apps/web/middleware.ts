@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isExemptFromBasicAuth, extractBasicAuth } from "./lib/auth-middleware";
+import {
+  constantTimeEqual,
+  extractBasicAuth,
+  isExemptFromBasicAuth,
+} from "./lib/auth-middleware";
 
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -7,19 +11,29 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const expectedUser = process.env.BASIC_AUTH_USERNAME || process.env.CONTROL_PLANE_USERNAME || "admin";
-  const expectedPass = process.env.BASIC_AUTH_PASSWORD || process.env.CONTROL_PLANE_PASSWORD;
+  const expectedUser = process.env.WEB_UI_USERNAME;
+  const expectedPass = process.env.WEB_UI_PASSWORD;
 
-  if (!expectedPass) {
+  if (!expectedUser || !expectedPass) {
+    if (process.env.NODE_ENV === "production") {
+      return new Response(
+        "Server authentication misconfigured: WEB_UI_USERNAME and WEB_UI_PASSWORD must be set.\n",
+        { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+      );
+    }
     return NextResponse.next();
   }
 
   const auth = extractBasicAuth(request.headers.get("authorization"));
-  if (!auth || auth.user !== expectedUser || auth.pass !== expectedPass) {
-    return new Response("Unauthorized: DB Host Control Plane requires authentication.\n", {
+  if (
+    !auth ||
+    !constantTimeEqual(auth.user, expectedUser) ||
+    !constantTimeEqual(auth.pass, expectedPass)
+  ) {
+    return new Response("Unauthorized: Resources Dashboard requires authentication.\n", {
       status: 401,
       headers: {
-        "WWW-Authenticate": "Basic realm=\"DB Host Control Plane\", charset=\"UTF-8\"",
+        "WWW-Authenticate": 'Basic realm="Resources Dashboard", charset="UTF-8"',
         "Content-Type": "text/plain; charset=utf-8",
       },
     });

@@ -1,6 +1,6 @@
 # Resource Plane
 
-Application databases and object storage, their access credentials, and the interfaces for managing them. Shared terms, including Resource Plane Project, Resource Plane Console, and Resource Plane Management API, are defined in the [factory glossary](../GLOSSARY.md).
+Application databases and object storage, their access credentials, and the interfaces for managing them. Shared terms, including Resource Plane Project, Resources Dashboard, and Resource Plane Management API, are defined in the [factory glossary](../GLOSSARY.md).
 
 ## Language
 
@@ -31,20 +31,20 @@ _Avoid_: State db, config store
 ### Console features
 
 **SQL Scratchpad**:
-The Resource Plane Console's query editor for running SQL against provisioned Databases.
+The Resources Dashboard's query editor for running SQL against provisioned Databases.
 _Avoid_: Scratchpad (without SQL)
 
 **Object Browser**:
-The Resource Plane Console's file explorer for inspecting and managing the contents of provisioned Object Storage buckets.
+The Resources Dashboard's file explorer for inspecting and managing the contents of provisioned Object Storage buckets.
 
 ### Management access
 
 **Admin Token**:
 The management credential authorizing access to the Resource Plane Management API.
 
-**Resource Plane Console Credentials**:
-The sign-in credentials for the Resource Plane Console, separate from application database and storage credentials.
-_Avoid_: Control Plane Credentials, unqualified dashboard login
+**Resources Dashboard Credentials**:
+The shared browser sign-in credentials for the Resources Dashboard, Factory Dashboard, and Dashboard Deployer, separate from application database and storage credentials.
+_Avoid_: Resource Plane Console Credentials, Control Plane Credentials, unqualified dashboard login
 
 **Master Database Credentials**:
 The internal administrative credentials for provisioning Databases and managing their Resource Roles.

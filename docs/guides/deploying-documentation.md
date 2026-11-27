@@ -1,6 +1,6 @@
 # Building and Deploying Documentation
 
-The Markdown site lives in `docs/`, with navigation and extensions configured by `mkdocs.yml`. Local verification uses Zensical. The **Documentation Web App** is hosted exclusively on Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`.
+The Markdown site lives in `docs/`, with navigation and extensions configured by `mkdocs.yml`. Local verification uses Zensical. **Factory Docs** is hosted exclusively on Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`.
 
 ## Install and verify locally
 
@@ -38,9 +38,9 @@ Because `*.<APPS_BASE_DOMAIN>` routes to the VPS Host Ingress Proxy, wire `https
 
 ## Deploy via Dashboard Deployer
 
-Open **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) and click **Deploy Documentation Web App**.
+Open **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) and click **Deploy Factory Docs**.
 
-The **Hosted Sandbox Control Plane** (`POST /api/docs/deploy`) spawns `run_docs_deploy` in a dedicated `docs_deploy_image` container, clones `main` from GitHub, runs `zensical build --strict`, writes `/deploy-info.json` (`commit`, `commit_short`, `deployed_at`) into `site/`, and uploads `site/` to Cloudflare Pages via Wrangler. **Dashboard Deployer** polls deployment logs independently of **Sandbox Web Dashboard** deploys and displays the live deployed commit from `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`.
+The **Hosted Sandbox Control Plane** (`POST /api/docs/deploy`) spawns `run_docs_deploy` in a dedicated `docs_deploy_image` container, clones `main` from GitHub, runs `zensical build --strict`, writes `/deploy-info.json` (`commit`, `commit_short`, `deployed_at`) into `site/`, and uploads `site/` to Cloudflare Pages via Wrangler. **Dashboard Deployer** polls deployment logs independently of **Factory Dashboard** deploys and displays the live deployed commit from `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`.
 
 ## Manual CLI Deployment on Cloudflare Pages
 

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from sandbox.app_scaffolder._template import CloudWiringOptions
+from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 from sandbox.config import resolve_factory_credentials, resolve_factory_root
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.db_host import DatabaseConnectionInfo, create_database_connection
@@ -284,6 +285,7 @@ def wire_cloud_resources(
         or extra_env.get("RESOURCE_PLANE_DOMAIN")
         or os.environ.get("DB_HOST_DOMAIN")
         or extra_env.get("DB_HOST_DOMAIN")
+        or resolve_default_resource_plane_domain(dotenv=extra_env)
     )
     rp_token = (
         os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")

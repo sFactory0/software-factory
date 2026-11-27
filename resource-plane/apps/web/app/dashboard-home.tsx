@@ -127,10 +127,10 @@ export default function DashboardHome({ initialProjects = [] }: { initialProject
 			<div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between mb-8">
 				<div>
 					<div className="flex items-center gap-2 mb-1.5">
-						<span className="island-kicker">DB Host Cloud Console</span>
+						<span className="island-kicker">Resource Plane</span>
 						<span className="h-1.5 w-1.5 rounded-full bg-[#00e599]" />
 						<span className="text-xs text-[var(--sea-ink-soft)] font-medium">
-							Local Control Plane
+							Resources Dashboard
 						</span>
 					</div>
 					<h1 className="display-title text-3xl sm:text-4xl font-bold tracking-tight text-[var(--sea-ink)] m-0">

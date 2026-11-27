@@ -1,11 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { DashboardProvider } from "@/components/dashboard-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { loadWorkspaceEnv } from "@/lib/env";
+import { buildFactoryExternalLinks } from "@/lib/factory-links";
 import "./globals.css";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
-  title: "Sandbox Web Dashboard",
-  description: "Software Factory Control Plane dashboard for sandboxes, Factory Apps, snapshots, and Scratchpad",
+  title: "Factory Dashboard",
+  description:
+    "Software Factory Control Plane dashboard for Builder Workspaces, sandboxes, snapshots, and Scratchpad",
 };
 
 export const viewport: Viewport = {
@@ -19,11 +24,14 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  loadWorkspaceEnv();
+  const externalLinks = buildFactoryExternalLinks(process.env.APPS_BASE_DOMAIN);
+
   return (
     <html lang="en" className="h-full bg-canvas text-ink">
       <body className="min-h-full font-sans antialiased bg-canvas text-ink selection:bg-primary selection:text-on-primary">
         <DashboardProvider>
-          <DashboardShell>{children}</DashboardShell>
+          <DashboardShell externalLinks={externalLinks}>{children}</DashboardShell>
         </DashboardProvider>
       </body>
     </html>

@@ -188,9 +188,9 @@ ghclone my-service
 Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories.
 
 ### `modal-sandbox infra deploy`
-Automates turnkey deployment of the persistent **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, and Next.js control console) to `/opt/resource-plane` on a remote Linux VPS over SSH.
+Automates turnkey deployment of the persistent **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, and the **Resources Dashboard**) to `/opt/resource-plane` on a remote Linux VPS over SSH.
 
-The deployment command runs over native SSH and streaming `tar` via `subprocess`, verifying SSH reachability and remote Docker daemon requirements, synchronizing the `resource-plane/` directory, executing `./deploy.sh`, and syncing `RESOURCE_PLANE_DOMAIN` and `RESOURCE_PLANE_ADMIN_TOKEN` into `.env`.
+The deployment command runs over native SSH and streaming `tar` via `subprocess`, verifying SSH reachability and remote Docker daemon requirements, synchronizing the `resource-plane/` directory, passing `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` securely for `./deploy.sh`, executing `./deploy.sh`, and syncing `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into `.env`.
 
 ```bash
 # Verify SSH and remote Docker connectivity without deploying:
@@ -207,7 +207,7 @@ modal-sandbox infra deploy
 | `--check-only` | flag | `False` | Probe SSH connection and remote Docker status without deploying files or starting containers. |
 
 ### `modal-sandbox infra dashboard`
-Deploys the Next.js **Sandbox Web Dashboard** (`dashboard/`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (or Modal SDK auto-discovery), and Cloudflare DNS-01 configuration from `.env`. Each deploy bakes `NEXT_PUBLIC_DASHBOARD_COMMIT` into the dashboard build so its commit badge appears alongside the Hosted Sandbox Control Plane badge, configures Caddy split apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` to Modal), and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
+Deploys the Next.js **Factory Dashboard** (`dashboard/`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (or Modal SDK auto-discovery), and Cloudflare DNS-01 configuration from `.env`. Each deploy bakes `NEXT_PUBLIC_DASHBOARD_COMMIT` into the dashboard build so its commit badge appears alongside the Hosted Sandbox Control Plane badge, configures Caddy split apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` to Modal) alongside `https://resources.<APPS_BASE_DOMAIN>`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
 # Build and deploy production dashboard to /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
@@ -435,11 +435,11 @@ modal-sandbox infra caddy restore --profile staging --prune --bootstrap
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `--domain` | Unset | Resource Plane console/MCP hostname (`db-host-web:3000` upstream). |
+| `--domain` | `resources.<APPS_BASE_DOMAIN>` with `--wildcard` | Resources Dashboard & MCP hostname (`db-host-web:3000` upstream). |
 | `--s3-domain` | Unset | Optional HTTPS hostname for S3 (`neon-seaweedfs:8333` upstream). |
 | `--bootstrap` | `False` | Provision the canonical `/opt/caddy` Compose stack. |
 | `--email` | Unset | Optional ACME email for bootstrap. |
-| `--wildcard` | `False` | Configure Cloudflare DNS-01 wildcard certificate and apex Modal CLI routes (`404` on browser paths until `infra dashboard` deploys the UI). |
+| `--wildcard` | `False` | Configure Cloudflare DNS-01 wildcard certificate, `resources.<APPS_BASE_DOMAIN>`, and apex Modal CLI routes (`404` on browser paths until `infra dashboard` deploys the UI). |
 | `--check-only` | `False` | Inspect Caddy without changing configuration. |
 
 `backup` and `restore` operate directly between the VPS and `config/caddy/<profile>/` over SSH. See [deployment and restore](resource-plane-deployment.md) for required files, DNS, and network behavior.

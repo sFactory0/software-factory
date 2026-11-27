@@ -15,7 +15,7 @@ from sandbox.caddy_wildcard import (
 )
 
 GITHUB_REMOTE_RE = re.compile(r"github\.com[:/]([^/]+)/([^/\s]+?)(?:\.git)?$")
-RESERVED_APP_SUBDOMAINS: frozenset[str] = frozenset({"deploy", "docs"})
+RESERVED_APP_SUBDOMAINS: frozenset[str] = frozenset({"deploy", "docs", "resources"})
 
 
 @dataclass

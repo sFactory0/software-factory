@@ -1,4 +1,4 @@
-"""Control-plane-backed Cloudflare Pages build and deploy endpoints for the Documentation Web App."""
+"""Control-plane-backed Cloudflare Pages build and deploy endpoints for Factory Docs."""
 
 from __future__ import annotations
 
@@ -348,7 +348,7 @@ def execute_docs_deploy(
             repo_dir=repo_dir,
             log_cb=_log,
         )
-        _log(f"✅ Documentation Web App deployed to {target_url} (project: {project_name}, branch: {branch}).")
+        _log(f"✅ Factory Docs deployed to {target_url} (project: {project_name}, branch: {branch}).")
 
         return active_store.update_docs_deploy(
             deploy_id,

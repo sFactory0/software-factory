@@ -121,8 +121,8 @@ modal-sandbox --name test-verify-box
 
 Install JavaScript dependencies with `pnpm install` from the monorepo root.
 
-- **Sandbox Dashboard (`dashboard/`)**: Run local development with `pnpm --dir dashboard dev` (requires `SANDBOX_CONTROL_PLANE_URL`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD`). Validate with `pnpm --dir dashboard test`, `pnpm --dir dashboard typecheck`, and `pnpm --dir dashboard build`. See `dashboard/README.md`.
-- **Resource Plane (`resource-plane/`)**: Run local development with `pnpm --dir resource-plane dev`; configure its web-local environment and Docker access as described in `resource-plane/README.md`. Run its tests with `pnpm --dir resource-plane test`.
+- **Factory Dashboard (`dashboard/`)**: Run local development with `pnpm --dir dashboard dev` (requires `SANDBOX_CONTROL_PLANE_URL`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD`). Validate with `pnpm --dir dashboard test`, `pnpm --dir dashboard typecheck`, and `pnpm --dir dashboard build`. See `dashboard/README.md`.
+- **Resource Plane (`resource-plane/`)**: Run local development with `pnpm --dir resource-plane dev`; configure `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, and `ADMIN_TOKEN` in `resource-plane/apps/web/.env.local` and Docker access as described in `resource-plane/README.md`. Run its tests with `pnpm --dir resource-plane test`.
 
 `app-template/` is a blueprint excluded from this workspace. Generate a temporary app with `create-app` to run its app commands. The root Python requirements include documentation tools; runtime-only installations can still use `python -m pip install -e .`.
 

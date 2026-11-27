@@ -6,7 +6,7 @@ Factory configuration starts with the repository root `.env`; copy the tracked [
 
 | Variable | Purpose and default |
 | :--- | :--- |
-| `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | Both required for hosted sandbox dashboard and API Basic authentication; no implicit username default |
+| `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | Both required for Factory Dashboard, Resources Dashboard, Dashboard Deployer, and Hosted Sandbox Control Plane API Basic authentication; no implicit username default or legacy fallback |
 | `MODAL_TOKENS` | JSON array of Modal Profile objects, each with `name`, `token_id`, `token_secret`, and optional `active`; required for `--modal` |
 | `MODAL_CONFIG_PATH` | Optional path to host Modal configuration instead of `~/.modal.toml` |
 | `GH_TOKEN`, `GH_ORG_NAME` | GitHub access and default organization for shorthand repository names; writes to GitHub or `config` (`env/`, `caddy/`, `scratchpad/`) need appropriate write access |
@@ -20,8 +20,8 @@ Factory configuration starts with the repository root `.env`; copy the tracked [
 | `DEFAULT_TIMEZONE`, `TZ` | Timezone; factory resolution prefers file values, then host values, then `Asia/Kolkata`; repository vault `TZ` can override the sandbox's selected timezone |
 | `MODAL_SANDBOX_ENDPOINT_URL` | Public dashboard endpoint or direct Hosted Sandbox Control Plane origin URL for CLI `--remote` and pool-wide Codex status (e.g. `https://apps.example.com`); `--endpoint-url` overrides it |
 | `SANDBOX_DASHBOARD_UPSTREAM` | Optional Hosted Sandbox Control Plane origin URL (`*.modal.run`) used by Caddy apex/CLI route proxying and `modal-sandbox infra dashboard` (auto-discovered via Modal SDK when unset) |
-| `SANDBOX_CONTROL_PLANE_URL` | Hosted Sandbox Control Plane origin URL configured in the Next.js Sandbox Web Dashboard and Dashboard Deployer environments (`dashboard/`, `dashboard-deployer/`, `/opt/sandbox-dashboard/.env`, and `/opt/dashboard-deployer/.env`) |
-| `NEXT_PUBLIC_DASHBOARD_COMMIT` | Optional short commit badge baked into the Next.js Sandbox Web Dashboard and Dashboard Deployer builds and `/api/health` output by `modal-sandbox infra dashboard` / `deployer` |
+| `SANDBOX_CONTROL_PLANE_URL` | Hosted Sandbox Control Plane origin URL configured in the Next.js Factory Dashboard and Dashboard Deployer environments (`dashboard/`, `dashboard-deployer/`, `/opt/sandbox-dashboard/.env`, and `/opt/dashboard-deployer/.env`) |
+| `NEXT_PUBLIC_DASHBOARD_COMMIT` | Optional short commit badge baked into the Next.js Factory Dashboard and Dashboard Deployer builds and `/api/health` output by `modal-sandbox infra dashboard` / `deployer` |
 | `CODEX_PROFILE_VOLUME_PREFIX` | Opt-in pool of three Codex Credential Profile volumes with `-a`, `-b`, and `-c` suffixes; testing uses a separate prefix |
 | `CODEX_STATUS_SECRET` | Signing secret for pool-wide Codex Credential Profile status; configure the same secret on launch host and Hosted Sandbox Control Plane |
 | `ALLOW_DIRTY_DEPLOY` | Set to `1` to bypass the Hosted Sandbox Control Plane's clean-working-tree check for development |
@@ -33,25 +33,25 @@ Pool-wide Codex status also requires an HTTPS `MODAL_SANDBOX_ENDPOINT_URL`. Chil
 
 | Variable | Purpose and default |
 | :--- | :--- |
-| `RESOURCE_PLANE_DOMAIN` | Resource Plane hostname or URL; client fallback `DB_HOST_DOMAIN` |
+| `RESOURCE_PLANE_DOMAIN` | Resource Plane API hostname or URL for `create-db`/`create-s3`/sandboxes (defaults to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set); client fallback `DB_HOST_DOMAIN` |
 | `RESOURCE_PLANE_ADMIN_TOKEN` | Client bearer token matching the Resource Plane server's `ADMIN_TOKEN`; fallback `DB_HOST_ADMIN_TOKEN` |
 | `RESOURCE_PLANE_SSH_HOST` | Required VPS hostname/IP for deployment |
 | `RESOURCE_PLANE_SSH_USER` | Deployment SSH user, default `root` |
 | `RESOURCE_PLANE_SSH_PORT` | SSH port, default `22` |
 | `RESOURCE_PLANE_SSH_KEY` | Required explicit private key path, normally `.secrets/resource_plane_ssh`; no ambient SSH key fallback (`modal deploy` reads its content into `RESOURCE_PLANE_SSH_PRIVATE_KEY` for Hosted Sandbox Control Plane-backed dashboard self-deploy) |
 | `CADDY_STORE_PROFILE` | Host Ingress Proxy configuration profile folder under `caddy/` in the private `config` repository, default `default`; `infra caddy backup`/`restore` and `deploy-app --profile` override it |
-| `APPS_BASE_DOMAIN` | Root DNS domain for the apex Sandbox Web Dashboard and Hosted App subdomains, such as `apps.example.com` |
+| `APPS_BASE_DOMAIN` | Root DNS domain for the bare Factory Dashboard (`https://<APPS_BASE_DOMAIN>`), Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), Dashboard Deployer (`https://deploy.<APPS_BASE_DOMAIN>`), Factory Docs (`https://docs.<APPS_BASE_DOMAIN>`), and Hosted App subdomains, such as `apps.example.com` |
 | `CLOUDFLARE_DNS_API_TOKEN` | DNS-01 token for Caddy wildcard certificates, falling back to `CLOUDFLARE_API_TOKEN`; remotely stored in `/opt/caddy/.env` |
 
 `create-db` caches the public root CA at `~/.config/resource-plane/ca.crt`, reusing the legacy `~/.config/db-host` directory when it exists. `--ca-path` selects an explicit path. The generated app supports `RESOURCE_PLANE_CA_CERT` for a portable CA path; `deploy-app` stages the certificate at `/app/.certs/ca.crt` inside its container.
 
 ## Resource Plane server variables
 
-These configure the Resource Plane Console, Resource Plane Management API, and persistent services:
+These configure the Resources Dashboard, Resource Plane Management API, and persistent services:
 
 | Variable | Purpose |
 | :--- | :--- |
-| `CONTROL_PLANE_USERNAME`, `CONTROL_PLANE_PASSWORD` | Resource Plane Console Credentials for Basic authentication; `BASIC_AUTH_USERNAME`, `BASIC_AUTH_PASSWORD` take precedence when supplied |
+| `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | Resources Dashboard Credentials for Basic authentication (synced from factory `.env` by `modal-sandbox infra deploy`; no legacy fallback) |
 | `ADMIN_TOKEN` | Admin Token for the Resource Plane Management API; `NEON_ADMIN_TOKEN` is a server fallback |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | Master Database Credentials for PostgreSQL |
 | `SEAWEEDFS_ADMIN_ACCESS_KEY`, `SEAWEEDFS_ADMIN_SECRET_KEY` | Storage Admin Credentials for SeaweedFS |

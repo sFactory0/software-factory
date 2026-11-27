@@ -4,21 +4,38 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ArrowUpRight,
+  BookOpen,
   Check,
   ChevronDown,
+  Database,
   Image as ImageIcon,
   Layers,
   PenLine,
   Plus,
   RefreshCw,
+  Rocket,
   Search,
   Server,
   X,
   Zap,
 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
+import type { FactoryExternalLink } from "@/lib/factory-links";
 
-export function DashboardShell({ children }: { children: ReactNode }) {
+const EXTERNAL_LINK_ICONS = {
+  resources: Database,
+  deployer: Rocket,
+  docs: BookOpen,
+} as const;
+
+export function DashboardShell({
+  children,
+  externalLinks = [],
+}: {
+  children: ReactNode;
+  externalLinks?: FactoryExternalLink[];
+}) {
   const pathname = usePathname();
   const {
     loading,
@@ -97,7 +114,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             </Link>
             <div className="min-w-0">
               <h1 className="text-sm sm:text-lg font-semibold tracking-tight text-ink flex flex-wrap items-center gap-1.5 sm:gap-2 leading-tight">
-                <span className="truncate">Sandbox Web Dashboard</span>
+                <span className="truncate">Factory Dashboard</span>
                 <span className="hidden sm:inline-flex text-xs px-2 py-0.5 rounded-full bg-primary/15 text-primary-active font-mono">
                   Control Plane
                 </span>
@@ -124,7 +141,30 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+            {externalLinks.length > 0 && (
+              <nav aria-label="Factory services" className="flex items-center gap-1.5">
+                {externalLinks.map((item) => {
+                  const Icon = EXTERNAL_LINK_ICONS[item.id];
+                  return (
+                    <a
+                      key={item.id}
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={item.title}
+                      aria-label={item.title}
+                      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-muted hover:text-ink transition-colors"
+                    >
+                      <Icon className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+                      <span>{item.label}</span>
+                      <ArrowUpRight className="w-3 h-3 text-muted-soft flex-shrink-0" />
+                    </a>
+                  );
+                })}
+              </nav>
+            )}
+
             <div ref={profileMenuRef} className="relative flex-1 sm:flex-initial min-w-0">
               <button
                 type="button"

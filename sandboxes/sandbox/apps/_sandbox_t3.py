@@ -9,6 +9,7 @@ import time
 from typing import Any, Callable
 
 from sandbox.app_scaffolder._cloud import sanitize_db_name
+from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 
 from ._idle_thread import create_idle_thread_via_ws
 from ._models import FactoryAppRecord, build_initial_thread_prompt
@@ -315,7 +316,11 @@ def provision_optional_database(
     """Provisions a Resource Plane database for scratch Next.js apps when configured."""
     if app.repo or app.template != "nextjs":
         return None
-    rp_domain = env.get("RESOURCE_PLANE_DOMAIN") or env.get("DB_HOST_DOMAIN")
+    rp_domain = (
+        env.get("RESOURCE_PLANE_DOMAIN")
+        or env.get("DB_HOST_DOMAIN")
+        or resolve_default_resource_plane_domain(dotenv=env, allow_environ=False)
+    )
     rp_token = env.get("RESOURCE_PLANE_ADMIN_TOKEN") or env.get("DB_HOST_ADMIN_TOKEN")
     if not (rp_domain and rp_token):
         return None

@@ -1,10 +1,10 @@
 # Architecture Overview
 
-Software Factory partitions cloud execution environments, the Sandbox Web Dashboard, persistent database and storage infrastructure, and the App Template (see [ADR 0081](../adr/0081-monorepo-architecture-for-execution-and-resource-planes.md), [ADR 0087](../adr/0087-app-template-and-scaffolder-integration.md), and [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md)):
+Software Factory partitions cloud execution environments, the Factory Dashboard, persistent database and storage infrastructure, and the App Template (see [ADR 0081](../adr/0081-monorepo-architecture-for-execution-and-resource-planes.md), [ADR 0087](../adr/0087-app-template-and-scaffolder-integration.md), and [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md)):
 
 1. **Execution Plane (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes running on [Modal](https://modal.com) with OpenSSH, Cloudflare ingress, integrated AI developer tooling, the Python App Scaffolder (`create-app`), and the Hosted Sandbox Control Plane built with FastAPI (`sandboxes/sandbox/function.py`).
-2. **Sandbox Web Dashboard (`dashboard/`)**: Modular Next.js 16 + React 19 browser interface and same-origin Basic-Auth BFF proxy (`dashboard/apps/web`) hosted on the VPS (`/opt/sandbox-dashboard`) behind Caddy (`https://<APPS_BASE_DOMAIN>`).
-3. **Resource Plane (`resource-plane/`)**: Persistent application resource subsystem hosted on a dedicated Linux VPS or local Docker environment, providing isolated PostgreSQL 16 databases, SeaweedFS S3 object storage buckets, root TLS CA generation, the Resource Plane Console, and the Resource Plane Management API over MCP (`POST /api/mcp`).
+2. **Factory Dashboard (`dashboard/`)**: Modular Next.js 16 + React 19 browser interface and same-origin Basic-Auth BFF proxy (`dashboard/apps/web`) hosted on the VPS (`/opt/sandbox-dashboard`) behind Caddy (`https://<APPS_BASE_DOMAIN>`).
+3. **Resource Plane (`resource-plane/`)**: Persistent application resource subsystem hosted on a dedicated Linux VPS or local Docker environment, providing isolated PostgreSQL 16 databases, SeaweedFS S3 object storage buckets, root TLS CA generation, the Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), and the Resource Plane Management API over MCP (`POST /api/mcp`).
 4. **App Template (`app-template/`)**: Canonical Next.js 16 + optional Expo React Native starter blueprint materialized by `create-app` (and staged into `/opt/app-template` inside Modal sandboxes).
 
 ---
@@ -15,9 +15,9 @@ Software Factory partitions cloud execution environments, the Sandbox Web Dashbo
 flowchart TD
     subgraph ControlSurfaces["Control Surfaces"]
         CLI["modal-sandbox CLI<br/>(sandboxes/sandbox/main.py)"]
-        DashboardWeb["Sandbox Web Dashboard & BFF<br/>(dashboard/ -> /opt/sandbox-dashboard)"]
+        DashboardWeb["Factory Dashboard & BFF<br/>(dashboard/ -> /opt/sandbox-dashboard)"]
         Dashboard["Hosted Sandbox Control Plane API & Coordinator<br/>(sandboxes/sandbox/function.py)"]
-        RPConsole["Resource Plane Console &<br/>Resource Plane Management API<br/>(resource-plane/apps/web)"]
+        RPConsole["Resources Dashboard &<br/>Resource Plane Management API<br/>(resource-plane/apps/web)"]
     end
 
     subgraph ExecutionPlane["Execution Plane (Modal Cloud Infrastructure)"]
@@ -76,16 +76,16 @@ flowchart TD
 - **`sandboxes/shared/startup.sh`**: Runs as the entrypoint inside the sandbox container. Starts `sshd`, executes cloudflared ingress, configures AI developer harnesses, clones target repositories, and materializes local `.env` files.
 - **Filesystem Snapshots & Volumes**: Copy-on-write image capture leveraging `modal.Image.from_id()` and persistent storage for agent usage metrics (`t3code-usage-v1`) and Builder Workspace metadata (`factory-state-v1`) via `modal.Volume`.
 
-### 2. Sandbox Web Dashboard (`dashboard/`) & Dashboard Deployer (`dashboard-deployer/`)
+### 2. Factory Dashboard (`dashboard/`) & Dashboard Deployer (`dashboard-deployer/`)
 
-- **`dashboard/apps/web`**: Next.js 16 + React 19 UI providing the Builder (`/`), Sandboxes (`/sandboxes`), Snapshots (`/snapshots`), and Scratchpad (`/scratchpad` Ideas & Raw) views.
-- **`dashboard-deployer/`**: Standalone Next.js 16 + React 19 deployment console (`/opt/dashboard-deployer`, `https://deploy.<APPS_BASE_DOMAIN>`, deployed via `modal-sandbox infra deployer`) that independently triggers async GitHub `main` builds and deploys of `dashboard/` to `https://<APPS_BASE_DOMAIN>` (`POST /api/dashboard/deploy`) and the **Documentation Web App** to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` (`POST /api/docs/deploy`).
+- **`dashboard/apps/web`**: Next.js 16 + React 19 UI providing the Builder (`/`), Sandboxes (`/sandboxes`), Snapshots (`/snapshots`), and Scratchpad (`/scratchpad` Ideas & Raw) views, plus header links to Resources Dashboard, Dashboard Deployer, and Factory Docs when `APPS_BASE_DOMAIN` is configured.
+- **`dashboard-deployer/`**: Standalone Next.js 16 + React 19 deployment console (`/opt/dashboard-deployer`, `https://deploy.<APPS_BASE_DOMAIN>`, deployed via `modal-sandbox infra deployer`) that independently triggers async GitHub `main` builds and deploys of `dashboard/` to `https://<APPS_BASE_DOMAIN>` (`POST /api/dashboard/deploy`) and **Factory Docs** to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` (`POST /api/docs/deploy`).
 - **Same-Origin BFF Proxy**: Next.js middleware enforces HTTP Basic Authentication (`WEB_UI_USERNAME` / `WEB_UI_PASSWORD`) and forwards `/api/[...path]` (with SSE streaming support in `dashboard/`) to `SANDBOX_CONTROL_PLANE_URL`.
-- **VPS Stack**: **Sandbox Web Dashboard** is deployed to `/opt/sandbox-dashboard` (`https://<APPS_BASE_DOMAIN>`) via `modal-sandbox infra dashboard`, keeping Modal CLI paths (`/launch`, `/snapshot`, `/health`, `/api/codex/profiles`) routed directly to Modal.
+- **VPS Stack**: **Factory Dashboard** is deployed to `/opt/sandbox-dashboard` (`https://<APPS_BASE_DOMAIN>`) via `modal-sandbox infra dashboard`, keeping Modal CLI paths (`/launch`, `/snapshot`, `/health`, `/api/codex/profiles`) routed directly to Modal.
 
 ### 3. Resource Plane (`resource-plane/`)
 
-- **Resource Plane Projects**: Named groups of databases and object storage, managed through the Resource Plane Console and Resource Plane Management API.
+- **Resource Plane Projects**: Named groups of databases and object storage, managed through the Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`) and Resource Plane Management API.
 - **Dedicated Persistence Architecture**: Outlined in detail in the [Resource Plane Architecture](resource-plane.md).
 - **Turnkey Infrastructure Deployment**: Automated remote VPS provisioning via `modal-sandbox infra deploy` (see [Resource Plane VPS Deployment Guide](../guides/resource-plane-deployment.md)).
 - **Dual Runtimes**: Production deployment to Linux VPS over SSH, or a local Next.js development server whose Auto-Bootstrapper manages Docker services. Default Compose alone provides only PostgreSQL and SeaweedFS.

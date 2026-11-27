@@ -64,10 +64,10 @@ Use a VPS user with access to `/root/<repo-name>`, Docker, and `/opt/caddy`. Con
 
 ```bash
 modal-sandbox infra deploy
-modal-sandbox infra caddy --bootstrap --wildcard --domain resources.example.com
+modal-sandbox infra caddy --bootstrap --wildcard
 ```
 
-The token must permit DNS changes for the relevant Cloudflare zone. Caddy stores it at `/opt/caddy/.env`, excluded from Central Config Store (`config/caddy/`) backups. The wildcard certificate covers the configured base domain and its immediate subdomains: `modal-sandbox infra dashboard` serves the production Next.js Sandbox Web Dashboard from `https://<APPS_BASE_DOMAIN>` while routing `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` to Modal, `modal-sandbox infra deployer` serves the standalone Dashboard Deployer on `https://deploy.<APPS_BASE_DOMAIN>`, and `<repo-name>.<APPS_BASE_DOMAIN>` routes Hosted Apps reusing that certificate (`deploy` and `docs` are reserved subdomains under `APPS_BASE_DOMAIN`, with `docs.<APPS_BASE_DOMAIN>` served by Cloudflare Pages).
+The token must permit DNS changes for the relevant Cloudflare zone. Caddy stores it at `/opt/caddy/.env`, excluded from Central Config Store (`config/caddy/`) backups. The wildcard certificate covers the configured base domain and its immediate subdomains: `modal-sandbox infra dashboard` serves the production Next.js Factory Dashboard from `https://<APPS_BASE_DOMAIN>` while routing `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` to Modal, `modal-sandbox infra caddy --wildcard` routes Resources Dashboard on `https://resources.<APPS_BASE_DOMAIN>`, `modal-sandbox infra deployer` serves the standalone Dashboard Deployer on `https://deploy.<APPS_BASE_DOMAIN>`, and `<repo-name>.<APPS_BASE_DOMAIN>` routes Hosted Apps reusing that certificate (`deploy`, `docs`, and `resources` are reserved subdomains under `APPS_BASE_DOMAIN`, with `docs.<APPS_BASE_DOMAIN>` serving Factory Docs on Cloudflare Pages).
 
 ## Deploy or redeploy
 

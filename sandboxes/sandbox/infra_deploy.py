@@ -17,7 +17,8 @@ import subprocess
 import sys
 import tempfile
 
-from sandbox.config import parse_env_file, resolve_factory_root
+from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
+from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
 from sandbox.source_transfer import stream_source_archive
 
 
@@ -237,20 +238,28 @@ def execute_remote_deploy(
     config: VpsSshConfig,
     stream: bool = True,
     timeout: int = 600,
+    env_vars: dict[str, str] | None = None,
 ) -> tuple[int, str]:
     """Executes deploy.sh remotely on the VPS inside the destination directory."""
+    env_prefix = "trap 'rm -f .web-ui.env' EXIT && umask 077 && cat > .web-ui.env && " if env_vars else ""
+    stdin_suffix = " </dev/null" if env_vars else ""
     remote_script = (
         f"cd '{config.remote_dir}' && "
-        "chmod +x deploy.sh scripts/*.sh 2>/dev/null || true; "
-        "./deploy.sh"
+        f"{env_prefix}"
+        "{ chmod +x deploy.sh scripts/*.sh 2>/dev/null || true; } && "
+        f"./deploy.sh{stdin_suffix}"
     )
     cmd = build_ssh_cmd(config, remote_script)
+    payload = None
+    if env_vars:
+        from sandbox.app_deploy._config import serialize_dotenv
+        payload = serialize_dotenv(env_vars)
 
     if stream:
-        res = subprocess.run(cmd, check=False)
+        res = subprocess.run(cmd, input=payload, text=True if payload is not None else False, check=False)
         return res.returncode, ""
 
-    res = subprocess.run(cmd, timeout=timeout, capture_output=True, text=True, check=False)
+    res = subprocess.run(cmd, input=payload, timeout=timeout, capture_output=True, text=True, check=False)
     return res.returncode, res.stdout + ("\n" + res.stderr if res.stderr else "")
 
 
@@ -343,6 +352,12 @@ def deploy_resource_plane(
 ) -> int:
     """Coordinates full automated deployment of Resource Plane to the target VPS."""
     cfg = config or resolve_vps_ssh_config()
+    factory_root = resolve_factory_root()
+    try:
+        web_ui_creds = resolve_web_ui_credentials(repo_root=factory_root, enforce=True)
+    except RuntimeError as exc:
+        print(f"❌ {exc}", file=sys.stderr)
+        return 1
 
     print(f"\n🚀 Deploying Resource Plane to VPS {cfg.user}@{cfg.host}:{cfg.port}...")
     print(f"   Remote directory: {cfg.remote_dir}")
@@ -374,7 +389,7 @@ def deploy_resource_plane(
 
     # 4. Run remote deploy.sh
     print("==> Executing remote deploy.sh (starting containers & migrations)...")
-    code, output = execute_remote_deploy(cfg, stream=stream)
+    code, output = execute_remote_deploy(cfg, stream=stream, env_vars=web_ui_creds)
     if code != 0:
         print(f"\n❌ Remote deployment failed with exit code {code}.", file=sys.stderr)
         if output:
@@ -382,16 +397,18 @@ def deploy_resource_plane(
         return code
 
     print("\n✅ Resource Plane successfully deployed to VPS!")
-    print(f"   Dashboard / Web UI: http://{cfg.host}:3000")
-    print(f"   PostgreSQL Port:   54320 (or configured host port)")
-    print(f"   SeaweedFS S3 Port: 8333")
+    print(f"   Resources Dashboard: http://{cfg.host}:3000")
+    print(f"   PostgreSQL Port:     54320 (or configured host port)")
+    print(f"   SeaweedFS S3 Port:   8333")
 
     if sync_env:
         admin_token = fetch_remote_admin_token(cfg)
-        root_env = resolve_factory_root() / ".env"
+        root_env = factory_root / ".env"
+        dotenv_map = parse_env_file(root_env) if root_env.is_file() else {}
+        synced_domain = resolve_default_resource_plane_domain(dotenv=dotenv_map) or cfg.host
         updated, modified_keys = sync_local_env_credentials(
             root_env,
-            domain=cfg.host,
+            domain=synced_domain,
             admin_token=admin_token,
         )
         if updated:

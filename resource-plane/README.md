@@ -1,6 +1,6 @@
 # Resource Plane
 
-The persistence subsystem of Software Factory: a Next.js 16 / React 19 application providing the Resource Plane Console and Resource Plane Management API over MCP for PostgreSQL 16 databases and SeaweedFS S3 buckets.
+The persistence subsystem of Software Factory: a Next.js 16 / React 19 application providing the Resources Dashboard and Resource Plane Management API over MCP for PostgreSQL 16 databases and SeaweedFS S3 buckets.
 
 Resource Plane Projects group application databases and object storage. They are separate from T3 Projects and Builder Workspaces. See the [factory glossary](../GLOSSARY.md) for shared terms.
 
@@ -20,8 +20,8 @@ cd resource-plane/apps/web
 Create `.env.local` in that web application directory with your chosen local credentials:
 
 ```env
-CONTROL_PLANE_USERNAME=admin
-CONTROL_PLANE_PASSWORD=replace-with-a-strong-local-password
+WEB_UI_USERNAME=admin
+WEB_UI_PASSWORD=replace-with-a-strong-local-password
 ADMIN_TOKEN=replace-with-a-random-local-mcp-token
 ```
 
@@ -29,11 +29,11 @@ ADMIN_TOKEN=replace-with-a-random-local-mcp-token
 pnpm dev
 ```
 
-Visit `http://localhost:3000`. Resource operations trigger the Auto-Bootstrapper, which creates/starts `neon-postgres` and `neon-seaweedfs`, initializes the `neon_control_plane` metadata database, applies migrations, and generates TLS certificates. Master database and storage credentials are generated into the web process's `.env.local` when absent. Explicit Resource Plane Console Credentials above ensure the Next.js middleware requires authentication.
+Visit `http://localhost:3000`. Resource operations trigger the Auto-Bootstrapper, which creates/starts `neon-postgres` and `neon-seaweedfs`, initializes the `neon_control_plane` metadata database, applies migrations, and generates TLS certificates. Master database and storage credentials are generated into the web process's `.env.local` when absent. Explicit Resources Dashboard Credentials above ensure the Next.js middleware requires authentication.
 
 Development data defaults to `resource-plane/apps/web/.data/`. PostgreSQL uses port 5432 when available, falls back to 54320, or honors `POSTGRES_PORT`; inspect `/api/health` for the selected port. S3 uses port 8333. Containers bind to loopback by default in development.
 
-The root `resource-plane/.env.example` is inherited application-template configuration, not a complete production credential file. Default `docker-compose.yml` defines only PostgreSQL and SeaweedFS; `docker compose up` alone does not launch the Resource Plane Console or perform its full bootstrap.
+The root `resource-plane/.env.example` is inherited application-template configuration, not a complete production credential file. Default `docker-compose.yml` defines only PostgreSQL and SeaweedFS; `docker compose up` alone does not launch the Resources Dashboard or perform its full bootstrap.
 
 Run Resource Plane tests from the monorepo root with `pnpm --dir resource-plane test`. For interrupted S3 creation or deletion, see [Object Storage recovery](../docs/guides/storage-recovery.md), including the dedicated recovery/concurrency verification commands.
 
@@ -56,11 +56,11 @@ Alternatively, from the `resource-plane/` directory in a full checkout on the VP
 
 Fresh production setup writes host ports 5432 (PostgreSQL), 3000 (web), and 8333 (S3). Existing deployments may use 54320 or other configured ports. Set `PUBLIC_POSTGRES_HOST` in the generated `.env` to the hostname/IP used by clients, then rerun deployment before distributing database connections; its initial value is `localhost`.
 
-Public HTTPS uses the sibling Caddy stack at `/opt/caddy`. See [VPS and ingress setup](../docs/guides/resource-plane-deployment.md) for proxy routes, firewall boundaries, backups, and restore. Configure factory clients with the resulting `RESOURCE_PLANE_DOMAIN` and `RESOURCE_PLANE_ADMIN_TOKEN`.
+Public HTTPS uses the sibling Caddy stack at `/opt/caddy` at `https://resources.<APPS_BASE_DOMAIN>`. See [VPS and ingress setup](../docs/guides/resource-plane-deployment.md) for proxy routes, firewall boundaries, backups, and restore. Configure factory clients with the resulting `RESOURCE_PLANE_DOMAIN` and `RESOURCE_PLANE_ADMIN_TOKEN`.
 
 ## Authentication and MCP
 
-- Resource Plane Console Credentials: `BASIC_AUTH_USERNAME` / `BASIC_AUTH_PASSWORD`, falling back to `CONTROL_PLANE_USERNAME` / `CONTROL_PLANE_PASSWORD`.
+- Resources Dashboard Credentials: `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` (shared with Factory Dashboard and Dashboard Deployer; fails closed with HTTP `500` in production if unset, with no fallback).
 - Resource Plane Management API: server `ADMIN_TOKEN` (fallback `NEON_ADMIN_TOKEN`); clients pass it as `Authorization: Bearer <token>` to `POST /api/mcp` or `POST /mcp`.
 - Public metadata: `GET /api/ca.crt` and `GET /api/health` bypass Basic authentication.
 

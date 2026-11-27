@@ -9,6 +9,7 @@ import urllib.parse
 DEFAULT_WEB_UPSTREAM = "db-host-web:3000"
 DEFAULT_DASHBOARD_WEB_UPSTREAM = "sandbox-dashboard-web:3000"
 DEFAULT_S3_UPSTREAM = "neon-seaweedfs:8333"
+DEFAULT_RESOURCES_SUBDOMAIN = "resources"
 
 SITES_IMPORT_PATTERN = re.compile(
     r"^\s*import\s+(?:/etc/caddy/sites/\*\.caddy|sites/\*\.caddy)\s*$",
@@ -93,6 +94,24 @@ def resolve_apps_base_domain(
     return normalize_base_domain(raw)
 
 
+def resolve_default_resource_plane_domain(
+    *,
+    dotenv: dict[str, str] | None = None,
+    allow_environ: bool = True,
+) -> str | None:
+    """Derives resources.<APPS_BASE_DOMAIN> when APPS_BASE_DOMAIN is configured."""
+    raw = (
+        (os.environ.get("APPS_BASE_DOMAIN") if allow_environ else None)
+        or (dotenv or {}).get("APPS_BASE_DOMAIN")
+    )
+    if not raw or not raw.strip():
+        return None
+    try:
+        return f"{DEFAULT_RESOURCES_SUBDOMAIN}.{normalize_base_domain(raw)}"
+    except ValueError:
+        return None
+
+
 def resolve_cloudflare_dns_token(
     token: str | None = None,
     *,
@@ -165,7 +184,7 @@ def _validate_origin_parts(
 
 
 def normalize_dashboard_upstream(raw_url: str, *, base_domain: str | None = None) -> str:
-    """Normalizes and validates the Sandbox Web Dashboard Modal origin URL."""
+    """Normalizes and validates the Factory Dashboard Modal origin URL."""
     parsed, _ = _validate_origin_parts(
         raw_url,
         default_scheme="https",

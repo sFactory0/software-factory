@@ -14,9 +14,9 @@ The factory subsystem for provisioning and managing Development Sandboxes and th
 The factory subsystem for persistent application databases, object storage, and their management interfaces.
 _Avoid_: Database host, db-host
 
-**Resource Plane Console**:
-The browser interface for managing Resource Plane Projects, application databases, object storage, and their access credentials.
-_Avoid_: App Workspace, unqualified control plane
+**Resources Dashboard**:
+The factory's browser interface for managing Resource Plane Projects, application databases, object storage, and their access credentials.
+_Avoid_: App Workspace, Resource Plane Console, DB Host Control Plane, unqualified control plane
 
 **Resource Plane Management API**:
 The programmatic interface for managing Resource Plane Projects, application databases, object storage, and their access credentials.
@@ -25,23 +25,23 @@ _Avoid_: Unqualified control plane API
 **Hosted Sandbox Control Plane**:
 The backend responsible for managing Development Sandboxes, Builder Workspaces, Launch Requests, and Filesystem Snapshots.
 
-**Sandbox Web Dashboard**:
-The factory's browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, and Scratchpad notes.
-_Avoid_: Modal Sandbox Runner, runner dashboard
+**Factory Dashboard**:
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, and Scratchpad notes, hosted at the bare App Base Domain.
+_Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
-The area of the Sandbox Web Dashboard for creating and opening Builder Workspaces.
+The area of the Factory Dashboard for creating and opening Builder Workspaces.
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
 **Dashboard Deployer**:
-The separate deployment interface for updating the Sandbox Web Dashboard and the Documentation Web App.
+The separate deployment interface for updating the Factory Dashboard and Factory Docs.
 _Avoid_: Staging dashboard, self-deploy UI
 
-**Documentation Web App**:
+**Factory Docs**:
 The factory's public documentation site, hosted on Cloudflare Pages under the App Base Domain independently of the Hosted Sandbox Control Plane.
-_Avoid_: Modal docs app
+_Avoid_: Documentation Web App, Factory Documentation, Modal docs app
 
 **Control Plane Provenance**:
 The identity of the factory source revision used to deploy the Hosted Sandbox Control Plane, including whether that source contained local modifications.
@@ -194,7 +194,7 @@ The dedicated client key pair for authenticating SSH access to Development Sandb
 ### Application ingress
 
 **App Base Domain**:
-The shared DNS base for the Sandbox Web Dashboard, Dashboard Deployer, Documentation Web App, and Hosted App hostnames.
+The shared DNS base for the Factory Dashboard (at the bare domain), Resources Dashboard, Dashboard Deployer, Factory Docs, and Hosted App hostnames.
 
 **Host Ingress Proxy**:
 The shared public web entry point for Hosted Apps and other services on the factory's persistent host.
@@ -214,7 +214,7 @@ The browser access path to an XFCE Desktop Sandbox's graphical desktop.
 ### Notes and catalogs
 
 **Scratchpad**:
-The note-capture area of the Sandbox Web Dashboard, containing Idea Notes and Raw Notes.
+The note-capture area of the Factory Dashboard, containing Idea Notes and Raw Notes.
 
 **Idea Note**:
 A Scratchpad note refined with AI and saved after operator review.

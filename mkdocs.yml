@@ -187,6 +187,7 @@ nav:
     - '0100: Cloudflare Documentation Web App in Dashboard Deployer and Modal Docs Retirement': adr/0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md
     - '0101: Recoverable Object Storage Lifecycle': adr/0101-recoverable-object-storage-lifecycle.md
     - '0102: Factory Project Inventory and App Template Releases': adr/0102-factory-project-inventory-and-app-template-releases.md
+    - '0103: Factory UI Consolidation and Resources Dashboard Auth': adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

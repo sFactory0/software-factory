@@ -478,7 +478,7 @@ export function DeployerConsole() {
         <DeployStackSection
           eyebrowIcon={<Globe className="w-3.5 h-3.5" />}
           eyebrow="Target Production Stack"
-          title="Sandbox Web Dashboard"
+          title="Factory Dashboard"
           description={
             <>
               Clones the latest <span className="font-mono text-ink">main</span> branch from GitHub
@@ -487,7 +487,7 @@ export function DeployerConsole() {
               <span className="font-mono text-ink">{targetDomain}</span>.
             </>
           }
-          buttonLabel="Deploy Sandbox Web Dashboard"
+          buttonLabel="Deploy Factory Dashboard"
           buttonDisabled={dashboardDeployRunning || cpDisabled}
           deployRunning={dashboardDeployRunning}
           activeDeploy={activeDeploy}
@@ -501,13 +501,13 @@ export function DeployerConsole() {
           loading={loading}
           latestTitle="Latest Dashboard Deployment"
           emptyText="No dashboard deployments recorded yet."
-          openLabel="Open Sandbox Web Dashboard"
+          openLabel="Open Factory Dashboard"
         />
 
         <DeployStackSection
           eyebrowIcon={<BookOpen className="w-3.5 h-3.5" />}
           eyebrow="Target Cloudflare Pages Stack"
-          title="Documentation Web App"
+          title="Factory Docs"
           description={
             <>
               Clones the latest <span className="font-mono text-ink">main</span> branch from GitHub
@@ -516,21 +516,21 @@ export function DeployerConsole() {
               Cloudflare Pages at <span className="font-mono text-ink">{docsDomain}</span>.
             </>
           }
-          buttonLabel="Deploy Documentation Web App"
+          buttonLabel="Deploy Factory Docs"
           buttonDisabled={docsDeployRunning || cpDisabled}
           deployRunning={docsDeployRunning}
           activeDeploy={activeDocsDeploy}
           onDeployClick={() => setConfirmTarget("docs")}
-          domainTileLabel="Documentation Domain"
+          domainTileLabel="Docs Domain"
           domainText={status?.apps_base_domain ? docsDomain : null}
           targetUrl={docsTargetUrl}
           liveCommitLabel="Live Docs Commit"
           liveCommit={status?.live_docs_commit ?? null}
           liveReachable={status?.live_docs_reachable ?? false}
           loading={loading}
-          latestTitle="Latest Documentation Deployment"
-          emptyText="No documentation deployments recorded yet."
-          openLabel="Open Documentation Web App"
+          latestTitle="Latest Docs Deployment"
+          emptyText="No docs deployments recorded yet."
+          openLabel="Open Factory Docs"
         />
       </main>
 
@@ -549,8 +549,8 @@ export function DeployerConsole() {
             <div className="flex items-start justify-between gap-3">
               <h3 id="deploy-confirm-title" className="text-base font-semibold text-ink">
                 {confirmTarget === "dashboard"
-                  ? "Deploy Sandbox Web Dashboard"
-                  : "Deploy Documentation Web App"}
+                  ? "Deploy Factory Dashboard"
+                  : "Deploy Factory Docs"}
               </h3>
               <button
                 type="button"

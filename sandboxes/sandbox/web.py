@@ -1,4 +1,4 @@
-"""Web API routes and router for Sandbox Web Dashboard Control Plane.
+"""Web API routes and router for Factory Dashboard Control Plane.
 
 Provides REST endpoints for inspecting and terminating sandboxes, capturing
 and listing filesystem snapshots, launching from snapshots, Factory Apps, and
@@ -83,14 +83,14 @@ def check_authentication(request: Request) -> None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
-            headers={"WWW-Authenticate": 'Basic realm="Sandbox Web Dashboard"'},
+            headers={"WWW-Authenticate": 'Basic realm="Factory Dashboard"'},
         )
 
     if not auth_header.startswith("Basic "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication scheme; expected Basic authentication",
-            headers={"WWW-Authenticate": 'Basic realm="Sandbox Web Dashboard"'},
+            headers={"WWW-Authenticate": 'Basic realm="Factory Dashboard"'},
         )
 
     try:
@@ -101,14 +101,14 @@ def check_authentication(request: Request) -> None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Basic authentication encoding",
-            headers={"WWW-Authenticate": 'Basic realm="Sandbox Web Dashboard"'},
+            headers={"WWW-Authenticate": 'Basic realm="Factory Dashboard"'},
         )
 
     if not (secrets.compare_digest(username, expected_user) and secrets.compare_digest(password, expected_pass)):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect authentication credentials",
-            headers={"WWW-Authenticate": 'Basic realm="Sandbox Web Dashboard"'},
+            headers={"WWW-Authenticate": 'Basic realm="Factory Dashboard"'},
         )
 
 
@@ -459,7 +459,7 @@ router.include_router(docs_deploy_router)
 def create_app() -> FastAPI:
     """Constructs the standalone FastAPI app for testing and inspection."""
     app_instance = FastAPI(
-        title="Sandbox Web Dashboard",
+        title="Factory Dashboard",
         description="Web UI and REST API for managing Modal sandboxes and filesystem snapshots across multi-tenant profiles.",
         version="1.0.0",
     )

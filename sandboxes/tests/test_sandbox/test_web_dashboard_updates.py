@@ -1,4 +1,4 @@
-"""Tests for Sandbox Web Dashboard branding, defaults, Advanced options, and snapshot rootfs_bytes."""
+"""Tests for Factory Dashboard branding, defaults, Advanced options, and snapshot rootfs_bytes."""
 
 from __future__ import annotations
 
@@ -41,11 +41,11 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
         set_default_store(None)
         self.env_patcher.stop()
 
-    def test_branding_unified_to_sandbox_web_dashboard(self):
-        self.assertEqual(app.title, "Sandbox Web Dashboard")
+    def test_branding_unified_to_factory_dashboard(self):
+        self.assertEqual(app.title, "Factory Dashboard")
         unauth = TestClient(app).get("/api/sandboxes")
         self.assertEqual(unauth.status_code, 401)
-        self.assertIn('realm="Sandbox Web Dashboard"', unauth.headers.get("www-authenticate", ""))
+        self.assertIn('realm="Factory Dashboard"', unauth.headers.get("www-authenticate", ""))
 
         repo_root = Path(__file__).resolve().parents[3]
         web_root = repo_root / "dashboard" / "apps" / "web"
@@ -57,7 +57,8 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
         ]
         for file_path in files:
             content = file_path.read_text(encoding="utf-8")
-            self.assertIn("Sandbox Web Dashboard", content)
+            self.assertIn("Factory Dashboard", content)
+            self.assertNotIn("Sandbox Web Dashboard", content)
             self.assertNotIn("Modal Sandbox Runner", content)
 
         grid_src = (web_root / "components" / "builder" / "factory-app-grid.tsx").read_text(encoding="utf-8")

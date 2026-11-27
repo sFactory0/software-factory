@@ -1,4 +1,4 @@
-"""Control-plane-backed self-deployment endpoints and async worker for the Sandbox Web Dashboard."""
+"""Control-plane-backed self-deployment endpoints and async worker for the Factory Dashboard."""
 
 from __future__ import annotations
 

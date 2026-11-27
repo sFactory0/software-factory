@@ -2,12 +2,12 @@
 
 Standalone Next.js 16 + React 19 deployment console for independently triggering and monitoring GitHub `main` deployments of:
 
-- **Sandbox Web Dashboard** (`dashboard/`) to the **App Base Domain** (`https://<APPS_BASE_DOMAIN>`)
-- **Documentation Web App** (`docs/` built with Zensical) to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`
+- **Factory Dashboard** (`dashboard/`) to the **App Base Domain** (`https://<APPS_BASE_DOMAIN>`)
+- **Factory Docs** (`docs/` built with Zensical) to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`
 
 ## Routes & BFF
 
-- **`/`**: Single-page deployment console with independent **Sandbox Web Dashboard** and **Documentation Web App** stack cards, live commit probes, **Hosted Sandbox Control Plane** commit badge, confirmation-guarded deploy buttons, `2.5s` status polling, and deployment log viewers.
+- **`/`**: Single-page deployment console with independent **Factory Dashboard** and **Factory Docs** stack cards, live commit probes, **Hosted Sandbox Control Plane** commit badge, confirmation-guarded deploy buttons, `2.5s` status polling, and deployment log viewers.
 - **`/api/health`**: Unauthenticated container health endpoint (`status`, `apps_base_domain`, `deployer_commit`).
 - **`/api/status`**: Authenticated status endpoint aggregating Hosted Sandbox Control Plane `/api/version`, `/api/dashboard/deploy`, `/api/docs/deploy`, live `https://<APPS_BASE_DOMAIN>/api/health`, and live `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`.
 - **`/api/deploy`** (`POST`) and **`/api/deploy/[deployId]`** (`GET`): Authenticated BFF proxies to `POST /api/dashboard/deploy` and `GET /api/dashboard/deploy/{deploy_id}` on `SANDBOX_CONTROL_PLANE_URL`.

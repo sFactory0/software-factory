@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Build & Deploy Documentation Web App to Cloudflare Pages
+# Build & Deploy Factory Docs to Cloudflare Pages
 # ==============================================================================
 set -euo pipefail
 
@@ -86,7 +86,7 @@ CI=1 ${WRANGLER} pages deploy "${ROOT_DIR}/site" \
     --commit-dirty=true
 
 echo ""
-echo "✅ Documentation Web App successfully built and deployed to Cloudflare Pages!"
+echo "✅ Factory Docs successfully built and deployed to Cloudflare Pages!"
 if [[ -n "${APPS_BASE_DOMAIN:-}" ]]; then
     DOCS_DOMAIN="${APPS_BASE_DOMAIN#*://}"
     DOCS_DOMAIN="${DOCS_DOMAIN%%/*}"

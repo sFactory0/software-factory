@@ -11,6 +11,7 @@ import {
   proxyToControlPlane,
   resolveControlPlaneOrigin,
 } from "@/lib/control-plane";
+import { buildFactoryExternalLinks } from "@/lib/factory-links";
 
 describe("Basic Auth middleware and helpers", () => {
   it("exempts /api/health, /_next/*, /favicon.ico, and /icon.svg", () => {
@@ -188,5 +189,32 @@ describe("Control Plane BFF proxy", () => {
     expect(res.status).toBe(502);
     const body = (await res.json()) as { detail: string };
     expect(body.detail).toContain("ECONNREFUSED");
+  });
+
+  it("derives Resources, Deployer, and Docs links strictly from APPS_BASE_DOMAIN", () => {
+    expect(buildFactoryExternalLinks(undefined)).toEqual([]);
+    expect(buildFactoryExternalLinks("")).toEqual([]);
+    expect(buildFactoryExternalLinks("localhost")).toEqual([]);
+
+    expect(buildFactoryExternalLinks("https://*.Apps.Example.com/path")).toEqual([
+      {
+        id: "resources",
+        label: "Resources",
+        title: "Resources Dashboard (resources.apps.example.com)",
+        href: "https://resources.apps.example.com",
+      },
+      {
+        id: "deployer",
+        label: "Deployer",
+        title: "Dashboard Deployer (deploy.apps.example.com)",
+        href: "https://deploy.apps.example.com",
+      },
+      {
+        id: "docs",
+        label: "Docs",
+        title: "Factory Docs (docs.apps.example.com)",
+        href: "https://docs.apps.example.com",
+      },
+    ]);
   });
 });

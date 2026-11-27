@@ -1,3 +1,5 @@
+const UTF8_ENCODER = new TextEncoder();
+
 export function isExemptFromBasicAuth(pathname: string): boolean {
   if (pathname === "/mcp" || pathname.startsWith("/mcp/") || pathname.startsWith("/api/mcp")) {
     return true;
@@ -22,4 +24,17 @@ export function extractBasicAuth(authHeader: string | null): { user: string; pas
   } catch {
     return null;
   }
+}
+
+export function constantTimeEqual(a: string, b: string): boolean {
+  const bytesA = UTF8_ENCODER.encode(a);
+  const bytesB = UTF8_ENCODER.encode(b);
+  const maxLen = Math.max(bytesA.length, bytesB.length);
+  let diff = bytesA.length ^ bytesB.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    const byteA = i < bytesA.length ? bytesA[i] : 0;
+    const byteB = i < bytesB.length ? bytesB[i] : 0;
+    diff |= byteA ^ byteB;
+  }
+  return diff === 0;
 }
