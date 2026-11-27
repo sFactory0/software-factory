@@ -228,6 +228,7 @@ def setup_reverse_proxy(
     dashboard: bool = False, dashboard_upstream: str | None = None, dashboard_web_upstream: str | None = None,
     no_dashboard: bool = False, apex_cli_only: bool = False,
     dotenv: dict[str, str] | None = None, env_file_path: Path | None = None,
+    source_dir: Path | None = None,
 ) -> tuple[bool, str]:
     """High-level orchestration: optionally bootstraps /opt/caddy, sets up wildcard TLS, writes site config, and reloads."""
     cfg = caddy_config or CaddyConfig()
@@ -256,6 +257,7 @@ def setup_reverse_proxy(
             preserve_dashboard=not no_dashboard,
             apex_cli_only=apex_cli_only,
             caddy_dir=cfg.caddy_dir, container_name=cfg.container_name, network=cfg.network,
+            source_dir=source_dir,
         )
         if not wc_ok:
             return False, f"Wildcard Caddy setup failed: {wc_msg}"
@@ -270,7 +272,7 @@ def setup_reverse_proxy(
                 wc_msg = f"{wc_msg} Preserved existing MODAL_SANDBOX_ENDPOINT_URL in {env_file_path.name}.".strip()
         bootstrap = False
     elif bootstrap:
-        boot_ok, boot_msg = bootstrap_caddy(vps_config, email=email, caddy_config=cfg)
+        boot_ok, boot_msg = bootstrap_caddy(vps_config, email=email, caddy_config=cfg, source_dir=source_dir)
         if not boot_ok:
             return False, f"Caddy bootstrap failed: {boot_msg}"
     else:

@@ -386,6 +386,7 @@ def deploy_dashboard(
             dashboard_web_upstream=DASHBOARD_TARGET.upstream,
             dotenv=env_map,
             env_file_path=root / ".env",
+            source_dir=root / "resource-plane" / "caddy",
         )
         return (ok, msg if ok else f"Apex routing failed: {msg}")
 
