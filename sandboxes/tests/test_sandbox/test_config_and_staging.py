@@ -397,6 +397,6 @@ class TestConfigModule(unittest.TestCase):
 
         secrets = compile_control_plane_secrets(extra_secrets={"TEST_CP_SECRET": "1"})
         self.assertIsInstance(secrets, list)
-        self.assertEqual(len(secrets), 1)
+        self.assertEqual(len(secrets), 2)
         self.assertIsInstance(secrets[0], modal.Secret)
 

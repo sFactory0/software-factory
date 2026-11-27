@@ -32,7 +32,8 @@ if modal.is_local():
     config["DEPLOYMENT_BACKEND_MODE"] = "1"
     secrets = [modal.Secret.from_dict(config)]
 else:
-    secrets = []
+    # Modal hydrates the remote definition against the locally deployed object graph.
+    secrets = [modal.Secret.from_dict({})]
 
 
 @app.function(image=image, secrets=secrets, volumes={STATE_PATH: volume}, max_containers=1, timeout=60)

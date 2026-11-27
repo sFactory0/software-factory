@@ -369,6 +369,6 @@ def compile_control_plane_secrets(
     if extra_secrets:
         secrets_dict.update(extra_secrets)
     encoded = encode_configuration(secrets_dict)
-    encoded.update({k: v for k, v in secrets_dict.items() if k.startswith("SOFTWARE_FACTORY_")})
-    encoded["FACTORY_MAINTENANCE_TRACKING"] = "1"
-    return [modal.Secret.from_dict(encoded)]
+    metadata = {k: v for k, v in secrets_dict.items() if k.startswith("SOFTWARE_FACTORY_")}
+    metadata["FACTORY_MAINTENANCE_TRACKING"] = "1"
+    return [modal.Secret.from_dict(encoded), modal.Secret.from_dict(metadata)]

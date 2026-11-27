@@ -211,7 +211,8 @@ validate_clean_working_tree(repo_root)
 if modal.is_local():
     function_secrets = compile_control_plane_secrets(repo_root)
 else:
-    function_secrets = [modal.Secret.from_dict({})]
+    # Configuration and provenance are separate Secrets in both bootstrap and snapshot deployments.
+    function_secrets = [modal.Secret.from_dict({}), modal.Secret.from_dict({})]
 
 web_app = FastAPI(
     title="Factory Backend",
