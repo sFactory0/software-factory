@@ -272,7 +272,7 @@ class TestSandboxFunctionAPI(unittest.TestCase):
         self.assertTrue(any("run_commands" in r for r in dep_reprs))
         self.assertTrue(any("apt_install" in r for r in dep_reprs))
         pkgs_joined = "\n".join(CONTROL_PLANE_PIP_PACKAGES)
-        for pkg in ("modal", "fastapi", "pydantic", "qrcode", "httpx", "python-dotenv"):
+        for pkg in ("modal", "fastapi", "pydantic", "qrcode", "httpx", "python-dotenv", "PyYAML"):
             self.assertIn(pkg, pkgs_joined)
 
     def test_control_plane_image_uploads_dashboard_and_support_files(self):

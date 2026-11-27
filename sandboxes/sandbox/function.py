@@ -164,6 +164,7 @@ CONTROL_PLANE_PIP_PACKAGES: tuple[str, ...] = (
     "qrcode>=7.4.2",
     "httpx>=0.27.0",
     "python-dotenv>=1.0.0",
+    "PyYAML>=6.0.2",
 )
 
 OPENCODE_INSTALL_COMMANDS: tuple[str, ...] = (
