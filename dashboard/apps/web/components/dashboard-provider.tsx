@@ -370,11 +370,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   );
 
   const fetchSlice = useCallback(
-    async <T,>(url: string, apply: (data: T) => void, expectedSeq?: number) => {
+    async <T,>(url: string, apply: (data: T) => void, expectedSeq = refreshSeqRef.current) => {
       try {
         const res = await fetch(url, { cache: "no-store" });
-        if (res.ok && (expectedSeq === undefined || expectedSeq === refreshSeqRef.current)) {
-          apply((await res.json()) as T);
+        if (res.ok) {
+          const data = (await res.json()) as T;
+          if (expectedSeq === refreshSeqRef.current) apply(data);
         }
       } catch (err) {
         console.error(`Failed refreshing ${url}:`, err);
