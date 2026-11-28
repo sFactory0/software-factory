@@ -18,8 +18,10 @@ import {
 	stopContainer,
 } from "./docker";
 
-export const POSTGRES_CONTAINER_NAME = "neon-postgres";
-export const SEAWEEDFS_CONTAINER_NAME = "neon-seaweedfs";
+export const POSTGRES_CONTAINER_NAME = "resources-postgres";
+export const SEAWEEDFS_CONTAINER_NAME = "resources-seaweedfs";
+export const LEGACY_POSTGRES_CONTAINER_NAME = "neon-postgres";
+export const LEGACY_SEAWEEDFS_CONTAINER_NAME = "neon-seaweedfs";
 export const DEFAULT_POSTGRES_PORT = 5432;
 export const FALLBACK_POSTGRES_PORT = 54320;
 export const SEAWEEDFS_S3_PORT = 8333;
@@ -240,6 +242,13 @@ export async function bootstrapContainers(): Promise<{
 	// 1. PostgreSQL container
 	const pgPort = await resolvePostgresPort();
 	let pgInspect = await inspectContainer(POSTGRES_CONTAINER_NAME);
+	if (!pgInspect) {
+		const legacyPg = await inspectContainer(LEGACY_POSTGRES_CONTAINER_NAME);
+		if (legacyPg) {
+			await stopContainer(LEGACY_POSTGRES_CONTAINER_NAME, 2).catch(() => {});
+			await removeContainer(LEGACY_POSTGRES_CONTAINER_NAME, true).catch(() => {});
+		}
+	}
 
 	// Detect and migrate legacy PostgreSQL container bound to 0.0.0.0 when not requested,
 	// or missing SSL configuration / cert mounts
@@ -319,6 +328,13 @@ export async function bootstrapContainers(): Promise<{
 
 	// 2. SeaweedFS container
 	let swInspect = await inspectContainer(SEAWEEDFS_CONTAINER_NAME);
+	if (!swInspect) {
+		const legacySw = await inspectContainer(LEGACY_SEAWEEDFS_CONTAINER_NAME);
+		if (legacySw) {
+			await stopContainer(LEGACY_SEAWEEDFS_CONTAINER_NAME, 2).catch(() => {});
+			await removeContainer(LEGACY_SEAWEEDFS_CONTAINER_NAME, true).catch(() => {});
+		}
+	}
 
 	if (swInspect) {
 		const filerPortBindings =

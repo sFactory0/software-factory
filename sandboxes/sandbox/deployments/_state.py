@@ -4,9 +4,10 @@
 from pydantic import BaseModel, Field
 
 from sandbox.apps._store import FactoryStateStore
-from sandbox._deploy_state import list_deploy_jobs_unlocked
+from sandbox._deploy_state import ACTIVE_DEPLOY_STATUSES, is_stale_active_deploy, list_deploy_jobs_unlocked
 from sandbox.dashboard_self_deploy import DashboardDeployConflictError, DashboardDeployRecord
 from sandbox.docs_deploy import DocsDeployRecord, DocsDeployConflictError
+from sandbox.resources_deploy import ResourcesDeployConflictError, ResourcesDeployRecord
 
 
 class AdmissionState(BaseModel):
@@ -80,21 +81,53 @@ class DeploymentState(FactoryStateStore):
         self._save_admission(state)
         return True
 
+    def claim_resources_deployment(self, deploy_id, owner):
+        record = self.get_resources_deploy(deploy_id)
+        state = self._admission()
+        if record is None or record.status != "queued" or deploy_id in state.claims:
+            return False
+        state.claims[deploy_id] = owner
+        self._save_admission(state)
+        return True
+
     def fail_dispatch(self, deploy_id):
         record = self.get_dashboard_deploy(deploy_id)
         if deploy_id in self._admission().claims or record.status != "queued":
             return record
         return self.update_dashboard_deploy(deploy_id, status="failed", error="Worker could not be dispatched")
 
+    def fail_resources_dispatch(self, deploy_id):
+        record = self.get_resources_deploy(deploy_id)
+        if deploy_id in self._admission().claims or record is None or record.status != "queued":
+            return record
+        return self.update_resources_deploy(deploy_id, status="failed", error="Worker could not be dispatched")
+
     def create_docs_deploy(self):
         if self._admission().owner == "deployment-backend-upgrade":
             raise DocsDeployConflictError("Deployment Backend is being upgraded.")
         return super().create_docs_deploy()
 
+    def create_resources_deploy(self):
+        if self._admission().owner == "deployment-backend-upgrade":
+            raise ResourcesDeployConflictError("Deployment Backend is being upgraded.")
+        for rec in list_deploy_jobs_unlocked(self, "dashboard-deploys", DashboardDeployRecord):
+            if rec.status not in ("ready", "failed", "partial"):
+                raise ResourcesDeployConflictError(
+                    f"Factory Dashboard deployment '{rec.deploy_id}' is still {rec.status}; "
+                    "wait for it to finish before deploying Resources Dashboard."
+                )
+        return super().create_resources_deploy()
+
     def begin_upgrade(self):
-        for directory, model in (("dashboard-deploys", DashboardDeployRecord), ("docs-deploys", DocsDeployRecord)):
+        for directory, model in (
+            ("dashboard-deploys", DashboardDeployRecord),
+            ("docs-deploys", DocsDeployRecord),
+            ("resources-deploys", ResourcesDeployRecord),
+        ):
             for record in list_deploy_jobs_unlocked(self, directory, model):
-                if record.status not in ("ready", "failed", "partial"):
+                if record.status not in ("ready", "failed", "partial") and not (
+                    directory in ("docs-deploys", "resources-deploys") and is_stale_active_deploy(record)
+                ):
                     raise RuntimeError(f"Wait for deployment {record.deploy_id} before upgrading Deployment Backend.")
         return self.close_admission("deployment-backend-upgrade")
 
@@ -105,6 +138,12 @@ class DeploymentState(FactoryStateStore):
         for rec in list_deploy_jobs_unlocked(self, "dashboard-deploys", DashboardDeployRecord):
             if rec.status not in ("ready", "failed", "partial"):
                 raise DashboardDeployConflictError(f"Deployment '{rec.deploy_id}' is still {rec.status}; no automatic stale takeover.")
+        for rec in list_deploy_jobs_unlocked(self, "resources-deploys", ResourcesDeployRecord):
+            if rec.status in ACTIVE_DEPLOY_STATUSES and not is_stale_active_deploy(rec):
+                raise DashboardDeployConflictError(
+                    f"Resources Dashboard deployment '{rec.deploy_id}' is still {rec.status}; "
+                    "wait for it to finish before deploying Factory Dashboard."
+                )
         return super().create_dashboard_deploy(target, control_plane_url=control_plane_url)
 
     def retry_dashboard(self, deploy_id):
@@ -124,7 +163,8 @@ _OPERATIONS = {
     "admit", "start_activity", "release", "close_admission", "open_admission", "admission_status", "claim_deployment",
     "create_dashboard_deploy", "update_dashboard_deploy", "get_dashboard_deploy", "get_latest_dashboard_deploy",
     "retry_dashboard", "create_docs_deploy", "get_docs_deploy", "get_latest_docs_deploy", "update_docs_deploy",
-    "claim_docs_deployment", "begin_upgrade", "fail_dispatch",
+    "claim_docs_deployment", "create_resources_deploy", "get_resources_deploy", "get_latest_resources_deploy",
+    "update_resources_deploy", "claim_resources_deployment", "fail_resources_dispatch", "begin_upgrade", "fail_dispatch",
 }
 
 

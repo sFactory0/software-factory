@@ -1,0 +1,67 @@
+"""Operator-only login API, separate from the sandbox Bearer status endpoint."""
+
+from typing import Callable
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
+
+from ._models import PoolView, Scope
+
+def _no_cache(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+
+
+login_router = APIRouter(prefix="/api/codex-admin", tags=["Codex Profiles"], dependencies=[Depends(_no_cache)])
+_dispatch: Callable | None = None
+
+
+def set_login_dispatcher(dispatch):
+    global _dispatch
+    _dispatch = dispatch
+
+
+def _operation(action, scope, **params):
+    from sandbox.apps._store import get_default_store
+    try:
+        return get_default_store().codex_profile_operation(action, scope.model_dump(), **params)
+    except ValueError as exc:
+        raise HTTPException(409 if action != "status" else 400, str(exc)) from None
+    except Exception:
+        raise HTTPException(503, "Codex profile service is unavailable; reservations have not been bypassed") from None
+
+
+@login_router.get("", response_model=PoolView)
+def profile_status(profile: str | None = None, testing: bool = False):
+    return _operation("status", Scope(profile=profile, testing=testing))
+
+
+@login_router.post("/{label}/login", status_code=202)
+def start_login(label: str, scope: Scope):
+    if _dispatch is None:
+        raise HTTPException(503, "Codex login worker is not configured")
+    result = _operation("start", scope, label=label)
+    attempt = result["attempt"]
+    if result["dispatch"]:
+        try:
+            _dispatch(scope.model_dump(), label, attempt["id"])
+        except Exception:
+            _operation("fail", scope, label=label, attempt_id=attempt["id"])
+            raise HTTPException(503, "Codex login worker could not be dispatched") from None
+    return attempt
+
+
+@login_router.post("/{label}/login/{attempt_id}/cancel")
+def cancel_login(label: str, attempt_id: str, scope: Scope):
+    return _operation("cancel", scope, label=label, attempt_id=attempt_id)
+
+
+class SandboxClaim(Scope):
+    name: str
+    app: str
+    expected_prefix: str
+
+
+@login_router.post("/sandbox/reserve")
+def reserve_sandbox(payload: SandboxClaim):
+    return _operation("reserve_sandbox", Scope(profile=payload.profile, testing=payload.testing),
+                      name=payload.name, app=payload.app, expected_prefix=payload.expected_prefix)

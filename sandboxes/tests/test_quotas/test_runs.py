@@ -32,7 +32,7 @@ def accounts(monkeypatch):
     monkeypatch.setattr(_runner._antigravity, "AntigravityProfile", lambda _: account)
 
     @contextmanager
-    def codex():
+    def codex(store):
         yield account
 
     monkeypatch.setattr(_runner._codex, "open_profile", codex)

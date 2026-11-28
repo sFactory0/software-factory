@@ -1,4 +1,4 @@
-"""Workspace-scoped Codex login volumes and launcher-owned reservations."""
+"""Workspace-scoped Codex volumes, owner reconciliation, and coordinated attachment."""
 
 from __future__ import annotations
 
@@ -44,10 +44,11 @@ class Profile:
             "role": "quota refresher" if self.label == REFRESHER_LABEL else "sandbox",
         }
 
-    def attach(self, env: dict, volumes: dict, tags: dict) -> None:
+    def attach(self, env: dict, volumes: dict, tags: dict, *, reserved: bool = False) -> None:
         if self.label not in SANDBOX_LABELS:
             raise ValueError(f"Codex profile {self.label} is reserved for the Quota Refresher")
-        self.record(tags["instance_name"], tags["app_name"], None)
+        if not reserved:
+            self.record(tags["instance_name"], tags["app_name"], None)
         env.update(CODEX_PROFILE=self.label, CODEX_HOME=CODEX_HOME)
         volumes[CODEX_HOME] = self.volume.with_mount_options(sub_path="/codex-home")
         tags["codex_profile"] = self.label
@@ -59,7 +60,8 @@ class Profile:
             upload.put_file(io.BytesIO(json.dumps(record).encode()), OWNER, mode=0o600)
 
 
-def _owner_state(volume: modal.Volume, client: modal.Client | None) -> tuple[str, str | None]:
+def _owner_state(volume: modal.Volume, client: modal.Client | None, *,
+                 environment: str | None = None) -> tuple[str, str | None]:
     try:
         raw = b"".join(volume.read_file(OWNER))
     except FileNotFoundError:
@@ -75,6 +77,7 @@ def _owner_state(volume: modal.Volume, client: modal.Client | None) -> tuple[str
         else:
             sandbox = modal.Sandbox.from_name(
                 owner["app"], name, include_terminated=True, client=client,
+                **({"environment_name": environment} if environment else {}),
             )
             if sandbox.get_tags().get("codex_attempt") != name:
                 return "unknown", name
@@ -85,13 +88,16 @@ def _owner_state(volume: modal.Volume, client: modal.Client | None) -> tuple[str
 
 def list_profiles(
     prefix: str, client: modal.Client | None = None, *, create: bool = False,
+    environment: str | None = None,
 ) -> list[Profile]:
     profiles = []
     if not prefix:
         return profiles
     for label in LABELS:
+        options = {"environment_name": environment} if environment else {}
         volume = modal.Volume.from_name(
             f"{prefix}-{label.lower()}", version=2, create_if_missing=create, client=client,
+            **options,
         )
         try:
             volume.hydrate()
@@ -100,7 +106,7 @@ def list_profiles(
                             for entry in volume.listdir(AUTH_FILE))
             except (FileNotFoundError, modal.exception.NotFoundError):
                 saved = False
-            state, name = _owner_state(volume, client)
+            state, name = _owner_state(volume, client, environment=environment)
         except modal.exception.NotFoundError:
             state, name, saved = "not created", None, False
         except (modal.exception.Error, OSError):
@@ -149,7 +155,18 @@ def prepare_profile(config: dict[str, str], req: LaunchRequest, client: modal.Cl
         env.update(status_access(config.get("MODAL_SANDBOX_ENDPOINT_URL", ""),
                                  config.get("CODEX_STATUS_SECRET", ""),
                                  req.profile, req.testing, TIMEOUT_SECS + 300))
-    profile = select_profile(prefix, client)
-    if profile:
-        profile.attach(env, volumes, tags)
+    profile = None
+    if prefix:
+        from sandbox.codex_login._launcher import reserve_sandbox
+        selected = reserve_sandbox(config, req, tags)
+        if selected:
+            if selected["prefix"] != prefix:
+                raise RuntimeError("Codex profile prefix differs from the Factory Backend configuration")
+            volume = modal.Volume.from_name(f"{prefix}-{selected['label'].lower()}", version=2,
+                client=client, environment_name=selected["environment"])
+            volume.hydrate()
+            if volume.object_id != selected["volume_id"]:
+                raise RuntimeError("Codex profile reservation targets a different Modal workspace")
+            profile = Profile(selected["label"], volume, False, "in use", tags["instance_name"])
+            profile.attach(env, volumes, tags, reserved=True)
     return profile

@@ -3,7 +3,7 @@ version: '3.8'
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: neon-postgres
+    container_name: resources-postgres
     restart: unless-stopped
     ports:
       - "${HOST_BIND_IP:-127.0.0.1}:5432:5432"
@@ -15,7 +15,7 @@ services:
 
   seaweedfs:
     image: chrislusf/seaweedfs:latest
-    container_name: neon-seaweedfs
+    container_name: resources-seaweedfs
     restart: unless-stopped
     ports:
       - "${HOST_BIND_IP:-127.0.0.1}:8333:8333"

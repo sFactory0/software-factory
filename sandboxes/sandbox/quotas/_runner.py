@@ -56,7 +56,7 @@ def execute_refresh(store, run: Run):
             for name, token in accounts:
                 run.profiles.append(_check_profile(store, run, "antigravity", name,
                     lambda token=token: nullcontext(_antigravity.AntigravityProfile(token))))
-            run.profiles.append(_check_profile(store, run, "codex", "B", _codex.open_profile))
+            run.profiles.append(_check_profile(store, run, "codex", "B", lambda: _codex.open_profile(store)))
             errors = sum(row.error is not None for row in run.profiles)
             run.status = "error" if errors == len(run.profiles) else "partial" if errors else "ok"
     except Exception as exc:

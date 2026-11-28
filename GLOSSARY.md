@@ -18,16 +18,16 @@ _Avoid_: Database host, db-host
 The factory's browser interface for managing Resource Plane Projects, application databases, object storage, their access credentials, and the Host Ingress Proxy.
 _Avoid_: App Workspace, Resource Plane Console, DB Host Control Plane, unqualified control plane
 
-**Resource Plane Management API**:
+**Resources API**:
 The programmatic interface for managing Resource Plane Projects, application databases, object storage, and their access credentials.
-_Avoid_: Unqualified control plane API
+_Avoid_: Resource Plane Management API, Resources Backend, unqualified control plane API
 
 **Factory Backend**:
 The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible for managing Development Sandboxes, Builder Workspaces, Launch Requests, and Filesystem Snapshots.
 _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
 
 **Deployment Backend**:
-The backend for deploying the Factory Backend, Factory Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
+The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
 
 **Factory Dashboard**:
 The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, and Scratchpad notes, hosted at the bare App Base Domain.
@@ -36,12 +36,15 @@ _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner das
 **Builder**:
 The area of the Factory Dashboard for creating and opening Builder Workspaces.
 
+**Codex Profiles**:
+The area of the Factory Dashboard for managing the saved ChatGPT sign-in for each Codex Profile.
+
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
-**Dashboard Deployer**:
-The browser interface to the Deployment Backend for updating the Factory Backend, Factory Dashboard, and Factory Docs.
-_Avoid_: Staging dashboard, self-deploy UI
+**Deployment Dashboard**:
+The browser interface to the Deployment Backend for updating the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs.
+_Avoid_: Dashboard Deployer, deployer dashboard, staging dashboard, self-deploy UI
 
 **Factory Docs**:
 The factory's public documentation site, hosted on Cloudflare Pages under the App Base Domain independently of the Factory Backend.
@@ -52,7 +55,7 @@ The identity of the factory source revision used to deploy the Factory Backend, 
 _Avoid_: Control Plane Provenance
 
 **Factory Host**:
-The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Factory Dashboard, Dashboard Deployer, and Hosted Apps.
+The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Factory Dashboard, Deployment Dashboard, and Hosted Apps.
 _Avoid_: resources VPS server, db-host, Resource Plane VPS
 
 ### Applications and workspaces
@@ -169,6 +172,9 @@ _Avoid_: Unqualified profile, multi-profile configuration
 One reusable ChatGPT sign-in session for the Codex Provider. Multiple profiles can belong to the same ChatGPT account, and each profile has a dedicated usage role. Profiles belonging to the same account share its quota.
 _Avoid_: Unqualified profile, Codex Credential Profile
 
+**Codex Login Attempt**:
+A bounded attempt to establish or replace one Codex Profile's saved ChatGPT sign-in. It retains its identity when the operator leaves and returns to the Factory Dashboard.
+
 **Antigravity Profile**:
 One configured Antigravity sign-in identity used by the Antigravity Provider.
 _Avoid_: Unqualified profile
@@ -210,7 +216,7 @@ The dedicated client key pair for authenticating SSH access to Development Sandb
 ### Application ingress
 
 **App Base Domain**:
-The shared DNS base for the Factory Dashboard (at the bare domain), Resources Dashboard, Dashboard Deployer, Factory Docs, and Hosted App hostnames.
+The shared DNS base for the Factory Dashboard (at the bare domain), Resources Dashboard, Deployment Dashboard, Factory Docs, and Hosted App hostnames.
 
 **Host Ingress Proxy**:
 The shared public web entry point for Hosted Apps and other services on the Factory Host.

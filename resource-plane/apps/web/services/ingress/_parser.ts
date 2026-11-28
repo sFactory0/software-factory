@@ -16,7 +16,7 @@ export const FACTORY_CORE_FILES: Record<string, string> = {
 	"conf/sites/apps-wildcard.caddy": "Factory Core (Wildcard Ingress)",
 	"conf/sites/resource-plane.caddy": "Factory Core (Resource Plane)",
 	"conf/apps/resource-plane.caddy": "Factory Core (Resources Dashboard)",
-	"conf/apps/dashboard-deployer.caddy": "Factory Core (Dashboard Deployer)",
+	"conf/apps/dashboard-deployer.caddy": "Factory Core (Deployment Dashboard)",
 };
 
 export const RESERVED_APP_SUBDOMAINS = new Set(["deploy", "docs", "resources"]);
@@ -751,9 +751,9 @@ export function enforceRawSafetyGates(params: {
 		}
 	}
 
-	if (existing?.origin === "factory_core" && relPath !== "conf/Caddyfile" && !confirmProtected) {
+	if (existing?.isProtected && relPath !== "conf/Caddyfile" && !confirmProtected) {
 		throw new Error(
-			`Modifying Factory Core file '${relPath}' requires explicit confirmation.`,
+			`Modifying protected file '${relPath}' (${existing.originLabel}) requires explicit confirmation.`,
 		);
 	}
 }

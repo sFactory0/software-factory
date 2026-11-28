@@ -23,6 +23,16 @@ export const DocsDeployStatusSchema = z.enum([
 ]);
 export type DocsDeployStatus = z.infer<typeof DocsDeployStatusSchema>;
 
+export const ResourcesDeployStatusSchema = z.enum([
+  "queued",
+  "cloning",
+  "building",
+  "deploying",
+  "ready",
+  "failed",
+]);
+export type ResourcesDeployStatus = z.infer<typeof ResourcesDeployStatusSchema>;
+
 export const DashboardDeployRecordSchema = z.object({
   deploy_id: z.string(),
   target: z.literal("apex").default("apex"),
@@ -57,6 +67,20 @@ export const DocsDeployRecordSchema = z.object({
 });
 export type DocsDeployRecord = z.infer<typeof DocsDeployRecordSchema>;
 
+export const ResourcesDeployRecordSchema = z.object({
+  deploy_id: z.string(),
+  status: ResourcesDeployStatusSchema,
+  current_label: z.string(),
+  target_url: z.string().nullable().optional().default(null),
+  commit: z.string().nullable().optional().default(null),
+  commit_short: z.string().nullable().optional().default(null),
+  logs: z.array(z.string()).optional().default([]),
+  error: z.string().nullable().optional().default(null),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type ResourcesDeployRecord = z.infer<typeof ResourcesDeployRecordSchema>;
+
 export const DashboardDeployStatusResponseSchema = z.object({
   deploy: DashboardDeployRecordSchema.nullable().optional().default(null),
 });
@@ -71,6 +95,13 @@ export type DocsDeployStatusResponse = z.infer<
   typeof DocsDeployStatusResponseSchema
 >;
 
+export const ResourcesDeployStatusResponseSchema = z.object({
+  deploy: ResourcesDeployRecordSchema.nullable().optional().default(null),
+});
+export type ResourcesDeployStatusResponse = z.infer<
+  typeof ResourcesDeployStatusResponseSchema
+>;
+
 export const VersionInfoSchema = z.object({
   commit: z.string(),
   commit_short: z.string(),
@@ -82,6 +113,7 @@ export type VersionInfo = z.infer<typeof VersionInfoSchema>;
 export interface DeployerStatusPayload {
   apps_base_domain: string | null;
   target_url: string | null;
+  resources_target_url: string | null;
   docs_target_url: string | null;
   deployer_commit: string | null;
   deployment_backend_configured: boolean;
@@ -91,14 +123,17 @@ export interface DeployerStatusPayload {
   control_plane_version: VersionInfo | null;
   live_dashboard_commit: string | null;
   live_dashboard_reachable: boolean;
+  live_resources_commit: string | null;
+  live_resources_reachable: boolean;
   live_docs_commit: string | null;
   live_docs_reachable: boolean;
   latest_deploy: DashboardDeployRecord | null;
+  latest_resources_deploy: ResourcesDeployRecord | null;
   latest_docs_deploy: DocsDeployRecord | null;
 }
 
-export type AnyDeployStatus = DashboardDeployStatus | DocsDeployStatus;
-export type AnyDeployRecord = DashboardDeployRecord | DocsDeployRecord;
+export type AnyDeployStatus = DashboardDeployStatus | ResourcesDeployStatus | DocsDeployStatus;
+export type AnyDeployRecord = DashboardDeployRecord | ResourcesDeployRecord | DocsDeployRecord;
 
 export function isActiveDeployStatus(status: AnyDeployStatus | null | undefined): boolean {
   return Boolean(status && !["ready", "failed", "partial"].includes(status));
@@ -106,6 +141,12 @@ export function isActiveDeployStatus(status: AnyDeployStatus | null | undefined)
 
 export function isActiveDashboardDeploy(
   deploy: DashboardDeployRecord | null | undefined,
+): boolean {
+  return Boolean(deploy && isActiveDeployStatus(deploy.status));
+}
+
+export function isActiveResourcesDeploy(
+  deploy: ResourcesDeployRecord | null | undefined,
 ): boolean {
   return Boolean(deploy && isActiveDeployStatus(deploy.status));
 }

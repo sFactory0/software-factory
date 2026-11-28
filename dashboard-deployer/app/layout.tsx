@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Dashboard Deployer",
+  title: "Deployment Dashboard",
   description:
-    "Standalone deployment console for Factory Dashboard and Factory Docs (GitHub main)",
+    "Standalone deployment console for Factory Dashboard, Resources Dashboard, and Factory Docs (GitHub main)",
 };
 
 export const viewport: Viewport = {

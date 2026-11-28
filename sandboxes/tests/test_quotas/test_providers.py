@@ -16,34 +16,41 @@ from sandbox.quotas._models import QuotaError
 @pytest.mark.parametrize("state", ["in use", "unknown"])
 def test_reserved_profile_cannot_be_used_while_old_owner_remains(monkeypatch, state):
     monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "profiles")
+    store = MagicMock()
+    store.codex_profile_operation.return_value = {"token": "quota-token", "profile": None,
+        "environment": "main", "prefix": "profiles", "volume_id": "volume-b"}
     volume = MagicMock()
+    volume.object_id = "volume-b"
     with patch.object(_codex.modal.Volume, "from_name", return_value=volume) as lookup, \
          patch.object(_codex, "_owner_state", return_value=(state, "old-sandbox")):
         with pytest.raises(QuotaError, match="owner"):
-            with _codex.open_profile():
+            with _codex.open_profile(store):
                 pytest.fail("Profile B was yielded while attached")
-    lookup.assert_called_once_with("profiles-b", version=2)
+    lookup.assert_called_once_with("profiles-b", version=2, client=None, environment_name="main")
     volume.read_file.assert_not_called()
 
 
 def test_only_auth_is_copied_and_native_rotated_credentials_survive_errors(monkeypatch):
     monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "profiles")
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-inherit")
+    store = MagicMock()
+    store.codex_profile_operation.return_value = {"token": "quota-token", "profile": None,
+        "environment": "main", "prefix": "profiles", "volume_id": "volume-b"}
     volume = MagicMock()
+    volume.object_id = "volume-b"
     volume.read_file.return_value = [b'{"tokens":{"access_token":"old"}}']
-    upload = volume.batch_upload.return_value.__enter__.return_value
     with patch.object(_codex.modal.Volume, "from_name", return_value=volume), \
          patch.object(_codex, "_owner_state", return_value=("available", None)):
         with pytest.raises(QuotaError):
-            with _codex.open_profile() as account:
+            with _codex.open_profile(store) as account:
                 assert "OPENAI_API_KEY" not in account.env
                 assert list(account.home.iterdir()) == [account.home / "auth.json"]
                 assert account.home.joinpath("auth.json").stat().st_mode & 0o777 == 0o600
                 account.home.joinpath("auth.json").write_text('{"tokens":{"access_token":"new"}}')
                 raise QuotaError("Read failed after token rotation")
-    data, path = upload.put_file.call_args.args
-    assert json.load(data)["tokens"]["access_token"] == "new"
-    assert path == "/codex-home/auth.json"
+    published = next(call for call in store.codex_profile_operation.call_args_list if call.args[0] == "quota_publish")
+    assert json.loads(published.kwargs["auth"])["tokens"]["access_token"] == "new"
+    volume.batch_upload.assert_not_called()
 
 
 def test_native_rpc_initialization_and_limit_read(tmp_path):

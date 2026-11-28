@@ -52,6 +52,6 @@ The Repository Environment Cache is outside tracked Git content, but remains pla
 
 ## VPS deployment boundary
 
-Infrastructure and Hosted App deployment use an explicit SSH private key on the deployment host. Keep the key in an ignored file such as `.secrets/resource_plane_ssh`, rather than embedding it in `.env`. Normal runtime database and storage clients use the Resource Plane Management API, database Resource Roles, and bucket-scoped Storage Credentials.
+Infrastructure and Hosted App deployment use an explicit SSH private key on the deployment host. Keep the key in an ignored file such as `.secrets/resource_plane_ssh`, rather than embedding it in `.env`. Normal runtime database and storage clients use the Resources API, database Resource Roles, and bucket-scoped Storage Credentials.
 
 A file mapped into a target repository through `config/env/` will be materialized there. Do not map deployment SSH keys into ordinary application sandboxes if you want to maintain the host deployment boundary.

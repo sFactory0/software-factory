@@ -36,11 +36,12 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const activeRunId = state?.active_run?.id;
   useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(), state?.active_run ? 2000 : 30000);
-    return () => clearInterval(timer);
-  }, [load, state?.active_run?.id]);
+    const initial = setTimeout(() => void load(), 0);
+    const timer = setInterval(() => void load(), activeRunId ? 2000 : 30000);
+    return () => { clearTimeout(initial); clearInterval(timer); };
+  }, [load, activeRunId]);
 
   const post = useCallback(async (path: string, payload: object) => {
     setBusy(true);

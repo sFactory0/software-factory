@@ -32,6 +32,7 @@ from shared.image import (
     CODEX_VERSION, T3_ANTIGRAVITY_URL, T3_ANTIGRAVITY_SHA512,
 )
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher
+from sandbox.codex_login import execute_login, set_login_dispatcher
 from sandbox.config import (
     collect_control_plane_secrets_dict,
     compile_control_plane_secrets,
@@ -342,6 +343,12 @@ def run_quota_refresh(run, activity_token: str | None = None):
         return execute_refresh(_state_client(), run).model_dump(mode="json")
 
 
+@app.function(image=quota_image, secrets=function_secrets, timeout=1020, retries=0)
+def run_codex_login(scope: dict, label: str, attempt_id: str, activity_token: str | None = None):
+    with activity("Codex profile login", token=activity_token):
+        execute_login(_state_client(), scope, label, attempt_id)
+
+
 @app.function(
     image=image,
     secrets=function_secrets,
@@ -353,4 +360,6 @@ def fastapi_app():
     set_default_store(_state_client())
     set_launch_dispatcher(lambda request_id: spawn(run_launch_request, "Launch Request", request_id))
     set_refresh_dispatcher(lambda run: spawn(run_quota_refresh, "Quota refresh", run))
+    set_login_dispatcher(lambda scope, label, attempt_id:
+        spawn(run_codex_login, "Codex profile login", scope, label, attempt_id))
     return web_app

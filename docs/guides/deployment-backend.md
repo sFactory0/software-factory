@@ -1,6 +1,6 @@
 # Deployment Backend
 
-**Factory Backend** manages sandboxes and workspaces. **Deployment Backend** runs combined backend/dashboard deployments and independent Factory Docs deployments. **Dashboard Deployer** is the browser interface to Deployment Backend. See [ADR 0105](../adr/0105-combined-factory-backend-and-dashboard-deployment.md).
+**Factory Backend** manages sandboxes and workspaces. **Deployment Backend** runs combined backend/dashboard deployments, single-unit Resources Dashboard deployments, and independent Factory Docs deployments. **Deployment Dashboard** is the browser interface to Deployment Backend. See [ADR 0105](../adr/0105-combined-factory-backend-and-dashboard-deployment.md) and [ADR 0107](../adr/0107-resources-dashboard-deployment-and-naming.md).
 
 Deployment Backend is the separate Modal App `sandbox-deployment-backend`, defined in `sandboxes/sandbox/deployment_function.py`. Its single state writer owns `factory-deployment-state-v1`; Factory Backend's state writer continues to own `factory-state-v1`. Neither deployment workers nor HTTP containers mount either state Volume directly.
 
@@ -16,7 +16,7 @@ Use a clean, committed revision pushed to the configured GitHub repository and c
    modal deploy sandboxes/sandbox/deployment_function.py
    ```
 
-4. Set `DEPLOYMENT_BACKEND_URL` in root `.env` to its printed `fastapi_app` origin. Keep `SANDBOX_CONTROL_PLANE_URL` pointing to Factory Backend's Modal origin. Dashboard Deployer needs both origins and the shared Basic credentials, but never GitHub, VPS SSH, or Modal deployment credentials.
+4. Set `DEPLOYMENT_BACKEND_URL` in root `.env` to its printed `fastapi_app` origin. Keep `SANDBOX_CONTROL_PLANE_URL` pointing to Factory Backend's Modal origin. Deployment Dashboard needs both origins and the shared Basic credentials, but never GitHub, VPS SSH, or Modal deployment credentials.
 5. For the initial migration from the old backend, stop accepting traffic and background dispatch at ingress, then wait for old web/launch/quota/deploy workers to finish. Stop the old `sandbox-control-plane` App and confirm its old containers are stopped before publishing the maintenance-aware revision. Do not run this stop while user work is still active. The reserved API App must not own Development Sandboxes; the normal launcher uses separate named Apps.
 
    ```bash
@@ -52,11 +52,13 @@ After draining, the worker stops the old backend App and confirms the old author
 - **Dashboard failure after backend verification:** retain the verified new backend, report `partial`, and offer **Retry Dashboard** at the same pinned commit. Do not automatically roll back a backend that may have accepted work. Releases must support the previous UI against the new backend during this interval.
 - **Interrupted deployment worker:** keep its durable claim and checkpoints; never allow automatic stale takeover of a possibly active deployment. Use CLI recovery after the worker is confirmed idle.
 
-Factory Docs deployments use their own worker and records in Deployment Backend, and remain available while Factory Backend is under maintenance. Its existing deployment API paths are also forwarded by Factory Backend for compatibility; Dashboard Deployer talks directly to Deployment Backend to avoid that maintenance dependency.
+**Resources Dashboard** deployments (`POST /api/resources/deploy`, `GET /api/resources/deploy`, `GET /api/resources/deploy/{deploy_id}`, worker `run_resources_deploy`) run without closing Factory Backend maintenance admission (blocking only during `deployment-backend-upgrade`), require `/opt/resource-plane/.env` to already exist from an earlier `modal-sandbox infra deploy` bootstrap, preserve `.env` and `.data/`, sync `WEB_UI_USERNAME` / `WEB_UI_PASSWORD`, embed `NEXT_PUBLIC_RESOURCES_COMMIT`, run `./deploy.sh`, converge `/opt/caddy/conf/apps/resource-plane.caddy` (`resources-web:3000`), and verify `https://resources.<APPS_BASE_DOMAIN>/api/health` (`resources_commit`, `postgres.status === "healthy"`, `seaweedfs.status === "healthy"`). Active **Factory Dashboard** and **Resources Dashboard** VPS builds reject each other with `409 Conflict`, and `resources-deploys/` jobs expire after 20 minutes (`STALE_DEPLOY_MINUTES`). Failed Resources Dashboard deploys surface `docker compose logs --tail=40 web` without `partial` retry or automatic rollback.
+
+Factory Docs deployments use their own worker and records in Deployment Backend, and remain available while Factory Backend is under maintenance. Its existing deployment API paths are also forwarded by Factory Backend for compatibility; Deployment Dashboard talks directly to Deployment Backend to avoid that maintenance dependency.
 
 ## CLI recovery and independent upgrades
 
-To recover a combined deployment whose worker exited or restoration failed, use the job ID shown in Dashboard Deployer:
+To recover a combined deployment whose worker exited or restoration failed, use the job ID shown in Deployment Dashboard:
 
 ```bash
 modal run sandboxes/sandbox/deployment_function.py::recover --deploy-id dash-example
@@ -64,7 +66,7 @@ modal run sandboxes/sandbox/deployment_function.py::recover --deploy-id dash-exa
 
 Recovery refuses to run while the deployment worker has running or queued inputs. Before backend replacement, it abandons the interrupted deployment without cancelling active backend work. After replacement started, it uses the retained previous revision/configuration to restore service. If the new backend was already verified, it verifies that revision and enables dashboard-only retry instead of rolling it back. Failed recovery leaves maintenance closed. Keep the original Modal deployment identity and complete configuration available on the recovery host. Activity reservations deliberately do not expire: a process dying before release can leave a reservation that prevents draining. Reconcile such reservations through the workspace-authenticated deployment state interface only after confirming the old backend containers are stopped; never clear reservations merely because they are old.
 
-Deployment Backend and Dashboard Deployer are never updated by **Deploy Factory Dashboard**. For a Deployment Backend upgrade or configuration refresh, wait for all dashboard/docs jobs to finish, drain backend activity, stop the old deployment state writer, publish the new service, then reopen admission:
+Deployment Backend and Deployment Dashboard are never updated by **Deploy Factory Dashboard**. For a Deployment Backend upgrade or configuration refresh, wait for all dashboard/resources/docs jobs to finish, drain backend activity, stop the old deployment state writer, publish the new service, then reopen admission:
 
 ```bash
 modal run sandboxes/sandbox/deployment_function.py::prepare_upgrade
@@ -72,4 +74,4 @@ modal deploy sandboxes/sandbox/deployment_function.py
 modal run sandboxes/sandbox/deployment_function.py::finish_upgrade
 ```
 
-The first command closes admission and stops the deployed Deployment Backend after draining. Admission remains closed durably across this CLI update. Do not overlap deployment state authority revisions by skipping that command. Update Dashboard Deployer's configuration/build separately with `modal-sandbox infra deployer`.
+The first command closes admission and stops the deployed Deployment Backend after draining. Admission remains closed durably across this CLI update. Do not overlap deployment state authority revisions by skipping that command. Update Deployment Dashboard's configuration/build separately with `modal-sandbox infra deployer`.

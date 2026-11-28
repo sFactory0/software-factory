@@ -373,3 +373,15 @@ apps.example.com, *.apps.example.com {
 		assert.strictEqual(sanitizeRouteSlug("My App Preview!"), "my-app-preview");
 	});
 });
+
+test("raw Hosted App edits require confirmation before replacing managed routes", () => {
+	const relPath = "conf/apps/billing.caddy";
+	const content = "# Managed by deploy-app (app: billing)\n@app_billing host billing.example.com\nhandle @app_billing {\n\treverse_proxy billing-web:3000\n}\n";
+	const existing: CaddyConfFile = {
+		relPath, content, sizeBytes: Buffer.byteLength(content),
+		...classifyConfFile(relPath, content, new Map()),
+	};
+	const input = { relPath, action: "write" as const, nextContent: "replacement", existingFiles: [existing] };
+	assert.throws(() => enforceRawSafetyGates({ ...input, confirmProtected: false }), /requires explicit confirmation/);
+	assert.doesNotThrow(() => enforceRawSafetyGates({ ...input, confirmProtected: true }));
+});

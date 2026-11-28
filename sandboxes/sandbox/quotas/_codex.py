@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import io
 import json
 import os
 from pathlib import Path
@@ -130,30 +129,44 @@ class CodexProfile:
 
 
 @contextmanager
-def open_profile():
-    prefix = os.environ.get("CODEX_PROFILE_VOLUME_PREFIX", "")
-    if not prefix:
-        raise QuotaError("CODEX_PROFILE_VOLUME_PREFIX is not configured")
-    volume = modal.Volume.from_name(f"{prefix}-{REFRESHER_LABEL.lower()}", version=2)
+def open_profile(store):
     try:
-        volume.hydrate()
-        state, _ = _owner_state(volume, None)
-        if state != "available":
-            raise QuotaError("Codex B still has an active or unknown sandbox owner; release it before refreshing")
-        original = b"".join(volume.read_file(AUTH_FILE))
-    except (modal.exception.Error, FileNotFoundError, OSError):
-        raise QuotaError("Codex B's saved login could not be read") from None
-    with TemporaryDirectory(prefix="quota-codex-") as directory:
-        home = Path(directory)
-        auth = home / "auth.json"
-        auth.write_bytes(original)
-        auth.chmod(0o600)
+        claim = store.codex_profile_operation("quota_claim", {}, label="B")
+        token = claim["token"]
+    except ValueError:
+        raise QuotaError("Codex B is unavailable: active or unknown owner, or login in progress") from None
+    scope = {"profile": claim["profile"], "testing": False}
+    try:
+        from sandbox.profiles import get_client_for_profile
+        client = get_client_for_profile(claim["profile"]) if claim["profile"] else None
+        volume = modal.Volume.from_name(f"{claim['prefix']}-{REFRESHER_LABEL.lower()}", version=2,
+                                       client=client, environment_name=claim["environment"])
         try:
-            yield CodexProfile(home)
-        finally:
-            # Persist native token rotation even if the quota read or ping failed.
-            if auth.exists() and auth.read_bytes() != original:
-                if _owner_state(volume, None)[0] != "available":
-                    raise QuotaError("Codex B ownership changed; refreshed credentials were not written back")
-                with volume.batch_upload(force=True) as upload:
-                    upload.put_file(io.BytesIO(auth.read_bytes()), AUTH_FILE, mode=0o600)
+            volume.hydrate()
+            if volume.object_id != claim["volume_id"]:
+                raise QuotaError("Codex B reservation targets a different Modal workspace")
+            state, _ = _owner_state(volume, client, environment=claim["environment"])
+            if state != "available":
+                raise QuotaError("Codex B still has an active or unknown sandbox owner; release it before refreshing")
+            original = b"".join(volume.read_file(AUTH_FILE))
+        except (modal.exception.Error, FileNotFoundError, OSError):
+            raise QuotaError("Codex B's saved login could not be read") from None
+        with TemporaryDirectory(prefix="quota-codex-") as directory:
+            home = Path(directory)
+            auth = home / "auth.json"
+            auth.write_bytes(original)
+            auth.chmod(0o600)
+            try:
+                yield CodexProfile(home)
+            finally:
+                # The authority fences rotated-token publication after lease expiry.
+                if auth.exists() and auth.read_bytes() != original:
+                    try:
+                        store.codex_profile_operation("quota_publish", scope, label="B", token=token, auth=auth.read_bytes())
+                    except ValueError:
+                        raise QuotaError("Codex B reservation changed; refreshed credentials were not written back") from None
+    finally:
+        try:
+            store.codex_profile_operation("quota_release", scope, label="B", token=token)
+        except ValueError:
+            pass  # An expired claim must never release its successor.

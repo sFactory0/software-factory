@@ -20,6 +20,7 @@ from sandbox.deployments._api import router, enqueue
 from sandbox.deployments._pipeline import execute
 from sandbox.deployments._images import image, docs_deploy_image
 from sandbox.docs_deploy import docs_deploy_router, execute_docs_deploy, set_docs_deploy_dispatcher
+from sandbox.resources_deploy import execute_resources_deploy, resources_deploy_router
 from sandbox.apps._store import set_default_store
 from sandbox.web import check_authentication
 
@@ -59,6 +60,11 @@ def run_docs_deploy(deploy_id: str):
     return execute_docs_deploy(deploy_id, store=store).model_dump()
 
 
+@app.function(image=image, secrets=secrets, timeout=1800, max_containers=1)
+def run_resources_deploy(deploy_id: str):
+    return execute_resources_deploy(deploy_id, _store()).model_dump()
+
+
 @app.function(image=image, secrets=secrets, timeout=180)
 def queue_dashboard_deploy():
     return enqueue().model_dump()
@@ -67,6 +73,7 @@ def queue_dashboard_deploy():
 web_app = FastAPI(title="Deployment Backend")
 web_app.include_router(router, dependencies=[Depends(check_authentication)])
 web_app.include_router(docs_deploy_router, dependencies=[Depends(check_authentication)])
+web_app.include_router(resources_deploy_router, dependencies=[Depends(check_authentication)])
 
 
 @web_app.get("/health")
@@ -86,8 +93,11 @@ def fastapi_app():
 def prepare_upgrade():
     """Drain backend activity and stop the deployed Deployment Backend before its CLI update."""
     state = DeploymentClient(modal.Function.from_name(APP_NAME, "deployment_state_operation").remote)
-    for name in ("run_dashboard_deploy", "run_docs_deploy"):
-        stats = modal.Function.from_name(APP_NAME, name).get_current_stats()
+    for name in ("run_dashboard_deploy", "run_docs_deploy", "run_resources_deploy"):
+        try:
+            stats = modal.Function.from_name(APP_NAME, name).get_current_stats()
+        except modal.exception.NotFoundError:
+            continue
         if stats.num_running_inputs or stats.backlog:
             raise RuntimeError("Wait for deployment workers to finish before upgrading.")
     state.begin_upgrade()

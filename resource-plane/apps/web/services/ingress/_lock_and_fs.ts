@@ -16,13 +16,14 @@ async function withInProcessMutex<T>(key: string, fn: () => Promise<T>): Promise
 	const next = new Promise<void>((resolve) => {
 		release = resolve;
 	});
-	inProcessQueues.set(key, previous.then(() => next));
+	const queued = previous.then(() => next);
+	inProcessQueues.set(key, queued);
 	await previous;
 	try {
 		return await fn();
 	} finally {
 		release();
-		if (inProcessQueues.get(key) === next) {
+		if (inProcessQueues.get(key) === queued) {
 			inProcessQueues.delete(key);
 		}
 	}
@@ -112,7 +113,7 @@ async function acquireOsFlock(
 			return attempt.release;
 		}
 		if (attempt.kind === "no_flock") {
-			return async () => {};
+			throw new Error("Host Ingress writes require flock; the shared CLI lock could not be acquired.");
 		}
 		if (Date.now() >= deadline) {
 			throw new Error(
@@ -317,38 +318,49 @@ export async function validateAndReloadCaddy(
 	errorStage?: "validate" | "reload";
 	errorMessage?: string;
 }> {
-	const valRes = await execInContainer(
-		containerName,
-		["caddy", "validate", "--config", "/etc/caddy/Caddyfile"],
-	);
-	if (valRes.exitCode !== 0) {
+	let validated = false;
+	try {
+		const valRes = await execInContainer(
+			containerName,
+			["caddy", "validate", "--config", "/etc/caddy/Caddyfile"],
+		);
+		if (valRes.exitCode !== 0) {
+			return {
+				validated: false,
+				reloaded: false,
+				errorStage: "validate",
+				errorMessage:
+					valRes.stderr.trim() ||
+					valRes.stdout.trim() ||
+					`caddy validate exited with code ${valRes.exitCode}`,
+			};
+		}
+
+		validated = true;
+		const reloadRes = await execInContainer(
+			containerName,
+			["caddy", "reload", "--config", "/etc/caddy/Caddyfile"],
+			"/etc/caddy",
+		);
+		if (reloadRes.exitCode !== 0) {
+			return {
+				validated: true,
+				reloaded: false,
+				errorStage: "reload",
+				errorMessage:
+					reloadRes.stderr.trim() ||
+					reloadRes.stdout.trim() ||
+					`caddy reload exited with code ${reloadRes.exitCode}`,
+			};
+		}
+
+		return { validated: true, reloaded: true };
+	} catch (err) {
 		return {
-			validated: false,
+			validated,
 			reloaded: false,
-			errorStage: "validate",
-			errorMessage:
-				valRes.stderr.trim() ||
-				valRes.stdout.trim() ||
-				`caddy validate exited with code ${valRes.exitCode}`,
+			errorStage: validated ? "reload" : "validate",
+			errorMessage: err instanceof Error ? err.message : "Docker communication failed.",
 		};
 	}
-
-	const reloadRes = await execInContainer(
-		containerName,
-		["caddy", "reload", "--config", "/etc/caddy/Caddyfile"],
-		"/etc/caddy",
-	);
-	if (reloadRes.exitCode !== 0) {
-		return {
-			validated: true,
-			reloaded: false,
-			errorStage: "reload",
-			errorMessage:
-				reloadRes.stderr.trim() ||
-				reloadRes.stdout.trim() ||
-				`caddy reload exited with code ${reloadRes.exitCode}`,
-		};
-	}
-
-	return { validated: true, reloaded: true };
 }

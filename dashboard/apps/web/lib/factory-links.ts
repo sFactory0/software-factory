@@ -24,7 +24,7 @@ export function buildFactoryExternalLinks(
     {
       id: "deployer",
       label: "Deployer",
-      title: `Dashboard Deployer (deploy.${baseDomain})`,
+      title: `Deployment Dashboard (deploy.${baseDomain})`,
       href: `https://deploy.${baseDomain}`,
     },
     {

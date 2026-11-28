@@ -19,6 +19,7 @@ interface MockDockerState {
 	running: boolean;
 	failValidate: boolean;
 	failReload: boolean;
+	failExecTransport: boolean;
 	execCalls: string[][];
 }
 
@@ -120,6 +121,11 @@ function startMockDockerServer(
 			}
 
 			if (urlPath === "/containers/caddy/exec" && req.method === "POST") {
+				if (state.failExecTransport) {
+					res.writeHead(503);
+					res.end("Docker exec temporarily unavailable");
+					return;
+				}
 				counter += 1;
 				const id = `exec-${counter}`;
 				const parsed = JSON.parse(bodyStr) as { Cmd: string[] };
@@ -263,6 +269,7 @@ test("Host Ingress Service Lifecycle, Inodes, Rollback, and Secret Isolation", a
 			running: true,
 			failValidate: false,
 			failReload: false,
+			failExecTransport: false,
 			execCalls: [],
 		};
 		const server = await startMockDockerServer(sockPath, state);
@@ -321,6 +328,19 @@ test("Host Ingress Service Lifecycle, Inodes, Rollback, and Secret Isolation", a
 			});
 			assert.strictEqual(updatedCaddyfile.success, true);
 			assert.strictEqual(fs.statSync(caddyfilePath).ino, originalInode);
+
+			// Transport errors must restore disk state just like validation failures.
+			const previousConfig = fs.readFileSync(caddyfilePath, "utf8");
+			state.failExecTransport = true;
+			const unavailableDocker = await saveRawConfFile({
+				relPath: "conf/Caddyfile",
+				content: previousConfig + "# transport failure\n",
+				confirmProtected: true,
+			});
+			assert.strictEqual(unavailableDocker.success, false);
+			assert.strictEqual(unavailableDocker.rolledBack, true);
+			assert.strictEqual(fs.readFileSync(caddyfilePath, "utf8"), previousConfig);
+			state.failExecTransport = false;
 
 			// 4. Failed caddy validate rolls back existing file preserving inode
 			state.failValidate = true;
@@ -428,4 +448,21 @@ test("Host Ingress Service Lifecycle, Inodes, Rollback, and Secret Isolation", a
 			fs.rmSync(tmpRoot, { recursive: true, force: true });
 		}
 	});
+});
+
+// Without the shared OS lock, in-process serialization cannot exclude CLI writers.
+test("ingress writes refuse to proceed when flock is missing", async () => {
+	const { withIngressLock } = await import("../services/ingress/_lock_and_fs");
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "ingress-no-flock-"));
+	const originalPath = process.env.PATH;
+	let entered = false;
+	try {
+		process.env.PATH = root;
+		await assert.rejects(() => withIngressLock(root, async () => { entered = true; }), /flock/i);
+		assert.strictEqual(entered, false);
+	} finally {
+		if (originalPath === undefined) delete process.env.PATH;
+		else process.env.PATH = originalPath;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
 });

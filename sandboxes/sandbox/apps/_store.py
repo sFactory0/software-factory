@@ -18,6 +18,8 @@ from ._models import FactoryAppRecord, LaunchRequestRecord, PrimeSandboxRecord, 
 from sandbox.dashboard_self_deploy import DashboardDeployStateMixin
 from sandbox.docs_deploy import DocsDeployStateMixin
 from sandbox.quotas import QuotaStateMixin
+from sandbox.codex_login import CodexStateMixin
+from sandbox.resources_deploy import ResourcesDeployStateMixin
 from ._scratchpad_cache import (
     CachedScratchpadNote,
     ScratchpadCatalogCache,
@@ -57,7 +59,14 @@ def get_factory_state_volume(name: str = FACTORY_STATE_VOLUME_NAME) -> modal.Vol
     return modal.Volume.from_name(name, create_if_missing=True)
 
 
-class FactoryStateStore(StateTransitions, DashboardDeployStateMixin, DocsDeployStateMixin, QuotaStateMixin):
+class FactoryStateStore(
+    StateTransitions,
+    DashboardDeployStateMixin,
+    DocsDeployStateMixin,
+    ResourcesDeployStateMixin,
+    QuotaStateMixin,
+    CodexStateMixin,
+):
     """Thread-safe per-record JSON persistence for Factory Apps and Launch Requests."""
 
     def __init__(

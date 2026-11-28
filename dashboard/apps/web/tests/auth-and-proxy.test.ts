@@ -206,7 +206,7 @@ describe("Control Plane BFF proxy", () => {
       {
         id: "deployer",
         label: "Deployer",
-        title: "Dashboard Deployer (deploy.apps.example.com)",
+        title: "Deployment Dashboard (deploy.apps.example.com)",
         href: "https://deploy.apps.example.com",
       },
       {

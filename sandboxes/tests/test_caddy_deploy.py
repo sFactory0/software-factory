@@ -79,17 +79,17 @@ class TestCaddyDeploy(unittest.TestCase):
             s3_domain="s3.example.com",
         )
         self.assertIn("db-host.example.com {", site)
-        self.assertIn("reverse_proxy db-host-web:3000", site)
+        self.assertIn("reverse_proxy resources-web:3000", site)
         self.assertIn("s3.example.com {", site)
-        self.assertIn("reverse_proxy neon-seaweedfs:8333", site)
+        self.assertIn("reverse_proxy resources-seaweedfs:8333", site)
 
         domains = parse_caddyfile_domains(site)
         self.assertEqual(domains, ["db-host.example.com", "s3.example.com"])
 
     def test_format_caddy_route(self):
-        block = format_caddy_route("DB-Host.Example.com", "db-host-web:3000")
+        block = format_caddy_route("DB-Host.Example.com", "resources-web:3000")
         self.assertIn("db-host.example.com {", block)
-        self.assertIn("reverse_proxy db-host-web:3000", block)
+        self.assertIn("reverse_proxy resources-web:3000", block)
 
     @patch("subprocess.run")
     def test_check_caddy_running_success_and_failure(self, mock_run):

@@ -6,7 +6,7 @@ Provision Modal development sandboxes, manage persistent PostgreSQL and S3 resou
 | :--- | :--- |
 | `sandboxes/` | Python CLI, Factory Backend, independent Deployment Backend, images, snapshots, and deployment tools |
 | [`dashboard/`](dashboard/README.md) | Next.js 16 / React 19 Factory Dashboard and same-origin BFF proxy fronting the Factory Backend |
-| [`resource-plane/`](resource-plane/README.md) | Resources Dashboard and Resource Plane Management API, PostgreSQL 16, and SeaweedFS S3 |
+| [`resource-plane/`](resource-plane/README.md) | Resources Dashboard and Resources API, PostgreSQL 16, and SeaweedFS S3 |
 | [`app-template/`](app-template/README.md) | Next.js 16 starter with optional Expo mobile client, database, authentication, and agent skills |
 
 ## Architecture
@@ -15,9 +15,10 @@ Provision Modal development sandboxes, manage persistent PostgreSQL and S3 resou
 flowchart LR
     CLI["CLI"] --> Launcher["Sandbox launcher"]
     Dashboard["Factory Dashboard<br/>(dashboard/ BFF)"] --> ControlPlane["Factory Backend API<br/>(sandboxes/sandbox/function.py)"]
-    Deployer["Dashboard Deployer"] --> DeploymentBackend["Deployment Backend<br/>(sandboxes/sandbox/deployment_function.py)"]
+    Deployer["Deployment Dashboard"] --> DeploymentBackend["Deployment Backend<br/>(sandboxes/sandbox/deployment_function.py)"]
     DeploymentBackend --> ControlPlane
     DeploymentBackend --> Dashboard
+    DeploymentBackend --> Resources
     ControlPlane --> Launcher
     Launcher --> Sandbox["Modal container or VM<br/>SSH, T3 Code, optional Cloudflare ingress"]
     Template["app-template/"] --> Scaffold["create-app"]
@@ -111,23 +112,29 @@ The [deployment guide](docs/guides/deployment-backend.md) gives bootstrap, indep
 
 For local edits without committing first, run `ALLOW_DIRTY_DEPLOY=1 modal serve sandboxes/sandbox/function.py`. When `RESOURCE_PLANE_SSH_KEY` is configured in `.env`, `modal deploy` reads its key material into `RESOURCE_PLANE_SSH_PRIVATE_KEY` for deployment configuration snapshots.
 
-You can run the Next.js Factory Dashboard (`dashboard/`) and standalone **Dashboard Deployer** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
+You can run the Next.js Factory Dashboard (`dashboard/`) and standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
 
 ```bash
 # Local dashboard development server
 pnpm --dir dashboard dev
 
-# Local Dashboard Deployer development server
+# Local Deployment Dashboard development server
 pnpm --dir dashboard-deployer dev
 
 # Build and deploy production Factory Dashboard to https://<APPS_BASE_DOMAIN>
 modal-sandbox infra dashboard
 
-# Build and deploy standalone Dashboard Deployer to https://deploy.<APPS_BASE_DOMAIN>
+# Build and deploy standalone Deployment Dashboard to https://deploy.<APPS_BASE_DOMAIN>
 modal-sandbox infra deployer
 ```
 
-The Next.js dashboard provides the Builder for launching Builder Workspaces (including Prime Sandbox reuse, Repository Catalog selection, and model selection), live sandbox inspection with accrued Modal costs and lifespan timers, snapshot management, Scratchpad (`Ideas` and `Raw` notes), and header links to the **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`), **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`), and **Factory Docs** (`https://docs.<APPS_BASE_DOMAIN>`). The standalone **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) provides independent **Deploy Factory Dashboard** (`https://<APPS_BASE_DOMAIN>`) and **Deploy Factory Docs** (Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`) buttons backed by **Deployment Backend**. **Deploy Factory Dashboard** pins one commit from remote `main`, drains backend operations for up to 15 minutes, deploys/verifies **Factory Backend**, then deploys **Factory Dashboard** from that same commit. Backend replacement uses a maintenance window; existing sandboxes keep running. A failed replacement attempts restoration of the previous backend; a failed dashboard offers dashboard-only retry while retaining the verified backend. Factory Docs deployments run independently. The CLI can also use the backend through `--remote --endpoint-url <url>`. See the [Factory Backend guide](docs/guides/control-plane.md), [documentation deployment guide](docs/guides/deploying-documentation.md), [dashboard README](dashboard/README.md), and [Dashboard Deployer README](dashboard-deployer/README.md).
+The Next.js dashboard provides the Builder for launching Builder Workspaces (including Prime Sandbox reuse, Repository Catalog selection, and model selection), live sandbox inspection with accrued Modal costs and lifespan timers, snapshot management, Scratchpad (`Ideas` and `Raw` notes), and header links to the **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`), **Deployment Dashboard** (`https://deploy.<APPS_BASE_DOMAIN>`), and **Factory Docs** (`https://docs.<APPS_BASE_DOMAIN>`). The standalone **Deployment Dashboard** (`https://deploy.<APPS_BASE_DOMAIN>`) provides **Deploy Factory Dashboard** (`https://<APPS_BASE_DOMAIN>`), **Deploy Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`), and **Deploy Factory Docs** (Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`) buttons backed by **Deployment Backend**. **Deploy Factory Dashboard** pins one commit from remote `main`, drains backend operations for up to 15 minutes, deploys/verifies **Factory Backend**, then deploys **Factory Dashboard** from that same commit. Backend replacement uses a maintenance window; existing sandboxes keep running. A failed replacement attempts restoration of the previous backend; a failed dashboard offers dashboard-only retry while retaining the verified backend. **Deploy Resources Dashboard** builds and deploys the single-unit `resource-plane` stack from `main` without interrupting **Factory Backend** (requires prior `modal-sandbox infra deploy` bootstrap; mutually exclusive with **Factory Dashboard** VPS builds). Factory Docs deployments run independently. The CLI can also use the backend through `--remote --endpoint-url <url>`. See the [Factory Backend guide](docs/guides/control-plane.md), [documentation deployment guide](docs/guides/deploying-documentation.md), [dashboard README](dashboard/README.md), and [Deployment Dashboard README](dashboard-deployer/README.md).
+
+The **Resources Dashboard → Host Ingress** page (`/ingress`) provides Caddy diagnostics, custom route management, and guarded configuration editing with validation and rollback. Production mounts `${CADDY_DIR:-/opt/caddy}` into `resources-web` at `/opt/caddy`; `CADDY_CONTAINER_NAME` defaults to `caddy`. Local development shows a not-detected state when Caddy is absent. Ingress controls use dashboard Basic Auth and are excluded from the Resources API. See [Host Ingress management](docs/guides/resource-plane-deployment.md).
+
+The **Codex Profiles** page provides Login and Re-login for A/B/C through an OpenAI sign-in link and one-time code. Select a Modal Profile in the header and check the destination environment; testing volumes have a separate switch. Busy profiles cannot be changed. Attempts resume when you return to the page, can be cancelled, and expire within 15 minutes; failed or cancelled re-login keeps the previous credentials. Enable device-code login in your ChatGPT account or workspace settings. Existing dashboard operators manage these shared profiles. See [Codex Profile login](docs/guides/ai-tooling.md#codex-profiles).
+
+When `CODEX_PROFILE_VOLUME_PREFIX` is enabled, local CLI launches also require `MODAL_SANDBOX_ENDPOINT_URL` and the existing `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` to reserve a profile through the Factory Backend. The prefix must match the backend configuration. Update the backend and CLI launchers together before enabling dashboard login: older launchers do not honor login reservations. An unreachable backend blocks shared-profile attachment; launches with an unconfigured profile pool retain local sign-in behavior.
 
 The **Quotas** tab displays separate five-hour and weekly quotas, last-run timestamps, and provider errors. A VPS `quota-cron` sidecar dispatches the Modal Quota Refresher every 30 minutes; automatic requests skip 00:00–06:00 IST, weekly quota below 3%, and already-started windows. Codex **B** is reserved for the refresher, while **A/C** serve sandboxes. Antigravity uses `gemini-4-hydrogen-low` across all configured profiles. The combined dashboard action updates Factory Backend before the dashboard; ensure B has a saved independent sign-in and no active sandbox owner, then use **Check Quotas** to verify observations. See [quota operation and controls](docs/guides/ai-tooling.md#quota-refresher).
 

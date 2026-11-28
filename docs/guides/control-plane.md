@@ -1,6 +1,6 @@
 # Factory Backend & Dashboard
 
-The **Factory Backend** is a FastAPI backend and Launch Coordinator hosted on Modal (`sandboxes/sandbox/function.py`). The **Factory Dashboard** is its Next.js 16 + React 19 browser interface and same-origin BFF proxy (`dashboard/apps/web`), deployed to the VPS at `/opt/sandbox-dashboard`. The backend launches Development Sandboxes through the same launcher used by the local CLI. The **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`) and **Resource Plane Management API** manage persistent application resources separately. See [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md) and [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
+The **Factory Backend** is a FastAPI backend and Launch Coordinator hosted on Modal (`sandboxes/sandbox/function.py`). The **Factory Dashboard** is its Next.js 16 + React 19 browser interface and same-origin BFF proxy (`dashboard/apps/web`), deployed to the VPS at `/opt/sandbox-dashboard`. The backend launches Development Sandboxes through the same launcher used by the local CLI. The **Resources Dashboard** (`https://resources.<APPS_BASE_DOMAIN>`) and **Resources API** manage persistent application resources separately. See [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md) and [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
 
 ## Configuration and deployment
 
@@ -35,22 +35,22 @@ ALLOW_DIRTY_DEPLOY=1 modal serve sandboxes/sandbox/function.py
 
 The deployed Factory Backend receives captured factory configuration (including `RESOURCE_PLANE_SSH_*`, reading `RESOURCE_PLANE_SSH_KEY` into `RESOURCE_PLANE_SSH_PRIVATE_KEY`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN`) plus Git provenance. Edit `.env` and redeploy to update production secrets or staged files; modifying a local checkout does not update an already deployed app. `GET /` directly on the Modal origin returns an authenticated API status page, `GET /api/version` returns provenance, and the Next.js dashboard displays both the Factory Backend commit (`Backend`) and its own deployed build commit (`UI`) in its header.
 
-Deployment Backend must be bootstrapped before enabling maintenance-tracked Factory Backend requests. Its API and durable deployment state are independent of `factory-state-v1`. See [Deployment Backend setup](deployment-backend.md). The Factory Backend deployment paths below forward to that service; Dashboard Deployer connects directly to it, so polling and Factory Docs deployment remain available during backend maintenance.
+Deployment Backend must be bootstrapped before enabling maintenance-tracked Factory Backend requests. Its API and durable deployment state are independent of `factory-state-v1`. See [Deployment Backend setup](deployment-backend.md). The Factory Backend deployment paths below forward to that service; Deployment Dashboard connects directly to it, so polling, Resources Dashboard deployments, and Factory Docs deployment remain available during backend maintenance.
 
 ## Next.js Dashboard & Custom Base Domain via Caddy
 
-After deploying `sandboxes/sandbox/function.py` to Modal and configuring `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) in root `.env`, deploy the Next.js **Factory Dashboard** (`dashboard/`) and standalone **Dashboard Deployer** (`dashboard-deployer/`) to the VPS:
+After deploying `sandboxes/sandbox/function.py` to Modal and configuring `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) in root `.env`, deploy the Next.js **Factory Dashboard** (`dashboard/`) and standalone **Deployment Dashboard** (`dashboard-deployer/`) to the VPS:
 
 ```bash
 # Build and deploy the production Factory Dashboard to https://<APPS_BASE_DOMAIN>
 modal-sandbox infra dashboard
 
-# Build and deploy the standalone Dashboard Deployer to https://deploy.<APPS_BASE_DOMAIN>
+# Build and deploy the standalone Deployment Dashboard to https://deploy.<APPS_BASE_DOMAIN>
 modal-sandbox infra deployer
 ```
 
-- **Production Dashboard (`modal-sandbox infra dashboard`)**: Syncs `dashboard/` to `/opt/sandbox-dashboard`, writes `.env` (`SANDBOX_CONTROL_PLANE_URL`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `APPS_BASE_DOMAIN`, `DASHBOARD_CONTAINER_NAME=sandbox-dashboard-web`, `DASHBOARD_COMPOSE_PROJECT=sandbox-dashboard`, `NEXT_PUBLIC_DASHBOARD_COMMIT`), builds/starts `sandbox-dashboard-web:3000` on `dbhost-network`, configures `/opt/caddy/conf/sites/apps-wildcard.caddy` so apex browser UI and `/api/*` go to `sandbox-dashboard-web:3000` while `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` route directly to Modal, routes `https://resources.<APPS_BASE_DOMAIN>` to `db-host-web:3000`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or route. When `APPS_BASE_DOMAIN` is configured, the Factory Dashboard header links directly to **Resources Dashboard**, **Dashboard Deployer**, and **Factory Docs**.
-- **Dashboard Deployer (`modal-sandbox infra deployer`)**: Syncs `dashboard-deployer/` to `/opt/dashboard-deployer`, starts `dashboard-deployer-web:3000`, and serves `https://deploy.<APPS_BASE_DOMAIN>`. Requires `DEPLOYMENT_BACKEND_URL` for authenticated deployment/status requests; `SANDBOX_CONTROL_PLANE_URL` remains the Factory Backend version-probe origin. **Deploy Factory Dashboard** pins remote `main`, drains old backend activity, deploys/verifies Factory Backend, then deploys the dashboard from that same full commit. Failed backend replacements attempt restoration before traffic resumes; failed dashboard updates retain the verified backend and support dashboard-only retry. **Deploy Factory Docs** runs independently in Deployment Backend's dedicated documentation worker. See [bootstrap, maintenance, configuration snapshots, and recovery](deployment-backend.md).
+- **Production Dashboard (`modal-sandbox infra dashboard`)**: Syncs `dashboard/` to `/opt/sandbox-dashboard`, writes `.env` (`SANDBOX_CONTROL_PLANE_URL`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `APPS_BASE_DOMAIN`, `DASHBOARD_CONTAINER_NAME=sandbox-dashboard-web`, `DASHBOARD_COMPOSE_PROJECT=sandbox-dashboard`, `NEXT_PUBLIC_DASHBOARD_COMMIT`), builds/starts `sandbox-dashboard-web:3000` on `dbhost-network`, configures `/opt/caddy/conf/sites/apps-wildcard.caddy` so apex browser UI and `/api/*` go to `sandbox-dashboard-web:3000` while `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` route directly to Modal, routes `https://resources.<APPS_BASE_DOMAIN>` to `resources-web:3000`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or route. When `APPS_BASE_DOMAIN` is configured, the Factory Dashboard header links directly to **Resources Dashboard**, **Deployment Dashboard**, and **Factory Docs**.
+- **Deployment Dashboard (`modal-sandbox infra deployer`)**: Syncs `dashboard-deployer/` to `/opt/dashboard-deployer`, starts `dashboard-deployer-web:3000`, and serves `https://deploy.<APPS_BASE_DOMAIN>`. Requires `DEPLOYMENT_BACKEND_URL` for authenticated deployment/status requests; `SANDBOX_CONTROL_PLANE_URL` remains the Factory Backend version-probe origin. **Deploy Factory Dashboard** pins remote `main`, drains old backend activity, deploys/verifies Factory Backend, then deploys the dashboard from that same full commit. Failed backend replacements attempt restoration before traffic resumes; failed dashboard updates retain the verified backend and support dashboard-only retry. **Deploy Resources Dashboard** deploys `resource-plane/` from `main` without interrupting Factory Backend (requiring prior `modal-sandbox infra deploy` bootstrap; mutually exclusive with Factory Dashboard VPS builds). **Deploy Factory Docs** runs independently in Deployment Backend's dedicated documentation worker. See [bootstrap, maintenance, configuration snapshots, and recovery](deployment-backend.md).
 
 
 Running `modal-sandbox infra caddy --wildcard` directly configures wildcard DNS-01 TLS and Modal CLI apex routes (`404` for browser paths) until `modal-sandbox infra dashboard` deploys the apex Next.js UI.
@@ -89,7 +89,9 @@ A Filesystem Snapshot covers the whole sandbox's root filesystem, including all 
 
 ## API routes
 
-The API retains its existing `/api/apps` routes and `app_id` fields for Builder Workspaces. The implementation model is still named `FactoryAppRecord`; its `project_id` identifies the T3 Project. The Resource Plane Management API's `projectId` identifies a Resource Plane Project. These literal identifiers are useful when reading payloads or code.
+Codex Profile administration uses the existing operator Basic authentication. It is separate from the sandbox-scoped Bearer status route. See [Codex Profiles](ai-tooling.md#codex-profiles) for sign-in, reservations, and rollout requirements.
+
+The API retains its existing `/api/apps` routes and `app_id` fields for Builder Workspaces. The implementation model is still named `FactoryAppRecord`; its `project_id` identifies the T3 Project. The Resources API's `projectId` identifies a Resource Plane Project. These literal identifiers are useful when reading payloads or code.
 
 | Method | Route | Authentication | Purpose |
 | :--- | :--- | :--- | :--- |
@@ -138,10 +140,14 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run |
 | `POST` | `/api/quotas/settings` | Basic | Enable or pause automatic quota refresher runs |
 | `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Profile pool status |
+| `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and production or testing Codex Profiles, including login attempts and owners. |
+| `POST` | `/api/codex-admin/{label}/login` | Basic | Start or resume a device-code login for A/B/C, reserving the profile until completion or expiry. |
+| `POST` | `/api/codex-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current attempt and fence later credential publication. |
+| `POST` | `/api/codex-admin/sandbox/reserve` | Basic | Atomically reserve an available A/C profile for an authenticated CLI launch. |
 
 For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked Builder provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).
 
-The source request models and FastAPI `/openapi.json` schema provide field-level details. The Resource Plane Management API uses its own Admin Token, separate from sandbox dashboard Basic credentials and the scoped Codex status credential.
+The source request models and FastAPI `/openapi.json` schema provide field-level details. The Resources API uses its own Admin Token, separate from sandbox dashboard Basic credentials and the scoped Codex status credential.
 
 ## Quota Refresher
 

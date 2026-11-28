@@ -6,9 +6,9 @@ import os
 import re
 import urllib.parse
 
-DEFAULT_WEB_UPSTREAM = "db-host-web:3000"
+DEFAULT_WEB_UPSTREAM = "resources-web:3000"
 DEFAULT_DASHBOARD_WEB_UPSTREAM = "sandbox-dashboard-web:3000"
-DEFAULT_S3_UPSTREAM = "neon-seaweedfs:8333"
+DEFAULT_S3_UPSTREAM = "resources-seaweedfs:8333"
 DEFAULT_RESOURCES_SUBDOMAIN = "resources"
 
 SITES_IMPORT_PATTERN = re.compile(
