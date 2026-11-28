@@ -61,6 +61,7 @@ These configure the Resources Dashboard, Resource Plane Management API, and pers
 | `PUBLIC_POSTGRES_HOST` | Hostname/IP used in issued database credentials and certificate SANs |
 | `POSTGRES_PORT`, `WEB_PORT`, `S3_PORT` | Production published ports; freshly generated production `.env` uses `5432`, `3000`, `8333` |
 | `HOST_BIND_IP` | Published listener address; production default `0.0.0.0`, development Compose default `127.0.0.1` |
+| `CADDY_DIR`, `CADDY_CONTAINER_NAME` | Host Ingress Proxy directory mounted into `db-host-web` (production default `/opt/caddy`) and container name (`caddy`); local development skips Caddy auto-bootstrapping and surfaces an explicit not-detected state when absent |
 
 Production `resource-plane/deploy.sh` generates `.env` on first use and preserves it thereafter. Local Next.js development resolves its environment in `resource-plane/apps/web/`, with generated credentials written to `.env.local` there. The existing `resource-plane/.env.example` is not a complete production credential template; use the deployment script for first production setup.
 

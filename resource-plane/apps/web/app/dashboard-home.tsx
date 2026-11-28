@@ -14,9 +14,11 @@ import {
 	X,
 	Search,
 	FolderPlus,
+	Network,
 } from "lucide-react";
 import { createProjectFn } from "@/app/actions";
 import type { ProjectWithStats } from "@/services/projects";
+import type { IngressSummary } from "@/services/ingress/_types";
 import { HydratedButton } from "@/components/HydratedButton";
 
 function slugify(text: string): string {
@@ -41,7 +43,13 @@ const AVAILABLE_REGIONS = [
 	{ id: "ap-southeast-1", name: "Asia Pacific (Singapore)" },
 ];
 
-export default function DashboardHome({ initialProjects = [] }: { initialProjects?: ProjectWithStats[] }) {
+export default function DashboardHome({
+	initialProjects = [],
+	initialIngressSummary = null,
+}: {
+	initialProjects?: ProjectWithStats[];
+	initialIngressSummary?: IngressSummary | null;
+}) {
 	const [projects, setProjects] = useState<ProjectWithStats[]>(initialProjects);
 	const router = useRouter();
 	const [isPending, startTransition] = useTransition();
@@ -200,6 +208,62 @@ export default function DashboardHome({ initialProjects = [] }: { initialProject
 					</div>
 				</div>
 			)}
+
+			{/* Host Ingress Proxy (Caddy) Summary Strip */}
+			<div
+				data-testid="home-ingress-summary"
+				className="island-shell rounded-2xl p-4 sm:p-5 mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+			>
+				<div className="flex items-start sm:items-center gap-3.5">
+					<div className="h-10 w-10 rounded-xl bg-[rgba(0,229,153,0.12)] border border-[rgba(0,229,153,0.28)] flex items-center justify-center text-[#009b67] dark:text-[#00e599] flex-shrink-0">
+						<Network className="h-5 w-5" />
+					</div>
+					<div>
+						<div className="flex flex-wrap items-center gap-2">
+							<h2 className="text-sm sm:text-base font-bold text-[var(--sea-ink)] m-0">
+								Host Ingress Proxy (Caddy)
+							</h2>
+							{initialIngressSummary?.detected ? (
+								<span
+									className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+										initialIngressSummary.containerRunning
+											? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+											: "bg-rose-500/10 text-rose-500 border-rose-500/30"
+									}`}
+								>
+									<span
+										className={`h-1.5 w-1.5 rounded-full ${
+											initialIngressSummary.containerRunning
+												? "bg-emerald-500"
+												: "bg-rose-500"
+										}`}
+									/>
+									{initialIngressSummary.containerRunning
+										? `Running · ${initialIngressSummary.routeCount} route(s)`
+										: "Container Stopped"}
+								</span>
+							) : (
+								<span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full border border-[var(--line)] bg-[var(--chip-bg)] text-[var(--sea-ink-soft)]">
+									Not Detected Locally
+								</span>
+							)}
+						</div>
+						<p className="text-xs text-[var(--sea-ink-soft)] m-0 mt-1">
+							{initialIngressSummary?.detected
+								? `Inspect reverse-proxy routes, wildcard TLS snippets, container diagnostics, and edit ${initialIngressSummary.caddyDir}/conf with automatic caddy validate & reload.`
+								: `No Caddy configuration detected at ${initialIngressSummary?.caddyDir ?? "/opt/caddy"}. Available automatically on the Factory Host or when CADDY_DIR is set.`}
+						</p>
+					</div>
+				</div>
+
+				<Link
+					href="/ingress"
+					className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-strong)] px-4 py-2 text-xs font-bold text-[var(--sea-ink)] no-underline hover:border-[#00e599]/60 hover:text-[#009b67] dark:hover:text-[#00e599] transition flex-shrink-0"
+				>
+					<span>Open Host Ingress Proxy</span>
+					<ArrowRight className="h-3.5 w-3.5" />
+				</Link>
+			</div>
 
 			{/* Projects Search and Count */}
 			{projects.length > 0 && (

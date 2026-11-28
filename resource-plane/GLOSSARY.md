@@ -1,6 +1,6 @@
 # Resource Plane
 
-Application databases and object storage, their access credentials, and the interfaces for managing them. Shared terms, including Resource Plane Project, Resources Dashboard, and Resource Plane Management API, are defined in the [factory glossary](../GLOSSARY.md).
+Application databases and object storage, their access credentials, and the interfaces for managing them. Shared terms, including Factory Host, Host Ingress Proxy, Resource Plane Project, Resources Dashboard, and Resource Plane Management API, are defined in the [factory glossary](../GLOSSARY.md).
 
 ## Language
 

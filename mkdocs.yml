@@ -192,6 +192,7 @@ nav:
     - '0104: Quota Refresher and VPS Cron': adr/0104-quota-refresher-and-vps-cron.md
     - '0105: Combined Factory Backend and Dashboard Deployment': adr/0105-combined-factory-backend-and-dashboard-deployment.md
     - '0106: Read-Only Bypass for Maintenance Admission and Progressive Dashboard Refresh': adr/0106-read-only-bypass-for-maintenance-admission-and-dashboard-refresh.md
+    - '0107: Resources Dashboard Host Ingress Proxy Management': adr/0107-resources-dashboard-host-ingress-management.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

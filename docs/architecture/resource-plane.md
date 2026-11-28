@@ -41,6 +41,15 @@ The server in `apps/web/mcp/server.ts` registers these eight tools:
 
 The HTTP route handles JSON-RPC POST requests; it does not expose a GET SSE stream. A separate stdio entrypoint is available through `pnpm --filter @repo/web mcp`. Public `GET /api/ca.crt` serves the PostgreSQL root CA; `GET /api/health` reports PostgreSQL and SeaweedFS status without Basic authentication.
 
+## Host Ingress Proxy management
+
+On the **Factory Host**, `docker-compose.prod.yml` mounts `/opt/caddy` (`CADDY_DIR`, default `/opt/caddy`) into `db-host-web` alongside `/var/run/docker.sock` so operators can inspect and manage Caddy under `/ingress` (**Host Ingress Proxy (Caddy)**):
+
+- **Browser UI only**: All Host Ingress Proxy routes, diagnostics, and `/api/ingress/summary` are gated strictly by `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` HTTP Basic authentication and are excluded from `/api/mcp` and unauthenticated `/api/health`.
+- **Read/write boundary**: Declarative files under `/opt/caddy/conf/` are editable through structured custom-route forms (`conf/apps/*.caddy` and `conf/sites/*.caddy`) or the guarded raw editor. `docker-compose.override.yml`, `caddy` container status/modules/networks/logs, and `CLOUDFLARE_DNS_API_TOKEN` configured/missing status in `.env` are strictly read-only (secret values are never exposed or edited).
+- **Locking and rollback**: Dashboard writes serialize on `/opt/caddy/.factory-ingress.lock`, pause when `.factory-ingress-pending/ready` indicates interrupted CLI recovery, preserve bind-mounted `Caddyfile` inodes, validate with `caddy validate`, roll back automatically on failure before `caddy reload`, and remind operators to run `modal-sandbox infra caddy backup` to sync edits to `config/caddy/`.
+- **Local development**: When `CADDY_DIR` is absent locally, `/ingress` reports `"Host Ingress Proxy not detected"` without auto-spawning a local Caddy container.
+
 ## Database and storage isolation
 
 The System Database is `neon_control_plane`. Databases in Resource Plane Projects have individual Resource Roles and passwords, with names generated from the database name and a random suffix. Public PostgreSQL access uses TLS and client connection strings with `sslmode=verify-full` and a root CA certificate. Configure `PUBLIC_POSTGRES_HOST` to match the hostname or IP used by clients.

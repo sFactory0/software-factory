@@ -1,35 +1,49 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ServicesHealth } from "../types/health";
-import { getHealthStatus } from "../services/health";
+import type { IngressSummary } from "../services/ingress/_types";
 import ThemeToggle from "./ThemeToggle";
 
 export interface HeaderProps {
 	initialHealth?: ServicesHealth | null;
+	initialIngressSummary?: IngressSummary | null;
 }
 
-export default function Header({ initialHealth = null }: HeaderProps) {
+export default function Header({
+	initialHealth = null,
+	initialIngressSummary = null,
+}: HeaderProps) {
+	const pathname = usePathname();
 	const [health, setHealth] = useState<ServicesHealth | null>(initialHealth);
+	const [ingress, setIngress] = useState<IngressSummary | null>(
+		initialIngressSummary,
+	);
 
 	useEffect(() => {
 		let active = true;
 
-		const fetchHealth = async () => {
+		const fetchStatus = async () => {
 			try {
-				const res = await getHealthStatus();
-				if (active) {
-					setHealth(res);
+				const [healthRes, ingressRes] = await Promise.all([
+					fetch("/api/health", { cache: "no-store" }),
+					fetch("/api/ingress/summary", { cache: "no-store" }),
+				]);
+				if (active && healthRes.ok) {
+					setHealth((await healthRes.json()) as ServicesHealth);
+				}
+				if (active && ingressRes.ok) {
+					setIngress((await ingressRes.json()) as IngressSummary);
 				}
 			} catch {
-				// Keep prior state or handle network error
+				// Keep prior state on transient network error
 			}
 		};
 
-		if (!health) {
-			fetchHealth();
-		}
-
-		const interval = setInterval(fetchHealth, 5000);
+		fetchStatus();
+		const interval = setInterval(fetchStatus, 10000);
 		return () => {
 			active = false;
 			clearInterval(interval);
@@ -38,10 +52,14 @@ export default function Header({ initialHealth = null }: HeaderProps) {
 
 	const pgStatus = health?.postgres.status ?? "stopped";
 	const swStatus = health?.seaweedfs.status ?? "stopped";
+	const caddyDetected = ingress?.detected ?? false;
+	const caddyRunning = ingress?.containerRunning ?? false;
+	const isIngressActive = pathname?.startsWith("/ingress") ?? false;
+	const isProjectsActive = !isIngressActive;
 
 	return (
 		<header className="sticky top-0 z-50 border-b border-[var(--line)] bg-[var(--header-bg)] px-4 backdrop-blur-lg">
-			<nav className="page-wrap flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:py-4">
+			<nav className="page-wrap flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:py-3.5">
 				<h2 className="m-0 flex-shrink-0 text-base font-semibold tracking-tight">
 					<Link
 						href="/"
@@ -55,7 +73,7 @@ export default function Header({ initialHealth = null }: HeaderProps) {
 				{/* Live Service Health Pills */}
 				<div
 					data-testid="service-health-pills"
-					className="flex items-center gap-2"
+					className="flex flex-wrap items-center gap-2"
 				>
 					{/* PostgreSQL Health Pill */}
 					<div
@@ -100,20 +118,50 @@ export default function Header({ initialHealth = null }: HeaderProps) {
 							{swStatus === "healthy" ? ":8333" : swStatus}
 						</span>
 					</div>
+
+					{/* Host Ingress Proxy (Caddy) Pill */}
+					<Link
+						href="/ingress"
+						data-testid="caddy-health-pill"
+						className="inline-flex items-center gap-1.5 rounded-full border border-[var(--chip-line)] bg-[var(--chip-bg)] px-2.5 py-1 text-xs font-medium text-[var(--sea-ink)] no-underline shadow-xs hover:border-[#00e599]/60"
+						title={
+							caddyDetected
+								? `Host Ingress Proxy (Caddy): ${caddyRunning ? "running" : "stopped"} (${ingress?.routeCount ?? 0} routes)`
+								: "Host Ingress Proxy (Caddy): not detected"
+						}
+					>
+						<span
+							className={`h-2 w-2 rounded-full ${
+								!caddyDetected
+									? "bg-slate-400"
+									: caddyRunning
+										? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]"
+										: "bg-rose-500"
+							}`}
+						/>
+						<span className="font-semibold">Caddy</span>
+						<span className="font-mono text-[11px] text-[var(--sea-ink-soft)]">
+							{!caddyDetected
+								? "not detected"
+								: caddyRunning
+									? `${ingress?.routeCount ?? 0} routes`
+									: "stopped"}
+						</span>
+					</Link>
 				</div>
 
-				<div className="order-3 flex w-full flex-wrap items-center gap-x-4 gap-y-1 pb-1 text-sm font-semibold sm:order-none sm:w-auto sm:flex-nowrap sm:pb-0">
+				<div className="order-3 flex w-full flex-wrap items-center gap-x-5 gap-y-1 pb-1 text-sm font-semibold sm:order-none sm:w-auto sm:flex-nowrap sm:pb-0 sm:ml-2">
 					<Link
 						href="/"
-						className="nav-link"
+						className={`nav-link ${isProjectsActive ? "is-active" : ""}`}
 					>
-						Home
+						Projects
 					</Link>
 					<Link
-						href="/about"
-						className="nav-link"
+						href="/ingress"
+						className={`nav-link ${isIngressActive ? "is-active" : ""}`}
 					>
-						About
+						Host Ingress Proxy (Caddy)
 					</Link>
 				</div>
 

@@ -65,9 +65,12 @@ services:
       - PUBLIC_POSTGRES_HOST=${PUBLIC_POSTGRES_HOST:-localhost}
       - DATA_DIR=/app/.data
       - HOST_DATA_DIR=${PWD}/.data
+      - CADDY_DIR=/opt/caddy
+      - CADDY_CONTAINER_NAME=${CADDY_CONTAINER_NAME:-caddy}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./.data:/app/.data
+      - ${CADDY_DIR:-/opt/caddy}:/opt/caddy
     networks:
       - dbhost-network
     depends_on:

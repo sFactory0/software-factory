@@ -143,6 +143,8 @@ class TestResourcesDashboardUnification(unittest.TestCase):
         compose_text = (repo_root / "resource-plane" / "docker-compose.prod.yml").read_text(encoding="utf-8")
         self.assertIn("WEB_UI_USERNAME=${WEB_UI_USERNAME}", compose_text)
         self.assertIn("WEB_UI_PASSWORD=${WEB_UI_PASSWORD}", compose_text)
+        self.assertIn("CADDY_DIR=/opt/caddy", compose_text)
+        self.assertIn("${CADDY_DIR:-/opt/caddy}:/opt/caddy", compose_text)
         self.assertNotIn("CONTROL_PLANE_USERNAME", compose_text)
         self.assertNotIn("BASIC_AUTH_USERNAME", compose_text)
 

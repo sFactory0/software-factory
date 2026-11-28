@@ -58,6 +58,8 @@ Fresh production setup writes host ports 5432 (PostgreSQL), 3000 (web), and 8333
 
 Public HTTPS uses the sibling Caddy stack at `/opt/caddy` at `https://resources.<APPS_BASE_DOMAIN>`. See [VPS and ingress setup](../docs/guides/resource-plane-deployment.md) for proxy routes, firewall boundaries, backups, and restore. Configure factory clients with the resulting `RESOURCE_PLANE_DOMAIN` and `RESOURCE_PLANE_ADMIN_TOKEN`.
 
+On the **Factory Host**, `docker-compose.prod.yml` mounts `/opt/caddy` (`CADDY_DIR`) into `db-host-web` so the Basic-Auth-protected `/ingress` (**Host Ingress Proxy (Caddy)**) view can inspect container diagnostics (`caddy` status, `dns.providers.cloudflare` module, networks, logs, `docker-compose.override.yml`, and secret-free `.env` token presence), manage custom reverse-proxy routes, and edit `/opt/caddy/conf/` with `.factory-ingress.lock` coordination, `caddy validate`, automatic rollback, and `caddy reload`. Host Ingress Proxy controls are intentionally excluded from `/api/mcp` and `/api/health`, and local development without `CADDY_DIR` shows an explicit not-detected state without auto-spawning Caddy.
+
 ## Authentication and MCP
 
 - Resources Dashboard Credentials: `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` (shared with Factory Dashboard and Dashboard Deployer; fails closed with HTTP `500` in production if unset, with no fallback).

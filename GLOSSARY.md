@@ -15,7 +15,7 @@ The factory subsystem for persistent application databases, object storage, and 
 _Avoid_: Database host, db-host
 
 **Resources Dashboard**:
-The factory's browser interface for managing Resource Plane Projects, application databases, object storage, and their access credentials.
+The factory's browser interface for managing Resource Plane Projects, application databases, object storage, their access credentials, and the Host Ingress Proxy.
 _Avoid_: App Workspace, Resource Plane Console, DB Host Control Plane, unqualified control plane
 
 **Resource Plane Management API**:
@@ -50,6 +50,10 @@ _Avoid_: Documentation Web App, Factory Documentation, Modal docs app
 **Factory Backend Provenance**:
 The identity of the factory source revision used to deploy the Factory Backend, including whether that source contained local modifications.
 _Avoid_: Control Plane Provenance
+
+**Factory Host**:
+The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Factory Dashboard, Dashboard Deployer, and Hosted Apps.
+_Avoid_: resources VPS server, db-host, Resource Plane VPS
 
 ### Applications and workspaces
 
@@ -98,7 +102,7 @@ A repository checkout or workspace registered with T3 Code to group coding conve
 _Avoid_: Unqualified project
 
 **Hosted App**:
-An application deployed to the factory's persistent host and exposed through the Host Ingress Proxy. Its deployment identity and lifetime are independent of Builder Workspaces and Development Sandboxes.
+An application deployed to the Factory Host and exposed through the Host Ingress Proxy. Its deployment identity and lifetime are independent of Builder Workspaces and Development Sandboxes.
 
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
@@ -209,7 +213,7 @@ The dedicated client key pair for authenticating SSH access to Development Sandb
 The shared DNS base for the Factory Dashboard (at the bare domain), Resources Dashboard, Dashboard Deployer, Factory Docs, and Hosted App hostnames.
 
 **Host Ingress Proxy**:
-The shared public web entry point for Hosted Apps and other services on the factory's persistent host.
+The shared public web entry point for Hosted Apps and other services on the Factory Host.
 
 **Cloudflare Tunnel**:
 The application ingress connecting a sandbox web service to a configured public hostname.

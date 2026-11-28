@@ -27,6 +27,24 @@ import {
   type BucketObject,
   type DownloadObjectResult,
 } from "@/services/browser";
+import {
+  createRawConfFile,
+  deleteRawConfFile,
+  deleteStructuredRoute,
+  getIngressSnapshot,
+  getIngressSummary,
+  reloadCurrentIngress,
+  saveRawConfFile,
+  saveStructuredRoute,
+  validateCurrentIngress,
+  type CreateRawConfFileInput,
+  type DeleteConfFileInput,
+  type IngressMutationResult,
+  type IngressSnapshot,
+  type IngressSummary,
+  type SaveRawConfFileInput,
+  type SaveStructuredRouteInput,
+} from "@/services/ingress";
 
 export async function createProjectFn(opts: { data: { name: string; slug?: string; region?: string } } | { name: string; slug?: string; region?: string }) {
   const data = "data" in opts ? opts.data : opts;
@@ -95,4 +113,110 @@ export async function deleteBucketObjectFn(opts: { data: { storageId: string; ke
 
 export async function getObjectContentFn(opts: { data: { storageId: string; key: string } }): Promise<DownloadObjectResult> {
   return getObjectContent(opts.data.storageId, opts.data.key);
+}
+
+export async function getIngressSnapshotFn(): Promise<IngressSnapshot> {
+  return getIngressSnapshot();
+}
+
+export async function getIngressSummaryFn(): Promise<IngressSummary> {
+  return getIngressSummary();
+}
+
+export async function validateIngressFn(): Promise<{ valid: boolean; message: string }> {
+  return validateCurrentIngress();
+}
+
+export async function reloadIngressFn(): Promise<IngressMutationResult> {
+  return reloadCurrentIngress();
+}
+
+export async function saveStructuredRouteFn(
+  input: SaveStructuredRouteInput,
+): Promise<IngressMutationResult> {
+  try {
+    return await saveStructuredRoute(input);
+  } catch (err: unknown) {
+    return {
+      success: false,
+      changed: false,
+      rolledBack: false,
+      validated: false,
+      reloaded: false,
+      message: err instanceof Error ? err.message : "Failed saving route.",
+      backupReminder: false,
+    };
+  }
+}
+
+export async function deleteStructuredRouteFn(
+  relPath: string,
+): Promise<IngressMutationResult> {
+  try {
+    return await deleteStructuredRoute(relPath);
+  } catch (err: unknown) {
+    return {
+      success: false,
+      changed: false,
+      rolledBack: false,
+      validated: false,
+      reloaded: false,
+      message: err instanceof Error ? err.message : "Failed deleting route.",
+      backupReminder: false,
+    };
+  }
+}
+
+export async function saveRawConfFileFn(
+  input: SaveRawConfFileInput,
+): Promise<IngressMutationResult> {
+  try {
+    return await saveRawConfFile(input);
+  } catch (err: unknown) {
+    return {
+      success: false,
+      changed: false,
+      rolledBack: false,
+      validated: false,
+      reloaded: false,
+      message: err instanceof Error ? err.message : "Failed saving file.",
+      backupReminder: false,
+    };
+  }
+}
+
+export async function createRawConfFileFn(
+  input: CreateRawConfFileInput,
+): Promise<IngressMutationResult> {
+  try {
+    return await createRawConfFile(input);
+  } catch (err: unknown) {
+    return {
+      success: false,
+      changed: false,
+      rolledBack: false,
+      validated: false,
+      reloaded: false,
+      message: err instanceof Error ? err.message : "Failed creating file.",
+      backupReminder: false,
+    };
+  }
+}
+
+export async function deleteRawConfFileFn(
+  input: DeleteConfFileInput,
+): Promise<IngressMutationResult> {
+  try {
+    return await deleteRawConfFile(input);
+  } catch (err: unknown) {
+    return {
+      success: false,
+      changed: false,
+      rolledBack: false,
+      validated: false,
+      reloaded: false,
+      message: err instanceof Error ? err.message : "Failed deleting file.",
+      backupReminder: false,
+    };
+  }
 }
