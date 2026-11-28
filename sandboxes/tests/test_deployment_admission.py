@@ -132,6 +132,10 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     def launch_status(request_id: str):
         return {"id": request_id, "active": len(tracked.admission_status()["active"])}
 
+    @app.get("/api/codex-admin")
+    def codex_admin():
+        return {"active": len(tracked.admission_status()["active"])}
+
     @app.get("/api/scratchpad/notes/{filename}")
     def scratchpad_note(filename: str):
         return {"filename": filename, "active": len(tracked.admission_status()["active"])}
@@ -145,6 +149,7 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     assert client.get("/api/apps").json()["active"] == 0
     assert client.get("/api/primes").json()["active"] == 0
     assert client.get("/api/launches/req-1").json()["active"] == 0
+    assert client.get("/api/codex-admin").json()["active"] == 0
     # Lazy note fetch caches on miss, so it remains tracked by admission.
     assert client.get("/api/scratchpad/notes/idea.md").json()["active"] == 1
 
@@ -153,6 +158,7 @@ def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tr
     assert client.get("/api/apps").status_code == 200
     assert client.get("/api/primes").status_code == 200
     assert client.get("/api/launches/req-1").status_code == 200
+    assert client.get("/api/codex-admin").status_code == 200
     assert client.get("/api/scratchpad/notes/idea.md").status_code == 503
     assert client.post("/api/apps").status_code == 503
 
@@ -165,7 +171,7 @@ def test_read_only_state_operations_skip_activity_tracking(tmp_path, monkeypatch
     reserve_mock = Mock(return_value="tok")
     monkeypatch.setattr(_admission, "reserve", reserve_mock)
 
-    assert {"list_apps", "list_primes", "list_apps_and_primes", "get_launch", "get_quota_state"} <= READ_ONLY_STATE_OPERATIONS
+    assert {"list_apps", "list_primes", "list_apps_and_primes", "get_launch", "get_quota_state", "codex_profile_status_records"} <= READ_ONLY_STATE_OPERATIONS
     assert "delete_apps_for_sandbox" not in READ_ONLY_STATE_OPERATIONS
     assert "cache_scratchpad_body" not in READ_ONLY_STATE_OPERATIONS
 

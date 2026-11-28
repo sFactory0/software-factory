@@ -1,6 +1,7 @@
 """Authentication boundary and real subprocess RPC login without a provider account."""
 
 import base64
+import hashlib
 import json
 from pathlib import Path
 
@@ -141,3 +142,37 @@ def test_cli_reserves_via_backend_and_mounts_only_reserved_volume(api, pool, mon
     assert list(volumes) == ["/root/.codex-profile"]
     with pytest.raises(ValueError, match="unavailable"):
         pool.op("start", label="C")
+
+
+def test_status_reads_avoid_locked_operation_unless_reconcile_needed(api, pool, monkeypatch):
+    client, _ = api
+    op_calls = []
+    real_op = pool.client.codex_profile_operation
+
+    def spy_op(action, scope, **kwargs):
+        op_calls.append(action)
+        return real_op(action, scope, **kwargs)
+
+    monkeypatch.setattr(pool.client, "codex_profile_operation", spy_op)
+
+    assert client.get("/api/codex-admin").status_code == 200
+    assert op_calls == []
+
+    assert client.post("/api/codex-admin/A/login", json={}).status_code == 202
+    op_calls.clear()
+    active = client.get("/api/codex-admin")
+    assert active.status_code == 200
+    assert active.json()["profiles"][0]["state"] == "login"
+    assert op_calls == []
+
+    key = hashlib.sha256(pool.volume("A").object_id.encode()).hexdigest()
+    op_calls.clear()
+    record_path = pool.store.root_dir / "codex" / f"{key}.json"
+    record = json.loads(record_path.read_text())
+    record["lease_until"] = "2020-01-01T00:00:00+00:00"
+    record_path.write_text(json.dumps(record))
+
+    reconciled = client.get("/api/codex-admin")
+    assert reconciled.status_code == 200
+    assert op_calls == ["status"]
+    assert reconciled.json()["profiles"][0]["attempt"]["status"] == "expired"

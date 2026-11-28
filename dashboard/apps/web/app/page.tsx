@@ -12,7 +12,9 @@ import { formatCostBreakdown, formatDate, formatUsdCost } from "@/lib/format";
 export default function BuilderPage() {
   const {
     apps,
+    appsRefreshing,
     primes,
+    primesRefreshing,
     sandboxCosts,
     models,
     profiles,
@@ -26,10 +28,13 @@ export default function BuilderPage() {
     activeLaunch,
     trackLaunch,
     dismissActiveLaunch,
+    refreshApps,
+    refreshPrimes,
     refreshGithubRepos,
     submitAppPrompt,
     openFactoryApp,
     relaunchFactoryApp,
+    deleteFactoryApp,
     openSnapshotModal,
     openLaunchFromSnapshotModal,
   } = useDashboard();
@@ -197,6 +202,17 @@ export default function BuilderPage() {
               >
                 Sandboxes
               </Link>
+              <button
+                type="button"
+                disabled={primesRefreshing}
+                onClick={() => void refreshPrimes()}
+                aria-label="Refresh Prime Sandbox status"
+                title="Refresh Prime Sandbox status"
+                className="inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded-md bg-surface-soft hover:bg-surface-card border border-hairline text-muted hover:text-ink transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${primesRefreshing ? "animate-spin text-primary" : ""}`} />
+                <span className="sr-only sm:not-sr-only">Refresh</span>
+              </button>
             </div>
           </div>
 
@@ -657,7 +673,7 @@ export default function BuilderPage() {
                               t3_usage_volume: e.target.value,
                             }))
                           }
-                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-1.5 text-ink font-mono"
+                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                         />
                       </div>
                       <div>
@@ -673,7 +689,7 @@ export default function BuilderPage() {
                               setBuilderDraft((prev) => ({ ...prev, t3_port: val }));
                             }
                           }}
-                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-1.5 text-ink font-mono"
+                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                         />
                       </div>
                       <div>
@@ -685,7 +701,7 @@ export default function BuilderPage() {
                             setBuilderDraft((prev) => ({ ...prev, t3_ssh_host: e.target.value }))
                           }
                           placeholder="Sandbox instance name"
-                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-1.5 text-ink font-mono"
+                          className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                         />
                       </div>
                       {(builderDraft.react_native || builderDraft.mobile_app) && (
@@ -702,7 +718,7 @@ export default function BuilderPage() {
                                 setBuilderDraft((prev) => ({ ...prev, metro_port: val }));
                               }
                             }}
-                            className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-1.5 text-ink font-mono"
+                            className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                           />
                         </div>
                       )}
@@ -721,7 +737,7 @@ export default function BuilderPage() {
                                   setBuilderDraft((prev) => ({ ...prev, xfce_port: val }));
                                 }
                               }}
-                              className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-1.5 text-ink font-mono"
+                              className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                             />
                           </div>
                           <div>
@@ -736,7 +752,7 @@ export default function BuilderPage() {
                                 }))
                               }
                               placeholder="Passwordless if blank"
-                              className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-1.5 text-ink font-mono"
+                              className="w-full bg-surface-soft border border-hairline rounded-lg px-2.5 py-2 sm:py-1.5 text-base sm:text-xs text-ink font-mono"
                             />
                           </div>
                         </>
@@ -886,11 +902,14 @@ export default function BuilderPage() {
       <FactoryAppGrid
         apps={filteredApps}
         sandboxCosts={sandboxCosts}
+        refreshing={appsRefreshing}
+        onRefresh={() => void refreshApps()}
         onOpen={(app) => void openFactoryApp(app)}
         onSnapshot={(target) => openSnapshotModal(target)}
         onTrackProgress={(requestId) => void trackLaunch(requestId)}
         onRelaunch={(app, resume) => void relaunchFactoryApp(app, { resume })}
         onResumeSnapshot={(target) => openLaunchFromSnapshotModal(target)}
+        onDelete={(app) => void deleteFactoryApp(app)}
       />
     </div>
   );

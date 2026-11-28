@@ -81,6 +81,7 @@ function SandboxCostDisplay({
 export default function SandboxesPage() {
   const {
     sandboxes,
+    sandboxesRefreshing,
     sandboxCosts,
     costsLoading,
     costsFetchedAt,
@@ -88,6 +89,7 @@ export default function SandboxesPage() {
     openSnapshotModal,
     openT3LinksModal,
     terminateSandbox,
+    refreshSandboxes,
     refreshSandboxCosts,
     showToast,
   } = useDashboard();
@@ -118,48 +120,65 @@ export default function SandboxesPage() {
 
   return (
     <div className="space-y-4">
-      {filteredSandboxes.length > 0 && (
-        <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-muted">
-              Running:{" "}
-              <span className="font-mono font-semibold text-ink">
-                {filteredSandboxes.length}
-              </span>
+      <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-2xs">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-muted">
+            Running:{" "}
+            <span className="font-mono font-semibold text-ink">
+              {filteredSandboxes.length}
             </span>
-            <span className="text-hairline hidden sm:inline">|</span>
-            <span className="text-muted">
-              Total Accrued Cost:{" "}
-              <span className="font-mono font-semibold text-ink tabular-nums">
-                {costsLoading && costSummary.totalUsd === null
-                  ? "..."
-                  : formatUsdCost(costSummary.totalUsd)}
-              </span>
-              {costSummary.knownCount > 0 && costSummary.pendingCount > 0 && (
-                <span className="ml-1 text-[11px] text-muted">
-                  ({costSummary.pendingCount} pending)
+          </span>
+          {filteredSandboxes.length > 0 && (
+            <>
+              <span className="text-hairline hidden sm:inline">|</span>
+              <span className="text-muted">
+                Total Accrued Cost:{" "}
+                <span className="font-mono font-semibold text-ink tabular-nums">
+                  {costsLoading && costSummary.totalUsd === null
+                    ? "..."
+                    : formatUsdCost(costSummary.totalUsd)}
                 </span>
-              )}
-            </span>
-          </div>
+                {costSummary.knownCount > 0 && costSummary.pendingCount > 0 && (
+                  <span className="ml-1 text-[11px] text-muted">
+                    ({costSummary.pendingCount} pending)
+                  </span>
+                )}
+              </span>
+            </>
+          )}
+        </div>
 
-          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 text-[11px] text-muted">
-            <span>
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 text-[11px] text-muted">
+          {filteredSandboxes.length > 0 && (
+            <span className="w-full sm:w-auto">
               Est. compute/memory spend · lags a few min
               {costsFetchedAt ? ` · Updated ${formatDate(costsFetchedAt)}` : ""}
             </span>
+          )}
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={costsLoading}
-              onClick={() => void refreshSandboxCosts(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
+              disabled={sandboxesRefreshing}
+              onClick={() => void refreshSandboxes()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
             >
-              <RefreshCw className={`w-3 h-3 ${costsLoading ? "animate-spin text-primary" : ""}`} />
-              <span>Refresh Costs</span>
+              <RefreshCw className={`w-3 h-3 ${sandboxesRefreshing ? "animate-spin text-primary" : ""}`} />
+              <span>{sandboxesRefreshing ? "Refreshing..." : "Refresh Sandboxes"}</span>
             </button>
+            {filteredSandboxes.length > 0 && (
+              <button
+                type="button"
+                disabled={costsLoading}
+                onClick={() => void refreshSandboxCosts(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${costsLoading ? "animate-spin text-primary" : ""}`} />
+                <span>Refresh Costs</span>
+              </button>
+            )}
           </div>
         </div>
-      )}
+      </div>
 
       <div className="md:hidden space-y-3">
         {filteredSandboxes.map((sb) => (
@@ -213,17 +232,17 @@ export default function SandboxesPage() {
                   </button>
                 </div>
               </div>
-              <div className="flex items-center justify-between gap-2 text-body">
+              <div className="w-full text-body">
                 {sb.running && sb.created_at && sb.timeout_secs ? (
                   <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} compact />
                 ) : (
-                  <>
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-muted flex-shrink-0">Started</span>
                     <span className="text-right break-words">
                       {formatDate(sb.created_at)}
                       {sb.timeout_secs ? ` · ${formatTimeout(sb.timeout_secs)}` : ""}
                     </span>
-                  </>
+                  </div>
                 )}
               </div>
               <div className="flex items-start justify-between gap-2 text-body">

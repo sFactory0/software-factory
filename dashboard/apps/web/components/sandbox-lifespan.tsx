@@ -81,7 +81,7 @@ export function SandboxLifespan({
   const terminatesAtLabel = formatTimestamp(terminatesAt);
 
   return (
-    <div className={`flex flex-col gap-1.5 font-sans text-xs ${compact ? "min-w-0" : "min-w-[180px]"}`}>
+    <div className={`flex flex-col gap-1.5 w-full font-sans text-xs ${compact ? "min-w-0" : "min-w-[180px]"}`}>
       {/* Progress bar */}
       <div
         className="relative h-1.5 w-full rounded-full bg-hairline overflow-hidden"

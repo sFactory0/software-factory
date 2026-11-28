@@ -7,6 +7,7 @@ from ._store import FactoryStateStore
 # No callback-based mutations cross the worker seam. The authority owns transitions.
 READ_ONLY_STATE_OPERATIONS = frozenset({
     "get_quota_state",
+    "codex_profile_status_records",
     "get_app", "list_apps", "list_apps_and_primes",
     "get_launch",
     "get_prime", "list_primes",

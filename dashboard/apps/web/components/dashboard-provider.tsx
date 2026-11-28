@@ -78,6 +78,8 @@ export interface BuilderDraftState {
   thought_level: string;
 }
 
+const MODAL_PROFILE_STORAGE_KEY = "sf-dashboard:modal-profile";
+
 const DEFAULT_MODEL: ModelChoice = {
   provider: "antigravity",
   model: "gemini-4-hydrogen",
@@ -101,19 +103,24 @@ interface DashboardContextValue {
   selectedProfile: string;
   selectProfile: (profile: string) => void;
   profiles: ProfileInfo[];
+  profilesLoaded: boolean;
   version: VersionInfo | null;
   dashboardCommit: string | null;
 
   apps: FactoryAppView[];
+  appsRefreshing: boolean;
   primes: PrimeSandboxView[];
+  primesRefreshing: boolean;
   models: ModelChoice[];
   repoCatalog: RepositoryCatalogCache;
   repoRefreshing: boolean;
   sandboxes: SandboxSummary[];
+  sandboxesRefreshing: boolean;
   sandboxCosts: Record<string, SandboxCost>;
   costsLoading: boolean;
   costsFetchedAt: string | null;
   snapshots: SnapshotSummary[];
+  snapshotsRefreshing: boolean;
 
   builderDraft: BuilderDraftState;
   setBuilderDraft: React.Dispatch<React.SetStateAction<BuilderDraftState>>;
@@ -135,6 +142,10 @@ interface DashboardContextValue {
   setRawDraft: React.Dispatch<React.SetStateAction<{ title: string; content: string }>>;
 
   refreshAll: (silent?: boolean) => Promise<void>;
+  refreshApps: () => Promise<void>;
+  refreshPrimes: () => Promise<void>;
+  refreshSandboxes: () => Promise<void>;
+  refreshSnapshots: () => Promise<void>;
   refreshSandboxCosts: (force?: boolean) => Promise<void>;
   refreshGithubRepos: () => Promise<void>;
   fetchScratchpadNotes: () => Promise<void>;
@@ -187,11 +198,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProfile, setSelectedProfile] = useState("all");
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
+  const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [version, setVersion] = useState<VersionInfo | null>(null);
   const [dashboardCommit, setDashboardCommit] = useState<string | null>(null);
 
   const [apps, setApps] = useState<FactoryAppView[]>([]);
+  const [appsRefreshing, setAppsRefreshing] = useState(false);
   const [primes, setPrimes] = useState<PrimeSandboxView[]>([]);
+  const [primesRefreshing, setPrimesRefreshing] = useState(false);
   const [models, setModels] = useState<ModelChoice[]>([DEFAULT_MODEL]);
   const [repoCatalog, setRepoCatalog] = useState<RepositoryCatalogCache>({
     org: null,
@@ -200,10 +214,12 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   });
   const [repoRefreshing, setRepoRefreshing] = useState(false);
   const [sandboxes, setSandboxes] = useState<SandboxSummary[]>([]);
+  const [sandboxesRefreshing, setSandboxesRefreshing] = useState(false);
   const [sandboxCosts, setSandboxCosts] = useState<Record<string, SandboxCost>>({});
   const [costsLoading, setCostsLoading] = useState(false);
   const [costsFetchedAt, setCostsFetchedAt] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
+  const [snapshotsRefreshing, setSnapshotsRefreshing] = useState(false);
 
   const [builderDraft, setBuilderDraft] = useState<BuilderDraftState>({
     prompt: "",
@@ -297,9 +313,25 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const costRequestSeqRef = useRef(0);
   const refreshSeqRef = useRef(0);
   const refreshInFlightRef = useRef(false);
+  const appsInFlightRef = useRef(false);
+  const primesInFlightRef = useRef(false);
+  const sandboxesInFlightRef = useRef(false);
+  const snapshotsInFlightRef = useRef(false);
   useEffect(() => {
     selectedProfileRef.current = selectedProfile;
   }, [selectedProfile]);
+
+  const buildProfileQueries = useCallback((profile?: string) => {
+    const prof = profile ?? selectedProfileRef.current;
+    const profileParam = prof ? `profile=${encodeURIComponent(prof)}` : "";
+    const sbParams = ["all_apps=true"];
+    if (profileParam) sbParams.push(profileParam);
+    return {
+      prof,
+      sbQuery: `?${sbParams.join("&")}`,
+      snapQuery: profileParam ? `?${profileParam}` : "",
+    };
+  }, []);
 
   const fetchSandboxCosts = useCallback(
     async ({ profile, force = false }: { profile?: string; force?: boolean } = {}) => {
@@ -337,42 +369,98 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     [fetchSandboxCosts],
   );
 
+  const fetchSlice = useCallback(
+    async <T,>(url: string, apply: (data: T) => void, expectedSeq?: number) => {
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (res.ok && (expectedSeq === undefined || expectedSeq === refreshSeqRef.current)) {
+          apply((await res.json()) as T);
+        }
+      } catch (err) {
+        console.error(`Failed refreshing ${url}:`, err);
+      }
+    },
+    [],
+  );
+
+  const refreshApps = useCallback(async () => {
+    if (appsInFlightRef.current) return;
+    appsInFlightRef.current = true;
+    setAppsRefreshing(true);
+    try {
+      const { prof, snapQuery } = buildProfileQueries();
+      await Promise.all([
+        fetchSlice<FactoryAppView[]>(`/api/apps${snapQuery}`, setApps),
+        fetchSandboxCosts({ profile: prof, force: false }),
+      ]);
+    } finally {
+      appsInFlightRef.current = false;
+      setAppsRefreshing(false);
+    }
+  }, [buildProfileQueries, fetchSandboxCosts, fetchSlice]);
+
+  const refreshPrimes = useCallback(async () => {
+    if (primesInFlightRef.current) return;
+    primesInFlightRef.current = true;
+    setPrimesRefreshing(true);
+    try {
+      const { prof, snapQuery } = buildProfileQueries();
+      await Promise.all([
+        fetchSlice<PrimeSandboxView[]>(`/api/primes${snapQuery}`, setPrimes),
+        fetchSandboxCosts({ profile: prof, force: false }),
+      ]);
+    } finally {
+      primesInFlightRef.current = false;
+      setPrimesRefreshing(false);
+    }
+  }, [buildProfileQueries, fetchSandboxCosts, fetchSlice]);
+
+  const refreshSandboxes = useCallback(async () => {
+    if (sandboxesInFlightRef.current) return;
+    sandboxesInFlightRef.current = true;
+    setSandboxesRefreshing(true);
+    try {
+      const { sbQuery } = buildProfileQueries();
+      await fetchSlice<SandboxSummary[]>(`/api/sandboxes${sbQuery}`, setSandboxes);
+    } finally {
+      sandboxesInFlightRef.current = false;
+      setSandboxesRefreshing(false);
+    }
+  }, [buildProfileQueries, fetchSlice]);
+
+  const refreshSnapshots = useCallback(async () => {
+    if (snapshotsInFlightRef.current) return;
+    snapshotsInFlightRef.current = true;
+    setSnapshotsRefreshing(true);
+    try {
+      const { snapQuery } = buildProfileQueries();
+      await fetchSlice<SnapshotSummary[]>(`/api/snapshots${snapQuery}`, setSnapshots);
+    } finally {
+      snapshotsInFlightRef.current = false;
+      setSnapshotsRefreshing(false);
+    }
+  }, [buildProfileQueries, fetchSlice]);
+
   const refreshAll = useCallback(async (silent = false, profileOverride?: string) => {
+    if (silent && refreshInFlightRef.current) return;
     const seq = ++refreshSeqRef.current;
     refreshInFlightRef.current = true;
     if (!silent) setLoading(true);
-    const prof = profileOverride ?? selectedProfileRef.current;
+    const { prof, sbQuery, snapQuery } = buildProfileQueries(profileOverride);
     const nowMs = Date.now();
     const shouldFetchCosts =
       !silent || profileOverride !== undefined || nowMs - lastCostFetchAtRef.current >= 60_000;
     if (shouldFetchCosts) {
       void fetchSandboxCosts({
         profile: prof,
-        force: !silent && profileOverride === undefined,
+        force: false,
       });
     }
 
-    const profileParam = prof ? `profile=${encodeURIComponent(prof)}` : "";
-    const sbParams = ["all_apps=true"];
-    if (profileParam) sbParams.push(profileParam);
-    const sbQuery = `?${sbParams.join("&")}`;
-    const snapQuery = profileParam ? `?${profileParam}` : "";
-
-    const fetchSlice = <T,>(url: string, apply: (data: T) => void) =>
-      fetch(url, { cache: "no-store" })
-        .then(async (res) => {
-          if (res.ok && seq === refreshSeqRef.current) {
-            apply((await res.json()) as T);
-          }
-        })
-        .catch((err) => {
-          console.error(`Failed refreshing ${url}:`, err);
-        });
-
-    const sbPromise = fetchSlice<SandboxSummary[]>(`/api/sandboxes${sbQuery}`, setSandboxes);
-    const snapPromise = fetchSlice<SnapshotSummary[]>(`/api/snapshots${snapQuery}`, setSnapshots);
-    const appsPromise = fetchSlice<FactoryAppView[]>(`/api/apps${snapQuery}`, setApps);
-    const primesPromise = fetchSlice<PrimeSandboxView[]>(`/api/primes${snapQuery}`, setPrimes);
+    const sbPromise = fetchSlice<SandboxSummary[]>(`/api/sandboxes${sbQuery}`, setSandboxes, seq);
+    const snapPromise = fetchSlice<SnapshotSummary[]>(`/api/snapshots${snapQuery}`, setSnapshots, seq);
+    const appsPromise = fetchSlice<FactoryAppView[]>(`/api/apps${snapQuery}`, setApps, seq);
+    const primesPromise = fetchSlice<PrimeSandboxView[]>(`/api/primes${snapQuery}`, setPrimes, seq);
 
     const activePath = pathnameRef.current || "/";
     const primaryPromise = activePath.startsWith("/sandboxes")
@@ -394,7 +482,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     }
-  }, [fetchSandboxCosts]);
+  }, [buildProfileQueries, fetchSandboxCosts, fetchSlice]);
 
   const { track: trackLaunch, dismiss: dismissActiveLaunch } = useLaunchObserver({
     onStatus: setActiveLaunch,
@@ -508,11 +596,39 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   // Initial hydration
   useEffect(() => {
     async function init() {
+      if (typeof window !== "undefined") {
+        try {
+          const savedProfile = window.localStorage.getItem(MODAL_PROFILE_STORAGE_KEY)?.trim();
+          if (savedProfile) {
+            selectedProfileRef.current = savedProfile;
+            setSelectedProfile(savedProfile);
+          }
+        } catch {
+          // Ignore storage read errors
+        }
+      }
+
       await Promise.all([
         fetch("/api/profiles", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : []))
-          .then((data: ProfileInfo[]) => setProfiles(data))
-          .catch((e) => console.error("Failed fetching profiles:", e)),
+          .then((data: ProfileInfo[]) => {
+            setProfiles(data);
+            if (
+              selectedProfileRef.current !== "all" &&
+              data.length > 0 &&
+              !data.some((p) => p.name === selectedProfileRef.current)
+            ) {
+              selectedProfileRef.current = "all";
+              setSelectedProfile("all");
+              try {
+                window.localStorage.setItem(MODAL_PROFILE_STORAGE_KEY, "all");
+              } catch {
+                // Ignore storage write errors
+              }
+            }
+          })
+          .catch((e) => console.error("Failed fetching profiles:", e))
+          .finally(() => setProfilesLoaded(true)),
         fetch("/api/version", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .then((data: VersionInfo | null) => setVersion(data))
@@ -577,21 +693,37 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     }
   }, [router]);
 
-  // 5s Auto-Refresh timer (never overlaps an in-flight refresh)
+  // 5s Auto-Refresh timer (scoped to active route with overlap protection)
   useEffect(() => {
     if (!autoRefresh) return;
     const timer = setInterval(() => {
-      if (!refreshInFlightRef.current) {
-        void refreshAll(true);
+      const path = pathnameRef.current || "/";
+      if (path === "/") {
+        void refreshApps();
+        void refreshPrimes();
+      } else if (path.startsWith("/sandboxes")) {
+        void refreshSandboxes();
+        if (Date.now() - lastCostFetchAtRef.current >= 60_000) {
+          void fetchSandboxCosts({ force: false });
+        }
+      } else if (path.startsWith("/snapshots")) {
+        void refreshSnapshots();
       }
     }, 5000);
     return () => clearInterval(timer);
-  }, [autoRefresh, refreshAll]);
+  }, [autoRefresh, fetchSandboxCosts, refreshApps, refreshPrimes, refreshSandboxes, refreshSnapshots]);
 
   const selectProfile = useCallback(
     (name: string) => {
       selectedProfileRef.current = name;
       setSelectedProfile(name);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(MODAL_PROFILE_STORAGE_KEY, name);
+        } catch {
+          // Ignore storage write errors
+        }
+      }
       void refreshAll(false, name);
     },
     [refreshAll],
@@ -897,18 +1029,23 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       selectedProfile,
       selectProfile,
       profiles,
+      profilesLoaded,
       version,
       dashboardCommit,
       apps,
+      appsRefreshing,
       primes,
+      primesRefreshing,
       models,
       repoCatalog,
       repoRefreshing,
       sandboxes,
+      sandboxesRefreshing,
       sandboxCosts,
       costsLoading,
       costsFetchedAt,
       snapshots,
+      snapshotsRefreshing,
       builderDraft,
       setBuilderDraft,
       builderSubmitting,
@@ -925,6 +1062,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       rawDraft,
       setRawDraft,
       refreshAll,
+      refreshApps,
+      refreshPrimes,
+      refreshSandboxes,
+      refreshSnapshots,
       refreshSandboxCosts,
       refreshGithubRepos,
       fetchScratchpadNotes,
@@ -951,18 +1092,23 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       selectedProfile,
       selectProfile,
       profiles,
+      profilesLoaded,
       version,
       dashboardCommit,
       apps,
+      appsRefreshing,
       primes,
+      primesRefreshing,
       models,
       repoCatalog,
       repoRefreshing,
       sandboxes,
+      sandboxesRefreshing,
       sandboxCosts,
       costsLoading,
       costsFetchedAt,
       snapshots,
+      snapshotsRefreshing,
       builderDraft,
       builderSubmitting,
       activeLaunch,
@@ -975,6 +1121,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       ideasDraft,
       rawDraft,
       refreshAll,
+      refreshApps,
+      refreshPrimes,
+      refreshSandboxes,
+      refreshSnapshots,
       refreshSandboxCosts,
       refreshGithubRepos,
       fetchScratchpadNotes,

@@ -447,7 +447,7 @@ export default function ScratchpadPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto flex-shrink-0">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto flex-shrink-0">
                   <button
                     type="button"
                     onClick={async () => {

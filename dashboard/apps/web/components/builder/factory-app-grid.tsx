@@ -1,6 +1,7 @@
 "use client";
 
 import type { FactoryAppView, SandboxCost } from "@dashboard/types";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { formatDate, formatUsdCost } from "@/lib/format";
 import type { SnapshotTarget } from "@/components/modals/snapshot-create-modal";
 import type { SnapshotLaunchTarget } from "@/components/modals/snapshot-launch-modal";
@@ -8,27 +9,47 @@ import type { SnapshotLaunchTarget } from "@/components/modals/snapshot-launch-m
 export function FactoryAppGrid({
   apps,
   sandboxCosts,
+  refreshing = false,
+  onRefresh,
   onOpen,
   onSnapshot,
   onTrackProgress,
   onRelaunch,
   onResumeSnapshot,
+  onDelete,
 }: {
   apps: FactoryAppView[];
   sandboxCosts?: Record<string, SandboxCost>;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onOpen: (app: FactoryAppView) => void;
   onSnapshot: (target: SnapshotTarget) => void;
   onTrackProgress: (requestId: string) => void;
   onRelaunch: (app: FactoryAppView, resume: boolean) => void;
   onResumeSnapshot: (target: SnapshotLaunchTarget) => void;
+  onDelete: (app: FactoryAppView) => void;
 }) {
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted">
-          Factory Apps
-        </h3>
-        <span className="text-xs text-muted">{apps.length} app(s)</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-muted">
+            Factory Apps
+          </h3>
+          <span className="text-xs text-muted">{apps.length} app(s)</span>
+        </div>
+        {onRefresh && (
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={onRefresh}
+            aria-label="Refresh Factory Apps"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-soft hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-primary" : ""}`} />
+            <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
+          </button>
+        )}
       </div>
 
       {apps.length > 0 ? (
@@ -209,6 +230,21 @@ export function FactoryAppGrid({
                           Resume Snapshot
                         </button>
                       )}
+                    <button
+                      type="button"
+                      disabled={app.runtime_status === "provisioning"}
+                      onClick={() => onDelete(app)}
+                      title={
+                        app.runtime_status === "provisioning"
+                          ? "Cannot delete while provisioning"
+                          : "Delete Factory App"
+                      }
+                      aria-label={`Delete ${app.title}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-2 sm:py-1.5 rounded-lg bg-canvas hover:bg-error/15 text-muted hover:text-error border border-hairline transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span className="sm:hidden">Delete</span>
+                    </button>
                   </div>
                 </div>
               </div>

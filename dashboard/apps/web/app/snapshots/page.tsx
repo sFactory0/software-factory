@@ -1,14 +1,16 @@
 "use client";
 
 import { useMemo } from "react";
-import { Copy, Play, Trash2 } from "lucide-react";
+import { Copy, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
 import { copyToClipboard, formatBytes, formatDate } from "@/lib/format";
 
 export default function SnapshotsPage() {
   const {
     snapshots,
+    snapshotsRefreshing,
     searchQuery,
+    refreshSnapshots,
     openLaunchFromSnapshotModal,
     deleteSnapshotRecord,
     showToast,
@@ -28,6 +30,24 @@ export default function SnapshotsPage() {
 
   return (
     <div className="space-y-4">
+      <div className="bg-surface-soft border border-hairline rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs shadow-2xs">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-ink">Filesystem Snapshots</span>
+          <span className="text-muted font-mono">
+            {filteredSnapshots.length}
+            {searchQuery.trim() ? ` of ${snapshots.length}` : ""}
+          </span>
+        </div>
+        <button
+          type="button"
+          disabled={snapshotsRefreshing}
+          onClick={() => void refreshSnapshots()}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3 h-3 ${snapshotsRefreshing ? "animate-spin text-primary" : ""}`} />
+          <span>{snapshotsRefreshing ? "Refreshing..." : "Refresh Snapshots"}</span>
+        </button>
+      </div>
       <div className="md:hidden space-y-3">
         {filteredSnapshots.map((snap) => (
           <div
