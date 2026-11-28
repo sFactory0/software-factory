@@ -78,14 +78,62 @@ def start_thread(target, label):
         raise
 
 
+_READ_ONLY_EXACT_PATHS = frozenset({
+    "/",
+    "/favicon.ico",
+    "/health",
+    "/api/version",
+    "/api/profiles",
+    "/api/models",
+    "/api/sandboxes",
+    "/api/sandboxes/costs",
+    "/api/snapshots",
+    "/api/apps",
+    "/api/primes",
+    "/api/quotas",
+    "/api/github/repos",
+    "/api/scratchpad/notes",
+    "/api/codex/profiles",
+    "/api/dashboard/deploy",
+    "/api/docs/deploy",
+})
+
+_READ_ONLY_SINGLE_SEGMENT_PREFIXES = (
+    "/api/apps/",
+    "/api/launches/",
+    "/api/dashboard/deploy/",
+    "/api/docs/deploy/",
+)
+
+
+def is_read_only_http_request(method: str, path: str) -> bool:
+    """Returns True for strictly read-only GET/HEAD routes that never mutate factory state."""
+    if method.upper() not in ("GET", "HEAD"):
+        return False
+    if path in _READ_ONLY_EXACT_PATHS:
+        return True
+    for prefix in _READ_ONLY_SINGLE_SEGMENT_PREFIXES:
+        if path.startswith(prefix):
+            rest = path[len(prefix):]
+            return bool(rest) and "/" not in rest
+    if path.startswith("/api/sandboxes/") and path.endswith("/t3-links"):
+        middle = path[len("/api/sandboxes/") : -len("/t3-links")]
+        return bool(middle) and "/" not in middle
+    return False
+
+
 class MaintenanceMiddleware:
-    """Hold admission through the complete ASGI response, including streaming."""
+    """Hold admission through state-mutating ASGI responses, including streaming."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, reply):
-        if scope["type"] != "http" or not enabled() or scope["path"] in ("/health", "/api/version"):
+        if (
+            scope["type"] != "http"
+            or not enabled()
+            or is_read_only_http_request(scope.get("method", "GET"), scope["path"])
+        ):
             return await self.app(scope, receive, reply)
         import asyncio
         try:

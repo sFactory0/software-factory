@@ -116,6 +116,23 @@ class TestWorktreeAndTerminationSync(unittest.TestCase):
             self.assertIsNone(store.get_app("app_exited"))
             self.assertIsNone(store.get_app("app_gone"))
 
+    def test_list_apps_skips_pruning_when_maintenance_is_closed(self):
+        from sandbox.deployments import _admission
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = FactoryStateStore(root_dir=Path(tmpdir))
+            sb_exited = MagicMock(poll=MagicMock(return_value=137))
+            store.save_app(FactoryAppRecord(app_id="app_exited", slug="exited", title="Exited", status="ready", sandbox_id="sb-exited"))
+
+            coord = LaunchCoordinator(store=store, sandbox_from_id_fn=lambda _s, **_kw: sb_exited, list_snapshots_fn=lambda **_kw: [], env={})
+            with patch.object(_admission, "enabled", return_value=True), patch.object(
+                _admission, "send", side_effect=RuntimeError("Factory Backend maintenance is in progress.")
+            ):
+                views = coord.list_apps_with_status()
+            self.assertEqual(len(views), 1)
+            self.assertEqual(views[0].runtime_status, "stopped")
+            self.assertIsNotNone(store.get_app("app_exited"))
+
     def test_delete_worktree_app_preserves_shared_base_repo_for_sibling(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))

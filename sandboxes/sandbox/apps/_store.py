@@ -219,10 +219,11 @@ class FactoryStateStore(StateTransitions, DashboardDeployStateMixin, DocsDeployS
         except KeyError:
             return None
 
-    def list_apps(self) -> list[FactoryAppRecord]:
+    def list_apps(self, *, reload: bool = True) -> list[FactoryAppRecord]:
         """Lists all FactoryAppRecord entries ordered newest first."""
         with self._lock:
-            self._reload_volume()
+            if reload:
+                self._reload_volume()
             if not self.apps_dir.is_dir():
                 return []
             items: list[FactoryAppRecord] = []
@@ -257,21 +258,16 @@ class FactoryStateStore(StateTransitions, DashboardDeployStateMixin, DocsDeployS
         return self._save_record(self._launch_path(launch.request_id), launch)
 
     def get_launch(self, request_id: str, *, reload: bool = True) -> LaunchRequestRecord | None:
-        """Loads a LaunchRequestRecord, scrubbing any expired #token= handoff URL."""
+        """Loads a LaunchRequestRecord, scrubbing any expired #token= handoff URL in memory."""
         try:
             path = self._launch_path(request_id)
         except ValueError:
             return None
-        with self._lock:
-            record = self._get_record(path, LaunchRequestRecord, reload=reload)
-            if record is None:
-                return None
-            scrubbed, changed = record.scrub_expired_handoff()
-            if changed:
-                scrubbed = scrubbed.model_copy(update={"updated_at": utc_now_iso()})
-                self._write_model_file(path, scrubbed)
-                self._commit_volume()
-            return scrubbed
+        record = self._get_record(path, LaunchRequestRecord, reload=reload)
+        if record is None:
+            return None
+        scrubbed, _ = record.scrub_expired_handoff()
+        return scrubbed
 
     def update_launch(self, request_id: str, **updates: Any) -> LaunchRequestRecord:
         """Reloads, applies field updates to a LaunchRequestRecord, and commits."""
@@ -347,10 +343,11 @@ class FactoryStateStore(StateTransitions, DashboardDeployStateMixin, DocsDeployS
             self._commit_volume()
             return updated
 
-    def list_primes(self) -> list[PrimeSandboxRecord]:
+    def list_primes(self, *, reload: bool = True) -> list[PrimeSandboxRecord]:
         """Lists all PrimeSandboxRecord entries ordered newest updated first."""
         with self._lock:
-            self._reload_volume()
+            if reload:
+                self._reload_volume()
             if not self.primes_dir.is_dir():
                 return []
             items: list[PrimeSandboxRecord] = []
@@ -360,6 +357,12 @@ class FactoryStateStore(StateTransitions, DashboardDeployStateMixin, DocsDeployS
                     items.append(record)
             items.sort(key=lambda item: item.updated_at, reverse=True)
             return items
+
+    def list_apps_and_primes(self) -> tuple[list[FactoryAppRecord], list[PrimeSandboxRecord]]:
+        """Lists FactoryAppRecord and PrimeSandboxRecord entries in a single reload."""
+        with self._lock:
+            self._reload_volume()
+            return self.list_apps(reload=False), self.list_primes(reload=False)
 
     def delete_prime(self, prime_key: str) -> bool:
         """Deletes a PrimeSandboxRecord by compatibility key if present."""

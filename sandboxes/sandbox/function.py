@@ -22,7 +22,11 @@ from sandbox.apps import (
     set_default_store,
     set_launch_dispatcher,
 )
-from sandbox.apps._state_rpc import FactoryStateClient, dispatch_state_operation
+from sandbox.apps._state_rpc import (
+    READ_ONLY_STATE_OPERATIONS,
+    FactoryStateClient,
+    dispatch_state_operation,
+)
 from shared.image import (
     SOPS_INSTALL_COMMANDS, stage_app_template_into_image,
     CODEX_VERSION, T3_ANTIGRAVITY_URL, T3_ANTIGRAVITY_SHA512,
@@ -304,6 +308,8 @@ factory_state_volume = get_factory_state_volume()
 def factory_state_operation(operation: str, args: tuple, kwargs: dict, parent: str | None = None):
     """Sole Volume reader/writer: one container, one input at a time, no provisioning."""
     store = FactoryStateStore(root_dir=FACTORY_STATE_MOUNT_PATH, volume=factory_state_volume)
+    if operation in READ_ONLY_STATE_OPERATIONS:
+        return dispatch_state_operation(store, operation, args, kwargs)
     with activity("Factory state operation", parent=parent):
         return dispatch_state_operation(store, operation, args, kwargs)
 

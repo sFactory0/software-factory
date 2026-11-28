@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type {
   AppTemplateKind,
   FactoryAppView,
@@ -176,6 +176,11 @@ export function useDashboard(): DashboardContextValue {
 
 export function DashboardProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   const [loading, setLoading] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(false);
@@ -290,6 +295,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const selectedProfileRef = useRef(selectedProfile);
   const lastCostFetchAtRef = useRef(0);
   const costRequestSeqRef = useRef(0);
+  const refreshSeqRef = useRef(0);
+  const refreshInFlightRef = useRef(false);
   useEffect(() => {
     selectedProfileRef.current = selectedProfile;
   }, [selectedProfile]);
@@ -331,6 +338,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshAll = useCallback(async (silent = false, profileOverride?: string) => {
+    const seq = ++refreshSeqRef.current;
+    refreshInFlightRef.current = true;
     if (!silent) setLoading(true);
     const prof = profileOverride ?? selectedProfileRef.current;
     const nowMs = Date.now();
@@ -342,28 +351,48 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         force: !silent && profileOverride === undefined,
       });
     }
+
+    const profileParam = prof ? `profile=${encodeURIComponent(prof)}` : "";
+    const sbParams = ["all_apps=true"];
+    if (profileParam) sbParams.push(profileParam);
+    const sbQuery = `?${sbParams.join("&")}`;
+    const snapQuery = profileParam ? `?${profileParam}` : "";
+
+    const fetchSlice = <T,>(url: string, apply: (data: T) => void) =>
+      fetch(url, { cache: "no-store" })
+        .then(async (res) => {
+          if (res.ok && seq === refreshSeqRef.current) {
+            apply((await res.json()) as T);
+          }
+        })
+        .catch((err) => {
+          console.error(`Failed refreshing ${url}:`, err);
+        });
+
+    const sbPromise = fetchSlice<SandboxSummary[]>(`/api/sandboxes${sbQuery}`, setSandboxes);
+    const snapPromise = fetchSlice<SnapshotSummary[]>(`/api/snapshots${snapQuery}`, setSnapshots);
+    const appsPromise = fetchSlice<FactoryAppView[]>(`/api/apps${snapQuery}`, setApps);
+    const primesPromise = fetchSlice<PrimeSandboxView[]>(`/api/primes${snapQuery}`, setPrimes);
+
+    const activePath = pathnameRef.current || "/";
+    const primaryPromise = activePath.startsWith("/sandboxes")
+      ? sbPromise
+      : activePath.startsWith("/snapshots")
+        ? snapPromise
+        : Promise.all([sbPromise, snapPromise, appsPromise, primesPromise]);
+
+    void Promise.allSettled([sbPromise, snapPromise, appsPromise, primesPromise]).finally(() => {
+      if (seq === refreshSeqRef.current) {
+        refreshInFlightRef.current = false;
+      }
+    });
+
     try {
-      const profileParam = prof ? `profile=${encodeURIComponent(prof)}` : "";
-      const sbParams = ["all_apps=true"];
-      if (profileParam) sbParams.push(profileParam);
-      const sbQuery = `?${sbParams.join("&")}`;
-      const snapQuery = profileParam ? `?${profileParam}` : "";
-
-      const [sbRes, snapRes, appsRes, primesRes] = await Promise.all([
-        fetch(`/api/sandboxes${sbQuery}`, { cache: "no-store" }),
-        fetch(`/api/snapshots${snapQuery}`, { cache: "no-store" }),
-        fetch(`/api/apps${snapQuery}`, { cache: "no-store" }),
-        fetch(`/api/primes${snapQuery}`, { cache: "no-store" }),
-      ]);
-
-      if (sbRes.ok) setSandboxes((await sbRes.json()) as SandboxSummary[]);
-      if (snapRes.ok) setSnapshots((await snapRes.json()) as SnapshotSummary[]);
-      if (appsRes.ok) setApps((await appsRes.json()) as FactoryAppView[]);
-      if (primesRes.ok) setPrimes((await primesRes.json()) as PrimeSandboxView[]);
-    } catch (err) {
-      console.error("Failed refreshing dashboard data:", err);
+      await primaryPromise;
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && seq === refreshSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [fetchSandboxCosts]);
 
@@ -548,11 +577,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     }
   }, [router]);
 
-  // 5s Auto-Refresh timer
+  // 5s Auto-Refresh timer (never overlaps an in-flight refresh)
   useEffect(() => {
     if (!autoRefresh) return;
     const timer = setInterval(() => {
-      void refreshAll(true);
+      if (!refreshInFlightRef.current) {
+        void refreshAll(true);
+      }
     }, 5000);
     return () => clearInterval(timer);
   }, [autoRefresh, refreshAll]);

@@ -5,17 +5,27 @@ from typing import Callable
 from ._store import FactoryStateStore
 
 # No callback-based mutations cross the worker seam. The authority owns transitions.
-_OPERATIONS = frozenset({
-    "get_quota_state", "set_quota_enabled", "claim_quota_run", "finish_quota_run", "reserve_quota_ping",
-    "get_app", "list_apps", "delete_app", "delete_apps_for_sandbox", "update_app_if_current_request",
-    "get_launch", "create_app_and_launch", "record_launch_stage", "append_launch_logs",
-    "get_prime", "list_primes", "claim_prime", "bind_prime_sandbox", "mark_prime_ready",
+READ_ONLY_STATE_OPERATIONS = frozenset({
+    "get_quota_state",
+    "get_app", "list_apps", "list_apps_and_primes",
+    "get_launch",
+    "get_prime", "list_primes",
+    "get_repo_catalog", "get_scratchpad_catalog",
+    "get_dashboard_deploy", "get_latest_dashboard_deploy",
+    "get_docs_deploy", "get_latest_docs_deploy",
+})
+
+_OPERATIONS = READ_ONLY_STATE_OPERATIONS | frozenset({
+    "set_quota_enabled", "claim_quota_run", "finish_quota_run", "reserve_quota_ping",
+    "delete_app", "delete_apps_for_sandbox", "update_app_if_current_request",
+    "create_app_and_launch", "record_launch_stage", "append_launch_logs",
+    "claim_prime", "bind_prime_sandbox", "mark_prime_ready",
     "mark_prime_stopped", "release_prime_claim", "reserve_dev_port", "fail_launch_request",
-    "get_repo_catalog", "save_repo_catalog", "get_scratchpad_catalog", "save_scratchpad_catalog",
+    "save_repo_catalog", "save_scratchpad_catalog",
     "record_scratchpad_commit", "cache_scratchpad_body", "delete_scratchpad_note_cache",
     "claim_launch_execution", "assert_request_active", "complete_launch_request",
-    "create_dashboard_deploy", "get_dashboard_deploy", "get_latest_dashboard_deploy", "update_dashboard_deploy",
-    "create_docs_deploy", "get_docs_deploy", "get_latest_docs_deploy", "update_docs_deploy",
+    "create_dashboard_deploy", "update_dashboard_deploy",
+    "create_docs_deploy", "update_docs_deploy",
 })
 
 

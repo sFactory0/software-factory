@@ -43,7 +43,7 @@ Dashboard-only retry requires the backend to still report the pinned full commit
 
 ## Maintenance and outcomes
 
-Deployment Backend closes admission to new Factory Backend requests, tracks existing requests, streamed launches, queued workers, and state calls, and lets their admitted child operations finish. Health and version probes remain available. A drain exceeding 15 minutes fails without replacing the old backend, reopens admission, and reports the blocking operations. Existing Development Sandboxes keep running.
+Deployment Backend closes admission to state-mutating Factory Backend requests, background dispatch, and conditional state-modifying reads (such as pruning terminated Builder Workspaces), lets active admitted operations finish, and lets pure read-only `GET` routes remain untracked so dashboard refreshes avoid `deployment_state_operation` contention. Health and version probes also remain available. A drain exceeding 15 minutes fails without replacing the old backend, reopens admission, and reports the blocking operations. Existing Development Sandboxes keep running.
 
 After draining, the worker stops the old backend App and confirms the old authority has no containers, running inputs, or queued inputs before publishing a replacement. The worker verifies the intended full backend revision before reopening normal requests and deploying the dashboard. The dashboard's live health response must report the same full revision before the job becomes ready.
 
