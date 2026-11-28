@@ -8,6 +8,7 @@ from ._store import FactoryStateStore
 READ_ONLY_STATE_OPERATIONS = frozenset({
     "list_issue_drafts", "get_issue_draft",
     "get_quota_state",
+    "codex_profile_status_records",
     "get_app", "list_apps", "list_apps_and_primes",
     "get_launch",
     "get_prime", "list_primes",

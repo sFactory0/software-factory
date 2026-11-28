@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
 import base64
 import hashlib
 import hmac
@@ -86,33 +87,49 @@ def _owner_state(volume: modal.Volume, client: modal.Client | None, *,
         return "unknown", name if isinstance(name, str) else None
 
 
+def _inspect_profile(
+    label: str,
+    prefix: str,
+    client: modal.Client | None,
+    *,
+    create: bool,
+    environment: str | None,
+) -> Profile:
+    options = {"environment_name": environment} if environment else {}
+    volume = modal.Volume.from_name(
+        f"{prefix}-{label.lower()}", version=2, create_if_missing=create, client=client,
+        **options,
+    )
+    try:
+        volume.hydrate()
+        try:
+            saved = any(PurePosixPath(entry.path).name == "auth.json"
+                        for entry in volume.listdir(AUTH_FILE))
+        except (FileNotFoundError, modal.exception.NotFoundError):
+            saved = False
+        state, name = _owner_state(volume, client, environment=environment)
+    except modal.exception.NotFoundError:
+        state, name, saved = "not created", None, False
+    except (modal.exception.Error, OSError):
+        state, name, saved = "unknown", None, False
+    return Profile(label, volume, saved, state, name)
+
+
 def list_profiles(
     prefix: str, client: modal.Client | None = None, *, create: bool = False,
     environment: str | None = None,
 ) -> list[Profile]:
-    profiles = []
     if not prefix:
-        return profiles
-    for label in LABELS:
-        options = {"environment_name": environment} if environment else {}
-        volume = modal.Volume.from_name(
-            f"{prefix}-{label.lower()}", version=2, create_if_missing=create, client=client,
-            **options,
+        return []
+    with ThreadPoolExecutor(max_workers=len(LABELS)) as executor:
+        return list(
+            executor.map(
+                lambda label: _inspect_profile(
+                    label, prefix, client, create=create, environment=environment,
+                ),
+                LABELS,
+            )
         )
-        try:
-            volume.hydrate()
-            try:
-                saved = any(PurePosixPath(entry.path).name == "auth.json"
-                            for entry in volume.listdir(AUTH_FILE))
-            except (FileNotFoundError, modal.exception.NotFoundError):
-                saved = False
-            state, name = _owner_state(volume, client, environment=environment)
-        except modal.exception.NotFoundError:
-            state, name, saved = "not created", None, False
-        except (modal.exception.Error, OSError):
-            state, name, saved = "unknown", None, False
-        profiles.append(Profile(label, volume, saved, state, name))
-    return profiles
 
 
 def select_profile(prefix: str, client: modal.Client | None) -> Profile | None:

@@ -378,6 +378,9 @@ if "codex" not in settings["providerInstances"]:
         "enabled": bool(os.environ.get("CODEX_RUNTIME_INSTALLED"))
     }
 
+if not settings.get("defaultThreadEnvMode"):
+    settings["defaultThreadEnvMode"] = "worktree"
+
 default_agy_instance = configured_antigravity[0] if configured_antigravity else None
 if default_agy_instance:
     model_sel = {

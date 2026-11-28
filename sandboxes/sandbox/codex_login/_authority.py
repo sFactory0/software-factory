@@ -26,7 +26,57 @@ def resolve_scope(scope: Scope):
     return profile, environment, client, prefix
 
 
+def build_pool_view(
+    modal_profile: str | None,
+    environment: str,
+    testing: bool,
+    prefix: str,
+    profiles: list,
+    records_by_label: dict[str, Record],
+) -> dict:
+    """Assembles a PoolView payload from discovered Modal profiles and state records."""
+    views = []
+    for profile in profiles:
+        row = records_by_label.get(profile.label) or Record()
+        owner = profile.sandbox_name
+        state = profile.state
+        if row.lease:
+            state = "login" if row.lease.startswith("login:") else "quota refresher"
+            owner = "Codex login" if state == "login" else "Quota Refresher"
+        views.append(ProfileView(**{
+            **profile.status(),
+            "state": state,
+            "owner": owner,
+            "account": row.account if profile.saved_login else None,
+            "last_login_at": row.last_login_at,
+            "attempt": row.attempt,
+        }))
+    return PoolView(
+        modal_profile=modal_profile,
+        environment=environment,
+        testing=testing,
+        volume_prefix=prefix,
+        profiles=views,
+    ).model_dump(mode="json")
+
+
 class CodexStateMixin:
+    def codex_profile_status_records(self, scope: dict, *, volume_ids: dict[str, str]) -> dict:
+        """Reads Codex state records without Modal network calls; flags when durable reconciliation is needed."""
+        with self._lock:
+            Scope.model_validate(scope)
+            current = now()
+            records: dict[str, dict] = {}
+            needs_reconcile = False
+            for label, object_id in volume_ids.items():
+                key = hashlib.sha256(object_id.encode()).hexdigest()
+                path = self.root_dir / "codex" / f"{key}.json"
+                row = self._get_record(path, Record, reload=False) or Record()
+                if (row.lease and row.lease_until and current >= row.lease_until) or row.publication_digest:
+                    needs_reconcile = True
+                records[label] = row.model_dump(mode="json")
+            return {"needs_reconcile": needs_reconcile, "records": records}
+
     def codex_profile_operation(self, action: str, scope: dict, **params):
         """Runs inside the sole state authority, including fenced volume writes.
 
@@ -82,18 +132,14 @@ class CodexStateMixin:
                 return profile.state == "available" and row.lease is None and not row.publication_digest
 
             if action == "status":
-                views = []
-                for profile, _, row in records.values():
-                    owner = profile.sandbox_name
-                    state = profile.state
-                    if row.lease:
-                        state = "login" if row.lease.startswith("login:") else "quota refresher"
-                        owner = "Codex login" if state == "login" else "Quota Refresher"
-                    views.append(ProfileView(**{**profile.status(), "state": state,
-                        "owner": owner, "account": row.account if profile.saved_login else None, "last_login_at": row.last_login_at,
-                        "attempt": row.attempt}))
-                return PoolView(modal_profile=modal_profile, environment=environment,
-                                testing=target.testing, volume_prefix=prefix, profiles=views).model_dump(mode="json")
+                return build_pool_view(
+                    modal_profile,
+                    environment,
+                    target.testing,
+                    prefix,
+                    profiles,
+                    {label: item[2] for label, item in records.items()},
+                )
 
             if action == "reserve_sandbox":
                 choices = [item for label, item in records.items() if label in SANDBOX_LABELS and free(item[0], item[2])]

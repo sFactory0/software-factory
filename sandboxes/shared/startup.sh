@@ -1211,6 +1211,9 @@ if "codex" not in settings["providerInstances"]:
 if bool(os.environ.get("CODEX_RUNTIME_INSTALLED")):
     settings["providerInstances"]["codex"]["enabled"] = True
 
+if not settings.get("defaultThreadEnvMode"):
+    settings["defaultThreadEnvMode"] = "worktree"
+
 default_agy_instance = None
 for candidate in ["antigravity-anv", "antigravity-mgh", "antigravity"]:
     if candidate in configured_antigravity:

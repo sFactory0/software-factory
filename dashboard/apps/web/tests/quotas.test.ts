@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { QuotaState } from "@dashboard/types";
 
 const context = vi.hoisted(() => ({ state: null as QuotaState | null, error: null as string | null,
-  busy: false, run: vi.fn(), setEnabled: vi.fn() }));
+  busy: false, refreshing: false, reload: vi.fn(), run: vi.fn(), setEnabled: vi.fn() }));
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => context }));
 vi.mock("@/components/dashboard-provider", () => ({ useDashboard: () => ({ searchQuery: "" }) }));
 import QuotasPage from "@/app/quotas/page";
@@ -16,8 +16,14 @@ describe("quota observations and errors", () => {
     context.error = "Control plane unavailable";
     const page = renderToStaticMarkup(createElement(QuotasPage));
     expect(page).toContain("Control plane unavailable");
+    expect(page).toContain("text-error");
+    expect(page).not.toContain("danger");
     expect(page).not.toContain("100.0%");
-    expect(renderToStaticMarkup(createElement(QuotaIndicator))).toContain("Quotas unavailable");
+    const indicator = renderToStaticMarkup(createElement(QuotaIndicator));
+    expect(indicator).toContain("Quotas unavailable");
+    expect(indicator).toContain("Quotas off");
+    expect(indicator).toContain("bg-error");
+    expect(indicator).not.toContain("bg-danger");
   });
 
   it("shows independent windows alongside per-profile fetch errors", () => {
@@ -32,8 +38,10 @@ describe("quota observations and errors", () => {
     const page = renderToStaticMarkup(createElement(QuotasPage));
     expect(page).toContain("80.0% remaining");
     expect(page).toContain("7.0% remaining");
+    expect(page).toContain('role="progressbar"');
     expect(page).toContain("Weekly quota unavailable");
     expect(page).toContain("Codex A/C serve sandboxes");
+    expect(page).toContain("Refresh");
     expect(page).toContain("Check Quotas");
     expect(page).toContain("Run Refresher Now");
   });

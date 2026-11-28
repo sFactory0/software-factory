@@ -62,8 +62,8 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
             self.assertNotIn("Modal Sandbox Runner", content)
 
         grid_src = (web_root / "components" / "builder" / "factory-app-grid.tsx").read_text(encoding="utf-8")
-        self.assertNotIn("Delete Factory App", grid_src)
-        self.assertNotIn("onDelete", grid_src)
+        self.assertIn("Delete", grid_src)
+        self.assertIn("onDelete", grid_src)
 
         builder_src = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")
         self.assertNotIn("openFreshLaunchModal", builder_src)

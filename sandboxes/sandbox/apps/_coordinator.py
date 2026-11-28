@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import os
 from typing import Any, Callable, Literal
@@ -309,12 +310,51 @@ class LaunchCoordinator:
                 by_sandbox[sid] = snap
         return by_sandbox
 
-    def _to_app_view(self, app: FactoryAppRecord, snapshots: dict[str, dict[str, Any]]) -> FactoryAppView:
+    def _probe_sandboxes_liveness(
+        self,
+        pairs: list[tuple[str, str | None]],
+    ) -> dict[tuple[str, str | None], Literal["running", "terminated", "unknown"]]:
+        unique_pairs = list(dict.fromkeys(pairs))
+        if not unique_pairs:
+            return {}
+        if len(unique_pairs) == 1:
+            key = unique_pairs[0]
+            return {
+                key: probe_sandbox_liveness(
+                    self.client_for_profile_fn,
+                    self.sandbox_from_id_fn,
+                    key[0],
+                    key[1],
+                )
+            }
+        with ThreadPoolExecutor(max_workers=min(6, len(unique_pairs))) as executor:
+            states = list(
+                executor.map(
+                    lambda key: probe_sandbox_liveness(
+                        self.client_for_profile_fn,
+                        self.sandbox_from_id_fn,
+                        key[0],
+                        key[1],
+                    ),
+                    unique_pairs,
+                )
+            )
+        return dict(zip(unique_pairs, states))
+
+    def _to_app_view(
+        self,
+        app: FactoryAppRecord,
+        snapshots: dict[str, dict[str, Any]],
+        *,
+        liveness_cache: dict[tuple[str, str | None], Literal["running", "terminated", "unknown"]] | None = None,
+    ) -> FactoryAppView:
         snap = snapshots.get(app.sandbox_id or "") if app.sandbox_id else None
         if app.status == "provisioning":
             runtime_status = "provisioning"
         elif app.status == "failed":
             runtime_status = "failed"
+        elif liveness_cache is not None and app.sandbox_id and (app.sandbox_id, app.profile) in liveness_cache:
+            runtime_status = "running" if liveness_cache[(app.sandbox_id, app.profile)] == "running" else "stopped"
         elif self._get_running_sandbox(app.sandbox_id, app.profile) is not None:
             runtime_status = "running"
         else:
@@ -337,23 +377,19 @@ class LaunchCoordinator:
     def list_apps_with_status(self, *, profile: str | None = None) -> list[FactoryAppView]:
         """Lists Factory Apps, auto-pruning ready apps whose sandbox is confirmed terminated."""
         apps = self.store.list_apps()
-        liveness_cache: dict[tuple[str, str | None], Literal["running", "terminated", "unknown"]] = {}
-        terminated_sandboxes: list[str] = []
-        for app in apps:
-            if app.status != "ready" or not app.sandbox_id or app.sandbox_id in terminated_sandboxes:
-                continue
-            key = (app.sandbox_id, app.profile)
-            state = liveness_cache.get(key)
-            if state is None:
-                state = probe_sandbox_liveness(
-                    self.client_for_profile_fn,
-                    self.sandbox_from_id_fn,
-                    app.sandbox_id,
-                    app.profile,
-                )
-                liveness_cache[key] = state
-            if state == "terminated":
-                terminated_sandboxes.append(app.sandbox_id)
+        probe_pairs = [
+            (app.sandbox_id, app.profile)
+            for app in apps
+            if app.status == "ready" and app.sandbox_id
+        ]
+        liveness_cache = self._probe_sandboxes_liveness(probe_pairs)
+        terminated_sandboxes = list(
+            dict.fromkeys(
+                sandbox_id
+                for (sandbox_id, _prof), state in liveness_cache.items()
+                if state == "terminated"
+            )
+        )
 
         pruned_sandboxes: set[str] = set()
         if terminated_sandboxes:
@@ -367,7 +403,7 @@ class LaunchCoordinator:
 
         remaining = self.store.list_apps() if pruned_sandboxes else apps
         snapshots = self._snapshot_index(profile=profile)
-        return [self._to_app_view(app, snapshots) for app in remaining]
+        return [self._to_app_view(app, snapshots, liveness_cache=liveness_cache) for app in remaining]
 
     def list_primes_with_status(self, *, profile: str | None = None) -> list[PrimeSandboxView]:
         """Lists tracked Prime Sandboxes enriched with live running status and hosted app counts."""
@@ -381,17 +417,23 @@ class LaunchCoordinator:
             if item.sandbox_id:
                 apps_by_sb.setdefault(item.sandbox_id, []).append(item.app_id)
 
+        filtered_primes = [prime for prime in primes if not (profile and prime.profile != profile)]
+        probe_pairs = [
+            (prime.sandbox_id, prime.profile)
+            for prime in filtered_primes
+            if prime.status not in ("provisioning", "failed", "stopped") and prime.sandbox_id
+        ]
+        liveness_cache = self._probe_sandboxes_liveness(probe_pairs)
+
         views: list[PrimeSandboxView] = []
-        for prime in primes:
-            if profile and prime.profile != profile:
-                continue
+        for prime in filtered_primes:
             if prime.status == "provisioning":
                 runtime_status: Literal["provisioning", "running", "stopped", "failed"] = "provisioning"
             elif prime.status == "failed":
                 runtime_status = "failed"
             elif prime.status == "stopped":
                 runtime_status = "stopped"
-            elif self._get_running_sandbox(prime.sandbox_id, prime.profile) is not None:
+            elif prime.sandbox_id and liveness_cache.get((prime.sandbox_id, prime.profile)) == "running":
                 runtime_status = "running"
             else:
                 runtime_status = "stopped"

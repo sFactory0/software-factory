@@ -94,6 +94,7 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/github/repos",
     "/api/scratchpad/notes",
     "/api/codex/profiles",
+    "/api/codex-admin",
     "/api/dashboard/deploy",
     "/api/docs/deploy",
 })
