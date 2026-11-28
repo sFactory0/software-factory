@@ -48,6 +48,7 @@ from sandbox.lifecycle import get_sandboxes, terminate_sandbox
 from sandbox.profiles import get_available_profiles, get_client_for_profile
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.scratchpad import scratchpad_router
+from sandbox.issues import issue_router
 from sandbox.quotas import quota_router
 from sandbox.codex_login import login_router
 from sandbox.t3_pairing import t3_pairing_router
@@ -457,6 +458,7 @@ router.include_router(costs_router)
 router.include_router(quota_router)
 router.include_router(login_router)
 router.include_router(scratchpad_router)
+router.include_router(issue_router)
 router.include_router(t3_pairing_router)
 router.include_router(dashboard_deploy_router)
 router.include_router(docs_deploy_router)

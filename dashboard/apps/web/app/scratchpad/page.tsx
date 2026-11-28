@@ -9,6 +9,7 @@ import type {
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useDashboard } from "@/components/dashboard-provider";
 import { ScratchpadSuggestionModal } from "@/components/scratchpad/suggestion-modal";
+import { IssuesSection } from "@/components/scratchpad/issues-section";
 import { copyToClipboard, extractApiError, formatDate } from "@/lib/format";
 
 export default function ScratchpadPage() {
@@ -32,6 +33,7 @@ export default function ScratchpadPage() {
   } = useDashboard();
 
   const [section, setSection] = useState<ScratchpadSection>("ideas");
+  const [showIssues, setShowIssues] = useState(false);
   const [filters, setFilters] = useState<Record<ScratchpadSection, string>>({
     ideas: "",
     raw: "",
@@ -192,6 +194,8 @@ export default function ScratchpadPage() {
     }
   }
 
+  if (showIssues) return <IssuesSection onNotes={(next) => { setSection(next); setShowIssues(false); }} />;
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -280,6 +284,8 @@ export default function ScratchpadPage() {
               {rawNotes.length}
             </span>
           </button>
+          <button id="scratchpad-subtab-issues" type="button" onClick={() => setShowIssues(true)}
+            className="px-3.5 py-2 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium text-muted hover:text-ink">Issues</button>
         </div>
 
         <span className="text-xs font-mono text-muted">

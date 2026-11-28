@@ -1,0 +1,116 @@
+"""Bounded GitHub REST integration for templates, labels, and recoverable publication."""
+
+import base64
+from urllib.parse import quote
+
+import httpx
+
+from ._models import IssueDraft, publication_body
+from ._templates import FALLBACKS, render_template
+
+
+class GitHubFailure(RuntimeError):
+    """An HTTP rejection, distinguished from an uncertain transport outcome."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+    @property
+    def definitive(self):
+        return self.status in {400, 401, 403, 404, 410, 422, 429}
+
+
+class IssueGitHub:
+    """Credentials stay server-side; never follow API-provided download URLs."""
+
+    def __init__(self, token):
+        self.token = token
+
+    def request(self, method, path, **kwargs):
+        response = httpx.request(
+            method, "https://api.github.com" + path,
+            headers={"Authorization": f"Bearer {self.token}", "Accept": "application/vnd.github+json",
+                     "X-GitHub-Api-Version": "2022-11-28"},
+            timeout=25, follow_redirects=False, **kwargs,
+        )
+        if not response.is_success:
+            raise GitHubFailure(response.status_code, f"GitHub returned HTTP {response.status_code}. Check repository access and Issues permissions.")
+        return response.json()
+
+    def validate(self, repo):
+        metadata = self.request("GET", f"/repos/{repo}")
+        if str(metadata.get("full_name", "")).lower() != repo.lower():
+            raise ValueError("Repository identity changed. Refresh the Repository Catalog and reselect it.")
+        if not metadata.get("has_issues") or metadata.get("archived") or metadata.get("disabled"):
+            raise ValueError("Issues are unavailable for this repository")
+
+    def templates(self, repo):
+        root = f"/repos/{repo}/contents/.github/ISSUE_TEMPLATE"
+        try:
+            entries = self.request("GET", root)
+        except GitHubFailure as exc:
+            if exc.status == 404:
+                return {kind: ("Generic " + kind + " template", text) for kind, text in FALLBACKS.items()}
+            raise
+        candidates = []
+        if not isinstance(entries, list):
+            entries = []
+        for entry in sorted(entries, key=lambda e: e.get("name", ""))[:50]:
+            name = str(entry.get("name", ""))
+            if entry.get("type") != "file" or not name.endswith((".md", ".yml", ".yaml")) or name in {"config.yml", "config.yaml"}:
+                continue
+            if entry.get("size", 0) > 64000:
+                continue
+            file = self.request("GET", root + "/" + quote(name, safe=""))
+            try:
+                text = base64.b64decode(file["content"]).decode("utf-8")
+                metadata, body = render_template(name, text)
+            except (ValueError, KeyError, UnicodeError, TypeError):
+                continue
+            candidates.append((metadata.lower(), f".github/ISSUE_TEMPLATE/{name}", body))
+        result = {}
+        for kind, keywords in (("bug", ("bug", "defect")), ("feature", ("feature", "enhancement"))):
+            found = next(((path, body) for metadata, path, body in candidates
+                          if any(word in metadata for word in keywords) and body), None)
+            result[kind] = found or ("Generic " + kind + " template", FALLBACKS[kind])
+        return result
+
+    def labels(self, repo, kind):
+        wanted = {"bug" if kind == "bug" else "enhancement", "needs-triage"}
+        available = set()
+        for page in range(1, 51):
+            rows = self.request("GET", f"/repos/{repo}/labels", params={"per_page": 100, "page": page})
+            available.update(row["name"] for row in rows)
+            if len(rows) < 100:
+                break
+        return sorted(wanted & available)
+
+    def create(self, draft: IssueDraft, labels):
+        result = self.request("POST", f"/repos/{draft.repo}/issues", json={
+            "title": draft.title, "body": publication_body(draft), "labels": labels,
+        })
+        return self.validate_receipt(draft.repo, result)
+
+    @staticmethod
+    def validate_receipt(repo, issue):
+        number = issue.get("number")
+        if not isinstance(number, int) or number < 1 or str(issue.get("html_url", "")).lower() != f"https://github.com/{repo}/issues/{number}".lower():
+            raise ValueError("GitHub did not return a verifiable issue receipt")
+        return {"number": number, "html_url": issue["html_url"]}
+
+    def reconcile(self, draft):
+        marker = f"<!-- software-factory-issue-draft:{draft.id} -->"
+        matches = []
+        # List actual bodies rather than relying on delayed search indexing.
+        # A bounded, incomplete scan never authorizes another creation request.
+        for page in range(1, 21):
+            rows = self.request("GET", f"/repos/{draft.repo}/issues", params={
+                "state": "all", "sort": "created", "direction": "desc", "per_page": 100, "page": page,
+            })
+            matches.extend(row for row in rows if not row.get("pull_request") and marker in (row.get("body") or ""))
+            if len(rows) < 100:
+                break
+        if len(matches) == 1:
+            return self.validate_receipt(draft.repo, matches[0])
+        return None

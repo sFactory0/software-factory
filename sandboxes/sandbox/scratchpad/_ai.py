@@ -24,6 +24,10 @@ DEFAULT_OPENCODE_TIMEOUT_SECS = 45
 MAX_RAW_NOTE_CHARS = 32_000
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL | re.IGNORECASE)
 
+
+class ScratchpadModelUnavailable(RuntimeError):
+    """A user-safe primary-model failure that contains no CLI output or credentials."""
+
 _PROMPT_TEMPLATE = """You are a crisp technical product & engineering editor.
 Turn the user's raw Scratchpad idea into a clear, well-structured Markdown note while preserving ALL concrete requirements, constraints, file paths, APIs, and details from the input. Do not invent unrelated requirements.
 
@@ -112,12 +116,14 @@ def _parse_suggestion_payload(raw_output: str) -> tuple[str, str]:
     return title, content
 
 
-def _run_opencode_free_model(
+def _run_opencode_response(
     opencode_bin: str,
     model: str,
     prompt: str,
     timeout_secs: int,
-) -> tuple[str, str]:
+    *,
+    editor_only: bool = False,
+) -> str:
     """Invokes `opencode run --format json` in an isolated temporary HOME with free Zen model."""
     with tempfile.TemporaryDirectory(prefix="sf-scratchpad-") as tmp_home:
         home_path = Path(tmp_home)
@@ -126,6 +132,11 @@ def _run_opencode_free_model(
             for k, v in os.environ.items()
             if k not in ("OPENCODE_API_KEY", "OPENCODE_GO_API_KEY", "OPENCODE_CONFIG")
         }
+        if editor_only:
+            env = {k: v for k, v in env.items() if k in {
+                "PATH", "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR",
+                "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+            }}
         env.update(
             {
                 "HOME": str(home_path),
@@ -136,6 +147,11 @@ def _run_opencode_free_model(
                 "NO_COLOR": "1",
             }
         )
+        if editor_only:
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps({
+                "mcp": {}, "lsp": False,
+                "permissions": [{"action": "*", "resource": "*", "effect": "deny"}],
+            })
         res = subprocess.run(
             [opencode_bin, "run", "--format", "json", "-m", model, prompt],
             cwd=str(home_path),
@@ -146,13 +162,49 @@ def _run_opencode_free_model(
             check=False,
         )
         if res.returncode != 0:
+            if editor_only:
+                messages = []
+                for line in (res.stdout or "").splitlines():
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    error = event.get("error")
+                    if event.get("type") == "error" and isinstance(error, dict):
+                        data = error.get("data") or {}
+                        messages.append(str(error.get("message") or (data.get("message") if isinstance(data, dict) else "")))
+                if any("free usage limit" in message.lower() for message in messages):
+                    raise ScratchpadModelUnavailable(
+                        "The primary Scratchpad model has reached its free usage limit. Your draft is saved; retry Improve when usage becomes available."
+                    )
+                raise ScratchpadModelUnavailable("The primary Scratchpad model is unavailable. Your draft is saved; retry Improve later.")
             err_detail = (res.stderr or res.stdout or f"exit code {res.returncode}").strip()
             raise RuntimeError(f"OpenCode CLI failed for '{model}': {err_detail[:300]}")
         text = _extract_text_from_opencode_ndjson(res.stdout)
         if not text:
             raise RuntimeError(f"OpenCode CLI returned empty assistant output for '{model}'.")
-        title, content = _parse_suggestion_payload(text)
-        return title, content
+        return text
+
+
+def _run_opencode_free_model(opencode_bin: str, model: str, prompt: str, timeout_secs: int) -> tuple[str, str]:
+    """Retain the Ideas output contract and existing fallback behavior."""
+    return _parse_suggestion_payload(_run_opencode_response(opencode_bin, model, prompt, timeout_secs))
+
+
+def run_primary_scratchpad_json(prompt: str) -> tuple[dict, str]:
+    """Run a structured refinement once on the shared primary model, without fallback."""
+    if len(prompt) > MAX_RAW_NOTE_CHARS:
+        raise ValueError(f"Draft, answers, and template exceed the {MAX_RAW_NOTE_CHARS}-character AI input limit.")
+    model = FREE_SCRATCHPAD_MODELS[0]
+    output = _run_opencode_response(resolve_opencode_binary(), model, prompt, DEFAULT_OPENCODE_TIMEOUT_SECS,
+                                    editor_only=True)
+    match = _CODE_FENCE_RE.match(output.strip())
+    payload = json.loads(match.group(1) if match else output)
+    if not isinstance(payload, dict):
+        raise ValueError("The AI returned an invalid issue draft")
+    return payload, model
 
 
 def suggest_scratchpad_note(

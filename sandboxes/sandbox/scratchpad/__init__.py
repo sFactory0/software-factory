@@ -11,7 +11,9 @@ from ._ai import (
     FREE_SCRATCHPAD_MODELS,
     MAX_RAW_NOTE_CHARS,
     ScratchpadSuggestion,
+    ScratchpadModelUnavailable,
     resolve_opencode_binary,
+    run_primary_scratchpad_json,
     suggest_scratchpad_note,
 )
 from ._github import (
@@ -54,6 +56,7 @@ __all__ = [
     "ScratchpadSaveResult",
     "ScratchpadSection",
     "ScratchpadSuggestion",
+    "ScratchpadModelUnavailable",
     "commit_scratchpad_note",
     "delete_scratchpad_note",
     "derive_title_from_body",
@@ -64,6 +67,7 @@ __all__ = [
     "read_scratchpad_note",
     "resolve_config_repo_context",
     "resolve_opencode_binary",
+    "run_primary_scratchpad_json",
     "resolve_section_dir",
     "resolve_unique_slug",
     "scratchpad_router",

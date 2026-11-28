@@ -195,6 +195,7 @@ nav:
     - '0107: Resources Dashboard Deployment, Container Renames, and Naming Consolidation': adr/0107-resources-dashboard-deployment-and-naming.md
     - '0108: Factory Dashboard Codex Profile Login': adr/0108-dashboard-codex-profile-login.md
     - '0109: Resources Dashboard Host Ingress Proxy Management': adr/0109-resources-dashboard-host-ingress-management.md
+    - '0110: Scratchpad Issue Drafts and GitHub Publication': adr/0110-scratchpad-issue-drafts-and-github-publication.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

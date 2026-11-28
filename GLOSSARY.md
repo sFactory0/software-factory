@@ -30,7 +30,7 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, and Scratchpad notes, hosted at the bare App Base Domain.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, and the Scratchpad, hosted at the bare App Base Domain.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
@@ -236,7 +236,7 @@ The browser access path to an XFCE Desktop Sandbox's graphical desktop.
 ### Notes and catalogs
 
 **Scratchpad**:
-The note-capture area of the Factory Dashboard, containing Idea Notes and Raw Notes.
+The area of the Factory Dashboard for capturing Idea Notes and Raw Notes and preparing Issue Drafts.
 
 **Idea Note**:
 A Scratchpad note refined with AI and saved after operator review.
@@ -244,8 +244,11 @@ A Scratchpad note refined with AI and saved after operator review.
 **Raw Note**:
 A Scratchpad note saved verbatim without AI refinement.
 
+**Issue Draft**:
+An unpublished bug report or feature request prepared in the Scratchpad for user review before becoming a GitHub issue.
+
 **Repository Catalog**:
-The factory's saved list of accessible GitHub repositories available for selection in the Builder.
+The factory's saved list of accessible GitHub repositories available for selection in the Builder and Scratchpad.
 _Avoid_: Repository Catalog Cache
 
 **Scratchpad Catalog**:

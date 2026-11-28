@@ -62,9 +62,9 @@ The Next.js dashboard provides four App Router views:
 - **Builder (`/`)**: Prompt-first Builder Workspace launcher with **Prime Sandbox** reuse partitioned by runtime capabilities (`vm=True`, `memory=1`, `t3=True`, `modal=True`, `sops=True`, and full sandbox-creation options under `Advanced`), manually refreshed **Repository Catalog** picker (`GET /api/github/repos`, `POST /api/github/repos/refresh`), builder model/thought-level selection (`gemini-4-hydrogen` with `Thinking: Extra` default), T3-managed Git worktrees per repo conversation (running `pnpm install` only when `web_app` is enabled), automatic card removal on sandbox termination, live launch progress, and one-click T3 Code redirect (`#token=`).
 - **Sandboxes (`/sandboxes`)**: Active sandbox discovery across Modal Apps and Modal Profiles, **Prime** badges, live 24-hour lifespan progress bars, per-sandbox accrued Modal cost estimates (`GET /api/sandboxes/costs`), **T3Code Pairing Links** modal (`GET/POST /api/sandboxes/{sandbox_id}/t3-links`), SSE streaming launch modal (`vm=True`, `memory=1` default), terminate actions, and Filesystem Snapshot capture.
 - **Snapshots (`/snapshots`)**: Persistent snapshot registry listing with capture-time apparent **Rootfs Size** (`df`), snapshot resume modal, and registry record deletion.
-- **Scratchpad (`/scratchpad`)**: Split **Ideas** (`config/scratchpad/` with AI-assisted refinement) and **Raw** (`config/raw/` verbatim capture) note views backed by the Scratchpad Catalog in `factory-state-v1`, with copy, Builder load, and delete actions.
+- **Scratchpad (`/scratchpad`)**: **Ideas** (`config/scratchpad/` with AI-assisted refinement) and **Raw** (`config/raw/` verbatim capture) note views backed by the Scratchpad Catalog, plus **Issues** for shared, auto-saved Issue Drafts with editable AI refinement and explicit publication to a selected repository. Issues uses only Scratchpad's primary model and links to GitHub for published issue browsing. See the [Issues workflow](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#scratchpad-issues).
 
-Builder Workspace, Launch Request, Repository Catalog, and Scratchpad Catalog state is stored in `modal.Volume` (`factory-state-v1`).
+Builder Workspace, Launch Request, Repository Catalog, Scratchpad Catalog, Issue Draft, and issue publication receipt state is stored in `modal.Volume` (`factory-state-v1`). Draft edits and publication reservations use named Factory State Authority transitions; uncertain GitHub creation outcomes remain reserved until verified.
 
 Each instance has a generated suffix, such as `dev-box-a1b2c3d4`, even when its Modal App is named `dev-box`. Use the displayed SSH host, port, and generated alias. Dashboard launch does not write to the browser user's local `~/.ssh/config`. The remote CLI can register those details locally:
 
@@ -102,6 +102,14 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/scratchpad/suggest` | Basic | Refine raw Idea draft into title + Markdown via free OpenCode CLI model |
 | `POST` | `/api/scratchpad/notes` | Basic | Commit an Idea Note (`config/scratchpad/<slug>.md`) or verbatim Raw Note (`config/raw/<slug>.md`) |
 | `DELETE` | `/api/scratchpad/notes/{filename}` | Basic | Delete an Idea Note or Raw Note (`?section=ideas|raw`) from GitHub and update cache |
+| `GET` | `/api/scratchpad/issues` | Basic | List cached active Issue Drafts without contacting GitHub |
+| `POST` | `/api/scratchpad/issues` | Basic | Create a shared draft for a Repository Catalog destination |
+| `GET` | `/api/scratchpad/issues/{draft_id}` | Basic | Read a saved draft or publication receipt without contacting GitHub |
+| `POST` | `/api/scratchpad/issues/{draft_id}/save` | Basic | Auto-save editable fields with an expected version; reject stale edits |
+| `POST` | `/api/scratchpad/issues/{draft_id}/improve` | Basic | Refine the saved revision using the selected repository's template and the primary Scratchpad model |
+| `POST` | `/api/scratchpad/issues/{draft_id}/publish` | Basic | Reserve the reviewed revision and create a GitHub issue; repeated submissions reuse the receipt or pending attempt |
+| `POST` | `/api/scratchpad/issues/{draft_id}/reconcile` | Basic | Check issue bodies for the hidden draft identifier and recover an uncertain creation result |
+| `POST` | `/api/scratchpad/issues/{draft_id}/discard` | Basic | Remove an unpublished draft from the active list; reject reserved or uncertain publications |
 | `GET` | `/health` | None | Factory Backend liveness |
 | `GET` | `/api/version` | Basic | Deployed factory provenance |
 | `GET` | `/api/profiles` | Basic | Modal Profiles |
