@@ -109,6 +109,35 @@ class TestT3CodeStartup(unittest.TestCase):
                 settings_data["textGenerationModelSelection"],
                 {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
             )
+            self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
+
+    def test_setup_script_defaults_and_preserves_thread_env_mode(self):
+        startup_content = self.startup_sh.read_text()
+        setup_script = self.repo_root / "scripts" / "setup.sh"
+        setup_content = setup_script.read_text()
+        for content in [startup_content, setup_content]:
+            self.assertIn('settings.get("defaultThreadEnvMode")', content)
+            self.assertIn('settings["defaultThreadEnvMode"] = "worktree"', content)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            bin_dir = tmp_path / "bin"
+            bin_dir.mkdir()
+            home_dir = tmp_path / "home"
+            home_dir.mkdir()
+
+            settings_path = home_dir / ".t3" / "userdata" / "settings.json"
+            settings_path.parent.mkdir(parents=True)
+            settings_path.write_text(json.dumps({"defaultThreadEnvMode": "local"}))
+
+            env = {
+                "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
+                "HOME": str(home_dir),
+            }
+            res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)
+            self.assertEqual(res.returncode, 0, f"setup.sh failed: {res.stderr}")
+            settings_data = json.loads(settings_path.read_text())
+            self.assertEqual(settings_data["defaultThreadEnvMode"], "local")
 
     def test_setup_script_prioritizes_first_antigravity_token_profile(self):
         setup_script = self.repo_root / "scripts" / "setup.sh"
@@ -138,6 +167,7 @@ class TestT3CodeStartup(unittest.TestCase):
                 settings_data["textGenerationModelSelection"],
                 {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
             )
+            self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
             self.assertIn("antigravity-mgh", settings_data["providerInstances"])
             self.assertEqual(settings_data["providerInstances"]["antigravity"]["displayName"], "ANV")
             self.assertEqual(settings_data["providerInstances"]["antigravity-mgh"]["displayName"], "MGH")

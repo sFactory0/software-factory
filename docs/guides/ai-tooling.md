@@ -15,6 +15,7 @@ Modal Sandboxes provide pre-configured integrations for autonomous coding agent 
 
 Passing `--t3` provisions the T3 Code server inside the sandbox:
 - Starts the T3 Code server (`t3 serve`) on internal port `3775`.
+- Defaults new threads to isolated Git worktrees (`"defaultThreadEnvMode": "worktree"` in `/root/.t3/userdata/settings.json` when unset, and in the repository's root `t3.json`).
 - Mounts `t3code-usage-v1` at `/root/.t3-storage` and synchronizes supported conversation state, provider transcripts, and usage caches. Arbitrary repository files and worktrees require Git or filesystem snapshots.
 - Generates an encrypted pairing URL and prints an ASCII QR code in your terminal on launch.
 - Scan the QR code or click the pairing URL to connect your desktop app, browser, or mobile device directly to the sandbox.
