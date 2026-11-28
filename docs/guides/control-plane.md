@@ -89,6 +89,8 @@ A Filesystem Snapshot covers the whole sandbox's root filesystem, including all 
 
 ## API routes
 
+Codex Profile administration uses the existing operator Basic authentication. It is separate from the sandbox-scoped Bearer status route. See [Codex Profiles](ai-tooling.md#codex-profiles) for sign-in, reservations, and rollout requirements.
+
 The API retains its existing `/api/apps` routes and `app_id` fields for Builder Workspaces. The implementation model is still named `FactoryAppRecord`; its `project_id` identifies the T3 Project. The Resource Plane Management API's `projectId` identifies a Resource Plane Project. These literal identifiers are useful when reading payloads or code.
 
 | Method | Route | Authentication | Purpose |
@@ -138,6 +140,10 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run |
 | `POST` | `/api/quotas/settings` | Basic | Enable or pause automatic quota refresher runs |
 | `GET` | `/api/codex/profiles` | Scoped bearer credential | Codex Profile pool status |
+| `GET` | `/api/codex-admin` | Basic | Inspect the selected Modal Profile/environment and production or testing Codex Profiles, including login attempts and owners. |
+| `POST` | `/api/codex-admin/{label}/login` | Basic | Start or resume a device-code login for A/B/C, reserving the profile until completion or expiry. |
+| `POST` | `/api/codex-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current attempt and fence later credential publication. |
+| `POST` | `/api/codex-admin/sandbox/reserve` | Basic | Atomically reserve an available A/C profile for an authenticated CLI launch. |
 
 For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked Builder provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).
 

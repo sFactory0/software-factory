@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import type { QuotaWindow } from "@dashboard/types";
 import { useQuotas } from "@/components/quota-provider";
 import { useDashboard } from "@/components/dashboard-provider";
@@ -43,6 +44,7 @@ export default function QuotasPage() {
         {active && <span role="status" className="text-sm self-center text-muted">{overdue ? "Previous run did not finish. You can retry." : "Checking profiles…"}</span>}
       </div>
       <p className="text-xs text-muted">Manual runs bypass quiet hours and automatic pause. They still require an unused five-hour window and at least 3% weekly quota.</p>
+      <Link href="/codex-profiles" className="inline-block text-sm text-primary-active underline">Manage Codex sign-ins</Link>
       <p className="text-xs text-muted">Codex A/C serve sandboxes. B is reserved for the refresher; profiles on the same account share quota.</p>
     </section>
     {error && <p role="alert" className="text-danger rounded-lg border border-danger p-3">{error} Displayed observations may be out of date.</p>}

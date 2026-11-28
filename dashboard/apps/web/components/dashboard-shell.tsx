@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
   Gauge,
+  KeyRound,
   BookOpen,
   Check,
   ChevronDown,
@@ -79,6 +80,7 @@ export function DashboardShell({
     (scratchpadCatalog.ideas?.length ?? 0) + (scratchpadCatalog.raw?.length ?? 0);
 
   const navItems = [
+    { href: "/codex-profiles", label: "Codex Profiles", count: null, Icon: KeyRound, id: "nav-tab-codex-profiles" },
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {

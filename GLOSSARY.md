@@ -36,6 +36,9 @@ _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner das
 **Builder**:
 The area of the Factory Dashboard for creating and opening Builder Workspaces.
 
+**Codex Profiles**:
+The area of the Factory Dashboard for managing the saved ChatGPT sign-in for each Codex Profile.
+
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
@@ -164,6 +167,9 @@ _Avoid_: Unqualified profile, multi-profile configuration
 **Codex Profile**:
 One reusable ChatGPT sign-in session for the Codex Provider. Multiple profiles can belong to the same ChatGPT account, and each profile has a dedicated usage role. Profiles belonging to the same account share its quota.
 _Avoid_: Unqualified profile, Codex Credential Profile
+
+**Codex Login Attempt**:
+A bounded attempt to establish or replace one Codex Profile's saved ChatGPT sign-in. It retains its identity when the operator leaves and returns to the Factory Dashboard.
 
 **Antigravity Profile**:
 One configured Antigravity sign-in identity used by the Antigravity Provider.

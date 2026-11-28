@@ -49,6 +49,8 @@ def test_pending_owner_is_reusable_only_after_matching_sandbox_exits():
         assert codex_profiles._owner_state(volume, None) == ("in use", "repo-123")
         sandbox.poll.return_value = 0
         assert codex_profiles._owner_state(volume, None) == ("available", None)
+        assert codex_profiles._owner_state(volume, None, environment="dev") == ("available", None)
+        lookup.assert_called_with("repo", "repo-123", include_terminated=True, client=None, environment_name="dev")
 
 
 def test_profile_status_uses_signed_scope(monkeypatch):
