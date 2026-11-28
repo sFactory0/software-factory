@@ -219,12 +219,12 @@ def run_sandbox_launch(
 def _build_infra_help_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox infra",
-        description="Manage Resource Plane, Factory Dashboard, Dashboard Deployer, and Host Ingress Proxy on the VPS.",
+        description="Manage Resource Plane, Factory Dashboard, Deployment Dashboard, and Host Ingress Proxy on the VPS.",
     )
     subparsers = parser.add_subparsers(dest="subcommand", metavar="<subcommand>")
     subparsers.add_parser("deploy", help="Deploy Resource Plane (PostgreSQL & S3) and Resources Dashboard to the VPS via SSH.")
     subparsers.add_parser("dashboard", help="Deploy the Next.js Factory Dashboard and configure Caddy apex routing.")
-    subparsers.add_parser("deployer", help="Deploy the standalone Next.js Dashboard Deployer to deploy.<APPS_BASE_DOMAIN>.")
+    subparsers.add_parser("deployer", help="Deploy the standalone Next.js Deployment Dashboard to deploy.<APPS_BASE_DOMAIN>.")
     subparsers.add_parser("caddy", help="Configure Host Ingress Proxy (/opt/caddy) and backup/restore config.")
     return parser
 

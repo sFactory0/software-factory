@@ -11,6 +11,7 @@ import modal
 
 from sandbox.config import DEFAULT_ORG, resolve_factory_credentials
 from sandbox.db_host import create_database_connection
+from sandbox.deployments import activity
 from sandbox.env_store import resolve_gh_token
 from sandbox.launcher import launch_sandbox
 from sandbox.lifecycle import terminate_sandbox
@@ -337,9 +338,9 @@ class LaunchCoordinator:
         """Lists Factory Apps, auto-pruning ready apps whose sandbox is confirmed terminated."""
         apps = self.store.list_apps()
         liveness_cache: dict[tuple[str, str | None], Literal["running", "terminated", "unknown"]] = {}
-        pruned_sandboxes: set[str] = set()
+        terminated_sandboxes: list[str] = []
         for app in apps:
-            if app.status != "ready" or not app.sandbox_id or app.sandbox_id in pruned_sandboxes:
+            if app.status != "ready" or not app.sandbox_id or app.sandbox_id in terminated_sandboxes:
                 continue
             key = (app.sandbox_id, app.profile)
             state = liveness_cache.get(key)
@@ -352,8 +353,17 @@ class LaunchCoordinator:
                 )
                 liveness_cache[key] = state
             if state == "terminated":
-                self.store.delete_apps_for_sandbox(app.sandbox_id, keep_provisioning=True)
-                pruned_sandboxes.add(app.sandbox_id)
+                terminated_sandboxes.append(app.sandbox_id)
+
+        pruned_sandboxes: set[str] = set()
+        if terminated_sandboxes:
+            try:
+                with activity("Prune terminated sandbox apps"):
+                    for sandbox_id in terminated_sandboxes:
+                        self.store.delete_apps_for_sandbox(sandbox_id, keep_provisioning=True)
+                        pruned_sandboxes.add(sandbox_id)
+            except Exception as exc:
+                logger.debug("Skipping terminated app pruning during maintenance or admission error: %s", exc)
 
         remaining = self.store.list_apps() if pruned_sandboxes else apps
         snapshots = self._snapshot_index(profile=profile)
@@ -361,8 +371,11 @@ class LaunchCoordinator:
 
     def list_primes_with_status(self, *, profile: str | None = None) -> list[PrimeSandboxView]:
         """Lists tracked Prime Sandboxes enriched with live running status and hosted app counts."""
-        primes = self.store.list_primes()
-        apps = self.store.list_apps()
+        if hasattr(self.store, "list_apps_and_primes"):
+            apps, primes = self.store.list_apps_and_primes()
+        else:
+            primes = self.store.list_primes()
+            apps = self.store.list_apps()
         apps_by_sb: dict[str, list[str]] = {}
         for item in apps:
             if item.sandbox_id:

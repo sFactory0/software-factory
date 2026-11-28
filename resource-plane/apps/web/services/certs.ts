@@ -266,6 +266,9 @@ export async function ensureTlsCertificates(
 		if (!sanList.includes("DNS:postgres")) {
 			sanList.push("DNS:postgres");
 		}
+		if (!sanList.includes("DNS:resources-postgres")) {
+			sanList.push("DNS:resources-postgres");
+		}
 		if (!sanList.includes("DNS:neon-postgres")) {
 			sanList.push("DNS:neon-postgres");
 		}

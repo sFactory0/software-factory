@@ -1,6 +1,6 @@
 # Resource Plane Architecture
 
-The Resource Plane provides persistent PostgreSQL databases and S3 buckets for applications developed in Modal sandboxes or on workstations. The Next.js 16 / React 19 application provides the Resources Dashboard and Resource Plane Management API over MCP, alongside PostgreSQL 16 and SeaweedFS containers. Resource Plane Projects group application databases and object storage independently of T3 Projects and Builder Workspaces.
+The Resource Plane provides persistent PostgreSQL databases and S3 buckets for applications developed in Modal sandboxes or on workstations. The Next.js 16 / React 19 application provides the Resources Dashboard and Resources API over MCP, alongside PostgreSQL 16 and SeaweedFS containers. Resource Plane Projects group application databases and object storage independently of T3 Projects and Builder Workspaces.
 
 ## Topology
 
@@ -8,7 +8,7 @@ The Resource Plane provides persistent PostgreSQL databases and S3 buckets for a
 flowchart LR
     Browser["Browser"] -->|"HTTPS + Basic auth"| Caddy["/opt/caddy"]
     Agent["Factory CLI or MCP client"] -->|"HTTPS + bearer token"| Caddy
-    Caddy --> Console["Resources Dashboard &<br/>Resource Plane Management API<br/>db-host-web:3000"]
+    Caddy --> Console["Resources Dashboard &<br/>Resources API<br/>resources-web:3000"]
     Console --> SystemDB["PostgreSQL<br/>neon_control_plane metadata"]
     Console --> S3["SeaweedFS S3:8333"]
     App["Application"] -->|"TLS + database role"| Postgres["PostgreSQL published port"]
@@ -22,9 +22,9 @@ The default `docker-compose.yml` contains only PostgreSQL and SeaweedFS. It does
 
 ## Authentication and API
 
-The Resources Dashboard enforces HTTP Basic Authentication strictly against `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` (shared with Factory Dashboard and Dashboard Deployer, with no legacy credential fallback and fail-closed `500` in production if unset). `modal-sandbox infra deploy` synchronizes `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` from the factory `.env` into `/opt/resource-plane/.env`; local development must configure them in `resource-plane/apps/web/.env.local` to require Basic authentication. See [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
+The Resources Dashboard enforces HTTP Basic Authentication strictly against `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` (shared with Factory Dashboard and Deployment Dashboard, with no legacy credential fallback and fail-closed `500` in production if unset). `modal-sandbox infra deploy` synchronizes `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` from the factory `.env` into `/opt/resource-plane/.env`; local development must configure them in `resource-plane/apps/web/.env.local` to require Basic authentication. See [ADR 0103](../adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md).
 
-The Resource Plane Management API endpoints `POST /api/mcp` and the compatibility `POST /mcp` route use the server's `ADMIN_TOKEN` (fallback `NEON_ADMIN_TOKEN`). Factory clients supply that value through `RESOURCE_PLANE_ADMIN_TOKEN` or the legacy `DB_HOST_ADMIN_TOKEN`.
+The Resources API endpoints `POST /api/mcp` and the compatibility `POST /mcp` route use the server's `ADMIN_TOKEN` (fallback `NEON_ADMIN_TOKEN`). Factory clients supply that value through `RESOURCE_PLANE_ADMIN_TOKEN` or the legacy `DB_HOST_ADMIN_TOKEN`.
 
 The server in `apps/web/mcp/server.ts` registers these eight tools:
 
@@ -55,4 +55,4 @@ Production data lives under `/opt/resource-plane/.data/`, including `postgres/`,
 
 ## Deployment boundary
 
-Host deployment commands use `RESOURCE_PLANE_SSH_KEY` over SSH. Runtime clients use the Resource Plane Management API Admin Token, database Resource Roles, and bucket-scoped Storage Credentials. Keep deployment keys on the deployment host; avoid mapping them into application repositories through `config/env/`. See [secrets](secrets.md) for actual injection and filesystem behavior.
+Host deployment commands use `RESOURCE_PLANE_SSH_KEY` over SSH. Runtime clients use the Resources API Admin Token, database Resource Roles, and bucket-scoped Storage Credentials. Keep deployment keys on the deployment host; avoid mapping them into application repositories through `config/env/`. See [secrets](secrets.md) for actual injection and filesystem behavior.

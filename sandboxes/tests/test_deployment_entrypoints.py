@@ -45,6 +45,22 @@ def test_upgrade_stops_only_after_drain_and_keeps_gate_closed_until_finish(opera
     assert state.admission_status()["owner"] is None
 
 
+def test_prepare_upgrade_ignores_not_yet_deployed_worker_functions(operations, monkeypatch):
+    module, state, function, target = operations
+    monkeypatch.setattr(module.modal.Sandbox, "list", lambda **kwargs: iter([]))
+    missing = Mock()
+    missing.get_current_stats.side_effect = module.modal.exception.NotFoundError("not deployed yet")
+
+    def lookup(app_name, name):
+        return missing if name == "run_resources_deploy" else function
+
+    monkeypatch.setattr(module.modal.Function, "from_name", lookup)
+    module.prepare_upgrade()
+    target.stop.assert_called_once()
+    assert state.admission_status()["owner"] == "deployment-backend-upgrade"
+    module.finish_upgrade()
+
+
 def test_recovering_interrupted_drain_never_stops_existing_work(operations):
     module, state, _, target = operations
     record = state.create_dashboard_deploy()

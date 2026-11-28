@@ -219,10 +219,10 @@ Takes no additional flags; configuration is read from `.env`.
 ### `modal-sandbox infra deployer`
 
 Requires `DEPLOYMENT_BACKEND_URL` pointing to the independently bootstrapped Deployment Backend. See [deployment setup and recovery](deployment-backend.md). The web button deploys Factory Backend before Factory Dashboard; the CLI subcommand here updates only the deployment console itself.
-Deploys the standalone Next.js **Dashboard Deployer** (`dashboard-deployer/`) to `/opt/dashboard-deployer` (`dashboard-deployer-web:3000`) on the VPS, wires `https://deploy.<APPS_BASE_DOMAIN>` through `/opt/caddy/conf/apps/dashboard-deployer.caddy`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
+Deploys the standalone Next.js **Deployment Dashboard** (`dashboard-deployer/`) to `/opt/dashboard-deployer` (`dashboard-deployer-web:3000`) on the VPS, wires `https://deploy.<APPS_BASE_DOMAIN>` through `/opt/caddy/conf/apps/dashboard-deployer.caddy`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
-# Build and deploy standalone Dashboard Deployer to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
+# Build and deploy standalone Deployment Dashboard to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
 modal-sandbox infra deployer
 ```
 
@@ -437,8 +437,8 @@ modal-sandbox infra caddy restore --profile staging --prune --bootstrap
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `--domain` | `resources.<APPS_BASE_DOMAIN>` with `--wildcard` | Resources Dashboard & MCP hostname (`db-host-web:3000` upstream). |
-| `--s3-domain` | Unset | Optional HTTPS hostname for S3 (`neon-seaweedfs:8333` upstream). |
+| `--domain` | `resources.<APPS_BASE_DOMAIN>` with `--wildcard` | Resources Dashboard & MCP hostname (`resources-web:3000` upstream). |
+| `--s3-domain` | Unset | Optional HTTPS hostname for S3 (`resources-seaweedfs:8333` upstream). |
 | `--bootstrap` | `False` | Provision the canonical `/opt/caddy` Compose stack. |
 | `--email` | Unset | Optional ACME email for bootstrap. |
 | `--wildcard` | `False` | Configure Cloudflare DNS-01 wildcard certificate, `resources.<APPS_BASE_DOMAIN>`, and apex Modal CLI routes (`404` on browser paths until `infra dashboard` deploys the UI). |

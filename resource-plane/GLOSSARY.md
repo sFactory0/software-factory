@@ -1,6 +1,6 @@
 # Resource Plane
 
-Application databases and object storage, their access credentials, and the interfaces for managing them. Shared terms, including Resource Plane Project, Resources Dashboard, and Resource Plane Management API, are defined in the [factory glossary](../GLOSSARY.md).
+Application databases and object storage, their access credentials, and the interfaces for managing them. Shared terms, including Resource Plane Project, Resources Dashboard, and Resources API, are defined in the [factory glossary](../GLOSSARY.md).
 
 ## Language
 
@@ -40,10 +40,10 @@ The Resources Dashboard's file explorer for inspecting and managing the contents
 ### Management access
 
 **Admin Token**:
-The management credential authorizing access to the Resource Plane Management API.
+The management credential authorizing access to the Resources API.
 
 **Resources Dashboard Credentials**:
-The shared browser sign-in credentials for the Resources Dashboard, Factory Dashboard, and Dashboard Deployer, separate from application database and storage credentials.
+The shared browser sign-in credentials for the Resources Dashboard, Factory Dashboard, and Deployment Dashboard, separate from application database and storage credentials.
 _Avoid_: Resource Plane Console Credentials, Control Plane Credentials, unqualified dashboard login
 
 **Master Database Credentials**:

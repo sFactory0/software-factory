@@ -94,7 +94,7 @@ if [ "${NEEDS_CERT}" = true ]; then
   else
     SAN_ENTRIES="DNS:${PUBLIC_HOST}"
   fi
-  SAN_ENTRIES="${SAN_ENTRIES}, DNS:localhost, IP:127.0.0.1, IP:::1, DNS:postgres, DNS:neon-postgres"
+  SAN_ENTRIES="${SAN_ENTRIES}, DNS:localhost, IP:127.0.0.1, IP:::1, DNS:postgres, DNS:resources-postgres, DNS:neon-postgres"
 
   cat <<EOF > "${TEMP_EXT}"
 subjectAltName = ${SAN_ENTRIES}

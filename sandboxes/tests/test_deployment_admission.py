@@ -110,3 +110,66 @@ def test_state_lookup_refreshes_after_an_independent_service_upgrade(monkeypatch
     _admission.send("admission_status")
     old.remote.assert_called_once()
     new.remote.assert_called_once()
+
+
+def test_read_only_routes_bypass_maintenance_tracking_while_writes_stay_gated(tracked):
+    app = FastAPI()
+    app.add_middleware(_admission.MaintenanceMiddleware)
+
+    @app.get("/api/sandboxes")
+    def sandboxes():
+        return {"items": [], "active": len(tracked.admission_status()["active"])}
+
+    @app.get("/api/apps")
+    def apps():
+        return {"active": len(tracked.admission_status()["active"])}
+
+    @app.get("/api/primes")
+    def primes():
+        return {"active": len(tracked.admission_status()["active"])}
+
+    @app.get("/api/launches/{request_id}")
+    def launch_status(request_id: str):
+        return {"id": request_id, "active": len(tracked.admission_status()["active"])}
+
+    @app.get("/api/scratchpad/notes/{filename}")
+    def scratchpad_note(filename: str):
+        return {"filename": filename, "active": len(tracked.admission_status()["active"])}
+
+    @app.post("/api/apps")
+    def create_app():
+        return {"ok": True}
+
+    client = TestClient(app)
+    assert client.get("/api/sandboxes").json()["active"] == 0
+    assert client.get("/api/apps").json()["active"] == 0
+    assert client.get("/api/primes").json()["active"] == 0
+    assert client.get("/api/launches/req-1").json()["active"] == 0
+    # Lazy note fetch caches on miss, so it remains tracked by admission.
+    assert client.get("/api/scratchpad/notes/idea.md").json()["active"] == 1
+
+    tracked.close_admission("release")
+    assert client.get("/api/sandboxes").status_code == 200
+    assert client.get("/api/apps").status_code == 200
+    assert client.get("/api/primes").status_code == 200
+    assert client.get("/api/launches/req-1").status_code == 200
+    assert client.get("/api/scratchpad/notes/idea.md").status_code == 503
+    assert client.post("/api/apps").status_code == 503
+
+
+def test_read_only_state_operations_skip_activity_tracking(tmp_path, monkeypatch):
+    from sandbox.apps import FactoryStateStore
+    from sandbox.apps._state_rpc import READ_ONLY_STATE_OPERATIONS
+
+    monkeypatch.setenv("FACTORY_MAINTENANCE_TRACKING", "1")
+    reserve_mock = Mock(return_value="tok")
+    monkeypatch.setattr(_admission, "reserve", reserve_mock)
+
+    assert {"list_apps", "list_primes", "list_apps_and_primes", "get_launch", "get_quota_state"} <= READ_ONLY_STATE_OPERATIONS
+    assert "delete_apps_for_sandbox" not in READ_ONLY_STATE_OPERATIONS
+    assert "cache_scratchpad_body" not in READ_ONLY_STATE_OPERATIONS
+
+    store = FactoryStateStore(root_dir=tmp_path)
+    apps, primes = store.list_apps_and_primes()
+    assert apps == [] and primes == []
+    reserve_mock.assert_not_called()

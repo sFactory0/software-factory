@@ -9,4 +9,5 @@ export interface ServiceHealth {
 export interface ServicesHealth {
 	postgres: ServiceHealth;
 	seaweedfs: ServiceHealth;
+	resources_commit?: string | null;
 }

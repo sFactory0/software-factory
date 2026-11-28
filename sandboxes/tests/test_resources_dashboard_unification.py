@@ -56,7 +56,7 @@ class TestResourcesDashboardUnification(unittest.TestCase):
             self.vps_config,
             "resource-plane",
             "resources.apps.example.com",
-            "db-host-web:3000",
+            "resources-web:3000",
             caddy_dir="/opt/caddy",
             container_name="caddy",
             network="dbhost-network",
@@ -150,6 +150,9 @@ class TestResourcesDashboardUnification(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("Factory Dashboard", deployer_src)
+        self.assertIn("Resources Dashboard", deployer_src)
         self.assertIn("Factory Docs", deployer_src)
+        self.assertIn("Deployment Dashboard", deployer_src)
+        self.assertNotIn("Dashboard Deployer", deployer_src)
         self.assertNotIn("Sandbox Web Dashboard", deployer_src)
         self.assertNotIn("Documentation Web App", deployer_src)

@@ -265,7 +265,20 @@ class TestInfraDeploy(unittest.TestCase):
         mock_exec.return_value = (0, "Success output")
         mock_env_sync.return_value = (True, ["RESOURCE_PLANE_DOMAIN"])
 
-        with patch.dict(os.environ, {"WEB_UI_USERNAME": "admin", "WEB_UI_PASSWORD": "secret"}, clear=True):
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "WEB_UI_USERNAME": "admin",
+                    "WEB_UI_PASSWORD": "secret",
+                    "SOFTWARE_FACTORY_FORCE_ENV": "1",
+                    "SOFTWARE_FACTORY_COMMIT": "f" * 40,
+                    "SOFTWARE_FACTORY_COMMIT_SHORT": "fffffff",
+                    "SOFTWARE_FACTORY_DIRTY": "0",
+                },
+                clear=True,
+            ),
+        ):
             code = deploy_resource_plane(self.sample_config, stream=False)
         self.assertEqual(code, 0)
         mock_ssh.assert_called_once()
@@ -274,7 +287,11 @@ class TestInfraDeploy(unittest.TestCase):
         mock_exec.assert_called_once()
         self.assertEqual(
             mock_exec.call_args.kwargs["env_vars"],
-            {"WEB_UI_USERNAME": "admin", "WEB_UI_PASSWORD": "secret"},
+            {
+                "WEB_UI_USERNAME": "admin",
+                "WEB_UI_PASSWORD": "secret",
+                "NEXT_PUBLIC_RESOURCES_COMMIT": "f" * 40,
+            },
         )
         mock_env_sync.assert_called_once()
 

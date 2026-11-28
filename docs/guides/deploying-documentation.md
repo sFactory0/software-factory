@@ -36,11 +36,11 @@ Because `*.<APPS_BASE_DOMAIN>` routes to the VPS Host Ingress Proxy, wire `https
 2. Attach `docs.<APPS_BASE_DOMAIN>` as a Custom Domain on that Cloudflare Pages project.
 3. Ensure an explicit `CNAME` record for `docs.<APPS_BASE_DOMAIN>` points to the Cloudflare Pages target (`<project>.pages.dev`) so Cloudflare handles `docs.<APPS_BASE_DOMAIN>` directly rather than falling through to the VPS wildcard record.
 
-## Deploy via Dashboard Deployer
+## Deploy via Deployment Dashboard
 
-Open **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) and click **Deploy Factory Docs**.
+Open **Deployment Dashboard** (`https://deploy.<APPS_BASE_DOMAIN>`) and click **Deploy Factory Docs**.
 
-The **Deployment Backend** (`POST /api/docs/deploy`) spawns `run_docs_deploy` in a dedicated `docs_deploy_image` container, clones `main` from GitHub, runs `zensical build --strict`, writes `/deploy-info.json` (`commit`, `commit_short`, `deployed_at`) into `site/`, and uploads `site/` to Cloudflare Pages via Wrangler. **Dashboard Deployer** polls deployment logs independently of **Factory Dashboard** deploys and displays the live deployed commit from `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`.
+The **Deployment Backend** (`POST /api/docs/deploy`) spawns `run_docs_deploy` in a dedicated `docs_deploy_image` container, clones `main` from GitHub, runs `zensical build --strict`, writes `/deploy-info.json` (`commit`, `commit_short`, `deployed_at`) into `site/`, and uploads `site/` to Cloudflare Pages via Wrangler. **Deployment Dashboard** polls deployment logs independently of **Factory Dashboard** deploys and displays the live deployed commit from `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`.
 
 ## Manual CLI Deployment on Cloudflare Pages
 

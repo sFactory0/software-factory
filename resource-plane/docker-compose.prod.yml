@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: neon-postgres
+    container_name: resources-postgres
     restart: unless-stopped
     command:
       - postgres
@@ -25,7 +25,7 @@ services:
 
   seaweedfs:
     image: chrislusf/seaweedfs:latest
-    container_name: neon-seaweedfs
+    container_name: resources-seaweedfs
     restart: unless-stopped
     ports:
       - "${HOST_BIND_IP:-0.0.0.0}:${S3_PORT:-8333}:8333"
@@ -33,14 +33,18 @@ services:
     volumes:
       - ./.data/seaweedfs:/data
     networks:
-      - dbhost-network
+      dbhost-network:
+        aliases:
+          - neon-seaweedfs
 
   web:
     build:
       context: .
       dockerfile: Dockerfile
       target: runner
-    container_name: db-host-web
+      args:
+        NEXT_PUBLIC_RESOURCES_COMMIT: ${NEXT_PUBLIC_RESOURCES_COMMIT:-}
+    container_name: resources-web
     restart: unless-stopped
     ports:
       - "${HOST_BIND_IP:-0.0.0.0}:${WEB_PORT:-3000}:3000"
@@ -48,6 +52,7 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - HOST_BIND_IP=${HOST_BIND_IP:-0.0.0.0}
+      - NEXT_PUBLIC_RESOURCES_COMMIT=${NEXT_PUBLIC_RESOURCES_COMMIT:-}
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - PUBLIC_POSTGRES_PORT=${POSTGRES_PORT:-54320}
@@ -69,7 +74,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./.data:/app/.data
     networks:
-      - dbhost-network
+      dbhost-network:
+        aliases:
+          - db-host-web
     depends_on:
       - postgres
       - seaweedfs

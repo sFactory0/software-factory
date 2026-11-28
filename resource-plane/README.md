@@ -1,6 +1,6 @@
 # Resource Plane
 
-The persistence subsystem of Software Factory: a Next.js 16 / React 19 application providing the Resources Dashboard and Resource Plane Management API over MCP for PostgreSQL 16 databases and SeaweedFS S3 buckets.
+The persistence subsystem of Software Factory: a Next.js 16 / React 19 application providing the Resources Dashboard and Resources API over MCP for PostgreSQL 16 databases and SeaweedFS S3 buckets.
 
 Resource Plane Projects group application databases and object storage. They are separate from T3 Projects and Builder Workspaces. See the [factory glossary](../GLOSSARY.md) for shared terms.
 
@@ -29,7 +29,7 @@ ADMIN_TOKEN=replace-with-a-random-local-mcp-token
 pnpm dev
 ```
 
-Visit `http://localhost:3000`. Resource operations trigger the Auto-Bootstrapper, which creates/starts `neon-postgres` and `neon-seaweedfs`, initializes the `neon_control_plane` metadata database, applies migrations, and generates TLS certificates. Master database and storage credentials are generated into the web process's `.env.local` when absent. Explicit Resources Dashboard Credentials above ensure the Next.js middleware requires authentication.
+Visit `http://localhost:3000`. Resource operations trigger the Auto-Bootstrapper, which creates/starts `resources-postgres` and `resources-seaweedfs`, initializes the `neon_control_plane` metadata database, applies migrations, and generates TLS certificates. Master database and storage credentials are generated into the web process's `.env.local` when absent. Explicit Resources Dashboard Credentials above ensure the Next.js middleware requires authentication.
 
 Development data defaults to `resource-plane/apps/web/.data/`. PostgreSQL uses port 5432 when available, falls back to 54320, or honors `POSTGRES_PORT`; inspect `/api/health` for the selected port. S3 uses port 8333. Containers bind to loopback by default in development.
 
@@ -60,8 +60,8 @@ Public HTTPS uses the sibling Caddy stack at `/opt/caddy` at `https://resources.
 
 ## Authentication and MCP
 
-- Resources Dashboard Credentials: `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` (shared with Factory Dashboard and Dashboard Deployer; fails closed with HTTP `500` in production if unset, with no fallback).
-- Resource Plane Management API: server `ADMIN_TOKEN` (fallback `NEON_ADMIN_TOKEN`); clients pass it as `Authorization: Bearer <token>` to `POST /api/mcp` or `POST /mcp`.
+- Resources Dashboard Credentials: `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` (shared with Factory Dashboard and Deployment Dashboard; fails closed with HTTP `500` in production if unset, with no fallback).
+- Resources API: server `ADMIN_TOKEN` (fallback `NEON_ADMIN_TOKEN`); clients pass it as `Authorization: Bearer <token>` to `POST /api/mcp` or `POST /mcp`.
 - Public metadata: `GET /api/ca.crt` and `GET /api/health` bypass Basic authentication.
 
 The HTTP handler accepts JSON-RPC POST requests; a GET SSE stream is not implemented. For stdio, run `pnpm --filter @repo/web mcp` from `resource-plane/`, with its service environment configured. Set the MCP client's working directory to your actual checkout rather than an old standalone `/opt/db-host` path.

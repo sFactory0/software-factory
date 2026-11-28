@@ -26,7 +26,7 @@ class DashboardDeployConflictError(RuntimeError):
 
 
 class DashboardDeployPayload(BaseModel):
-    """HTTP payload submitted from Dashboard Deployer to deploy main to App Base Domain."""
+    """HTTP payload submitted from Deployment Dashboard to deploy main to App Base Domain."""
 
     target: DashboardDeployTargetKind = "apex"
 

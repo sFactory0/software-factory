@@ -17,8 +17,8 @@ import subprocess
 import sys
 import tempfile
 
-from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
+from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.source_transfer import stream_source_archive
 
 
@@ -345,6 +345,17 @@ def sync_local_env_credentials(
     return sync_env_keys(env_file_path, keys_to_set)
 
 
+def _resolve_resources_commit(factory_root: Path) -> str | None:
+    prov = resolve_host_software_factory_provenance(factory_root)
+    short = prov.get("SOFTWARE_FACTORY_COMMIT_SHORT", "").strip()
+    commit = prov.get("SOFTWARE_FACTORY_COMMIT", "").strip()
+    if not short or short == "unknown":
+        return None
+    if prov.get("SOFTWARE_FACTORY_DIRTY") == "1":
+        return f"{short}*"
+    return commit if commit and commit != "unknown" else short
+
+
 def deploy_resource_plane(
     config: VpsSshConfig | None = None,
     stream: bool = True,
@@ -358,6 +369,11 @@ def deploy_resource_plane(
     except RuntimeError as exc:
         print(f"❌ {exc}", file=sys.stderr)
         return 1
+
+    deploy_env = dict(web_ui_creds)
+    resources_commit = _resolve_resources_commit(factory_root)
+    if resources_commit:
+        deploy_env["NEXT_PUBLIC_RESOURCES_COMMIT"] = resources_commit
 
     print(f"\n🚀 Deploying Resource Plane to VPS {cfg.user}@{cfg.host}:{cfg.port}...")
     print(f"   Remote directory: {cfg.remote_dir}")
@@ -389,7 +405,7 @@ def deploy_resource_plane(
 
     # 4. Run remote deploy.sh
     print("==> Executing remote deploy.sh (starting containers & migrations)...")
-    code, output = execute_remote_deploy(cfg, stream=stream, env_vars=web_ui_creds)
+    code, output = execute_remote_deploy(cfg, stream=stream, env_vars=deploy_env)
     if code != 0:
         print(f"\n❌ Remote deployment failed with exit code {code}.", file=sys.stderr)
         if output:
@@ -402,6 +418,8 @@ def deploy_resource_plane(
     print(f"   SeaweedFS S3 Port:   8333")
 
     if sync_env:
+        from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
+
         admin_token = fetch_remote_admin_token(cfg)
         root_env = factory_root / ".env"
         dotenv_map = parse_env_file(root_env) if root_env.is_file() else {}

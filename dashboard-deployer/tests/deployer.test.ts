@@ -7,6 +7,7 @@ import {
 import {
   fetchLiveDashboardHealth,
   fetchLiveDocsInfo,
+  fetchLiveResourcesHealth,
   gatherDeployerStatus,
   isSubdomainOf,
   normalizeBaseDomain,
@@ -17,8 +18,10 @@ import {
 import {
   DashboardDeployRecordSchema,
   DocsDeployRecordSchema,
+  ResourcesDeployRecordSchema,
   isActiveDashboardDeploy,
   isActiveDocsDeploy,
+  isActiveResourcesDeploy,
 } from "../lib/deploy-types";
 
 describe("dashboard-deployer", () => {
@@ -27,6 +30,7 @@ describe("dashboard-deployer", () => {
     expect(isExemptFromBasicAuth("/_next/static/chunk.js")).toBe(true);
     expect(isExemptFromBasicAuth("/")).toBe(false);
     expect(isExemptFromBasicAuth("/api/deploy")).toBe(false);
+    expect(isExemptFromBasicAuth("/api/resources/deploy")).toBe(false);
     expect(isExemptFromBasicAuth("/api/docs/deploy")).toBe(false);
 
     const token = Buffer.from("admin:s3cr3t").toString("base64");
@@ -105,6 +109,34 @@ describe("dashboard-deployer", () => {
           { status: 202 },
         );
       }
+      if (url === "https://deployment.modal.run/api/resources/deploy" && (!init?.method || init.method === "GET")) {
+        return Response.json({
+          deploy: {
+            deploy_id: "res-1",
+            status: "ready",
+            current_label: "Live at https://resources.apps.example.com",
+            target_url: "https://resources.apps.example.com",
+            commit: "5566778899aabbcc",
+            commit_short: "5566778",
+            logs: ["Resources deployed"],
+            created_at: "2026-11-27T12:08:00Z",
+            updated_at: "2026-11-27T12:09:00Z",
+          },
+        });
+      }
+      if (url === "https://deployment.modal.run/api/resources/deploy" && init?.method === "POST") {
+        return Response.json(
+          {
+            deploy_id: "res-2",
+            status: "queued",
+            current_label: "Queued Resources Dashboard deployment",
+            commit_short: "abc1234",
+            created_at: "2026-11-27T12:12:00Z",
+            updated_at: "2026-11-27T12:12:00Z",
+          },
+          { status: 202 },
+        );
+      }
       if (url === "https://deployment.modal.run/api/docs/deploy" && (!init?.method || init.method === "GET")) {
         return Response.json({
           deploy: {
@@ -138,6 +170,13 @@ describe("dashboard-deployer", () => {
       if (url === "https://apps.example.com/api/health") {
         return Response.json({ status: "ok", dashboard_commit: "deadbee" });
       }
+      if (url === "https://resources.apps.example.com/api/health") {
+        return Response.json({
+          postgres: { status: "healthy" },
+          seaweedfs: { status: "healthy" },
+          resources_commit: "5566778899aabbcc",
+        });
+      }
       if (url === "https://docs.apps.example.com/deploy-info.json") {
         return Response.json({
           commit: "99887766554433221100",
@@ -160,13 +199,17 @@ describe("dashboard-deployer", () => {
 
     const status = await gatherDeployerStatus({ fetchImpl: mockFetch, env });
     expect(status.target_url).toBe("https://apps.example.com");
+    expect(status.resources_target_url).toBe("https://resources.apps.example.com");
     expect(status.docs_target_url).toBe("https://docs.apps.example.com");
     expect(status.control_plane_version?.commit_short).toBe("1234567");
     expect(status.live_dashboard_commit).toBe("deadbee");
     expect(status.live_dashboard_reachable).toBe(true);
+    expect(status.live_resources_commit).toBe("5566778899aabbcc");
+    expect(status.live_resources_reachable).toBe(true);
     expect(status.live_docs_commit).toBe("9988776");
     expect(status.live_docs_reachable).toBe(true);
     expect(status.latest_deploy?.deploy_id).toBe("dash-1");
+    expect(status.latest_resources_deploy?.deploy_id).toBe("res-1");
     expect(status.latest_docs_deploy?.deploy_id).toBe("docs-1");
     expect(status.deployer_commit).toBe("faceb00");
 
@@ -179,6 +222,15 @@ describe("dashboard-deployer", () => {
     expect(postDashRes.status).toBe(202);
     const createdDash = DashboardDeployRecordSchema.parse(await postDashRes.json());
     expect(isActiveDashboardDeploy(createdDash)).toBe(true);
+
+    const postResourcesRes = await proxyControlPlaneRequest("/api/resources/deploy", {
+      method: "POST",
+      fetchImpl: mockFetch,
+      env,
+    });
+    expect(postResourcesRes.status).toBe(202);
+    const createdResources = ResourcesDeployRecordSchema.parse(await postResourcesRes.json());
+    expect(isActiveResourcesDeploy(createdResources)).toBe(true);
 
     const postDocsRes = await proxyControlPlaneRequest("/api/docs/deploy", {
       method: "POST",
@@ -193,6 +245,11 @@ describe("dashboard-deployer", () => {
       throw new Error("timeout");
     });
     expect(unreachableDash).toEqual({ commit: null, reachable: false });
+
+    const unreachableResources = await fetchLiveResourcesHealth("https://resources.apps.example.com", async () => {
+      throw new Error("timeout");
+    });
+    expect(unreachableResources).toEqual({ commit: null, reachable: false });
 
     const unreachableDocs = await fetchLiveDocsInfo("https://docs.apps.example.com", async () => {
       return new Response("Not Found", { status: 404 });
@@ -216,6 +273,7 @@ describe("independent deployment status and recovery", () => {
         return Response.json({ deploy: { deploy_id: "dash-1", status: "backend", current_label: "Replacing backend",
           commit: "a".repeat(40), logs: ["Old backend drained"], created_at: "now", updated_at: "now" } });
       }
+      if (url === "https://deployment.modal.run/api/resources/deploy") return Response.json({ deploy: null });
       if (url === "https://deployment.modal.run/api/docs/deploy") return Response.json({ deploy: null });
       return Response.json({ status: "ok", dashboard_commit: "old" });
     };

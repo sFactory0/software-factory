@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   BookOpen,
   CheckCircle2,
+  Database,
   ExternalLink,
   GitBranch,
   Globe,
@@ -18,15 +19,50 @@ import {
 import {
   extractApiError,
   isActiveDashboardDeploy,
+  isActiveDeployStatus,
   isActiveDocsDeploy,
+  isActiveResourcesDeploy,
   type AnyDeployRecord,
   type AnyDeployStatus,
   type DashboardDeployRecord,
   type DeployerStatusPayload,
   type DocsDeployRecord,
+  type ResourcesDeployRecord,
 } from "@/lib/deploy-types";
 
-type ConfirmTarget = "dashboard" | "docs" | "retry" | null;
+type ConfirmTarget = "dashboard" | "resources" | "docs" | "retry" | null;
+
+function useDeployPolling<T extends AnyDeployRecord>(
+  runningId: string | null,
+  urlPrefix: string,
+  onUpdate: (record: T) => void,
+  onComplete: () => void,
+) {
+  useEffect(() => {
+    if (!runningId) return;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`${urlPrefix}/${encodeURIComponent(runningId)}`, {
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const next = (await res.json()) as T;
+        if (cancelled) return;
+        onUpdate(next);
+        if (!isActiveDeployStatus(next.status)) {
+          onComplete();
+        }
+      } catch {
+        // Polling is best-effort; retry on next tick.
+      }
+    }, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [runningId, urlPrefix, onUpdate, onComplete]);
+}
 
 function formatTimestamp(raw: string | null | undefined): string {
   if (!raw) return "—";
@@ -274,9 +310,11 @@ function DeployStackSection({
 export function DeployerConsole() {
   const [status, setStatus] = useState<DeployerStatusPayload | null>(null);
   const [activeDeploy, setActiveDeploy] = useState<DashboardDeployRecord | null>(null);
+  const [activeResourcesDeploy, setActiveResourcesDeploy] = useState<ResourcesDeployRecord | null>(null);
   const [activeDocsDeploy, setActiveDocsDeploy] = useState<DocsDeployRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [submittingDashboard, setSubmittingDashboard] = useState(false);
+  const [submittingResources, setSubmittingResources] = useState(false);
   const [submittingDocs, setSubmittingDocs] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
@@ -291,6 +329,7 @@ export function DeployerConsole() {
       const data = (await res.json()) as DeployerStatusPayload;
       setStatus(data);
       setActiveDeploy(data.latest_deploy);
+      setActiveResourcesDeploy(data.latest_resources_deploy);
       setActiveDocsDeploy(data.latest_docs_deploy);
       setBannerError(data.control_plane_error);
     } catch (err) {
@@ -311,6 +350,7 @@ export function DeployerConsole() {
         if (cancelled) return;
         setStatus(data);
         setActiveDeploy(data.latest_deploy);
+        setActiveResourcesDeploy(data.latest_resources_deploy);
         setActiveDocsDeploy(data.latest_docs_deploy);
         setBannerError(data.control_plane_error);
       })
@@ -327,63 +367,30 @@ export function DeployerConsole() {
     };
   }, []);
 
+  const refreshAfterComplete = useCallback(() => {
+    void loadStatus(false);
+  }, [loadStatus]);
+
   const runningDeployId = isActiveDashboardDeploy(activeDeploy)
     ? (activeDeploy?.deploy_id ?? null)
+    : null;
+
+  const runningResourcesDeployId = isActiveResourcesDeploy(activeResourcesDeploy)
+    ? (activeResourcesDeploy?.deploy_id ?? null)
     : null;
 
   const runningDocsDeployId = isActiveDocsDeploy(activeDocsDeploy)
     ? (activeDocsDeploy?.deploy_id ?? null)
     : null;
 
-  useEffect(() => {
-    if (!runningDeployId) return;
-    let cancelled = false;
-    const timer = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/deploy/${encodeURIComponent(runningDeployId)}`, {
-          cache: "no-store",
-        });
-        if (!res.ok || cancelled) return;
-        const next = (await res.json()) as DashboardDeployRecord;
-        if (cancelled) return;
-        setActiveDeploy(next);
-        if (!isActiveDashboardDeploy(next)) {
-          void loadStatus(false);
-        }
-      } catch {
-        // Polling is best-effort; retry on next tick.
-      }
-    }, 2500);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [runningDeployId, loadStatus]);
-
-  useEffect(() => {
-    if (!runningDocsDeployId) return;
-    let cancelled = false;
-    const timer = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/docs/deploy/${encodeURIComponent(runningDocsDeployId)}`, {
-          cache: "no-store",
-        });
-        if (!res.ok || cancelled) return;
-        const next = (await res.json()) as DocsDeployRecord;
-        if (cancelled) return;
-        setActiveDocsDeploy(next);
-        if (!isActiveDocsDeploy(next)) {
-          void loadStatus(false);
-        }
-      } catch {
-        // Polling is best-effort; retry on next tick.
-      }
-    }, 2500);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [runningDocsDeployId, loadStatus]);
+  useDeployPolling<DashboardDeployRecord>(runningDeployId, "/api/deploy", setActiveDeploy, refreshAfterComplete);
+  useDeployPolling<ResourcesDeployRecord>(
+    runningResourcesDeployId,
+    "/api/resources/deploy",
+    setActiveResourcesDeploy,
+    refreshAfterComplete,
+  );
+  useDeployPolling<DocsDeployRecord>(runningDocsDeployId, "/api/docs/deploy", setActiveDocsDeploy, refreshAfterComplete);
 
   const triggerDashboardDeploy = useCallback(async (retry = false) => {
     setConfirmTarget(null);
@@ -405,6 +412,24 @@ export function DeployerConsole() {
     }
   }, [activeDeploy]);
 
+  const triggerResourcesDeploy = useCallback(async () => {
+    setConfirmTarget(null);
+    setSubmittingResources(true);
+    setBannerError(null);
+    try {
+      const res = await fetch("/api/resources/deploy", { method: "POST" });
+      if (!res.ok) {
+        throw new Error(await extractApiError(res));
+      }
+      const record = (await res.json()) as ResourcesDeployRecord;
+      setActiveResourcesDeploy(record);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmittingResources(false);
+    }
+  }, []);
+
   const triggerDocsDeploy = useCallback(async () => {
     setConfirmTarget(null);
     setSubmittingDocs(true);
@@ -424,12 +449,17 @@ export function DeployerConsole() {
   }, []);
 
   const dashboardDeployRunning = submittingDashboard || isActiveDashboardDeploy(activeDeploy);
+  const resourcesDeployRunning = submittingResources || isActiveResourcesDeploy(activeResourcesDeploy);
   const docsDeployRunning = submittingDocs || isActiveDocsDeploy(activeDocsDeploy);
   const targetDomain = status?.apps_base_domain ?? "App Base Domain";
+  const resourcesDomain = status?.apps_base_domain
+    ? `resources.${status.apps_base_domain}`
+    : "resources.<APPS_BASE_DOMAIN>";
   const docsDomain = status?.apps_base_domain
     ? `docs.${status.apps_base_domain}`
     : "docs.<APPS_BASE_DOMAIN>";
   const targetUrl = status?.target_url ?? activeDeploy?.target_url ?? null;
+  const resourcesTargetUrl = status?.resources_target_url ?? activeResourcesDeploy?.target_url ?? null;
   const docsTargetUrl = status?.docs_target_url ?? activeDocsDeploy?.target_url ?? null;
   const cpVersion = status?.control_plane_version;
   const cpDisabled = loading || status?.deployment_backend_configured === false;
@@ -444,7 +474,7 @@ export function DeployerConsole() {
             </div>
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-semibold tracking-tight text-ink flex flex-wrap items-center gap-2">
-                <span>Dashboard Deployer</span>
+                <span>Deployment Dashboard</span>
                 {cpVersion?.commit_short && cpVersion.commit_short !== "unknown" && (
                   <span
                     title={`Factory Backend Ref: ${cpVersion.ref} | Commit: ${cpVersion.commit}`}
@@ -456,7 +486,7 @@ export function DeployerConsole() {
                 )}
                 {status?.deployer_commit && status.deployer_commit !== "unknown" && (
                   <span
-                    title={`Deployer Commit: ${status.deployer_commit}`}
+                    title={`Deployment Dashboard Commit: ${status.deployer_commit}`}
                     className="text-[11px] px-2 py-0.5 rounded-full bg-surface-card text-muted font-mono border border-hairline"
                   >
                     Deployer {status.deployer_commit.slice(0, 7)}
@@ -498,7 +528,7 @@ export function DeployerConsole() {
             </>
           }
           buttonLabel="Deploy Factory Dashboard"
-          buttonDisabled={dashboardDeployRunning || cpDisabled}
+          buttonDisabled={dashboardDeployRunning || resourcesDeployRunning || cpDisabled}
           deployRunning={dashboardDeployRunning}
           activeDeploy={activeDeploy}
           onDeployClick={() => setConfirmTarget("dashboard")}
@@ -513,6 +543,38 @@ export function DeployerConsole() {
           latestTitle="Latest Dashboard Deployment"
           emptyText="No dashboard deployments recorded yet."
           openLabel="Open Factory Dashboard"
+        />
+
+        <DeployStackSection
+          eyebrowIcon={<Database className="w-3.5 h-3.5" />}
+          eyebrow="Target Resource Plane Stack"
+          title="Resources Dashboard"
+          description={
+            <>
+              Builds and deploys the single-unit <span className="font-mono text-ink">resource-plane</span>{" "}
+              stack (Resources Dashboard and Resources API) from{" "}
+              <span className="font-mono text-ink">main</span> to{" "}
+              <span className="font-mono text-ink">{resourcesDomain}</span> while preserving{" "}
+              <span className="font-mono text-ink">.env</span> and{" "}
+              <span className="font-mono text-ink">.data/</span>. Factory Backend stays online;
+              requires prior CLI bootstrap.
+            </>
+          }
+          buttonLabel="Deploy Resources Dashboard"
+          buttonDisabled={resourcesDeployRunning || dashboardDeployRunning || cpDisabled}
+          deployRunning={resourcesDeployRunning}
+          activeDeploy={activeResourcesDeploy}
+          onDeployClick={() => setConfirmTarget("resources")}
+          domainTileLabel="Resources Domain"
+          domainText={status?.apps_base_domain ? resourcesDomain : null}
+          targetUrl={resourcesTargetUrl}
+          liveCommitLabel="Live Resources Commit"
+          liveCommit={status?.live_resources_commit ?? null}
+          liveReachable={status?.live_resources_reachable ?? false}
+          loading={loading}
+          latestTitle="Latest Resources Deployment"
+          emptyText="No resources deployments recorded yet."
+          openLabel="Open Resources Dashboard"
         />
 
         <DeployStackSection
@@ -559,7 +621,13 @@ export function DeployerConsole() {
           >
             <div className="flex items-start justify-between gap-3">
               <h3 id="deploy-confirm-title" className="text-base font-semibold text-ink">
-                {confirmTarget === "docs" ? "Deploy Factory Docs" : confirmTarget === "retry" ? "Retry Factory Dashboard" : "Deploy Factory Dashboard"}
+                {confirmTarget === "docs"
+                  ? "Deploy Factory Docs"
+                  : confirmTarget === "resources"
+                    ? "Deploy Resources Dashboard"
+                    : confirmTarget === "retry"
+                      ? "Retry Factory Dashboard"
+                      : "Deploy Factory Dashboard"}
               </h3>
               <button
                 type="button"
@@ -579,6 +647,9 @@ export function DeployerConsole() {
                 <>Deploy Factory Backend and Factory Dashboard from one commit on main?
                   Backend operations pause while existing work drains, for up to 15 minutes,
                   and while the backend is replaced. Running sandboxes keep running.</>
+              ) : confirmTarget === "resources" ? (
+                <>Deploy Resources Dashboard and Resources API from main to {resourcesDomain}?
+                  Existing .env and .data/ persistence stay intact; Factory Backend remains online.</>
               ) : (
                 <>Build Factory Docs from main and publish to {docsDomain}?</>
               )}
@@ -595,7 +666,11 @@ export function DeployerConsole() {
               <button
                 type="button"
                 onClick={() =>
-                  void (confirmTarget === "docs" ? triggerDocsDeploy() : triggerDashboardDeploy(confirmTarget === "retry"))
+                  void (confirmTarget === "docs"
+                    ? triggerDocsDeploy()
+                    : confirmTarget === "resources"
+                      ? triggerResourcesDeploy()
+                      : triggerDashboardDeploy(confirmTarget === "retry"))
                 }
                 className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-semibold text-on-primary"
               >

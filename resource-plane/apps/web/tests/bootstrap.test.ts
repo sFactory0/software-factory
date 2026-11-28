@@ -47,6 +47,8 @@ test('Root CA & Server TLS Certificate Provisioning Seam', async (t) => {
     assert.strictEqual(serverX509.issuer, 'CN=Neon Local Root CA')
     const sans = serverX509.subjectAltName || ''
     assert.ok(sans.includes('DNS:localhost'), 'SANs must include DNS:localhost')
+    assert.ok(sans.includes('DNS:resources-postgres'), 'SANs must include DNS:resources-postgres')
+    assert.ok(sans.includes('DNS:neon-postgres'), 'SANs must include DNS:neon-postgres')
     assert.ok(sans.includes('IP Address:127.0.0.1'), 'SANs must include IP Address:127.0.0.1')
     assert.ok(
       sans.includes('IP Address:::1') || sans.includes('::1') || sans.includes('0:0:0:0:0:0:0:1'),
@@ -158,13 +160,13 @@ test('Auto-Bootstrapper & System Database', async (t) => {
     assert.strictEqual(typeof free, 'boolean')
   })
 
-  await t.test('bootstrapContainers starts neon-postgres and neon-seaweedfs', async () => {
+  await t.test('bootstrapContainers starts resources-postgres and resources-seaweedfs', async () => {
     const ports = await bootstrapContainers()
     assert.ok(ports.postgresPort === 5432 || ports.postgresPort === 54320)
     assert.strictEqual(ports.seaweedfsS3Port, 8333)
 
     // Verify containers are running via docker inspect
-    const pgInspect = await inspectContainer('neon-postgres')
+    const pgInspect = await inspectContainer('resources-postgres')
     assert.ok(pgInspect)
     assert.strictEqual(pgInspect?.State.Running, true)
 
@@ -194,7 +196,7 @@ test('Auto-Bootstrapper & System Database', async (t) => {
       'server.key must be mounted in PostgreSQL container',
     )
 
-    const swInspect = await inspectContainer('neon-seaweedfs')
+    const swInspect = await inspectContainer('resources-seaweedfs')
     assert.ok(swInspect)
     assert.strictEqual(swInspect?.State.Running, true)
 
@@ -363,7 +365,7 @@ hostssl all   all   0.0.0.0/0      scram-sha-256
 
     // 3. Remote TCP connection check
     // Connect from an external container (simulating remote client IP across the network)
-    const pgInspect = await inspectContainer('neon-postgres')
+    const pgInspect = await inspectContainer('resources-postgres')
     const bridgeIp = (pgInspect as any)?.NetworkSettings?.Networks?.bridge?.IPAddress
     if (bridgeIp) {
       // Remote unencrypted connection MUST be rejected
@@ -417,13 +419,13 @@ hostssl all   all   0.0.0.0/0      scram-sha-256
       process.env.HOST_BIND_IP = '0.0.0.0'
       // First boot with 0.0.0.0
       await bootstrapContainers()
-      const firstInspect = await inspectContainer('neon-postgres')
+      const firstInspect = await inspectContainer('resources-postgres')
       assert.ok(firstInspect)
       const initialId = firstInspect.Id
 
       // Second boot with 0.0.0.0 - must not tear down or change container ID
       await bootstrapContainers()
-      const secondInspect = await inspectContainer('neon-postgres')
+      const secondInspect = await inspectContainer('resources-postgres')
       assert.ok(secondInspect)
       assert.strictEqual(secondInspect.Id, initialId, 'Container ID must remain unchanged when HOST_BIND_IP is 0.0.0.0')
     } finally {

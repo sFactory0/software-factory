@@ -1,4 +1,4 @@
-"""Remote deployment and Caddy ingress orchestration for Factory Dashboard and Dashboard Deployer."""
+"""Remote deployment and Caddy ingress orchestration for Factory Dashboard and Deployment Dashboard."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ DASHBOARD_TARGET = VpsWebStackTarget(
 )
 
 DEPLOYER_TARGET = VpsWebStackTarget(
-    label="Dashboard Deployer",
+    label="Deployment Dashboard",
     folder_name="dashboard-deployer",
     remote_dir=DEFAULT_DEPLOYER_REMOTE_DIR,
     container_name=DEFAULT_DEPLOYER_CONTAINER,
@@ -168,7 +168,7 @@ def sync_deployer_to_vps(
     return _sync_dir_to_vps(
         config,
         source_dir or find_deployer_source_dir(),
-        label="Dashboard Deployer",
+        label="Deployment Dashboard",
         timeout=timeout,
     )
 
@@ -435,7 +435,7 @@ def deploy_deployer(
             dashboard_upstream=upstream,
             apex_cli_only=True,
         )
-        return (ok, f"Dashboard Deployer live at https://{fqdn} ({msg})" if ok else msg)
+        return (ok, f"Deployment Dashboard live at https://{fqdn} ({msg})" if ok else msg)
 
     return _deploy_vps_nextjs_stack(
         vps_config,
@@ -464,7 +464,7 @@ def build_deployer_deploy_parser() -> argparse.ArgumentParser:
     """Builds the CLI argument parser for modal-sandbox infra deployer."""
     return argparse.ArgumentParser(
         prog="modal-sandbox infra deployer",
-        description="Build and deploy the standalone Dashboard Deployer to deploy.<APPS_BASE_DOMAIN>.",
+        description="Build and deploy the standalone Deployment Dashboard to deploy.<APPS_BASE_DOMAIN>.",
     )
 
 
@@ -491,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def deployer_main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for deploying the Dashboard Deployer to the VPS."""
+    """CLI entrypoint for deploying the Deployment Dashboard to the VPS."""
     return _run_stack_cli(build_deployer_deploy_parser(), DEPLOYER_TARGET, deploy_deployer, argv)
 
 

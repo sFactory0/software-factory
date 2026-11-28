@@ -6,8 +6,11 @@ across Modal Apps, environments, and multi-tenant workspace profiles.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
+import threading
+import time
 from typing import Any
 
 import modal
@@ -16,6 +19,8 @@ from sandbox.profiles import get_active_profile_name, get_all_clients, get_clien
 
 logger = logging.getLogger(__name__)
 
+_T3_PAIRING_RETRY_COOLDOWN_SECS = 30.0
+_METADATA_CACHE_LOCK = threading.Lock()
 _SANDBOX_METADATA_CACHE: dict[str, dict[str, Any]] = {}
 
 
@@ -29,51 +34,64 @@ def record_sandbox_connection_info(
     timeout_secs: int | None = None,
 ) -> None:
     """Pre-populates or updates connection metadata in cache for a sandbox."""
-    _SANDBOX_METADATA_CACHE[sandbox_id] = {
-        "ssh_command": ssh_command or f"modal shell {sandbox_id}",
-        "ssh_config": ssh_config,
-        "t3_pair_url": t3_pair_url,
-        "has_t3": has_t3,
-        "created_at": created_at,
-        "timeout_secs": timeout_secs,
-    }
+    with _METADATA_CACHE_LOCK:
+        _SANDBOX_METADATA_CACHE[sandbox_id] = {
+            "ssh_command": ssh_command or f"modal shell {sandbox_id}",
+            "ssh_config": ssh_config,
+            "t3_pair_url": t3_pair_url,
+            "has_t3": has_t3,
+            "t3_checked_at": time.monotonic(),
+            "created_at": created_at,
+            "timeout_secs": timeout_secs,
+        }
 
 
 def update_sandbox_t3_pair_url(sandbox_id: str, t3_pair_url: str | None) -> None:
     """Updates cached t3_pair_url for a sandbox while preserving existing SSH/lifespan metadata."""
     if not t3_pair_url:
         return
-    cached = _SANDBOX_METADATA_CACHE.get(sandbox_id)
-    if cached is not None:
-        cached["t3_pair_url"] = t3_pair_url
-        cached["has_t3"] = True
-        return
-    _SANDBOX_METADATA_CACHE[sandbox_id] = {
-        "t3_pair_url": t3_pair_url,
-        "has_t3": True,
-    }
+    with _METADATA_CACHE_LOCK:
+        cached = _SANDBOX_METADATA_CACHE.get(sandbox_id)
+        if cached is not None:
+            cached["t3_pair_url"] = t3_pair_url
+            cached["has_t3"] = True
+            cached["t3_checked_at"] = time.monotonic()
+            return
+        _SANDBOX_METADATA_CACHE[sandbox_id] = {
+            "t3_pair_url": t3_pair_url,
+            "has_t3": True,
+            "t3_checked_at": time.monotonic(),
+        }
 
 
 def clear_sandbox_metadata_cache(sandbox_id: str | None = None) -> None:
     """Clears cached connection metadata and cost entries for a sandbox or entirely."""
     from sandbox.costs import clear_sandbox_cost_cache
 
-    if sandbox_id:
-        _SANDBOX_METADATA_CACHE.pop(sandbox_id, None)
-    else:
-        _SANDBOX_METADATA_CACHE.clear()
+    with _METADATA_CACHE_LOCK:
+        if sandbox_id:
+            _SANDBOX_METADATA_CACHE.pop(sandbox_id, None)
+        else:
+            _SANDBOX_METADATA_CACHE.clear()
     clear_sandbox_cost_cache(sandbox_id)
 
 
 def resolve_sandbox_connection_info(sb: modal.Sandbox) -> tuple[str | None, str | None]:
     """Resolves ssh_command and t3_pair_url for an active sandbox container with in-memory caching."""
-    cached = _SANDBOX_METADATA_CACHE.get(sb.object_id)
+    with _METADATA_CACHE_LOCK:
+        cached = dict(_SANDBOX_METADATA_CACHE.get(sb.object_id) or {})
     if cached:
         t3_pair = cached.get("t3_pair_url")
         if t3_pair and "#token=" in t3_pair:
             return cached.get("ssh_command"), t3_pair
         if cached.get("ssh_command") and not cached.get("has_t3"):
             return cached.get("ssh_command"), None
+        if (
+            cached.get("ssh_command")
+            and cached.get("has_t3")
+            and (time.monotonic() - float(cached.get("t3_checked_at", 0.0))) < _T3_PAIRING_RETRY_COOLDOWN_SECS
+        ):
+            return cached.get("ssh_command"), t3_pair
 
     ssh_command = None
     ssh_host = None
@@ -114,13 +132,15 @@ def resolve_sandbox_connection_info(sb: modal.Sandbox) -> tuple[str | None, str 
     if not ssh_command:
         ssh_command = f"modal shell {sb.object_id}"
 
-    _SANDBOX_METADATA_CACHE[sb.object_id] = {
-        "ssh_command": ssh_command,
-        "ssh_host": ssh_host,
-        "ssh_port": ssh_port,
-        "t3_pair_url": t3_pair_url,
-        "has_t3": has_t3,
-    }
+    with _METADATA_CACHE_LOCK:
+        _SANDBOX_METADATA_CACHE[sb.object_id] = {
+            "ssh_command": ssh_command,
+            "ssh_host": ssh_host,
+            "ssh_port": ssh_port,
+            "t3_pair_url": t3_pair_url,
+            "has_t3": has_t3,
+            "t3_checked_at": time.monotonic(),
+        }
     return ssh_command, t3_pair_url
 
 
@@ -185,6 +205,81 @@ def resolve_app_name(sb: modal.Sandbox, fallback: str | None = None) -> str | No
     return fallback
 
 
+def _inspect_sandbox(
+    sb: modal.Sandbox,
+    profile_name: str,
+    target_app: str | None,
+    all_apps: bool,
+) -> dict[str, Any]:
+    """Inspects one Modal sandbox handle for status, tags, lifespan, and connection info."""
+    poll_code = sb.poll()
+    is_running = poll_code is None
+    tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
+    with _METADATA_CACHE_LOCK:
+        cached = dict(_SANDBOX_METADATA_CACHE.get(sb.object_id, {}))
+    created_at = (
+        cached.get("created_at")
+        or (tags.get("created_at") if isinstance(tags, dict) else None)
+        or getattr(sb, "created_at", None)
+        or getattr(sb, "_created_at", None)
+    )
+    if isinstance(created_at, (int, float)):
+        from datetime import datetime, timezone
+        created_at = datetime.fromtimestamp(created_at, timezone.utc).isoformat()
+
+    raw_timeout = (
+        cached.get("timeout_secs")
+        or (tags.get("timeout_secs") if isinstance(tags, dict) else None)
+        or getattr(sb, "timeout_secs", None)
+        or getattr(sb, "_timeout_secs", None)
+    )
+    try:
+        timeout_secs = int(raw_timeout) if raw_timeout is not None else None
+    except (ValueError, TypeError):
+        timeout_secs = None
+
+    if is_running:
+        name = resolve_instance_name(sb)
+        ssh_command, t3_pair_url = resolve_sandbox_connection_info(sb)
+        with _METADATA_CACHE_LOCK:
+            cached_meta = _SANDBOX_METADATA_CACHE.get(sb.object_id, {})
+            ssh_config = cached_meta.get("ssh_config")
+            if not ssh_config and cached_meta.get("ssh_host") and cached_meta.get("ssh_port"):
+                from sandbox.formatting import generate_ssh_config_snippet
+                ssh_config = generate_ssh_config_snippet(
+                    instance_name=name or sb.object_id,
+                    ssh_host=cached_meta["ssh_host"],
+                    ssh_port=cached_meta["ssh_port"],
+                )
+                cached_meta["ssh_config"] = ssh_config
+    else:
+        name = None
+        ssh_command = None
+        ssh_config = None
+        t3_pair_url = None
+        with _METADATA_CACHE_LOCK:
+            _SANDBOX_METADATA_CACHE.pop(sb.object_id, None)
+
+    app_id_fallback = getattr(sb, "app_id", getattr(sb, "_app_id", None))
+    app_label = target_app
+    if all_apps or not app_label:
+        resolved = resolve_app_name(sb, fallback=app_id_fallback) if is_running else app_id_fallback
+        app_label = resolved or target_app
+    return {
+        "id": sb.object_id,
+        "name": name,
+        "running": is_running,
+        "exit_code": poll_code,
+        "app_name": app_label,
+        "profile": profile_name,
+        "ssh_command": ssh_command,
+        "ssh_config": ssh_config,
+        "t3_pair_url": t3_pair_url,
+        "created_at": created_at,
+        "timeout_secs": timeout_secs,
+    }
+
+
 def _query_profile_sandboxes(
     client: modal.Client,
     profile_name: str,
@@ -213,78 +308,24 @@ def _query_profile_sandboxes(
             if app_id
             else modal.Sandbox.list(client=client)
         )
+        raw_sandboxes = list(sb_generator)
     except Exception as exc:
         logger.warning(
             "Failed listing sandboxes under profile '%s': %s", profile_name, exc
         )
         return []
 
-    sandboxes: list[dict[str, Any]] = []
-    for sb in sb_generator:
-        poll_code = sb.poll()
-        is_running = poll_code is None
-        tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
-        cached = _SANDBOX_METADATA_CACHE.get(sb.object_id, {})
-        created_at = (
-            cached.get("created_at")
-            or (tags.get("created_at") if isinstance(tags, dict) else None)
-            or getattr(sb, "created_at", None)
-            or getattr(sb, "_created_at", None)
+    if len(raw_sandboxes) <= 1:
+        return [_inspect_sandbox(sb, profile_name, target_app, all_apps) for sb in raw_sandboxes]
+
+    workers = min(6, len(raw_sandboxes))
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        return list(
+            executor.map(
+                lambda sb: _inspect_sandbox(sb, profile_name, target_app, all_apps),
+                raw_sandboxes,
+            )
         )
-        if isinstance(created_at, (int, float)):
-            from datetime import datetime, timezone
-            created_at = datetime.fromtimestamp(created_at, timezone.utc).isoformat()
-
-        raw_timeout = (
-            cached.get("timeout_secs")
-            or (tags.get("timeout_secs") if isinstance(tags, dict) else None)
-            or getattr(sb, "timeout_secs", None)
-            or getattr(sb, "_timeout_secs", None)
-        )
-        try:
-            timeout_secs = int(raw_timeout) if raw_timeout is not None else None
-        except (ValueError, TypeError):
-            timeout_secs = None
-
-        if is_running:
-            name = resolve_instance_name(sb)
-            ssh_command, t3_pair_url = resolve_sandbox_connection_info(sb)
-            cached_meta = _SANDBOX_METADATA_CACHE.get(sb.object_id, {})
-            ssh_config = cached_meta.get("ssh_config")
-            if not ssh_config and cached_meta.get("ssh_host") and cached_meta.get("ssh_port"):
-                from sandbox.formatting import generate_ssh_config_snippet
-                ssh_config = generate_ssh_config_snippet(
-                    instance_name=name or sb.object_id,
-                    ssh_host=cached_meta["ssh_host"],
-                    ssh_port=cached_meta["ssh_port"],
-                )
-                cached_meta["ssh_config"] = ssh_config
-        else:
-            name = None
-            ssh_command = None
-            ssh_config = None
-            t3_pair_url = None
-            _SANDBOX_METADATA_CACHE.pop(sb.object_id, None)
-
-        app_id_fallback = getattr(sb, "app_id", getattr(sb, "_app_id", None))
-        app_label = target_app
-        if all_apps or not app_label:
-            resolved = resolve_app_name(sb, fallback=app_id_fallback) if is_running else app_id_fallback
-            app_label = resolved or target_app
-        sandboxes.append({
-            "id": sb.object_id,
-            "name": name,
-            "running": is_running,
-            "exit_code": poll_code,
-            "app_name": app_label,
-            "profile": profile_name,
-            "ssh_command": ssh_command,
-            "ssh_config": ssh_config,
-            "t3_pair_url": t3_pair_url,
-            "created_at": created_at,
-            "timeout_secs": timeout_secs,
-        })
-    return sandboxes
 
 
 def get_sandboxes(
@@ -295,15 +336,26 @@ def get_sandboxes(
     """Fetches and inspects active Modal sandboxes scoped or aggregated across profiles."""
     if profile == "all":
         all_clients = get_all_clients()
-        aggregated: list[dict[str, Any]] = []
-        for prof_name, client in all_clients.items():
+        if not all_clients:
+            return []
+
+        def _query_one(item: tuple[str, modal.Client]) -> list[dict[str, Any]]:
+            prof_name, client = item
             try:
-                sandboxes = _query_profile_sandboxes(client, prof_name, app_name, all_apps)
-                aggregated.extend(sandboxes)
+                return _query_profile_sandboxes(client, prof_name, app_name, all_apps)
             except Exception as exc:
                 logger.warning(
                     "Error aggregating sandboxes for profile '%s': %s", prof_name, exc
                 )
+                return []
+
+        items = list(all_clients.items())
+        if len(items) == 1:
+            return _query_one(items[0])
+        aggregated: list[dict[str, Any]] = []
+        with ThreadPoolExecutor(max_workers=min(4, len(items))) as executor:
+            for chunk in executor.map(_query_one, items):
+                aggregated.extend(chunk)
         return aggregated
 
     target_profile = profile or get_active_profile_name()

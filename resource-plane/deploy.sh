@@ -41,6 +41,7 @@ ENV_FILE=".env"
 FIRST_RUN=false
 INCOMING_WEB_UI_USERNAME="${WEB_UI_USERNAME:-}"
 INCOMING_WEB_UI_PASSWORD="${WEB_UI_PASSWORD:-}"
+INCOMING_RESOURCES_COMMIT="${NEXT_PUBLIC_RESOURCES_COMMIT:-}"
 
 if [ -f ".web-ui.env" ]; then
   set -a
@@ -50,6 +51,7 @@ if [ -f ".web-ui.env" ]; then
   rm -f ".web-ui.env"
   INCOMING_WEB_UI_USERNAME="${WEB_UI_USERNAME:-${INCOMING_WEB_UI_USERNAME}}"
   INCOMING_WEB_UI_PASSWORD="${WEB_UI_PASSWORD:-${INCOMING_WEB_UI_PASSWORD}}"
+  INCOMING_RESOURCES_COMMIT="${NEXT_PUBLIC_RESOURCES_COMMIT:-${INCOMING_RESOURCES_COMMIT}}"
 fi
 
 # Helper for secure random hex strings
@@ -124,6 +126,9 @@ EOF
 
   upsert_env_key "${ENV_FILE}" "WEB_UI_USERNAME" "${EFFECTIVE_WEB_UI_USER}"
   upsert_env_key "${ENV_FILE}" "WEB_UI_PASSWORD" "${EFFECTIVE_WEB_UI_PASS}"
+  if [ -n "${INCOMING_RESOURCES_COMMIT}" ]; then
+    upsert_env_key "${ENV_FILE}" "NEXT_PUBLIC_RESOURCES_COMMIT" "${INCOMING_RESOURCES_COMMIT}"
+  fi
   chmod 600 "${ENV_FILE}"
   echo -e "${GREEN}==> Created ${ENV_FILE} with strict 0600 permissions.${NC}"
 else
@@ -132,6 +137,10 @@ else
     upsert_env_key "${ENV_FILE}" "WEB_UI_USERNAME" "${INCOMING_WEB_UI_USERNAME}"
     upsert_env_key "${ENV_FILE}" "WEB_UI_PASSWORD" "${INCOMING_WEB_UI_PASSWORD}"
     echo -e "${GREEN}==> Synchronized WEB_UI_USERNAME and WEB_UI_PASSWORD in ${ENV_FILE}.${NC}"
+  fi
+  if [ -n "${INCOMING_RESOURCES_COMMIT}" ]; then
+    upsert_env_key "${ENV_FILE}" "NEXT_PUBLIC_RESOURCES_COMMIT" "${INCOMING_RESOURCES_COMMIT}"
+    echo -e "${GREEN}==> Recorded NEXT_PUBLIC_RESOURCES_COMMIT=${INCOMING_RESOURCES_COMMIT} in ${ENV_FILE}.${NC}"
   fi
 fi
 
@@ -146,8 +155,14 @@ if [ -z "${WEB_UI_USERNAME:-}" ] || [ -z "${WEB_UI_PASSWORD:-}" ]; then
   exit 1
 fi
 
-# 3. Clean up any unmanaged standalone containers from local dev
+# 3. Clean up legacy containers and any unmanaged standalone containers from local dev
 for cname in neon-postgres neon-seaweedfs db-host-web; do
+  if docker ps -a --format '{{.Names}}' | grep -Eq "^${cname}\$"; then
+    echo -e "${YELLOW}==> Removing legacy container '${cname}' before starting renamed resources-* services...${NC}"
+    docker rm -f "${cname}" >/dev/null 2>&1 || true
+  fi
+done
+for cname in resources-postgres resources-seaweedfs resources-web; do
   if docker ps -a --format '{{.Names}}' | grep -Eq "^${cname}\$"; then
     IS_COMPOSE=$(docker inspect "${cname}" --format '{{index .Config.Labels "com.docker.compose.project"}}' 2>/dev/null || true)
     if [ -z "${IS_COMPOSE}" ]; then

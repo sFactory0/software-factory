@@ -36,6 +36,8 @@ COPY --from=deps /app/packages/theme/node_modules ./packages/theme/node_modules
 COPY --from=deps /app/packages/types/node_modules ./packages/types/node_modules
 COPY . .
 
+ARG NEXT_PUBLIC_RESOURCES_COMMIT=""
+ENV NEXT_PUBLIC_RESOURCES_COMMIT=${NEXT_PUBLIC_RESOURCES_COMMIT}
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
@@ -47,6 +49,8 @@ RUN apk add --no-cache libc6-compat openssl docker-cli curl
 
 WORKDIR /app
 
+ARG NEXT_PUBLIC_RESOURCES_COMMIT=""
+ENV NEXT_PUBLIC_RESOURCES_COMMIT=${NEXT_PUBLIC_RESOURCES_COMMIT}
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000

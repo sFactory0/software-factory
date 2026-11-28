@@ -2,10 +2,12 @@ import { loadWorkspaceEnv } from "./env";
 import {
   DashboardDeployStatusResponseSchema,
   DocsDeployStatusResponseSchema,
+  ResourcesDeployStatusResponseSchema,
   VersionInfoSchema,
   type DashboardDeployRecord,
   type DeployerStatusPayload,
   type DocsDeployRecord,
+  type ResourcesDeployRecord,
   type VersionInfo,
 } from "./deploy-types";
 
@@ -49,7 +51,7 @@ export function resolveControlPlaneOrigin(env: NodeJS.ProcessEnv = process.env):
   const raw = env.SANDBOX_CONTROL_PLANE_URL?.trim() || env.SANDBOX_DASHBOARD_UPSTREAM?.trim();
   if (!raw) {
     throw new ControlPlaneConfigError(
-      "SANDBOX_CONTROL_PLANE_URL is not configured for Dashboard Deployer.",
+      "SANDBOX_CONTROL_PLANE_URL is not configured for Deployment Dashboard.",
     );
   }
 
@@ -99,7 +101,7 @@ export function resolveControlPlaneAuthHeader(env: NodeJS.ProcessEnv = process.e
   const pass = env.WEB_UI_PASSWORD?.trim();
   if (!user || !pass) {
     throw new ControlPlaneConfigError(
-      "WEB_UI_USERNAME and WEB_UI_PASSWORD must be configured for Dashboard Deployer.",
+      "WEB_UI_USERNAME and WEB_UI_PASSWORD must be configured for Deployment Dashboard.",
     );
   }
   const encoded = Buffer.from(`${user}:${pass}`, "utf-8").toString("base64");
@@ -213,6 +215,20 @@ export async function fetchLiveDashboardHealth(
   );
 }
 
+export async function fetchLiveResourcesHealth(
+  resourcesTargetUrl: string | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ commit: string | null; reachable: boolean }> {
+  return fetchLiveCommitProbe(
+    resourcesTargetUrl ? `${resourcesTargetUrl}/api/health` : null,
+    (data) =>
+      typeof data.resources_commit === "string" && data.resources_commit.trim()
+        ? data.resources_commit.trim()
+        : null,
+    fetchImpl,
+  );
+}
+
 export async function fetchLiveDocsInfo(
   docsTargetUrl: string | null,
   fetchImpl: typeof fetch = fetch,
@@ -241,6 +257,7 @@ export async function gatherDeployerStatus(
 
   const baseDomain = normalizeBaseDomain(env.APPS_BASE_DOMAIN);
   const targetUrl = baseDomain ? `https://${baseDomain}` : null;
+  const resourcesTargetUrl = baseDomain ? `https://resources.${baseDomain}` : null;
   const docsTargetUrl = baseDomain ? `https://docs.${baseDomain}` : null;
   const deployerCommit = env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() || null;
 
@@ -261,14 +278,18 @@ export async function gatherDeployerStatus(
     if (!origin || !authHeader) return null;
     return fetchImpl(`${origin}${path}`, { headers, cache: "no-store", signal: AbortSignal.timeout(5000) });
   }
-  const [versionResult, deploymentResult, docsResult, liveHealth, liveDocs] = await Promise.all([
+  const [versionResult, deploymentResult, resourcesResult, docsResult, liveHealth, liveResources, liveDocs] = await Promise.all([
     probe(backendOrigin, "/api/version").catch(() => null),
     probe(deployOrigin, "/api/dashboard/deploy").catch(() => null),
+    probe(deployOrigin, "/api/resources/deploy").catch(() => null),
     probe(deployOrigin, "/api/docs/deploy").catch(() => null),
-    fetchLiveDashboardHealth(targetUrl, fetchImpl), fetchLiveDocsInfo(docsTargetUrl, fetchImpl),
+    fetchLiveDashboardHealth(targetUrl, fetchImpl),
+    fetchLiveResourcesHealth(resourcesTargetUrl, fetchImpl),
+    fetchLiveDocsInfo(docsTargetUrl, fetchImpl),
   ]);
   let controlPlaneVersion: VersionInfo | null = null;
   let latestDeploy: DashboardDeployRecord | null = null;
+  let latestResourcesDeploy: ResourcesDeployRecord | null = null;
   let latestDocsDeploy: DocsDeployRecord | null = null;
   if (versionResult?.ok) {
     controlPlaneVersion = VersionInfoSchema.safeParse(await versionResult.json().catch(() => null)).data ?? null;
@@ -276,17 +297,21 @@ export async function gatherDeployerStatus(
   if (deploymentResult?.ok) {
     latestDeploy = DashboardDeployStatusResponseSchema.safeParse(await deploymentResult.json().catch(() => null)).data?.deploy ?? null;
   } else if (deployOrigin) { deploymentError ??= "Deployment Backend is unavailable."; }
+  if (resourcesResult?.ok) {
+    latestResourcesDeploy = ResourcesDeployStatusResponseSchema.safeParse(await resourcesResult.json().catch(() => null)).data?.deploy ?? null;
+  } else if (deployOrigin) { deploymentError ??= "Deployment Backend resources status is unavailable."; }
   if (docsResult?.ok) {
     latestDocsDeploy = DocsDeployStatusResponseSchema.safeParse(await docsResult.json().catch(() => null)).data?.deploy ?? null;
   } else if (deployOrigin) { deploymentError ??= "Deployment Backend documentation status is unavailable."; }
   return {
-    apps_base_domain: baseDomain, target_url: targetUrl, docs_target_url: docsTargetUrl,
+    apps_base_domain: baseDomain, target_url: targetUrl, resources_target_url: resourcesTargetUrl, docs_target_url: docsTargetUrl,
     deployer_commit: deployerCommit,
     control_plane_configured: Boolean(backendOrigin && authHeader), control_plane_error: backendError,
     control_plane_version: controlPlaneVersion,
     deployment_backend_configured: Boolean(deployOrigin && authHeader), deployment_backend_error: deploymentError,
     live_dashboard_commit: liveHealth.commit, live_dashboard_reachable: liveHealth.reachable,
+    live_resources_commit: liveResources.commit, live_resources_reachable: liveResources.reachable,
     live_docs_commit: liveDocs.commit, live_docs_reachable: liveDocs.reachable,
-    latest_deploy: latestDeploy, latest_docs_deploy: latestDocsDeploy,
+    latest_deploy: latestDeploy, latest_resources_deploy: latestResourcesDeploy, latest_docs_deploy: latestDocsDeploy,
   };
 }

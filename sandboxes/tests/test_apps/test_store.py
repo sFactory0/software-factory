@@ -95,9 +95,14 @@ class TestFactoryStateStore(unittest.TestCase):
             store.update_launch("req_vol", status="launching_sandbox")
             self.assertEqual(events, ["reload", "commit"])
 
-    def test_expired_handoff_url_is_scrubbed_on_read(self):
+    def test_expired_handoff_url_is_scrubbed_on_read_without_committing(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            store = FactoryStateStore(root_dir=Path(tmpdir))
+            mock_volume = MagicMock()
+            events: list[str] = []
+            mock_volume.reload.side_effect = lambda: events.append("reload")
+            mock_volume.commit.side_effect = lambda: events.append("commit")
+
+            store = FactoryStateStore(root_dir=Path(tmpdir), volume=mock_volume)
             app = FactoryAppRecord(app_id="app_exp", slug="exp", title="Exp", prompt="Exp")
             past = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
             launch = LaunchRequestRecord(
@@ -108,9 +113,18 @@ class TestFactoryStateStore(unittest.TestCase):
                 handoff_expires_at=past,
             )
             store.create_app_and_launch(app, launch)
+            events.clear()
+
             fetched = store.get_launch("req_exp")
             self.assertIsNotNone(fetched)
             self.assertIsNone(fetched.handoff_url)
+            self.assertEqual(events, ["reload"])
+
+            events.clear()
+            apps, primes = store.list_apps_and_primes()
+            self.assertEqual(len(apps), 1)
+            self.assertEqual(primes, [])
+            self.assertEqual(events, ["reload"])
 
     def test_concurrent_updates_across_distinct_keys_and_shared_store_lock(self):
         with tempfile.TemporaryDirectory() as tmpdir:
