@@ -33,6 +33,7 @@ from sandbox.codex_profiles import prepare_profile
 from sandbox.claude_profiles import prepare_profile as prepare_claude_profile
 from sandbox._provider_profiles import record_owners, release_failed_launch
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
+from sandbox._sandbox_startup import sandbox_startup_args
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import setup_t3 as _setup_t3
 from shared.image import (
@@ -366,10 +367,9 @@ class SandboxLauncher:
                     self._emit_log(f"{label} profile: {selected.label if selected else 'none (manual sign-in)'}")
 
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
-            startup_args = ("bash", REMOTE_STARTUP_SCRIPT, req.github_branch)
-            if req.from_snapshot:
-                from sandbox._t3_snapshot import snapshot_startup_args
-                startup_args = snapshot_startup_args(req.github_branch, REMOTE_STARTUP_SCRIPT)
+            startup_args = sandbox_startup_args(
+                req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot),
+            )
             with modal.enable_output():
                 sandbox = modal.Sandbox.create(
                     *startup_args,

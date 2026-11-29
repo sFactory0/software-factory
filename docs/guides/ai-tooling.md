@@ -29,7 +29,7 @@ modal-sandbox -r my-repo --t3
 When `--t3` is enabled, the sandbox automatically provisions provider backends:
 - **Antigravity Provider**: Official Antigravity CLI runtime staged under `/root/.t3/tools/antigravity-acp/linux-x64`; startup configures accounts from `ANTIGRAVITY_TOKENS`. The older PAR runtime is historical (see [ADR 0076](../adr/0076-t3-code-v0-1-11-and-official-antigravity-cli-runtime.md)).
 - **OpenCode Provider**: Pre-baked `/root/.opencode/bin/opencode` binary with configuration and `OPENCODE_GO_API_KEY` injected into `~/.config/opencode/opencode.env`.
-- **Codex Provider**: Pre-installed Codex CLI on newly built T3 images. Use `codexprofile login` to sign in through ChatGPT.
+- **Codex Provider**: Pre-installed Codex CLI on newly built T3 images. Use `codexprofile login` to sign in through ChatGPT. Factory supplies native Codex subagent defaults of `gpt-6-luna` with `xhigh` reasoning effort; see [Codex subagent defaults](#codex-subagent-defaults).
 - **Claude Provider**: Pre-installed Claude Code CLI (`@anthropic-ai/claude-code`) on newly built T3 images. Use **Factory Dashboard → Claude Profiles** or `claudeprofile login` to sign in. Every sandbox launches with `CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5`, so Claude Code subagents (Explore, Plan, and custom agents) run on Haiku 5.5 regardless of the main session's model and any per-agent `model` setting.
 - **Developer Command Utilities**: System-wide `agyq` (direct Gemini query CLI), `agyprofile` (Antigravity account profile switcher), `codexprofile`, and `claudeprofile` are available in `/usr/local/bin`.
 
@@ -41,6 +41,20 @@ When `--t3` is enabled, the sandbox automatically provisions provider backends:
 ### Persistence and connection options
 
 Use `--t3-port` to change the server port and `--t3-ssh-host` to select the SSH alias used in editor links. `--t3-usage-volume <name>` selects the history volume; `--no-t3-persist` disables history synchronization. These require `--t3`, and the last two options are mutually exclusive. Codex Profiles are configured independently of T3 history persistence.
+
+### Codex subagent defaults
+
+Every Factory launch writes the factory-managed `/etc/codex/config.toml` before sandbox services start, including launches from older Filesystem Snapshots. The source is `sandboxes/shared/codex-config.toml`:
+
+```toml
+[agents]
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "xhigh"
+```
+
+These are sandbox-wide defaults for native Codex subagents. They do not change the main conversation model or T3 delegated-agent model selection. Codex user and trusted project configuration, custom agent files, and explicit spawn settings can override them. See [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) and [subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+
+Factory owns this system configuration file and replaces it on each launch. Codex Profile volumes and their credentials are not modified. Changes to these factory defaults reach Factory Dashboard launches after deploying the updated Factory Backend; reconnecting to an already running sandbox does not rerun provisioning. Start a new Codex session after changing the file in a running sandbox.
 
 ### Codex Profiles
 
