@@ -123,7 +123,7 @@ export function DashboardShell({
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-clip">
       <header className="border-b border-hairline bg-surface-soft/95 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-3">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <Link
