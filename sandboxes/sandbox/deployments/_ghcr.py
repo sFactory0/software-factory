@@ -238,6 +238,7 @@ def ensure_stack_images(
     commit: str,
     *,
     gh_token: str | None = None,
+    ghcr_token: str | None = None,
     owner: str | None = None,
     repo: str | None = None,
     ref: str = "main",
@@ -250,6 +251,16 @@ def ensure_stack_images(
     clock_fn: Callable[[], float] = time.monotonic,
 ) -> dict[str, str]:
     """Ensures sha-<commit> GHCR images exist for stack, dispatching GitHub Actions build if missing."""
+    env_map = env or {}
+    resolved_ghcr_token = (
+        ghcr_token
+        or env_map.get("GHCR_TOKEN")
+        or os.environ.get("GHCR_TOKEN")
+        or gh_token
+        or env_map.get("GH_TOKEN")
+        or os.environ.get("GH_TOKEN")
+        or ""
+    ).strip() or None
     resolved_owner, resolved_repo = resolve_ghcr_coordinates(env, owner=owner, repo=repo)
     images = build_stack_images(stack, commit, owner=resolved_owner, repo=resolved_repo)
     own_client = http_client is None
@@ -258,7 +269,7 @@ def ensure_stack_images(
         missing = [
             ref_val
             for ref_val in images.values()
-            if not check_ghcr_manifest_exists(ref_val, gh_token=gh_token, http_client=client)
+            if not check_ghcr_manifest_exists(ref_val, gh_token=resolved_ghcr_token, http_client=client)
         ]
         if not missing:
             log(f"✓ Prebuilt GHCR images verified for {commit[:7]} ({stack}).")
@@ -285,7 +296,7 @@ def ensure_stack_images(
         still_missing = [
             ref_val
             for ref_val in images.values()
-            if not check_ghcr_manifest_exists(ref_val, gh_token=gh_token, http_client=client)
+            if not check_ghcr_manifest_exists(ref_val, gh_token=resolved_ghcr_token, http_client=client)
         ]
         if still_missing:
             raise RuntimeError(

@@ -182,3 +182,30 @@ def test_images_workflow_yaml_is_manual_dispatch_only():
 def test_resolve_or_build_stack_images_rejects_missing_sha_when_enforced():
     with pytest.raises(ValueError, match="clean 40-character Git commit SHA"):
         resolve_or_build_stack_images("dashboard", None, enforce_pinned=True)
+
+
+def test_ensure_stack_images_prefers_ghcr_token_for_registry_manifest_checks():
+    import base64
+
+    seen_token_auth: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "ghcr.io" and request.url.path == "/token":
+            seen_token_auth.append(request.headers.get("authorization"))
+            return httpx.Response(200, json={"token": "tok"})
+        if request.method == "HEAD":
+            return httpx.Response(200)
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        imgs = ensure_stack_images(
+            "deployer",
+            COMMIT,
+            gh_token="ghp_actions_only",
+            env={"GHCR_TOKEN": "ghp_packages_read"},
+            owner="sFactory0",
+            http_client=client,
+        )
+    assert imgs["DEPLOYER_WEB_IMAGE"].endswith(f":sha-{COMMIT}")
+    expected_basic = "Basic " + base64.b64encode(b"x-access-token:ghp_packages_read").decode("ascii")
+    assert seen_token_auth == [expected_basic]
