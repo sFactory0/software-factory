@@ -69,6 +69,7 @@ class TestSharedBaseImage(unittest.TestCase):
                 "DEBIAN_FRONTEND": "noninteractive",
                 "UV_TOOL_DIR": "/opt/uv-tools",
                 "UV_TOOL_BIN_DIR": "/usr/local/bin",
+                "IS_SANDBOX": "1",
             },
         )
         self.assertEqual(RUFF_VERSION, "0.17.6")
