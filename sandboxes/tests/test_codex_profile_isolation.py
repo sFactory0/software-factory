@@ -2,13 +2,17 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
 
 
-def test_launch_tests_cannot_reserve_a_configured_codex_profile(tmp_path, monkeypatch):
-    (tmp_path / ".env").write_text("CODEX_PROFILE_VOLUME_PREFIX=operator-pool\n")
-    monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "operator-pool")
+@pytest.mark.parametrize("provider", ["codex", "claude"])
+def test_launch_tests_cannot_reserve_a_configured_provider_profile(tmp_path, monkeypatch, provider):
+    prefix_key = f"{provider.upper()}_PROFILE_VOLUME_PREFIX"
+    (tmp_path / ".env").write_text(f"{prefix_key}=operator-pool\n")
+    monkeypatch.setenv(prefix_key, "operator-pool")
     sandbox = MagicMock()
     sandbox.object_id = "sb-unit-test"
     sandbox.poll.return_value = None
@@ -24,9 +28,11 @@ def test_launch_tests_cannot_reserve_a_configured_codex_profile(tmp_path, monkey
         patch("modal.App.lookup"),
         patch("modal.Sandbox.create", return_value=sandbox),
         patch("sandbox.lifecycle.record_sandbox_connection_info"),
-        patch("sandbox.codex_profiles.select_profile", return_value=None) as select,
+        patch(f"sandbox.{provider}_login._launcher.reserve_sandbox", side_effect=AssertionError(
+            "Unit test attempted to reserve an operator profile"
+        )) as reserve,
     ):
         running = launcher.launch(LaunchRequest(name="fixture", t3=True, no_t3_persist=True))
 
-    select.assert_not_called()
-    assert running.response.codex_profile is None
+    reserve.assert_not_called()
+    assert getattr(running.response, f"{provider}_profile") is None

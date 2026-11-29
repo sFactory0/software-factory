@@ -1,4 +1,4 @@
-"""Keep unit tests out of operator HTTP endpoints, Codex profiles, and host SQLite state."""
+"""Keep unit tests out of operator HTTP endpoints, provider profiles, and host SQLite state."""
 
 from unittest.mock import patch
 
@@ -20,13 +20,22 @@ def isolate_factory_state_db(tmp_path, monkeypatch):
 def block_unmocked_http():
     # A local .env once made a missing-endpoint test provision a real sandbox.
     # Explicit HTTP mocks still override this guard inside individual tests.
-    with patch("urllib.request.urlopen", side_effect=AssertionError(
-        "Unit test attempted an unmocked HTTP request; inject a transport adapter."
-    )):
+    error = AssertionError("Unit test attempted an unmocked HTTP request; inject a transport adapter.")
+    with (
+        patch("urllib.request.urlopen", side_effect=error),
+        patch("httpx.HTTPTransport.handle_request", side_effect=error),
+        patch("httpx.AsyncHTTPTransport.handle_async_request", side_effect=error),
+    ):
         yield
 
 
 @pytest.fixture(autouse=True)
 def mock_codex_profile_assignment():
     with patch("sandbox.launcher.prepare_profile", return_value=None) as prepare:
+        yield prepare
+
+
+@pytest.fixture(autouse=True)
+def mock_claude_profile_assignment():
+    with patch("sandbox.launcher.prepare_claude_profile", return_value=None) as prepare:
         yield prepare

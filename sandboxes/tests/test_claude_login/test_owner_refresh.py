@@ -81,6 +81,28 @@ def test_refresh_clears_record_whose_sandbox_id_no_longer_resolves(pool):
     assert OWNER not in volume.files
 
 
+def test_refresh_recovers_a_test_claim_with_an_invalid_sandbox_id(pool, monkeypatch):
+    monkeypatch.setattr(
+        claude_profiles, "_owner_state",
+        lambda volume, client, **kw: owner_state(volume, client, OWNER, provider="claude", **kw),
+    )
+    volume = pool.volume("C")
+    _write_owner(volume, {"name": "fixture-ea49de36", "app": "fixture", "id": "sb-unit-test"})
+    with (
+        patch("modal.Sandbox.from_id", side_effect=modal.exception.InvalidError("Invalid sandbox ID")),
+        patch("modal.Sandbox.from_name", side_effect=modal.exception.NotFoundError("App missing")) as lookup,
+    ):
+        row = pool.op("status")["profiles"][2]
+        assert (row["state"], row["owner"]) == ("stale", "fixture-ea49de36")
+        assert pool.op("refresh_owner", label="C") == {
+            "label": "C", "result": "cleared", "owner": "fixture-ea49de36",
+        }
+    lookup.assert_called_with("fixture", "fixture-ea49de36", include_terminated=True,
+                              client="one", environment_name="dev")
+    assert OWNER not in volume.files
+    assert pool.op("status")["profiles"][2]["state"] == "available"
+
+
 def test_refresh_keeps_record_whose_sandbox_tags_do_not_match(pool):
     volume = pool.volume()
     _write_owner(volume, {"name": "ghost", "app": "repo", "id": None})

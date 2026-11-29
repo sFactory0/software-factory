@@ -29,7 +29,12 @@ def _reserved_recently(owner: dict, grace: timedelta = RESERVATION_GRACE) -> boo
 def _owner_sandbox(owner: dict, name: str, client, environment, provider):
     """Resolves the sandbox an owner record names, or None when a name lookup finds a different attempt."""
     if owner["id"]:
-        return modal.Sandbox.from_id(owner["id"], client=client)
+        try:
+            return modal.Sandbox.from_id(owner["id"], client=client)
+        except modal.exception.InvalidError:
+            # A malformed recorded ID cannot identify a sandbox. Verify the saved name instead;
+            # lookup/auth failures still propagate and keep the claim unavailable.
+            pass
     kwargs = {"environment_name": environment} if environment else {}
     sandbox = modal.Sandbox.from_name(owner["app"], name, include_terminated=True, client=client, **kwargs)
     return sandbox if sandbox.get_tags().get(f"{provider}_attempt") == name else None
