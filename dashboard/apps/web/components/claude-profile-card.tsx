@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ClaudeProfileView } from "@dashboard/types";
 import { ProviderProfileCardFrame } from "@/components/provider-profile-card";
+import { formatDate } from "@/lib/format";
 
 // Profile B is the Quota Refresher and never hosts sandboxes, so it has no claim to refresh.
 const SANDBOX_PROFILES = new Set(["A", "C"]);
@@ -13,7 +14,7 @@ type OwnerRefreshOutcome = {
   owner: string | null;
 };
 
-export function ownerRefreshMessage(outcome: unknown): string | null {
+export function ownerRefreshMessage(outcome: unknown, clearableAt?: string | null): string | null {
   if (!outcome || typeof outcome !== "object" || !("result" in outcome)) return null;
   const { label, result, owner } = outcome as OwnerRefreshOutcome;
   switch (result) {
@@ -24,7 +25,9 @@ export function ownerRefreshMessage(outcome: unknown): string | null {
     case "in_use":
       return `Sandbox ${owner ?? ""} is still running, so its claim was kept.`;
     case "reserving":
-      return `A sandbox launch is reserving profile ${label} right now, so its claim was kept.`;
+      return `A sandbox launch reserved profile ${label} recently and may still be starting, so its claim was kept.${
+        clearableAt ? ` If that launch failed, it can be cleared after ${formatDate(clearableAt)}.` : ""
+      }`;
     case "unknown":
       return `Could not verify the sandbox for profile ${label}, so its claim was kept. Try again.`;
     default:
@@ -60,7 +63,7 @@ export function ClaudeProfileCard({
         onClick={() => {
           setRefreshNote(null);
           void act(`${row.profile}/refresh`).then((outcome) =>
-            setRefreshNote(ownerRefreshMessage(outcome)),
+            setRefreshNote(ownerRefreshMessage(outcome, row.clearable_at)),
           );
         }}
         className="w-full sm:w-auto rounded-lg border border-hairline bg-canvas hover:bg-surface-card px-3 py-2.5 sm:py-2 text-sm disabled:opacity-50"
@@ -68,7 +71,7 @@ export function ClaudeProfileCard({
         Refresh claim
       </button>
       <p className="text-xs text-muted">
-        Checks whether the sandbox holding this profile still exists. The claim is cleared only if that sandbox is gone.
+        Checks whether the sandbox holding this profile still exists. The claim is cleared only if that sandbox is gone; a launch that is still starting is protected for five minutes.
       </p>
       {refreshNote && (
         <p role="status" className="text-xs text-muted break-words">

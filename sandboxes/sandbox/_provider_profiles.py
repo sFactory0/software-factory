@@ -13,11 +13,31 @@ from urllib.parse import urlsplit
 
 import modal
 
-# Reservations are stamped before the sandbox exists; a refresh must not treat them as stale in that window.
-RESERVATION_GRACE = timedelta(minutes=30)
+# Reservations are stamped before the sandbox exists. A refresh must not treat one as stale inside this window,
+# but a launch that dies before creating its sandbox is rolled back at once, so only a crash leaves one behind.
+RESERVATION_GRACE = timedelta(minutes=5)
+
+
+def _reserved_recently(owner: dict, grace: timedelta = RESERVATION_GRACE) -> bool:
+    stamp = owner.get("reserved_at")
+    if not isinstance(stamp, str):
+        return False
+    # A zero grace disables protection even when clock skew puts the stamp in the future.
+    return grace > timedelta(0) and datetime.now(timezone.utc) - datetime.fromisoformat(stamp) < grace
+
+
+def _owner_sandbox(owner: dict, name: str, client, environment, provider):
+    """Resolves the sandbox an owner record names, or None when a name lookup finds a different attempt."""
+    if owner["id"]:
+        return modal.Sandbox.from_id(owner["id"], client=client)
+    kwargs = {"environment_name": environment} if environment else {}
+    sandbox = modal.Sandbox.from_name(owner["app"], name, include_terminated=True, client=client, **kwargs)
+    return sandbox if sandbox.get_tags().get(f"{provider}_attempt") == name else None
 
 
 def owner_state(volume, client, owner_path, *, environment=None, provider="profile"):
+    """Returns (state, owner_name). Besides available, in use and unknown, a claim whose sandbox is missing is
+    reserving (a launch may still be creating it) or stale (nothing is left to wait for)."""
     try:
         raw = b"".join(volume.read_file(owner_path))
     except FileNotFoundError:
@@ -28,28 +48,31 @@ def owner_state(volume, client, owner_path, *, environment=None, provider="profi
         name = owner["name"]
         if not isinstance(name, str) or not name:
             return "unknown", None
-        if owner["id"]:
-            sandbox = modal.Sandbox.from_id(owner["id"], client=client)
-        else:
-            kwargs = {"environment_name": environment} if environment else {}
-            sandbox = modal.Sandbox.from_name(owner["app"], name, include_terminated=True, client=client, **kwargs)
-            if sandbox.get_tags().get(f"{provider}_attempt") != name:
-                return "unknown", name
+        try:
+            sandbox = _owner_sandbox(owner, name, client, environment, provider)
+        except modal.exception.NotFoundError:
+            return ("reserving" if not owner["id"] and _reserved_recently(owner) else "stale"), name
+        if sandbox is None:
+            return "unknown", name
         return ("in use", name) if sandbox.poll() is None else ("available", None)
     except (KeyError, ValueError, TypeError, modal.exception.Error):
         return "unknown", name if isinstance(name, str) else None
 
 
-def _reserved_recently(owner: dict) -> bool:
-    stamp = owner.get("reserved_at")
-    if not isinstance(stamp, str):
-        return False
-    return datetime.now(timezone.utc) - datetime.fromisoformat(stamp) < RESERVATION_GRACE
+def reservation_clearable_at(volume, owner_path):
+    """When a still-reserving claim stops being protected from a refresh, or None if it cannot be read."""
+    try:
+        owner = json.loads(b"".join(volume.read_file(owner_path)))
+        return datetime.fromisoformat(owner["reserved_at"]) + RESERVATION_GRACE
+    except (KeyError, ValueError, TypeError, OSError, modal.exception.Error):
+        return None
 
 
-def release_stale_owner(volume, client, owner_path, *, environment=None, provider="profile"):
+def release_stale_owner(volume, client, owner_path, *, environment=None, provider="profile",
+                        grace=RESERVATION_GRACE, only=None):
     """Clears owner_path only when its sandbox is verifiably absent or terminated.
 
+    A reservation younger than grace is kept, and with only set so is any claim held by another name.
     Returns (result, owner_name) where result is free, in_use, reserving, cleared, or unknown.
     """
     try:
@@ -64,16 +87,14 @@ def release_stale_owner(volume, client, owner_path, *, environment=None, provide
         name = owner["name"]
         if not isinstance(name, str) or not name:
             return "unknown", None
+        if only is not None and name != only:
+            return "unknown", name
         try:
-            if owner["id"]:
-                sandbox = modal.Sandbox.from_id(owner["id"], client=client)
-            else:
-                kwargs = {"environment_name": environment} if environment else {}
-                sandbox = modal.Sandbox.from_name(owner["app"], name, include_terminated=True, client=client, **kwargs)
-                if sandbox.get_tags().get(f"{provider}_attempt") != name:
-                    return "unknown", name
+            sandbox = _owner_sandbox(owner, name, client, environment, provider)
+            if sandbox is None:
+                return "unknown", name
         except modal.exception.NotFoundError:
-            if owner.get("id") is None and _reserved_recently(owner):
+            if not owner.get("id") and _reserved_recently(owner, grace):
                 return "reserving", name
             sandbox = None
         if sandbox is not None and sandbox.poll() is None:
@@ -84,8 +105,34 @@ def release_stale_owner(volume, client, owner_path, *, environment=None, provide
     return "cleared", name
 
 
+def record_owners(profiles, name, app, sandbox_id, log):
+    """Stamps the created sandbox onto each reserved profile; a failed stamp stays reconcilable by name."""
+    for label, profile in profiles:
+        if profile:
+            try:
+                profile.record(name, app, sandbox_id)
+            except (modal.exception.Error, OSError):
+                log(f"Could not save {label} owner ID. The pending reservation can be reconciled by name.")
+
+
+def release_failed_launch(profiles, name, log):
+    """Best-effort rollback of reservations whose sandbox was never created; never raises."""
+    for label, profile in profiles:
+        if not profile:
+            continue
+        try:
+            result, _ = profile.release(name)
+        except Exception:
+            result = "unknown"
+        if result == "cleared":
+            log(f"Released {label} profile {profile.label}: the sandbox was never created.")
+        elif result != "free":
+            log(f"Kept the {label} profile {profile.label} claim ({result}). Use Refresh claim in the dashboard if it stays stuck.")
+
+
 def inspect_volume(prefix, label, client, auth_file, owner_path, *, environment=None, create=False, provider="profile", owner_inspector=None):
     options = {"environment_name": environment} if environment else {}
+    clearable_at = None
     volume = modal.Volume.from_name(f"{prefix}-{label.lower()}", version=2, create_if_missing=create, client=client, **options)
     try:
         volume.hydrate()
@@ -95,11 +142,13 @@ def inspect_volume(prefix, label, client, auth_file, owner_path, *, environment=
             saved = False
         inspect_owner = owner_inspector or (lambda vol, cli, **opts: owner_state(vol, cli, owner_path, provider=provider, **opts))
         state, name = inspect_owner(volume, client, environment=environment)
+        if state == "reserving":
+            clearable_at = reservation_clearable_at(volume, owner_path)
     except modal.exception.NotFoundError:
         state, name, saved = "not created", None, False
     except (modal.exception.Error, OSError):
         state, name, saved = "unknown", None, False
-    return volume, saved, state, name
+    return volume, saved, state, name, clearable_at
 
 
 def record_owner(volume, path, name, app, sandbox_id=None):

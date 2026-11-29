@@ -31,6 +31,7 @@ from sandbox.config import (
 )
 from sandbox.codex_profiles import prepare_profile
 from sandbox.claude_profiles import prepare_profile as prepare_claude_profile
+from sandbox._provider_profiles import record_owners, release_failed_launch
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import setup_t3 as _setup_t3
@@ -356,33 +357,30 @@ class SandboxLauncher:
             sandbox_kwargs["client"] = target_client
 
         codex, claude = None, None
-        if req.t3 and not req.from_snapshot:
-            combined_env = {**os.environ, **creds.extra_env}
-            codex = prepare_profile(combined_env, req, target_client, env, volumes, tags)
-            claude = prepare_claude_profile(combined_env, req, target_client, env, volumes, tags)
-            for label, selected in (("Codex", codex), ("Claude", claude)):
-                self._emit_log(f"{label} profile: {selected.label if selected else 'none (manual sign-in)'}")
+        try:
+            if req.t3 and not req.from_snapshot:
+                combined_env = {**os.environ, **creds.extra_env}
+                codex = prepare_profile(combined_env, req, target_client, env, volumes, tags)
+                claude = prepare_claude_profile(combined_env, req, target_client, env, volumes, tags)
+                for label, selected in (("Codex", codex), ("Claude", claude)):
+                    self._emit_log(f"{label} profile: {selected.label if selected else 'none (manual sign-in)'}")
 
-        self._emit_log("🚀 Instantiating Modal Sandbox container...")
-        startup_args = ("bash", REMOTE_STARTUP_SCRIPT, req.github_branch)
-        if req.from_snapshot:
-            from sandbox._t3_snapshot import snapshot_startup_args
-            startup_args = snapshot_startup_args(req.github_branch, REMOTE_STARTUP_SCRIPT)
-        with modal.enable_output():
-            sandbox = modal.Sandbox.create(
-                *startup_args,
-                secrets=sandbox_secrets, **sandbox_kwargs,
-            )
+            self._emit_log("🚀 Instantiating Modal Sandbox container...")
+            startup_args = ("bash", REMOTE_STARTUP_SCRIPT, req.github_branch)
+            if req.from_snapshot:
+                from sandbox._t3_snapshot import snapshot_startup_args
+                startup_args = snapshot_startup_args(req.github_branch, REMOTE_STARTUP_SCRIPT)
+            with modal.enable_output():
+                sandbox = modal.Sandbox.create(
+                    *startup_args,
+                    secrets=sandbox_secrets, **sandbox_kwargs,
+                )
+        except BaseException:
+            release_failed_launch((("Codex", codex), ("Claude", claude)), sandbox_name, self._emit_log)
+            raise
 
         self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
-        for label, selected in (("Codex", codex), ("Claude", claude)):
-            if selected:
-                try:
-                    selected.record(sandbox_name, app_name, sandbox.object_id)
-                except (modal.exception.Error, OSError):
-                    self._emit_log(
-                        f"Could not save {label} owner ID. The pending reservation can be reconciled by name."
-                    )
+        record_owners((("Codex", codex), ("Claude", claude)), sandbox_name, app_name, sandbox.object_id, self._emit_log)
         poll_val = sandbox.poll()
         if isinstance(poll_val, int) and poll_val != 0:
             err = ""

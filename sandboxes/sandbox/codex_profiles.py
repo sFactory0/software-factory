@@ -4,10 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import modal
-from sandbox._provider_profiles import owner_state as _shared_owner_state, inspect_volume, status_token, decode_status_token, pool_prefix as _shared_pool_prefix, record_owner, attach_profile
+from sandbox._provider_profiles import (
+    owner_state as _shared_owner_state, inspect_volume, status_token, decode_status_token,
+    pool_prefix as _shared_pool_prefix, record_owner, attach_profile, release_failed_launch,
+    release_stale_owner as _shared_release_owner,
+)
 
 from sandbox.config import TIMEOUT_SECS
 
@@ -30,11 +35,15 @@ class Profile:
     saved_login: bool
     state: str
     sandbox_name: str | None
+    clearable_at: datetime | None = None
+    client: modal.Client | None = None
+    environment: str | None = None
 
     def status(self) -> dict:
         return {
             "profile": self.label, "saved_login": self.saved_login,
             "state": self.state, "sandbox": self.sandbox_name,
+            "clearable_at": self.clearable_at.isoformat() if self.clearable_at else None,
             "role": "quota refresher" if self.label == REFRESHER_LABEL else "sandbox",
         }
 
@@ -43,6 +52,11 @@ class Profile:
 
     def record(self, name: str, app: str, sandbox_id: str | None) -> None:
         record_owner(self.volume, OWNER, name, app, sandbox_id)
+
+    def release(self, name: str) -> tuple[str, str | None]:
+        """Rolls back this launch's reservation when its sandbox was never created."""
+        return _shared_release_owner(self.volume, self.client, OWNER, environment=self.environment,
+                                     provider="codex", grace=timedelta(0), only=name)
 
 
 def _owner_state(volume: modal.Volume, client: modal.Client | None, *,
@@ -58,9 +72,9 @@ def _inspect_profile(
     create: bool,
     environment: str | None,
 ) -> Profile:
-    volume, saved, state, name = inspect_volume(prefix, label, client, AUTH_FILE, OWNER,
+    volume, saved, state, name, clearable_at = inspect_volume(prefix, label, client, AUTH_FILE, OWNER,
         environment=environment, create=create, provider="codex", owner_inspector=_owner_state)
-    return Profile(label, volume, saved, state, name)
+    return Profile(label, volume, saved, state, name, clearable_at)
 
 
 def list_profiles(
@@ -102,22 +116,27 @@ def pool_prefix(prefix: str, testing: bool) -> str:
 def prepare_profile(config: dict[str, str], req: LaunchRequest, client: modal.Client | None,
                     env: dict, volumes: dict, tags: dict) -> Profile | None:
     prefix = pool_prefix(config.get("CODEX_PROFILE_VOLUME_PREFIX", ""), req.testing)
-    if prefix:
-        env.update(status_access(config.get("MODAL_SANDBOX_ENDPOINT_URL", ""),
-                                 config.get("CODEX_STATUS_SECRET", ""),
-                                 req.profile, req.testing, TIMEOUT_SECS + 300))
-    profile = None
-    if prefix:
-        from sandbox.codex_login._launcher import reserve_sandbox
-        selected = reserve_sandbox(config, req, tags)
-        if selected:
-            if selected["prefix"] != prefix:
-                raise RuntimeError("Codex profile prefix differs from the Factory Backend configuration")
-            volume = modal.Volume.from_name(f"{prefix}-{selected['label'].lower()}", version=2,
-                client=client, environment_name=selected["environment"])
-            volume.hydrate()
-            if volume.object_id != selected["volume_id"]:
-                raise RuntimeError("Codex profile reservation targets a different Modal workspace")
-            profile = Profile(selected["label"], volume, False, "in use", tags["instance_name"])
-            profile.attach(env, volumes, tags, reserved=True)
+    if not prefix:
+        return None
+    env.update(status_access(config.get("MODAL_SANDBOX_ENDPOINT_URL", ""),
+                             config.get("CODEX_STATUS_SECRET", ""),
+                             req.profile, req.testing, TIMEOUT_SECS + 300))
+    from sandbox.codex_login._launcher import reserve_sandbox
+    selected = reserve_sandbox(config, req, tags)
+    if not selected:
+        return None
+    volume = modal.Volume.from_name(f"{selected['prefix']}-{selected['label'].lower()}", version=2,
+        client=client, environment_name=selected["environment"])
+    profile = Profile(selected["label"], volume, False, "in use", tags["instance_name"],
+                      client=client, environment=selected["environment"])
+    try:
+        if selected["prefix"] != prefix:
+            raise RuntimeError("Codex profile prefix differs from the Factory Backend configuration")
+        volume.hydrate()
+        if volume.object_id != selected["volume_id"]:
+            raise RuntimeError("Codex profile reservation targets a different Modal workspace")
+        profile.attach(env, volumes, tags, reserved=True)
+    except BaseException:
+        release_failed_launch((("Codex", profile),), tags["instance_name"], lambda _: None)
+        raise
     return profile

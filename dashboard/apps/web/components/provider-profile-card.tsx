@@ -4,6 +4,21 @@ import type { ReactNode } from "react";
 import type { ProviderLoginAttemptBase, ProviderProfileView } from "@dashboard/types";
 import { formatDate } from "@/lib/format";
 
+// A claim is only "In use by" a sandbox when that sandbox is verifiably running.
+const OWNER_LABELS: Record<string, string> = {
+  reserving: "Reserved by a launch",
+  stale: "Last claimed by",
+  unknown: "Recorded owner",
+};
+
+function claimNote(state: string): string {
+  if (state === "reserving") {
+    return "A launch reserved this profile but its sandbox does not exist yet. If that launch failed, the claim can be cleared once the time above passes.";
+  }
+  if (state === "stale") return "The sandbox that held this profile no longer exists, so the claim is stale and can be cleared.";
+  return "";
+}
+
 export function ProviderProfileCardFrame<TAttempt extends ProviderLoginAttemptBase>({
   providerLabel,
   savingLabel,
@@ -54,8 +69,14 @@ export function ProviderProfileCardFrame<TAttempt extends ProviderLoginAttemptBa
         </div>
         {row.owner && (
           <div>
-            <dt className="text-muted">In use by</dt>
+            <dt className="text-muted">{OWNER_LABELS[row.state] ?? "In use by"}</dt>
             <dd className="break-words">{row.owner}</dd>
+          </div>
+        )}
+        {row.state === "reserving" && row.clearable_at && (
+          <div>
+            <dt className="text-muted">Clearable after</dt>
+            <dd>{formatDate(row.clearable_at)}</dd>
           </div>
         )}
       </dl>
@@ -84,7 +105,7 @@ export function ProviderProfileCardFrame<TAttempt extends ProviderLoginAttemptBa
         </button>
       )}
       {row.state !== "available" && !inProgress && (
-        <p className="text-xs text-muted">Login is unavailable until this profile is free.</p>
+        <p className="text-xs text-muted">{claimNote(row.state)} Login is unavailable until this profile is free.</p>
       )}
       {footer}
     </section>

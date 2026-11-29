@@ -22,6 +22,14 @@ describe("Codex profile login", () => {
     }
   });
 
+  it("labels a launch reservation as reserved, not in use, and says when it can be cleared", () => {
+    const html = render({ ...base, state: "reserving", owner: "repo-sandbox", clearable_at: "2026-11-29T16:55:37Z" });
+    expect(html).toContain("Reserved by a launch");
+    expect(html).toContain("Clearable after");
+    expect(html).not.toContain("In use by");
+    expect(html).toContain("until this profile is free");
+  });
+
   it("renders a resumable sign-in code with copy button, expiry, and cancellation", () => {
     const html = render({ ...base, state: "login", attempt: {
       id: "attempt-1", status: "pending", started_at: "2026-11-28T12:00:00Z",

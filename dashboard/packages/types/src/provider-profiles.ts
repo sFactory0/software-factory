@@ -23,6 +23,8 @@ export interface ProviderProfileView<TAttempt extends ProviderLoginAttemptBase =
   saved_login: boolean;
   state: string;
   owner: string | null;
+  /** Set while a launch's reservation is protected from a refresh; the claim can be cleared after this time. */
+  clearable_at?: string | null;
   account: string | null;
   last_login_at: string | null;
   attempt: TAttempt | null;
