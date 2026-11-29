@@ -59,6 +59,7 @@ class ProfileView(BaseModel):
     account: str | None
     last_login_at: datetime | None
     attempt: Attempt | None
+    clearable_at: datetime | None = None
 
 
 class PoolView(BaseModel):

@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ClaudeProfileView } from "@dashboard/types";
-import { ClaudeProfileCard, ownerRefreshMessage } from "@/components/claude-profile-card";
+import { ClaudeProfileCard } from "@/components/claude-profile-card";
+import { ownerRefreshMessage } from "@/components/provider-profile-card";
 
 const base: ClaudeProfileView = {
   profile: "A",
@@ -33,6 +34,36 @@ describe("Claude profile login", () => {
       expect(html).toContain("disabled");
       expect(html).toContain("until this profile is free");
     }
+  });
+
+  it("calls only a verifiably running sandbox the owner, not a reservation or a missing sandbox", () => {
+    const running = render({ ...base, state: "in use", owner: "live-sandbox" });
+    expect(running).toContain("In use by");
+    expect(running).toContain("live-sandbox");
+
+    const reserving = render({
+      ...base,
+      profile: "C",
+      state: "reserving",
+      owner: "software-factory-10b126ef",
+      clearable_at: "2026-11-29T16:55:37Z",
+    });
+    expect(reserving).toContain("Reserved by a launch");
+    expect(reserving).toContain("software-factory-10b126ef");
+    expect(reserving).toContain("Clearable after");
+    expect(reserving).toContain("can be cleared once the time above passes");
+    expect(reserving).not.toContain("In use by");
+    expect(reserving).toContain("until this profile is free");
+
+    const unverified = render({ ...base, state: "unknown", owner: "live-sandbox" });
+    expect(unverified).toContain("Recorded owner");
+    expect(unverified).not.toContain("In use by");
+
+    const stale = render({ ...base, profile: "C", state: "stale", owner: "software-factory-10b126ef" });
+    expect(stale).toContain("Last claimed by");
+    expect(stale).toContain("claim is stale and can be cleared");
+    expect(stale).not.toContain("In use by");
+    expect(stale).not.toContain("Clearable after");
   });
 
   it("renders a resumable Anthropic sign-in URL, code#state input, expiry, and cancellation", () => {
@@ -118,6 +149,12 @@ describe("Claude profile claim refresh", () => {
       "still running, so its claim was kept",
     );
     expect(ownerRefreshMessage({ label: "C", result: "reserving", owner: "new" })).toContain("claim was kept");
+    const reserving = ownerRefreshMessage(
+      { label: "C", result: "reserving", owner: "new" },
+      "2026-11-29T16:55:37Z",
+    );
+    expect(reserving).toContain("may still be starting, so its claim was kept");
+    expect(reserving).toContain("it can be cleared after");
     expect(ownerRefreshMessage({ label: "C", result: "unknown", owner: "x" })).toContain("claim was kept");
     expect(ownerRefreshMessage({ label: "A", result: "free", owner: null })).toContain("is free");
   });

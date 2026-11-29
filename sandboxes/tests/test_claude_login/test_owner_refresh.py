@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 import modal
 import pytest
 
+from sandbox import claude_profiles
+from sandbox._provider_profiles import RESERVATION_GRACE, owner_state
 from sandbox.claude_profiles import OWNER
 
 
@@ -115,3 +117,36 @@ def test_refresh_waits_for_an_active_login_on_the_same_profile(pool):
     pool.op("start", label="C")
     with pytest.raises(ValueError, match="in progress"):
         pool.op("refresh_owner", label="C")
+
+
+@pytest.mark.parametrize(
+    "age, result",
+    [(timedelta(minutes=4), "reserving"), (timedelta(minutes=6), "cleared")],
+    ids=["inside-the-five-minute-grace", "past-the-five-minute-grace"],
+)
+def test_refresh_protects_a_missing_sandbox_reservation_for_five_minutes(pool, age, result):
+    volume = pool.volume()
+    stamp = (datetime.now(timezone.utc) - age).isoformat()
+    _write_owner(volume, {"name": "ghost", "app": "repo", "id": None, "reserved_at": stamp})
+    with patch("modal.Sandbox.from_name", side_effect=modal.exception.NotFoundError("missing")):
+        assert pool.op("refresh_owner", label="A")["result"] == result
+    assert (OWNER in volume.files) == (result == "reserving")
+
+
+def test_status_shows_a_reserving_claim_with_the_time_it_can_be_cleared(pool, monkeypatch):
+    monkeypatch.setattr(
+        claude_profiles, "_owner_state",
+        lambda volume, client, **kw: owner_state(volume, client, OWNER, provider="claude", **kw),
+    )
+    volume = pool.volume()
+    reserved = datetime.now(timezone.utc) - timedelta(minutes=2)
+    _write_owner(volume, {"name": "ghost", "app": "repo", "id": None, "reserved_at": reserved.isoformat()})
+    with patch("modal.Sandbox.from_name", side_effect=modal.exception.NotFoundError("missing")):
+        row = pool.op("status")["profiles"][0]
+        assert (row["state"], row["owner"]) == ("reserving", "ghost")
+        assert datetime.fromisoformat(row["clearable_at"]) == reserved + RESERVATION_GRACE
+        assert pool.op("reserve_sandbox", name="next", app="repo")["label"] == "C"
+        _write_owner(volume, {"name": "ghost", "app": "repo", "id": None,
+                              "reserved_at": (reserved - timedelta(minutes=10)).isoformat()})
+        row = pool.op("status")["profiles"][0]
+    assert (row["state"], row["owner"], row["clearable_at"]) == ("stale", "ghost", None)

@@ -37,10 +37,10 @@ _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner das
 The area of the Factory Dashboard for creating and opening Builder Workspaces.
 
 **Codex Profiles**:
-The area of the Factory Dashboard for managing the saved ChatGPT sign-in for each Codex Profile.
+The area of the Factory Dashboard for managing the saved ChatGPT sign-in and Sandbox Claim for each Codex Profile.
 
 **Claude Profiles**:
-The area of the Factory Dashboard for managing the saved Anthropic sign-in for each Claude Profile.
+The area of the Factory Dashboard for managing the saved Anthropic sign-in and Sandbox Claim for each Claude Profile.
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
@@ -194,6 +194,10 @@ _Avoid_: Unqualified profile, Claude Credential Profile
 
 **Claude Login Attempt**:
 A bounded attempt to establish or replace one Claude Profile's saved Anthropic sign-in through in-dashboard OAuth code submission. It retains its identity when the operator leaves and returns to the Factory Dashboard.
+
+**Sandbox Claim**:
+The recorded association between a Codex Profile or Claude Profile and the Development Sandbox using it. While held, the profile cannot be used for login or by another sandbox. It is released when the sandbox ends, or by an operator's refresh once the sandbox is verifiably gone. Login and Quota Refresher holds are separate, time-limited reservations, not Sandbox Claims.
+_Avoid_: Profile owner, ownership
 
 **Antigravity Profile**:
 One configured Antigravity sign-in identity used by the Antigravity Provider.
