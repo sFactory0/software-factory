@@ -26,7 +26,7 @@ from sandbox.env_store import (
 )
 from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
 from sandbox.config import (
-    DEFAULT_METRO_PORT, DEFAULT_ORG, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
+    CLAUDE_SUBAGENT_MODEL, DEFAULT_METRO_PORT, DEFAULT_ORG, DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
 from sandbox.codex_profiles import prepare_profile
@@ -222,6 +222,7 @@ class SandboxLauncher:
             "HOSTNAME": "0.0.0.0", "APP_NAME": sandbox_name,
             "MODAL_APP_NAME": app_name, "SANDBOX_NAME": sandbox_name,
             "TZ": target_tz, "DEFAULT_TIMEZONE": target_tz,
+            "CLAUDE_CODE_SUBAGENT_MODEL": CLAUDE_SUBAGENT_MODEL,
         }
         env.update(self.resolve_git_identity_fn())
         provenance = self.resolve_provenance_fn(repo_root)

@@ -130,3 +130,26 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
     else:
         assert "CLAUDE_CONFIG_DIR" not in options["env"]
         assert "/root/.claude-profile" not in options["volumes"]
+
+
+@pytest.mark.parametrize("from_snapshot", [None, "im-snapshot"])
+def test_launcher_defaults_claude_subagents_to_haiku_for_fresh_and_restored_sandboxes(
+    tmp_path, monkeypatch, from_snapshot,
+):
+    sandbox = MagicMock(object_id="sb-subagent")
+    sandbox.poll.return_value = None
+    sandbox.tunnels.return_value = {}
+    create = MagicMock(return_value=sandbox)
+    monkeypatch.setattr("modal.Sandbox.create", create)
+    monkeypatch.setattr("modal.App.lookup", MagicMock())
+    monkeypatch.setattr("modal.Image.from_id", MagicMock())
+    monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
+                        SimpleNamespace(gh_token=None, extra_env={}))
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
+    monkeypatch.setattr("sandbox.launcher.prepare_profile", lambda *args: None)
+    monkeypatch.setattr("sandbox.launcher.prepare_claude_profile", lambda *args: None)
+    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(),
+                               load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
+    launcher.launch(LaunchRequest(name="subagent-test", t3=True, no_t3_persist=True,
+                                  from_snapshot=from_snapshot))
+    assert create.call_args.kwargs["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "claude-haiku-5-5"

@@ -30,7 +30,7 @@ When `--t3` is enabled, the sandbox automatically provisions provider backends:
 - **Antigravity Provider**: Official Antigravity CLI runtime staged under `/root/.t3/tools/antigravity-acp/linux-x64`; startup configures accounts from `ANTIGRAVITY_TOKENS`. The older PAR runtime is historical (see [ADR 0076](../adr/0076-t3-code-v0-1-11-and-official-antigravity-cli-runtime.md)).
 - **OpenCode Provider**: Pre-baked `/root/.opencode/bin/opencode` binary with configuration and `OPENCODE_GO_API_KEY` injected into `~/.config/opencode/opencode.env`.
 - **Codex Provider**: Pre-installed Codex CLI on newly built T3 images. Use `codexprofile login` to sign in through ChatGPT.
-- **Claude Provider**: Pre-installed Claude Code CLI (`@anthropic-ai/claude-code`) on newly built T3 images. Use **Factory Dashboard → Claude Profiles** or `claudeprofile login` to sign in.
+- **Claude Provider**: Pre-installed Claude Code CLI (`@anthropic-ai/claude-code`) on newly built T3 images. Use **Factory Dashboard → Claude Profiles** or `claudeprofile login` to sign in. Every sandbox launches with `CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5`, so Claude Code subagents (Explore, Plan, and custom agents) run on Haiku 5.5 regardless of the main session's model and any per-agent `model` setting.
 - **Developer Command Utilities**: System-wide `agyq` (direct Gemini query CLI), `agyprofile` (Antigravity account profile switcher), `codexprofile`, and `claudeprofile` are available in `/usr/local/bin`.
 
 > [!NOTE]
