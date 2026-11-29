@@ -113,7 +113,6 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
             return None
         env.update(CLAUDE_PROFILE="C", CLAUDE_CONFIG_DIR="/root/.claude-profile")
         volumes["/root/.claude-profile"] = profile.volume
-        tags["claude_profile"] = "C"
         return profile
 
     monkeypatch.setattr("sandbox.launcher.prepare_claude_profile", prepare)

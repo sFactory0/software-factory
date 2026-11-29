@@ -344,7 +344,6 @@ class SandboxLauncher:
             "software_factory_commit": provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT", "unknown"),
             "software_factory_dirty": provenance.get("SOFTWARE_FACTORY_DIRTY", "0"),
             "created_at": created_at_iso, "timeout_secs": str(TIMEOUT_SECS),
-            "timezone": str(env.get("TZ") or target_tz),
         }
 
         sandbox_kwargs: dict[str, Any] = {

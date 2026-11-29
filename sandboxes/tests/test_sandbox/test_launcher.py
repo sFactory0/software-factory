@@ -466,7 +466,7 @@ class TestSandboxLauncher(unittest.TestCase):
 
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")
-    def test_launcher_injects_timezone_into_container_env_and_tags(self, mock_lookup, mock_create):
+    def test_launcher_injects_timezone_into_container_env_not_tags(self, mock_lookup, mock_create):
         mock_sandbox = MagicMock()
         mock_sandbox.object_id = "sb-tz-test"
         mock_sandbox.poll.return_value = None
@@ -489,7 +489,7 @@ class TestSandboxLauncher(unittest.TestCase):
 
         self.assertEqual(call_env.get("TZ"), "Asia/Kolkata")
         self.assertEqual(call_env.get("DEFAULT_TIMEZONE"), "Asia/Kolkata")
-        self.assertEqual(call_tags.get("timezone"), "Asia/Kolkata")
+        self.assertNotIn("timezone", call_tags)
 
 
 if __name__ == "__main__":

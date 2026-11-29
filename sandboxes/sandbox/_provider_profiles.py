@@ -167,7 +167,6 @@ def attach_profile(profile, provider, home, env, volumes, tags, *, mount_subpath
         profile.record(tags["instance_name"], tags["app_name"], None)
     env.update({f"{provider.upper()}_PROFILE": profile.label, home_key or f"{provider.upper()}_HOME": home})
     volumes[home] = profile.volume.with_mount_options(sub_path=mount_subpath)
-    tags[f"{provider}_profile"] = profile.label
     tags[f"{provider}_attempt"] = tags["instance_name"]
 
 
