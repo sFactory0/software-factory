@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ClaudeProfileView } from "@dashboard/types";
-import { ClaudeProfileCard, ownerRefreshMessage } from "@/components/claude-profile-card";
+import { ClaudeProfileCard } from "@/components/claude-profile-card";
+import { ownerRefreshMessage } from "@/components/provider-profile-card";
 
 const base: ClaudeProfileView = {
   profile: "A",

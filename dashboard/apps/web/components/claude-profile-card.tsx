@@ -3,37 +3,6 @@
 import { useState } from "react";
 import type { ClaudeProfileView } from "@dashboard/types";
 import { ProviderProfileCardFrame } from "@/components/provider-profile-card";
-import { formatDate } from "@/lib/format";
-
-// Profile B is the Quota Refresher and never hosts sandboxes, so it has no claim to refresh.
-const SANDBOX_PROFILES = new Set(["A", "C"]);
-
-type OwnerRefreshOutcome = {
-  label: string;
-  result: "free" | "in_use" | "reserving" | "cleared" | "unknown";
-  owner: string | null;
-};
-
-export function ownerRefreshMessage(outcome: unknown, clearableAt?: string | null): string | null {
-  if (!outcome || typeof outcome !== "object" || !("result" in outcome)) return null;
-  const { label, result, owner } = outcome as OwnerRefreshOutcome;
-  switch (result) {
-    case "cleared":
-      return `Cleared the stale claim from ${owner ?? "a missing sandbox"}. Profile ${label} is free.`;
-    case "free":
-      return `No sandbox claim is recorded. Profile ${label} is free.`;
-    case "in_use":
-      return `Sandbox ${owner ?? ""} is still running, so its claim was kept.`;
-    case "reserving":
-      return `A sandbox launch reserved profile ${label} recently and may still be starting, so its claim was kept.${
-        clearableAt ? ` If that launch failed, it can be cleared after ${formatDate(clearableAt)}.` : ""
-      }`;
-    case "unknown":
-      return `Could not verify the sandbox for profile ${label}, so its claim was kept. Try again.`;
-    default:
-      return null;
-  }
-}
 
 export function ClaudeProfileCard({
   row,
@@ -52,34 +21,6 @@ export function ClaudeProfileCard({
   });
   const attemptId = row.attempt?.id ?? "";
   const code = codeState.attemptId === attemptId ? codeState.value : "";
-  const [refreshNote, setRefreshNote] = useState<string | null>(null);
-
-  const footer = SANDBOX_PROFILES.has(row.profile) ? (
-    <div className="border-t border-hairline pt-4 space-y-2">
-      <button
-        type="button"
-        disabled={busy}
-        aria-label={`Refresh sandbox claim for ${row.profile}`}
-        onClick={() => {
-          setRefreshNote(null);
-          void act(`${row.profile}/refresh`).then((outcome) =>
-            setRefreshNote(ownerRefreshMessage(outcome, row.clearable_at)),
-          );
-        }}
-        className="w-full sm:w-auto rounded-lg border border-hairline bg-canvas hover:bg-surface-card px-3 py-2.5 sm:py-2 text-sm disabled:opacity-50"
-      >
-        Refresh claim
-      </button>
-      <p className="text-xs text-muted">
-        Checks whether the sandbox holding this profile still exists. The claim is cleared only if that sandbox is gone; a launch that is still starting is protected for five minutes.
-      </p>
-      {refreshNote && (
-        <p role="status" className="text-xs text-muted break-words">
-          {refreshNote}
-        </p>
-      )}
-    </div>
-  ) : undefined;
 
   return (
     <ProviderProfileCardFrame
@@ -87,7 +28,7 @@ export function ClaudeProfileCard({
       savingLabel="Saving Anthropic sign-in…"
       row={row}
       busy={busy}
-      footer={footer}
+      act={act}
       onStartLogin={() => void act(`${row.profile}/login`)}
       renderPending={(attempt) => {
         const seconds = Math.max(0, Math.ceil((Date.parse(attempt.expires_at) - now) / 1000));

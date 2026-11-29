@@ -52,7 +52,7 @@ Login is blocked while the profile has an active or unknown sandbox owner, is be
 
 Local CLI launches with a configured profile pool must supply `MODAL_SANDBOX_ENDPOINT_URL`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD`, with the same `CODEX_PROFILE_VOLUME_PREFIX` as the backend. The current launcher reserves A/C through the authenticated backend before mounting a volume and verifies the returned volume identity. A failed or ambiguous reservation is not bypassed. If both A/C are busy, existing sandbox launch behavior allows local sign-in without an attached shared profile.
 
-Deploy the updated backend and update all CLI launchers before using dashboard login; older independent allocators must not coexist with the new login reservations. The Basic-authenticated administrative routes are `/api/codex-admin` (pool status), `/{label}/login` (start/resume), `/{label}/login/{attempt_id}/cancel` (cancel), and `/sandbox/reserve` (CLI allocation). The existing signed Bearer `/api/codex/profiles` endpoint remains read-only and does not authorize these routes.
+Deploy the updated backend and update all CLI launchers before using dashboard login; older independent allocators must not coexist with the new login reservations. The Basic-authenticated administrative routes are `/api/codex-admin` (pool status), `/{label}/login` (start/resume), `/{label}/login/{attempt_id}/cancel` (cancel), `/{label}/refresh` (release a stale **Sandbox Claim**), and `/sandbox/reserve` (CLI allocation). The existing signed Bearer `/api/codex/profiles` endpoint remains read-only and does not authorize these routes.
 
 If a credential upload response is lost, the profile stays reserved until the authority confirms the exact saved credential digest. An unconfirmed save appears as **unknown** and cannot be bypassed by starting another login. Refresh the page to reconcile a completed save; an unresolved storage failure needs operator investigation before the profile can be reused.
 
@@ -69,6 +69,18 @@ Set `CLAUDE_PROFILE_VOLUME_PREFIX` in the factory environment to enable saved Cl
 Open **Factory Dashboard → Claude Profiles**, select the destination **Modal Profile**, verify the environment and volume prefix, and toggle **Testing volumes** for the test pool. Choose **Login** or **Re-login** on A, B, or C, open the Anthropic OAuth link, authorize, and paste the returned `code#state` back into the profile card. The Factory Backend verifies the state, exchanges the PKCE code for `.credentials.json` + `.claude.json` (`0600`), verifies authentication with `claude auth status`, and writes both files atomically to the profile volume. OAuth access and refresh tokens stay out of dashboard responses and SQLite state; the backend stores temporary PKCE state and the verifier in SQLite so pending attempts survive restarts.
 
 Local CLI launches with `CLAUDE_PROFILE_VOLUME_PREFIX` configured must also supply `MODAL_SANDBOX_ENDPOINT_URL`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` so `modal-sandbox` reserves A/C through `POST /api/claude-admin/sandbox/reserve`. If A/C are both occupied, T3 sandboxes still start with Claude Code enabled using sandbox-local `none (manual sign-in)` state. Inside a sandbox, run `claudeprofile current`, `claudeprofile login`, or `claudeprofile status` (backed by `CLAUDE_STATUS_SECRET` and signed Bearer tokens against `/api/claude/profiles`). See [ADR 0113](../adr/0113-dashboard-claude-profile-login.md).
+
+### Sandbox Claims
+
+A **Sandbox Claim** ties Codex or Claude Profile A or C to the Development Sandbox using it. Only a verifiably running sandbox makes the profile **in use**. If the recorded sandbox cannot be found, the profile shows **reserving** while a launch reserved it within the last five minutes and **stale** afterwards; if Modal cannot verify the sandbox at all, it shows **unknown**. Every state other than **available** blocks login and new launches.
+
+A launch that fails before its sandbox exists releases its own claim immediately, so only a crashed launch or a deleted sandbox leaves a claim behind. For those, **Codex Profiles** and **Claude Profiles** offer **Refresh claim** on A and C. It looks up the recorded sandbox and clears the claim only when that sandbox is absent or has terminated. The claim is kept, with the reason shown, when:
+
+- the sandbox is still running;
+- a launch reserved the profile within the last five minutes and its sandbox does not exist yet (the card shows when it can be cleared);
+- Modal cannot confirm the sandbox's state, in which case try again.
+
+B is the Quota Refresher, never holds a Sandbox Claim, and has no refresh control. Refresh is refused while a login or Quota Refresher run holds the profile.
 
 ## 2. Headless Chromium & Browser Tooling (`--browser`)
 

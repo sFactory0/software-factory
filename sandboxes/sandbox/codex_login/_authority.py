@@ -5,7 +5,7 @@ import hashlib
 import os
 from uuid import uuid4
 
-from sandbox.codex_profiles import AUTH_FILE, LABELS, SANDBOX_LABELS, list_profiles, pool_prefix
+from sandbox.codex_profiles import AUTH_FILE, LABELS, SANDBOX_LABELS, list_profiles, pool_prefix, release_owner
 from sandbox.profiles import get_active_profile_name, get_client_for_profile, load_profiles_config
 from ._models import Attempt, AttemptIndex, PoolView, ProfileView, Record, Scope, now
 from ._attempts import clear_attempt, expire, transition, upload_auth
@@ -155,6 +155,14 @@ class CodexStateMixin:
             if label not in LABELS:
                 raise ValueError("Choose Codex Profile A, B, or C")
             profile, key, row = records[label]
+            if action == "refresh_owner":
+                if label not in SANDBOX_LABELS:
+                    raise ValueError("Only Codex Profiles A and C host sandboxes")
+                if row.lease or row.publication_digest:
+                    raise ValueError(f"Codex {label} has a login or quota refresh in progress")
+                result, owner = release_owner(profile.volume, client, environment=environment)
+                return {"label": label, "result": result, "owner": owner}
+
             if action == "start":
                 if row.attempt and row.attempt.status in PENDING:
                     return {"attempt": row.attempt.model_dump(mode="json"), "dispatch": False}

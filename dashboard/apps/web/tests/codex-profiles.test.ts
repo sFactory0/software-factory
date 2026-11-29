@@ -69,3 +69,42 @@ describe("Codex profile login", () => {
     expect(html).toContain("Re-login");
   });
 });
+
+describe("Codex profile claim refresh", () => {
+  it("offers the refresh control on sandbox profiles A and C only", () => {
+    for (const profile of ["A", "C"] as const) {
+      const html = render({ ...base, profile, role: "sandbox" });
+      expect(html).toContain(`aria-label="Refresh sandbox claim for ${profile}"`);
+      expect(html).toContain("Refresh claim");
+    }
+    const refresher = render({ ...base, profile: "B", role: "quota refresher" });
+    expect(refresher).not.toContain("Refresh claim");
+  });
+
+  it("follows the profile role reported by the API instead of the profile letter", () => {
+    expect(render({ ...base, profile: "C", role: "quota refresher" })).not.toContain("Refresh claim");
+    expect(render({ ...base, profile: "B", role: "sandbox" })).toContain("Refresh claim");
+  });
+
+  it("backs the stale and reserving claim notes with a refresh control on the Codex card", () => {
+    const stale = render({ ...base, state: "stale", owner: "vanished-sandbox" });
+    expect(stale).toContain("Last claimed by");
+    expect(stale).toContain("claim is stale and can be cleared");
+    expect(stale).toContain('aria-label="Refresh sandbox claim for A"');
+
+    const reserving = render({
+      ...base, state: "reserving", owner: "launching-sandbox", clearable_at: "2026-11-29T16:55:37Z",
+    });
+    expect(reserving).toContain("Reserved by a launch");
+    expect(reserving).toContain('aria-label="Refresh sandbox claim for A"');
+    expect(reserving).toContain("a launch that is still starting is protected for five minutes");
+  });
+
+  it("keeps the refresh control available while another sandbox claims the profile", () => {
+    const html = render({ ...base, state: "unknown", owner: "vanished-sandbox" });
+    expect(html).toContain("vanished-sandbox");
+    expect(html).toContain("Refresh sandbox claim for A");
+    expect(html).toContain("Recorded owner");
+    expect(html).toContain("The claim is cleared only if that sandbox is gone;");
+  });
+});

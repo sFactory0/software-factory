@@ -71,6 +71,11 @@ def start_login(label: str, scope: Scope):
     return attempt
 
 
+@login_router.post("/{label}/refresh")
+def refresh_owner(label: str, scope: Scope):
+    return _operation("refresh_owner", scope, label=label)
+
+
 @login_router.post("/{label}/login/{attempt_id}/cancel")
 def cancel_login(label: str, attempt_id: str, scope: Scope):
     return _operation("cancel", scope, label=label, attempt_id=attempt_id)

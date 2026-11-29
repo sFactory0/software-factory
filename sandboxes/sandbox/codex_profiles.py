@@ -64,6 +64,10 @@ def _owner_state(volume: modal.Volume, client: modal.Client | None, *,
     return _shared_owner_state(volume, client, OWNER, environment=environment, provider="codex")
 
 
+def release_owner(volume: modal.Volume, client: modal.Client | None, *, environment: str | None = None):
+    return _shared_release_owner(volume, client, OWNER, environment=environment, provider="codex")
+
+
 def _inspect_profile(
     label: str,
     prefix: str,

@@ -46,6 +46,7 @@ export function CodexProfileCard({
       savingLabel="Saving ChatGPT sign-in…"
       row={row}
       busy={busy}
+      act={act}
       onStartLogin={() => void act(`${row.profile}/login`)}
       renderPending={(attempt) => {
         const seconds = Math.max(0, Math.ceil((Date.parse(attempt.expires_at) - now) / 1000));
