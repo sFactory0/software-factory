@@ -1,5 +1,6 @@
 """Unit tests for T3 Code usage and transcript synchronization daemon."""
 
+import os
 from pathlib import Path
 import tempfile
 import time
@@ -16,6 +17,11 @@ class TestT3UsageSync(unittest.TestCase):
         self.storage_dir = self.root / "storage"
         self.userdata_dir = self.root / "userdata"
         self.home_dir = self.root / "home"
+        # Ambient CLAUDE_CONFIG_DIR would override home_dir/.claude.
+        env_patch = patch.dict("os.environ")
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
 
     def tearDown(self):
         self.temp_dir.cleanup()
