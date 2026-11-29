@@ -164,6 +164,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/claude-admin/{label}/login` | Basic | Start or resume an OAuth PKCE login for Claude Profile A/B/C, reserving the profile until completion or expiry. |
 | `POST` | `/api/claude-admin/{label}/login/{attempt_id}/complete` | Basic | Verify submitted `code#state`, exchange OAuth tokens, and write Claude credentials to the reserved profile volume. |
 | `POST` | `/api/claude-admin/{label}/login/{attempt_id}/cancel` | Basic | Cancel the current Claude login attempt and fence later credential publication. |
+| `POST` | `/api/claude-admin/{label}/refresh` | Basic | For Claude Profile A/C, check whether the sandbox recorded on the volume still exists; clear `/owner.json` only when that sandbox is absent or terminated. Running sandboxes, fresh reservations (30-minute grace), and uncertain Modal lookups keep the claim. |
 | `POST` | `/api/claude-admin/sandbox/reserve` | Basic | Atomically reserve an available Claude A/C profile for an authenticated CLI launch. |
 
 For headless calls, `/launch` accepts `repo` or standalone `name`, plus the launch fields defined in `sandboxes/sandbox/core.py`. That module's `LaunchRequest` is sandbox launch configuration; the tracked Builder provisioning attempt is represented by `LaunchRequestRecord`. The dashboard `/api/sandboxes` payload adds a `mode` (`repo` or `standalone`) and supports its own subset of launch fields. `/snapshot` takes `sandbox_id`, optional `ttl_days` (30), `timeout` (180 seconds), and `terminate` (false).

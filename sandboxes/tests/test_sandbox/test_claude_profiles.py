@@ -29,7 +29,9 @@ def test_records_owner_before_mounting_only_claude_home():
     profile.attach(env, mounts, tags)
 
     args = upload.put_file.call_args.args
-    assert json.load(args[0]) == {"name": "repo-123", "app": "repo", "id": None}
+    record = json.load(args[0])
+    assert record.pop("reserved_at")
+    assert record == {"name": "repo-123", "app": "repo", "id": None}
     assert args[1] == "/owner.json"
     assert env == {"CLAUDE_CONFIG_DIR": claude_profiles.CLAUDE_HOME, "CLAUDE_PROFILE": "A"}
     volume.with_mount_options.assert_called_once_with(sub_path="/claude-home")

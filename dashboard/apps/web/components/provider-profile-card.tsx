@@ -11,6 +11,7 @@ export function ProviderProfileCardFrame<TAttempt extends ProviderLoginAttemptBa
   busy,
   onStartLogin,
   renderPending,
+  footer,
 }: {
   providerLabel: string;
   savingLabel: string;
@@ -18,6 +19,7 @@ export function ProviderProfileCardFrame<TAttempt extends ProviderLoginAttemptBa
   busy: boolean;
   onStartLogin: () => void;
   renderPending: (attempt: TAttempt) => ReactNode;
+  footer?: ReactNode;
 }) {
   const attempt = row.attempt;
   const pending = attempt?.status === "starting" || attempt?.status === "pending";
@@ -84,6 +86,7 @@ export function ProviderProfileCardFrame<TAttempt extends ProviderLoginAttemptBa
       {row.state !== "available" && !inProgress && (
         <p className="text-xs text-muted">Login is unavailable until this profile is free.</p>
       )}
+      {footer}
     </section>
   );
 }

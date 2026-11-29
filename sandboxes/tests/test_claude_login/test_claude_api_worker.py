@@ -6,13 +6,15 @@ import base64
 import hashlib
 import json
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+import modal
 import pytest
 
 from sandbox.apps._store import set_default_store
 from sandbox.claude_login import _oauth
-from sandbox.claude_profiles import AUTH_FILE, CONFIG_FILE, prepare_profile
+from sandbox.claude_profiles import AUTH_FILE, CONFIG_FILE, OWNER, prepare_profile
 from sandbox.core import LaunchRequest
 from sandbox.web import create_app
 
@@ -214,3 +216,14 @@ def test_status_reads_avoid_locked_operation_unless_reconcile_needed(api, pool, 
     assert reconciled.status_code == 200
     assert op_calls == ["status"]
     assert reconciled.json()["profiles"][0]["attempt"]["status"] == "expired"
+
+
+def test_refresh_route_clears_stale_claim_for_sandbox_profiles_only(api, pool):
+    volume = pool.volume()
+    volume.files[OWNER] = json.dumps({"name": "gone", "app": "repo", "id": None}).encode()
+    with patch("modal.Sandbox.from_name", side_effect=modal.exception.NotFoundError("missing")):
+        response = api.post("/api/claude-admin/A/refresh", json={})
+    assert response.status_code == 200
+    assert response.json() == {"label": "A", "result": "cleared", "owner": "gone"}
+    assert OWNER not in volume.files
+    assert api.post("/api/claude-admin/B/refresh", json={}).status_code == 409

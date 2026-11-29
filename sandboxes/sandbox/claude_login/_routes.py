@@ -101,6 +101,11 @@ def complete_login(label: str, attempt_id: str, body: Completion):
     )
 
 
+@login_router.post("/{label}/refresh")
+def refresh_owner(label: str, scope: Scope):
+    return _op("refresh_owner", scope, label=label)
+
+
 @login_router.post("/{label}/login/{attempt_id}/cancel")
 def cancel_login(label: str, attempt_id: str, scope: Scope):
     return _op("cancel", scope, label=label, attempt_id=attempt_id)

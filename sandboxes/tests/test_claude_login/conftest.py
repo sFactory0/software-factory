@@ -29,6 +29,11 @@ class Volume:
             raise FileNotFoundError(path)
         return [self.files[path]]
 
+    def remove_file(self, path, recursive=False):
+        if path not in self.files:
+            raise FileNotFoundError(path)
+        del self.files[path]
+
     @contextmanager
     def batch_upload(self, **kwargs):
         volume = self

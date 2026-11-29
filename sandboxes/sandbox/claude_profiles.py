@@ -15,6 +15,7 @@ from sandbox._provider_profiles import (
     owner_state as _shared_owner_state,
     pool_prefix as _pool_prefix,
     record_owner,
+    release_stale_owner as _shared_release_owner,
     status_token,
 )
 from sandbox.config import TIMEOUT_SECS
@@ -74,6 +75,10 @@ def _owner_state(
     environment: str | None = None,
 ) -> tuple[str, str | None]:
     return _shared_owner_state(volume, client, OWNER, environment=environment, provider="claude")
+
+
+def release_owner(volume: modal.Volume, client: modal.Client | None, *, environment: str | None = None):
+    return _shared_release_owner(volume, client, OWNER, environment=environment, provider="claude")
 
 
 def list_profiles(

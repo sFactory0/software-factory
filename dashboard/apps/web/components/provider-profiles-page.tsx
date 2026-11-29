@@ -11,7 +11,8 @@ import type {
 import { useDashboard } from "@/components/dashboard-provider";
 import { extractApiError } from "@/lib/format";
 
-export type ProfileActionFn = (path: string, extraBody?: Record<string, unknown>) => Promise<boolean>;
+// Resolves to the parsed response body on success and false on failure.
+export type ProfileActionFn = (path: string, extraBody?: Record<string, unknown>) => Promise<unknown>;
 
 export interface ProviderProfileCardProps<TAttempt extends ProviderLoginAttemptBase> {
   row: ProviderProfileView<TAttempt>;
@@ -129,8 +130,9 @@ export function ProviderProfilesPage<TAttempt extends ProviderLoginAttemptBase>(
           body: JSON.stringify({ profile: targetProfile, testing, ...extraBody }),
         });
         if (!response.ok) throw new Error((await extractApiError(response)).message);
+        const body: unknown = await response.json().catch(() => null);
         await load({ manual: true });
-        return true;
+        return body ?? true;
       } catch (err) {
         if (currentKey.current === scopeKey) {
           setError({

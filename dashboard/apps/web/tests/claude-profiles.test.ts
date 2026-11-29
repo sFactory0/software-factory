@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ClaudeProfileView } from "@dashboard/types";
-import { ClaudeProfileCard } from "@/components/claude-profile-card";
+import { ClaudeProfileCard, ownerRefreshMessage } from "@/components/claude-profile-card";
 
 const base: ClaudeProfileView = {
   profile: "A",
@@ -96,5 +96,35 @@ describe("Claude profile login", () => {
     expect(html).toContain("text-error");
     expect(html).not.toContain("text-danger");
     expect(html).toContain("Re-login");
+  });
+});
+
+describe("Claude profile claim refresh", () => {
+  it("offers the refresh control on sandbox profiles A and C only", () => {
+    for (const profile of ["A", "C"] as const) {
+      const html = render({ ...base, profile, role: "sandbox" });
+      expect(html).toContain(`aria-label="Refresh sandbox claim for ${profile}"`);
+      expect(html).toContain("Refresh claim");
+    }
+    const refresher = render({ ...base, profile: "B", role: "quota refresher" });
+    expect(refresher).not.toContain("Refresh claim");
+  });
+
+  it("explains each refresh outcome without implying a cleared claim when it was kept", () => {
+    expect(ownerRefreshMessage({ label: "A", result: "cleared", owner: "old-sandbox" })).toContain(
+      "Cleared the stale claim from old-sandbox",
+    );
+    expect(ownerRefreshMessage({ label: "A", result: "in_use", owner: "live-sandbox" })).toContain(
+      "still running, so its claim was kept",
+    );
+    expect(ownerRefreshMessage({ label: "C", result: "reserving", owner: "new" })).toContain("claim was kept");
+    expect(ownerRefreshMessage({ label: "C", result: "unknown", owner: "x" })).toContain("claim was kept");
+    expect(ownerRefreshMessage({ label: "A", result: "free", owner: null })).toContain("is free");
+  });
+
+  it("ignores failed or empty responses so the page error stays the only signal", () => {
+    expect(ownerRefreshMessage(false)).toBeNull();
+    expect(ownerRefreshMessage(true)).toBeNull();
+    expect(ownerRefreshMessage(null)).toBeNull();
   });
 });

@@ -8,7 +8,16 @@ import io
 import os
 from uuid import uuid4
 
-from sandbox.claude_profiles import AUTH_FILE, CONFIG_FILE, LABELS, REFRESHER_LABEL, SANDBOX_LABELS, list_profiles, pool_prefix
+from sandbox.claude_profiles import (
+    AUTH_FILE,
+    CONFIG_FILE,
+    LABELS,
+    REFRESHER_LABEL,
+    SANDBOX_LABELS,
+    list_profiles,
+    pool_prefix,
+    release_owner,
+)
 from sandbox.profiles import get_active_profile_name, get_client_for_profile, load_profiles_config
 
 from ._models import Attempt, AttemptIndex, PoolView, ProfileView, Record, Scope, now
@@ -220,6 +229,14 @@ class ClaudeStateMixin:
             if label not in LABELS:
                 raise ValueError("Choose Claude Profile A, B, or C")
             profile, key, row = items[label]
+
+            if action == "refresh_owner":
+                if label not in SANDBOX_LABELS:
+                    raise ValueError("Only Claude Profiles A and C host sandboxes")
+                if row.lease or row.publication_digest:
+                    raise ValueError(f"Claude {label} has a login or quota refresh in progress")
+                result, owner = release_owner(profile.volume, client, environment=environment)
+                return {"label": label, "result": result, "owner": owner}
 
             if action == "start":
                 if row.attempt and row.attempt.status in PENDING:
