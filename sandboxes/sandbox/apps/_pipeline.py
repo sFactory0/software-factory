@@ -35,7 +35,7 @@ from ._store import FactoryStateStore
 logger = logging.getLogger(__name__)
 
 class _BufferedLogFlusher:
-    """Coalesces launcher log callbacks so volume commits happen at most every interval_secs."""
+    """Coalesces launcher log callbacks so SQLite writes happen at most every interval_secs."""
 
     def __init__(self, store: FactoryStateStore, request_id: str, *, interval_secs: float = 2.0) -> None:
         self._store = store

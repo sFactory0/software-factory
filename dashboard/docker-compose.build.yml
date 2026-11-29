@@ -1,0 +1,17 @@
+services:
+  factory-backend:
+    build:
+      context: ./.backend-src
+      dockerfile: sandboxes/Dockerfile
+
+  quota-cron:
+    build:
+      context: ./quota-cron
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}

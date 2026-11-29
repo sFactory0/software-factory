@@ -209,8 +209,7 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
 
     def test_store_persists_repo_catalog_cache(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            mock_vol = MagicMock()
-            store = FactoryStateStore(root_dir=Path(tmpdir), volume=mock_vol)
+            store = FactoryStateStore(root_dir=Path(tmpdir))
             empty = store.get_repo_catalog()
             self.assertEqual(empty.repos, [])
             self.assertIsNone(empty.refreshed_at)
@@ -221,11 +220,10 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                 repos=[CachedGitHubRepo(full_name="my-org/api", name="api", owner="my-org")],
             )
             store.save_repo_catalog(catalog)
-            loaded = store.get_repo_catalog()
+            loaded = FactoryStateStore(root_dir=Path(tmpdir)).get_repo_catalog()
             self.assertEqual(loaded.org, "my-org")
             self.assertEqual(len(loaded.repos), 1)
             self.assertEqual(loaded.repos[0].full_name, "my-org/api")
-            self.assertGreaterEqual(mock_vol.commit.call_count, 1)
 
     def test_open_repo_without_prompt_clones_injects_vault_and_creates_idle_thread(self):
         with tempfile.TemporaryDirectory() as tmpdir:

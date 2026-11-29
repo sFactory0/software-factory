@@ -1,4 +1,4 @@
-"""Serialized Issue Draft transitions, kept behind the Factory State Authority."""
+"""Serialized Issue Draft transitions backed by FactoryStateStore SQLite."""
 
 from uuid import uuid4
 
@@ -8,19 +8,51 @@ from ._models import DraftConflict, DraftFields, IssueDraft, IssueImprovement
 class IssueStateMixin:
     """Single-record atomic draft edits, publication reservations, and receipts."""
 
-    def _issue_path(self, draft_id):
-        return self.root_dir / "issue-drafts" / f"{self._validate_id(draft_id)}.json"
+    def _db_get_issue_draft(self, conn, draft_id: str) -> IssueDraft | None:
+        row = conn.execute("SELECT data_json FROM issue_drafts WHERE id = ?", (draft_id,)).fetchone()
+        return self._parse_model(row[0], IssueDraft, f"issue draft {draft_id}") if row else None
+
+    def _db_put_issue_draft(self, conn, record: IssueDraft) -> IssueDraft:
+        from sandbox.apps._models import utc_now_iso
+
+        updated = record.model_copy(update={"updated_at": utc_now_iso()})
+        conn.execute(
+            """
+            INSERT INTO issue_drafts (id, status, version, attempt_id, updated_at, data_json)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                status = excluded.status,
+                version = excluded.version,
+                attempt_id = excluded.attempt_id,
+                updated_at = excluded.updated_at,
+                data_json = excluded.data_json
+            """,
+            (
+                updated.id,
+                updated.status,
+                updated.version,
+                updated.attempt_id,
+                updated.updated_at,
+                updated.model_dump_json(),
+            ),
+        )
+        return updated
 
     def list_issue_drafts(self):
-        with self._lock:
-            self._reload_volume()
-            records = [self._read_model_file(path, IssueDraft)
-                       for path in (self.root_dir / "issue-drafts").glob("*.json")]
-            return sorted((r for r in records if r and r.status not in {"published", "discarded"}),
-                          key=lambda r: r.updated_at, reverse=True)
+        with self._tx(read_only=True) as conn:
+            rows = conn.execute(
+                "SELECT id, data_json FROM issue_drafts WHERE status NOT IN ('published', 'discarded') ORDER BY updated_at DESC"
+            ).fetchall()
+            records = [self._parse_model(raw, IssueDraft, f"issue draft {did}") for did, raw in rows]
+            return sorted(records, key=lambda r: r.updated_at, reverse=True)
 
     def get_issue_draft(self, draft_id):
-        record = self._get_record(self._issue_path(draft_id), IssueDraft)
+        try:
+            self._validate_id(draft_id)
+        except ValueError as exc:
+            raise KeyError("Issue Draft not found") from exc
+        with self._tx(read_only=True) as conn:
+            record = self._db_get_issue_draft(conn, draft_id)
         if record is None:
             raise KeyError("Issue Draft not found")
         return record
@@ -28,21 +60,25 @@ class IssueStateMixin:
     def create_issue_draft(self, fields):
         from sandbox.apps._models import utc_now_iso
 
-        record = IssueDraft(**DraftFields.model_validate(fields).model_dump(),
-                            id=uuid4().hex, updated_at=utc_now_iso())
-        return self._save_record(self._issue_path(record.id), record)
+        record = IssueDraft(
+            **DraftFields.model_validate(fields).model_dump(),
+            id=uuid4().hex,
+            updated_at=utc_now_iso(),
+        )
+        with self._tx() as conn:
+            return self._db_put_issue_draft(conn, record)
 
     def _change_issue(self, draft_id, version, change):
-        with self._lock:
-            self._reload_volume()
-            current = self._read_model_file(self._issue_path(draft_id), IssueDraft)
+        self._validate_id(draft_id)
+        with self._tx() as conn:
+            current = self._db_get_issue_draft(conn, draft_id)
             if current is None:
                 raise KeyError("Issue Draft not found")
             if current.version != version or current.status != "draft":
                 raise DraftConflict("Draft changed or publication is reserved. Reload to review the saved version.")
             result = change(current.model_copy(deep=True))
             result.version = current.version + 1
-            return self._save_record(self._issue_path(draft_id), result)
+            return self._db_put_issue_draft(conn, result)
 
     def save_issue_draft(self, draft_id, version, fields):
         values = DraftFields.model_validate(fields)
@@ -86,8 +122,10 @@ class IssueStateMixin:
         return self._change_issue(draft_id, version, change)
 
     def claim_issue_publication(self, draft_id, version):
-        with self._lock:
-            current = self.get_issue_draft(draft_id)
+        with self._tx() as conn:
+            current = self._db_get_issue_draft(conn, draft_id)
+            if current is None:
+                raise KeyError("Issue Draft not found")
             if current.status in {"publishing", "unknown", "published"}:
                 return current, False
 
@@ -104,8 +142,11 @@ class IssueStateMixin:
             return self._change_issue(draft_id, version, change), True
 
     def finish_issue_publication(self, draft_id, attempt_id, outcome, issue=None, error=None):
-        with self._lock:
-            record = self.get_issue_draft(draft_id)
+        self._validate_id(draft_id)
+        with self._tx() as conn:
+            record = self._db_get_issue_draft(conn, draft_id)
+            if record is None:
+                raise KeyError("Issue Draft not found")
             if record.status == "published":
                 return record
             if record.attempt_id != attempt_id or record.status not in {"publishing", "unknown"}:
@@ -118,4 +159,4 @@ class IssueStateMixin:
                 record.issue_url = issue["html_url"]
                 record.issue_number = issue["number"]
             record.version += 1
-            return self._save_record(self._issue_path(draft_id), record)
+            return self._db_put_issue_draft(conn, record)

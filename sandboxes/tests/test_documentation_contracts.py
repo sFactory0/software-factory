@@ -14,7 +14,7 @@ from sandbox.dashboard_deploy import (
     build_dashboard_deploy_parser,
     build_deployer_deploy_parser,
 )
-from sandbox.function import web_app
+from sandbox.web import app as web_app
 from sandbox.infra_deploy import create_parser as infra_parser
 from scripts.create_app import create_parser as scaffold_parser
 

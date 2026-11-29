@@ -11,12 +11,12 @@ from unittest.mock import patch
 
 from sandbox.caddy_deploy import main as caddy_main, setup_reverse_proxy
 from sandbox.caddy_wildcard import (
+    DEFAULT_FACTORY_BACKEND_UPSTREAM,
     check_caddy_has_cloudflare_module,
     ensure_wildcard_caddy,
     extract_dashboard_upstream,
     extract_dashboard_web_upstream,
     is_subdomain_of,
-    lookup_control_plane_web_url,
     normalize_base_domain,
     normalize_dashboard_upstream,
     normalize_dashboard_web_upstream,
@@ -104,43 +104,33 @@ class TestCaddyWildcard(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_dashboard_upstream("https://ws.modal.run/path", base_domain="apps.example.com")
 
-    def test_resolve_dashboard_upstream_precedence_and_sdk_lookup(self):
-        modal_url = "https://ws--sandbox-control-plane-fastapi-app.modal.run"
+    def test_resolve_dashboard_upstream_precedence_and_host_default(self):
         with patch.dict(os.environ, {"SANDBOX_DASHBOARD_UPSTREAM": "env.modal.run"}, clear=True):
-            up, err = resolve_dashboard_upstream(
-                "https://arg.modal.run/", base_domain="apps.example.com", lookup_fn=lambda: modal_url
-            )
+            up, err = resolve_dashboard_upstream("https://arg.modal.run/", base_domain="apps.example.com")
             self.assertEqual(up, "https://arg.modal.run")
             self.assertIsNone(err)
 
-            up_env, _ = resolve_dashboard_upstream(None, base_domain="apps.example.com", lookup_fn=lambda: modal_url)
+            up_env, _ = resolve_dashboard_upstream(None, base_domain="apps.example.com")
             self.assertEqual(up_env, "https://env.modal.run")
 
-        with patch.dict(os.environ, {"MODAL_SANDBOX_ENDPOINT_URL": "https://apps.example.com"}, clear=True):
-            up_sdk, err_sdk = resolve_dashboard_upstream(
-                None, base_domain="apps.example.com", lookup_fn=lambda: modal_url
-            )
-            self.assertEqual(up_sdk, modal_url)
-            self.assertIsNone(err_sdk)
+        with patch.dict(os.environ, {}, clear=True):
+            up_default, err_default = resolve_dashboard_upstream(None, base_domain="apps.example.com")
+            self.assertEqual(up_default, DEFAULT_FACTORY_BACKEND_UPSTREAM)
+            self.assertIsNone(err_default)
 
-            # Never loop back to MODAL_SANDBOX_ENDPOINT_URL when it equals base_domain
-            up_none, err_none = resolve_dashboard_upstream(
-                None, base_domain="apps.example.com", lookup_fn=lambda: (_ for _ in ()).throw(RuntimeError("not deployed"))
-            )
-            self.assertIsNone(up_none)
-            self.assertIn("not deployed", err_none)
-
-    @patch("modal.Function.from_name")
-    @patch("sandbox.caddy_wildcard.get_client_for_profile")
-    @patch("sandbox.profiles.load_profiles_config", return_value={"work": {"environment": "prod", "active": True}})
-    @patch("sandbox.profiles.get_active_profile_name", return_value="work")
-    def test_lookup_control_plane_web_url_uses_active_profile(self, _act, _profs, mock_client, mock_from_name):
-        mock_from_name.return_value.get_web_url.return_value = "https://work--sandbox-control-plane-fastapi-app.modal.run"
-        url = lookup_control_plane_web_url(dotenv={"MODAL_TOKENS": "[]"})
-        self.assertEqual(url, "https://work--sandbox-control-plane-fastapi-app.modal.run")
-        mock_from_name.assert_called_once_with(
-            "sandbox-control-plane", "fastapi_app", environment_name="prod", client=mock_client.return_value,
+        rendered = render_wildcard_site(
+            "apps.example.com",
+            dashboard_upstream="factory-backend:8000",
+            dashboard_web_upstream="sandbox-dashboard-web:3000",
         )
+        self.assertIn("reverse_proxy factory-backend:8000 {", rendered)
+        self.assertIn(
+            "path /launch /snapshot /health /api/version /api/codex/profiles /api/codex-admin/sandbox/reserve /api/internal/maintenance/*",
+            rendered,
+        )
+        self.assertNotIn("header_up Host {upstream_hostport}", rendered)
+        self.assertEqual(extract_dashboard_upstream(rendered), "factory-backend:8000")
+        self.assertEqual(extract_dashboard_web_upstream(rendered), "sandbox-dashboard-web:3000")
 
     @patch("sandbox.caddy_wildcard._ssh_run")
     def test_check_caddy_has_cloudflare_module(self, mock_ssh):
@@ -193,11 +183,11 @@ class TestCaddyWildcard(unittest.TestCase):
         self.assertIn("--no-dashboard", msg_off)
 
         ok_req, up_req, msg_req = resolve_wildcard_dashboard_upstream(
-            "apps.example.com", require_dashboard=True, lookup_fn=lambda: None
+            "apps.example.com", require_dashboard=True
         )
-        self.assertFalse(ok_req)
-        self.assertIsNone(up_req)
-        self.assertIn("no web URL", msg_req)
+        self.assertTrue(ok_req)
+        self.assertEqual(up_req, DEFAULT_FACTORY_BACKEND_UPSTREAM)
+        self.assertIn("factory-backend:8000", msg_req)
 
     @patch("sandbox.caddy_deploy.resolve_vps_ssh_config")
     @patch("sandbox.caddy_deploy.setup_reverse_proxy")
@@ -230,7 +220,10 @@ class TestCaddyWildcard(unittest.TestCase):
             dashboard_web_upstream=web_upstream,
         )
         self.assertIn("@sandbox_dashboard_cli {", rendered)
-        self.assertIn("path /launch /snapshot /health /api/codex/profiles", rendered)
+        self.assertIn(
+            "path /launch /snapshot /health /api/version /api/codex/profiles /api/codex-admin/sandbox/reserve /api/internal/maintenance/*",
+            rendered,
+        )
         self.assertIn(f"reverse_proxy {modal_upstream} {{", rendered)
         self.assertIn("@sandbox_dashboard host apps.example.com", rendered)
         self.assertIn(f"reverse_proxy {web_upstream} {{", rendered)

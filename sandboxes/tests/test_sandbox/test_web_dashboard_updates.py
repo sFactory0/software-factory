@@ -42,7 +42,7 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
         self.env_patcher.stop()
 
     def test_branding_unified_to_factory_dashboard(self):
-        self.assertEqual(app.title, "Factory Dashboard")
+        self.assertEqual(app.title, "Factory Backend")
         unauth = TestClient(app).get("/api/sandboxes")
         self.assertEqual(unauth.status_code, 401)
         self.assertIn('realm="Factory Dashboard"', unauth.headers.get("www-authenticate", ""))

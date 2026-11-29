@@ -1,8 +1,19 @@
-"""Keep unit tests out of operator HTTP endpoints and Codex profiles."""
+"""Keep unit tests out of operator HTTP endpoints, Codex profiles, and host SQLite state."""
 
 from unittest.mock import patch
 
 import pytest
+
+from sandbox.apps._store import set_default_store
+
+
+@pytest.fixture(autouse=True)
+def isolate_factory_state_db(tmp_path, monkeypatch):
+    """Redirects default SQLite persistence away from ~/.modal/factory-state during pytest."""
+    monkeypatch.setenv("FACTORY_STATE_DB_PATH", str(tmp_path / "factory.db"))
+    set_default_store(None)
+    yield
+    set_default_store(None)
 
 
 @pytest.fixture(autouse=True)

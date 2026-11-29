@@ -1,13 +1,16 @@
 """One serialized writer for deployment jobs, execution claims, and maintenance admission."""
 
 
+from pathlib import Path
+from typing import Any
+
 from pydantic import BaseModel, Field
 
-from sandbox.apps._store import FactoryStateStore
 from sandbox._deploy_state import ACTIVE_DEPLOY_STATUSES, is_stale_active_deploy, list_deploy_jobs_unlocked
-from sandbox.dashboard_self_deploy import DashboardDeployConflictError, DashboardDeployRecord
-from sandbox.docs_deploy import DocsDeployRecord, DocsDeployConflictError
-from sandbox.resources_deploy import ResourcesDeployConflictError, ResourcesDeployRecord
+from sandbox._json_volume_store import JsonVolumeStore
+from sandbox.dashboard_self_deploy import DashboardDeployConflictError, DashboardDeployRecord, DashboardDeployStateMixin
+from sandbox.docs_deploy import DocsDeployConflictError, DocsDeployRecord, DocsDeployStateMixin
+from sandbox.resources_deploy import ResourcesDeployConflictError, ResourcesDeployRecord, ResourcesDeployStateMixin
 
 
 class AdmissionState(BaseModel):
@@ -16,8 +19,22 @@ class AdmissionState(BaseModel):
     claims: dict[str, str] = Field(default_factory=dict)
 
 
-class DeploymentState(FactoryStateStore):
+class DeploymentState(
+    JsonVolumeStore,
+    DashboardDeployStateMixin,
+    DocsDeployStateMixin,
+    ResourcesDeployStateMixin,
+):
     """Only Deployment Backend's state function mounts this store's dedicated Volume."""
+
+    def __init__(self, root_dir: Path | str | None = None, volume: Any | None = None) -> None:
+        super().__init__(
+            root_dir=root_dir,
+            volume=volume,
+            default_mount_path="/root/.deployment-state",
+            default_local_dir=Path.home() / ".modal" / "deployment-state",
+            default_volume_name="factory-deployment-state-v1",
+        )
 
     def _admission(self):
         return self._read_model_file(self.root_dir / "admission.json", AdmissionState) or AdmissionState()

@@ -115,8 +115,8 @@ class TestDashboardDeploy(unittest.TestCase):
         dotenv = {
             "APPS_BASE_DOMAIN": "apps.example.com",
             "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run",
-            "SANDBOX_DASHBOARD_UPSTREAM": "https://ws.modal.run",
             "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
+            "GH_TOKEN": "ghp_runtime",
             "WEB_UI_USERNAME": "admin",
             "WEB_UI_PASSWORD": "secret",
         }
@@ -125,17 +125,26 @@ class TestDashboardDeploy(unittest.TestCase):
                 self.vps_config,
                 factory_root=self.tmp_path,
                 dotenv=dotenv,
-                dashboard_commit="cafebabe",
+                dashboard_commit="a" * 40,
+                ensure_images_fn=lambda stack, commit, **_kw: {
+                    "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{commit}",
+                    "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{commit}",
+                    "QUOTA_CRON_IMAGE": f"ghcr.io/youngmahesh/software-factory-quota-cron:sha-{commit}",
+                },
                 stream=False,
             )
         self.assertEqual(code, 0)
         self.assertEqual(mock_sync.call_args.args[0].remote_dir, "/opt/sandbox-dashboard")
         self.assertEqual(mock_write.call_args.args[1], "/opt/sandbox-dashboard/.env")
-        self.assertIn("NEXT_PUBLIC_DASHBOARD_COMMIT=cafebabe", mock_write.call_args.args[2])
+        written_env = mock_write.call_args.args[2]
+        self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-backend:8000", written_env)
+        self.assertIn("GH_TOKEN=ghp_runtime", written_env)
+        self.assertIn(f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{'a' * 40}", written_env)
+        self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'a' * 40}", written_env)
         mock_proxy.assert_called_once()
         self.assertTrue(mock_proxy.call_args.kwargs["wildcard"])
         self.assertTrue(mock_proxy.call_args.kwargs["dashboard"])
-        self.assertEqual(mock_proxy.call_args.kwargs["dashboard_upstream"], "https://ws.modal.run")
+        self.assertEqual(mock_proxy.call_args.kwargs["dashboard_upstream"], "factory-backend:8000")
         self.assertEqual(
             mock_proxy.call_args.kwargs["dashboard_web_upstream"],
             "sandbox-dashboard-web:3000",
@@ -162,7 +171,6 @@ class TestDashboardDeploy(unittest.TestCase):
         dotenv = {
             "APPS_BASE_DOMAIN": "apps.example.com",
             "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run",
-            "SANDBOX_DASHBOARD_UPSTREAM": "https://ws.modal.run",
             "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
             "WEB_UI_USERNAME": "admin",
             "WEB_UI_PASSWORD": "secret",
@@ -172,7 +180,10 @@ class TestDashboardDeploy(unittest.TestCase):
                 self.vps_config,
                 factory_root=self.tmp_path,
                 dotenv=dotenv,
-                dashboard_commit="deadbee",
+                dashboard_commit="b" * 40,
+                ensure_images_fn=lambda *_a, **_kw: {
+                    "DEPLOYER_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-deployer-web:sha-{'b' * 40}"
+                },
                 stream=False,
             )
         self.assertEqual(code, 0)
@@ -182,10 +193,10 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertEqual(mock_write.call_args.args[1], "/opt/dashboard-deployer/.env")
         self.assertEqual(mock_write.call_args.kwargs["mode"], "0600")
         written_env = mock_write.call_args.args[2]
-        self.assertIn("SANDBOX_CONTROL_PLANE_URL=https://ws.modal.run", written_env)
+        self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-backend:8000", written_env)
         self.assertIn("DASHBOARD_CONTAINER_NAME=dashboard-deployer-web", written_env)
         self.assertIn("DASHBOARD_COMPOSE_PROJECT=dashboard-deployer", written_env)
-        self.assertIn("NEXT_PUBLIC_DASHBOARD_COMMIT=deadbee", written_env)
+        self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'b' * 40}", written_env)
         mock_exec.assert_called_once()
         mock_route.assert_called_once_with(
             VpsSshConfig(
@@ -200,7 +211,7 @@ class TestDashboardDeploy(unittest.TestCase):
             "dashboard-deployer-web:3000",
             base_domain="apps.example.com",
             cf_dns_token="cf-tok",
-            dashboard_upstream="https://ws.modal.run",
+            dashboard_upstream="factory-backend:8000",
             apex_cli_only=True,
         )
         mock_cleanup.assert_called_once()

@@ -15,7 +15,7 @@ Standalone Next.js 16 + React 19 deployment console for independently triggering
 - **`/api/resources/deploy`** (`POST`) and **`/api/resources/deploy/[deployId]`** (`GET`): Authenticated BFF proxies to `POST /api/resources/deploy` and `GET /api/resources/deploy/{deploy_id}` on `DEPLOYMENT_BACKEND_URL`.
 - **`/api/docs/deploy`** (`POST`) and **`/api/docs/deploy/[deployId]`** (`GET`): Authenticated BFF proxies to `POST /api/docs/deploy` and `GET /api/docs/deploy/{deploy_id}` on `DEPLOYMENT_BACKEND_URL`.
 
-The dashboard action deploys Factory Backend first, verifies it, then deploys Factory Dashboard from one pinned remote `main` commit. Maintenance drains active backend operations for up to 15 minutes without terminating Development Sandboxes. A failed backend replacement attempts restoration; a later dashboard failure offers **Retry Dashboard** at the same commit. Deployment status remains available independently of Factory Backend.
+The dashboard action ensures/builds prebuilt `:sha-<commit>` GHCR images via `.github/workflows/images.yml` before entering maintenance, closes Factory Backend's HTTPS maintenance gate on `https://<APPS_BASE_DOMAIN>`, drains active in-process operations for up to 15 minutes without terminating Development Sandboxes, swaps `/opt/sandbox-dashboard` containers over SSH (`factory-backend` verified before `web` + `quota-cron`), and reopens admission. A failed backend replacement attempts restoration of the previous image tag; a later dashboard failure offers **Retry Dashboard** at the same commit. Deployment status remains available on Modal independently of Factory Backend.
 
 - **`/api/deploy/[deployId]/retry`** (`POST`): Proxy to dashboard-only retry for a partial deployment.
 
@@ -47,7 +47,11 @@ pnpm --dir dashboard-deployer build
 Deploy to `/opt/dashboard-deployer` on the VPS (`https://deploy.<APPS_BASE_DOMAIN>`):
 
 ```bash
+# Pull prebuilt GHCR image and deploy to /opt/dashboard-deployer
 modal-sandbox infra deployer
+
+# Build uncommitted local changes directly on the VPS
+modal-sandbox infra deployer --local-build
 ```
 
 Bootstrap Deployment Backend first and configure its origin. See [deployment operations](../docs/guides/deployment-backend.md) for configuration snapshots, independent service upgrades, and interrupted-job recovery.

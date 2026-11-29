@@ -1,4 +1,4 @@
-"""VPS wall-clock scheduler; provider credentials stay on the Modal control plane."""
+"""VPS wall-clock scheduler; provider credentials stay on Factory Backend."""
 
 import base64
 import os
@@ -14,8 +14,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def refresh() -> None:
     origin = os.environ["SANDBOX_CONTROL_PLANE_URL"].rstrip("/")
-    if not origin.startswith("https://"):
-        raise ValueError("Quota scheduler requires an HTTPS control plane origin")
+    if not (origin.startswith("https://") or origin.startswith("http://factory-backend:")):
+        raise ValueError("Quota scheduler requires an HTTPS or factory-backend control plane origin")
     credentials = f"{os.environ['WEB_UI_USERNAME']}:{os.environ['WEB_UI_PASSWORD']}"
     request = urllib.request.Request(
         origin + "/api/quotas/refresh",

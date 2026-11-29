@@ -3,6 +3,7 @@ import { z } from "zod";
 export const DashboardDeployStatusSchema = z.enum([
   "queued",
   "cloning",
+  "building",
   "draining",
   "backend",
   "restoring",

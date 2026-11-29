@@ -20,11 +20,14 @@ class _Authority:
         return dispatch_state_operation(self.store, operation, args, kwargs)
 
     def age_claim(self, key):
-        current = self.store.get_prime(key)
-        self.store.save_prime(current.model_copy(update={"updated_at": "2000-01-01T00:00:00+00:00"}))
-        # save_prime refreshes updated_at; simulate a committed old record directly.
+        import sqlite3
+
         current = self.store.get_prime(key).model_copy(update={"updated_at": "2000-01-01T00:00:00+00:00"})
-        self.store._write_model_file(self.store._prime_path(key), current)
+        with sqlite3.connect(self.store.db_path) as conn:
+            conn.execute(
+                "UPDATE primes SET updated_at = ?, data_json = ? WHERE prime_key = ?",
+                ("2000-01-01T00:00:00+00:00", current.model_dump_json(), key),
+            )
 
 
 class _Manager(BaseManager):
@@ -124,17 +127,16 @@ def test_private_provisioning_failure_releases_only_its_own_container(authority)
     assert client.get_prime(app.prime_key).status == "failed"
 
 
-def test_state_authority_fails_closed_on_reload_and_rejects_callback_operations(tmp_path):
-    volume = MagicMock()
-    volume.reload.side_effect = RuntimeError("reload failed")
-    store = FactoryStateStore(root_dir=tmp_path, volume=volume)
-    with pytest.raises(RuntimeError, match="reload failed"):
-        dispatch_state_operation(store, "list_apps", (), {})
+def test_state_authority_fails_closed_on_commit_error_and_rejects_callback_operations(tmp_path):
+    store = FactoryStateStore(root_dir=tmp_path)
+    store._before_commit = lambda: (_ for _ in ()).throw(RuntimeError("sqlite commit failed"))
+    with pytest.raises(RuntimeError, match="sqlite commit failed"):
+        dispatch_state_operation(store, "create_issue_draft", ({"repo": "org/app", "raw_text": "hello"},), {})
     with pytest.raises(ValueError, match="Unsupported"):
         dispatch_state_operation(store, "modify_prime", (), {})
     with pytest.raises(AttributeError):
         FactoryStateClient(lambda *args: None).modify_prime
-    assert not list(Path(tmp_path).rglob("*.json"))
+    assert store.list_issue_drafts() == []
 
 
 def test_full_launch_crosses_remote_state_seam_and_duplicate_delivery_is_inert(authority):
@@ -159,13 +161,21 @@ def test_full_launch_crosses_remote_state_seam_and_duplicate_delivery_is_inert(a
 
 
 def test_corrupt_prime_record_cannot_be_replaced_by_a_new_owner(tmp_path):
+    import sqlite3
+
     store = FactoryStateStore(root_dir=tmp_path)
     app, launch = LaunchCoordinator(store=store, env={}).create_and_dispatch(CreateAppPayload(prompt="State corruption"))
-    path = tmp_path / "primes" / f"{app.prime_key}.json"
-    path.write_text("{corrupt")
+    with sqlite3.connect(store.db_path) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO primes (prime_key, status, sandbox_id, owner_request_id, updated_at, data_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (app.prime_key, "ready", None, None, "2026-01-01T00:00:00+00:00", "{corrupt"),
+        )
     with pytest.raises(RuntimeError, match="Failed parsing factory state"):
         store.claim_prime(app.app_id, launch.request_id)
-    assert path.read_text() == "{corrupt"
+    with sqlite3.connect(store.db_path) as conn:
+        raw = conn.execute("SELECT data_json FROM primes WHERE prime_key = ?", (app.prime_key,)).fetchone()[0]
+    assert raw == "{corrupt"
 
 
 def test_authority_restart_retains_claims_and_reservations(tmp_path):

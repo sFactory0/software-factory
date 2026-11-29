@@ -86,7 +86,7 @@ def test_success_is_persisted_with_identity_but_without_credentials_in_state(poo
     assert result["attempt"]["status"] == "succeeded"
     assert result["attempt"]["user_code"] is None
     assert "new-access" not in json.dumps(result)
-    assert all("new-access" not in file.read_text() for file in pool.store.root_dir.rglob("*.json"))
+    assert b"new-access" not in pool.store.db_path.read_bytes()
 
 
 def test_workspace_environment_and_testing_scopes_are_independent(pool):

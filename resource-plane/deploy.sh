@@ -39,9 +39,19 @@ cd "${SCRIPT_DIR}"
 
 ENV_FILE=".env"
 FIRST_RUN=false
+LOCAL_BUILD=false
+for arg in "$@"; do
+  case "${arg}" in
+    --local-build) LOCAL_BUILD=true ;;
+  esac
+done
+
 INCOMING_WEB_UI_USERNAME="${WEB_UI_USERNAME:-}"
 INCOMING_WEB_UI_PASSWORD="${WEB_UI_PASSWORD:-}"
 INCOMING_RESOURCES_COMMIT="${NEXT_PUBLIC_RESOURCES_COMMIT:-}"
+INCOMING_RESOURCES_WEB_IMAGE="${RESOURCES_WEB_IMAGE:-}"
+INCOMING_GHCR_TOKEN="${GHCR_TOKEN:-}"
+INCOMING_GHCR_USER="${GHCR_USERNAME:-}"
 
 if [ -f ".web-ui.env" ]; then
   set -a
@@ -52,6 +62,9 @@ if [ -f ".web-ui.env" ]; then
   INCOMING_WEB_UI_USERNAME="${WEB_UI_USERNAME:-${INCOMING_WEB_UI_USERNAME}}"
   INCOMING_WEB_UI_PASSWORD="${WEB_UI_PASSWORD:-${INCOMING_WEB_UI_PASSWORD}}"
   INCOMING_RESOURCES_COMMIT="${NEXT_PUBLIC_RESOURCES_COMMIT:-${INCOMING_RESOURCES_COMMIT}}"
+  INCOMING_RESOURCES_WEB_IMAGE="${RESOURCES_WEB_IMAGE:-${INCOMING_RESOURCES_WEB_IMAGE}}"
+  INCOMING_GHCR_TOKEN="${GHCR_TOKEN:-${INCOMING_GHCR_TOKEN}}"
+  INCOMING_GHCR_USER="${GHCR_USERNAME:-${INCOMING_GHCR_USER}}"
 fi
 
 # Helper for secure random hex strings
@@ -129,6 +142,9 @@ EOF
   if [ -n "${INCOMING_RESOURCES_COMMIT}" ]; then
     upsert_env_key "${ENV_FILE}" "NEXT_PUBLIC_RESOURCES_COMMIT" "${INCOMING_RESOURCES_COMMIT}"
   fi
+  if [ -n "${INCOMING_RESOURCES_WEB_IMAGE}" ]; then
+    upsert_env_key "${ENV_FILE}" "RESOURCES_WEB_IMAGE" "${INCOMING_RESOURCES_WEB_IMAGE}"
+  fi
   chmod 600 "${ENV_FILE}"
   echo -e "${GREEN}==> Created ${ENV_FILE} with strict 0600 permissions.${NC}"
 else
@@ -141,6 +157,9 @@ else
   if [ -n "${INCOMING_RESOURCES_COMMIT}" ]; then
     upsert_env_key "${ENV_FILE}" "NEXT_PUBLIC_RESOURCES_COMMIT" "${INCOMING_RESOURCES_COMMIT}"
     echo -e "${GREEN}==> Recorded NEXT_PUBLIC_RESOURCES_COMMIT=${INCOMING_RESOURCES_COMMIT} in ${ENV_FILE}.${NC}"
+  fi
+  if [ -n "${INCOMING_RESOURCES_WEB_IMAGE}" ]; then
+    upsert_env_key "${ENV_FILE}" "RESOURCES_WEB_IMAGE" "${INCOMING_RESOURCES_WEB_IMAGE}"
   fi
 fi
 
@@ -182,9 +201,18 @@ if ! docker network inspect dbhost-network >/dev/null 2>&1; then
   docker network create dbhost-network >/dev/null 2>&1 || true
 fi
 
-# 5. Build and start containers via Docker Compose
+# 5. Start or build containers via Docker Compose
 echo -e "${CYAN}==> Orchestrating containers with Docker Compose...${NC}"
-docker compose -f docker-compose.prod.yml up -d --build
+if [ "${LOCAL_BUILD}" = true ] || [ "${LOCAL_BUILD_MODE:-}" = "1" ]; then
+  docker compose -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build
+else
+  REGISTRY_TOKEN="${INCOMING_GHCR_TOKEN:-${GHCR_TOKEN:-${GH_TOKEN:-}}}"
+  if [ -n "${REGISTRY_TOKEN}" ]; then
+    printf '%s' "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${INCOMING_GHCR_USER:-${GHCR_USERNAME:-x-access-token}}" --password-stdin >/dev/null
+  fi
+  docker compose -f docker-compose.prod.yml pull web
+  docker compose -f docker-compose.prod.yml up -d
+fi
 
 # 6. Healthcheck polling
 WEB_PORT="${WEB_PORT:-3000}"

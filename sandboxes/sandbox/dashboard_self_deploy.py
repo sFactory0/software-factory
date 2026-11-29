@@ -17,7 +17,9 @@ from sandbox._deploy_state import (
 from sandbox._deploy_state import utc_now_iso
 
 DashboardDeployTargetKind = Literal["apex"]
-DashboardDeployStatus = Literal["queued", "cloning", "draining", "backend", "restoring", "deploying", "ready", "failed", "partial"]
+DashboardDeployStatus = Literal[
+    "queued", "cloning", "building", "draining", "backend", "restoring", "deploying", "ready", "failed", "partial"
+]
 
 _DASHBOARD_DEPLOYS_SUBDIR = "dashboard-deploys"
 

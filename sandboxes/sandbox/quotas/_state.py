@@ -1,29 +1,28 @@
-"""Short, serialized quota transitions owned by the Factory State Authority."""
+"""Serialized quota transitions backed by FactoryStateStore SQLite."""
 
 from datetime import timedelta
 from uuid import uuid4
 
 from ._models import ProfileResult, QuotaState, Run, utc_now
 
-# Longer than the Modal worker timeout: never steal a claim from a live worker.
 RUN_LEASE = timedelta(minutes=12)
 
 
 class QuotaStateMixin:
     def get_quota_state(self) -> QuotaState:
-        return self._get_record(self.root_dir / "quotas.json", QuotaState) or QuotaState()
+        with self._tx(read_only=True) as conn:
+            return self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState()
 
     def set_quota_enabled(self, enabled: bool) -> QuotaState:
-        with self._lock:
-            state = self.get_quota_state()
+        with self._tx() as conn:
+            state = self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState()
             state.enabled = enabled
-            self._write_model_file(self.root_dir / "quotas.json", state)
-            self._commit_volume()
+            self._db_put_singleton(conn, "quotas", state)
             return state
 
     def claim_quota_run(self, source: str) -> Run | None:
-        with self._lock:
-            state = self.get_quota_state()
+        with self._tx() as conn:
+            state = self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState()
             now = utc_now()
             if state.active_run:
                 if now - state.active_run.started_at < RUN_LEASE:
@@ -35,13 +34,12 @@ class QuotaStateMixin:
                 state.history = [abandoned, *state.history][:20]
             run = Run(id=uuid4().hex, source=source, started_at=now)
             state.active_run = run
-            self._write_model_file(self.root_dir / "quotas.json", state)
-            self._commit_volume()
+            self._db_put_singleton(conn, "quotas", state, updated_at=now.isoformat())
             return run
 
     def finish_quota_run(self, run: Run) -> QuotaState:
-        with self._lock:
-            state = self.get_quota_state()
+        with self._tx() as conn:
+            state = self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState()
             if not state.active_run or state.active_run.id != run.id:
                 raise ValueError("Quota run no longer owns the execution claim")
             state.active_run = None
@@ -56,14 +54,13 @@ class QuotaStateMixin:
                         row.last_ping_attempt_at = old.last_ping_attempt_at
                 state.profiles = run.profiles
             state.history = [run, *state.history][:20]
-            self._write_model_file(self.root_dir / "quotas.json", state)
-            self._commit_volume()
+            self._db_put_singleton(conn, "quotas", state)
             return state
 
     def reserve_quota_ping(self, run_id: str, provider: str, profile: str) -> bool:
         """Persist intent before contacting an LLM; fence duplicates and uncertain retries."""
-        with self._lock:
-            state = self.get_quota_state()
+        with self._tx() as conn:
+            state = self._db_get_singleton(conn, "quotas", QuotaState) or QuotaState()
             run = state.active_run
             if not run or run.id != run_id or utc_now() - run.started_at >= RUN_LEASE:
                 raise ValueError("Quota execution claim is no longer valid")
@@ -75,7 +72,7 @@ class QuotaStateMixin:
             if row is None:
                 row = ProfileResult(provider=provider, profile=profile)
                 state.profiles.append(row)
-            row.last_ping_attempt_at = utc_now()
-            self._write_model_file(self.root_dir / "quotas.json", state)
-            self._commit_volume()
+            now = utc_now()
+            row.last_ping_attempt_at = now
+            self._db_put_singleton(conn, "quotas", state, updated_at=now.isoformat())
             return True

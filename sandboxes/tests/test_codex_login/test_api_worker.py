@@ -165,12 +165,18 @@ def test_status_reads_avoid_locked_operation_unless_reconcile_needed(api, pool, 
     assert active.json()["profiles"][0]["state"] == "login"
     assert op_calls == []
 
+    import sqlite3
+
     key = hashlib.sha256(pool.volume("A").object_id.encode()).hexdigest()
     op_calls.clear()
-    record_path = pool.store.root_dir / "codex" / f"{key}.json"
-    record = json.loads(record_path.read_text())
-    record["lease_until"] = "2020-01-01T00:00:00+00:00"
-    record_path.write_text(json.dumps(record))
+    with sqlite3.connect(pool.store.db_path) as conn:
+        raw = conn.execute("SELECT data_json FROM codex_records WHERE record_key = ?", (key,)).fetchone()[0]
+        record = json.loads(raw)
+        record["lease_until"] = "2020-01-01T00:00:00+00:00"
+        conn.execute(
+            "UPDATE codex_records SET lease_until = ?, data_json = ? WHERE record_key = ?",
+            ("2020-01-01T00:00:00+00:00", json.dumps(record), key),
+        )
 
     reconciled = client.get("/api/codex-admin")
     assert reconciled.status_code == 200

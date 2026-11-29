@@ -7,7 +7,7 @@ Software Factory passes configuration through Modal Secrets and then configures 
 The implementation is in `sandboxes/sandbox/config.py`, `sandboxes/sandbox/launcher.py`, and `sandboxes/shared/startup.sh`.
 
 - Factory Backend CLI bootstrap collects root `.env`, dashboard credentials, provenance, and selected host fallbacks. Combined browser deployments instead bind an immutable configuration snapshot captured by Deployment Backend. Deployment Backend configuration refresh requires its independent CLI upgrade sequence; see [deployment operations](../guides/deployment-backend.md).
-- A child launch with a factory `.env` generally passes that file through `modal.Secret.from_dotenv()`. When the file contains `CODEX_STATUS_SECRET`, the launcher builds a filtered dictionary excluding that signing key.
+- A child launch with a factory `.env` passes filtered entries through `modal.Secret.from_dict()`, excluding host-only backend keys (`CODEX_STATUS_SECRET`, `FACTORY_BACKEND_LOCAL`, `FACTORY_STATE_DB_PATH`, `FACTORY_STATE_DIR`, `FACTORY_MAINTENANCE_TRACKING`, `SANDBOX_CONTROL_PLANE_URL`, `DASHBOARD_CONTAINER_NAME`, `DASHBOARD_COMPOSE_PROJECT`) via `sandboxes/sandbox/_launcher_secrets.py`.
 - Without a factory `.env`, the launcher forwards a selected set of host environment keys. This includes GitHub, Age, Modal, ingress, provider, dashboard, and Resource Plane credentials; see [environment resolution](../reference/environment.md#resolution-and-propagation).
 - Repository secrets are fetched and decrypted from `config/env/` on the launch host, then sent to the sandbox as environment values and encoded file bundles.
 

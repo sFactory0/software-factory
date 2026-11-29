@@ -36,12 +36,19 @@ _DOCS_DEPLOYS_SUBDIR = "docs-deploys"
 
 docs_deploy_router = APIRouter(tags=["docs-deploy"])
 _DOCS_DEPLOY_DISPATCHER: Callable[[str], None] | None = None
+_DOCS_DEPLOY_STORE: Any | None = None
 
 
 def set_docs_deploy_dispatcher(dispatcher: Callable[[str], None] | None) -> None:
     """Registers the async dispatcher invoked after recording a documentation deploy job."""
     global _DOCS_DEPLOY_DISPATCHER
     _DOCS_DEPLOY_DISPATCHER = dispatcher
+
+
+def set_docs_deploy_store(store: Any | None) -> None:
+    """Overrides the documentation deploy store (used by isolated unit tests)."""
+    global _DOCS_DEPLOY_STORE
+    _DOCS_DEPLOY_STORE = store
 
 
 class DocsDeployConflictError(RuntimeError):
@@ -288,13 +295,13 @@ def execute_docs_deploy(
         org_name = os.environ.get("GH_ORG_NAME", "").strip()
         gh_token = resolve_gh_token()
         if not org_name or not gh_token:
-            raise ValueError("GH_ORG_NAME and GH_TOKEN are required in Hosted Sandbox Control Plane secrets.")
+            raise ValueError("GH_ORG_NAME and GH_TOKEN are required in Factory Backend secrets.")
 
         account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
         api_token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
         if not account_id or not api_token:
             raise ValueError(
-                "CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required in Hosted Sandbox Control Plane secrets."
+                "CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required in Factory Backend secrets."
             )
 
         clean_base = resolve_apps_base_domain(None, dotenv=dict(os.environ))
@@ -376,21 +383,27 @@ def execute_docs_deploy(
 
 
 def _docs_store():
-    if os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1" or os.environ.get("DEPLOYMENT_BACKEND_MODE") == "1":
+    if _DOCS_DEPLOY_STORE is not None:
+        return _DOCS_DEPLOY_STORE
+    if (
+        os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1"
+        or os.environ.get("DEPLOYMENT_BACKEND_MODE") == "1"
+        or os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
+    ):
         from sandbox.deployments._api import store
         return store()
-    from sandbox.apps._store import get_default_store
-    return get_default_store()
+    from sandbox.deployments._state import DeploymentState
+    return DeploymentState()
 
 
 def _dispatch_docs_deploy(deploy_id: str) -> None:
-    if os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1":
-        import modal
-        from sandbox.deployments._configuration import APP_NAME
-        modal.Function.from_name(APP_NAME, "run_docs_deploy").spawn(deploy_id)
-        return
     if _DOCS_DEPLOY_DISPATCHER is not None:
         _DOCS_DEPLOY_DISPATCHER(deploy_id)
+        return
+    if os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1" or os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        import modal
+        from sandbox.deployments._configuration import APP_NAME, deployment_client_kwargs
+        modal.Function.from_name(APP_NAME, "run_docs_deploy", **deployment_client_kwargs()).spawn(deploy_id)
         return
     threading.Thread(
         target=execute_docs_deploy,

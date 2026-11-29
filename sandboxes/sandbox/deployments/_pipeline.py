@@ -1,12 +1,40 @@
 """Backend-first deployment policy, with durable checkpoints and distinct recovery paths."""
 
+from pathlib import Path
 import tempfile
 import time
 import uuid
-from pathlib import Path
 
 from ._runtime import DeploymentRuntime
 from ._source import validate_commit
+
+
+def _close_gates(store, runtime, deploy_id: str) -> None:
+    store.close_admission(deploy_id)
+    if hasattr(runtime, "close_maintenance"):
+        try:
+            runtime.close_maintenance(deploy_id)
+        except Exception:
+            try:
+                store.open_admission(deploy_id)
+            except Exception:
+                pass
+            raise
+
+
+def _open_gates(store, runtime, deploy_id: str) -> None:
+    errs: list[Exception] = []
+    if hasattr(runtime, "open_maintenance"):
+        try:
+            runtime.open_maintenance(deploy_id)
+        except Exception as exc:
+            errs.append(exc)
+    try:
+        store.open_admission(deploy_id)
+    except Exception as exc:
+        errs.append(exc)
+    if errs:
+        raise errs[0]
 
 
 def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.monotonic, sleep=time.sleep):
@@ -41,45 +69,57 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 previous = runtime.version()
                 previous_secret = runtime.snapshot(old_values)
                 new_secret = runtime.snapshot(runtime.values)
-                update(previous_commit=previous["commit"], previous_config_secret=previous_secret,
-                       config_secret=new_secret, control_plane_url=runtime.origin)
-                # Check rollback source and the pinned definition before taking the service offline.
+                update(
+                    previous_commit=previous["commit"],
+                    previous_config_secret=previous_secret,
+                    config_secret=new_secret,
+                    control_plane_url=runtime.origin,
+                )
                 previous_source = runtime.checkout(root / "previous", previous["commit"])
                 for directory in (source, previous_source):
-                    if not (directory / "sandboxes/sandbox/function.py").is_file():
+                    if not (directory / "sandboxes/sandbox/server.py").is_file():
                         raise RuntimeError("Pinned backend deployment definition is missing.")
                     runtime.preflight_backend(directory)
+                if hasattr(runtime, "ensure_images"):
+                    update(status="building", current_label=f"Preparing GHCR images ({record.commit_short})")
+                    runtime.ensure_images(record.commit)
                 update(status="draining", current_label="Waiting for backend operations to finish (up to 15 minutes)")
-                store.close_admission(deploy_id)
+                _close_gates(store, runtime, deploy_id)
                 closed = True
                 deadline = clock() + 900
                 while True:
-                    active = store.admission_status()["active"]
+                    active = (
+                        runtime.maintenance_status()["active"]
+                        if hasattr(runtime, "maintenance_status")
+                        else store.admission_status()["active"]
+                    )
                     if not active:
                         break
                     if clock() >= deadline:
                         raise TimeoutError("Drain timed out; active operations: " + ", ".join(active.values()))
                     sleep(2)
                 update(status="backend", current_label="Deploying Factory Backend")
-                # Persist intent first. An interrupted stop must be treated as possibly stopped.
                 stopped = True
                 runtime.stop_backend()
                 runtime.deploy_backend(source, new_secret)
                 runtime.verify_backend(record.commit)
                 update(backend_verified=True, current_label="Factory Backend verified")
-                store.open_admission(deploy_id)
+                _open_gates(store, runtime, deploy_id)
                 closed = False
             update(status="deploying", current_label="Deploying Factory Dashboard")
             target = runtime.deploy_dashboard(source, record.commit)
-            return update(status="ready", current_label="Factory Backend and Factory Dashboard are live",
-                          target_url=target, error=None)
+            return update(
+                status="ready",
+                current_label="Factory Backend and Factory Dashboard are live",
+                target_url=target,
+                error=None,
+            )
     except Exception as exc:
         log(f"Deployment failed: {exc}")
         recovery_error = None
         if closed and stopped and not record.backend_verified:
             try:
                 update(status="restoring", current_label="Restoring previous Factory Backend")
-                # Stop any partially deployed revision before restoring the sole state writer.
                 runtime.stop_backend()
                 with tempfile.TemporaryDirectory(prefix="factory-restore-") as temporary:
                     previous_source = runtime.checkout(Path(temporary) / "previous", record.previous_commit)
@@ -91,12 +131,18 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 log(f"Restoration failed; maintenance remains closed. CLI recovery required: {restore_exc}")
         if closed and not recovery_error:
             try:
-                store.open_admission(deploy_id)
+                _open_gates(store, runtime, deploy_id)
             except Exception as reopen_exc:
                 recovery_error = str(reopen_exc)
         message = str(exc)
         if recovery_error:
             message += f" Recovery requires operator intervention: {recovery_error}"
-        return update(status="partial" if record.backend_verified else "failed",
-                      current_label="Dashboard deployment failed; backend remains verified" if record.backend_verified
-                                    else "Deployment failed", error=message)
+        return update(
+            status="partial" if record.backend_verified else "failed",
+            current_label=(
+                "Dashboard deployment failed; backend remains verified"
+                if record.backend_verified
+                else "Deployment failed"
+            ),
+            error=message,
+        )

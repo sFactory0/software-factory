@@ -1,14 +1,17 @@
-"""Cloud adapter contracts tested without contacting Modal or mutating a deployment."""
+"""Deployment adapter contracts tested without contacting Modal or SSHing to a real VPS."""
 
 import subprocess
 from unittest.mock import Mock, patch
 
 import pytest
 
-from sandbox.deployments._configuration import snapshot_secret, encode_configuration
+from sandbox.dashboard_deploy import find_dashboard_source_dir
+from sandbox.deployments._configuration import encode_configuration, snapshot_secret
 from sandbox.deployments._runtime import DeploymentRuntime
 from sandbox.deployments._source import _git
-from sandbox.dashboard_deploy import find_dashboard_source_dir
+
+COMMIT = "a" * 40
+OLD_COMMIT = "b" * 40
 
 
 def test_explicit_checkout_cannot_fall_back_to_installed_dashboard(tmp_path):
@@ -42,33 +45,153 @@ def test_config_snapshot_is_immutable_and_preserves_unknown_keys():
     assert stored["FACTORY_CONFIG_ID"] == encode_configuration(values)["FACTORY_CONFIG_ID"]
 
 
-def test_child_deploy_uses_named_snapshot_and_removes_container_identity(tmp_path, monkeypatch):
+def test_previous_configuration_snapshots_vps_dotenv_and_fails_if_missing():
     runtime = object.__new__(DeploymentRuntime)
-    runtime.identity = {"MODAL_TOKEN_ID": "id", "MODAL_TOKEN_SECRET": "secret", "MODAL_ENVIRONMENT": "production"}
-    runtime.environment = "production"
-    runtime._run = Mock()
-    monkeypatch.setenv("MODAL_IS_REMOTE", "1")
-    monkeypatch.setenv("MODAL_IDENTITY_TOKEN", "container-identity")
-    runtime.deploy_backend(tmp_path, "immutable-config")
-    command, root, env = runtime._run.call_args.args
-    assert command[-1] == "sandboxes/sandbox/function.py"
-    assert env["FACTORY_CONFIG_SECRET"] == "immutable-config"
-    assert env["MODAL_TOKEN_ID"] == "id"
-    assert "MODAL_IS_REMOTE" not in env and "MODAL_IDENTITY_TOKEN" not in env
-    assert root == tmp_path
+    runtime.values = {
+        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+    }
+    runtime.auth = ("old", "oldpass")
+    runtime._run_ssh = Mock(
+        return_value=subprocess.CompletedProcess(
+            [], 0, "WEB_UI_USERNAME=vps-user\nWEB_UI_PASSWORD=vps-pass\nCUSTOM_KEY=val\n", ""
+        )
+    )
+    loaded = runtime.previous_configuration()
+    assert loaded == {"WEB_UI_USERNAME": "vps-user", "WEB_UI_PASSWORD": "vps-pass", "CUSTOM_KEY": "val"}
+    assert runtime.auth == ("vps-user", "vps-pass")
+    assert "/opt/sandbox-dashboard/.env" in runtime._run_ssh.call_args.args[1]
+
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+    with pytest.raises(RuntimeError, match="Bootstrap Factory Dashboard"):
+        runtime.previous_configuration()
 
 
-def test_backend_stop_refuses_app_owning_sandboxes():
+def test_maintenance_http_calls_hit_factory_host_internal_endpoints():
     runtime = object.__new__(DeploymentRuntime)
-    runtime.client = Mock()
-    runtime.environment = "main"
-    runtime.function = Mock()
-    with patch("sandbox.deployments._runtime.modal.App.lookup") as lookup, patch(
-        "sandbox.deployments._runtime.modal.Sandbox.list", return_value=iter([object()])
+    runtime.origin = "https://apps.example.com"
+    runtime.auth = ("admin", "secret")
+    with (
+        patch("sandbox.deployments._runtime.httpx.post") as mock_post,
+        patch("sandbox.deployments._runtime.httpx.get") as mock_get,
     ):
-        with pytest.raises(RuntimeError, match="running sandbox"):
-            runtime.stop_backend()
-        lookup.return_value.stop.assert_not_called()
+        mock_post.return_value = Mock(raise_for_status=Mock(), json=lambda: {"owner": "d1", "active": {"t1": "Launch"}})
+        mock_get.return_value = Mock(raise_for_status=Mock(), json=lambda: {"owner": "d1", "active": {}})
+        active = runtime.close_maintenance("d1")
+        assert active == {"t1": "Launch"}
+        assert mock_post.call_args.args[0] == "https://apps.example.com/api/internal/maintenance/close"
+        assert runtime.maintenance_status()["owner"] == "d1"
+        assert mock_get.call_args.args[0] == "https://apps.example.com/api/internal/maintenance/status"
+        runtime.open_maintenance("d1")
+        assert mock_post.call_args_list[1].args[0] == "https://apps.example.com/api/internal/maintenance/open"
+
+
+def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path):
+    checkout_dir = tmp_path / "release"
+    (checkout_dir / "dashboard").mkdir(parents=True)
+    (checkout_dir / "dashboard" / "deploy.sh").touch()
+    (checkout_dir / "dashboard" / "docker-compose.prod.yml").touch()
+
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.domain = "apps.example.com"
+    runtime.log = lambda _msg: None
+    runtime.values = {
+        "GH_TOKEN": "ghp_tok",
+        "GH_ORG_NAME": "YoungMahesh",
+        "WEB_UI_USERNAME": "admin",
+        "WEB_UI_PASSWORD": "secret",
+        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+    }
+    runtime._previous_values = {**runtime.values, "CUSTOM_OLD": "kept"}
+    runtime._image_vars = {
+        COMMIT: {
+            "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}",
+            "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{COMMIT}",
+            "QUOTA_CRON_IMAGE": f"ghcr.io/youngmahesh/software-factory-quota-cron:sha-{COMMIT}",
+        }
+    }
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+
+    runtime.stop_backend()
+    assert "stop factory-backend" in runtime._run_ssh.call_args.args[1]
+
+    old_secret = f"factory-config-{encode_configuration(runtime._previous_values)['FACTORY_CONFIG_ID'][:40]}"
+    with (
+        patch("sandbox.deployments._runtime.read_full_head_commit", return_value=COMMIT),
+        patch("sandbox.deployments._runtime.sync_dashboard_to_vps", return_value=True),
+        patch("sandbox.deployments._runtime._write_remote_b64", return_value=(True, "ok")) as write_env,
+    ):
+        runtime.deploy_backend(checkout_dir, old_secret)
+
+    assert write_env.call_args.args[1] == "/opt/sandbox-dashboard/.env"
+    assert f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}" in write_env.call_args.args[2]
+    assert "SOFTWARE_FACTORY_COMMIT=" + COMMIT in write_env.call_args.args[2]
+    assert f"NEXT_PUBLIC_DASHBOARD_COMMIT={COMMIT}" in write_env.call_args.args[2]
+    assert "pull factory-backend" in runtime._run_ssh.call_args.args[1]
+    assert "up -d --no-deps factory-backend" in runtime._run_ssh.call_args.args[1]
+
+
+def test_deploy_backend_recovers_previous_config_from_vps_and_deploy_dashboard_verifies_commit(tmp_path):
+    from sandbox.app_deploy._config import serialize_dotenv
+
+    checkout_dir = tmp_path / "release"
+    (checkout_dir / "dashboard").mkdir(parents=True)
+    (checkout_dir / "dashboard" / "deploy.sh").touch()
+    (checkout_dir / "dashboard" / "docker-compose.prod.yml").touch()
+
+    prev_values = {
+        "GH_TOKEN": "ghp_old",
+        "GH_ORG_NAME": "YoungMahesh",
+        "WEB_UI_USERNAME": "old_user",
+        "WEB_UI_PASSWORD": "old_password",
+        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+        "DEFAULT_TIMEZONE": "UTC",
+    }
+    prev_secret = f"factory-config-{encode_configuration(prev_values)['FACTORY_CONFIG_ID'][:40]}"
+    prev_dotenv = serialize_dotenv(prev_values)
+
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.domain = "apps.example.com"
+    runtime.log = lambda _msg: None
+    runtime.values = {**prev_values, "WEB_UI_USERNAME": "new_user", "DEFAULT_TIMEZONE": "Asia/Kolkata"}
+    runtime._previous_values = None
+    runtime._image_vars = {
+        OLD_COMMIT: {
+            "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{OLD_COMMIT}",
+            "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{OLD_COMMIT}",
+            "QUOTA_CRON_IMAGE": f"ghcr.io/youngmahesh/software-factory-quota-cron:sha-{OLD_COMMIT}",
+        }
+    }
+
+    def fake_ssh(_cfg, script, timeout=180):
+        if ".env.previous" in script and "cat " in script:
+            return subprocess.CompletedProcess([], 0, prev_dotenv, "")
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    runtime._run_ssh = Mock(side_effect=fake_ssh)
+    with (
+        patch("sandbox.deployments._runtime.read_full_head_commit", return_value=OLD_COMMIT),
+        patch("sandbox.deployments._runtime.sync_dashboard_to_vps", return_value=True),
+        patch("sandbox.deployments._runtime._write_remote_b64", return_value=(True, "ok")) as write_env,
+    ):
+        runtime.deploy_backend(checkout_dir, prev_secret)
+
+    assert "WEB_UI_USERNAME=old_user" in write_env.call_args.args[2]
+    assert "DEFAULT_TIMEZONE=UTC" in write_env.call_args.args[2]
+
+    # deploy_dashboard writes full 40-char commit so /api/health matches verification check
+    with (
+        patch("sandbox.deployments._runtime.deploy_dashboard", return_value=0) as mock_dash,
+        patch(
+            "sandbox.deployments._runtime.httpx.get",
+            return_value=Mock(raise_for_status=Mock(), json=lambda: {"dashboard_commit": OLD_COMMIT}),
+        ),
+    ):
+        origin = runtime.deploy_dashboard(checkout_dir, OLD_COMMIT)
+    assert origin == "https://apps.example.com"
+    assert mock_dash.call_args.kwargs["dashboard_commit"] == OLD_COMMIT
 
 
 def test_dashboard_retry_refuses_configuration_drift():
@@ -79,67 +202,47 @@ def test_dashboard_retry_refuses_configuration_drift():
 
 
 def test_cross_workspace_identity_fails_before_any_deployment():
-    values = {"MODAL_TOKEN_ID": "id", "MODAL_TOKEN_SECRET": "secret", "GH_TOKEN": "token",
-              "GH_ORG_NAME": "example", "WEB_UI_USERNAME": "user", "WEB_UI_PASSWORD": "password",
-              "RESOURCE_PLANE_SSH_HOST": "host", "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key",
-              "APPS_BASE_DOMAIN": "apps.example.com", "CLOUDFLARE_DNS_API_TOKEN": "cf-token"}
+    values = {
+        "MODAL_TOKEN_ID": "id",
+        "MODAL_TOKEN_SECRET": "secret",
+        "GH_TOKEN": "token",
+        "GH_ORG_NAME": "example",
+        "WEB_UI_USERNAME": "user",
+        "WEB_UI_PASSWORD": "password",
+        "RESOURCE_PLANE_SSH_HOST": "host",
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key",
+        "APPS_BASE_DOMAIN": "apps.example.com",
+        "CLOUDFLARE_DNS_API_TOKEN": "cf-token",
+    }
+
     def function(app, name, **kwargs):
         return Mock(object_id="target-state" if "client" in kwargs else "own-state")
-    with patch("sandbox.deployments._runtime.configuration", return_value=values), patch(
-        "sandbox.deployments._runtime.modal.Client.from_credentials"
-    ), patch("sandbox.deployments._runtime.modal.Function.from_name", side_effect=function), patch(
-        "sandbox.deployments._runtime.modal.App.lookup"
-    ) as lookup:
+
+    with (
+        patch("sandbox.deployments._runtime.configuration", return_value=values),
+        patch("sandbox.deployments._runtime.modal.Client.from_credentials"),
+        patch("sandbox.deployments._runtime.modal.Function.from_name", side_effect=function),
+    ):
         with pytest.raises(ValueError, match="same Modal workspace"):
             DeploymentRuntime(lambda message: None)
-        lookup.assert_not_called()
 
 
-def test_backend_definition_binds_snapshot_instead_of_recapturing_allowlist(tmp_path, monkeypatch):
-    from sandbox.config import compile_control_plane_secrets
-    monkeypatch.setenv("FACTORY_CONFIG_SECRET", "immutable-config")
-    with patch("modal.Secret.from_name") as named, patch("modal.Secret.from_dict") as metadata, patch(
-        "sandbox.provenance.resolve_host_software_factory_provenance", return_value={"SOFTWARE_FACTORY_COMMIT": "a" * 40}
-    ):
-        secrets = compile_control_plane_secrets(tmp_path)
-    named.assert_called_once_with("immutable-config")
-    assert metadata.call_args.args[0]["FACTORY_MAINTENANCE_TRACKING"] == "1"
-    assert metadata.call_args.args[0]["SOFTWARE_FACTORY_COMMIT"] == "a" * 40
-    assert secrets == [named.return_value, metadata.return_value]
-
-
-def test_selected_backend_definition_can_be_validated_without_a_cloud_deployment(monkeypatch):
+def test_selected_backend_definition_can_be_validated_without_a_cloud_deployment():
     from pathlib import Path
+
     runtime = object.__new__(DeploymentRuntime)
-    runtime.identity = {"MODAL_TOKEN_ID": "test-id", "MODAL_TOKEN_SECRET": "test-secret", "MODAL_ENVIRONMENT": "main"}
     runtime.values = {}
     runtime.log = lambda message: None
-    monkeypatch.setenv("WEB_UI_USERNAME", "test-user")
-    monkeypatch.setenv("WEB_UI_PASSWORD", "test-password")
-    monkeypatch.setenv("GH_TOKEN", "test-token")
     runtime.preflight_backend(Path(__file__).resolve().parents[2])
-
-
-def test_backend_stop_waits_for_old_containers_not_just_idle_inputs(monkeypatch):
-    from types import SimpleNamespace
-    runtime = object.__new__(DeploymentRuntime)
-    runtime.client, runtime.environment = Mock(), "main"
-    authority = Mock()
-    authority.get_current_stats.side_effect = [
-        SimpleNamespace(num_total_runners=1, num_running_inputs=0, backlog=0),
-        SimpleNamespace(num_total_runners=0, num_running_inputs=0, backlog=0),
-    ]
-    runtime.function = Mock(return_value=authority)
-    with patch("sandbox.deployments._runtime.modal.App.lookup"), patch(
-        "sandbox.deployments._runtime.modal.Sandbox.list", return_value=iter([])
-    ), patch("sandbox.deployments._runtime.time.sleep") as sleep:
-        runtime.stop_backend()
-    assert authority.get_current_stats.call_count == 2
-    sleep.assert_called_once()
 
 
 def test_explicit_modal_environment_overrides_profile_default():
     from sandbox.deployments._configuration import deployment_identity
-    selected = deployment_identity({"MODAL_ENVIRONMENT": "staging", "MODAL_TOKENS":
-        '[{"name":"primary","active":true,"token_id":"id","token_secret":"secret","environment":"main"}]'})
+
+    selected = deployment_identity(
+        {
+            "MODAL_ENVIRONMENT": "staging",
+            "MODAL_TOKENS": '[{"name":"primary","active":true,"token_id":"id","token_secret":"secret","environment":"main"}]',
+        }
+    )
     assert selected["MODAL_ENVIRONMENT"] == "staging"

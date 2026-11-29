@@ -132,6 +132,9 @@ def test_execute_resources_deploy_success_preserves_admission_and_redacts_logs(s
         remote_deploy_fn=fake_deploy,
         caddy_route_fn=fake_caddy,
         compose_logs_fn=lambda *_args, **_kwargs: [],
+        ensure_images_fn=lambda *_a, **_kw: {
+            "RESOURCES_WEB_IMAGE": f"ghcr.io/example/software-factory-resources-web:sha-{COMMIT}"
+        },
     )
     assert result.status == "ready"
     assert result.target_url == "https://resources.apps.example.com"
@@ -140,6 +143,8 @@ def test_execute_resources_deploy_success_preserves_admission_and_redacts_logs(s
         "WEB_UI_USERNAME": "operator",
         "WEB_UI_PASSWORD": "web-ui-password-secret",
         "NEXT_PUBLIC_RESOURCES_COMMIT": COMMIT,
+        "GHCR_TOKEN": "ghp_super_secret_token",
+        "RESOURCES_WEB_IMAGE": f"ghcr.io/example/software-factory-resources-web:sha-{COMMIT}",
     }
     assert calls["caddy"] == ("resource-plane", "resources.apps.example.com", "resources-web:3000", "apps.example.com")
     assert calls["health"] == ("https://resources.apps.example.com", COMMIT)
@@ -179,6 +184,9 @@ def test_execute_resources_deploy_requires_bootstrap_env_and_surfaces_logs_on_fa
         remote_deploy_fn=lambda *_args, **_kwargs: (0, "ok"),
         caddy_route_fn=lambda *_args, **_kwargs: (True, "Caddy ok"),
         compose_logs_fn=lambda *_args, **_kwargs: ["web-1 | error starting server"],
+        ensure_images_fn=lambda *_a, **_kw: {
+            "RESOURCES_WEB_IMAGE": f"ghcr.io/example/software-factory-resources-web:sha-{COMMIT}"
+        },
     )
     assert failed_health.status == "failed"
     assert "resources_commit mismatch" in (failed_health.error or "")

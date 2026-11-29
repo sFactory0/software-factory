@@ -54,11 +54,8 @@ from ._scratchpad_cache import (
     ScratchpadSection,
 )
 from ._store import (
-    FACTORY_STATE_MOUNT_PATH,
-    FACTORY_STATE_VOLUME_NAME,
     FactoryStateStore,
     get_default_store,
-    get_factory_state_volume,
     set_default_store,
 )
 
@@ -73,8 +70,6 @@ __all__ = [
     "DEFAULT_APP_BASE_PORT",
     "DEFAULT_BUILDER_MODEL",
     "DEFAULT_BUILDER_PROVIDER",
-    "FACTORY_STATE_MOUNT_PATH",
-    "FACTORY_STATE_VOLUME_NAME",
     "FactoryAppRecord",
     "FactoryAppView",
     "FactoryStateStore",
@@ -101,7 +96,6 @@ __all__ = [
     "fetch_github_org_repos",
     "get_coordinator",
     "get_default_store",
-    "get_factory_state_volume",
     "normalize_repo_spec",
     "prime_compatibility_key",
     "prime_compatibility_key_for_app",

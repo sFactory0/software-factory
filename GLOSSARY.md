@@ -55,7 +55,7 @@ The identity of the factory source revision used to deploy the Factory Backend, 
 _Avoid_: Control Plane Provenance
 
 **Factory Host**:
-The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Factory Dashboard, Deployment Dashboard, and Hosted Apps.
+The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Factory Dashboard, Factory Backend, Deployment Dashboard, and Hosted Apps.
 _Avoid_: resources VPS server, db-host, Resource Plane VPS
 
 ### Applications and workspaces

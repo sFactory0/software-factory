@@ -16,8 +16,7 @@ class TestScratchpadCatalogCacheStore(unittest.TestCase):
 
     def test_store_persists_ideas_raw_and_prunes_stale_bodies_on_refresh(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            mock_vol = MagicMock()
-            store = FactoryStateStore(root_dir=Path(tmpdir), volume=mock_vol)
+            store = FactoryStateStore(root_dir=Path(tmpdir))
 
             empty = store.get_scratchpad_catalog()
             self.assertEqual(empty.ideas, [])
@@ -65,7 +64,8 @@ class TestScratchpadCatalogCacheStore(unittest.TestCase):
             # Switching config_repo resets prior bodies
             switched = store.save_scratchpad_catalog("other/config", "2026-11-26T17:01:00+00:00", [], [])
             self.assertEqual(switched.bodies, {})
-            self.assertGreaterEqual(mock_vol.commit.call_count, 3)
+            reopened = FactoryStateStore(root_dir=Path(tmpdir)).get_scratchpad_catalog()
+            self.assertEqual(reopened.config_repo, "other/config")
 
     def test_factory_state_client_seam_handles_all_scratchpad_operations(self):
         with tempfile.TemporaryDirectory() as tmpdir:

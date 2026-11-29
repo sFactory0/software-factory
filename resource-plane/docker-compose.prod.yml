@@ -38,12 +38,7 @@ services:
           - neon-seaweedfs
 
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: runner
-      args:
-        NEXT_PUBLIC_RESOURCES_COMMIT: ${NEXT_PUBLIC_RESOURCES_COMMIT:-}
+    image: ${RESOURCES_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-resources-web:latest}
     container_name: resources-web
     restart: unless-stopped
     ports:

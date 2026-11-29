@@ -16,6 +16,7 @@ from ._rendering import (
     DASHBOARD_CLI_PROXY_RE,
     DASHBOARD_PROXY_RE,
     DEFAULT_DASHBOARD_WEB_UPSTREAM,
+    DEFAULT_FACTORY_BACKEND_UPSTREAM,
     DEFAULT_RESOURCES_SUBDOMAIN,
     DEFAULT_S3_UPSTREAM,
     DEFAULT_WEB_UPSTREAM,
@@ -43,35 +44,6 @@ from ._rendering import (
 DEFAULT_CADDY_DIR = "/opt/caddy"
 DEFAULT_CADDY_CONTAINER = "caddy"
 DEFAULT_CADDY_NETWORK = "dbhost-network"
-CONTROL_PLANE_APP_NAME = "sandbox-control-plane"
-CONTROL_PLANE_FUNCTION_NAME = "fastapi_app"
-
-
-def lookup_control_plane_web_url(
-    *,
-    dotenv: dict[str, str] | None = None,
-    repo_root: Path | None = None,
-) -> str | None:
-    """Discovers the deployed Modal Sandbox Control Plane origin URL via Modal SDK."""
-    import modal
-    from sandbox.profiles import get_active_profile_name, load_profiles_config
-
-    if dotenv:
-        resolve_factory_configuration(repo_root=repo_root, env=dotenv, mutate_environ=True)
-    else:
-        resolve_factory_configuration(repo_root=repo_root, mutate_environ=True)
-
-    active_profile = get_active_profile_name()
-    profiles = load_profiles_config()
-    env_name = profiles.get(active_profile, {}).get("environment") if active_profile else None
-    client = get_client_for_profile(None, use_cache=False)
-    fn = modal.Function.from_name(
-        CONTROL_PLANE_APP_NAME,
-        CONTROL_PLANE_FUNCTION_NAME,
-        environment_name=env_name or None,
-        client=client,
-    )
-    return fn.get_web_url()
 
 
 def resolve_dashboard_upstream(
@@ -82,7 +54,8 @@ def resolve_dashboard_upstream(
     repo_root: Path | None = None,
     lookup_fn=None,
 ) -> tuple[str | None, str | None]:
-    """Resolves the Modal Control Plane upstream URL, returning (upstream, warning_or_error)."""
+    """Resolves the Factory Backend upstream (explicit override or local Docker service)."""
+    del repo_root, lookup_fn
     env_map = dotenv or {}
     raw = (
         explicit_upstream
@@ -91,25 +64,7 @@ def resolve_dashboard_upstream(
     )
     if raw and raw.strip():
         return normalize_dashboard_upstream(raw, base_domain=base_domain), None
-
-    lookup_err: str | None = None
-    discover = lookup_fn or (lambda: lookup_control_plane_web_url(dotenv=env_map, repo_root=repo_root))
-    try:
-        discovered = discover()
-        if discovered and discovered.strip():
-            return normalize_dashboard_upstream(discovered, base_domain=base_domain), None
-        lookup_err = f"Deployed Modal function '{CONTROL_PLANE_APP_NAME}.{CONTROL_PLANE_FUNCTION_NAME}' has no web URL."
-    except Exception as exc:
-        lookup_err = f"Could not look up Modal Control Plane web URL: {exc}"
-
-    endpoint_fallback = os.environ.get("MODAL_SANDBOX_ENDPOINT_URL") or env_map.get("MODAL_SANDBOX_ENDPOINT_URL")
-    if endpoint_fallback and endpoint_fallback.strip():
-        try:
-            return normalize_dashboard_upstream(endpoint_fallback, base_domain=base_domain), None
-        except ValueError:
-            pass
-
-    return None, lookup_err
+    return DEFAULT_FACTORY_BACKEND_UPSTREAM, None
 
 
 def _ssh_run(vps_config: VpsSshConfig, cmd: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
@@ -233,7 +188,7 @@ def resolve_wildcard_dashboard_upstream(
     note = f"{lookup_note} " if lookup_note else ""
     return True, None, (
         f"Warning: {note}Preserving existing apex route if configured, or 404 until "
-        "sandbox-control-plane is deployed and re-run with --dashboard."
+        "Factory Backend is deployed and re-run with --dashboard."
     )
 
 
@@ -291,14 +246,13 @@ def ensure_wildcard_caddy(
 
 
 __all__ = [
-    "CONTROL_PLANE_APP_NAME",
-    "CONTROL_PLANE_FUNCTION_NAME",
     "DASHBOARD_CLI_PROXY_RE",
     "DASHBOARD_PROXY_RE",
     "DEFAULT_CADDY_CONTAINER",
     "DEFAULT_CADDY_DIR",
     "DEFAULT_CADDY_NETWORK",
     "DEFAULT_DASHBOARD_WEB_UPSTREAM",
+    "DEFAULT_FACTORY_BACKEND_UPSTREAM",
     "DEFAULT_RESOURCES_SUBDOMAIN",
     "DEFAULT_S3_UPSTREAM",
     "DEFAULT_WEB_UPSTREAM",
@@ -317,7 +271,6 @@ __all__ = [
     "format_caddy_route",
     "get_client_for_profile",
     "is_subdomain_of",
-    "lookup_control_plane_web_url",
     "normalize_base_domain",
     "normalize_dashboard_upstream",
     "normalize_dashboard_web_upstream",

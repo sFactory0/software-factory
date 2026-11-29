@@ -40,10 +40,14 @@ class Runtime:
 
     def checkout(self, path, commit):
         self.events.append(("checkout", commit))
-        definition = path / "sandboxes/sandbox/function.py"
+        definition = path / "sandboxes/sandbox/server.py"
         definition.parent.mkdir(parents=True)
         definition.touch()
         return path
+
+    def ensure_images(self, commit):
+        self.events.append(("ensure_images", commit))
+        return {}
 
     def version(self):
         return {"commit": OLD}
@@ -95,6 +99,8 @@ def test_backend_first_same_commit_and_durable_logs(store):
     assert result.backend_verified
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
     assert ("backend", "preserve-me") in runtime.events
+    assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("verify", NEW))
+    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
     assert result.previous_config_secret == "old-value"
     assert result.commit == NEW
     assert "Dashboard build started" in store.get_dashboard_deploy(result.deploy_id).logs
@@ -230,3 +236,25 @@ def test_lost_dispatch_acknowledgment_cannot_overwrite_a_running_or_finished_job
     assert store.claim_deployment(record.deploy_id, "worker")
     store.update_dashboard_deploy(record.deploy_id, status="ready", backend_verified=True)
     assert store.fail_dispatch(record.deploy_id).status == "ready"
+
+
+def test_pipeline_forwards_maintenance_lifecycle_to_host_runtime(store):
+    class MaintenanceRuntime(Runtime):
+        def close_maintenance(self, owner):
+            self.events.append(("close_maintenance", owner))
+            return {}
+
+        def maintenance_status(self):
+            return {"owner": None, "active": {}}
+
+        def open_maintenance(self, owner):
+            self.events.append(("open_maintenance", owner))
+
+    record = job(store)
+    runtime = MaintenanceRuntime(lambda msg: store.update_dashboard_deploy(record.deploy_id, append_logs=[msg]))
+    result = execute(record.deploy_id, store, runtime_factory=lambda _log: runtime)
+    assert result.status == "ready"
+    assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("close_maintenance", result.deploy_id))
+    assert runtime.events.index(("close_maintenance", result.deploy_id)) < runtime.events.index(("stop",))
+    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("open_maintenance", result.deploy_id))
+    assert runtime.events.index(("open_maintenance", result.deploy_id)) < runtime.events.index(("dashboard", NEW))

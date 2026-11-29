@@ -74,10 +74,11 @@ def test_definitive_rejection_versus_ambiguous_server_failure(setup, improved, s
 
 def test_failed_reservation_commit_never_calls_github_create(setup, improved, monkeypatch):
     store, backend, github, *_ = setup
-    monkeypatch.setattr(store, "_commit_volume", lambda: (_ for _ in ()).throw(RuntimeError("commit failed")))
+    monkeypatch.setattr(store, "_before_commit", lambda: (_ for _ in ()).throw(RuntimeError("commit failed")))
     with pytest.raises(RuntimeError):
         backend.publish(improved.id, improved.version)
     github.create.assert_not_called()
+    assert store.get_issue_draft(improved.id).status == "draft"
 
 
 def test_publication_keeps_unknowns_and_stable_recovery_marker(improved):

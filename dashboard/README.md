@@ -1,6 +1,6 @@
 # Factory Dashboard
 
-Next.js 16 + React 19 web dashboard and same-origin Basic-Auth BFF proxy for the Factory Backend ([sandboxes/sandbox/web.py](../sandboxes/sandbox/web.py) and [sandboxes/sandbox/function.py](../sandboxes/sandbox/function.py)).
+Next.js 16 + React 19 web dashboard and same-origin Basic-Auth BFF proxy for the Factory Backend ([sandboxes/sandbox/web.py](../sandboxes/sandbox/web.py) and [sandboxes/sandbox/server.py](../sandboxes/sandbox/server.py)).
 
 ## Pages & BFF Routes
 
@@ -20,7 +20,7 @@ Choose a repository from the Repository Catalog (use **Refresh repositories** if
 
 Issues uses only Scratchpad's shared primary model, currently `opencode/mimo-v2.6-flash-free`, without fallback, a model picker, or a paid API key. The model receives supplied text and templates rather than repository code, with tool use disabled and factory credentials excluded from its environment. The combined prompt, draft, answers, and templates must fit the existing 32,000-character AI input limit. Model failures preserve the draft and allow a retry with the same model; existing Ideas fallback behavior is unchanged.
 
-Drafts auto-save to `factory-state-v1` through the Factory State Authority and survive reloads and deployments. They are shared among authenticated operators and grouped by repository, independently of the Idea/Raw file catalog. A per-tab browser recovery buffer preserves unsaved edits across reloads. Stale saves produce a conflict; copy local text before choosing **Load saved version**. Late AI results cannot replace newer editor text. **Discard draft** removes an unpublished draft from the active list.
+Drafts auto-save to Factory Backend's SQLite database (`factory.db`) through atomic `FactoryStateStore` transactions and survive reloads and deployments. They are shared among authenticated operators and grouped by repository, independently of the Idea/Raw file catalog. A per-tab browser recovery buffer preserves unsaved edits across reloads. Stale saves produce a conflict; copy local text before choosing **Load saved version**. Late AI results cannot replace newer editor text. **Discard draft** removes an unpublished draft from the active list.
 
 **Create GitHub issue** publishes only the reviewed draft. The backend validates organization ownership, catalog membership, and repository availability; GitHub enforces token permissions. The existing backend `GH_TOKEN` needs Issues write access and repository contents read access for templates. Only existing `bug` or `enhancement` and `needs-triage` labels are requested. Successful creation removes the active draft and shows the issue link. **Browse issues on GitHub** opens the selected repository's Issues page; published issue editing and browsing happen on GitHub.
 
@@ -34,7 +34,7 @@ Install dependencies from the monorepo root:
 pnpm install
 ```
 
-Ensure `SANDBOX_CONTROL_PLANE_URL`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` are configured in `dashboard/apps/web/.env` (see [dashboard/.env.example](.env.example)) or the environment:
+Ensure `SANDBOX_CONTROL_PLANE_URL` (e.g. `http://127.0.0.1:8000` with local `uvicorn sandbox.server:app`), `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` are configured in `dashboard/apps/web/.env` (see [dashboard/.env.example](.env.example)) or the environment:
 
 ```bash
 pnpm --dir dashboard dev
@@ -53,14 +53,17 @@ pnpm --dir dashboard build
 Deploy the production **Factory Dashboard** and standalone **Deployment Dashboard** from `.env` configuration (`RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, Cloudflare DNS-01 token):
 
 ```bash
-# Build and deploy production dashboard to /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
+# Pull GHCR images and deploy /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
 modal-sandbox infra dashboard
 
-# Build and deploy standalone Deployment Dashboard to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
+# Or build local changes directly on the VPS
+modal-sandbox infra dashboard --local-build
+
+# Deploy standalone Deployment Dashboard to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
 modal-sandbox infra deployer
 ```
 
-Apex deployment wires `/opt/caddy/conf/sites/apps-wildcard.caddy` to route `https://<APPS_BASE_DOMAIN>` to `sandbox-dashboard-web:3000` while forwarding `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` directly to the Factory Backend origin, and cleans up any retired `/opt/sandbox-dashboard-staging` stack or route. Each deploy bakes `NEXT_PUBLIC_DASHBOARD_COMMIT` so the UI displays its deployed commit beside the Factory Backend commit badge.
+Apex deployment runs `factory-backend` (`:8000`, with `/opt/sandbox-dashboard/.data/factory.db`), `sandbox-dashboard-web` (`:3000`, talking over Docker network via `SANDBOX_CONTROL_PLANE_URL=http://factory-backend:8000`), and `quota-cron` in `/opt/sandbox-dashboard`. Caddy `/opt/caddy/conf/sites/apps-wildcard.caddy` routes `https://<APPS_BASE_DOMAIN>` to `sandbox-dashboard-web:3000` while forwarding `/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/codex-admin/sandbox/reserve`, and `/api/internal/maintenance/*` directly to `factory-backend:8000`, and cleans up any retired `/opt/sandbox-dashboard-staging` stack or route. Each deploy records `NEXT_PUBLIC_DASHBOARD_COMMIT` so the UI displays its deployed commit beside the Factory Backend commit badge.
 
 
-Production deployment also builds and starts `quota-cron`, a VPS scheduler dispatching the authenticated Modal quota webhook every 30 minutes at UTC minute 00/30. Deploy the updated control plane first. The scheduler receives only the control-plane URL and existing Basic credentials; provider secrets stay on Modal. Automatic runs skip 00:00–06:00 IST and paused refreshers; manual runs bypass those two controls. Both enforce the weekly 3% guard, unused-window rule, and duplicate suppression. Fetch failures appear on the Quotas page and prevent dummy messages. B must be signed in and released from any older sandbox before use. Use **Codex Profiles → B → Login** to establish its independent sign-in. Deploy the backend and update CLI launchers together before using profile login so all allocators honor the same reservations.
+Production deployment also starts `quota-cron`, a sidecar calling `http://factory-backend:8000/api/quotas/refresh` every 30 minutes at UTC minute 00/30, where `factory-backend` executes the in-process Quota Refresher with provider credentials stored on the Factory Host. Automatic runs skip 00:00–06:00 IST and paused refreshers; manual runs bypass those two controls. Both enforce the weekly 3% guard, unused-window rule, and duplicate suppression. Fetch failures appear on the Quotas page and prevent dummy messages. B must be signed in and released from any older sandbox before use. Use **Codex Profiles → B → Login** to establish its independent sign-in. Deploy the backend and update CLI launchers together before using profile login so all allocators honor the same reservations.

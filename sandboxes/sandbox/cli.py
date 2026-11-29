@@ -41,6 +41,7 @@ def create_parser() -> argparse.ArgumentParser:
         epilog=(
             "Subcommands:\n"
             "  modal-sandbox infra <deploy|dashboard|caddy>   Manage VPS Resource Plane, Dashboard, and Caddy\n"
+            "  modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite\n"
             "  modal-sandbox projects <connect|retry>         Register projects and retry inventory updates\n"
             "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"
             "  modal-sandbox deploy-app [OPTIONS]             Deploy a Hosted App to the VPS"

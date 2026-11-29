@@ -11,9 +11,10 @@ from ._models import now
 PENDING = {"starting", "pending"}
 
 
-def save(store, path, row):
-    store._write_model_file(path, row)
-    store._commit_volume()
+def save(store, record_key: str, row) -> None:
+    """Atomically commits one Codex Record row so upload intents are durable before Modal I/O."""
+    with store._tx() as conn:
+        store._db_put_codex_record(conn, record_key, row)
 
 
 def clear_attempt(attempt, status, error=None):
@@ -21,15 +22,15 @@ def clear_attempt(attempt, status, error=None):
     attempt.verification_url = attempt.user_code = None
 
 
-def expire(store, path, row, current):
+def expire(store, record_key: str, row, current):
     if row.lease and row.lease_until and current >= row.lease_until:
         if row.attempt and row.attempt.status in PENDING:
             clear_attempt(row.attempt, "expired")
         row.lease = row.lease_until = None
-        save(store, path, row)
+        save(store, record_key, row)
 
 
-def transition(store, action, row, path, volume, params):
+def transition(store, action, row, record_key: str, volume, params):
     attempt = row.attempt
     if not attempt or attempt.id != params.get("attempt_id"):
         raise ValueError("Codex login attempt is no longer current")
@@ -39,7 +40,7 @@ def transition(store, action, row, path, volume, params):
         if attempt.status in PENDING:
             clear_attempt(attempt, "cancelled")
             row.lease = row.lease_until = None
-            save(store, path, row)
+            save(store, record_key, row)
         return attempt.model_dump(mode="json")
     if attempt.status not in PENDING or row.lease != "login:" + attempt.id:
         return False
@@ -66,19 +67,19 @@ def transition(store, action, row, path, volume, params):
         row.publication_account = params.get("account")
         row.lease_until = None
         clear_attempt(attempt, "saving")
-        save(store, path, row)  # Durable intent fences recovery after an ambiguous upload.
+        save(store, record_key, row)  # Durable intent fences recovery after an ambiguous upload.
         try:
             upload_auth(volume, auth)
         except Exception:
             clear_attempt(attempt, "unknown", "Credential save could not be confirmed; this profile remains reserved.")
-            save(store, path, row)
+            save(store, record_key, row)
             return False
         row.account, row.last_login_at = row.publication_account, now()
         row.publication_kind = row.publication_digest = row.publication_account = row.lease = row.lease_until = None
         clear_attempt(attempt, "succeeded")
     else:
         raise ValueError("Unsupported Codex profile operation")
-    save(store, path, row)
+    save(store, record_key, row)
     return True
 
 

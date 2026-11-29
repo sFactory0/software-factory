@@ -69,3 +69,21 @@ def snapshot_secret(values: dict[str, str], client, environment: str) -> str:
     name = f"factory-config-{encoded['FACTORY_CONFIG_ID'][:40]}"
     modal.Secret.objects.create(name, encoded, allow_existing=True, client=client, environment_name=environment)
     return name
+
+
+def deployment_client_kwargs() -> dict[str, object]:
+    """Returns explicit Modal client kwargs only when running on the Factory Host."""
+    if os.environ.get("FACTORY_BACKEND_LOCAL") != "1":
+        return {}
+    profiles = load_profiles_config()
+    target = get_active_profile_name()
+    creds = profiles.get(target) if target else None
+    if not creds or not creds.get("token_id") or not creds.get("token_secret"):
+        return {}
+    kwargs: dict[str, object] = {
+        "client": modal.Client.from_credentials(str(creds["token_id"]), str(creds["token_secret"]))
+    }
+    env_name = os.environ.get("MODAL_ENVIRONMENT") or creds.get("environment")
+    if env_name:
+        kwargs["environment_name"] = str(env_name)
+    return kwargs

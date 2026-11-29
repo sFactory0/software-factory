@@ -183,21 +183,40 @@ ghclone my-service
 
 ---
 
+## Factory State Migration & Backup (`modal-sandbox state`)
+
+Manages the host-local SQLite state database (`factory.db`, defaulting to `/opt/sandbox-dashboard/.data/factory.db` on the Factory Host when that directory exists, otherwise `resolve_state_paths()`):
+
+```bash
+# One-time migration from legacy Modal Volume factory-state-v1 (or an exported JSON directory):
+modal-sandbox state migrate --volume factory-state-v1 --db-path /opt/sandbox-dashboard/.data/factory.db
+modal-sandbox state migrate --from-dir ./exported-state --db-path ./factory.db
+
+# Integrity-checked online SQLite hot backup via sqlite3.Connection.backup():
+modal-sandbox state backup --output ./factory-backup.db
+
+# Restore after verifying PRAGMA integrity_check:
+modal-sandbox state restore --input ./factory-backup.db --yes
+```
+
 ## Resource Plane & VPS Infrastructure Deployment
 
-Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories.
+Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
 
 ### `modal-sandbox infra deploy`
 Automates turnkey deployment of the persistent **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, and the **Resources Dashboard**) to `/opt/resource-plane` on a remote Linux VPS over SSH.
 
-The deployment command runs over native SSH and streaming `tar` via `subprocess`, verifying SSH reachability and remote Docker daemon requirements, synchronizing the `resource-plane/` directory, passing `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` securely for `./deploy.sh`, executing `./deploy.sh`, and syncing `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into `.env`.
+The deployment command runs over native SSH and streaming `tar` via `subprocess`, verifying SSH reachability and remote Docker daemon requirements, optionally building/verifying GHCR images (or syncing `resource-plane/` when `--local-build` is set), passing `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` securely for `./deploy.sh`, executing `./deploy.sh`, and syncing `RESOURCE_PLANE_DOMAIN` (defaulting to `resources.<APPS_BASE_DOMAIN>` when `APPS_BASE_DOMAIN` is set) and `RESOURCE_PLANE_ADMIN_TOKEN` into `.env`.
 
 ```bash
 # Verify SSH and remote Docker connectivity without deploying:
 modal-sandbox infra deploy --check-only
 
-# Deploy to /opt/resource-plane using .env configuration:
+# Deploy to /opt/resource-plane using prebuilt GHCR images for HEAD (or --commit):
 modal-sandbox infra deploy
+
+# Upload local resource-plane/ and build images directly on the VPS:
+modal-sandbox infra deploy --local-build
 ```
 
 #### `infra deploy` Options
@@ -205,28 +224,46 @@ modal-sandbox infra deploy
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `--check-only` | flag | `False` | Probe SSH connection and remote Docker status without deploying files or starting containers. |
+| `--local-build` | flag | `False` | Build the Resource Plane Docker image directly on the VPS instead of pulling prebuilt GHCR images. |
+| `--commit` | string | local `HEAD` | Deploy Resource Plane image for a specific Git commit SHA. |
 
 ### `modal-sandbox infra dashboard`
-Deploys the Next.js **Factory Dashboard** (`dashboard/`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (or Modal SDK auto-discovery), and Cloudflare DNS-01 configuration from `.env`. Each deploy bakes `NEXT_PUBLIC_DASHBOARD_COMMIT` into the dashboard build so its commit badge appears alongside the Factory Backend badge, configures Caddy split apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, and `/api/codex/profiles` to Modal) alongside `https://resources.<APPS_BASE_DOMAIN>`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
+Deploys **Factory Backend** (`factory-backend:8000` with SQLite `.data/factory.db`), **Factory Dashboard** (`sandbox-dashboard-web:3000`), and `quota-cron` to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (default `factory-backend:8000`), and Cloudflare DNS-01 configuration from `.env`. Each deploy records `NEXT_PUBLIC_DASHBOARD_COMMIT`, pulls `:sha-<commit>` GHCR images (or uploads sources and builds on the VPS with `--local-build`, preserving `.data/`), configures Caddy apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/codex-admin/sandbox/reserve`, and `/api/internal/maintenance/*` to `factory-backend:8000` alongside `https://resources.<APPS_BASE_DOMAIN>`), and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
-# Build and deploy production dashboard to /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
+# Pull prebuilt GHCR images and deploy /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
 modal-sandbox infra dashboard
+
+# Upload local sandboxes/, dashboard/, app-template/ and build on the VPS
+modal-sandbox infra dashboard --local-build
 ```
 
-Takes no additional flags; configuration is read from `.env`.
+#### `infra dashboard` Options
+
+| Flag | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--local-build` | flag | `False` | Upload sources and build Docker images directly on the VPS instead of pulling prebuilt GHCR images. |
+| `--commit` | string | local `HEAD` | Deploy images for a specific Git commit SHA. |
 
 ### `modal-sandbox infra deployer`
 
-Requires `DEPLOYMENT_BACKEND_URL` pointing to the independently bootstrapped Deployment Backend. See [deployment setup and recovery](deployment-backend.md). The web button deploys Factory Backend before Factory Dashboard; the CLI subcommand here updates only the deployment console itself.
-Deploys the standalone Next.js **Deployment Dashboard** (`dashboard-deployer/`) to `/opt/dashboard-deployer` (`dashboard-deployer-web:3000`) on the VPS, wires `https://deploy.<APPS_BASE_DOMAIN>` through `/opt/caddy/conf/apps/dashboard-deployer.caddy`, and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
+Requires `DEPLOYMENT_BACKEND_URL` pointing to the independently bootstrapped Modal Deployment Backend. See [deployment setup and recovery](deployment-backend.md). The web button deploys Factory Backend before Factory Dashboard; the CLI subcommand here updates only the deployment console itself.
+Deploys the standalone Next.js **Deployment Dashboard** (`dashboard-deployer/`) to `/opt/dashboard-deployer` (`dashboard-deployer-web:3000`) on the VPS, pulling its GHCR image (or building on the VPS with `--local-build`), wiring `https://deploy.<APPS_BASE_DOMAIN>` through `/opt/caddy/conf/apps/dashboard-deployer.caddy`, and cleaning up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
-# Build and deploy standalone Deployment Dashboard to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
+# Pull prebuilt GHCR image and deploy standalone Deployment Dashboard to /opt/dashboard-deployer
 modal-sandbox infra deployer
+
+# Build standalone Deployment Dashboard directly on the VPS
+modal-sandbox infra deployer --local-build
 ```
 
-Takes no additional flags; configuration is read from `.env`.
+#### `infra deployer` Options
+
+| Flag | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--local-build` | flag | `False` | Upload sources and build Docker images directly on the VPS instead of pulling prebuilt GHCR images. |
+| `--commit` | string | local `HEAD` | Deploy images for a specific Git commit SHA. |
 
 ---
 
@@ -441,7 +478,7 @@ modal-sandbox infra caddy restore --profile staging --prune --bootstrap
 | `--s3-domain` | Unset | Optional HTTPS hostname for S3 (`resources-seaweedfs:8333` upstream). |
 | `--bootstrap` | `False` | Provision the canonical `/opt/caddy` Compose stack. |
 | `--email` | Unset | Optional ACME email for bootstrap. |
-| `--wildcard` | `False` | Configure Cloudflare DNS-01 wildcard certificate, `resources.<APPS_BASE_DOMAIN>`, and apex Modal CLI routes (`404` on browser paths until `infra dashboard` deploys the UI). |
+| `--wildcard` | `False` | Configure Cloudflare DNS-01 wildcard certificate, `resources.<APPS_BASE_DOMAIN>`, and apex Factory Backend CLI routes (`404` on browser paths until `infra dashboard` deploys the UI). |
 | `--check-only` | `False` | Inspect Caddy without changing configuration. |
 
 `backup` and `restore` operate directly between the VPS and `config/caddy/<profile>/` over SSH. See [deployment and restore](resource-plane-deployment.md) for required files, DNS, and network behavior.

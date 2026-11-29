@@ -30,7 +30,8 @@ from sandbox.caddy_wildcard import (
     resolve_cloudflare_dns_token,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
-from sandbox.deployments._configuration import APP_NAME, configuration
+from sandbox.deployments._configuration import APP_NAME, configuration, deployment_client_kwargs
+from sandbox.deployments._ghcr import ensure_stack_images, ghcr_registry_env
 from sandbox.deployments._source import checkout, resolve_main, validate_commit
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -78,7 +79,7 @@ class ResourcesDeployStatusResponse(BaseModel):
 
 
 class ResourcesDeployStateMixin:
-    """FactoryStateStore mixin persisting ResourcesDeployRecord JSON files."""
+    """DeploymentState mixin persisting ResourcesDeployRecord JSON files."""
 
     def create_resources_deploy(self) -> ResourcesDeployRecord:
         """Persists a new queued ResourcesDeployRecord if no non-stale active deploy is running."""
@@ -229,7 +230,7 @@ def _store():
 
     return DeploymentClient(
         lambda operation, args, kwargs: modal.Function.from_name(
-            APP_NAME, "deployment_state_operation"
+            APP_NAME, "deployment_state_operation", **deployment_client_kwargs()
         ).remote(operation, args, kwargs)
     )
 
@@ -248,6 +249,7 @@ def execute_resources_deploy(
     remote_deploy_fn: Callable[..., tuple[int, str]] = execute_remote_deploy,
     caddy_route_fn: Callable[..., tuple[bool, str]] = ensure_app_caddy_route,
     compose_logs_fn: Callable[..., list[str]] = fetch_remote_compose_logs,
+    ensure_images_fn: Callable[..., dict[str, str]] = ensure_stack_images,
 ) -> ResourcesDeployRecord:
     """Executes one queued single-unit Resources Dashboard deployment job."""
     if not store.claim_resources_deployment(deploy_id, uuid.uuid4().hex):
@@ -336,7 +338,14 @@ def execute_resources_deploy(
 
             update(
                 status="building",
-                current_label=f"Syncing and building Resources Dashboard ({record.commit_short})",
+                current_label=f"Preparing GHCR image & syncing Resources Dashboard ({record.commit_short})",
+            )
+            image_vars = ensure_images_fn(
+                "resource-plane",
+                record.commit,
+                gh_token=values["GH_TOKEN"],
+                env=values,
+                log=log,
             )
             if not sync_fn(vps_config, source_dir=rp_source):
                 raise RuntimeError("Failed synchronizing resource-plane/ files to VPS.")
@@ -346,15 +355,18 @@ def execute_resources_deploy(
                 status="deploying",
                 current_label=f"Deploying Resources Dashboard ({record.commit_short})",
             )
+            deploy_env = {
+                "WEB_UI_USERNAME": values["WEB_UI_USERNAME"],
+                "WEB_UI_PASSWORD": values["WEB_UI_PASSWORD"],
+                "NEXT_PUBLIC_RESOURCES_COMMIT": record.commit,
+                **ghcr_registry_env(values),
+                **image_vars,
+            }
             code, output = remote_deploy_fn(
                 vps_config,
                 stream=False,
                 timeout=900,
-                env_vars={
-                    "WEB_UI_USERNAME": values["WEB_UI_USERNAME"],
-                    "WEB_UI_PASSWORD": values["WEB_UI_PASSWORD"],
-                    "NEXT_PUBLIC_RESOURCES_COMMIT": record.commit,
-                },
+                env_vars=deploy_env,
             )
             output_lines = [
                 redact_deploy_log_line(line, secret_values)
@@ -419,7 +431,7 @@ def enqueue_resources() -> ResourcesDeployRecord:
             commit=commit,
             commit_short=commit[:7],
         )
-        modal.Function.from_name(APP_NAME, "run_resources_deploy").spawn(record.deploy_id)
+        modal.Function.from_name(APP_NAME, "run_resources_deploy", **deployment_client_kwargs()).spawn(record.deploy_id)
     except ResourcesDeployConflictError as exc:
         raise HTTPException(409, str(exc)) from exc
     except Exception:

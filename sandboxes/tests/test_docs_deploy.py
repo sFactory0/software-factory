@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from sandbox.apps._store import FactoryStateStore, set_default_store
+from sandbox.deployments._state import DeploymentState
 from sandbox.docs_deploy import (
     DocsDeployConflictError,
     DocsDeployRecord,
@@ -22,9 +22,10 @@ from sandbox.docs_deploy import (
     execute_docs_deploy,
     publish_docs_to_cloudflare,
     set_docs_deploy_dispatcher,
+    set_docs_deploy_store,
     write_deploy_info_json,
 )
-from sandbox.function import web_app
+from sandbox.web import app as web_app
 
 AUTH_ENV = {
     "WEB_UI_USERNAME": "admin",
@@ -39,13 +40,13 @@ class TestDocsDeploy(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.tmp_path = Path(self.tmp.name)
-        self.store = FactoryStateStore(self.tmp_path / "state")
-        set_default_store(self.store)
+        self.store = DeploymentState(self.tmp_path / "state")
+        set_docs_deploy_store(self.store)
         set_docs_deploy_dispatcher(None)
 
     def tearDown(self):
         set_docs_deploy_dispatcher(None)
-        set_default_store(None)
+        set_docs_deploy_store(None)
         self.tmp.cleanup()
 
     def test_store_create_single_flight_stale_and_dashboard_independence(self):

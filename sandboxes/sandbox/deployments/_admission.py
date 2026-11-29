@@ -1,4 +1,6 @@
-"""Cross-revision activity tracking; deployment state owns admission atomically."""
+"""Maintenance gate and in-flight activity tracking for Factory Backend and Deployment Backend."""
+
+from __future__ import annotations
 
 import contextvars
 from contextlib import contextmanager
@@ -15,6 +17,73 @@ _current = contextvars.ContextVar("backend_activity", default=None)
 _send_override = None
 
 
+class LocalMaintenanceTracker:
+    """In-process activity tracker paired with SQLite-durable maintenance gate ownership."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._active: dict[str, str] = {}
+
+    @staticmethod
+    def _store():
+        from sandbox.apps._store import get_default_store
+
+        return get_default_store()
+
+    def reset(self) -> None:
+        with self._lock:
+            self._active.clear()
+
+    def admit(self, token: str, label: str, *, parent: str | None = None) -> None:
+        with self._lock:
+            if token in self._active:
+                return
+            owner = self._store().get_maintenance_owner()
+            if owner and parent not in self._active:
+                raise RuntimeError("Factory Backend maintenance is in progress.")
+            self._active[token] = label
+
+    def start_activity(self, token: str, label: str) -> None:
+        self.admit(token, label)
+
+    def release(self, token: str) -> None:
+        with self._lock:
+            self._active.pop(token, None)
+
+    def close_admission(self, owner: str) -> dict[str, str]:
+        with self._lock:
+            self._store().close_maintenance_gate(owner)
+            return dict(self._active)
+
+    def open_admission(self, owner: str) -> None:
+        with self._lock:
+            self._store().open_maintenance_gate(owner)
+
+    def admission_status(self) -> dict[str, object]:
+        with self._lock:
+            return {
+                "owner": self._store().get_maintenance_owner(),
+                "active": dict(self._active),
+            }
+
+    def dispatch(self, operation: str, *args, **kwargs):
+        ops = {
+            "admit": self.admit,
+            "start_activity": self.start_activity,
+            "release": self.release,
+            "close_admission": self.close_admission,
+            "open_admission": self.open_admission,
+            "admission_status": self.admission_status,
+        }
+        fn = ops.get(operation)
+        if fn is None:
+            raise ValueError(f"Unsupported local maintenance operation: {operation}")
+        return fn(*args, **kwargs)
+
+
+local_tracker = LocalMaintenanceTracker()
+
+
 def _operation():
     return modal.Function.from_name(APP_NAME, "deployment_state_operation")
 
@@ -22,6 +91,8 @@ def _operation():
 def send(operation, *args, **kwargs):
     if _send_override:
         return _send_override(operation, *args, **kwargs)
+    if os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        return local_tracker.dispatch(operation, *args, **kwargs)
     return _operation().remote(operation, args, kwargs)
 
 
@@ -30,7 +101,10 @@ def current_activity():
 
 
 def enabled():
-    return os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1"
+    return (
+        os.environ.get("FACTORY_MAINTENANCE_TRACKING") == "1"
+        or os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
+    )
 
 
 def reserve(label, *, parent=None):
@@ -65,13 +139,18 @@ def spawn(worker, label, *args):
         raise
 
 
-def start_thread(target, label):
+def start_background(target_fn, label: str, *args) -> threading.Thread:
+    """Runs an in-process background worker thread under an admitted maintenance ticket."""
     ticket = reserve(label)
-    def run():
+
+    def _run() -> None:
         with activity(label, token=ticket):
-            target()
+            target_fn(*args)
+
     try:
-        threading.Thread(target=run, daemon=True).start()
+        thread = threading.Thread(target=_run, daemon=True)
+        thread.start()
+        return thread
     except BaseException:
         if ticket:
             send("release", ticket)
@@ -97,6 +176,7 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/codex-admin",
     "/api/dashboard/deploy",
     "/api/docs/deploy",
+    "/api/internal/maintenance/status",
 })
 
 _READ_ONLY_SINGLE_SEGMENT_PREFIXES = (
@@ -130,18 +210,23 @@ class MaintenanceMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, reply):
+        path = scope.get("path", "")
         if (
             scope["type"] != "http"
             or not enabled()
-            or is_read_only_http_request(scope.get("method", "GET"), scope["path"])
+            or path.startswith("/api/internal/maintenance/")
+            or is_read_only_http_request(scope.get("method", "GET"), path)
         ):
             return await self.app(scope, receive, reply)
         import asyncio
         try:
-            ticket = await asyncio.to_thread(reserve, f"HTTP {scope['method']} {scope['path']}")
+            ticket = await asyncio.to_thread(reserve, f"HTTP {scope['method']} {path}")
         except Exception:
-            response = JSONResponse({"detail": "Factory Backend is undergoing maintenance; retry shortly."},
-                                    status_code=503, headers={"Retry-After": "30"})
+            response = JSONResponse(
+                {"detail": "Factory Backend is undergoing maintenance; retry shortly."},
+                status_code=503,
+                headers={"Retry-After": "30"},
+            )
             return await response(scope, receive, reply)
         ctx = _current.set(ticket)
         try:

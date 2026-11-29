@@ -2,7 +2,7 @@
 
 The factory captures sandbox root filesystem state as a Modal Image and can launch another sandbox from that image. This preserves files and installed packages, while startup restarts services; it does not resume running processes. See the [Modal snapshot guide](https://modal.com/docs/guide/sandbox-snapshots) for platform behavior.
 
-A Filesystem Snapshot covers the entire sandbox root filesystem, including all Builder Workspaces hosted there. Builder Workspace tracking records live separately in `factory-state-v1`, and mounted persistent volumes have their own lifecycles. Starting a new sandbox from a snapshot restores the captured files, not the source sandbox's Builder Workspace identities or mounted volume data.
+A Filesystem Snapshot covers the entire sandbox root filesystem, including all Builder Workspaces hosted there. Builder Workspace tracking records live separately in the Factory Backend SQLite database (`factory.db` on the Factory Host), and mounted persistent volumes have their own lifecycles. Starting a new sandbox from a snapshot restores the captured files, not the source sandbox's Builder Workspace identities or mounted volume data.
 
 ## Capture
 

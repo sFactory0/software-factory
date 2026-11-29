@@ -202,7 +202,7 @@ def _configured_repo_label() -> str:
 
 @scratchpad_router.get("/notes", response_model=ScratchpadCatalogResponse)
 def get_scratchpad_notes(response: Response) -> ScratchpadCatalogResponse:
-    """Returns cached Ideas and Raw lists from factory-state-v1 without querying GitHub."""
+    """Returns cached Ideas and Raw lists from SQLite state without querying GitHub."""
     response.headers["Cache-Control"] = "no-store"
     catalog = _get_store().get_scratchpad_catalog()
     fallback_repo = "" if catalog.config_repo else _configured_repo_label()

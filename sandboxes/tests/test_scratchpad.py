@@ -14,7 +14,6 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 
 from sandbox.apps import FactoryStateStore
-from sandbox.function import OPENCODE_INSTALL_COMMANDS, image as control_plane_image
 from sandbox.scratchpad import (
     FREE_SCRATCHPAD_MODELS,
     ScratchpadNoteDetail,
@@ -426,22 +425,12 @@ class TestScratchpadAPI(unittest.TestCase):
         self.assertIn("ScratchpadSuggestionModal", scratchpad_tsx)
         self.assertNotIn("scratchpad-save-raw-btn", combined)
         self.assertNotIn("scratchpad-modal-save-raw-btn", combined)
-        self.assertTrue(any("opencode.ai/v2/install" in cmd for cmd in OPENCODE_INSTALL_COMMANDS))
-
-        def _deps(obj):
-            yield obj
-            if hasattr(obj, "_deps_"):
-                for d in obj._deps_():
-                    yield from _deps(d)
-
-        dep_reprs = "\n".join(repr(d) for d in _deps(control_plane_image))
-        self.assertIn("apt_install", dep_reprs)
-        self.assertIn("run_commands", dep_reprs)
-        func_source = os.path.join(os.path.dirname(os.path.dirname(__file__)), "sandbox", "function.py")
-        with open(func_source, encoding="utf-8") as fp:
-            src_text = fp.read()
-        self.assertIn("ca-certificates", src_text)
-        self.assertIn("*OPENCODE_INSTALL_COMMANDS", src_text)
+        dockerfile_path = Path(__file__).resolve().parents[1] / "Dockerfile"
+        self.assertTrue(dockerfile_path.is_file())
+        df_text = dockerfile_path.read_text(encoding="utf-8")
+        self.assertIn("ca-certificates", df_text)
+        self.assertIn("opencode.ai/v2/install", df_text)
+        self.assertIn("/usr/local/bin/opencode", df_text)
 
 
 if __name__ == "__main__":

@@ -63,15 +63,14 @@ def build_pool_view(
 class CodexStateMixin:
     def codex_profile_status_records(self, scope: dict, *, volume_ids: dict[str, str]) -> dict:
         """Reads Codex state records without Modal network calls; flags when durable reconciliation is needed."""
-        with self._lock:
+        with self._tx(read_only=True) as conn:
             Scope.model_validate(scope)
             current = now()
             records: dict[str, dict] = {}
             needs_reconcile = False
             for label, object_id in volume_ids.items():
                 key = hashlib.sha256(object_id.encode()).hexdigest()
-                path = self.root_dir / "codex" / f"{key}.json"
-                row = self._get_record(path, Record, reload=False) or Record()
+                row = self._db_get_codex_record(conn, key) or Record()
                 if (row.lease and row.lease_until and current >= row.lease_until) or row.publication_digest:
                     needs_reconcile = True
                 records[label] = row.model_dump(mode="json")
@@ -87,16 +86,18 @@ class CodexStateMixin:
             target = Scope.model_validate(scope)
             if action in {"poll", "cancel", "worker_claim", "device", "fail"}:
                 attempt_id = self._validate_id(params.get("attempt_id", ""))
-                index = self._get_record(self.root_dir / "codex-attempts" / f"{attempt_id}.json", AttemptIndex, reload=False)
+                with self._tx(read_only=True) as conn:
+                    index = self._db_get_codex_attempt(conn, attempt_id)
                 effective = Scope(profile=target.profile or get_active_profile_name(), testing=target.testing)
                 if not index or index.scope != effective.model_dump() or index.label != params.get("label"):
                     raise ValueError("Codex login attempt is no longer current")
-                path = self.root_dir / "codex" / f"{self._validate_id(index.record_key)}.json"
-                row = self._get_record(path, Record, reload=False)
+                record_key = self._validate_id(index.record_key)
+                with self._tx(read_only=True) as conn:
+                    row = self._db_get_codex_record(conn, record_key)
                 if row is None:
                     raise ValueError("Codex login attempt is unavailable")
-                expire(self, path, row, now())
-                return transition(self, action, row, path, None, params)
+                expire(self, record_key, row, now())
+                return transition(self, action, row, record_key, None, params)
             modal_profile, environment, client, prefix = resolve_scope(target)
             if action == "reserve_sandbox" and params.get("expected_prefix", prefix) != prefix:
                 raise ValueError("Codex profile prefix differs from the Factory Backend configuration")
@@ -105,9 +106,9 @@ class CodexStateMixin:
             for profile in profiles:
                 # Volume IDs identify the actual workspace/environment, including aliases.
                 key = hashlib.sha256(profile.volume.object_id.encode()).hexdigest()
-                path = self.root_dir / "codex" / f"{key}.json"
-                row = self._get_record(path, Record, reload=False) or Record()
-                expire(self, path, row, now())
+                with self._tx(read_only=True) as conn:
+                    row = self._db_get_codex_record(conn, key) or Record()
+                expire(self, key, row, now())
                 if row.publication_digest:
                     # A lost upload response must never enable a competing writer.
                     try:
@@ -120,13 +121,13 @@ class CodexStateMixin:
                             row.last_login_at = now()
                             clear_attempt(row.attempt, "succeeded")
                         row.lease = row.lease_until = row.publication_kind = row.publication_digest = row.publication_account = None
-                        self._write_model_file(path, row)
-                        self._commit_volume()
-                records[profile.label] = (profile, path, row)
+                        with self._tx() as conn:
+                            self._db_put_codex_record(conn, key, row)
+                records[profile.label] = (profile, key, row)
 
-            def save(path, row):
-                self._write_model_file(path, row)
-                self._commit_volume()
+            def save(record_key, row):
+                with self._tx() as conn:
+                    self._db_put_codex_record(conn, record_key, row)
 
             def free(profile, row):
                 return profile.state == "available" and row.lease is None and not row.publication_digest
@@ -153,7 +154,7 @@ class CodexStateMixin:
             label = params.get("label")
             if label not in LABELS:
                 raise ValueError("Choose Codex Profile A, B, or C")
-            profile, path, row = records[label]
+            profile, key, row = records[label]
             if action == "start":
                 if row.attempt and row.attempt.status in PENDING:
                     return {"attempt": row.attempt.model_dump(mode="json"), "dispatch": False}
@@ -164,9 +165,10 @@ class CodexStateMixin:
                 current = now()
                 row.attempt = Attempt(id=uuid4().hex, started_at=current, expires_at=current + timedelta(minutes=15))
                 row.lease, row.lease_until = "login:" + row.attempt.id, row.attempt.expires_at
-                index = AttemptIndex(record_key=path.stem, scope=Scope(profile=modal_profile, testing=target.testing).model_dump(), label=label)
-                self._write_model_file(self.root_dir / "codex-attempts" / f"{row.attempt.id}.json", index)
-                save(path, row)
+                index = AttemptIndex(record_key=key, scope=Scope(profile=modal_profile, testing=target.testing).model_dump(), label=label)
+                with self._tx() as conn:
+                    self._db_put_codex_attempt(conn, row.attempt.id, index)
+                    self._db_put_codex_record(conn, key, row)
                 return {"attempt": row.attempt.model_dump(mode="json"), "dispatch": True}
 
             if action == "quota_claim":
@@ -174,7 +176,7 @@ class CodexStateMixin:
                     raise ValueError("Codex B is unavailable: active or unknown owner, or login in progress")
                 token = "quota:" + uuid4().hex
                 row.lease, row.lease_until = token, now() + timedelta(minutes=12)
-                save(path, row)
+                save(key, row)
                 return {"token": token, "profile": modal_profile, "environment": environment,
                         "prefix": prefix, "volume_id": profile.volume.object_id}
             if action in {"quota_publish", "quota_release"}:
@@ -187,21 +189,21 @@ class CodexStateMixin:
                     row.publication_kind = "quota"
                     row.publication_digest = hashlib.sha256(params["auth"]).hexdigest()
                     row.lease_until = None
-                    save(path, row)
+                    save(key, row)
                     try:
                         upload_auth(profile.volume, params["auth"])
                     except Exception:
                         raise ValueError("Refreshed credential save is uncertain; Codex B remains reserved") from None
                     row.publication_kind = row.publication_digest = None
                     row.lease_until = deadline
-                    save(path, row)
+                    save(key, row)
                 else:
                     if row.publication_digest:
                         return False
                     row.lease = row.lease_until = None
-                    save(path, row)
+                    save(key, row)
                 return True
 
             if action == "publish" and profile.state != "available":
                 raise ValueError("Codex profile ownership changed during login")
-            return transition(self, action, row, path, profile.volume, params)
+            return transition(self, action, row, key, profile.volume, params)

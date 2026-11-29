@@ -38,10 +38,8 @@ def dispatch_state_operation(store: FactoryStateStore, operation: str, args: tup
     """Executes one whole transition inside the single authority, never in a worker."""
     if operation not in _OPERATIONS:
         raise ValueError(f"Unsupported factory state operation: {operation}")
-    # Re-read the last durable commit after a cold start; reload failure must fail
-    # closed rather than letting an old filesystem snapshot overwrite current state.
+    # Fail closed if the SQLite transaction or lock raises.
     with store._lock:
-        store._reload_volume()
         return getattr(store, operation)(*args, **kwargs)
 
 

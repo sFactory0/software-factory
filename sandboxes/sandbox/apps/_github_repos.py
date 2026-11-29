@@ -34,7 +34,7 @@ class CachedGitHubRepo(BaseModel):
 
 
 class RepositoryCatalogCache(BaseModel):
-    """Persisted Repository Catalog Cache stored in factory-state-v1."""
+    """Persisted Repository Catalog Cache stored in SQLite state."""
 
     org: str | None = None
     refreshed_at: str | None = None

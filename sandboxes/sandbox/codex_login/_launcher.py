@@ -1,8 +1,10 @@
 """CLI and hosted launches share the Factory Backend's serialized profile allocator."""
 
+import os
+from urllib.parse import urlsplit
+
 import httpx
 import modal
-from urllib.parse import urlsplit
 
 from sandbox.codex_profiles import pool_prefix
 
@@ -12,7 +14,7 @@ from ._models import Scope
 def reserve_sandbox(config, request, tags):
     prefix = pool_prefix(config.get("CODEX_PROFILE_VOLUME_PREFIX", ""), request.testing)
     scope = Scope(profile=request.profile, testing=request.testing).model_dump()
-    if not modal.is_local():
+    if os.environ.get("FACTORY_BACKEND_LOCAL") == "1" or not modal.is_local():
         from sandbox.apps._store import get_default_store
         return get_default_store().codex_profile_operation("reserve_sandbox", scope,
             name=tags["instance_name"], app=tags["app_name"], expected_prefix=prefix)

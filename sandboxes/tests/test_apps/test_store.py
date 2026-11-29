@@ -1,15 +1,17 @@
-"""Tests for per-record JSON FactoryStateStore and Modal Volume synchronization."""
+"""Tests for SQLite-backed FactoryStateStore persistence, WAL mode, atomicity, and backups."""
 
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
-from unittest.mock import MagicMock
 
 from sandbox.apps import FactoryAppRecord, FactoryStateStore, LaunchRequestRecord
+from sandbox.apps._models import PrimeSandboxRecord
 
 
 class TestFactoryStateStore(unittest.TestCase):
@@ -62,47 +64,48 @@ class TestFactoryStateStore(unittest.TestCase):
             self.assertTrue(store.delete_app("app_old"))
             self.assertFalse(store.delete_app("app_missing"))
 
-    def test_volume_reload_on_read_and_commit_on_write(self):
+    def test_sqlite_wal_mode_unique_slug_and_atomic_rollback(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            events: list[str] = []
-            mock_volume = MagicMock()
-            mock_volume.reload.side_effect = lambda: events.append("reload")
-            mock_volume.commit.side_effect = lambda: events.append("commit")
+            store = FactoryStateStore(root_dir=Path(tmpdir))
+            self.assertEqual(store.db_path, Path(tmpdir) / "factory.db")
 
-            store = FactoryStateStore(root_dir=Path(tmpdir), volume=mock_volume)
-            app = FactoryAppRecord(
-                app_id="app_vol",
-                slug="vol-app",
-                title="Vol App",
-                prompt="Build vol app",
+            with sqlite3.connect(store.db_path) as conn:
+                mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+                tables = {
+                    row[0]
+                    for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                }
+            self.assertEqual(mode.lower(), "wal")
+            self.assertTrue(
+                {"apps", "launches", "primes", "issue_drafts", "codex_records", "codex_attempts", "singletons"}
+                <= tables
             )
-            launch = LaunchRequestRecord(request_id="req_vol", app_id="app_vol")
 
-            store.create_app_and_launch(app, launch)
-            self.assertEqual(events, ["commit"])
+            app = FactoryAppRecord(app_id="app_1", slug="shared-slug", title="First", prompt="One")
+            store.save_app(app)
 
-            events.clear()
-            fetched_launch = store.get_launch("req_vol")
-            self.assertIsNotNone(fetched_launch)
-            self.assertEqual(events, ["reload"])
+            # Unique slug constraint rejects colliding distinct app_ids.
+            dup = FactoryAppRecord(app_id="app_2", slug="shared-slug", title="Second", prompt="Two")
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.save_app(dup)
 
-            events.clear()
-            apps = store.list_apps()
-            self.assertEqual(len(apps), 1)
-            self.assertEqual(events, ["reload"])
+            # A commit failure during create_app_and_launch rolls back both inserts atomically.
+            orig_before_commit = store._before_commit
+            store._before_commit = lambda: (_ for _ in ()).throw(RuntimeError("disk full"))
+            try:
+                with self.assertRaises(RuntimeError):
+                    store.create_app_and_launch(
+                        FactoryAppRecord(app_id="app_atomic", slug="atomic-slug", title="Atomic", prompt="A"),
+                        LaunchRequestRecord(request_id="req_atomic", app_id="app_atomic"),
+                    )
+            finally:
+                store._before_commit = orig_before_commit
+            self.assertIsNone(store.get_app("app_atomic"))
+            self.assertIsNone(store.get_launch("req_atomic"))
 
-            events.clear()
-            store.update_launch("req_vol", status="launching_sandbox")
-            self.assertEqual(events, ["reload", "commit"])
-
-    def test_expired_handoff_url_is_scrubbed_on_read_without_committing(self):
+    def test_expired_handoff_url_is_scrubbed_on_read_without_rewriting_row(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            mock_volume = MagicMock()
-            events: list[str] = []
-            mock_volume.reload.side_effect = lambda: events.append("reload")
-            mock_volume.commit.side_effect = lambda: events.append("commit")
-
-            store = FactoryStateStore(root_dir=Path(tmpdir), volume=mock_volume)
+            store = FactoryStateStore(root_dir=Path(tmpdir))
             app = FactoryAppRecord(app_id="app_exp", slug="exp", title="Exp", prompt="Exp")
             past = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
             launch = LaunchRequestRecord(
@@ -112,19 +115,56 @@ class TestFactoryStateStore(unittest.TestCase):
                 handoff_url="https://t3/env/thr#token=stale",
                 handoff_expires_at=past,
             )
-            store.create_app_and_launch(app, launch)
-            events.clear()
+            _, saved_launch = store.create_app_and_launch(app, launch)
 
             fetched = store.get_launch("req_exp")
             self.assertIsNotNone(fetched)
             self.assertIsNone(fetched.handoff_url)
-            self.assertEqual(events, ["reload"])
+            self.assertEqual(fetched.updated_at, saved_launch.updated_at)
 
-            events.clear()
-            apps, primes = store.list_apps_and_primes()
+            reopened = FactoryStateStore(db_path=store.db_path)
+            apps, primes = reopened.list_apps_and_primes()
             self.assertEqual(len(apps), 1)
             self.assertEqual(primes, [])
-            self.assertEqual(events, ["reload"])
+
+    def test_import_json_directory_idempotency_and_online_backup_restore(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            legacy = root / "legacy-json"
+            for sub in ("apps", "launches", "primes", "issue-drafts", "codex", "codex-attempts"):
+                (legacy / sub).mkdir(parents=True)
+            app = FactoryAppRecord(app_id="app_mig", slug="mig", title="Mig", prompt="Mig", testing=True)
+            launch = LaunchRequestRecord(request_id="req_mig", app_id="app_mig", status="ready")
+            prime = PrimeSandboxRecord(prime_key="pk_1", status="ready", sandbox_id="sb-1")
+            (legacy / "apps" / "app_mig.json").write_text(app.model_dump_json(), encoding="utf-8")
+            (legacy / "launches" / "req_mig.json").write_text(launch.model_dump_json(), encoding="utf-8")
+            (legacy / "primes" / "pk_1.json").write_text(prime.model_dump_json(), encoding="utf-8")
+            (legacy / "github-repos.json").write_text(json.dumps({"org": "o", "repos": []}), encoding="utf-8")
+
+            store = FactoryStateStore(db_path=root / "db" / "factory.db")
+            first = store.import_json_directory(legacy)
+            self.assertEqual(first["apps"], 1)
+            self.assertEqual(first["launches"], 1)
+            self.assertEqual(first["primes"], 1)
+            self.assertEqual(first["singletons"], 1)
+            self.assertTrue(store.get_app("app_mig").testing)
+
+            # Second import is idempotent and does not overwrite newer state.
+            store.update_app("app_mig", status="ready")
+            second = store.import_json_directory(legacy)
+            self.assertEqual(second["apps"], 0)
+            self.assertEqual(store.get_app("app_mig").status, "ready")
+
+            backup_file = root / "backups" / "factory.db.bak"
+            store.backup_to(backup_file)
+            self.assertTrue(backup_file.is_file())
+            store.delete_app("app_mig")
+            self.assertIsNone(store.get_app("app_mig"))
+
+            store.restore_from(backup_file)
+            restored = store.get_app("app_mig")
+            self.assertIsNotNone(restored)
+            self.assertEqual(restored.status, "ready")
 
     def test_concurrent_updates_across_distinct_keys_and_shared_store_lock(self):
         with tempfile.TemporaryDirectory() as tmpdir:

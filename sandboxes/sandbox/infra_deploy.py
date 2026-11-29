@@ -8,44 +8,24 @@ using system ssh and tar via subprocess (zero third-party dependencies).
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
-import hashlib
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
-import tempfile
 
+from sandbox._infra_helpers import (
+    DEFAULT_REMOTE_DIR,
+    DEFAULT_SSH_PORT,
+    DEFAULT_SSH_USER,
+    VpsSshConfig,
+    build_ssh_cmd,
+    materialize_ssh_private_key as _materialize_ssh_private_key,
+    prepare_resource_plane_deploy_env,
+    resolve_resources_commit as _resolve_resources_commit,
+)
 from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
-from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.source_transfer import stream_source_archive
-
-
-DEFAULT_REMOTE_DIR = "/opt/resource-plane"
-DEFAULT_SSH_PORT = 22
-DEFAULT_SSH_USER = "root"
-
-
-@dataclass
-class VpsSshConfig:
-    """Configuration required to connect and deploy to a target VPS."""
-    host: str
-    key_path: Path
-    user: str = DEFAULT_SSH_USER
-    port: int = DEFAULT_SSH_PORT
-    remote_dir: str = DEFAULT_REMOTE_DIR
-
-
-def _materialize_ssh_private_key(private_key: str) -> Path:
-    """Writes inline SSH private key material to a stable 0600 temp file."""
-    normalized = private_key.replace("\r\n", "\n").rstrip() + "\n"
-    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:12]
-    key_path = Path(tempfile.gettempdir()) / f"software-factory-vps-{digest}"
-    if not key_path.is_file() or key_path.read_text(encoding="utf-8") != normalized:
-        key_path.write_text(normalized, encoding="utf-8")
-    key_path.chmod(0o600)
-    return key_path
 
 
 def resolve_vps_ssh_config(
@@ -136,21 +116,6 @@ def resolve_vps_ssh_config(
     )
 
 
-def build_ssh_cmd(config: VpsSshConfig, remote_cmd: str | None = None) -> list[str]:
-    """Constructs the base SSH command list honoring port, key, and user options."""
-    cmd = [
-        "ssh",
-        "-p",
-        str(config.port),
-        "-i",
-        str(config.key_path),
-        f"{config.user}@{config.host}",
-    ]
-    if remote_cmd:
-        cmd.append(remote_cmd)
-    return cmd
-
-
 def check_ssh_connection(config: VpsSshConfig, timeout: int = 15) -> bool:
     """Verifies basic SSH connectivity to the remote host."""
     cmd = build_ssh_cmd(config, "exit 0")
@@ -239,15 +204,18 @@ def execute_remote_deploy(
     stream: bool = True,
     timeout: int = 600,
     env_vars: dict[str, str] | None = None,
+    *,
+    local_build: bool = False,
 ) -> tuple[int, str]:
     """Executes deploy.sh remotely on the VPS inside the destination directory."""
     env_prefix = "trap 'rm -f .web-ui.env' EXIT && umask 077 && cat > .web-ui.env && " if env_vars else ""
     stdin_suffix = " </dev/null" if env_vars else ""
+    build_flag = " --local-build" if local_build else ""
     remote_script = (
         f"cd '{config.remote_dir}' && "
         f"{env_prefix}"
         "{ chmod +x deploy.sh scripts/*.sh 2>/dev/null || true; } && "
-        f"./deploy.sh{stdin_suffix}"
+        f"./deploy.sh{build_flag}{stdin_suffix}"
     )
     cmd = build_ssh_cmd(config, remote_script)
     payload = None
@@ -345,35 +313,30 @@ def sync_local_env_credentials(
     return sync_env_keys(env_file_path, keys_to_set)
 
 
-def _resolve_resources_commit(factory_root: Path) -> str | None:
-    prov = resolve_host_software_factory_provenance(factory_root)
-    short = prov.get("SOFTWARE_FACTORY_COMMIT_SHORT", "").strip()
-    commit = prov.get("SOFTWARE_FACTORY_COMMIT", "").strip()
-    if not short or short == "unknown":
-        return None
-    if prov.get("SOFTWARE_FACTORY_DIRTY") == "1":
-        return f"{short}*"
-    return commit if commit and commit != "unknown" else short
-
-
 def deploy_resource_plane(
     config: VpsSshConfig | None = None,
     stream: bool = True,
     sync_env: bool = True,
+    *,
+    local_build: bool = False,
+    commit: str | None = None,
+    ensure_images_fn=None,
 ) -> int:
     """Coordinates full automated deployment of Resource Plane to the target VPS."""
     cfg = config or resolve_vps_ssh_config()
     factory_root = resolve_factory_root()
     try:
         web_ui_creds = resolve_web_ui_credentials(repo_root=factory_root, enforce=True)
-    except RuntimeError as exc:
+        deploy_env = prepare_resource_plane_deploy_env(
+            factory_root,
+            web_ui_creds,
+            local_build=local_build,
+            commit=commit,
+            ensure_images_fn=ensure_images_fn,
+        )
+    except (ValueError, RuntimeError) as exc:
         print(f"❌ {exc}", file=sys.stderr)
         return 1
-
-    deploy_env = dict(web_ui_creds)
-    resources_commit = _resolve_resources_commit(factory_root)
-    if resources_commit:
-        deploy_env["NEXT_PUBLIC_RESOURCES_COMMIT"] = resources_commit
 
     print(f"\n🚀 Deploying Resource Plane to VPS {cfg.user}@{cfg.host}:{cfg.port}...")
     print(f"   Remote directory: {cfg.remote_dir}")
@@ -405,7 +368,10 @@ def deploy_resource_plane(
 
     # 4. Run remote deploy.sh
     print("==> Executing remote deploy.sh (starting containers & migrations)...")
-    code, output = execute_remote_deploy(cfg, stream=stream, env_vars=deploy_env)
+    exec_kwargs = {"stream": stream, "env_vars": deploy_env}
+    if local_build:
+        exec_kwargs["local_build"] = True
+    code, output = execute_remote_deploy(cfg, **exec_kwargs)
     if code != 0:
         print(f"\n❌ Remote deployment failed with exit code {code}.", file=sys.stderr)
         if output:
@@ -446,6 +412,16 @@ def create_parser() -> argparse.ArgumentParser:
         description="Deploy Resource Plane (PostgreSQL & S3 control plane) to /opt/resource-plane via SSH.",
     )
     parser.add_argument("--check-only", action="store_true", help="Only verify SSH and Docker connectivity without deploying.")
+    parser.add_argument(
+        "--local-build",
+        action="store_true",
+        help="Build the Resource Plane Docker image directly on the VPS instead of pulling prebuilt GHCR images.",
+    )
+    parser.add_argument(
+        "--commit",
+        default=None,
+        help="Deploy Resource Plane image for a specific Git commit SHA (default: local HEAD).",
+    )
     return parser
 
 
@@ -471,7 +447,12 @@ def main(argv: list[str] | None = None) -> int:
         print("✓ " if ok else "❌ ", msg)
         return 0 if ok else 1
 
-    return deploy_resource_plane(cfg, stream=True, sync_env=True)
+    deploy_kwargs = {"stream": True, "sync_env": True}
+    if getattr(args, "local_build", False):
+        deploy_kwargs["local_build"] = True
+    if getattr(args, "commit", None):
+        deploy_kwargs["commit"] = args.commit
+    return deploy_resource_plane(cfg, **deploy_kwargs)
 
 
 if __name__ == "__main__":

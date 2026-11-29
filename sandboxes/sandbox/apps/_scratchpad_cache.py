@@ -1,4 +1,4 @@
-"""Scratchpad Catalog Cache models and atomic merge transitions for factory-state-v1."""
+"""Scratchpad Catalog Cache models and atomic merge transitions for SQLite state."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ class CachedScratchpadBody(BaseModel):
 
 
 class ScratchpadCatalogCache(BaseModel):
-    """Persisted index of Idea Notes and Raw Notes stored in factory-state-v1."""
+    """Persisted index of Idea Notes and Raw Notes stored in SQLite state."""
 
     config_repo: str | None = None
     refreshed_at: str | None = None

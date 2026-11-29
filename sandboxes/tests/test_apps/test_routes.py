@@ -18,8 +18,8 @@ from sandbox.apps import (
     set_coordinator_factory,
     set_launch_dispatcher,
 )
-from sandbox.function import app as control_plane_modal_app, run_launch_request, web_app
-from sandbox.web import app as web_router_app
+from sandbox.server import _run_launch_request, configure_host_backend
+from sandbox.web import app as web_app
 
 
 class TestAppRoutes(unittest.TestCase):
@@ -35,8 +35,8 @@ class TestAppRoutes(unittest.TestCase):
         )
         self.env_patcher.start()
         auth_bytes = base64.b64encode(b"testadmin:testpassword").decode("utf-8")
-        self.client = TestClient(web_router_app, headers={"Authorization": f"Basic {auth_bytes}"})
-        self.unauth_client = TestClient(web_router_app)
+        self.client = TestClient(web_app, headers={"Authorization": f"Basic {auth_bytes}"})
+        self.unauth_client = TestClient(web_app)
         self.dispatched: list[str] = []
         self.fake_sandbox = MagicMock()
         self.fake_sandbox.poll.return_value = None
@@ -153,13 +153,13 @@ class TestAppRoutes(unittest.TestCase):
         self.assertTrue(deleted.json()["deleted"])
         self.assertEqual(self.client.get("/api/apps/app_xyz").status_code, 404)
 
-    def test_modal_function_and_web_app_include_worker_and_routes(self):
+    def test_host_server_and_web_app_include_worker_and_routes(self):
         auth_bytes = base64.b64encode(b"testadmin:testpassword").decode("utf-8")
         fn_client = TestClient(web_app, headers={"Authorization": f"Basic {auth_bytes}"})
         res = fn_client.get("/api/apps")
         self.assertEqual(res.status_code, 200)
-        self.assertIsNotNone(run_launch_request)
-        self.assertEqual(control_plane_modal_app.name, "sandbox-control-plane")
+        self.assertTrue(callable(_run_launch_request))
+        self.assertTrue(callable(configure_host_backend))
 
     def test_homepage_serves_status_page_and_nextjs_builder_exposes_operator_flows(self):
         res = self.client.get("/")

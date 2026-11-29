@@ -19,9 +19,8 @@ from sandbox.deployments._state import DeploymentClient, DeploymentState, dispat
 from sandbox.deployments._api import router, enqueue
 from sandbox.deployments._pipeline import execute
 from sandbox.deployments._images import image, docs_deploy_image
-from sandbox.docs_deploy import docs_deploy_router, execute_docs_deploy, set_docs_deploy_dispatcher
+from sandbox.docs_deploy import docs_deploy_router, execute_docs_deploy, set_docs_deploy_dispatcher, set_docs_deploy_store
 from sandbox.resources_deploy import execute_resources_deploy, resources_deploy_router
-from sandbox.apps._store import set_default_store
 from sandbox.web import check_authentication
 
 app = modal.App(APP_NAME)
@@ -84,7 +83,7 @@ def health():
 @app.function(image=image, secrets=secrets, timeout=180)
 @modal.asgi_app()
 def fastapi_app():
-    set_default_store(_store())
+    set_docs_deploy_store(_store())
     set_docs_deploy_dispatcher(lambda deploy_id: run_docs_deploy.spawn(deploy_id))
     return web_app
 
@@ -155,11 +154,12 @@ def recover(deploy_id: str):
         raise RuntimeError("Another deployment owns maintenance.")
     def log(message):
         state.update_dashboard_deploy(deploy_id, append_logs=[message])
+    runtime = None
     if record.backend_verified:
         runtime = DeploymentRuntime(log)
         runtime.verify_backend(record.commit)
         terminal = "partial"
-    elif record.status in ("queued", "cloning", "draining"):
+    elif record.status in ("queued", "cloning", "building", "draining"):
         # These phases precede durable stop intent; never cancel active backend work.
         terminal = "failed"
     elif gate_owner == deploy_id and record.previous_commit and record.previous_config_secret:
@@ -175,6 +175,9 @@ def recover(deploy_id: str):
     else:
         raise RuntimeError("Recovery prerequisites are missing; inspect the job before changing maintenance.")
     if gate_owner == deploy_id:
+        if runtime is None:
+            runtime = DeploymentRuntime(log, origin=record.control_plane_url)
+        runtime.open_maintenance(deploy_id)
         state.open_admission(deploy_id)
     state.update_dashboard_deploy(deploy_id, status=terminal, current_label="Recovered through CLI",
                                  error="Interrupted deployment recovered; inspect logs before retrying.")

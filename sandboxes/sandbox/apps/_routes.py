@@ -79,7 +79,7 @@ def api_list_models() -> list[ModelChoice]:
 
 @apps_router.get("/api/github/repos", response_model=RepositoryCatalogCache)
 def api_get_github_repos() -> RepositoryCatalogCache:
-    """Returns cached GitHub repositories from factory-state-v1 without querying GitHub."""
+    """Returns cached GitHub repositories from SQLite state without querying GitHub."""
     return get_coordinator().get_repo_catalog()
 
 

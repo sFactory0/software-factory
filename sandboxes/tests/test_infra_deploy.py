@@ -285,14 +285,11 @@ class TestInfraDeploy(unittest.TestCase):
         mock_docker.assert_called_once()
         mock_sync.assert_called_once()
         mock_exec.assert_called_once()
-        self.assertEqual(
-            mock_exec.call_args.kwargs["env_vars"],
-            {
-                "WEB_UI_USERNAME": "admin",
-                "WEB_UI_PASSWORD": "secret",
-                "NEXT_PUBLIC_RESOURCES_COMMIT": "f" * 40,
-            },
-        )
+        passed_env = mock_exec.call_args.kwargs["env_vars"]
+        self.assertEqual(passed_env["WEB_UI_USERNAME"], "admin")
+        self.assertEqual(passed_env["WEB_UI_PASSWORD"], "secret")
+        self.assertEqual(passed_env["NEXT_PUBLIC_RESOURCES_COMMIT"], "f" * 40)
+        self.assertTrue(passed_env["RESOURCES_WEB_IMAGE"].endswith(f"/software-factory-resources-web:sha-{'f' * 40}"))
         mock_env_sync.assert_called_once()
 
     @patch("sandbox.infra_deploy.check_ssh_connection")

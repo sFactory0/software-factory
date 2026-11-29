@@ -8,6 +8,7 @@ import urllib.parse
 
 DEFAULT_WEB_UPSTREAM = "resources-web:3000"
 DEFAULT_DASHBOARD_WEB_UPSTREAM = "sandbox-dashboard-web:3000"
+DEFAULT_FACTORY_BACKEND_UPSTREAM = "factory-backend:8000"
 DEFAULT_S3_UPSTREAM = "resources-seaweedfs:8333"
 DEFAULT_RESOURCES_SUBDOMAIN = "resources"
 
@@ -184,9 +185,18 @@ def _validate_origin_parts(
 
 
 def normalize_dashboard_upstream(raw_url: str, *, base_domain: str | None = None) -> str:
-    """Normalizes and validates the Factory Dashboard Modal origin URL."""
+    """Normalizes and validates the Factory Backend upstream (Docker service:port or http(s) origin)."""
+    cleaned = raw_url.strip()
+    if "://" not in cleaned and ":" in cleaned:
+        parsed, _ = _validate_origin_parts(
+            cleaned,
+            default_scheme="http",
+            base_domain=base_domain,
+            label="Dashboard upstream URL",
+        )
+        return parsed.netloc.lower()
     parsed, _ = _validate_origin_parts(
-        raw_url,
+        cleaned,
         default_scheme="https",
         base_domain=base_domain,
         label="Dashboard upstream URL",
@@ -256,8 +266,21 @@ def render_wildcard_site(
     handles: list[str] = []
     if has_modal and (has_web or apex_cli_only):
         normalized_modal = normalize_dashboard_upstream(dashboard_upstream, base_domain=clean)
-        cli_decl = f"\t@sandbox_dashboard_cli {{\n\t\thost {clean}\n\t\tpath /launch /snapshot /health /api/codex/profiles\n\t}}\n"
-        handles.append(_format_proxy_handle("sandbox_dashboard_cli", cli_decl, normalized_modal, preserve_host=True))
+        cli_decl = (
+            f"\t@sandbox_dashboard_cli {{\n"
+            f"\t\thost {clean}\n"
+            "\t\tpath /launch /snapshot /health /api/version /api/codex/profiles "
+            "/api/codex-admin/sandbox/reserve /api/internal/maintenance/*\n"
+            "\t}\n"
+        )
+        handles.append(
+            _format_proxy_handle(
+                "sandbox_dashboard_cli",
+                cli_decl,
+                normalized_modal,
+                preserve_host=normalized_modal.startswith("https://"),
+            )
+        )
         if has_web:
             normalized_web = normalize_dashboard_web_upstream(dashboard_web_upstream, base_domain=clean)
             handles.append(_format_proxy_handle("sandbox_dashboard", f"\t@sandbox_dashboard host {clean}\n", normalized_web))
@@ -266,7 +289,14 @@ def render_wildcard_site(
         handles.append(_format_proxy_handle("sandbox_dashboard", f"\t@sandbox_dashboard host {clean}\n", normalized_web))
     elif has_modal:
         normalized = normalize_dashboard_upstream(dashboard_upstream, base_domain=clean)
-        handles.append(_format_proxy_handle("sandbox_dashboard", f"\t@sandbox_dashboard host {clean}\n", normalized, preserve_host=True))
+        handles.append(
+            _format_proxy_handle(
+                "sandbox_dashboard",
+                f"\t@sandbox_dashboard host {clean}\n",
+                normalized,
+                preserve_host=normalized.startswith("https://"),
+            )
+        )
 
     return (
         "# Managed by modal-sandbox infra caddy (wildcard ingress)\n"

@@ -271,6 +271,10 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "infra":
         sys.exit(run_infra_cli(sys.argv[2:]))
 
+    if len(sys.argv) > 1 and sys.argv[1] == "state":
+        from sandbox.state_cli import main as state_main
+        sys.exit(state_main(sys.argv[2:]))
+
     parser = create_parser()
     args = parser.parse_args()
     validate_args(parser, args)

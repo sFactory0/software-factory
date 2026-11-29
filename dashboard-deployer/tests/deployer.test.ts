@@ -222,6 +222,16 @@ describe("dashboard-deployer", () => {
     expect(postDashRes.status).toBe(202);
     const createdDash = DashboardDeployRecordSchema.parse(await postDashRes.json());
     expect(isActiveDashboardDeploy(createdDash)).toBe(true);
+    const buildingDash = DashboardDeployRecordSchema.parse({
+      deploy_id: "dash-build",
+      status: "building",
+      current_label: "Preparing GHCR images (abcdef1)",
+      commit: "a".repeat(40),
+      commit_short: "aaaaaaa",
+      created_at: "2026-11-27T12:05:00Z",
+      updated_at: "2026-11-27T12:05:30Z",
+    });
+    expect(isActiveDashboardDeploy(buildingDash)).toBe(true);
 
     const postResourcesRes = await proxyControlPlaneRequest("/api/resources/deploy", {
       method: "POST",

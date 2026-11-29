@@ -10,15 +10,12 @@ import pytest
 
 @pytest.mark.parametrize(("module", "snapshot"), [
     ("sandbox.deployment_function", False),
-    ("sandbox.function", False),
-    ("sandbox.function", True),
 ])
 def test_local_and_remote_secret_dependency_shape_matches(module, snapshot):
     script = '''import os, sys
 from unittest.mock import patch
 import modal
 modal.is_local = lambda: sys.argv[1] == "local"
-os.environ["ALLOW_DIRTY_DEPLOY"] = "1"
 os.environ["WEB_UI_USERNAME"] = "test-user"
 os.environ["WEB_UI_PASSWORD"] = "test-password"
 os.environ.pop("FACTORY_CONFIG_SECRET", None)

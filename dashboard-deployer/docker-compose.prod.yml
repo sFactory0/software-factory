@@ -1,11 +1,6 @@
 services:
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: runner
-      args:
-        NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}
+    image: ${DEPLOYER_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-deployer-web:latest}
     container_name: ${DASHBOARD_CONTAINER_NAME:-dashboard-deployer-web}
     restart: unless-stopped
     env_file:
@@ -14,6 +9,7 @@ services:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
+      SANDBOX_CONTROL_PLANE_URL: ${SANDBOX_CONTROL_PLANE_URL:-http://factory-backend:8000}
       NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}
     networks:
       - dbhost-network

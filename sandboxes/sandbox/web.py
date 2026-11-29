@@ -1,20 +1,17 @@
-"""Web API routes and router for Factory Dashboard Control Plane.
+"""Web API routes and router for Factory Backend.
 
 Provides REST endpoints for inspecting and terminating sandboxes, capturing
 and listing filesystem snapshots, launching from snapshots, Factory Apps, and
-Scratchpad workflows across Modal workspace profiles. Exclusively hosted in
-Modal cloud via sandbox/function.py and consumed by the Next.js dashboard.
+Scratchpad workflows across Modal workspace profiles. Hosted on the Factory Host
+in `/opt/sandbox-dashboard` and consumed by the Next.js dashboard and CLI.
 """
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import os
 import queue
-import secrets
-import threading
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response, status
@@ -23,11 +20,13 @@ import modal
 from pydantic import BaseModel
 
 from shared.image import DEFAULT_T3_USAGE_VOLUME
+from sandbox._auth import check_authentication
+from sandbox._host_routes import host_router
 from sandbox.apps import apps_router
 from sandbox.apps._store import get_default_store
 from sandbox.costs import costs_router
 from sandbox.deployments._api import router as dashboard_deploy_router
-from sandbox.deployments._admission import enabled as maintenance_tracking, start_thread
+from sandbox.deployments._admission import MaintenanceMiddleware, enabled as maintenance_tracking, start_background
 from sandbox.docs_deploy import docs_deploy_router
 from sandbox.config import (
     DEFAULT_SNAPSHOT_TIMEOUT,
@@ -60,60 +59,6 @@ from sandbox.snapshots import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def check_authentication(request: Request) -> None:
-    """Enforces HTTP Basic authentication against WEB_UI_USERNAME and WEB_UI_PASSWORD.
-
-    The favicon and health paths bypass authentication. Raises HTTPException
-    with status 500 if credentials are not configured, or 401 for missing,
-    malformed, or rejected authentication. Non-ASCII credentials can propagate
-    TypeError from the comparison.
-    """
-    if request.url.path in ("/favicon.ico", "/health"):
-        return
-
-    expected_user = os.environ.get("WEB_UI_USERNAME")
-    expected_pass = os.environ.get("WEB_UI_PASSWORD")
-
-    if not expected_user or not expected_pass:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Server authentication misconfigured: WEB_UI_USERNAME and WEB_UI_PASSWORD must be set",
-        )
-
-    auth_header = request.headers.get("Authorization")
-    if not auth_header:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": 'Basic realm="Factory Dashboard"'},
-        )
-
-    if not auth_header.startswith("Basic "):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication scheme; expected Basic authentication",
-            headers={"WWW-Authenticate": 'Basic realm="Factory Dashboard"'},
-        )
-
-    try:
-        encoded = auth_header[6:].strip()
-        decoded = base64.b64decode(encoded).decode("utf-8")
-        username, password = decoded.split(":", 1) if ":" in decoded else (decoded, "")
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Basic authentication encoding",
-            headers={"WWW-Authenticate": 'Basic realm="Factory Dashboard"'},
-        )
-
-    if not (secrets.compare_digest(username, expected_user) and secrets.compare_digest(password, expected_pass)):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect authentication credentials",
-            headers={"WWW-Authenticate": 'Basic realm="Factory Dashboard"'},
-        )
 
 
 router = APIRouter(dependencies=[Depends(check_authentication)])
@@ -189,12 +134,12 @@ def favicon() -> Response:
 def api_get_version() -> dict[str, Any]:
     """Returns software-factory Git deployment provenance and version metadata."""
     prov = resolve_host_software_factory_provenance()
-    return {\
-        "commit": prov.get("SOFTWARE_FACTORY_COMMIT", "unknown"),\
-        "commit_short": prov.get("SOFTWARE_FACTORY_COMMIT_SHORT", "unknown"),\
-        "ref": prov.get("SOFTWARE_FACTORY_REF", "unknown"),\
-        "dirty": prov.get("SOFTWARE_FACTORY_DIRTY") == "1",\
-        "maintenance_tracking": maintenance_tracking(),\
+    return {
+        "commit": prov.get("SOFTWARE_FACTORY_COMMIT", "unknown"),
+        "commit_short": prov.get("SOFTWARE_FACTORY_COMMIT_SHORT", "unknown"),
+        "ref": prov.get("SOFTWARE_FACTORY_REF", "unknown"),
+        "dirty": prov.get("SOFTWARE_FACTORY_DIRTY") == "1",
+        "maintenance_tracking": maintenance_tracking(),
     }
 
 
@@ -286,10 +231,10 @@ def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchRespon
     except FileNotFoundError as exc:
         err_msg = str(exc)
         if "credentials" in err_msg.lower() or "github-orgs" in err_msg.lower():
-            logger.error("Control plane missing credentials: %s", err_msg)
+            logger.error("Factory Backend missing credentials: %s", err_msg)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Control plane missing credentials: {err_msg}. Ensure GH_TOKEN is present in .env and redeploy.",
+                detail=f"Factory Backend missing credentials: {err_msg}. Ensure GH_TOKEN is present in .env and redeploy.",
             ) from exc
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=err_msg) from exc
     except modal.exception.AlreadyExistsError as exc:
@@ -331,7 +276,7 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
             except FileNotFoundError as exc:
                 err_msg = str(exc)
                 if "credentials" in err_msg.lower() or "github-orgs" in err_msg.lower():
-                    q.put({"type": "error", "detail": f"Control plane missing credentials: {err_msg}. Ensure GH_TOKEN is present in .env and redeploy."})
+                    q.put({"type": "error", "detail": f"Factory Backend missing credentials: {err_msg}. Ensure GH_TOKEN is present in .env and redeploy."})
                 else:
                     q.put({"type": "error", "detail": err_msg})
             except Exception as exc:
@@ -339,7 +284,7 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
             finally:
                 q.put(None)
 
-        start_thread(run_launch, "Streaming sandbox launch")
+        start_background(run_launch, "Streaming sandbox launch")
 
         while True:
             item = q.get()
@@ -464,15 +409,18 @@ router.include_router(dashboard_deploy_router)
 router.include_router(docs_deploy_router)
 
 
-def create_app() -> FastAPI:
-    """Constructs the standalone FastAPI app for testing and inspection."""
+def create_app(*, lifespan: Any | None = None) -> FastAPI:
+    """Constructs the Factory Backend FastAPI application with maintenance middleware and host routes."""
     app_instance = FastAPI(
-        title="Factory Dashboard",
-        description="Web UI and REST API for managing Modal sandboxes and filesystem snapshots across multi-tenant profiles.",
+        title="Factory Backend",
+        description="Web UI and REST API for managing Modal sandboxes, snapshots, and Factory Apps.",
         version="1.0.0",
+        lifespan=lifespan,
     )
+    app_instance.include_router(host_router)
     app_instance.include_router(router)
     app_instance.include_router(codex_router)
+    app_instance.add_middleware(MaintenanceMiddleware)
     return app_instance
 
 

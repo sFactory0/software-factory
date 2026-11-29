@@ -4,18 +4,45 @@ from __future__ import annotations
 
 import argparse
 import os
-from dataclasses import dataclass
 from pathlib import Path
 import shlex
 import subprocess
 import sys
 from typing import Callable
 
+from sandbox._dashboard_env import (
+    DASHBOARD_TARGET,
+    DEFAULT_DASHBOARD_COMPOSE_PROJECT,
+    DEFAULT_DASHBOARD_CONTAINER,
+    DEFAULT_DASHBOARD_REMOTE_DIR,
+    DEFAULT_DEPLOYER_APP_SLUG,
+    DEFAULT_DEPLOYER_COMPOSE_PROJECT,
+    DEFAULT_DEPLOYER_CONTAINER,
+    DEFAULT_DEPLOYER_REMOTE_DIR,
+    DEFAULT_DEPLOYER_SUBDOMAIN,
+    DEFAULT_DEPLOYER_UPSTREAM,
+    DEFAULT_FACTORY_BACKEND_CONTAINER,
+    DEFAULT_INTERNAL_CONTROL_PLANE_URL,
+    DEFAULT_LEGACY_STAGING_APP_SLUG,
+    DEFAULT_LEGACY_STAGING_COMPOSE_PROJECT,
+    DEFAULT_LEGACY_STAGING_CONTAINER,
+    DEFAULT_LEGACY_STAGING_REMOTE_DIR,
+    DEPLOYER_TARGET,
+    VpsWebStackTarget,
+    _sync_dir_to_vps,
+    build_dashboard_remote_env,
+    build_factory_backend_remote_env,
+    find_compose_source_dir as _find_compose_source_dir,
+    resolve_stack_images,
+    sync_backend_sources_to_vps,
+)
+from sandbox.deployments._ghcr import ghcr_registry_env
 from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_route
 from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.caddy_deploy import setup_reverse_proxy
 from sandbox.caddy_wildcard import (
     DEFAULT_DASHBOARD_WEB_UPSTREAM,
+    DEFAULT_FACTORY_BACKEND_UPSTREAM,
     _write_remote_b64,
     resolve_apps_base_domain,
     resolve_cloudflare_dns_token,
@@ -29,77 +56,6 @@ from sandbox.infra_deploy import (
     check_ssh_connection,
     resolve_vps_ssh_config,
 )
-from sandbox.provenance import resolve_host_software_factory_provenance
-from sandbox.source_transfer import stream_source_archive
-
-DEFAULT_DASHBOARD_REMOTE_DIR = "/opt/sandbox-dashboard"
-DEFAULT_DASHBOARD_CONTAINER = "sandbox-dashboard-web"
-DEFAULT_DASHBOARD_COMPOSE_PROJECT = "sandbox-dashboard"
-
-DEFAULT_LEGACY_STAGING_REMOTE_DIR = "/opt/sandbox-dashboard-staging"
-DEFAULT_LEGACY_STAGING_CONTAINER = "sandbox-dashboard-staging-web"
-DEFAULT_LEGACY_STAGING_COMPOSE_PROJECT = "sandbox-dashboard-staging"
-DEFAULT_LEGACY_STAGING_APP_SLUG = "sandbox-dashboard"
-
-DEFAULT_DEPLOYER_REMOTE_DIR = "/opt/dashboard-deployer"
-DEFAULT_DEPLOYER_APP_SLUG = "dashboard-deployer"
-DEFAULT_DEPLOYER_SUBDOMAIN = "deploy"
-DEFAULT_DEPLOYER_CONTAINER = "dashboard-deployer-web"
-DEFAULT_DEPLOYER_COMPOSE_PROJECT = "dashboard-deployer"
-DEFAULT_DEPLOYER_UPSTREAM = "dashboard-deployer-web:3000"
-
-
-@dataclass(frozen=True)
-class VpsWebStackTarget:
-    """VPS deployment target metadata for a Next.js factory stack."""
-
-    label: str
-    folder_name: str
-    remote_dir: str
-    container_name: str
-    compose_project: str
-    upstream: str
-
-
-DASHBOARD_TARGET = VpsWebStackTarget(
-    label="Factory Dashboard",
-    folder_name="dashboard",
-    remote_dir=DEFAULT_DASHBOARD_REMOTE_DIR,
-    container_name=DEFAULT_DASHBOARD_CONTAINER,
-    compose_project=DEFAULT_DASHBOARD_COMPOSE_PROJECT,
-    upstream=DEFAULT_DASHBOARD_WEB_UPSTREAM,
-)
-
-DEPLOYER_TARGET = VpsWebStackTarget(
-    label="Deployment Dashboard",
-    folder_name="dashboard-deployer",
-    remote_dir=DEFAULT_DEPLOYER_REMOTE_DIR,
-    container_name=DEFAULT_DEPLOYER_CONTAINER,
-    compose_project=DEFAULT_DEPLOYER_COMPOSE_PROJECT,
-    upstream=DEFAULT_DEPLOYER_UPSTREAM,
-)
-
-
-def _find_compose_source_dir(folder_name: str, start_path: Path | None = None) -> Path:
-    """Discovers a local Next.js stack directory containing deploy.sh and docker-compose.prod.yml."""
-    current = (start_path or Path(__file__)).resolve()
-    if start_path is not None:
-        source = current / folder_name
-        if source.is_dir() and (source / "deploy.sh").is_file() and (source / "docker-compose.prod.yml").is_file():
-            return source
-        raise FileNotFoundError(f"Missing {folder_name} deployment sources in selected checkout: {current}")
-    candidates = [
-        resolve_factory_root() / folder_name,
-        current.parent.parent / folder_name,
-        current.parent.parent.parent / folder_name,
-        Path.cwd() / folder_name,
-    ]
-    for cand in candidates:
-        if cand.is_dir() and (cand / "deploy.sh").is_file() and (cand / "docker-compose.prod.yml").is_file():
-            return cand
-    raise FileNotFoundError(
-        f"Could not locate local '{folder_name}' directory containing deploy.sh and docker-compose.prod.yml."
-    )
 
 
 def find_dashboard_source_dir(start_path: Path | None = None) -> Path:
@@ -110,39 +66,6 @@ def find_dashboard_source_dir(start_path: Path | None = None) -> Path:
 def find_deployer_source_dir(start_path: Path | None = None) -> Path:
     """Discovers the local dashboard-deployer directory containing deploy.sh and docker-compose.prod.yml."""
     return _find_compose_source_dir("dashboard-deployer", start_path)
-
-
-def _sync_dir_to_vps(
-    config: VpsSshConfig,
-    source_dir: Path,
-    *,
-    label: str,
-    timeout: int = 180,
-) -> bool:
-    """Synchronizes a local Next.js workspace directory to the VPS via tar over SSH."""
-    tar_cmd = [
-        "tar",
-        "-czf",
-        "-",
-        "--exclude=.git",
-        "--exclude=node_modules",
-        "--exclude=**/node_modules",
-        "--exclude=.next",
-        "--exclude=**/.next",
-        "--exclude=.env",
-        "--exclude=.env.*",
-        "-C",
-        str(source_dir.parent),
-        source_dir.name,
-    ]
-    remote_extract = f"mkdir -p {shlex.quote(config.remote_dir)} && tar -xzf - -C {shlex.quote(config.remote_dir)} --strip-components=1"
-    ssh_cmd = build_ssh_cmd(config, remote_extract)
-    try:
-        stream_source_archive(tar_cmd, ssh_cmd, timeout=timeout)
-        return True
-    except (RuntimeError, OSError) as exc:
-        print(f"❌ {label} sync to VPS failed: {exc}", file=sys.stderr)
-        return False
 
 
 def sync_dashboard_to_vps(
@@ -176,54 +99,19 @@ def sync_deployer_to_vps(
 def execute_remote_dashboard_deploy(
     config: VpsSshConfig,
     *,
+    local_build: bool = False,
     stream: bool = True,
     timeout: int = 600,
 ) -> tuple[int, str]:
     """Executes ./deploy.sh inside the remote VPS stack directory."""
-    remote_script = f"cd {shlex.quote(config.remote_dir)} && chmod +x deploy.sh && ./deploy.sh"
+    flag = " --local-build" if local_build else ""
+    remote_script = f"cd {shlex.quote(config.remote_dir)} && chmod +x deploy.sh && ./deploy.sh{flag}"
     cmd = build_ssh_cmd(config, remote_script)
     if stream:
         res = subprocess.run(cmd, check=False)
         return res.returncode, ""
     res = subprocess.run(cmd, timeout=timeout, capture_output=True, text=True, check=False)
     return res.returncode, res.stdout + ("\n" + res.stderr if res.stderr else "")
-
-
-def build_dashboard_remote_env(
-    *,
-    control_plane_url: str,
-    username: str,
-    password: str,
-    base_domain: str | None = None,
-    container_name: str = DEFAULT_DASHBOARD_CONTAINER,
-    compose_project: str = DEFAULT_DASHBOARD_COMPOSE_PROJECT,
-    dashboard_commit: str | None = None,
-) -> dict[str, str]:
-    """Builds production environment variables written to a VPS Next.js stack .env."""
-    env_vars = {
-        "NODE_ENV": "production",
-        "PORT": "3000",
-        "SANDBOX_CONTROL_PLANE_URL": control_plane_url,
-        "WEB_UI_USERNAME": username,
-        "WEB_UI_PASSWORD": password,
-        "DASHBOARD_CONTAINER_NAME": container_name,
-        "DASHBOARD_COMPOSE_PROJECT": compose_project,
-    }
-    if base_domain:
-        env_vars["APPS_BASE_DOMAIN"] = base_domain
-    if dashboard_commit and dashboard_commit != "unknown":
-        env_vars["NEXT_PUBLIC_DASHBOARD_COMMIT"] = dashboard_commit
-    return env_vars
-
-
-def _resolve_dashboard_commit(root: Path, explicit_commit: str | None) -> str | None:
-    if explicit_commit and explicit_commit.strip():
-        return explicit_commit.strip()
-    prov = resolve_host_software_factory_provenance(root)
-    short = prov.get("SOFTWARE_FACTORY_COMMIT_SHORT", "").strip()
-    if not short or short == "unknown":
-        return None
-    return f"{short}*" if prov.get("SOFTWARE_FACTORY_DIRTY") == "1" else short
 
 
 def cleanup_legacy_staging_dashboard(
@@ -263,6 +151,7 @@ def _deploy_vps_nextjs_stack(
     vps_config: VpsSshConfig,
     target: VpsWebStackTarget,
     *,
+    stack_key: str,
     sync_fn: Callable[[VpsSshConfig, Path], bool],
     find_source_fn: Callable[[Path | None], Path],
     wire_caddy_fn: Callable[[VpsSshConfig, str, str, str, dict[str, str], Path], tuple[bool, str]],
@@ -270,10 +159,12 @@ def _deploy_vps_nextjs_stack(
     dotenv: dict[str, str] | None = None,
     control_plane_url: str | None = None,
     dashboard_commit: str | None = None,
+    local_build: bool = False,
+    ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
-    """Shared orchestration for syncing, building, wiring Caddy, and cleaning up legacy staging."""
+    """Shared orchestration for syncing, GHCR pull or --local-build, env sync, and Caddy convergence."""
     def _emit(msg: str, *, err: bool = False) -> None:
         if log_cb:
             log_cb(msg)
@@ -291,16 +182,31 @@ def _deploy_vps_nextjs_stack(
 
     try:
         resolved_base = resolve_apps_base_domain(None, dotenv=env_map)
-        upstream, lookup_err = resolve_dashboard_upstream(
-            control_plane_url, base_domain=resolved_base, dotenv=env_map, repo_root=root,
+        caddy_backend_upstream, lookup_err = resolve_dashboard_upstream(
+            None if target == DASHBOARD_TARGET else control_plane_url,
+            base_domain=resolved_base,
+            dotenv=env_map,
+            repo_root=root,
         )
-        if not upstream:
-            raise ValueError(lookup_err or "Could not resolve Modal Control Plane URL.")
+        if not caddy_backend_upstream:
+            raise ValueError(lookup_err or "Could not resolve Factory Backend upstream.")
+        bff_origin = (control_plane_url or "").strip().rstrip("/") or DEFAULT_INTERNAL_CONTROL_PLANE_URL
         creds = resolve_web_ui_credentials(repo_root=root, env=env_map or None, enforce=True)
         resolved_cf = resolve_cloudflare_dns_token(None, dotenv=env_map)
-        deployment_url = (env_map.get("DEPLOYMENT_BACKEND_URL") or os.environ.get("DEPLOYMENT_BACKEND_URL", "")).strip().rstrip("/")
+        deployment_url = (
+            env_map.get("DEPLOYMENT_BACKEND_URL") or os.environ.get("DEPLOYMENT_BACKEND_URL", "")
+        ).strip().rstrip("/")
         if target == DEPLOYER_TARGET and not deployment_url:
             raise ValueError("DEPLOYMENT_BACKEND_URL is required; deploy Deployment Backend first.")
+        commit_label, full_commit, image_vars = resolve_stack_images(
+            stack_key,
+            root,
+            env_map,
+            dashboard_commit,
+            local_build=local_build,
+            ensure_images_fn=ensure_images_fn,
+            log=_emit,
+        )
     except (ValueError, RuntimeError) as exc:
         _emit(f"❌ {exc}", err=True)
         return 1
@@ -318,18 +224,35 @@ def _deploy_vps_nextjs_stack(
     if not sync_fn(target_cfg, source_dir):
         return 1
 
-    commit_label = _resolve_dashboard_commit(root, dashboard_commit)
-    remote_env = build_dashboard_remote_env(
-        control_plane_url=upstream,
-        username=creds["WEB_UI_USERNAME"],
-        password=creds["WEB_UI_PASSWORD"],
-        base_domain=resolved_base,
-        container_name=target.container_name,
-        compose_project=target.compose_project,
-        dashboard_commit=commit_label,
-    )
-    if target == DEPLOYER_TARGET:
+    if local_build and target == DASHBOARD_TARGET:
+        if not sync_backend_sources_to_vps(target_cfg, root):
+            return 1
+
+    if target == DASHBOARD_TARGET:
+        remote_env = build_factory_backend_remote_env(
+            root,
+            env_map,
+            base_domain=resolved_base,
+            control_plane_url=bff_origin,
+            username=creds["WEB_UI_USERNAME"],
+            password=creds["WEB_UI_PASSWORD"],
+            dashboard_commit=commit_label,
+            full_commit=full_commit,
+            image_vars=image_vars,
+        )
+    else:
+        remote_env = build_dashboard_remote_env(
+            control_plane_url=bff_origin,
+            username=creds["WEB_UI_USERNAME"],
+            password=creds["WEB_UI_PASSWORD"],
+            base_domain=resolved_base,
+            container_name=target.container_name,
+            compose_project=target.compose_project,
+            dashboard_commit=commit_label,
+            extra_images=image_vars,
+        )
         remote_env["DEPLOYMENT_BACKEND_URL"] = deployment_url
+
     ok_env, msg_env = _write_remote_b64(
         target_cfg, f"{target_cfg.remote_dir}/.env", serialize_dotenv(remote_env), mode="0600",
     )
@@ -337,15 +260,29 @@ def _deploy_vps_nextjs_stack(
         _emit(f"❌ {msg_env}", err=True)
         return 1
 
-    code, out = execute_remote_dashboard_deploy(target_cfg, stream=stream)
+    if not local_build and target != DASHBOARD_TARGET:
+        ghcr_env = ghcr_registry_env(env_map)
+        if ghcr_env:
+            ok_ghcr, msg_ghcr = _write_remote_b64(
+                target_cfg, f"{target_cfg.remote_dir}/.ghcr.env", serialize_dotenv(ghcr_env), mode="0600",
+            )
+            if not ok_ghcr:
+                _emit(f"❌ {msg_ghcr}", err=True)
+                return 1
+
+    exec_kwargs: dict[str, object] = {"stream": stream}
+    if local_build:
+        exec_kwargs["local_build"] = True
+    code, out = execute_remote_dashboard_deploy(target_cfg, **exec_kwargs)
     if code != 0:
-        _emit(f"❌ Remote {target.label} build/start failed (exit {code}).", err=True)
+        _emit(f"❌ Remote {target.label} start failed (exit {code}).", err=True)
         if out:
             _emit(out, err=True)
         return code
 
+    caddy_upstream = control_plane_url.strip().rstrip("/") if control_plane_url and target == DASHBOARD_TARGET else caddy_backend_upstream
     ok_route, route_msg = wire_caddy_fn(
-        target_cfg, resolved_base, upstream, resolved_cf, env_map, root,
+        target_cfg, resolved_base, caddy_upstream, resolved_cf, env_map, root,
     )
     if not ok_route:
         _emit(f"❌ {route_msg}", err=True)
@@ -364,10 +301,12 @@ def deploy_dashboard(
     dotenv: dict[str, str] | None = None,
     control_plane_url: str | None = None,
     dashboard_commit: str | None = None,
+    local_build: bool = False,
+    ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
-    """Deploys dashboard/ to /opt/sandbox-dashboard and wires apex App Base Domain Caddy routing."""
+    """Deploys Factory Backend + Factory Dashboard to /opt/sandbox-dashboard and wires apex Caddy routing."""
     def _wire_apex(
         target_cfg: VpsSshConfig,
         resolved_base: str,
@@ -393,6 +332,7 @@ def deploy_dashboard(
     return _deploy_vps_nextjs_stack(
         vps_config,
         DASHBOARD_TARGET,
+        stack_key="dashboard",
         sync_fn=sync_dashboard_to_vps,
         find_source_fn=find_dashboard_source_dir,
         wire_caddy_fn=_wire_apex,
@@ -400,6 +340,8 @@ def deploy_dashboard(
         dotenv=dotenv,
         control_plane_url=control_plane_url,
         dashboard_commit=dashboard_commit,
+        local_build=local_build,
+        ensure_images_fn=ensure_images_fn,
         stream=stream,
         log_cb=log_cb,
     )
@@ -412,6 +354,8 @@ def deploy_deployer(
     dotenv: dict[str, str] | None = None,
     control_plane_url: str | None = None,
     dashboard_commit: str | None = None,
+    local_build: bool = False,
+    ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
@@ -440,6 +384,7 @@ def deploy_deployer(
     return _deploy_vps_nextjs_stack(
         vps_config,
         DEPLOYER_TARGET,
+        stack_key="deployer",
         sync_fn=sync_deployer_to_vps,
         find_source_fn=find_deployer_source_dir,
         wire_caddy_fn=_wire_deployer,
@@ -447,6 +392,8 @@ def deploy_deployer(
         dotenv=dotenv,
         control_plane_url=control_plane_url,
         dashboard_commit=dashboard_commit,
+        local_build=local_build,
+        ensure_images_fn=ensure_images_fn,
         stream=stream,
         log_cb=log_cb,
     )
@@ -454,18 +401,40 @@ def deploy_deployer(
 
 def build_dashboard_deploy_parser() -> argparse.ArgumentParser:
     """Builds the CLI argument parser for modal-sandbox infra dashboard."""
-    return argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(
         prog="modal-sandbox infra dashboard",
-        description="Build and deploy the Factory Dashboard to the App Base Domain.",
+        description="Deploy Factory Backend and Factory Dashboard to the App Base Domain.",
     )
+    parser.add_argument(
+        "--local-build",
+        action="store_true",
+        help="Upload sources and build Docker images directly on the VPS instead of pulling prebuilt GHCR images.",
+    )
+    parser.add_argument(
+        "--commit",
+        default=None,
+        help="Deploy images for a specific Git commit SHA (default: local HEAD).",
+    )
+    return parser
 
 
 def build_deployer_deploy_parser() -> argparse.ArgumentParser:
     """Builds the CLI argument parser for modal-sandbox infra deployer."""
-    return argparse.ArgumentParser(
+    parser = argparse.ArgumentParser(
         prog="modal-sandbox infra deployer",
-        description="Build and deploy the standalone Deployment Dashboard to deploy.<APPS_BASE_DOMAIN>.",
+        description="Deploy the standalone Deployment Dashboard to deploy.<APPS_BASE_DOMAIN>.",
     )
+    parser.add_argument(
+        "--local-build",
+        action="store_true",
+        help="Upload sources and build Docker images directly on the VPS instead of pulling prebuilt GHCR images.",
+    )
+    parser.add_argument(
+        "--commit",
+        default=None,
+        help="Deploy images for a specific Git commit SHA (default: local HEAD).",
+    )
+    return parser
 
 
 def _run_stack_cli(
@@ -474,7 +443,7 @@ def _run_stack_cli(
     runner: Callable[..., int],
     argv: list[str] | None = None,
 ) -> int:
-    parser.parse_args(argv)
+    args = parser.parse_args(argv)
     root = resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     try:
@@ -482,7 +451,12 @@ def _run_stack_cli(
     except (ValueError, FileNotFoundError) as exc:
         print(f"❌ {exc}", file=sys.stderr)
         return 1
-    return runner(vps_cfg, factory_root=root, dotenv=dotenv)
+    kwargs: dict[str, object] = {"factory_root": root, "dotenv": dotenv}
+    if getattr(args, "local_build", False):
+        kwargs["local_build"] = True
+    if getattr(args, "commit", None):
+        kwargs["dashboard_commit"] = args.commit
+    return runner(vps_cfg, **kwargs)
 
 
 def main(argv: list[str] | None = None) -> int:

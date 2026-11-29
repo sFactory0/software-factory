@@ -52,7 +52,7 @@ Alternatively, from the `resource-plane/` directory in a full checkout on the VP
 ./deploy.sh
 ```
 
-`deploy.sh` generates production `.env` credentials on first run, prepares TLS/S3 configuration and `dbhost-network`, builds the web container, and launches all three services with `docker-compose.prod.yml`. Existing `.env` and `.data/` are reused. Do not overwrite an existing credential file when upgrading.
+`deploy.sh` generates production `.env` credentials on first run, prepares TLS/S3 configuration and `dbhost-network`, pulls the prebuilt `RESOURCES_WEB_IMAGE` (or builds locally with `--local-build` / direct `./deploy.sh`), and launches all three services with `docker-compose.prod.yml`. Existing `.env` and `.data/` are reused. Do not overwrite an existing credential file when upgrading.
 
 Fresh production setup writes host ports 5432 (PostgreSQL), 3000 (web), and 8333 (S3). Existing deployments may use 54320 or other configured ports. Set `PUBLIC_POSTGRES_HOST` in the generated `.env` to the hostname/IP used by clients, then rerun deployment before distributing database connections; its initial value is `localhost`.
 
