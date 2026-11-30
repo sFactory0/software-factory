@@ -29,8 +29,8 @@ modal-sandbox -r my-repo --t3
 When `--t3` is enabled, the sandbox automatically provisions provider backends:
 - **Antigravity Provider**: Official Antigravity CLI runtime staged under `/root/.t3/tools/antigravity-acp/linux-x64`; startup configures accounts from `ANTIGRAVITY_TOKENS`. The older PAR runtime is historical (see [ADR 0076](../adr/0076-t3-code-v0-1-11-and-official-antigravity-cli-runtime.md)).
 - **OpenCode Provider**: Pre-baked `/root/.opencode/bin/opencode` binary with configuration and `OPENCODE_GO_API_KEY` injected into `~/.config/opencode/opencode.env`.
-- **Codex Provider**: Pre-installed Codex CLI on newly built T3 images. Use `codexprofile login` to sign in through ChatGPT. Factory supplies native Codex subagent defaults of `gpt-6-luna` with `xhigh` reasoning effort; see [Codex subagent defaults](#codex-subagent-defaults).
-- **Claude Provider**: Pre-installed Claude Code CLI (`@anthropic-ai/claude-code`) on newly built T3 images. Use **Factory Dashboard → Claude Profiles** or `claudeprofile login` to sign in. Every sandbox launches with `CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5`, so Claude Code subagents (Explore, Plan, and custom agents) run on Haiku 5.5 regardless of the main session's model and any per-agent `model` setting.
+- **Codex Provider**: Pre-installed Codex CLI on newly built T3 images. Use `codexprofile login` to sign in through ChatGPT. Factory supplies native Codex subagent defaults of `gpt-6-luna` with `xhigh` reasoning effort and asks Codex to delegate to the same model; see [Codex subagent defaults](#codex-subagent-defaults) and [Delegated tasks](#delegated-tasks-in-t3-code).
+- **Claude Provider**: Pre-installed Claude Code CLI (`@anthropic-ai/claude-code`) on newly built T3 images. Use **Factory Dashboard → Claude Profiles** or `claudeprofile login` to sign in. Every sandbox launches with `CLAUDE_CODE_SUBAGENT_MODEL=claude-haiku-5-5`, so Claude Code subagents (Explore, Plan, and custom agents) run on Haiku 5.5 regardless of the main session's model and any per-agent `model` setting. Delegated T3 tasks are covered separately; see [Delegated tasks](#delegated-tasks-in-t3-code).
 - **Writing Model**: One model, chosen in **Factory Dashboard → Settings**, is selected in T3 Code as both `sourceControlWriterModelSelection` and `textGenerationModelSelection` (pull request text, commit messages, branch names) and drafts Scratchpad Issues. Choices: Antigravity Gemini 4 Hydrogen Low (default), Codex `gpt-6-luna`, Claude `claude-haiku-5-5`, or OpenCode `opencode/mimo-v2.6-flash-free`, each at low effort. There is no fallback. After T3 is ready the launcher applies the saved model (`shared/writing_model.py`) on fresh launches and snapshot resumes, overwriting T3's selection; it is applied only where usable (a sandbox that holds a signed-in Codex or Claude profile, an authenticated Antigravity account, or an enabled OpenCode provider), otherwise T3's selection is left unchanged and the launch log says why. **Apply to running sandboxes** patches `settings.json` in running sandboxes, relying on T3's settings file watcher. See [ADR 0115](../adr/0115-unified-writing-model-and-default-repository.md).
 - **Developer Command Utilities**: System-wide `agyq` (direct Gemini query CLI), `agyprofile` (Antigravity account profile switcher), `codexprofile`, and `claudeprofile` are available in `/usr/local/bin`.
 
@@ -53,9 +53,22 @@ default_subagent_model = "gpt-6-luna"
 default_subagent_reasoning_effort = "xhigh"
 ```
 
-These are sandbox-wide defaults for native Codex subagents. They do not change the main conversation model or T3 delegated-agent model selection. Codex user and trusted project configuration, custom agent files, and explicit spawn settings can override them. See [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) and [subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+The `[agents]` table sets the sandbox-wide defaults for native Codex subagents. They do not change the main conversation model. Codex user and trusted project configuration, custom agent files, and explicit spawn settings can override them. See [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) and [subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents). The file's `developer_instructions` cover T3 delegated tasks, described in [Delegated tasks](#delegated-tasks-in-t3-code).
 
 Factory owns this system configuration file and replaces it on each launch. Codex Profile volumes and their credentials are not modified. Changes to these factory defaults reach Factory Dashboard launches after deploying the updated Factory Backend; reconnecting to an already running sandbox does not rerun provisioning. Start a new Codex session after changing the file in a running sandbox.
+
+### Delegated tasks in T3 Code
+
+Native subagents (Codex `spawn_agent`, Claude Code `Agent`) follow the settings above. T3's `delegate_task` is a separate path that starts a new T3 thread. With no `target.model` it gives a same-provider child the caller's own model, so neither `default_subagent_model` nor `CLAUDE_CODE_SUBAGENT_MODEL` applies to it.
+
+Factory therefore installs one short instruction per provider, before services start and on snapshot restores. Each tells the agent to pass an explicit `target` when the user has not named a model or provider:
+
+| Parent | Instruction file | `delegate_task` target |
+| --- | --- | --- |
+| Codex | `developer_instructions` in `/etc/codex/config.toml` (source `sandboxes/shared/codex-config.toml`) | `codex`, `gpt-6-luna`, `xhigh` reasoning |
+| Claude Code | `/etc/claude-code/CLAUDE.md` (source `sandboxes/shared/claude-managed-memory.md`) | `claudeAgent`, `claude-haiku-5-5` |
+
+A model or provider you name always wins. The instruction is advisory: the agent must follow it, so it is not enforced the way the native subagent settings are. Nothing is written to Codex or Claude Profile volumes, and T3 itself is unchanged. Start a new session after editing either file in a running sandbox.
 
 ### Codex Profiles
 
