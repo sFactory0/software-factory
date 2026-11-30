@@ -48,7 +48,9 @@ Pool-wide Codex and Claude status also require an HTTPS `MODAL_SANDBOX_ENDPOINT_
 | `RESOURCE_PLANE_SSH_HOST` | Required VPS hostname/IP for deployment |
 | `RESOURCE_PLANE_SSH_USER` | Deployment SSH user, default `root` |
 | `RESOURCE_PLANE_SSH_PORT` | SSH port, default `22` |
-| `RESOURCE_PLANE_SSH_KEY` | Required explicit private key path, normally `.secrets/resource_plane_ssh`; no ambient SSH key fallback (`modal deploy` reads its content into `RESOURCE_PLANE_SSH_PRIVATE_KEY` for Factory Backend-backed dashboard self-deploy) |
+| `RESOURCE_PLANE_SSH_KEY` | Required explicit private key path, normally `.secrets/resource_plane_ssh`; no ambient SSH key fallback. Deployment Backend configuration refresh reads the key relative to the selected `--env-file` and stores its contents in the protected worker snapshot |
+| `RESOURCE_PLANE_SSH_PRIVATE_KEY` | Internal resolved SSH key material used by deployment workers; configuration refresh transfers file contents as `RESOURCE_PLANE_SSH_PRIVATE_KEY_B64` and decodes them into the protected snapshot. Keep the operator configuration as an explicit key-file path |
+| `DEPLOYMENT_HOST_SSH_HOST`, `DEPLOYMENT_HOST_SSH_USER`, `DEPLOYMENT_HOST_SSH_PORT` | Optional Factory Host overrides for Deployment Backend bootstrap and operator commands, preceding `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, and `RESOURCE_PLANE_SSH_PORT`; explicit CLI flags take precedence |
 | `CADDY_STORE_PROFILE` | Host Ingress Proxy configuration profile folder under `caddy/` in the private `config` repository, default `default`; `infra caddy backup`/`restore` and `deploy-app --profile` override it |
 | `APPS_BASE_DOMAIN` | Root DNS domain for the bare Factory Dashboard (`https://<APPS_BASE_DOMAIN>`), Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), Deployment Dashboard (`https://deploy.<APPS_BASE_DOMAIN>`), Factory Docs (`https://docs.<APPS_BASE_DOMAIN>`), and Hosted App subdomains, such as `apps.example.com` |
 | `CLOUDFLARE_DNS_API_TOKEN` | DNS-01 token for Caddy wildcard certificates, falling back to `CLOUDFLARE_API_TOKEN`; remotely stored in `/opt/caddy/.env` |

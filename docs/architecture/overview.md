@@ -4,8 +4,10 @@ Software Factory partitions cloud execution environments, the Factory Dashboard,
 
 1. **Execution Plane (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes running on [Modal](https://modal.com) with OpenSSH, Cloudflare ingress, integrated AI developer tooling, and the Python App Scaffolder (`create-app`), coordinated by the **Factory Backend** built with FastAPI (`sandboxes/sandbox/web.py` and `sandboxes/sandbox/server.py`) running on the Factory Host.
 2. **Factory Dashboard (`dashboard/`)**: Modular Next.js 16 + React 19 browser interface and same-origin Basic-Auth BFF proxy (`dashboard/apps/web`) co-located with `factory-backend` and `quota-cron` on the Factory Host (`/opt/sandbox-dashboard`) behind Caddy (`https://<APPS_BASE_DOMAIN>`).
-3. **Resource Plane (`resource-plane/`)**: Persistent application resource subsystem hosted on a dedicated Linux VPS or local Docker environment, providing isolated PostgreSQL 16 databases, SeaweedFS S3 object storage buckets, root TLS CA generation, the Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), and the Resources API over MCP (`POST /api/mcp`).
-4. **App Template (`app-template/`)**: Canonical Next.js 16 + optional Expo React Native starter blueprint materialized by `create-app` (and staged into `/opt/app-template` inside Modal sandboxes).
+3. **Deployment Backend (`deployment-backend/`, `sandboxes/sandbox/deployment_host/`)**: Independent Factory Host deployment API and workers with durable SQLite jobs and protected configuration snapshots; see [deployment operations](../guides/deployment-backend.md).
+4. **Deployment Dashboard (`dashboard-deployer/`)**: Separate browser interface at `https://deploy.<APPS_BASE_DOMAIN>` for Factory Dashboard, Resources Dashboard, and Factory Docs upgrades through Deployment Backend.
+5. **Resource Plane (`resource-plane/`)**: Persistent application resource subsystem hosted on a dedicated Linux VPS or local Docker environment, providing isolated PostgreSQL 16 databases, SeaweedFS S3 object storage buckets, root TLS CA generation, the Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), and the Resources API over MCP (`POST /api/mcp`).
+6. **App Template (`app-template/`)**: Canonical Next.js 16 + optional Expo React Native starter blueprint materialized by `create-app` (and staged into `/opt/app-template` inside Modal sandboxes).
 
 ---
 
@@ -18,6 +20,7 @@ flowchart TD
         DashboardWeb["Factory Dashboard & BFF<br/>(dashboard/ -> /opt/sandbox-dashboard)"]
         Dashboard["Factory Backend API & Workers<br/>(sandboxes/sandbox/server.py + SQLite)"]
         RPConsole["Resources Dashboard &<br/>Resources API<br/>(resource-plane/apps/web)"]
+        DeployerWeb["Deployment Dashboard & BFF<br/>(dashboard-deployer/ -> /opt/dashboard-deployer)"]
         Deployment["Deployment Backend<br/>(private HTTP + workers + separate SQLite)"]
     end
 
@@ -33,9 +36,9 @@ flowchart TD
             SSHd["OpenSSH Daemon (:2222)"]
             CF["Optional Cloudflared (:3000)<br/>Configured tunnel token required"]
             WorkspaceDir["/root/<workspace>"]
-            AIStack["T3 Code providers<br/>Antigravity / OpenCode / Codex"]
+            AIStack["T3 Code providers<br/>Antigravity / OpenCode / Codex / Claude"]
         end
-        Volumes["Modal Volumes (t3code-usage-v1, codex profiles)"]
+        Volumes["Modal Volumes (T3 history, Codex and Claude Profiles)"]
         SnapshotStorage["Modal Image Registry (from_id)"]
     end
 
@@ -50,7 +53,10 @@ flowchart TD
     CLI -- "SSH Automation (deploy)" --> RPDeploy
     RPDeploy --> RPConsole
     DashboardWeb --> Dashboard
+    DeployerWeb --> Deployment
     Deployment -- "SSH replacement and verification" --> Dashboard
+    Deployment -- "SSH replacement and verification" --> DashboardWeb
+    Deployment -- "SSH replacement and verification" --> RPConsole
     Dashboard --> Launcher
     Launcher --> ImageBuilder
     Launcher --> ProfileManager
@@ -71,16 +77,17 @@ flowchart TD
 ### 1. Execution Plane (`sandboxes/`)
 
 - **`sandboxes/sandbox/main.py`**: The primary CLI entrypoint (`modal-sandbox`). Parses runtime flags, resolves local configuration, triggers snapshots, and dispatches subcommands (including `modal-sandbox infra deploy`).
-- **`sandboxes/sandbox/web.py` & `sandboxes/sandbox/server.py`**: **Factory Backend** FastAPI service run as a single-worker uvicorn container (`factory-backend:8000`) in `/opt/sandbox-dashboard`. Exposes the REST API (`POST /api/apps`, `GET /api/sandboxes`, `GET /api/github/repos`, `GET /api/sandboxes/costs`, `POST /api/sandboxes`, `POST /launch`, `/api/internal/maintenance/*`, etc.), runs Launch Request, Quota Refresher, and Codex/Claude Profile login handlers in-process, and persists state in a single host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`).
+- **`sandboxes/sandbox/web.py` & `sandboxes/sandbox/server.py`**: **Factory Backend** FastAPI service run as a single-worker uvicorn container (`factory-backend:8000`) in `/opt/sandbox-dashboard`. Exposes the REST API (`POST /api/apps`, `GET /api/sandboxes`, `GET /api/github/repos`, `GET /api/sandboxes/costs`, `POST /api/sandboxes`, `POST /launch`, `/api/internal/maintenance/*`, etc.), runs Launch Request, Quota Refresher, and Codex/Claude Profile login and Antigravity account login handlers in-process, and persists state in a single host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`).
 - **`sandboxes/sandbox/launcher.py`**: Unified sandbox runner orchestrating container and Linux VM creation via the Modal client SDK.
 - **`sandboxes/shared/image.py`**: Composable base and runtime image definitions with prebaked developer utilities and toolchains.
 - **`sandboxes/sandbox/env_store.py`**: Retrieves and decrypts target repository secrets host-side from the Central Config Store (`config` under `env/<repo>/`) before injecting them into sandboxes via `modal.Secret`.
 - **`sandboxes/shared/startup.sh`**: Runs as the entrypoint inside the sandbox container. Starts `sshd`, executes cloudflared ingress, configures AI developer harnesses, clones target repositories, and materializes local `.env` files.
+- **Antigravity accounts**: Shared saved identities and OAuth credentials persist in Factory Backend's host-local SQLite state, instead of dedicated Modal Volumes; fresh hosted T3 launches receive runtime credential copies.
 - **Filesystem Snapshots & Volumes**: Copy-on-write image capture leveraging `modal.Image.from_id()` and persistent Modal Volumes for sandbox-mounted agent usage metrics (`t3code-usage-v1`), Codex Profiles (`-a`/`-b`/`-c`), and Claude Profiles (`-a`/`-b`/`-c`).
 
 ### 2. Factory Dashboard (`dashboard/`) & Deployment Dashboard (`dashboard-deployer/`)
 
-- **`dashboard/apps/web`**: Next.js 16 + React 19 UI providing the Builder (`/`), Sandboxes (`/sandboxes`), Snapshots (`/snapshots`), Scratchpad (`/scratchpad` Issues and Raw), Codex Profiles (`/codex-profiles`), Claude Profiles (`/claude-profiles`), Quotas (`/quotas`), and Factory Settings (`/settings`) views, plus header links to Resources Dashboard, Deployment Dashboard, and Factory Docs when `APPS_BASE_DOMAIN` is configured. Issue Drafts and publication receipts are persisted in Factory Backend's SQLite database; GitHub remains the published issue browser.
+- **`dashboard/apps/web`**: Next.js 16 + React 19 UI providing the Builder (`/`), Sandboxes (`/sandboxes`), Snapshots (`/snapshots`), Scratchpad (`/scratchpad` Issues and Raw), Codex Profiles (`/codex-profiles`), Claude Profiles (`/claude-profiles`), Antigravity Profiles (`/antigravity-profiles`), Quotas (`/quotas`), and Factory Settings (`/settings`) views, plus header links to Resources Dashboard, Deployment Dashboard, and Factory Docs when `APPS_BASE_DOMAIN` is configured. Issue Drafts and publication receipts are persisted in Factory Backend's SQLite database; GitHub remains the published issue browser.
 - **`deployment-backend/` and `sandboxes/sandbox/deployment_host/`**: Independent Factory Host Deployment Backend at `/opt/deployment-backend`, with private authenticated HTTP, separate job workers, a dedicated WAL SQLite database, and protected immutable configuration snapshots. Ensures GitHub Actions/GHCR images before maintenance, drains and replaces Factory Backend before Factory Dashboard over SSH at one pinned commit, deploys Resources Dashboard without Factory Backend maintenance, and publishes Factory Docs independently. Interrupted running jobs require explicit CLI recovery. Manual encrypted backup/restore includes deployment records and referenced snapshots. See [deployment operations](../guides/deployment-backend.md) and [ADR 0112](../adr/0112-factory-host-deployment-backend.md).
 - **`dashboard-deployer/`**: Standalone Next.js 16 + React 19 deployment console (`/opt/dashboard-deployer`, `https://deploy.<APPS_BASE_DOMAIN>`, deployed via `modal-sandbox infra deployer`) that independently triggers async GitHub `main` combined Factory Backend and Factory Dashboard deploys to `https://<APPS_BASE_DOMAIN>` (`POST /api/dashboard/deploy`), single-unit **Resources Dashboard** deploys to `https://resources.<APPS_BASE_DOMAIN>` (`POST /api/resources/deploy`), and **Factory Docs** to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` (`POST /api/docs/deploy`).
 - **Same-Origin BFF Proxy**: Next.js middleware enforces HTTP Basic Authentication (`WEB_UI_USERNAME` / `WEB_UI_PASSWORD`) and forwards `/api/[...path]` (with SSE streaming support in `dashboard/`) to `SANDBOX_CONTROL_PLANE_URL` (`http://factory-backend:8000` in Compose). Deployment Dashboard sends deployment/status requests to `DEPLOYMENT_BACKEND_URL` independently of Factory Backend availability.

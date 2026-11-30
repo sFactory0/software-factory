@@ -90,6 +90,10 @@ modal-sandbox --name desktop-box --xfce
 
 For the default desktop port 3000, configure a Cloudflare tunnel token and route before using its hostname. A custom `--xfce-port` also receives a Modal HTTPS endpoint. You can use SSH forwarding when public ingress is unnecessary. See [ingress](ingress.md) for transport details.
 
+## Sandbox lifetime
+
+New Factory launches set a 22-hour maximum lifetime and a 4-hour idle timeout for both runtimes. The Factory Dashboard calculates the lifespan countdown from the sandbox's recorded timeout. Snapshot retention is separate from the lifetime of a running sandbox.
+
 ## Python dependency installation
 
 The base image includes Python 3.12. `--modal` enables workspace virtualenv creation, Modal Profile setup, and installation from the target repository's `requirements.txt`; it requires valid `MODAL_TOKENS`. A fresh Software Factory repository launch installs `.[dev,docs]` through that requirements file, including Zensical. Ordinary standalone launches do not automatically create a virtualenv.

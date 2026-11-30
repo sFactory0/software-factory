@@ -6,6 +6,7 @@ Provision Modal development sandboxes, manage persistent PostgreSQL and S3 resou
 | :--- | :--- |
 | `sandboxes/` | Python CLI, Factory Backend, independent Deployment Backend, images, snapshots, and deployment tools |
 | [`dashboard/`](dashboard/README.md) | Next.js 16 / React 19 Factory Dashboard and same-origin BFF proxy fronting the Factory Backend |
+| [`dashboard-deployer/`](dashboard-deployer/README.md) | Independent Next.js Deployment Dashboard for Factory Dashboard, Resources Dashboard, and Factory Docs upgrades |
 | [`deployment-backend/`](deployment-backend/README.md) | Independent Factory Host deployment HTTP interface and workers with durable SQLite jobs and protected configuration snapshots |
 | [`resource-plane/`](resource-plane/README.md) | Resources Dashboard and Resources API, PostgreSQL 16, and SeaweedFS S3 |
 | [`app-template/`](app-template/README.md) | Next.js 16 starter with optional Expo mobile client, database, authentication, and agent skills |
@@ -46,7 +47,7 @@ modal-sandbox --help
 
 `requirements.txt` installs the package with `dev` and `docs` extras, including pytest and Zensical. For just the runtime CLI, use `python -m pip install -e .`.
 
-If you plan to run `create-app`, the Factory Dashboard (`dashboard/`), or the Resource Plane (`resource-plane/`) locally, also install **Node.js 20+** and **pnpm 10.31.0**, then install workspace dependencies from the repository root:
+If you plan to run `create-app`, the Factory Dashboard (`dashboard/`), the Deployment Dashboard (`dashboard-deployer/`), or the Resource Plane (`resource-plane/`) locally, also install **Node.js 20+** and **pnpm 10.31.0**, then install workspace dependencies from the repository root:
 
 ```bash
 pnpm install
@@ -78,7 +79,7 @@ chmod 600 ~/.ssh/modal-sandbox
 
 Redeploy the Factory Backend stack (`modal-sandbox infra dashboard --local-build` for local edits, or push and build via `.github/workflows/images.yml`) after changing files used by the launch host.
 
-Each launch creates an instance such as `dev-box-a1b2c3d4`. Use the **printed SSH alias**, including the generated suffix, rather than the requested app name. Standalone workspaces live at `/root/<instance-name>`; repository workspaces use `/root/<repo>`.
+Each launch creates an instance such as `dev-box-a1b2c3d4`. Use the **printed SSH alias**, including the generated suffix, rather than the requested app name. Standalone workspaces live at `/root/<instance-name>`; repository workspaces use `/root/<repo>`. New sandboxes have a 22-hour maximum lifetime and a 4-hour idle timeout; the dashboard countdown uses the recorded timeout for each sandbox.
 
 Cloudflare application ingress requires `CLOUDFLARE_TUNNEL_TOKEN` and a tunnel route configured for port 3000. Without a token, startup skips the tunnel (use `ssh -N -L 3000:127.0.0.1:3000 <alias>` for local forwarding). `MODAL_SANDBOX_TUNNEL_DOMAIN` controls only the displayed hostname; it does not provision DNS or a tunnel. T3 Code has a separate Modal HTTPS endpoint.
 

@@ -8,4 +8,4 @@ Software Factory supports three main workflows:
 
 Start with [prerequisites](prerequisites.md) and the [sandbox quickstart](quickstart.md). For application work, continue to [application creation and deployment](../guides/applications.md). For persistence infrastructure, follow [Resource Plane deployment](../guides/resource-plane-deployment.md).
 
-The [CLI reference](../guides/cli.md) lists supported commands and flags. [Architecture](../architecture/overview.md) explains how the three subsystems connect.
+The [CLI reference](../guides/cli.md) lists supported commands and flags. [Architecture](../architecture/overview.md) explains how the Execution Plane, Factory Dashboard, Deployment Backend, Deployment Dashboard, Resource Plane, and App Template connect.
