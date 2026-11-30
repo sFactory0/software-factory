@@ -202,6 +202,9 @@ class SandboxLauncher:
         if req.from_snapshot:
             self._emit_log(f"🏗️ Loading container image from snapshot {req.from_snapshot}...")
             image = modal.Image.from_id(req.from_snapshot)
+            if req.t3:
+                from shared.t3_runtime import install_t3_runtime
+                image = install_t3_runtime(image)
         else:
             self._emit_log("🏗️ Resolving container base image and tooling layers...")
             image = self.build_image_fn(

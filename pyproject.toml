@@ -54,9 +54,14 @@ deploy-app = "scripts.deploy_app:main"
 [tool.setuptools.packages.find]
 where = ["sandboxes"]
 include = ["sandbox*", "shared*", "scripts*"]
+exclude = ["*.__pycache__"]
 
 [tool.setuptools.package-data]
 shared = ["*", "skills/**/*"]
+"shared.t3_runtime" = ["*.sh", "*.json", "*.patch", "LICENSE.upstream"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*.pyc", "**/*.pyc"]
 
 [tool.pytest.ini_options]
 testpaths = ["sandboxes/tests"]

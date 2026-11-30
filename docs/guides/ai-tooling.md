@@ -53,9 +53,38 @@ default_subagent_model = "gpt-6-luna"
 default_subagent_reasoning_effort = "xhigh"
 ```
 
-These are sandbox-wide defaults for native Codex subagents. They do not change the main conversation model or T3 delegated-agent model selection. Codex user and trusted project configuration, custom agent files, and explicit spawn settings can override them. See [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) and [subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+These are sandbox-wide defaults for native Codex subagents. They do not change the main conversation model. T3 delegates have their own [delegation settings](#t3-delegation-defaults). Codex user and trusted project configuration, custom agent files, and explicit spawn settings can override them. See [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) and [subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 
 Factory owns this system configuration file and replaces it on each launch. Codex Profile volumes and their credentials are not modified. Changes to these factory defaults reach Factory Dashboard launches after deploying the updated Factory Backend; reconnecting to an already running sandbox does not rerun provisioning. Start a new Codex session after changing the file in a running sandbox.
+
+### T3 delegation defaults
+
+Factory builds T3 Code 0.1.11 from pinned source with delegation-specific server settings. A `delegate_task` call that omits provider, model and options uses **Codex `gpt-6-luna` with `xhigh` reasoning**. If that selection is unavailable, disabled for the project, missing authentication/model support, or reports exhausted quota, T3 checks **Claude `claude-haiku-5-5`** before creating the child. Claude must be installed, enabled for that project, authenticated, advertise the model and have usable reported quota. If neither selection works, the call fails with the reason. A missing quota report cannot predict a provider rejecting the next request.
+
+This applies to T3 `delegate_task` regardless of the parent's provider. It leaves the parent and general new-thread defaults unchanged. Explicit provider, model or options (including an empty options array) use normal explicit-target validation and do not invoke automatic fallback. Accepted requests retain their child selection when retried with the same `clientRequestId`. A started child is never replayed on another model after a runtime error. Selection and successful fallback reasons appear as `orchestrator-mcp.delegation-route` entries in `/tmp/t3.log`; `orchestrator_capabilities` also reports both configured selections.
+
+The settings live in `/root/.t3/userdata/settings.json`:
+
+```json
+{
+  "delegationDefaultModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-6-luna",
+    "options": [{ "id": "reasoningEffort", "value": "xhigh" }]
+  },
+  "delegationFallbackModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": []
+  }
+}
+```
+
+Factory fills only absent keys immediately before `t3 serve`, after any history-volume hydration. Saved selections and explicit `null` values survive fresh and snapshot launches. Set the default key to `null` to restore parent inheritance, or the fallback key to `null` to disable fallback. Native Codex and Claude subagent settings remain independent.
+
+The source commit, Node/pnpm versions and download checksums are recorded in `sandboxes/shared/t3_runtime/manifest.json`; `runtime.patch` contains the schema, resolver and tests, plus the existing SSH-host and provider-order changes previously applied as binary patches. `build.sh` checks the patch, runs the TypeScript check and focused upstream tests, builds the executable, and retains matching official client/native assets. The build needs network access and initially takes several minutes. Modal caches the image layer. Snapshot launches verify the build marker and executable checksum, rebuilding a missing, changed or older runtime before services start. The Python package includes these build inputs for installed CLI and Backend launches.
+
+Updating Factory Backend makes these defaults available to subsequent Dashboard launches; the current running server is not replaced. Upstream T3 builds do not consume these added settings. Keep the Factory-patched runtime when upgrading T3; its general `fallbackModelSelection` setting does not control delegate calls.
 
 ### Codex Profiles
 

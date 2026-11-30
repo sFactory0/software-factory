@@ -283,7 +283,9 @@ class TestSandboxImageStaging(unittest.TestCase):
         mock_image.env.return_value = mock_image
         mock_add_files.side_effect = lambda img, *args, **kwargs: img
 
-        with patch("shared.image.base_image", mock_image):
+        with patch("shared.image.base_image", mock_image), patch(
+            "shared.image.install_t3_runtime", side_effect=lambda img: img,
+        ):
             # Test T3
             build_sandbox_image(t3=True)
             mock_add_files.assert_any_call(

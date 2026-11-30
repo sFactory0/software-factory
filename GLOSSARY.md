@@ -188,6 +188,9 @@ The Google Gemini coding-agent integration available through T3 Code in a Develo
 **OpenCode Provider**:
 The OpenCode coding-agent integration available through T3 Code in a Development Sandbox.
 
+**Home Routing**:
+The Factory capability for sending Claude and Codex traffic from Development Sandboxes and the Factory Host through a selected home internet connection.
+
 **Pairing URL**:
 An access link authorizing a browser or desktop app to connect to a sandbox's T3 Code Server.
 

@@ -6,13 +6,7 @@ from shared.app_staging import (
     stage_app_template_into_image,
     stage_sandbox_runtime_into_image,
 )
-from shared.t3_patches import (
-    T3_DRIVER_ORDER_PATCH_REPLACEMENT,
-    T3_DRIVER_ORDER_PATCH_TARGET,
-    T3_PATCH_SCRIPT,
-    T3_SSH_PATCH_REPLACEMENT,
-    T3_SSH_PATCH_TARGET,
-)
+from shared.t3_runtime import install_t3_runtime
 
 SHARED_DIR = Path(__file__).resolve().parent
 LOCAL_STARTUP_SCRIPT = SHARED_DIR / "startup.sh"
@@ -340,15 +334,13 @@ def browser_enabled(
     return browser or t3
 
 
-# T3 Code release configuration and binary patch target
-T3_VERSION = "0.1.11"
+# T3 provider CLI versions (the server source is pinned in t3_runtime/manifest.json).
 CODEX_VERSION = "0.171.0"
 CLAUDE_CODE_VERSION = "2.1.332"
 LOCAL_CODEXPROFILE = _resolve_file("codexprofile", *_SCRIPTS_SEARCH_DIRS)
 REMOTE_CODEXPROFILE = "/usr/local/bin/codexprofile"
 LOCAL_CLAUDEPROFILE = _resolve_file("claudeprofile", *_SCRIPTS_SEARCH_DIRS)
 REMOTE_CLAUDEPROFILE = "/usr/local/bin/claudeprofile"
-T3_TAR_URL = f"https://github.com/pingdotgg/t3code/releases/download/v{T3_VERSION}/t3-{T3_VERSION}-linux-x64.tar.gz"
 
 # Antigravity ACP runtime configuration
 T3_ANTIGRAVITY_VERSION = "1.5.15"
@@ -455,14 +447,11 @@ def build_sandbox_image(
         path_prefixes.append("/opt/modal-env/bin")
 
     if t3:
+        image = install_t3_runtime(image)
         image = image.run_commands(
             "chmod 755 /usr/local/bin/codexprofile",
             "chmod 755 /usr/local/bin/claudeprofile",
             f"npm install -g @openai/codex@{CODEX_VERSION} @anthropic-ai/claude-code@{CLAUDE_CODE_VERSION}",
-            "mkdir -p /opt/t3",
-            f"curl -fsSL {T3_TAR_URL} | tar -xz -C /opt/t3 --strip-components=1",
-            "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-            T3_PATCH_SCRIPT,
             f"mkdir -p {T3_ANTIGRAVITY_VERSION_DIR}",
             f"curl -fsSL {T3_ANTIGRAVITY_URL} | tar -xz -C {T3_ANTIGRAVITY_VERSION_DIR}",
             f"chmod 0755 {T3_ANTIGRAVITY_VERSION_DIR}/antigravity",

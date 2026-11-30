@@ -1,0 +1,564 @@
+diff --git a/apps/server/src/environment/RemoteOpenTargets.ts b/apps/server/src/environment/RemoteOpenTargets.ts
+index beb21633..99014845 100644
+--- a/apps/server/src/environment/RemoteOpenTargets.ts
++++ b/apps/server/src/environment/RemoteOpenTargets.ts
+@@ -3,6 +3,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
+ import * as NetService from "@t3tools/shared/Net";
+ import { readTailscaleSshEnabled, readTailscaleStatus } from "@t3tools/tailscale";
+ import * as Context from "effect/Context";
++import * as Config from "effect/Config";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+@@ -76,11 +77,20 @@ export const make = Effect.gen(function* () {
+ 
+     // hostname() may be an FQDN; mDNS always uses <first-label>.local.
+     const hostname = yield* HostProcess.Hostname;
+-    const shortHostname = hostname.split(".")[0]?.trim();
++    const factoryHost =
++      (yield* Config.String("T3_SSH_HOST").pipe(
++        Config.withDefault(""),
++        Effect.orElseSucceed(() => ""),
++      )) ||
++      (yield* Config.String("SANDBOX_NAME").pipe(
++        Config.withDefault(""),
++        Effect.orElseSucceed(() => ""),
++      ));
++    const shortHostname = factoryHost || hostname.split(".")[0]?.trim();
+     if (shortHostname !== undefined && shortHostname.length > 0) {
+       targets.push({
+         kind: "mdns",
+-        host: `${shortHostname}.local`,
++        host: factoryHost || `${shortHostname}.local`,
+         ...(username === null ? {} : { username }),
+       });
+     }
+diff --git a/apps/server/src/mcp/OrchestratorMcpService.test.ts b/apps/server/src/mcp/OrchestratorMcpService.test.ts
+index 2dad1fe6..5ff047d3 100644
+--- a/apps/server/src/mcp/OrchestratorMcpService.test.ts
++++ b/apps/server/src/mcp/OrchestratorMcpService.test.ts
+@@ -3179,6 +3179,11 @@ describe("OrchestratorMcpService provider resolution", () => {
+                 ),
+               ),
+             hasReceipt: () => Ref.get(accepted),
++            getThreadShell: () =>
++              Effect.succeed({
++                ...childProjection.thread,
++                modelSelection: { instanceId: codexInstanceId, model: "gpt-5.4" },
++              } as OrchestrationV2ThreadShell),
+             isProviderInstanceEnabledForProject: () =>
+               Ref.get(everyCandidateDisabled).pipe(Effect.map((disabled) => !disabled)),
+             assertProviderInstanceEnabled: ({ projectId, instanceId }) =>
+@@ -4553,6 +4558,134 @@ describe("OrchestratorMcpService provider resolution", () => {
+       }),
+   );
+ 
++  it.effect("uses delegation settings and pins accepted receipt replays", () =>
++    Effect.gen(function* () {
++      const claudeId = ProviderInstanceId.make("claudeAgent");
++      const luna = {
++        instanceId: codexInstanceId,
++        model: "gpt-6-luna",
++        options: [{ id: "reasoningEffort", value: "xhigh" }],
++      } as const;
++      const haiku = { instanceId: claudeId, model: "claude-haiku-5-5", options: [] } as const;
++      const sol = { instanceId: codexInstanceId, model: "gpt-6.1-sol" } as const;
++      for (const testCase of [
++        { name: "default", expected: luna },
++        { name: "unavailable", disabled: true, expected: haiku },
++        { name: "exhausted", exhausted: true, expected: haiku },
++        { name: "explicit", explicit: true, expected: sol },
++        { name: "receipt", receipt: true, disabled: true, expected: luna },
++      ]) {
++        const commands: Array<OrchestrationV2ServerCommand> = [];
++        const task = {
++          id: taskId,
++          threadId: parentThreadId,
++          origin: "app_owned",
++          childThreadId,
++          providerInstanceId: testCase.expected.instanceId,
++          model: testCase.expected.model,
++          status: "running",
++          result: null,
++        };
++        const codex = providerSnapshot({
++          instanceId: codexInstanceId,
++          driver: ProviderDriverKind.make("codex"),
++          enabled: !testCase.disabled,
++        });
++        const dependencies = Layer.mergeAll(
++          NodeServices.layer,
++          NodeCrypto.layer,
++          Layer.mock(ThreadManagementService.ThreadManagementService)({
++            hasReceipt: () => Effect.succeed(testCase.receipt ?? false),
++            isProviderInstanceEnabledForProject: () => Effect.succeed(true),
++            getThreadShell: () =>
++              Effect.succeed({
++                ...childProjection.thread,
++                modelSelection: luna,
++              } as unknown as OrchestrationV2ThreadShell),
++            getThreadRecords: (id) =>
++              Effect.succeed(
++                id === parentThreadId
++                  ? parentProjection(commands.length > 0 ? [task] : [], sol)
++                  : childProjection,
++              ),
++            dispatch: (command) =>
++              Effect.sync(() => {
++                commands.push(command);
++                return {
++                  sequence: 1,
++                  storedEvents: [
++                    {
++                      event: {
++                        type: "subagent.updated",
++                        payload: task,
++                      },
++                    },
++                  ],
++                } as never;
++              }),
++          }),
++          ServerSettings.layerTest({
++            delegationDefaultModelSelection: luna,
++            delegationFallbackModelSelection: haiku,
++          }),
++          providerRegistryLayer([
++            {
++              ...codex,
++              models: ["gpt-6.1-sol", "gpt-6-luna"].map((slug) => ({
++                slug,
++                name: slug,
++                isCustom: false,
++                capabilities: null,
++              })),
++              ...(testCase.exhausted
++                ? {
++                    usageLimits: {
++                      checkedAt: "2026-09-13T00:00:00Z",
++                      windows: [
++                        {
++                          id: "primary",
++                          kind: "session" as const,
++                          label: "Primary",
++                          usedPercent: 100,
++                        },
++                      ],
++                    },
++                  }
++                : {}),
++            },
++            providerSnapshot({
++              instanceId: claudeId,
++              driver: ProviderDriverKind.make("claudeAgent"),
++              model: haiku.model,
++            }),
++          ]),
++          adapterRegistryLayer([codexInstanceId, claudeId]),
++          Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
++          Layer.mock(SecretRequests.SecretRequests)({}),
++          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
++          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
++        );
++        yield* Effect.gen(function* () {
++          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
++          const capabilities = yield* service.capabilities(scope);
++          assert.deepEqual(capabilities.delegationDefaultModelSelection, luna);
++          yield* service.delegateTask(scope, {
++            task: "test",
++            mode: "async",
++            clientRequestId: `factory-${testCase.name}`,
++            ...(testCase.explicit ? { target: { model: sol.model } } : {}),
++          });
++          assert.equal(commands.length, 1);
++          const command = commands[0];
++          assert.equal(command?.type, "delegated_task.request");
++          if (command?.type === "delegated_task.request") {
++            assert.deepEqual(command.modelSelection, testCase.expected);
++          }
++        }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
++      }
++    }),
++  );
++
+   it.effect(
+     "inherits delegated options, merges overrides, and resets on explicit clearing or a new target",
+     () =>
+diff --git a/apps/server/src/mcp/OrchestratorMcpService.ts b/apps/server/src/mcp/OrchestratorMcpService.ts
+index 7b8c9987..388119a1 100644
+--- a/apps/server/src/mcp/OrchestratorMcpService.ts
++++ b/apps/server/src/mcp/OrchestratorMcpService.ts
+@@ -1,3 +1,5 @@
++import { derive as deriveId } from "@t3tools/provider-core/server/IdAllocator";
++import { resolveDelegationModelSelection } from "./delegationModelSelection.ts";
+ import {
+   CommandId,
+   type RunId,
+@@ -2725,6 +2727,8 @@ const make = Effect.gen(function* () {
+         parentThreadId: parent?.thread.id ?? null,
+         inheritedProviderInstanceId: inherited?.instanceId ?? null,
+         inheritedModel: inherited?.model ?? null,
++        delegationDefaultModelSelection: settings.delegationDefaultModelSelection,
++        delegationFallbackModelSelection: settings.delegationFallbackModelSelection,
+         inheritedOptions:
+           knownOptions(
+             inherited?.options,
+@@ -2844,13 +2848,40 @@ const make = Effect.gen(function* () {
+         operation: "delegate-task",
+       });
+       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+-      const target = yield* resolveTargetRechecking({
+-        parent,
+-        target: input.target,
+-        providers,
+-        cwd: yield* parentWorkspaceCwd(parent),
+-        skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
+-      });
++      // A receipt pins the original selection even after settings, health or quota change.
++      const committedChild = isRetryOfAcceptedDelegation
++        ? yield* threadManagement
++            .getThreadShell(deriveId.delegatedTaskThread({ commandId }))
++            .pipe(Effect.mapError(threadManagementFailure))
++        : null;
++      if (isRetryOfAcceptedDelegation && committedChild === null) {
++        return yield* failure(
++          "orchestration_error",
++          "Accepted delegated task has no child thread.",
++        );
++      }
++      const cwd = yield* parentWorkspaceCwd(parent);
++      const target: ResolvedTarget =
++        committedChild !== null
++          ? { modelSelection: committedChild.modelSelection, supportedRuntimeModes: undefined }
++          : yield* resolveDelegationModelSelection({
++              target: input.target,
++              settings: yield* serverSettings.getSettings.pipe(
++                Effect.mapError(() =>
++                  failure("orchestration_error", "Unable to read delegation settings."),
++                ),
++              ),
++              providers,
++              now: yield* Clock.currentTimeMillis,
++              resolve: (target) => resolveTargetRechecking({ parent, target, providers, cwd }),
++              isEnabled: (selection) =>
++                threadManagement
++                  .isProviderInstanceEnabledForProject({
++                    projectId: parent.thread.projectId,
++                    instanceId: selection.instanceId,
++                  })
++                  .pipe(Effect.mapError(threadManagementFailure)),
++            });
+       const runtimeMode = yield* resolveRuntimeMode(
+         parent.thread.runtimeMode,
+         input.runtimeMode,
+diff --git a/apps/server/src/mcp/delegationModelSelection.test.ts b/apps/server/src/mcp/delegationModelSelection.test.ts
+new file mode 100644
+index 00000000..68287992
+--- /dev/null
++++ b/apps/server/src/mcp/delegationModelSelection.test.ts
+@@ -0,0 +1,141 @@
++import { assert, describe, it } from "@effect/vitest";
++import {
++  type ModelSelection,
++  OrchestratorMcpFailure,
++  ProviderInstanceId,
++  OrchestratorMcpTarget,
++} from "@t3tools/contracts";
++import * as Schema from "effect/Schema";
++import * as Effect from "effect/Effect";
++import { resolveDelegationModelSelection } from "./delegationModelSelection.ts";
++
++const luna: ModelSelection = {
++  instanceId: ProviderInstanceId.make("codex"),
++  model: "gpt-6-luna",
++  options: [{ id: "reasoningEffort", value: "xhigh" }],
++};
++const haiku: ModelSelection = {
++  instanceId: ProviderInstanceId.make("claudeAgent"),
++  model: "claude-haiku-5-5",
++  options: [],
++};
++const settings = { delegationDefaultModelSelection: luna, delegationFallbackModelSelection: haiku };
++
++describe("delegation model routing", () => {
++  for (const code of ["provider_unavailable", "model_unavailable", "invalid_request"] as const) {
++    it.effect(`fallback is restricted to availability errors: ${code}`, () =>
++      Effect.gen(function* () {
++        const attempted: Array<string | undefined> = [];
++        const result = yield* resolveDelegationModelSelection({
++          settings,
++          target: undefined,
++          providers: [],
++          now: 0,
++          isEnabled: () => Effect.succeed(true),
++          resolve: (target) => {
++            attempted.push(target?.model);
++            return target?.model === luna.model
++              ? Effect.fail(new OrchestratorMcpFailure({ code, message: code }))
++              : Effect.succeed({ modelSelection: haiku, supportedRuntimeModes: undefined });
++          },
++        }).pipe(Effect.result);
++        assert.deepEqual(
++          attempted,
++          code === "invalid_request" ? [luna.model] : [luna.model, haiku.model],
++        );
++        assert.equal(result._tag, code === "invalid_request" ? "Failure" : "Success");
++      }),
++    );
++  }
++  it.effect("does not replace explicit targets, including options-only and clearing", () =>
++    Effect.gen(function* () {
++      for (const target of [
++        { model: "chosen" },
++        { options: {} },
++        { options: [] },
++        { driverKind: "claudeAgent" },
++        { providerInstanceId: luna.instanceId },
++      ] as const) {
++        const decoded = yield* Schema.decodeEffect(OrchestratorMcpTarget)(target);
++        let actual: OrchestratorMcpTarget | undefined;
++        yield* resolveDelegationModelSelection({
++          settings,
++          target: decoded,
++          providers: [],
++          now: 0,
++          isEnabled: () => Effect.die("explicit target must use normal validation"),
++          resolve: (selected) => {
++            actual = selected;
++            return Effect.succeed({
++              modelSelection: luna,
++              supportedRuntimeModes: undefined,
++            });
++          },
++        });
++        assert.deepEqual(actual, decoded);
++      }
++    }),
++  );
++  it.effect("never selects a project-disabled fallback or inherits the expensive parent", () =>
++    Effect.gen(function* () {
++      let resolved = false;
++      const result = yield* resolveDelegationModelSelection({
++        settings,
++        target: undefined,
++        providers: [],
++        now: 0,
++        isEnabled: () => Effect.succeed(false),
++        resolve: () => {
++          resolved = true;
++          return Effect.die("disabled provider");
++        },
++      }).pipe(Effect.result);
++      assert.equal(result._tag, "Failure");
++      assert.equal(resolved, false);
++    }),
++  );
++  it.effect("null primary restores inheritance and null fallback prevents switching", () =>
++    Effect.gen(function* () {
++      let actual: OrchestratorMcpTarget | undefined;
++      yield* resolveDelegationModelSelection({
++        settings: {
++          ...settings,
++          delegationDefaultModelSelection: null,
++        },
++        target: undefined,
++        providers: [],
++        now: 0,
++        isEnabled: () => Effect.succeed(true),
++        resolve: (target) => {
++          actual = target;
++          return Effect.succeed({
++            modelSelection: luna,
++            supportedRuntimeModes: undefined,
++          });
++        },
++      });
++      assert.equal(actual, undefined);
++      let calls = 0;
++      yield* resolveDelegationModelSelection({
++        settings: {
++          ...settings,
++          delegationFallbackModelSelection: null,
++        },
++        target: undefined,
++        providers: [],
++        now: 0,
++        isEnabled: () => Effect.succeed(true),
++        resolve: () => {
++          calls++;
++          return Effect.fail(
++            new OrchestratorMcpFailure({
++              code: "provider_unavailable",
++              message: "no auth",
++            }),
++          );
++        },
++      }).pipe(Effect.result);
++      assert.equal(calls, 1);
++    }),
++  );
++});
+diff --git a/apps/server/src/mcp/delegationModelSelection.ts b/apps/server/src/mcp/delegationModelSelection.ts
+new file mode 100644
+index 00000000..0bc1fcd3
+--- /dev/null
++++ b/apps/server/src/mcp/delegationModelSelection.ts
+@@ -0,0 +1,95 @@
++import {
++  type ModelSelection,
++  OrchestratorMcpFailure,
++  type OrchestratorMcpTarget,
++  type RuntimeMode,
++  type ServerProvider,
++  type ServerSettings,
++} from "@t3tools/contracts";
++import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
++import * as Effect from "effect/Effect";
++
++export interface DelegationTarget {
++  readonly modelSelection: ModelSelection;
++  readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
++}
++
++/** Resolve before dispatch only. Never retry a started task on a different model. */
++export const resolveDelegationModelSelection = Effect.fn("resolveDelegationModelSelection")(
++  function* (input: {
++    readonly target: OrchestratorMcpTarget | undefined;
++    readonly settings: Pick<
++      ServerSettings,
++      "delegationDefaultModelSelection" | "delegationFallbackModelSelection"
++    >;
++    readonly providers: ReadonlyArray<ServerProvider>;
++    readonly now: number;
++    readonly resolve: (
++      target: OrchestratorMcpTarget | undefined,
++    ) => Effect.Effect<DelegationTarget, OrchestratorMcpFailure>;
++    readonly isEnabled: (
++      selection: ModelSelection,
++    ) => Effect.Effect<boolean, OrchestratorMcpFailure>;
++  }): Effect.fn.Return<DelegationTarget, OrchestratorMcpFailure> {
++    const explicit =
++      input.target !== undefined &&
++      [
++        input.target.providerInstanceId,
++        input.target.driverKind,
++        input.target.model,
++        input.target.options,
++      ].some((value) => value !== undefined);
++    const primary = input.settings.delegationDefaultModelSelection;
++    if (explicit || primary === null) return yield* input.resolve(input.target);
++
++    const resolveSelection = Effect.fn("resolveDelegationSelection")(function* (
++      selection: ModelSelection,
++    ) {
++      if (!(yield* input.isEnabled(selection))) {
++        return yield* new OrchestratorMcpFailure({
++          code: "provider_unavailable",
++          message: `Delegation provider ${selection.instanceId} is disabled for this project.`,
++        });
++      }
++      const provider = input.providers.find((entry) => entry.instanceId === selection.instanceId);
++      if (exhaustedUsageWindow(provider, input.now, selection.model)) {
++        return yield* new OrchestratorMcpFailure({
++          code: "provider_unavailable",
++          message: `Delegation provider ${selection.instanceId} reports exhausted quota for ${selection.model}.`,
++        });
++      }
++      return yield* input.resolve({
++        ...input.target,
++        providerInstanceId: selection.instanceId,
++        model: selection.model,
++        options: selection.options ?? [],
++      });
++    });
++
++    return yield* resolveSelection(primary).pipe(
++      Effect.tap((target) =>
++        Effect.logInfo("orchestrator-mcp.delegation-route", {
++          source: "primary",
++          instanceId: target.modelSelection.instanceId,
++          model: target.modelSelection.model,
++        }),
++      ),
++      Effect.catchIf(
++        (error) =>
++          (error.code === "provider_unavailable" || error.code === "model_unavailable") &&
++          input.settings.delegationFallbackModelSelection !== null,
++        (primaryError) =>
++          resolveSelection(input.settings.delegationFallbackModelSelection!).pipe(
++            Effect.tap((target) =>
++              Effect.logInfo("orchestrator-mcp.delegation-route", {
++                source: "fallback",
++                instanceId: target.modelSelection.instanceId,
++                model: target.modelSelection.model,
++                reason: primaryError.message,
++              }),
++            ),
++          ),
++      ),
++    );
++  },
++);
+diff --git a/apps/server/src/provider/providerStatusCache.ts b/apps/server/src/provider/providerStatusCache.ts
+index 66e7d64d..bc142cec 100644
+--- a/apps/server/src/provider/providerStatusCache.ts
++++ b/apps/server/src/provider/providerStatusCache.ts
+@@ -32,8 +32,8 @@ const BUILT_IN_DRIVER_ORDER: ReadonlyArray<string> = [
+   "claudeAgent",
+   "cursor",
+   "grok",
+-  "opencode",
+   "antigravity",
++  "opencode",
+   "fx",
+   "kiro",
+ ];
+diff --git a/packages/contracts/src/orchestratorMcp.ts b/packages/contracts/src/orchestratorMcp.ts
+index d7c60774..326a4a26 100644
+--- a/packages/contracts/src/orchestratorMcp.ts
++++ b/packages/contracts/src/orchestratorMcp.ts
+@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
+ import * as Schema from "effect/Schema";
+ import * as SchemaTransformation from "effect/SchemaTransformation";
+ 
++import { ModelSelection } from "./modelSelection.ts";
+ import { AuthMcpClientAccess } from "./auth.ts";
+ import {
+   ContextTransferId,
+@@ -690,6 +691,8 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
+   parentThreadId: Schema.NullOr(ThreadId),
+   inheritedProviderInstanceId: Schema.NullOr(ProviderInstanceId),
+   inheritedModel: Schema.NullOr(Schema.String),
++  delegationDefaultModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
++  delegationFallbackModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
+   inheritedOptions: Schema.optional(Schema.Array(ProviderOptionSelection)),
+   runtimeMode: RuntimeMode,
+   interactionMode: ProviderInteractionMode,
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 378b8af0..04ac2f57 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -1433,6 +1433,14 @@ export const ServerSettings = Schema.Struct({
+   fallbackModelSelection: Schema.NullOr(ModelSelection).pipe(
+     Schema.withDecodingDefault(Effect.succeed(null)),
+   ),
++  /** Applies only to delegate_task without an explicit model/provider/options. */
++  delegationDefaultModelSelection: Schema.NullOr(ModelSelection).pipe(
++    Schema.withDecodingDefault(Effect.succeed(null)),
++  ),
++  /** Used only before creating a child when the delegation default is unavailable. */
++  delegationFallbackModelSelection: Schema.NullOr(ModelSelection).pipe(
++    Schema.withDecodingDefault(Effect.succeed(null)),
++  ),
+   defaultRuntimeMode: RuntimeMode.pipe(
+     Schema.withDecodingDefault(Effect.succeed(DEFAULT_RUNTIME_MODE)),
+   ),
+@@ -1887,6 +1895,8 @@ export const ServerSettingsPatch = Schema.Struct({
+   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
+   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
++  delegationDefaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
++  delegationFallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+   /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
+   projectSettingsOverrides: Schema.optionalKey(
+     Schema.Record(

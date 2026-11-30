@@ -1,0 +1,8 @@
+{
+  "version": "0.1.11",
+  "commit": "59651c1761f6c63e9b6056839067066968e6a406",
+  "release_sha256": "2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1",
+  "node_version": "26.13.1",
+  "node_sha256": "5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864",
+  "pnpm_version": "12.14.0"
+}

@@ -23,6 +23,8 @@ def launch_profiles(tmp_path, monkeypatch):
     monkeypatch.setattr("modal.Sandbox.create", create)
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
+    install_runtime = MagicMock(side_effect=lambda image: image)
+    monkeypatch.setattr("shared.t3_runtime.install_t3_runtime", install_runtime)
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
     config = {"CODEX_PROFILE_VOLUME_PREFIX": "codex", "CLAUDE_PROFILE_VOLUME_PREFIX": "claude"}
     for key, value in config.items():
@@ -42,7 +44,7 @@ def launch_profiles(tmp_path, monkeypatch):
         sandbox_claims_fn=lambda *args, **kw: sandbox_claims(
             *args, backend=backend, transport_for=lambda adapter, config: transports[adapter.name], **kw),
     )
-    return SimpleNamespace(launcher=launcher, create=create, backend=backend, store=store, transports=transports)
+    return SimpleNamespace(launcher=launcher, create=create, backend=backend, store=store, transports=transports, install_runtime=install_runtime)
 
 
 def volume(setup, provider, label="A"):
@@ -62,6 +64,7 @@ def test_snapshot_and_fresh_launches_attach_available_profiles(launch_profiles, 
         profile="selected-modal-profile",
     ))
     options = setup.create.call_args.kwargs
+    assert setup.install_runtime.call_count == int(from_snapshot is not None)
     for provider, key, selected in (("codex", "CODEX_HOME", available[0]),
                                      ("claude", "CLAUDE_CONFIG_DIR", available[1])):
         assert getattr(running.response, f"{provider}_profile") == ("A" if selected else None)
@@ -85,6 +88,7 @@ def test_snapshot_and_fresh_launches_attach_available_profiles(launch_profiles, 
 def test_snapshot_without_t3_does_not_reserve_profiles(launch_profiles):
     setup = launch_profiles
     setup.launcher.launch(LaunchRequest(name="plain", from_snapshot="im-snapshot", t3=False))
+    setup.install_runtime.assert_not_called()
     for provider in ("codex", "claude"):
         assert OWNER not in volume(setup, provider).files
         assert not volume(setup, provider).mounts
