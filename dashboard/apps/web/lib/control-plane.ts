@@ -1,6 +1,6 @@
 import { loadWorkspaceEnv } from "./env";
 
-const ALLOWED_METHODS = new Set(["GET", "POST", "DELETE"]);
+const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
 
 export class ControlPlaneConfigError extends Error {
   status: number;

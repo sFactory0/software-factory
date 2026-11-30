@@ -17,6 +17,11 @@ export async function POST(request: Request, context: RouteContext) {
   return proxyToControlPlane(request, path);
 }
 
+export async function PUT(request: Request, context: RouteContext) {
+  const { path } = await context.params;
+  return proxyToControlPlane(request, path);
+}
+
 export async function DELETE(request: Request, context: RouteContext) {
   const { path } = await context.params;
   return proxyToControlPlane(request, path);
