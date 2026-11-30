@@ -7,7 +7,7 @@ import pytest
 
 from sandbox.apps._store import FactoryStateStore
 from sandbox.issues._models import DraftConflict, DraftFields
-from sandbox.scratchpad import ScratchpadModelUnavailable
+from sandbox.writing_model import WritingModelUnavailable
 from sandbox.web import app
 
 
@@ -103,7 +103,7 @@ def test_ai_failure_preserves_complete_draft_and_answers(setup):
 def test_model_quota_failure_is_visible_and_keeps_saved_content(setup):
     store, backend, _, refine, client = setup
     draft = backend.create({"repo": "owner/app", "raw_text": "My bug report"})
-    refine.side_effect = ScratchpadModelUnavailable("The primary Scratchpad model has reached its free usage limit. Your draft is saved.")
+    refine.side_effect = WritingModelUnavailable("The Writing Model has reached its free usage limit. Your draft is saved.")
     response = client.post(f"/api/scratchpad/issues/{draft.id}/improve", json={"version": draft.version})
     assert response.status_code == 502
     assert "free usage limit" in response.json()["detail"]

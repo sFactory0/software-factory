@@ -4,7 +4,6 @@ import {
   type LaunchResponse,
   type SandboxCost,
   type SandboxSummary,
-  type ScratchpadNoteSummaryView,
 } from "@dashboard/types";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -111,36 +110,6 @@ export function summarizeSandboxCosts(
     knownCount,
     pendingCount,
   };
-}
-
-export function slugifyScratchpadTitle(title: string): string {
-  const ascii = (title || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
-  const slug = ascii
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80)
-    .replace(/-+$/g, "");
-  return slug || "untitled-note";
-}
-
-export function previewScratchpadTargetPath(
-  title: string,
-  existingIdeas: ScratchpadNoteSummaryView[],
-  configRepo: string,
-): string {
-  const existing = new Set(existingIdeas.map((n) => (n.filename || "").toLowerCase()));
-  const base = slugifyScratchpadTitle(title);
-  let candidate = base;
-  let counter = 2;
-  while (existing.has(`${candidate}.md`)) {
-    const suffix = `-${counter}`;
-    const stem = base.slice(0, Math.max(1, 80 - suffix.length)).replace(/-+$/g, "");
-    candidate = `${stem}${suffix}`;
-    counter += 1;
-  }
-  const prefix = configRepo ? `${configRepo}/` : "";
-  return `${prefix}scratchpad/${candidate}.md`;
 }
 
 export function getLaunchSshCommand(result: LaunchResponse | null): string {

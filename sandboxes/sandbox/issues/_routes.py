@@ -30,9 +30,9 @@ def invoke(operation, *args):
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except Exception as exc:
-        from sandbox.scratchpad import ScratchpadModelUnavailable
+        from sandbox.writing_model import WritingModelUnavailable
 
-        if isinstance(exc, ScratchpadModelUnavailable):
+        if isinstance(exc, WritingModelUnavailable):
             raise HTTPException(502, str(exc)) from exc
         raise HTTPException(502, "The operation could not complete. Saved content is preserved; reload to check its status.") from exc
 

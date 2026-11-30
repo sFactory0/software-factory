@@ -200,6 +200,7 @@ nav:
     - '0112: Factory Host Deployment Backend': adr/0112-factory-host-deployment-backend.md
     - '0113: Factory Dashboard Claude Profile Login': adr/0113-dashboard-claude-profile-login.md
     - '0114: Factory Dashboard T3 Connect Account and Sandbox Links': adr/0114-factory-dashboard-t3-connect.md
+    - '0115: Unified Writing Model and Default Repository': adr/0115-unified-writing-model-and-default-repository.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

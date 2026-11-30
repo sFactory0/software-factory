@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
     apps: [] as FactoryAppView[],
     sandboxes: [] as { running: boolean }[],
     snapshots: [] as unknown[],
-    scratchpadCatalog: { ideas: [], raw: [] },
+    scratchpadCatalog: { raw: [] },
     openFreshLaunchModal: vi.fn(),
   },
   quotas: {
@@ -82,7 +82,7 @@ const baseApp: FactoryAppView = {
 };
 
 describe("mobile-friendly Factory Dashboard UI", () => {
-  it("renders labeled Modal Profile switcher, Services drawer, and 7 tabs without header Refresh", () => {
+  it("renders labeled Modal Profile switcher, Services drawer, and 8 tabs without header Refresh", () => {
     mocks.pathname = "/codex-profiles";
     mocks.dashboard.selectedProfile = "all";
     const Shell = DashboardShell as unknown as ComponentType<{
@@ -110,6 +110,8 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("Sandboxes");
     expect(html).toContain("Snapshots");
     expect(html).toContain("Scratchpad");
+    expect(html).toContain("Settings");
+    expect(html).toContain("nav-tab-settings");
     expect(html).toContain("overflow-x-clip");
     expect(html).not.toContain("overflow-x-hidden");
     expect(html).not.toContain("Refresh All");

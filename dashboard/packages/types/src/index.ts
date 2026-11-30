@@ -2,6 +2,7 @@ export * from "./common";
 export * from "./apps";
 export * from "./sandboxes";
 export * from "./scratchpad";
+export * from "./settings";
 export * from "./issues";
 export * from "./quotas";
 export * from "./provider-profiles";

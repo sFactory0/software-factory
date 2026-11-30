@@ -10,7 +10,6 @@ import {
   getLaunchSshCommand,
   getLaunchSshConfig,
   getSandboxCopyTarget,
-  previewScratchpadTargetPath,
   summarizeSandboxCosts,
 } from "@/lib/format";
 
@@ -31,25 +30,6 @@ describe("format and SSE stream utilities", () => {
     expect(events).toHaveLength(2);
     expect(events[0]).toEqual({ type: "log", message: "Step 1" });
     expect(events[1].type).toBe("done");
-  });
-
-  it("computes collision-free Scratchpad target paths", () => {
-    const path = previewScratchpadTargetPath(
-      "Habit Tracker",
-      [
-        {
-          section: "ideas",
-          filename: "habit-tracker.md",
-          slug: "habit-tracker",
-          path: "scratchpad/habit-tracker.md",
-          title: "Habit Tracker",
-          sha: "1",
-          size: 10,
-        },
-      ],
-      "sFactory0/config",
-    );
-    expect(path).toBe("sFactory0/config/scratchpad/habit-tracker-2.md");
   });
 
   it("builds SSH command and config snippets from LaunchResponse and SandboxSummary", () => {

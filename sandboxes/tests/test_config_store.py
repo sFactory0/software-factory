@@ -170,11 +170,11 @@ def test_all_three_domain_workflows_use_the_same_http_persistence_seam():
         # Filtering still belongs to Host Ingress Proxy backup, not repository transport.
         commit_caddy_store_file("owner", "caddy/prod/conf/file.tmp", b"transient", "test-token", "fixture")
         assert fetch_caddy_store_bundle("owner", "prod", "test-token") == {"conf/Caddyfile": "plain ingress"}
-        saved = commit_scratchpad_note("owner", title="Idea", content="Body", token="test-token")
-        second = commit_scratchpad_note("owner", title="Idea", content="Other", token="test-token")
-        assert saved.filename == "idea.md"
-        assert second.filename == "idea-2.md"
-        assert read_scratchpad_note("owner", saved.filename, "test-token").content == "# Idea\n\nBody\n"
+        saved = commit_scratchpad_note("owner", title="Note", content="Body", token="test-token")
+        second = commit_scratchpad_note("owner", title="Note", content="Other", token="test-token")
+        assert saved.filename == "note.md"
+        assert second.filename == "note-2.md"
+        assert read_scratchpad_note("owner", saved.filename, "test-token").content == "Body"
     assert all("/repos/owner/config/" in url for url, *_ in remote.calls)
 
 

@@ -102,6 +102,15 @@ class AntigravityProfile:
 
     def ping(self) -> None:
         # Native CLI resolves Hydrogen Low correctly; no guessed internal model IDs.
+        self._run_cli("Reply hi only. Do not use tools.", "Antigravity Hydrogen Low dummy request failed")
+
+    def generate(self, prompt: str) -> str:
+        """One tool-less Hydrogen Low completion for the Writing Model."""
+        if self.token is None:
+            self.fetch_numbers()
+        return self._run_cli(prompt, "Antigravity Writing Model request failed")
+
+    def _run_cli(self, prompt: str, failure: str) -> str:
         with TemporaryDirectory(prefix="quota-antigravity-") as directory:
             home = Path(directory)
             auth_dir = home / ".gemini" / "antigravity-cli"
@@ -115,13 +124,12 @@ class AntigravityProfile:
             try:
                 result = subprocess.run([
                     "antigravity", "--model", MODEL, "--effort", "low", "--mode", "plan",
-                    "--disable-slash-commands", "--print-timeout", "60s", "--print",
-                    "Reply hi only. Do not use tools.",
+                    "--disable-slash-commands", "--print-timeout", "60s", "--print", prompt,
                 ], cwd=home, env={"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
                                  "HOME": str(home), "AGY_CLI_DISABLE_AUTO_UPDATE": "1"},
                     stdin=subprocess.DEVNULL, capture_output=True, timeout=75, check=False)
                 if result.returncode:
-                    raise QuotaError("Antigravity Hydrogen Low dummy request failed")
+                    raise QuotaError(failure)
+                return result.stdout.decode("utf-8", "replace")
             except (OSError, subprocess.TimeoutExpired):
-                raise QuotaError("Antigravity dummy request could not complete within its timeout") from None
-
+                raise QuotaError("Antigravity request could not complete within its timeout") from None

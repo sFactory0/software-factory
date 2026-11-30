@@ -18,6 +18,7 @@ import {
   Rocket,
   Search,
   Server,
+  Settings,
   X,
   Zap,
 } from "lucide-react";
@@ -91,7 +92,7 @@ export function DashboardShell({
 
   const runningCount = sandboxes.filter((s) => s.running).length;
   const scratchpadCount =
-    (scratchpadCatalog.ideas?.length ?? 0) + (scratchpadCatalog.raw?.length ?? 0);
+    scratchpadCatalog.raw?.length ?? 0;
 
   const navItems = [
     { href: "/codex-profiles", label: "Codex Profiles", count: null, Icon: KeyRound, id: "nav-tab-codex-profiles" },
@@ -119,6 +120,7 @@ export function DashboardShell({
       Icon: PenLine,
       id: "nav-tab-scratchpad",
     },
+    { href: "/settings", label: "Settings", count: null, Icon: Settings, id: "nav-tab-settings" },
   ];
 
   return (

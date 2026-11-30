@@ -30,7 +30,7 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Codex Profiles, and Claude Profiles, hosted at the bare App Base Domain.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Codex Profiles, Claude Profiles, and Factory Settings, hosted at the bare App Base Domain.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
@@ -41,6 +41,10 @@ The area of the Factory Dashboard for managing the saved ChatGPT sign-in and San
 
 **Claude Profiles**:
 The area of the Factory Dashboard for managing the saved Anthropic sign-in and Sandbox Claim for each Claude Profile.
+
+**Factory Settings**:
+The area of the Factory Dashboard for the Writing Model and Default Repository, shared by all operators.
+_Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
@@ -78,6 +82,10 @@ _Avoid_: Create-base-app, bootstrap script
 
 **Target Repository**:
 The source repository selected for sandbox work.
+
+**Default Repository**:
+The repository preselected in the Launch Sandbox form, the Builder, and new Issue Drafts until the operator chooses another. It is a convenience preselection, not itself a Target Repository.
+_Avoid_: Default Target Repository, Home repository
 
 **Factory Project**:
 A repository explicitly registered as connected to Software Factory. Registration is distinct from availability in the Repository Catalog and independent of any Builder Workspace or Resource Plane Project.
@@ -203,6 +211,10 @@ _Avoid_: Profile owner, ownership
 One configured Antigravity sign-in identity used by the Antigravity Provider.
 _Avoid_: Unqualified profile
 
+**Writing Model**:
+The single AI model, chosen in Factory Settings, that drafts text for source-control writing and text generation in newly launched Development Sandboxes and for Issue Drafts. It has no fallback model.
+_Avoid_: Text Generation Model, Source Control Writer Model (these remain only as T3 Code setting names), Fallback Model
+
 **Quota Refresher**:
 The factory capability that checks provider quota windows and starts eligible unused windows with a minimal request.
 
@@ -227,7 +239,7 @@ Factory-maintained agent skills available across workspaces in a fresh Developme
 The factory settings and credentials used to configure Factory Backend deployment and sandbox launches.
 
 **Central Config Store**:
-The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Idea Notes, Raw Notes, and Project Feature Manifests.
+The factory's shared repository for encrypted repository environments, Host Ingress Proxy configuration, Raw Notes, and Project Feature Manifests.
 _Avoid_: Central secrets repo, env-store, caddy-store
 
 **Environment Mapping Manifest**:
@@ -269,10 +281,7 @@ The browser access path to an XFCE Desktop Sandbox's graphical desktop.
 ### Notes and catalogs
 
 **Scratchpad**:
-The area of the Factory Dashboard for capturing Idea Notes and Raw Notes and preparing Issue Drafts.
-
-**Idea Note**:
-A Scratchpad note refined with AI and saved after operator review.
+The area of the Factory Dashboard for capturing Raw Notes and preparing Issue Drafts.
 
 **Raw Note**:
 A Scratchpad note saved verbatim without AI refinement.
@@ -281,9 +290,9 @@ A Scratchpad note saved verbatim without AI refinement.
 An unpublished bug report or feature request prepared in the Scratchpad for user review before becoming a GitHub issue.
 
 **Repository Catalog**:
-The factory's saved list of accessible GitHub repositories available for selection in the Builder and Scratchpad.
+The factory's saved list of accessible GitHub repositories available for selection in the Builder, Launch Sandbox form, Scratchpad, and Factory Settings.
 _Avoid_: Repository Catalog Cache
 
 **Scratchpad Catalog**:
-The factory's saved index of Idea Notes and Raw Notes available for browsing in the Scratchpad.
+The factory's saved index of Raw Notes available for browsing in the Scratchpad.
 _Avoid_: Scratchpad Catalog Cache

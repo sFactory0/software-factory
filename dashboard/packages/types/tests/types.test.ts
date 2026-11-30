@@ -12,6 +12,10 @@ import {
   SandboxSummarySchema,
   SandboxT3LinksResponseSchema,
   ScratchpadCatalogResponseSchema,
+  ScratchpadSectionSchema,
+  FactorySettingsViewSchema,
+  ApplyWritingModelResponseSchema,
+  launchRepositoryName,
   ScratchpadDeleteResponseSchema,
   ScratchpadNoteDetailViewSchema,
   SnapshotSummarySchema,
@@ -75,22 +79,24 @@ describe("@dashboard/types Zod contracts", () => {
 
     const catalog = ScratchpadCatalogResponseSchema.parse({
       config_repo: "sFactory0/config",
-      ideas_directory: "scratchpad",
       raw_directory: "raw",
-      ideas: [
+      // Legacy Idea Notes (ADR 0115) are not part of the catalog any more.
+      ideas: [{ section: "ideas", filename: "my-idea.md", slug: "my-idea", path: "scratchpad/my-idea.md" }],
+      raw: [
         {
-          section: "ideas",
-          filename: "my-idea.md",
-          slug: "my-idea",
-          path: "scratchpad/my-idea.md",
-          title: "My Idea",
+          section: "raw",
+          filename: "dump.md",
+          slug: "dump",
+          path: "raw/dump.md",
+          title: "Dump",
           sha: "abc123",
           size: 42,
         },
       ],
-      raw: [],
     });
-    expect(catalog.ideas[0].section).toBe("ideas");
+    expect(catalog.raw[0].section).toBe("raw");
+    expect("ideas" in catalog).toBe(false);
+    expect(ScratchpadSectionSchema.safeParse("ideas").success).toBe(false);
 
     const detail = ScratchpadNoteDetailViewSchema.parse({
       section: "raw",
@@ -139,9 +145,9 @@ describe("@dashboard/types Zod contracts", () => {
     expect(freshDefaults.sops).toBe(true);
 
     const deleted = ScratchpadDeleteResponseSchema.parse({
-      section: "ideas",
-      filename: "my-idea.md",
-      path: "scratchpad/my-idea.md",
+      section: "raw",
+      filename: "dump.md",
+      path: "raw/dump.md",
       deleted: true,
     });
     expect(deleted.deleted).toBe(true);
@@ -211,5 +217,31 @@ describe("@dashboard/types Zod contracts", () => {
     expect(() =>
       T3PairingLinkEntrySchema.parse({ url: "https://t3.modal.host", status: "revoked" }),
     ).toThrow();
+  });
+
+  it("parses Factory Settings, Apply results, and Launch form repository names", () => {
+    const settings = FactorySettingsViewSchema.parse({
+      writing_model: "claude-haiku",
+      default_repository: "sFactory0/software-factory",
+      org: "sFactory0",
+      updated_at: null,
+      options: [
+        { id: "antigravity-hydrogen-low", provider: "antigravity", model: "gemini-4-hydrogen-low", label: "Antigravity" },
+        { id: "claude-haiku", provider: "claudeAgent", model: "claude-haiku-5-5", label: "Claude", issues_ready: false, issues_detail: "B signed out" },
+      ],
+    });
+    expect(settings.options[0].issues_ready).toBe(true);
+    expect(settings.options[1].issues_detail).toBe("B signed out");
+    expect(settings.updated_at).toBeNull();
+
+    const applied = ApplyWritingModelResponseSchema.parse({
+      results: [{ sandbox_id: "sb-1", name: "app", status: "applied", message: "done" }],
+    });
+    expect(applied.results[0].status).toBe("applied");
+    expect(ApplyWritingModelResponseSchema.safeParse({ results: [{ sandbox_id: "x", name: "y", status: "bogus" }] }).success).toBe(false);
+
+    expect(launchRepositoryName("sFactory0/software-factory", "sfactory0")).toBe("software-factory");
+    expect(launchRepositoryName("other/app", "sFactory0")).toBe("other/app");
+    expect(launchRepositoryName(null, "sFactory0")).toBe("");
   });
 });

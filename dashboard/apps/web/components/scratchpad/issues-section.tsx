@@ -1,16 +1,23 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useDashboard } from "@/components/dashboard-provider";
 import { copyToClipboard, formatDate } from "@/lib/format";
 import { IssueDraftForm } from "./issue-form";
 
 const button = "rounded-lg border border-hairline px-3 py-2 text-sm font-medium disabled:opacity-40 hover:bg-surface-soft";
 
-export function IssuesSection({ onNotes }: { onNotes: (section: "ideas" | "raw") => void }) {
-  const { repoCatalog, refreshGithubRepos, showToast, issueEditor: editor } = useDashboard();
+export function IssuesSection() {
+  const { repoCatalog, refreshGithubRepos, showToast, issueEditor: editor, factorySettings } = useDashboard();
   const view = useSyncExternalStore(editor.subscribe, editor.snapshot, editor.snapshot);
-  const [repo, setRepo] = useState("");
+  const defaultRepository = factorySettings?.default_repository ?? "";
+  const [repo, setRepo] = useState(defaultRepository);
+  const repoChosen = useRef(false);
+  // New drafts start on the Default Repository (even if Factory Settings load after this view);
+  // choosing another repository, or "All repositories", always wins.
+  useEffect(() => {
+    if (!repoChosen.current && defaultRepository) setRepo(defaultRepository);
+  }, [defaultRepository]);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -26,16 +33,10 @@ export function IssuesSection({ onNotes }: { onNotes: (section: "ideas" | "raw")
   }
   const destination = view.fields?.repo || repo;
   return <div className="space-y-5">
-    <div className="space-y-1"><h2 className="text-2xl font-bold text-ink">Scratchpad</h2>
-      <p className="text-sm text-muted">Prepare an issue, improve the wording, and review it before creating it on GitHub.</p></div>
-    <nav aria-label="Scratchpad sections" className="inline-flex gap-1 rounded-xl bg-surface-soft border border-hairline p-1">
-      <button className={button} onClick={() => onNotes("ideas")}>Ideas</button>
-      <button className={button} onClick={() => onNotes("raw")}>Raw</button>
-      <button id="scratchpad-subtab-issues" aria-current="page" className={`${button} bg-primary text-on-primary`}>Issues</button>
-    </nav>
     <div className="flex flex-wrap gap-2 items-center">
-      <select aria-label="Filter issue drafts by repository" className="rounded-lg border border-hairline bg-canvas text-sm p-2 text-ink" value={repo} onChange={(e) => setRepo(e.target.value)}>
+      <select aria-label="Filter issue drafts by repository" className="rounded-lg border border-hairline bg-canvas text-sm p-2 text-ink" value={repo} onChange={(e) => { repoChosen.current = true; setRepo(e.target.value); }}>
         <option value="">All repositories · choose one for a new draft</option>
+        {repo && !repoCatalog.repos.some((r) => r.full_name === repo) && <option value={repo}>{repo}</option>}
         {repoCatalog.repos.map((r) => <option key={r.full_name} value={r.full_name}>{r.full_name}</option>)}
       </select>
       <button className={button} disabled={refreshing} onClick={async () => {

@@ -1,0 +1,57 @@
+import { z } from "zod";
+import { ModelChoiceSchema } from "./apps";
+
+/** A selectable Writing Model, with whether Scratchpad Issues can run it right now. */
+export const WritingModelOptionSchema = ModelChoiceSchema.extend({
+  id: z.string(),
+  issues_ready: z.boolean().optional().default(true),
+  issues_detail: z.string().optional().default(""),
+});
+export type WritingModelOption = z.infer<typeof WritingModelOptionSchema>;
+
+/** Factory Settings: shared by all operators; there is no per-user actor (single Basic Auth login). */
+export const FactorySettingsViewSchema = z.object({
+  writing_model: z.string(),
+  default_repository: z.string().nullable().optional(),
+  org: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  options: z.array(WritingModelOptionSchema).optional().default([]),
+});
+export type FactorySettingsView = z.infer<typeof FactorySettingsViewSchema>;
+
+export const FactorySettingsUpdateSchema = z.object({
+  writing_model: z.string(),
+  default_repository: z.string().nullable(),
+});
+export type FactorySettingsUpdate = z.infer<typeof FactorySettingsUpdateSchema>;
+
+export const ApplyWritingModelStatusSchema = z.enum([
+  "applied",
+  "unchanged",
+  "skipped",
+  "no_t3",
+  "unreachable",
+]);
+export type ApplyWritingModelStatus = z.infer<typeof ApplyWritingModelStatusSchema>;
+
+export const ApplyWritingModelResultSchema = z.object({
+  sandbox_id: z.string(),
+  name: z.string(),
+  profile: z.string().nullable().optional(),
+  status: ApplyWritingModelStatusSchema,
+  message: z.string().optional().default(""),
+});
+export type ApplyWritingModelResult = z.infer<typeof ApplyWritingModelResultSchema>;
+
+export const ApplyWritingModelResponseSchema = z.object({
+  results: z.array(ApplyWritingModelResultSchema),
+});
+export type ApplyWritingModelResponse = z.infer<typeof ApplyWritingModelResponseSchema>;
+
+/** The Default Repository as it is typed into the Launch Sandbox form: bare name inside the org. */
+export function launchRepositoryName(defaultRepository: string | null | undefined, org?: string | null): string {
+  const full = (defaultRepository ?? "").trim();
+  if (!full) return "";
+  const [owner, name] = full.split("/");
+  return name && org && owner.toLowerCase() === org.toLowerCase() ? name : full;
+}

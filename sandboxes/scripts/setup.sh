@@ -387,16 +387,13 @@ if "codex" not in settings["providerInstances"]:
 if not settings.get("defaultThreadEnvMode"):
     settings["defaultThreadEnvMode"] = "worktree"
 
-default_agy_instance = configured_antigravity[0] if configured_antigravity else None
-if default_agy_instance:
-    model_sel = {
-        "instanceId": default_agy_instance,
-        "model": "gemini-4-hydrogen-low"
-    }
-    if not settings.get("sourceControlWriterModelSelection") or (settings.get("sourceControlWriterModelSelection", {}).get("instanceId") == "codex" and not settings["providerInstances"]["codex"]["enabled"]):
-        settings["sourceControlWriterModelSelection"] = model_sel
-    if not settings.get("textGenerationModelSelection") or (settings.get("textGenerationModelSelection", {}).get("instanceId") == "codex" and not settings["providerInstances"]["codex"]["enabled"]):
-        settings["textGenerationModelSelection"] = model_sel
+import sys
+sys.path.insert(0, os.environ.get("FACTORY_WRITING_MODEL_DIR") or "/usr/local/lib/factory")
+try:
+    import writing_model
+    print(writing_model.apply(settings, os.environ.get("FACTORY_WRITING_MODEL") or writing_model.DEFAULT_ENTRY, os.environ)[1])
+except Exception as exc:
+    print("Warning: Writing Model not applied:", exc)
 
 with open(t3_settings_path, "w") as fp:
     json.dump(settings, fp, indent=2)

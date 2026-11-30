@@ -128,6 +128,20 @@ class CodexProfile:
             raise QuotaError("Codex dummy request could not complete within its timeout") from None
 
 
+    def generate(self, prompt: str, model: str, effort: str = "low") -> str:
+        """One read-only, tool-free completion on profile B for the Writing Model."""
+        try:
+            result = subprocess.run([
+                "codex", "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
+                "-m", model, "-c", f'model_reasoning_effort="{effort}"', "-",
+            ], cwd=self.home, env=self.env, input=prompt, capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired):
+            raise QuotaError("Codex request could not complete within its timeout") from None
+        if result.returncode or not (result.stdout or "").strip():
+            raise QuotaError("Codex request failed; check profile B's saved login")
+        return result.stdout
+
+
 @contextmanager
 def open_profile(store):
     try:

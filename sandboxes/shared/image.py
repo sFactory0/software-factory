@@ -94,6 +94,8 @@ LOCAL_T3_WRAPPER = SHARED_DIR / "t3-wrapper.sh"
 REMOTE_T3_WRAPPER = "/usr/local/bin/t3"
 LOCAL_T3_USAGE_SYNC = SHARED_DIR / "t3_usage_sync.py"
 REMOTE_T3_USAGE_SYNC = "/usr/local/bin/t3-usage-sync"
+LOCAL_WRITING_MODEL = SHARED_DIR / "writing_model.py"
+REMOTE_WRITING_MODEL = "/usr/local/lib/factory/writing_model.py"
 
 GRADLE_CACHE_PATH = "/root/.gradle/caches"
 GRADLE_WRAPPER_PATH = "/root/.gradle/wrapper"
@@ -157,6 +159,7 @@ BASE_IMAGE_FILES: list[tuple[Path, str]] = [\
     (LOCAL_CREATE_S3, REMOTE_CREATE_S3),
     (LOCAL_CREATE_APP, REMOTE_CREATE_APP),
     (LOCAL_T3_USAGE_SYNC, REMOTE_T3_USAGE_SYNC),
+    (LOCAL_WRITING_MODEL, REMOTE_WRITING_MODEL),
     (LOCAL_POST_CHECKOUT_HOOK, REMOTE_POST_CHECKOUT_HOOK),
     (LOCAL_DESKTOP_SERVICE, REMOTE_DESKTOP_SERVICE),
 ]

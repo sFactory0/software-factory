@@ -154,6 +154,8 @@ class TestSandboxImageStaging(unittest.TestCase):
             REMOTE_CREATE_APP,
             LOCAL_T3_USAGE_SYNC,
             REMOTE_T3_USAGE_SYNC,
+            LOCAL_WRITING_MODEL,
+            REMOTE_WRITING_MODEL,
             LOCAL_POST_CHECKOUT_HOOK,
             REMOTE_POST_CHECKOUT_HOOK,
             LOCAL_DESKTOP_SERVICE,
@@ -176,6 +178,7 @@ class TestSandboxImageStaging(unittest.TestCase):
             (LOCAL_CREATE_S3, REMOTE_CREATE_S3),
             (LOCAL_CREATE_APP, REMOTE_CREATE_APP),
             (LOCAL_T3_USAGE_SYNC, REMOTE_T3_USAGE_SYNC),
+            (LOCAL_WRITING_MODEL, REMOTE_WRITING_MODEL),
             (LOCAL_POST_CHECKOUT_HOOK, REMOTE_POST_CHECKOUT_HOOK),
             (LOCAL_DESKTOP_SERVICE, REMOTE_DESKTOP_SERVICE),
         ]

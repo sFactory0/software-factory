@@ -1,0 +1,34 @@
+# Unified Writing Model and Default Repository
+
+**Status**: Accepted and implemented (Amends [ADR 0064](0064-default-antigravity-text-and-source-control-writer-model-in-t3-code.md), [ADR 0095](0095-scratchpad-ideas-raw-split-and-catalog-cache.md), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md), [ADR 0104](0104-quota-refresher-and-vps-cron.md), and [ADR 0110](0110-scratchpad-issue-drafts-and-github-publication.md)).
+
+One **Writing Model**, chosen in the new **Factory Settings** page of the Factory Dashboard, drafts text for T3 Code's source-control writing and text generation in newly launched Development Sandboxes and for Scratchpad **Issue Drafts**. It has no fallback model. A single **Default Repository** is preselected in the Launch Sandbox form, the Builder, and new Issue Drafts. Scratchpad Ideas are retired.
+
+## Context
+
+Three consumers chose their AI model independently: T3 Code's `sourceControlWriterModelSelection` and `textGenerationModelSelection` (hardcoded to Antigravity Gemini 4 Hydrogen Low by `startup.sh` and `setup.sh`, ADR 0064), and Scratchpad Issues (a hardcoded free OpenCode model with no picker, ADR 0110). Ideas used a separate four-model free OpenCode chain (ADR 0095). `software-factory` was hardcoded as the Launch Sandbox form's repository, while Issues and the Builder started with none.
+
+## Decisions
+
+1. **One global Writing Model, no fallback.** Chosen from a curated, provider-gated list of four fixed-low-effort entries: Antigravity Gemini 4 Hydrogen Low (default), Codex `gpt-6-luna`, Claude `claude-haiku-5-5`, and OpenCode `opencode/mimo-v2.6-flash-free`. Exact T3 slugs are verified before implementation. The list reuses the `ModelChoice` type, `/api/models`-style route, provider gating, and Builder picker component, but is separate from the Builder's agent-model catalog.
+2. **T3 application.** The factory-managed value overwrites both T3 selections on every sandbox start, including snapshot resumes. It is applied only where usable: Codex or Claude when the sandbox holds that provider's profile (A or C) with a saved login, Antigravity with an authenticated account, OpenCode with its T3 provider enabled. Otherwise T3's selection is left untouched and the launch log or Apply result says why; no other model is substituted. "Signed in" is checked inside the sandbox from the profile's auth file (`CODEX_HOME/auth.json`, `CLAUDE_CONFIG_DIR/.credentials.json`), so a login made by hand in the sandbox also counts. The shared step `shared/writing_model.py` runs at startup (`startup.sh`/`setup.sh`) and again from the launcher once T3 is ready, which also covers snapshot resumes whose bundled `startup.sh` predates it. Antigravity's existing account order (`antigravity-anv`, `-mgh`, `antigravity`) remains account selection, not model fallback.
+3. **Issues.** Improve runs in the Factory Backend using Antigravity tokens, Codex B, Claude B (through the existing claim and lease), or OpenCode free models without credentials. B stays on its Modal Volume and is never attached to a sandbox, so Codex B and Claude B gain a second use beside the Quota Refresher and share their account's quota. A failure preserves the whole draft and offers an explicit retry on the same model.
+4. **Propagation.** Save affects Issues immediately and new launches. **Apply to running sandboxes** patches running sandboxes' T3 `settings.json` best-effort with per-sandbox results, relying on T3's settings file watcher (verified live). CLI launches fetch the setting from the Factory Backend and use the built-in default, with a log line, when it is unreachable.
+5. **Factory Settings and storage.** One shared record in the Factory Backend's SQLite store holds the Writing Model and Default Repository, editable by any authenticated operator, last write wins, shown with its last-saved time but no actor because access is a single Basic Auth login. Saving a model whose backend credentials are not ready warns but does not block.
+6. **Default Repository.** Stored as `owner/name` picked from the Repository Catalog, seeded as `software-factory` in the configured organization, and clearable. The Builder preselects it on load and after each launch; deselecting returns that draft to new-app mode.
+7. **Ideas retired.** Remove the Ideas tab, composer, suggestion modal, `POST /api/scratchpad/suggest`, the `ideas` section of the Scratchpad API and catalog, the four-model chain, and their tests. Raw notes stay and Issues becomes the default tab. Existing Idea Note files remain in the Central Config Store, hidden from the dashboard. The OpenCode runner is trimmed to an adapter for the Writing Model and OpenCode stays in the Factory Backend image.
+
+## Considered Options
+
+- **Per-profile writer models on Codex and Claude profiles A and C.** Rejected: a sandbox holds both a Codex and a Claude profile but T3 has one writer slot, Antigravity and Issues (which runs on B) have no A or C profile, and the model a sandbox received would depend on which of A or C the allocator handed out. It also needs a provider-precedence rule, which is a fallback chain, and splits one model into up to seven settings.
+- **Primary plus one fallback.** Rejected in favor of an explicit failure; T3 cannot fall back per request, and operators can switch the model themselves when a free tier is exhausted.
+- **Moving profile B credentials to the Factory Host.** Rejected: the backend already reads B from its Modal Volume, T3 cannot share B without breaking its exclusivity (OAuth refresh-token rotation), and the move would touch about 2,000 lines of profile and login code.
+- **Reusing the Builder's agent-model catalog as the list.** Rejected: its defaults (`gpt-5.4`, `claude-opus-5-5`, Hydrogen at Extra thinking) are too heavy for drafting, and its `default` OpenCode model cannot be resolved by the backend.
+
+## Consequences
+
+- Operators change one setting instead of editing sandbox scripts, but a sandbox without the chosen provider has no working writer until the model changes or the profile is signed in.
+- ADR 0064's rule of preserving user-modified T3 selections no longer applies; a model picked in the T3 UI is replaced on the next sandbox start.
+- Model-selection logic moves from two duplicated shell heredocs to one shared Python step used at sandbox start and by Apply. The two heredocs had drifted (`setup.sh` chose the first account, `startup.sh` applied the anv, mgh, default order); both now use the `startup.sh` order.
+- T3 reloading `settings.json` on change was verified against a throwaway T3 server (the settings runtime re-materialized within 100 ms of the file write). A real text-generation request against each provider, and an end-to-end Modal launch, were not exercised.
+- Documentation, `readme.md`, and tests change with the feature; modified files stay within the universal line budget.

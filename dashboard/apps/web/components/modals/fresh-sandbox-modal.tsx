@@ -14,6 +14,8 @@ export interface FreshSandboxModalProps {
   onToast: (message: string, type?: "info" | "error" | "success") => void;
   onLaunched: (result: LaunchResponse, logs: string[]) => void;
   t3Connect: T3ConnectView;
+  /** Default Repository as typed in this form (bare name inside the org); empty when none is set. */
+  defaultRepository?: string;
 }
 
 export function FreshSandboxModal(props: FreshSandboxModalProps) {
@@ -28,13 +30,14 @@ function FreshSandboxModalContent({
   onToast,
   onLaunched,
   t3Connect,
+  defaultRepository = "",
 }: FreshSandboxModalProps) {
   const activeProf = profiles.find((p) => p.active)?.name || profiles[0]?.name || "";
   const defaultProfile = selectedProfile !== "all" ? selectedProfile : activeProf;
 
   const [mode, setMode] = useState<"repo" | "standalone">("repo");
   const [profile, setProfile] = useState(defaultProfile);
-  const [repo, setRepo] = useState("software-factory");
+  const [repo, setRepo] = useState(defaultRepository);
   const [githubBranch, setGithubBranch] = useState("main");
   const [name, setName] = useState("");
   const [testing, setTesting] = useState(false);

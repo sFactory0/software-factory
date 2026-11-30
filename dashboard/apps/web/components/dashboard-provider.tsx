@@ -24,6 +24,7 @@ import type {
   SandboxCost,
   SandboxCostsResponse,
   SandboxSummary,
+  FactorySettingsView,
   ScratchpadCatalogResponse,
   ScratchpadNoteDetailView,
   ScratchpadSection,
@@ -46,6 +47,8 @@ import { ToastViewport, type ToastKind, type ToastMessage } from "@/components/t
 import { useLaunchObserver } from "@/hooks/use-launch-observer";
 import { extractApiError } from "@/lib/format";
 import { IssueEditor } from "@/lib/issue-editor";
+import { defaultRepoSelection } from "@/lib/default-repository";
+import { launchRepositoryName } from "@dashboard/types";
 import { EMPTY_T3_CONNECT, requestT3Connect, safeT3ConnectMessage, t3ConnectNeedsPolling, t3ConnectSandboxPath, type T3ConnectLink, type T3ConnectView } from "@/lib/t3-connect";
 
 export interface BuilderDraftState {
@@ -139,8 +142,8 @@ interface DashboardContextValue {
   setSelectedNotes: React.Dispatch<
     React.SetStateAction<Record<ScratchpadSection, ScratchpadNoteDetailView | null>>
   >;
-  ideasDraft: { titleHint: string; rawText: string };
-  setIdeasDraft: React.Dispatch<React.SetStateAction<{ titleHint: string; rawText: string }>>;
+  factorySettings: FactorySettingsView | null;
+  setFactorySettings: React.Dispatch<React.SetStateAction<FactorySettingsView | null>>;
   rawDraft: { title: string; content: string };
   setRawDraft: React.Dispatch<React.SetStateAction<{ title: string; content: string }>>;
 
@@ -285,17 +288,15 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [scratchpadCatalog, setScratchpadCatalog] = useState<ScratchpadCatalogResponse>({
     config_repo: "",
     refreshed_at: null,
-    ideas_directory: "scratchpad",
     raw_directory: "raw",
-    ideas: [],
     raw: [],
   });
   const [scratchpadLoaded, setScratchpadLoaded] = useState(false);
   const [scratchpadLoading, setScratchpadLoading] = useState(false);
   const [selectedNotes, setSelectedNotes] = useState<
     Record<ScratchpadSection, ScratchpadNoteDetailView | null>
-  >({ ideas: null, raw: null });
-  const [ideasDraft, setIdeasDraft] = useState({ titleHint: "", rawText: "" });
+  >({ raw: null });
+  const [factorySettings, setFactorySettings] = useState<FactorySettingsView | null>(null);
   const [rawDraft, setRawDraft] = useState({ title: "", content: "" });
 
   // Modals
@@ -572,11 +573,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       setScratchpadCatalog(data);
       setScratchpadLoaded(true);
 
-      for (const sec of ["ideas", "raw"] as const) {
+      for (const sec of ["raw"] as const) {
         const current = selectedNotes[sec];
         if (!current) continue;
-        const list = sec === "raw" ? data.raw || [] : data.ideas || [];
-        const match = list.find((item) => item.filename === current.filename);
+        const match = (data.raw || []).find((item) => item.filename === current.filename);
         if (!match) {
           setSelectedNotes((prev) => ({ ...prev, [sec]: null }));
         } else if (match.sha !== current.sha) {
@@ -584,7 +584,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         }
       }
       showToast(
-        `Loaded ${(data.ideas || []).length} Idea(s) and ${(data.raw || []).length} Raw note(s).`,
+        `Loaded ${(data.raw || []).length} Raw note(s).`,
       );
     } catch (err) {
       showToast(
@@ -623,6 +623,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   // Initial hydration
   useEffect(() => {
+    let loadedSettings: FactorySettingsView | null = null;
+    let loadedCatalog: RepositoryCatalogCache | null = null;
     async function init() {
       if (typeof window !== "undefined") {
         try {
@@ -691,11 +693,22 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         fetch("/api/github/repos", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .then((data: RepositoryCatalogCache | null) => {
-            if (data) setRepoCatalog(data);
+            if (data) setRepoCatalog((loadedCatalog = data));
           })
           .catch((e) => console.error("Failed loading cached GitHub repos:", e)),
+        fetch("/api/settings", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data: FactorySettingsView | null) => {
+            if (data) setFactorySettings((loadedSettings = data));
+          })
+          .catch((e) => console.error("Failed loading Factory Settings:", e)),
         fetchScratchpadNotes(),
       ]);
+      // The Builder starts on the Default Repository; deselecting it returns to new-app mode.
+      const initialSelection = defaultRepoSelection(loadedSettings, loadedCatalog);
+      if (initialSelection) {
+        setBuilderDraft((prev) => (prev.repo ? prev : { ...prev, ...initialSelection }));
+      }
       await refreshAll();
 
       if (typeof window !== "undefined") {
@@ -810,12 +823,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         throw new Error(err.message);
       }
       const data = (await res.json()) as { request_id: string };
+      const nextSelection = defaultRepoSelection(factorySettings, repoCatalog);
       setBuilderDraft((prev) => ({
         ...prev,
         prompt: "",
         name: "",
-        repo: null,
-        branch: "",
+        repo: nextSelection?.repo ?? null,
+        branch: nextSelection?.branch ?? "",
         web_app: prev.template === "nextjs",
       }));
       await refreshAll(true);
@@ -828,7 +842,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     } finally {
       setBuilderSubmitting(false);
     }
-  }, [builderDraft, builderSubmitting, selectedProfile, refreshAll, trackLaunch, showToast]);
+  }, [builderDraft, builderSubmitting, selectedProfile, refreshAll, trackLaunch, showToast, factorySettings, repoCatalog]);
 
   const openFactoryApp = useCallback(
     async (app: FactoryAppView) => {
@@ -1004,7 +1018,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const accepted = await confirmAction({
         title: "Delete Note",
         message: `Permanently delete "${displayTitle}" from ${
-          noteSection === "raw" ? "config/raw" : "config/scratchpad"
+          "config/raw"
         }?`,
         confirmLabel: "Delete",
         destructive: true,
@@ -1022,14 +1036,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         }
         setScratchpadCatalog((prev) => ({
           ...prev,
-          ideas:
-            noteSection === "ideas"
-              ? (prev.ideas ?? []).filter((n) => n.filename !== filename)
-              : prev.ideas,
-          raw:
-            noteSection === "raw"
-              ? (prev.raw ?? []).filter((n) => n.filename !== filename)
-              : prev.raw,
+          raw: (prev.raw ?? []).filter((n) => n.filename !== filename),
         }));
         setSelectedNotes((prev) =>
           prev[noteSection]?.filename === filename
@@ -1181,8 +1188,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       scratchpadLoading,
       selectedNotes,
       setSelectedNotes,
-      ideasDraft,
-      setIdeasDraft,
+      factorySettings,
+      setFactorySettings,
       rawDraft,
       setRawDraft,
       refreshAll,
@@ -1252,7 +1259,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       issueEditor,
       scratchpadLoading,
       selectedNotes,
-      ideasDraft,
+      factorySettings,
       rawDraft,
       refreshAll,
       refreshApps,
@@ -1294,6 +1301,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         profiles={profiles}
         selectedProfile={selectedProfile}
         t3Connect={t3Connect}
+        defaultRepository={launchRepositoryName(factorySettings?.default_repository, factorySettings?.org ?? repoCatalog.org)}
         onClose={() => setFreshModalOpen(false)}
         onToast={showToast}
         onLaunched={(result, logs) => {

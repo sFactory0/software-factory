@@ -49,6 +49,7 @@ from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.scratchpad import scratchpad_router
 from sandbox.issues import issue_router
 from sandbox.quotas import quota_router
+from sandbox.writing_model import settings_router
 from sandbox.codex_login import login_router
 from sandbox.claude_login import login_router as claude_login_router
 from sandbox.t3_pairing import t3_pairing_router
@@ -437,6 +438,7 @@ def index_page() -> HTMLResponse:
 router.include_router(apps_router)
 router.include_router(costs_router)
 router.include_router(quota_router)
+router.include_router(settings_router)
 router.include_router(login_router)
 router.include_router(claude_login_router)
 router.include_router(scratchpad_router)

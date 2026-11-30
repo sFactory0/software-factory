@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o /usr/local/bin/sops \
     && chmod +x /usr/local/bin/sops
 
-# OpenCode binary for Scratchpad AI suggestions and Issue drafting
+# OpenCode binary for the OpenCode Writing Model (Scratchpad Issue drafting, ADR 0115)
 RUN curl -fsSL https://opencode.ai/v2/install | bash \
     && ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode
 

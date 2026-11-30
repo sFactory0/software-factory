@@ -222,7 +222,8 @@ class TestT3CodeLaunchSSH(unittest.TestCase):
 
         mock_sandbox_create.return_value = mock_sandbox
 
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with tempfile.TemporaryDirectory() as tmpdir, \
+                patch("sandbox.writing_model.apply_on_launch") as apply_writing_model:
             dotenv_file = Path(tmpdir) / ".env"
             dotenv_file.write_text("GH_TOKEN=dummy\nGH_ORG_NAME=sFactory0\n")
 
@@ -230,6 +231,9 @@ class TestT3CodeLaunchSSH(unittest.TestCase):
             args = parser.parse_args(["-r", "my-repo", "--t3"])
             run_sandbox_launch(args, repo_root=Path(tmpdir))
 
+        # The Writing Model is applied once T3 is ready; it receives the sandbox and a logger.
+        apply_writing_model.assert_called_once()
+        self.assertIs(apply_writing_model.call_args.args[0], mock_sandbox)
         mock_sandbox.exec.assert_called_with("t3", "auth", "pairing", "create", "--ttl", "24h", "--json")
         exec_calls = mock_sandbox.exec.call_args_list
         self.assertEqual(len(exec_calls), 2)

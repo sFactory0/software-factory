@@ -13,7 +13,8 @@ Factory configuration starts with the repository root `.env`; copy the tracked [
 | `CLOUDFLARE_TUNNEL_TOKEN` | Credential for an already configured sandbox application tunnel; absent token means startup skips the tunnel |
 | `MODAL_SANDBOX_TUNNEL_DOMAIN` | Display hostname for the application tunnel; does not create DNS or configure the tunnel |
 | `SSH_AUTHORIZED_KEY` | Bootstrap input populated by the launcher's `sandboxes/shared/ssh-key.pub`; configure the launcher's public-key file to change the key |
-| `OPENCODE_GO_API_KEY` | OpenCode provider key used by T3 Code |
+| `OPENCODE_GO_API_KEY` | OpenCode provider key used by T3 Code; also offers the OpenCode entry in the Writing Model list |
+| `FACTORY_WRITING_MODEL`, `FACTORY_WRITING_MODEL_DIR` | Optional sandbox startup overrides: the Writing Model entry `startup.sh`/`setup.sh` select in T3 Code (default `antigravity-hydrogen-low`) and where `writing_model.py` is imported from (default `/usr/local/lib/factory`). The launcher applies the saved Factory Settings model after T3 is ready, replacing the startup default |
 | `ANTIGRAVITY_CLIENT_ID`, `ANTIGRAVITY_CLIENT_SECRET`, `ANTIGRAVITY_TOKENS` | Antigravity OAuth configuration and Antigravity account profiles |
 | `AGE_PRIVATE_KEY` | Age private key for repository vault decryption; `SOPS_AGE_KEY` is a host resolver fallback, as is `~/.config/sops/age/keys.txt` in vault helpers |
 | `DEFAULT_GIT_NAME`, `DEFAULT_GIT_EMAIL` | Fallback sandbox Git authorship; repository-specific authorship comes from `config/env/<repo>/git.env` |

@@ -61,14 +61,14 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertIn("ANTIGRAVITY_TOKENS", content)
             self.assertIn("gemini-4-hydrogen", content)
             self.assertIn("gemini-4-hydrogen-xhigh", content)
-            self.assertIn("gemini-4-hydrogen-low", content)
+            self.assertIn("writing_model.apply", content)
+            self.assertIn("FACTORY_WRITING_MODEL", content)
             self.assertIn("gemini-3.8-flash-high", content)
             self.assertNotIn("claude-sonnet-4-6", content)
             self.assertNotIn("gpt-oss-120b-medium", content)
             self.assertNotIn("gemini-3.8-flash-medium", content)
             self.assertNotIn("Gemini 3.8 Flash (Low)", content)
-            self.assertIn("sourceControlWriterModelSelection", content)
-            self.assertIn("textGenerationModelSelection", content)
+            self.assertNotIn("sourceControlWriterModelSelection", content)  # moved to the shared module
             self.assertIn("existing_tok", content)
             self.assertIn("candidate_file", content)
 
@@ -84,6 +84,7 @@ class TestT3CodeStartup(unittest.TestCase):
             env = {
                 "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
                 "HOME": str(home_dir),
+                "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
                 "ANTIGRAVITY_CLIENT_ID": "custom-client-id.apps.googleusercontent.com",
                 "ANTIGRAVITY_CLIENT_SECRET": "custom-client-secret",
                 "ANTIGRAVITY_TOKENS": '[{"name": "Personal", "token": "mock-refresh-token"}]',
@@ -133,13 +134,14 @@ class TestT3CodeStartup(unittest.TestCase):
             env = {
                 "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
                 "HOME": str(home_dir),
+                "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
             }
             res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)
             self.assertEqual(res.returncode, 0, f"setup.sh failed: {res.stderr}")
             settings_data = json.loads(settings_path.read_text())
             self.assertEqual(settings_data["defaultThreadEnvMode"], "local")
 
-    def test_setup_script_prioritizes_first_antigravity_token_profile(self):
+    def test_setup_script_applies_the_factory_antigravity_account_order(self):
         setup_script = self.repo_root / "scripts" / "setup.sh"
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
@@ -151,6 +153,7 @@ class TestT3CodeStartup(unittest.TestCase):
             env = {
                 "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
                 "HOME": str(home_dir),
+                "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
                 "ANTIGRAVITY_TOKENS": '[{"name": "ANV", "token": "anv-token"}, {"name": "MGH", "token": "mgh-token"}]',
             }
             res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)
@@ -159,14 +162,10 @@ class TestT3CodeStartup(unittest.TestCase):
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             self.assertTrue(settings_path.exists())
             settings_data = json.loads(settings_path.read_text())
-            self.assertEqual(
-                settings_data["sourceControlWriterModelSelection"],
-                {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
-            )
-            self.assertEqual(
-                settings_data["textGenerationModelSelection"],
-                {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
-            )
+            # The shared Writing Model step uses the same account order as startup.sh (anv, mgh, then default).
+            expected = {"instanceId": "antigravity-mgh", "model": "gemini-4-hydrogen-low"}
+            self.assertEqual(settings_data["sourceControlWriterModelSelection"], expected)
+            self.assertEqual(settings_data["textGenerationModelSelection"], expected)
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
             self.assertIn("antigravity-mgh", settings_data["providerInstances"])
             self.assertEqual(settings_data["providerInstances"]["antigravity"]["displayName"], "ANV")
@@ -313,6 +312,7 @@ class TestT3CodeStartup(unittest.TestCase):
             env = {
                 "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
                 "HOME": str(home_dir),
+                "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
                 "ANTIGRAVITY_TOKENS": '[{"name": "Default", "token": "mock-refresh-token"}]',
             }
             res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)

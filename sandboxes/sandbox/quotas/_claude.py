@@ -127,7 +127,8 @@ class ClaudeQuotaProfile:
         except Exception:
             raise QuotaError("Claude quota service request failed") from None
 
-    def ping(self) -> None:
+    def _invoke(self, args: list[str], *, timeout: int, text: str | None = None, failure: str):
+        """Run the Claude CLI in an isolated profile home and retain any rotated credentials."""
         if not shutil.which("claude"):
             raise QuotaError("Claude CLI is not installed in the Quota Refresher image")
         with tempfile.TemporaryDirectory(prefix="claude-quota-") as directory:
@@ -140,19 +141,33 @@ class ClaudeQuotaProfile:
                 config = home / ".claude.json"
                 config.write_bytes(self.config_bytes)
                 config.chmod(0o600)
+            options = {"input": text} if text is not None else {"stdin": subprocess.DEVNULL}
             try:
-                result = subprocess.run(["claude", "-p", "ping", "--model", self.ping_model,
-                    "--no-session-persistence", "--tools", ""], env=_ping_env(home),
-                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, check=False)
+                result = subprocess.run(args, env=_ping_env(home), capture_output=True, text=True,
+                                        timeout=timeout, check=False, **options)
             except (OSError, subprocess.TimeoutExpired):
-                raise QuotaError("Claude dummy request could not complete") from None
+                raise QuotaError(f"{failure} could not complete") from None
             finally:
                 if auth.exists():
                     updated = auth.read_bytes()
                     if updated != baseline:
                         self.latest_creds = updated
-            if result.returncode:
-                raise QuotaError("Claude dummy request failed; check profile B's saved login")
+            return result
+
+    def ping(self) -> None:
+        result = self._invoke(["claude", "-p", "ping", "--model", self.ping_model,
+                               "--no-session-persistence", "--tools", ""], timeout=60, failure="Claude dummy request")
+        if result.returncode:
+            raise QuotaError("Claude dummy request failed; check profile B's saved login")
+
+    def generate(self, prompt: str, model: str, effort: str = "low") -> str:
+        """One tool-less completion on profile B for the Writing Model."""
+        result = self._invoke(["claude", "-p", "--model", model, "--effort", effort,
+                               "--no-session-persistence", "--tools", ""],
+                              timeout=120, text=prompt, failure="Claude request")
+        if result.returncode or not (result.stdout or "").strip():
+            raise QuotaError("Claude request failed; check profile B's saved login")
+        return result.stdout
 
 
 @contextmanager

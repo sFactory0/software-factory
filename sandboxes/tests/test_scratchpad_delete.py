@@ -1,4 +1,4 @@
-"""Unit and REST API tests for Scratchpad Idea/Raw note deletion."""
+"""Unit and REST API tests for Scratchpad Raw note deletion."""
 
 from __future__ import annotations
 
@@ -48,45 +48,28 @@ class TestScratchpadDelete(unittest.TestCase):
 
         mock_req.side_effect = [(404, {"message": "Not Found"})]
         with self.assertRaises(FileNotFoundError):
-            delete_scratchpad_note("sFactory0", filename="missing.md", token="tok", section="ideas")
+            delete_scratchpad_note("sFactory0", filename="missing.md", token="tok", section="raw")
+        with self.assertRaises(ValueError):
+            delete_scratchpad_note("sFactory0", filename="old.md", token="tok", section="ideas")
 
     def test_delete_scratchpad_route_updates_cache_and_enforces_auth(self):
-        self.assertEqual(self.unauth_client.delete("/api/scratchpad/notes/idea.md?section=ideas").status_code, 401)
+        self.assertEqual(self.unauth_client.delete("/api/scratchpad/notes/dump.md?section=raw").status_code, 401)
 
-        self.store.record_scratchpad_commit(
-            "sFactory0/config",
-            CachedScratchpadNote(
-                section="ideas",
-                filename="idea.md",
-                slug="idea",
-                path="scratchpad/idea.md",
-                title="Idea",
-                sha="s1",
-                size=10,
-            ),
-            "# Idea\n\nBody\n",
-        )
-        self.store.record_scratchpad_commit(
-            "sFactory0/config",
-            CachedScratchpadNote(
-                section="raw",
-                filename="dump.md",
-                slug="dump",
-                path="raw/dump.md",
-                title="Dump",
-                sha="r1",
-                size=5,
-            ),
-            "hello",
-        )
+        for name, sha in (("dump.md", "r1"), ("keep.md", "r2")):
+            self.store.record_scratchpad_commit(
+                "sFactory0/config",
+                CachedScratchpadNote(section="raw", filename=name, slug=name[:-3], path=f"raw/{name}",
+                                     title=name[:-3].title(), sha=sha, size=5),
+                "hello",
+            )
 
         deleted_calls = []
 
-        def fake_delete(owner, *, filename, token, section="ideas"):
+        def fake_delete(owner, *, filename, token, section="raw"):
             if filename == "missing.md":
                 raise FileNotFoundError("not found")
             deleted_calls.append((owner, filename, section))
-            return f"{'scratchpad' if section == 'ideas' else 'raw'}/{filename}"
+            return f"raw/{filename}"
 
         set_scratchpad_overrides(
             delete_note_fn=fake_delete,
@@ -94,24 +77,19 @@ class TestScratchpadDelete(unittest.TestCase):
             store_fn=lambda: self.store,
         )
 
-        res = self.client.delete("/api/scratchpad/notes/raw.md?section=bad")
-        self.assertEqual(res.status_code, 422)
+        self.assertEqual(self.client.delete("/api/scratchpad/notes/raw.md?section=bad").status_code, 422)
+        self.assertEqual(self.client.delete("/api/scratchpad/notes/raw.md?section=ideas").status_code, 422)
+        self.assertEqual(self.client.delete("/api/scratchpad/notes/UPPER.md?section=raw").status_code, 400)
+        self.assertEqual(self.client.delete("/api/scratchpad/notes/missing.md?section=raw").status_code, 404)
 
-        res_bad_name = self.client.delete("/api/scratchpad/notes/UPPER.md?section=ideas")
-        self.assertEqual(res_bad_name.status_code, 400)
-
-        res_404 = self.client.delete("/api/scratchpad/notes/missing.md?section=ideas")
-        self.assertEqual(res_404.status_code, 404)
-
-        res_ok = self.client.delete("/api/scratchpad/notes/idea.md?section=ideas")
+        res_ok = self.client.delete("/api/scratchpad/notes/dump.md?section=raw")
         self.assertEqual(res_ok.status_code, 200)
-        self.assertEqual(res_ok.json(), {"section": "ideas", "filename": "idea.md", "path": "scratchpad/idea.md", "deleted": True})
-        self.assertEqual(deleted_calls, [("sFactory0", "idea.md", "ideas")])
+        self.assertEqual(res_ok.json(), {"section": "raw", "filename": "dump.md", "path": "raw/dump.md", "deleted": True})
+        self.assertEqual(deleted_calls, [("sFactory0", "dump.md", "raw")])
 
         cat = self.store.get_scratchpad_catalog()
-        self.assertEqual(cat.ideas, [])
-        self.assertNotIn("scratchpad/idea.md", cat.bodies)
-        self.assertEqual([n.filename for n in cat.raw], ["dump.md"])
+        self.assertNotIn("raw/dump.md", cat.bodies)
+        self.assertEqual([n.filename for n in cat.raw], ["keep.md"])
 
         scratchpad_tsx = (
             Path(__file__).resolve().parents[2] / "dashboard" / "apps" / "web" / "app" / "scratchpad" / "page.tsx"

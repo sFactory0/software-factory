@@ -420,6 +420,8 @@ class SandboxLauncher:
             t3_pair_url, t3_qr_code = _setup_t3(sandbox, t3_url, t3_ssh_alias)
             if t3_pair_url:
                 self._emit_log(f"✓ T3 Code server ready: {t3_pair_url}")
+            from sandbox.writing_model import apply_on_launch
+            apply_on_launch(sandbox, {**os.environ, **creds.extra_env}, self._emit_log)
 
         ssh_cmd, ssh_config_snippet = None, None
         instance_name = sandbox_name

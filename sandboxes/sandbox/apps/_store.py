@@ -24,6 +24,7 @@ from sandbox.codex_login import CodexStateMixin
 from sandbox.claude_login import ClaudeStateMixin
 from sandbox.issues import IssueStateMixin
 from sandbox.quotas import QuotaStateMixin
+from sandbox.writing_model import FactorySettingsMixin
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ class FactoryStateStore(
     CodexStateMixin,
     ClaudeStateMixin,
     IssueStateMixin,
+    FactorySettingsMixin,
 ):
     """Thread-safe WAL SQLite persistence for Factory Backend domain state."""
 
@@ -277,12 +279,11 @@ class FactoryStateStore(
         self,
         config_repo: str,
         refreshed_at: str,
-        ideas: list[CachedScratchpadNote],
         raw: list[CachedScratchpadNote],
     ) -> ScratchpadCatalogCache:
-        """Persists refreshed Idea/Raw lists while retaining valid matching-SHA body caches."""
+        """Persists the refreshed Raw list while retaining valid matching-SHA body caches."""
         return self._mutate_scratchpad_catalog(
-            lambda cur: merge_refreshed_scratchpad_catalog(cur, config_repo, refreshed_at, ideas, raw)
+            lambda cur: merge_refreshed_scratchpad_catalog(cur, config_repo, refreshed_at, raw)
         )
 
     def record_scratchpad_commit(
@@ -291,7 +292,7 @@ class FactoryStateStore(
         note: CachedScratchpadNote,
         content: str,
     ) -> ScratchpadCatalogCache:
-        """Records a newly committed Idea or Raw note and its body in the Scratchpad Catalog Cache."""
+        """Records a newly committed Raw note and its body in the Scratchpad Catalog Cache."""
         return self._mutate_scratchpad_catalog(
             lambda cur: apply_scratchpad_commit(cur, config_repo, note, content)
         )

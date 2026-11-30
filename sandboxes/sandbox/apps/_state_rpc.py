@@ -13,7 +13,7 @@ READ_ONLY_STATE_OPERATIONS = frozenset({
     "get_app", "list_apps", "list_apps_and_primes",
     "get_launch",
     "get_prime", "list_primes",
-    "get_repo_catalog", "get_scratchpad_catalog",
+    "get_repo_catalog", "get_scratchpad_catalog", "get_factory_settings",
     "get_dashboard_deploy", "get_latest_dashboard_deploy",
     "get_docs_deploy", "get_latest_docs_deploy",
 })
@@ -28,7 +28,7 @@ _OPERATIONS = READ_ONLY_STATE_OPERATIONS | frozenset({
     "create_app_and_launch", "record_launch_stage", "append_launch_logs",
     "claim_prime", "bind_prime_sandbox", "mark_prime_ready",
     "mark_prime_stopped", "release_prime_claim", "reserve_dev_port", "fail_launch_request",
-    "save_repo_catalog", "save_scratchpad_catalog",
+    "save_repo_catalog", "save_scratchpad_catalog", "save_factory_settings",
     "record_scratchpad_commit", "cache_scratchpad_body", "delete_scratchpad_note_cache",
     "claim_launch_execution", "assert_request_active", "complete_launch_request",
     "create_dashboard_deploy", "update_dashboard_deploy",
