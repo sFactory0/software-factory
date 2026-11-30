@@ -97,7 +97,7 @@ def test_runner_dispatches_claude_when_profile_volume_configured(monkeypatch):
     monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "profiles")
     store = MagicMock()
     run = Run(id="r", source="check", started_at=datetime.now(timezone.utc))
-    state = SimpleNamespace(active_run=run, enabled=True)
+    state = SimpleNamespace(active_run=run, enabled=True, profiles=[])
     store.get_quota_state.return_value = state
     store.finish_quota_run.side_effect = lambda run: run
     monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda: [])

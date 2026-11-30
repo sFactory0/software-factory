@@ -12,6 +12,7 @@ interface QuotaContextValue {
   reload: () => Promise<void>;
   run: (source: "manual" | "check") => Promise<void>;
   setEnabled: (enabled: boolean) => Promise<void>;
+  setHistoryPage: (page: number) => Promise<void>;
 }
 
 const QuotaContext = createContext<QuotaContextValue | null>(null);
@@ -27,22 +28,31 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const inFlightRef = useRef(false);
+  const pageRef = useRef(1);
+  const requestRef = useRef(0);
+  const inFlightRef = useRef<{ page: number; id: number } | null>(null);
 
-  const load = useCallback(async ({ manual = false }: { manual?: boolean } = {}) => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
+  const load = useCallback(async ({ manual = false, force = false }: { manual?: boolean; force?: boolean } = {}) => {
+    const page = pageRef.current;
+    if (!force && inFlightRef.current?.page === page) return;
+    const id = ++requestRef.current;
+    inFlightRef.current = { page, id };
     if (manual) setRefreshing(true);
     try {
-      const response = await fetch("/api/quotas", { cache: "no-store" });
+      const response = await fetch(`/api/quotas?page=${page}`, { cache: "no-store" });
       if (!response.ok) throw new Error((await extractApiError(response)).message);
-      setState(await response.json());
+      const next: QuotaState = await response.json();
+      if (id !== requestRef.current) return;
+      pageRef.current = next.history_page;
+      setState(next);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Quota status unavailable");
+      if (id === requestRef.current) setError(err instanceof Error ? err.message : "Quota status unavailable");
     } finally {
-      inFlightRef.current = false;
-      if (manual) setRefreshing(false);
+      if (id === requestRef.current) {
+        inFlightRef.current = null;
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -61,7 +71,7 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
       });
       if (!response.ok) throw new Error((await extractApiError(response)).message);
-      await load();
+      await load({ force: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Quota action failed");
     } finally {
@@ -74,6 +84,10 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
       reload: () => load({ manual: true }),
       run: (source) => post("refresh", { source }),
       setEnabled: (enabled) => post("settings", { enabled }),
+      setHistoryPage: async (page) => {
+        pageRef.current = Math.max(1, page);
+        await load({ manual: true });
+      },
     }}>
       {children}
     </QuotaContext.Provider>

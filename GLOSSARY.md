@@ -206,6 +206,15 @@ _Avoid_: Unqualified profile
 **Quota Refresher**:
 The factory capability that checks provider quota windows and starts eligible unused windows with a minimal request.
 
+**Automatic Refresher**:
+The scheduled operation of the Quota Refresher. It can be enabled or paused independently of operator-triggered runs.
+
+**Quota Ping**:
+A minimal provider request made by the Quota Refresher to start an eligible unused quota window. A successful request does not itself confirm the window's reset time.
+
+**Pending Reset**:
+A successful Quota Ping for which the provider has not yet reported the five-hour window's reset time.
+
 **Shared Agent Configuration**:
 Factory-maintained editor and agent settings supplied to Development Sandboxes.
 

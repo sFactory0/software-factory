@@ -45,6 +45,7 @@ class ProfileResult(BaseModel):
     quota: QuotaNumbers | None = None
     last_ping_at: datetime | None = None
     last_ping_attempt_at: datetime | None = None
+    reset_pending: bool = False
     action: str = "not_checked"
     error: str | None = None
 
@@ -59,12 +60,24 @@ class Run(BaseModel):
     error: str | None = None
 
 
+class RefresherSettingChange(BaseModel):
+    changed_at: datetime
+    enabled: bool
+
+
 class QuotaState(BaseModel):
     enabled: bool = True
     active_run: Run | None = None
     last_run: Run | None = None
     profiles: list[ProfileResult] = Field(default_factory=list)
     history: list[Run] = Field(default_factory=list)
+    settings_history: list[RefresherSettingChange] = Field(default_factory=list)
+
+
+class QuotaPage(QuotaState):
+    history_page: int = 1
+    history_page_size: int = 20
+    history_total: int = 0
 
 
 def ping_skip_reason(quota: QuotaNumbers) -> str | None:

@@ -9,6 +9,7 @@ export interface QuotaProfile {
   checked_at: string | null;
   quota: { five_hour: QuotaWindow; weekly: QuotaWindow } | null;
   last_ping_at: string | null;
+  reset_pending?: boolean;
   action: string;
   error: string | null;
 }
@@ -29,4 +30,8 @@ export interface QuotaState {
   last_run: QuotaRun | null;
   profiles: QuotaProfile[];
   history: QuotaRun[];
+  history_page: number;
+  history_page_size: number;
+  history_total: number;
+  settings_history: { changed_at: string; enabled: boolean }[];
 }

@@ -213,17 +213,19 @@ The source request models and FastAPI `/openapi.json` schema provide field-level
 
 ## Quota Refresher
 
-The authenticated `/quotas` dashboard page shows numeric five-hour/weekly remaining quotas, reset countdowns, last check/ping timestamps, per-profile errors, and the last 20 run records. A header indicator links to the page. The feature monitors dynamically configured `ANTIGRAVITY_TOKENS` profiles, **Codex B only**, and **Claude B only** (when `CLAUDE_PROFILE_VOLUME_PREFIX` is configured); A/C are reserved for sandbox launches.
+The authenticated `/quotas` dashboard page shows numeric five-hour/weekly remaining quotas, reset countdowns, last check/ping timestamps, per-profile errors, and a responsive card grid of all runs from the past 72 hours, fetched 20 at a time. A header indicator links to the page. The feature monitors dynamically configured `ANTIGRAVITY_TOKENS` profiles, **Codex B only**, and **Claude B only** (when `CLAUDE_PROFILE_VOLUME_PREFIX` is configured); A/C are reserved for sandbox launches.
 
 Deploying the dashboard also starts the `quota-cron` sidecar from `dashboard/quota-cron/` in `/opt/sandbox-dashboard`. It dispatches `POST /api/quotas/refresh` with `{"source":"cron"}` to `http://factory-backend:8000` every 30 minutes at UTC minute 00/30 using the existing Basic credentials. Provider tokens remain inside the Factory Backend host container. The webhook returns 202 after claiming a durable SQLite run and starting an in-process background quota refresh thread with native provider CLIs (`codex`, `claude`, `antigravity`). It does not launch a Development Sandbox. Concurrent requests return 409.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/quotas` | Cached observations, enable state, current run, and history |
+| GET | `/api/quotas?page=1` | Cached observations, enable state, current run, one history page (20 runs), `history_page`, `history_page_size`, `history_total`, and the last 10 `settings_history` changes |
 | POST | `/api/quotas/settings` | Set `{"enabled":true}` or `false` for automatic runs |
 | POST | `/api/quotas/refresh` | Dispatch `source`: `cron`, `manual`, or `check` |
 
-All three routes require Basic Auth. `check` is quota-read-only; manual refresh bypasses quiet hours and automatic pause. Both ping sources enforce the weekly/unused-window guards, profile-B ownership checks, and durable duplicate suppression. Failures never replace missing numbers with guesses. See [AI tooling](ai-tooling.md#quota-refresher) for eligibility and [ADR 0104](../adr/0104-quota-refresher-and-vps-cron.md) / [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md) for rollout details.
+Pages are numbered from 1; out-of-range pages clamp to the last available page. GET remains read-only and hides history older than 72 hours; scheduled run updates also delete it from storage. Settings responses likewise return at most 20 history records. Each actual enable/pause change appends its UTC `changed_at` and resulting `enabled` value to a separate 10-entry audit, with no invented entries for changes before logging was introduced.
+
+All three routes require Basic Auth. `check` is quota-read-only; manual refresh bypasses quiet hours and automatic pause. Both ping sources enforce the weekly/unused-window guards, profile-B ownership checks, and durable duplicate suppression. A successful ping may have `reset_pending: true` until the provider supplies a reset time. Bounded follow-up reads publish progress without sending another ping or clearing its cooldown. Failures never replace missing numbers with guesses. See [AI tooling](ai-tooling.md#quota-refresher) for eligibility and [ADR 0104](../adr/0104-quota-refresher-and-vps-cron.md) / [ADR 0111](../adr/0111-factory-host-backend-and-sqlite-state.md) for rollout details.
 
 ## Credentials, snapshots, and service lifecycle
 

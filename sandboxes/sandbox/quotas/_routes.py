@@ -2,10 +2,10 @@
 
 from typing import Callable, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, StrictBool
 
-from ._models import QuotaState, Run, utc_now
+from ._models import QuotaPage, Run, utc_now
 
 quota_router = APIRouter(prefix="/api/quotas", tags=["quotas"])
 _dispatch: Callable | None = None
@@ -29,14 +29,22 @@ class SettingsPayload(BaseModel):
     enabled: StrictBool
 
 
-@quota_router.get("", response_model=QuotaState)
-def quota_status():
-    return _store().get_quota_state()
+def _page(state, page=1):
+    total = len(state.history)
+    page = min(page, max(1, (total + 19) // 20))
+    offset = (page - 1) * 20
+    return QuotaPage(**state.model_dump(exclude={"history"}), history=state.history[offset:offset + 20],
+                     history_page=page, history_total=total)
 
 
-@quota_router.post("/settings", response_model=QuotaState)
+@quota_router.get("", response_model=QuotaPage)
+def quota_status(page: int = Query(default=1, ge=1)):
+    return _page(_store().get_quota_state(), page)
+
+
+@quota_router.post("/settings", response_model=QuotaPage)
 def quota_settings(payload: SettingsPayload):
-    return _store().set_quota_enabled(payload.enabled)
+    return _page(_store().set_quota_enabled(payload.enabled))
 
 
 @quota_router.post("/refresh", status_code=202, response_model=Run)

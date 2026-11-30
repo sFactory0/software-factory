@@ -1,12 +1,37 @@
 """Quota policy orchestration; provider work stays outside the state authority."""
 
 from contextlib import nullcontext
+from datetime import timedelta
+from time import sleep
 from zoneinfo import ZoneInfo
 
 import os
 
 from . import _antigravity, _claude, _codex
 from ._models import ProfileResult, QuotaError, Run, ping_skip_reason, utc_now
+
+RESET_RECHECK_DELAYS = (15, 30, 60, 120)
+RECHECK_RUN_BUDGET = timedelta(minutes=9)
+
+
+def _observe(account, row):
+    row.quota = account.fetch_numbers()
+    row.checked_at = utc_now()
+    if row.quota.five_hour.reset_at is not None:
+        row.reset_pending = False
+
+
+def _observe_ping(store, run, account, row):
+    row.reset_pending = True
+    _observe(account, row)
+    store.record_quota_observation(run.id, row)
+    for delay in RESET_RECHECK_DELAYS:
+        # Keep follow-up reads below the worker/claim budget, even with several profiles.
+        if not row.reset_pending or utc_now() + timedelta(seconds=delay + 60) >= run.started_at + RECHECK_RUN_BUDGET:
+            break
+        sleep(delay)
+        _observe(account, row)
+        store.record_quota_observation(run.id, row)
 
 
 def _quiet_hours():
@@ -16,9 +41,11 @@ def _quiet_hours():
 def _check_profile(store, run, provider, name, open_profile):
     row = ProfileResult(provider=provider, profile=name)
     try:
+        previous = next((p for p in store.get_quota_state().profiles if (p.provider, p.profile) == (provider, name)), None)
+        if previous:
+            row.reset_pending = previous.reset_pending
         with open_profile() as account:
-            row.quota = account.fetch_numbers()
-            row.checked_at = utc_now()
+            _observe(account, row)
             reason = "check_only" if run.source == "check" else ping_skip_reason(row.quota)
             if run.source == "cron" and _quiet_hours():
                 reason = "quiet_hours"
@@ -30,8 +57,7 @@ def _check_profile(store, run, provider, name, open_profile):
                 account.ping()
                 row.last_ping_at = utc_now()
                 row.action = "pinged"
-                row.quota = account.fetch_numbers()
-                row.checked_at = utc_now()
+                _observe_ping(store, run, account, row)
     except Exception as exc:
         row.action = "error"
         row.quota = None  # Never display stale/guessed numbers as a current observation.

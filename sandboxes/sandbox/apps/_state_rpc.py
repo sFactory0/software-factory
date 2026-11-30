@@ -23,7 +23,7 @@ _OPERATIONS = READ_ONLY_STATE_OPERATIONS | frozenset({
     "discard_issue_draft", "claim_issue_publication", "finish_issue_publication",
     "codex_profile_operation",
     "claude_profile_operation",
-    "set_quota_enabled", "claim_quota_run", "finish_quota_run", "reserve_quota_ping",
+    "set_quota_enabled", "claim_quota_run", "finish_quota_run", "reserve_quota_ping", "record_quota_observation",
     "delete_app", "delete_apps_for_sandbox", "update_app_if_current_request",
     "create_app_and_launch", "record_launch_stage", "append_launch_logs",
     "claim_prime", "bind_prime_sandbox", "mark_prime_ready",

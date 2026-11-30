@@ -91,7 +91,7 @@ def test_failed_ping_is_not_retried_in_same_window(store, accounts):
     assert accounts.ping.call_count == 2
 
 
-def test_lease_recovery_history_bound_and_fencing(store):
+def test_lease_recovery_preserves_recent_history_and_fencing(store):
     old = store.claim_quota_run("manual")
     monkeypatch_time = NOW + timedelta(minutes=13)
     from unittest.mock import patch
@@ -105,7 +105,7 @@ def test_lease_recovery_history_bound_and_fencing(store):
         store.finish_quota_run(fresh)
         for _ in range(25):
             store.finish_quota_run(store.claim_quota_run("check"))
-    assert len(store.get_quota_state().history) == 20
+    assert len(store.get_quota_state().history) == 27
 
 
 def test_api_auth_settings_dispatch_and_overlap(store, monkeypatch):
