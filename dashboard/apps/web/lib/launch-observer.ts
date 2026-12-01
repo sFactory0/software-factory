@@ -11,7 +11,6 @@ export interface LaunchObserverDeps {
   publish: (data: LaunchStatusResponse | null) => void;
   refresh: () => Promise<void>;
   setRequestId: (requestId: string | null) => void;
-  navigate: (url: string) => void;
   schedule?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   cancel?: (timerId: ReturnType<typeof setTimeout>) => void;
   reportError?: (error: unknown) => void;
@@ -35,14 +34,12 @@ export function createLaunchObserver({
   publish,
   refresh,
   setRequestId,
-  navigate,
   schedule = setTimeout,
   cancel = clearTimeout,
   reportError = console.error,
   interval = 1500,
 }: LaunchObserverDeps): LaunchObserver {
   let active: ActiveSession | null = null;
-  const handedOff = new Set<string>();
 
   function stop(): void {
     const previous = active;
@@ -78,15 +75,8 @@ export function createLaunchObserver({
       if (terminal) {
         await refresh();
         if (active !== session) return;
-        if (
-          data.request.status === "ready" &&
-          data.request.handoff_url &&
-          !handedOff.has(session.id)
-        ) {
-          handedOff.add(session.id);
-          setRequestId(null);
-          navigate(data.request.handoff_url);
-        }
+        // A ready workspace waits for the operator to press Open; nothing opens by itself.
+        if (data.request.status === "ready") setRequestId(null);
       }
     } catch (error) {
       const isAbort = error instanceof Error && error.name === "AbortError";

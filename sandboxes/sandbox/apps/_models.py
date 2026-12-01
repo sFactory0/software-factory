@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -25,7 +25,6 @@ DEFAULT_BUILDER_PROVIDER = "antigravity"
 DEFAULT_BUILDER_MODEL = "gemini-4-hydrogen"
 DEFAULT_APP_BASE_PORT = 3001
 
-HANDOFF_TOKEN_TTL_SECONDS = 300
 MAX_LAUNCH_LOG_LINES = 80
 
 LaunchStatus = Literal[
@@ -41,25 +40,10 @@ LaunchStatus = Literal[
 RESUMABLE_STEPS: tuple[LaunchStatus, ...] = ("scaffolding_workspace", "waiting_t3", "starting_thread")
 
 
-def utc_now_iso(*, offset_seconds: int = 0) -> str:
-    """Returns the current UTC timestamp (optionally shifted) in ISO 8601 format."""
-    now = datetime.now(timezone.utc)
-    if offset_seconds:
-        now = now + timedelta(seconds=offset_seconds)
-    return now.isoformat()
+def utc_now_iso() -> str:
+    """Returns the current UTC timestamp in ISO 8601 format."""
+    return datetime.now(timezone.utc).isoformat()
 
-
-def is_iso_expired(timestamp: str | None) -> bool:
-    """Returns True when an ISO 8601 timestamp parses and lies at or before now."""
-    if not timestamp:
-        return False
-    try:
-        parsed = datetime.fromisoformat(timestamp)
-    except ValueError:
-        return False
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed <= datetime.now(timezone.utc)
 
 
 class ModelOption(BaseModel):
@@ -89,6 +73,7 @@ class CreateAppPayload(BaseModel):
     branch: str | None = None
     template: AppTemplateKind = "nextjs"
     web_app: bool | None = None
+    grill_with_docs: bool = False
     mobile_app: bool = False
     vm: bool = True
     memory: int | None = 1
@@ -167,6 +152,7 @@ class FactoryAppRecord(BaseModel):
     repo_base_path: str | None = None
     template: AppTemplateKind = "nextjs"
     web_app: bool = True
+    grill_with_docs: bool = False
     mobile_app: bool = False
     vm: bool = True
     memory: int | None = 1
@@ -233,8 +219,6 @@ class LaunchRequestRecord(BaseModel):
     current_label: str = "Queued launch request"
     steps: list[LaunchStep] = Field(default_factory=list)
     logs: list[str] = Field(default_factory=list)
-    handoff_url: str | None = None
-    handoff_expires_at: str | None = None
     error: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
@@ -251,12 +235,10 @@ class LaunchRequestRecord(BaseModel):
         label: str,
         *,
         log_lines: list[str] | None = None,
-        handoff_url: str | None = None,
-        handoff_expires_at: str | None = None,
         error: str | None = None,
         failed_step: LaunchStatus | None = None,
     ) -> LaunchRequestRecord:
-        """Returns a copy advancing step timeline, logs, and terminal handoff/error fields."""
+        """Returns a copy advancing step timeline, logs, and the terminal error field."""
         base_steps = self.steps or initial_launch_steps()
         next_steps = fail_launch_steps(base_steps) if status == "failed" else advance_launch_steps(base_steps, status)
         next_logs = [*self.logs, *(log_lines or [])][-MAX_LAUNCH_LOG_LINES:]
@@ -266,18 +248,10 @@ class LaunchRequestRecord(BaseModel):
                 "current_label": label,
                 "steps": next_steps,
                 "logs": next_logs,
-                "handoff_url": handoff_url if handoff_url is not None else self.handoff_url,
-                "handoff_expires_at": handoff_expires_at if handoff_expires_at is not None else self.handoff_expires_at,
                 "error": error,
                 "failed_step": failed_step if status == "failed" else None,
             }
         )
-
-    def scrub_expired_handoff(self) -> tuple[LaunchRequestRecord, bool]:
-        """Clears a persisted #token= handoff URL once its 5-minute TTL has expired."""
-        if self.handoff_url and self.handoff_expires_at and is_iso_expired(self.handoff_expires_at):
-            return self.model_copy(update={"handoff_url": None}), True
-        return self, False
 
 
 class LaunchStatusResponse(BaseModel):
@@ -299,7 +273,7 @@ STEP_DEFINITIONS: tuple[tuple[LaunchStatus, str], ...] = (
     ("launching_sandbox", "Provisioning Modal sandbox"),
     ("scaffolding_workspace", "Preparing Git workspace"),
     ("waiting_t3", "Waiting for T3 Code Server"),
-    ("starting_thread", "Starting agent thread & pairing"),
+    ("starting_thread", "Starting agent thread"),
 )
 
 DEFAULT_ANTIGRAVITY_MODELS: list[ModelChoice] = [
@@ -389,6 +363,7 @@ def build_factory_app_record(
         repo_base_path=repo_base_path,
         template=payload.template,
         web_app=web_app,
+        grill_with_docs=payload.grill_with_docs,
         mobile_app=mobile_app,
         vm=effective_vm,
         memory=effective_memory,

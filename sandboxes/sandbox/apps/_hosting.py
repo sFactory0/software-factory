@@ -63,18 +63,6 @@ def check_sandbox_choice(store: FactoryStateStore, app: FactoryAppRecord | Any, 
     return record
 
 
-def has_sibling_repo_app(store: FactoryStateStore, app: FactoryAppRecord) -> bool:
-    """Returns True when another app on the same sandbox shares app.repo_base_path."""
-    if not (app.sandbox_id and app.repo_base_path):
-        return False
-    return any(
-        other.app_id != app.app_id
-        and other.sandbox_id == app.sandbox_id
-        and other.repo_base_path == app.repo_base_path
-        for other in store.list_apps()
-    )
-
-
 def probe_sandbox_liveness(
     client_for_profile_fn: Callable[[str], Any],
     sandbox_from_id_fn: Callable[..., Any],

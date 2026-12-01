@@ -214,6 +214,7 @@ nav:
     - '0126: Factory Dashboard OpenCode Sign-in': adr/0126-factory-dashboard-opencode-sign-in.md
     - '0127: Configurable Quota Refresher Settings': adr/0127-configurable-quota-refresher-settings.md
     - '0128: Editable Issue Improvement Prompt': adr/0128-editable-issue-improvement-prompt.md
+    - '0129: Removing a Builder Workspace Settles Its Thread': adr/0129-removing-a-builder-workspace-settles-its-thread.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

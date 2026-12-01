@@ -20,7 +20,7 @@ function setup({
   const inventory = { reloadSilently: vi.fn(async () => undefined), snapshot: () => ({ sandboxes: [], apps: [] }) as never };
   const notify = vi.fn();
   const confirm = vi.fn(async () => true);
-  const browser = { setLaunchId: vi.fn(), navigate: vi.fn() };
+  const browser = { setLaunchId: vi.fn() };
   const defaults = { selection };
   const builder = createBuilder(
     {
@@ -45,11 +45,12 @@ afterEach(() => {
 });
 
 describe("Builder draft rules", () => {
-  it("starts as a new Next.js web app on the defaults", () => {
+  it("starts as a new Next.js app with Web App unchecked and Grill with Docs checked", () => {
     expect(setup().draft()).toMatchObject({
       repo: null,
       template: "nextjs",
-      web_app: true,
+      web_app: false,
+      grill_with_docs: true,
       mobile_app: false,
       vm: true,
       memory: 1,
@@ -65,11 +66,11 @@ describe("Builder draft rules", () => {
     expect(draft()).toMatchObject({ repo: "sFactory0/other", branch: "main" });
   });
 
-  it("selecting the repository again returns to new-app mode, with the web app following the template", () => {
+  it("selecting the repository again returns to new-app mode, with Web App unchecked", () => {
     const { builder, draft } = setup();
     builder.toggleRepository({ full_name: "sFactory0/app", default_branch: "main" });
     builder.toggleRepository({ full_name: "sFactory0/app", default_branch: "main" });
-    expect(draft()).toMatchObject({ repo: null, branch: "", web_app: true });
+    expect(draft()).toMatchObject({ repo: null, branch: "", web_app: false });
 
     builder.selectTemplate("blank");
     builder.toggleRepository({ full_name: "sFactory0/app" });
@@ -96,10 +97,10 @@ describe("Builder draft rules", () => {
     expect(draft()).toMatchObject({ provider: "claude", model: "opus", thought_level: "" });
   });
 
-  it("switching template keeps the web app on for Next.js and turns both app flavours off for blank", () => {
-    const { builder, draft } = setup({ initial: { draft: draftWith({ mobile_app: true, web_app: false }) } });
+  it("switching template never ticks Web App, and blank also turns the mobile flavour off", () => {
+    const { builder, draft } = setup({ initial: { draft: draftWith({ mobile_app: true, web_app: true }) } });
     builder.selectTemplate("nextjs");
-    expect(draft()).toMatchObject({ template: "nextjs", web_app: true, mobile_app: true });
+    expect(draft()).toMatchObject({ template: "nextjs", web_app: false, mobile_app: true });
     builder.selectTemplate("blank");
     expect(draft()).toMatchObject({ template: "blank", web_app: false, mobile_app: false });
   });
@@ -222,10 +223,21 @@ describe("launching", () => {
       t3_usage_volume: "t3code-usage-v1",
       profile: "alpha",
     });
-    expect(draft()).toMatchObject({ prompt: "", name: "", repo: "sFactory0/software-factory", branch: "develop", web_app: true });
+    expect(draft()).toMatchObject({ prompt: "", name: "", repo: "sFactory0/software-factory", branch: "develop", web_app: false, grill_with_docs: true });
     expect(browser.setLaunchId).toHaveBeenCalledWith("req-1");
     expect(inventory.reloadSilently).toHaveBeenCalled();
     expect(builder.snapshot()).toMatchObject({ submitting: false, activeLaunch: { request: { status: "failed" } } });
+  });
+
+  it("sends Web App and Grill with Docs exactly as chosen", async () => {
+    const calls = launchBackend("failed");
+    const posted = async (patch: Partial<BuilderDraftState>) => {
+      const { builder } = setup({ initial: { draft: draftWith({ prompt: "go", ...patch }) } });
+      await builder.submit();
+      return JSON.parse(String(calls.filter((c) => c.url === "/api/apps").at(-1)?.init?.body));
+    };
+    expect(await posted({})).toMatchObject({ web_app: false, grill_with_docs: true });
+    expect(await posted({ web_app: true, grill_with_docs: false })).toMatchObject({ web_app: true, grill_with_docs: false });
   });
 
   it("launches an existing repository on its branch, and the draft's profile beats the selected one", async () => {
@@ -295,16 +307,13 @@ describe("following a launch", () => {
     expect(browser.setLaunchId).toHaveBeenLastCalledWith(null);
   });
 
-  it("hands off to the workspace when the launch is ready", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () =>
-      Response.json({
-        request: { request_id: "req-9", app_id: "a", kind: "create", status: "ready", current_label: "ready", steps: [], logs: [], created_at: "t", updated_at: "t", handoff_url: "https://t3.example/thread" },
-        app: null,
-      }),
-    ));
-    const { builder, browser } = setup();
+  it("shows a ready launch without opening anything, and stops carrying it in the URL", async () => {
+    launchBackend("ready");
+    const { builder, browser, inventory } = setup();
     await builder.track("req-9");
-    expect(browser.navigate).toHaveBeenCalledWith("https://t3.example/thread");
+    expect(builder.snapshot().activeLaunch?.request.status).toBe("ready");
+    expect(inventory.reloadSilently).toHaveBeenCalledTimes(1);
+    expect(browser.setLaunchId).toHaveBeenLastCalledWith(null);
   });
 
   it("stops following when the module is stopped", async () => {
@@ -328,8 +337,8 @@ describe("Builder: handing over selected issues (ADR 0123)", () => {
     name: "Issues #12",
   };
 
-  it("fills repository, branch, prompt and name, and turns web app off so the prompt is all that is sent", async () => {
-    const { builder, confirm, draft } = setup({ initial: { draft: draftWith({ web_app: true }) } });
+  it("fills repository, branch, prompt and name, and turns Web App and Grill with Docs off so the prompt is all that is sent", async () => {
+    const { builder, confirm, draft } = setup({ initial: { draft: draftWith({ web_app: true, grill_with_docs: true }) } });
     expect(await builder.loadIssueWork(work)).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
     expect(draft()).toMatchObject({
@@ -338,6 +347,7 @@ describe("Builder: handing over selected issues (ADR 0123)", () => {
       prompt: work.prompt,
       name: "Issues #12",
       web_app: false,
+      grill_with_docs: false,
       mobile_app: false,
     });
   });

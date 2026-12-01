@@ -145,75 +145,6 @@ def prepare_app_workspace(
         ensure_blank_git_workspace(sb, app_dir)
 
 
-def cleanup_app_workspace(
-    sb: Any,
-    app_dir: str,
-    *,
-    dev_port: int | None = None,
-    repo_base_dir: str | None = None,
-    keep_base_repo: bool = False,
-) -> None:
-    """Stops app-scoped processes, removes worktree or T3 project, and deletes the workspace."""
-    if not app_dir.startswith("/root/") or app_dir.rstrip("/") == "/root":
-        raise ValueError(f"Refusing to delete unsafe workspace path: {app_dir!r}")
-
-    kill_script = (
-        "import os, signal, sys, time\n"
-        "app_dir = os.path.realpath(sys.argv[1])\n"
-        "port = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else ''\n"
-        "self_pid = os.getpid()\n"
-        "parent_pid = os.getppid()\n"
-        "targets = []\n"
-        "for name in os.listdir('/proc'):\n"
-        "    if not name.isdigit():\n"
-        "        continue\n"
-        "    pid = int(name)\n"
-        "    if pid in (1, self_pid, parent_pid):\n"
-        "        continue\n"
-        "    try:\n"
-        "        cwd = os.path.realpath(f'/proc/{pid}/cwd')\n"
-        "        raw_cmd = open(f'/proc/{pid}/cmdline', 'rb').read().decode('utf-8', 'ignore')\n"
-        "        args = [a for a in raw_cmd.split('\\x00') if a]\n"
-        "    except Exception:\n"
-        "        continue\n"
-        "    if any('t3' == os.path.basename(a) for a in args[:2]):\n"
-        "        continue\n"
-        "    matches_dir = cwd == app_dir or cwd.startswith(app_dir + '/') or any(\n"
-        "        a == app_dir or a.startswith(app_dir + '/') for a in args\n"
-        "    )\n"
-        "    matches_port = bool(port) and (\n"
-        "        f'PORT={port}' in args or any(args[i:i+2] == ['-p', port] for i in range(len(args) - 1))\n"
-        "    )\n"
-        "    if matches_dir or matches_port:\n"
-        "        targets.append(pid)\n"
-        "for sig in (signal.SIGTERM, signal.SIGKILL):\n"
-        "    alive = []\n"
-        "    for pid in targets:\n"
-        "        try:\n"
-        "            os.kill(pid, sig)\n"
-        "            alive.append(pid)\n"
-        "        except ProcessLookupError:\n"
-        "            pass\n"
-        "        except Exception:\n"
-        "            pass\n"
-        "    if not alive or sig == signal.SIGKILL:\n"
-        "        break\n"
-        "    time.sleep(0.4)\n"
-        "    targets = alive\n"
-    )
-    exec_in_sandbox(sb, "python3", "-c", kill_script, app_dir, str(dev_port or ""), timeout=20)
-    if repo_base_dir and app_dir != repo_base_dir:
-        exec_in_sandbox(sb, "git", "-C", repo_base_dir, "worktree", "remove", "--force", app_dir, timeout=30)
-        exec_in_sandbox(sb, "rm", "-rf", app_dir, timeout=30)
-        if not keep_base_repo:
-            exec_in_sandbox(sb, "t3", "project", "remove", "--force", repo_base_dir, "--base-dir", "/root/.t3", timeout=30)
-            exec_in_sandbox(sb, "rm", "-rf", repo_base_dir, timeout=30)
-        return
-    if not keep_base_repo:
-        exec_in_sandbox(sb, "t3", "project", "remove", "--force", app_dir, "--base-dir", "/root/.t3", timeout=30)
-        exec_in_sandbox(sb, "rm", "-rf", app_dir, timeout=30)
-
-
 def probe_t3_ready(sb: Any, timeout: int = 15) -> dict[str, Any] | None:
     """Performs a single non-blocking probe of T3 Code Server readiness inside the sandbox."""
     try:
@@ -437,6 +368,7 @@ def ensure_worktree_or_app_thread(
         dev_port=app.dev_port,
         web_app=app.web_app,
         repo=app.repo,
+        grill_with_docs=app.grill_with_docs,
     )
     if not full_prompt:
         full_prompt = GENERIC_REPO_OPEN_PROMPT

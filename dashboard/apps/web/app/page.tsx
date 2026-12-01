@@ -289,6 +289,22 @@ export default function BuilderPage() {
                     <span>web app</span>
                   </label>
 
+                  <label
+                    title="When checked, the thread starts by running the repository's grill-with-docs skill on your prompt"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-2 sm:py-1.5 rounded-lg bg-canvas border border-hairline text-body cursor-pointer select-none"
+                  >
+                    <input
+                      id="builder-grill-checkbox"
+                      type="checkbox"
+                      checked={builderDraft.grill_with_docs}
+                      onChange={(e) =>
+                        update({ grill_with_docs: e.target.checked })
+                      }
+                      className="rounded border-hairline text-primary focus:ring-0"
+                    />
+                    <span>Grill with Docs</span>
+                  </label>
+
                   <button
                     type="button"
                     onClick={() => setShowAdvanced((v) => !v)}
@@ -319,9 +335,7 @@ export default function BuilderPage() {
                   <span>
                     {builderSubmitting
                       ? "Starting..."
-                      : builderDraft.repo
-                        ? "Open Repo"
-                        : "Build App"}
+                      : "Create App"}
                   </span>
                 </button>
               </div>
@@ -755,6 +769,7 @@ export default function BuilderPage() {
           launch={activeLaunch}
           onDismiss={dismissActiveLaunch}
           onRetry={(appId) => void relaunchFactoryApp({ app_id: appId }, { resume: true })}
+          onOpen={(appId) => void openFactoryApp({ app_id: appId })}
         />
       )}
 

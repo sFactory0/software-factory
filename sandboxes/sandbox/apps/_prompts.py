@@ -88,6 +88,9 @@ def derive_worktree_branch(slug: str, app_id: str) -> str:
     return f"sf/{prefix}-{suffix}"
 
 
+GRILL_WITH_DOCS_MENTION = "$grill-with-docs"
+
+
 def build_initial_thread_prompt(
     raw_prompt: str,
     *,
@@ -96,8 +99,28 @@ def build_initial_thread_prompt(
     dev_port: int | None = None,
     web_app: bool = True,
     repo: str | None = None,
+    grill_with_docs: bool = False,
 ) -> str:
-    """Builds the T3 starter prompt, appending run-app instructions only when web_app=True."""
+    """Builds the T3 starter prompt: run-app instructions when web_app, a skill mention when asked.
+
+    The mention makes the agent run the workspace's own grill-with-docs skill on the operator's
+    prompt first. With no prompt there is nothing to grill, so the thread stays as it would be.
+    """
+    prompt = _with_run_app_instructions(raw_prompt, template=template, app_dir=app_dir, dev_port=dev_port, web_app=web_app, repo=repo)
+    if grill_with_docs and raw_prompt.strip():
+        return f"{GRILL_WITH_DOCS_MENTION} {prompt}"
+    return prompt
+
+
+def _with_run_app_instructions(
+    raw_prompt: str,
+    *,
+    template: AppTemplateKind,
+    app_dir: str,
+    dev_port: int | None,
+    web_app: bool,
+    repo: str | None,
+) -> str:
     clean_prompt = raw_prompt.strip()
     if not web_app:
         return clean_prompt

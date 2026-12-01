@@ -41,8 +41,9 @@ from ._models import (
     utc_now_iso,
 )
 from ._pipeline import RESUMABLE_STEPS, PipelineDeps, run_launch_pipeline
-from ._hosting import check_sandbox_choice, has_sibling_repo_app, probe_sandbox_liveness
-from ._sandbox_t3 import cleanup_app_workspace, mint_pairing_token
+from ._hosting import check_sandbox_choice, probe_sandbox_liveness
+from ._retire import retire_app_workspace
+from ._sandbox_t3 import mint_pairing_token
 from ._store import FactoryStateStore, get_default_store
 
 logger = logging.getLogger(__name__)
@@ -173,7 +174,7 @@ class LaunchCoordinator:
         resume: bool = False,
         dispatch_fn: Callable[[str], None] | None = None,
     ) -> tuple[FactoryAppRecord, LaunchRequestRecord]:
-        """Resumes from the failed step when live, else re-scaffolds on the sandbox the workspace chose."""
+        """Resumes from the failed step when live, else relaunches on the sandbox the workspace chose, keeping its thread."""
         app = self.store.get_app(app_id)
         if app is None:
             raise AppNotFoundError(f"Factory App '{app_id}' not found.")
@@ -189,16 +190,8 @@ class LaunchCoordinator:
         ):
             resume_step = app.failed_step
         elif existing_sb is not None:
-            try:
-                cleanup_app_workspace(
-                    existing_sb,
-                    app.workspace_path or app.repo_base_path or f"/root/{app.slug}",
-                    dev_port=app.dev_port,
-                    repo_base_dir=app.repo_base_path,
-                    keep_base_repo=has_sibling_repo_app(self.store, app),
-                )
-            except Exception as exc:
-                logger.warning("Best-effort workspace cleanup during relaunch failed for %s: %s", app_id, exc)
+            # Only stop this app's processes: its thread and worktree are found again by the pipeline.
+            retire_app_workspace(existing_sb, app, settle_thread_too=False)
 
         request_id = f"req_{uuid.uuid4().hex[:12]}"
         if resume_step is not None:
@@ -428,20 +421,15 @@ class LaunchCoordinator:
         return OpenAppResponse(app_id=app.app_id, handoff_url=handoff_url, chat_url=chat_url)
 
     def delete_factory_app(self, app_id: str) -> bool:
-        """Deletes a Factory App record and cleans up its workspace; its sandbox keeps running."""
+        """Removes a Factory App record, stops its processes, and settles its T3 thread.
+
+        The sandbox keeps running, and nothing in it is deleted: the shared repository, this app's
+        worktree, its scratch workspace, and every T3 Project stay, as do all other threads.
+        """
         app = self.store.get_app(app_id)
         if app is None:
             return False
         sb = self._get_running_sandbox(app.sandbox_id, app.profile) if app.sandbox_id else None
         if sb is not None:
-            try:
-                cleanup_app_workspace(
-                    sb,
-                    app.workspace_path or app.repo_base_path or f"/root/{app.slug}",
-                    dev_port=app.dev_port,
-                    repo_base_dir=app.repo_base_path,
-                    keep_base_repo=has_sibling_repo_app(self.store, app),
-                )
-            except Exception as exc:
-                logger.warning("Failed cleaning workspace /root/%s on delete: %s", app.slug, exc)
+            retire_app_workspace(sb, app, settle_thread_too=True)
         return self.store.delete_app(app_id)

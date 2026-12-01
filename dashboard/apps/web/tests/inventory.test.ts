@@ -28,10 +28,11 @@ function setup({ path = "/", profile = "all", initial = {} as Partial<InventoryS
   const modalProfile = createModalProfile({ storage: noStorage }, { selected: profile });
   const notify = vi.fn();
   const confirm = vi.fn<(options: ConfirmOptions) => Promise<boolean>>(async () => true);
-  const navigate = vi.fn();
-  const inventory = createInventory({ profile: modalProfile, route, notify, confirm, navigate }, initial);
+  const tab = { navigate: vi.fn(), close: vi.fn() };
+  const openTab = vi.fn<() => typeof tab | null>(() => tab);
+  const inventory = createInventory({ profile: modalProfile, route, notify, confirm, openTab }, initial);
   const stop = inventory.start();
-  return { route, modalProfile, notify, confirm, navigate, inventory, stop };
+  return { route, modalProfile, notify, confirm, openTab, tab, inventory, stop };
 }
 
 /** Every distinct value a slice has had, so a test can prove stale data never showed up. */
@@ -338,7 +339,8 @@ describe("changing what exists", () => {
     const net = backend();
     const { inventory, confirm, notify } = setup();
     await inventory.deleteFactoryApp({ app_id: "app-1", title: "My App", runtime_status: "running" } as never);
-    expect(confirm.mock.calls[0][0]).toMatchObject({ message: expect.stringContaining("keep running") });
+    expect(confirm.mock.calls[0][0]).toMatchObject({ message: expect.stringContaining("settled, not deleted") });
+    expect(confirm.mock.calls[0][0].message).toContain("stay in the sandbox");
     expect(net.calls.find((c) => c.method === "DELETE")?.url).toBe("/api/apps/app-1");
     expect(notify).toHaveBeenCalledWith('Deleted "My App".');
     await inventory.deleteFactoryApp({ app_id: "app-2", title: "Idle", runtime_status: "stopped" } as never);
@@ -354,29 +356,60 @@ describe("changing what exists", () => {
     expect(net.matching("/api/snapshots").length).toBeGreaterThan(1);
   });
 
-  it("opens a Builder Workspace by navigating to its handoff URL", async () => {
-    backend((url) => (url.endsWith("/open") ? Response.json({ handoff_url: "https://t3.example/handoff" }) : undefined));
-    const { inventory, navigate } = setup();
-    await inventory.openFactoryApp({ app_id: "app-1" } as never);
-    expect(navigate).toHaveBeenCalledWith("https://t3.example/handoff");
+  it("opens a Builder Workspace in a new tab, minting its pairing token only then", async () => {
+    const net = backend((url) => (url.endsWith("/open") ? Response.json({ handoff_url: "https://t3.example/handoff" }) : undefined));
+    const { inventory, openTab, tab } = setup();
+    expect(net.matching("/api/apps/app-1/open")).toHaveLength(0);
+    const opening = inventory.openFactoryApp({ app_id: "app-1" });
+    expect(openTab).toHaveBeenCalledTimes(1);
+    expect(net.matching("/api/apps/app-1/open")).toHaveLength(1);
+    await opening;
+    expect(tab.navigate).toHaveBeenCalledWith("https://t3.example/handoff");
+    expect(tab.close).not.toHaveBeenCalled();
   });
 
-  it("tells the operator a stopped sandbox needs relaunching, and refreshes quietly", async () => {
+  it("opens the tab inside the click, before waiting on the pairing token", async () => {
+    const order: string[] = [];
+    backend((url) => {
+      if (url.endsWith("/open")) order.push("token requested");
+      return url.endsWith("/open") ? Response.json({ handoff_url: "https://t3.example/handoff" }) : undefined;
+    });
+    const { inventory, openTab } = setup();
+    openTab.mockImplementation(() => {
+      order.push("tab opened");
+      return { navigate: vi.fn(), close: vi.fn() };
+    });
+    await inventory.openFactoryApp({ app_id: "app-1" });
+    expect(order).toEqual(["tab opened", "token requested"]);
+  });
+
+  it("asks for pop-ups to be allowed, and mints no token, when the browser blocks the tab", async () => {
+    const net = backend();
+    const { inventory, openTab, notify } = setup();
+    openTab.mockReturnValue(null);
+    await inventory.openFactoryApp({ app_id: "app-1" });
+    expect(net.matching("/api/apps/app-1/open")).toHaveLength(0);
+    expect(notify).toHaveBeenCalledWith(expect.stringContaining("blocked the new tab"), "error");
+  });
+
+  it("tells the operator a stopped sandbox needs relaunching, closes the tab, and refreshes quietly", async () => {
     const net = backend((url) =>
       url.endsWith("/open") ? Response.json({ detail: { code: "sandbox_stopped", message: "stopped" } }, { status: 409 }) : undefined,
     );
-    const { inventory, navigate, notify } = setup({ path: "/snapshots" });
-    await inventory.openFactoryApp({ app_id: "app-1" } as never);
-    expect(navigate).not.toHaveBeenCalled();
+    const { inventory, tab, notify } = setup({ path: "/snapshots" });
+    await inventory.openFactoryApp({ app_id: "app-1" });
+    expect(tab.navigate).not.toHaveBeenCalled();
+    expect(tab.close).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith("Sandbox stopped — use Relaunch or Resume Snapshot.", "error");
     expect(net.matching("/api/snapshots").length).toBeGreaterThan(0);
   });
 
-  it("reports any other open failure", async () => {
+  it("reports any other open failure and closes the tab", async () => {
     backend((url) => (url.endsWith("/open") ? Response.json({ detail: "T3 is down" }, { status: 500 }) : undefined));
-    const { inventory, notify, navigate } = setup();
-    await inventory.openFactoryApp({ app_id: "app-1" } as never);
-    expect(navigate).not.toHaveBeenCalled();
+    const { inventory, notify, tab } = setup();
+    await inventory.openFactoryApp({ app_id: "app-1" });
+    expect(tab.navigate).not.toHaveBeenCalled();
+    expect(tab.close).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith("Could not open T3 chat: T3 is down", "error");
   });
 

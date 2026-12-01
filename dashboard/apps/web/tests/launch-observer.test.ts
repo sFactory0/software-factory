@@ -48,7 +48,6 @@ function harness() {
   > = [];
   const published: Array<LaunchStatusResponse | null> = [];
   const urls: Array<string | null> = [];
-  const redirects: string[] = [];
   const errors: unknown[] = [];
   const timers = new Map<number, () => void>();
   let seq = 0;
@@ -61,7 +60,6 @@ function harness() {
     },
     publish: (val) => published.push(val),
     setRequestId: (id) => urls.push(id),
-    navigate: (url) => redirects.push(url),
     refresh: () => Promise.resolve(),
     reportError: (err) => errors.push(err),
     schedule: (fn) => {
@@ -82,7 +80,7 @@ function harness() {
     return fn();
   }
 
-  return { observer, calls, published, urls, redirects, errors, timers, tick };
+  return { observer, calls, published, urls, errors, timers, tick };
 }
 
 describe("createLaunchObserver", () => {
@@ -91,10 +89,9 @@ describe("createLaunchObserver", () => {
     const pending = h.observer.track("old");
     h.observer.dismiss();
     expect(h.calls[0].signal.aborted).toBe(true);
-    h.calls[0].resolve(reply("ready", { handoff_url: "old-thread" }));
+    h.calls[0].resolve(reply("ready"));
     await pending;
     expect(h.published.at(-1)).toBeNull();
-    expect(h.redirects).toEqual([]);
     expect(h.urls.at(-1)).toBeNull();
     expect(h.timers.size).toBe(0);
   });
@@ -105,12 +102,11 @@ describe("createLaunchObserver", () => {
     const newTask = h.observer.track("new");
     h.calls[1].resolve(reply());
     await newTask;
-    h.calls[0].resolve(reply("ready", { handoff_url: "old-thread" }));
+    h.calls[0].resolve(reply("ready"));
     await oldTask;
     expect(h.published.at(-1)?.request.status).toBe("queued");
     expect(h.urls.at(-1)).toBe("new");
     expect(h.timers.size).toBe(1);
-    expect(h.redirects).toEqual([]);
     h.observer.destroy();
   });
 
@@ -134,7 +130,6 @@ describe("createLaunchObserver", () => {
         current_label: "ready",
         steps: [],
         logs: [],
-        handoff_url: "old-thread",
         created_at: "2026-11-26T00:00:00Z",
         updated_at: "2026-11-26T00:00:00Z",
       },
@@ -143,7 +138,6 @@ describe("createLaunchObserver", () => {
     h.calls[1].resolve(reply("failed"));
     await Promise.all([oldTask, newTask]);
     expect(h.published.at(-1)?.request.status).toBe("failed");
-    expect(h.redirects).toEqual([]);
   });
 
   it("polls sequentially, retries transient failures, and stops on terminal failure", async () => {
@@ -177,36 +171,43 @@ describe("createLaunchObserver", () => {
     expect(h.timers.size).toBe(0);
   });
 
-  it("hands off once per request even if tracked again", async () => {
+  it("a ready launch opens nothing by itself: it is shown, forgotten by the URL, and no longer polled", async () => {
     const h = harness();
-    for (let i = 0; i < 2; i += 1) {
-      const task = h.observer.track("one");
-      h.calls[i].resolve(reply("ready", { handoff_url: "thread-url" }));
-      await task;
-    }
-    expect(h.redirects).toEqual(["thread-url"]);
+    const task = h.observer.track("one");
+    h.calls[0].resolve(reply("ready"));
+    await task;
+    expect(h.published.at(-1)?.request.status).toBe("ready");
+    expect(h.urls).toEqual(["one", null]);
     expect(h.timers.size).toBe(0);
   });
 
-  it("dismissal during refresh prevents navigation", async () => {
+  it("a failed launch stays in the URL so a reload still shows its retry", async () => {
+    const h = harness();
+    const task = h.observer.track("one");
+    h.calls[0].resolve(reply("failed"));
+    await task;
+    expect(h.published.at(-1)?.request.status).toBe("failed");
+    expect(h.urls).toEqual(["one"]);
+  });
+
+  it("dismissal during refresh is not followed by a second clearing of the URL", async () => {
     const refreshDef = deferred<void>();
     const responseDef = deferred<LaunchObserverRequestResult>();
-    const redirects: string[] = [];
+    const ids: Array<string | null> = [];
     const observer = createLaunchObserver({
       request: () => responseDef.promise,
       publish() {},
-      setRequestId() {},
+      setRequestId: (id) => ids.push(id),
       refresh: () => refreshDef.promise,
-      navigate: (url) => redirects.push(url),
     });
     const task = observer.track("one");
-    responseDef.resolve(reply("ready", { handoff_url: "thread-url" }));
+    responseDef.resolve(reply("ready"));
     await Promise.resolve();
     await Promise.resolve();
     observer.dismiss();
     refreshDef.resolve();
     await task;
-    expect(redirects).toEqual([]);
+    expect(ids).toEqual(["one", null]);
   });
 
   it("destroy cancels polling while preserving URL for reload restoration", async () => {

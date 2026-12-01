@@ -133,7 +133,7 @@ def api_get_app(app_id: str) -> FactoryAppView:
 
 @apps_router.get("/api/launches/{request_id}", response_model=LaunchStatusResponse)
 def api_get_launch(request_id: str) -> LaunchStatusResponse:
-    """Returns current durable progress and handoff URL for a Launch Request."""
+    """Returns current durable progress for a Launch Request."""
     coordinator = get_coordinator()
     launch = coordinator.store.get_launch(request_id)
     if launch is None:

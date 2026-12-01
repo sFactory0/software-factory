@@ -53,8 +53,7 @@ class StateTransitions:
             return current.with_stage(status, label, **details)
         return self.modify_launch(request_id, advance)
 
-    def complete_launch_request(self, app_id: str, request_id: str, updates: dict,
-                                handoff_url: str, handoff_expires_at: str) -> LaunchStatusResponse:
+    def complete_launch_request(self, app_id: str, request_id: str, updates: dict) -> LaunchStatusResponse:
         with self._tx() as conn:
             current = self._db_get_app(conn, app_id)
             if current is None or current.latest_request_id != request_id:
@@ -66,8 +65,7 @@ class StateTransitions:
             app = current.model_copy(update={**updates, "status": "ready", "failed_step": None,
                                              "last_error": None, "updated_at": now})
             launch = launch.with_stage(
-                "ready", "Ready — opening T3 Code", log_lines=[f"Ready: {app.chat_url}"],
-                handoff_url=handoff_url, handoff_expires_at=handoff_expires_at,
+                "ready", "Ready", log_lines=[f"Ready: {app.chat_url}"],
             ).model_copy(update={"updated_at": now})
             self._db_put_app(conn, app)
             self._db_put_launch(conn, launch)

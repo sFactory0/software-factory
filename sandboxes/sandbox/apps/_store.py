@@ -124,7 +124,7 @@ class FactoryStateStore(
             return updated
 
     def get_launch(self, request_id: str, *, reload: bool = True) -> LaunchRequestRecord | None:
-        """Loads a LaunchRequestRecord, scrubbing any expired #token= handoff URL in memory."""
+        """Loads a LaunchRequestRecord, or None when it does not exist."""
         del reload
         try:
             self._validate_id(request_id)
@@ -132,10 +132,7 @@ class FactoryStateStore(
             return None
         with self._tx(read_only=True) as conn:
             record = self._db_get_launch(conn, request_id)
-        if record is None:
-            return None
-        scrubbed, _ = record.scrub_expired_handoff()
-        return scrubbed
+        return record
 
     def update_launch(self, request_id: str, **updates: Any) -> LaunchRequestRecord:
         """Applies field updates to a LaunchRequestRecord atomically."""

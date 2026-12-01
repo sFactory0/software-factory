@@ -163,7 +163,7 @@ export function FactoryAppGrid({
                         onClick={() => onOpen(app)}
                         className="px-3 py-2 sm:py-1.5 rounded-lg bg-primary hover:bg-primary-active text-on-primary font-medium"
                       >
-                        Open in T3
+                        Open
                       </button>
                     )}
                     {app.runtime_status === "running" && app.sandbox_id && (

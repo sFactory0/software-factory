@@ -54,6 +54,7 @@ const baseApp: FactoryAppView = {
   repo_base_path: null,
   template: "nextjs",
   web_app: true,
+  grill_with_docs: false,
   mobile_app: false,
   vm: true,
   memory: null,

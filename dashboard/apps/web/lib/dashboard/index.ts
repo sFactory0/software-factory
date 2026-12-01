@@ -68,7 +68,7 @@ export function createDashboard({
       route,
       notify: feedback.notify,
       confirm: feedback.confirm,
-      navigate: browser.navigate,
+      openTab: browser.openTab,
     },
     initial.inventory,
   );

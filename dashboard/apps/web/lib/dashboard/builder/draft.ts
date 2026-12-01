@@ -8,6 +8,8 @@ export interface BuilderDraftState {
   branch: string;
   template: AppTemplateKind;
   web_app: boolean;
+  /** Start the thread by running the workspace's grill-with-docs skill on the prompt. */
+  grill_with_docs: boolean;
   mobile_app: boolean;
   vm: boolean;
   memory: number | null;
@@ -54,7 +56,8 @@ export function initialDraft(): BuilderDraftState {
     repo: null,
     branch: "",
     template: "nextjs",
-    web_app: true,
+    web_app: false,
+    grill_with_docs: true,
     mobile_app: false,
     vm: true,
     memory: 1,
@@ -88,8 +91,8 @@ type Rule = (draft: BuilderDraftState) => BuilderDraftState;
  * Builder form never has to know which switches imply which.
  */
 export const draftRules = {
-  /** Back to new-app mode: the web app follows the template again. */
-  clearRepository: (): Rule => (d) => ({ ...d, repo: null, branch: "", web_app: d.template === "nextjs" }),
+  /** Back to new-app mode, with the web app unchecked as it starts. */
+  clearRepository: (): Rule => (d) => ({ ...d, repo: null, branch: "", web_app: false }),
 
   /** An existing repository replaces new-app mode, so neither app flavour is scaffolded. */
   selectRepository:
@@ -107,11 +110,12 @@ export const draftRules = {
         model.thought_levels && model.thought_levels.length > 0 ? (model.default_thought_level ?? "") : "",
     }),
 
+  /** The web app starts unchecked whatever the template; only a blank repo has no mobile flavour. */
   selectTemplate:
     (template: AppTemplateKind): Rule =>
     (d) =>
       template === "nextjs"
-        ? { ...d, template, web_app: true }
+        ? { ...d, template, web_app: false }
         : { ...d, template, mobile_app: false, web_app: false },
 
   /** Turning the VM off drops its memory; turning it on restores at least 1 GB. */

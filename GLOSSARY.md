@@ -101,7 +101,7 @@ The inventory of Factory Features implemented in a Factory Project. It records i
 A retained record of a pending Project Feature Manifest update after successful implementation. It supports completing the inventory update without repeating the implementation or provisioning.
 
 **Builder Workspace**:
-A development workspace created through the Builder, with its own coding conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates.
+A development workspace created through the Builder, with its own coding conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates. Removing it settles its conversation and leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
 
 **Resource Plane Project**:

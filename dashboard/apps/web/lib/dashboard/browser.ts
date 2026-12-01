@@ -4,14 +4,26 @@ export interface BrowserStorage {
   set(key: string, value: string): void;
 }
 
+/** A tab opened during a click, so the browser allows it, and shown its address once that is known. */
+export interface PendingTab {
+  /** Show this address in the tab. */
+  navigate(url: string): void;
+  /** Close the tab without showing anything, because its address could not be obtained. */
+  close(): void;
+}
+
 /**
  * Everything a dashboard module needs from the browser, behind one seam. `windowBrowser` is the
  * production adapter; tests pass a fake.
  */
 export interface BrowserPort {
   storage: BrowserStorage;
-  /** Leave the dashboard for another page (e.g. a T3 handoff URL). */
-  navigate(url: string): void;
+  /**
+   * Open a blank tab for a page the dashboard cannot name yet (e.g. a T3 handoff URL). Call it
+   * synchronously inside the click that asked for it, before any await, or the browser blocks it.
+   * Returns null when the browser refused. The dashboard's own tab is never navigated away.
+   */
+  openTab(): PendingTab | null;
   /** The `?launch=` request id the page was opened with, if any. */
   pendingLaunchId(): string | null;
   /** Mirror the tracked Launch Request into the URL without adding a history entry. */
@@ -39,8 +51,24 @@ const windowStorage: BrowserStorage = {
 
 export const windowBrowser: BrowserPort = {
   storage: windowStorage,
-  navigate(url) {
-    if (typeof window !== "undefined") window.location.assign(url);
+  openTab() {
+    if (typeof window === "undefined") return null;
+    const tab = window.open("about:blank", "_blank");
+    if (!tab) return null;
+    try {
+      // The page shown here must not be able to reach back into the dashboard.
+      tab.opener = null;
+    } catch {
+      // Ignore browsers that forbid clearing it
+    }
+    return {
+      navigate(url) {
+        tab.location.href = url;
+      },
+      close() {
+        tab.close();
+      },
+    };
   },
   pendingLaunchId() {
     if (typeof window === "undefined") return null;

@@ -132,39 +132,3 @@ class TestWorktreeAndTerminationSync(unittest.TestCase):
             self.assertEqual(len(views), 1)
             self.assertEqual(views[0].runtime_status, "stopped")
             self.assertIsNotNone(store.get_app("app_exited"))
-
-    def test_delete_worktree_app_preserves_shared_base_repo_for_sibling(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store = FactoryStateStore(root_dir=Path(tmpdir))
-            sb = MagicMock()
-            sb.poll.return_value = None
-            calls = []
-
-            def _exec(*cmd, **_kw):
-                calls.append(cmd)
-                proc = MagicMock()
-                proc.wait.return_value = 0
-                proc.stdout.read.return_value = ""
-                proc.stderr.read.return_value = ""
-                return proc
-
-            sb.exec.side_effect = _exec
-            a1 = FactoryAppRecord(
-                app_id="a1", slug="repo-1", title="R1", repo="org/repo",
-                repo_base_path="/root/repo", workspace_path="/root/.t3/worktrees/repo/wt1",
-                status="ready", sandbox_id="sb-1",
-            )
-            a2 = FactoryAppRecord(
-                app_id="a2", slug="repo-2", title="R2", repo="org/repo",
-                repo_base_path="/root/repo", workspace_path="/root/.t3/worktrees/repo/wt2",
-                status="ready", sandbox_id="sb-1",
-            )
-            store.save_app(a1)
-            store.save_app(a2)
-
-            coord = LaunchCoordinator(store=store, sandbox_from_id_fn=lambda _s, **_kw: sb, env={})
-            self.assertTrue(coord.delete_factory_app("a1"))
-            cmd_strs = [" ".join(c) for c in calls]
-            self.assertTrue(any("git -C /root/repo worktree remove --force /root/.t3/worktrees/repo/wt1" in s for s in cmd_strs))
-            self.assertFalse(any("t3 project remove" in s for s in cmd_strs))
-            self.assertFalse(any(s == "rm -rf /root/repo" for s in cmd_strs))

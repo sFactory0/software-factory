@@ -23,6 +23,7 @@ export function launchRequestBody(draft: BuilderDraftState, selectedProfile: str
     branch: repo && draft.branch.trim() ? draft.branch.trim() : null,
     template: draft.template,
     web_app: draft.web_app,
+    grill_with_docs: draft.grill_with_docs,
     mobile_app: effectiveMobile,
     vm: effectiveVm,
     memory: effectiveVm ? draft.memory : null,

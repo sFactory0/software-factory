@@ -32,7 +32,7 @@ export interface BuilderDeps {
   notify: Notify;
   /** Asks before an Issue Work handoff replaces a prompt the operator typed. */
   confirm: Confirm;
-  browser: Pick<BrowserPort, "setLaunchId" | "navigate">;
+  browser: Pick<BrowserPort, "setLaunchId">;
 }
 
 /** What the Scratchpad hands the Builder for the selected issues (ADR 0123). */
@@ -65,7 +65,7 @@ export interface Builder extends Observable<BuilderState> {
   loadPrompt(prompt: string): void;
   /**
    * Fill the draft for working on selected issues: the repository and branch, the prompt, the
-   * workspace name, and "web app" off so the prompt shown is all the agent receives. Asks before
+   * workspace name, and "web app" and "Grill with Docs" off so the prompt shown is all the agent receives. Asks before
    * replacing a different prompt; resolves false (changing nothing) when the operator declines.
    */
   loadIssueWork(work: IssueWork): Promise<boolean>;
@@ -113,7 +113,6 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
       publish: (activeLaunch) => store.set({ activeLaunch }),
       refresh: () => deps.inventory.reloadSilently(),
       setRequestId: deps.browser.setLaunchId,
-      navigate: deps.browser.navigate,
     });
     return observer;
   }
@@ -168,7 +167,8 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
         name: "",
         repo: next?.repo ?? null,
         branch: next?.branch ?? "",
-        web_app: d.template === "nextjs",
+        web_app: false,
+        grill_with_docs: true,
       }));
       await deps.inventory.reloadSilently();
       await track(data.request_id);
@@ -228,6 +228,7 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
         prompt: work.prompt,
         name: work.name,
         web_app: false,
+        grill_with_docs: false,
       }));
       return true;
     },

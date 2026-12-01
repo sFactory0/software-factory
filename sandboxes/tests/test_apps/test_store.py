@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sqlite3
@@ -47,15 +46,9 @@ class TestFactoryStateStore(unittest.TestCase):
             self.assertEqual(store.get_app("app_new").slug, "new-app")
             self.assertEqual(store.get_launch("req_1").status, "queued")
 
-            future_expiry = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
-            updated = store.update_launch(
-                "req_1",
-                status="ready",
-                handoff_url="https://t3/env/thr#token=abc",
-                handoff_expires_at=future_expiry,
-            )
+            updated = store.update_launch("req_1", status="ready")
             self.assertEqual(updated.status, "ready")
-            self.assertEqual(store.get_launch("req_1").handoff_url, "https://t3/env/thr#token=abc")
+            self.assertEqual(store.get_launch("req_1").status, "ready")
 
             self.assertTrue(store.delete_app("app_new"))
             self.assertIsNone(store.get_app("app_new"))
@@ -112,27 +105,13 @@ class TestFactoryStateStore(unittest.TestCase):
             self.assertIsNone(store.get_app("app_atomic"))
             self.assertIsNone(store.get_launch("req_atomic"))
 
-    def test_expired_handoff_url_is_scrubbed_on_read_without_rewriting_row(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            store = FactoryStateStore(root_dir=Path(tmpdir))
-            app = FactoryAppRecord(app_id="app_exp", slug="exp", title="Exp", prompt="Exp")
-            past = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
-            launch = LaunchRequestRecord(
-                request_id="req_exp",
-                app_id="app_exp",
-                status="ready",
-                handoff_url="https://t3/env/thr#token=stale",
-                handoff_expires_at=past,
-            )
-            _, saved_launch = store.create_app_and_launch(app, launch)
-
-            fetched = store.get_launch("req_exp")
-            self.assertIsNotNone(fetched)
-            self.assertIsNone(fetched.handoff_url)
-            self.assertEqual(fetched.updated_at, saved_launch.updated_at)
-
-            reopened = FactoryStateStore(db_path=store.db_path)
-            self.assertEqual(len(reopened.list_apps()), 1)
+    def test_a_launch_saved_with_a_pairing_token_loads_without_keeping_it(self):
+        row = {"request_id": "req_old", "app_id": "app_old", "status": "ready",
+               "handoff_url": "https://t3/env/thr#token=stale", "handoff_expires_at": "2026-01-01T00:00:00+00:00"}
+        loaded = LaunchRequestRecord.model_validate(row)
+        self.assertEqual(loaded.status, "ready")
+        self.assertNotIn("handoff_url", loaded.model_dump())
+        self.assertNotIn("token=", loaded.model_dump_json())
 
     def test_a_database_from_before_prime_sandboxes_were_retired_opens_without_them(self):
         with tempfile.TemporaryDirectory() as tmpdir:

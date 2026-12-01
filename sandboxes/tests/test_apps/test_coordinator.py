@@ -154,10 +154,11 @@ class TestLaunchCoordinator(unittest.TestCase):
 
             res = coord.execute_launch_request(req.request_id)
             self.assertEqual(res.request.status, "ready")
-            self.assertIsNotNone(res.request.handoff_expires_at)
-            self.assertEqual(
-                res.request.handoff_url,
-                "https://ta-100-3775.w.modal.host/env-01/thread%3Aabc-1#token=pair-tok-xyz",
+            self.assertEqual(res.app.chat_url, "https://ta-100-3775.w.modal.host/env-01/thread%3Aabc-1")
+            self.assertNotIn("token=", res.request.model_dump_json())
+            self.assertFalse(
+                any(cmd[:3] == ("t3", "auth", "pairing") for cmd, _ in fake_sb.calls),
+                "no pairing token is minted until the operator opens the workspace",
             )
             self.assertEqual(res.app.status, "ready")
             self.assertTrue(res.app.workspace_ready)

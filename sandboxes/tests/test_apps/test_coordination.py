@@ -165,6 +165,6 @@ def test_superseded_launch_cannot_publish_progress_or_completion(db_path, worker
     with pytest.raises(RuntimeError, match="superseded"):
         store.record_launch_stage(launch.request_id, "starting_thread", "Late progress")
     with pytest.raises(RuntimeError, match="superseded"):
-        store.complete_launch_request(app.app_id, launch.request_id, {}, "https://old.test", "2999-01-01T00:00:00Z")
+        store.complete_launch_request(app.app_id, launch.request_id, {})
     assert store.get_app(app.app_id).latest_request_id == "req-replacement"
     assert store.get_launch("req-replacement").status == "queued"

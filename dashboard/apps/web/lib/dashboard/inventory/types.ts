@@ -4,6 +4,7 @@ import type {
   SandboxSummary,
   SnapshotSummary,
 } from "@dashboard/types";
+import type { BrowserPort } from "../browser";
 import type { Confirm, Notify } from "../feedback";
 import type { Route } from "../route";
 import type { Store } from "../store";
@@ -37,8 +38,8 @@ export interface InventoryDeps {
   route: Pick<Route, "path">;
   notify: Notify;
   confirm: Confirm;
-  /** Leave the dashboard, e.g. to a T3 handoff URL. */
-  navigate(url: string): void;
+  /** Open a blank tab for a T3 handoff URL; see `BrowserPort.openTab`. */
+  openTab: BrowserPort["openTab"];
 }
 
 /** What the internal files share. Not part of the module's interface. */

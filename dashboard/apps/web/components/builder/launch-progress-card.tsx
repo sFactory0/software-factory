@@ -7,10 +7,12 @@ export function LaunchProgressCard({
   launch,
   onDismiss,
   onRetry,
+  onOpen,
 }: {
   launch: LaunchStatusResponse;
   onDismiss: () => void;
   onRetry: (appId: string) => void;
+  onOpen: (appId: string) => void;
 }) {
   const { request, app } = launch;
   const steps = request.steps ?? [];
@@ -90,15 +92,16 @@ export function LaunchProgressCard({
         </div>
       )}
 
-      {request.status === "ready" && request.handoff_url && (
+      {request.status === "ready" && app?.app_id && (
         <div className="p-3 rounded-xl bg-success/10 border border-success/40 text-xs text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <span>Workspace ready — redirecting into T3 Code chat...</span>
-          <a
-            href={request.handoff_url}
+          <span>Workspace ready.</span>
+          <button
+            type="button"
+            onClick={() => onOpen(app.app_id)}
             className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg bg-success hover:bg-success/90 text-on-primary font-semibold flex-shrink-0 text-center"
           >
-            Open in T3
-          </a>
+            Open
+          </button>
         </div>
       )}
 

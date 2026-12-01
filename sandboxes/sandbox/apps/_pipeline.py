@@ -10,20 +10,17 @@ from typing import Any, Callable
 from sandbox.core import LaunchRequest, LaunchResponse
 
 from ._models import (
-    HANDOFF_TOKEN_TTL_SECONDS,
     RESUMABLE_STEPS,
     FactoryAppRecord,
     LaunchRequestRecord,
     LaunchStatus,
     LaunchStatusResponse,
     build_direct_chat_url,
-    utc_now_iso,
 )
 from ._hosting import SANDBOX_POLL_INTERVAL_SECS, SANDBOX_WAIT_TIMEOUT_SECS, acquire_sandbox_for_app
 from ._ports import listening_ports
 from ._sandbox_t3 import (
     ensure_worktree_or_app_thread,
-    mint_pairing_token,
     prepare_app_workspace,
     provision_optional_database,
     resolve_provider_model,
@@ -229,7 +226,7 @@ def run_launch_pipeline(
             deps.store,
             request_id,
             "starting_thread",
-            "Starting agent thread & pairing",
+            "Starting agent thread",
             f"Registering workspace and opening thread ({instance_id}/{chosen_model}{port_desc})...",
         )
         thread_id, project_id, workspace_path, worktree_branch = ensure_worktree_or_app_thread(
@@ -242,10 +239,7 @@ def run_launch_pipeline(
             log_cb=flusher.append,
         )
         flusher.flush()
-        token = mint_pairing_token(sb)
         chat_url = build_direct_chat_url(t3_url, environment_id, thread_id)
-        handoff_url = build_direct_chat_url(t3_url, environment_id, thread_id, token=token)
-        handoff_expires_at = utc_now_iso(offset_seconds=HANDOFF_TOKEN_TTL_SECONDS)
 
         return deps.store.complete_launch_request(
             app.app_id, request_id,
@@ -258,7 +252,6 @@ def run_launch_pipeline(
                 "workspace_path": workspace_path, "repo_base_path": repo_base_path,
                 "worktree_branch": worktree_branch,
             },
-            handoff_url=handoff_url, handoff_expires_at=handoff_expires_at,
         )
     except Exception as exc:
         flusher.flush()

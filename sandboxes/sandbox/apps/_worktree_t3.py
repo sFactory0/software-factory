@@ -317,6 +317,7 @@ def start_worktree_thread_for_repo(
             dev_port=app.dev_port,
             web_app=app.web_app,
             repo=app.repo,
+            grill_with_docs=app.grill_with_docs,
         )
         if full_prompt.strip():
             send_rc, send_out, send_err = exec_in_sandbox(
@@ -355,6 +356,7 @@ def start_worktree_thread_for_repo(
         dev_port=app.dev_port,
         web_app=app.web_app,
         repo=app.repo,
+        grill_with_docs=app.grill_with_docs,
     )
     if not prompt_text:
         prompt_text = GENERIC_REPO_OPEN_PROMPT

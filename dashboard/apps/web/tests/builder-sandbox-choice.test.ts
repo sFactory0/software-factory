@@ -152,7 +152,7 @@ describe("the Builder module", () => {
         defaultRepository: { defaultSelection: () => null },
         notify: vi.fn(),
         confirm: vi.fn(async () => true),
-        browser: { setLaunchId: vi.fn(), navigate: vi.fn() },
+        browser: { setLaunchId: vi.fn() },
       },
       initial,
     );
