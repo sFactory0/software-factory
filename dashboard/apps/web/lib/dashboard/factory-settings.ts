@@ -10,7 +10,7 @@ import type { Notify } from "./feedback";
 import { createStore, type Observable } from "./store";
 
 export interface FactorySettingsState {
-  /** Factory Settings (Writing Model, Default Repository); null until first loaded. */
+  /** Factory Settings (Writing Model, Default Repository, Work on Issues Template); null until first loaded. */
   settings: FactorySettingsView | null;
   /** The saved Repository Catalog. */
   catalog: RepositoryCatalogCache;
@@ -39,10 +39,17 @@ export interface FactorySettings extends Observable<FactorySettingsState> {
   load(): Promise<void>;
   refreshRepositories(): Promise<void>;
   /** Save, adopt the saved record and toast the result. Never throws; failures are an outcome. */
-  save(input: { writingModel: string; defaultRepository: string }): Promise<SaveOutcome>;
+  save(input: SettingsInput): Promise<SaveOutcome>;
   /** Apply the saved Writing Model to running sandboxes and toast the tally. Never throws. */
   applyToRunning(): Promise<ApplyOutcome>;
   defaultSelection(): RepositorySelection | null;
+}
+
+/** What Save sends. An omitted Work on Issues Template keeps the saved one. */
+export interface SettingsInput {
+  writingModel: string;
+  defaultRepository: string;
+  workOnIssuesTemplate?: string;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -91,18 +98,16 @@ export function createFactorySettings(
     }
   }
 
-  async function save({
-    writingModel,
-    defaultRepository,
-  }: {
-    writingModel: string;
-    defaultRepository: string;
-  }): Promise<SaveOutcome> {
+  async function save({ writingModel, defaultRepository, workOnIssuesTemplate }: SettingsInput): Promise<SaveOutcome> {
     try {
       const res = await fetch("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ writing_model: writingModel, default_repository: defaultRepository || null }),
+        body: JSON.stringify({
+          writing_model: writingModel,
+          default_repository: defaultRepository || null,
+          ...(workOnIssuesTemplate === undefined ? {} : { work_on_issues_template: workOnIssuesTemplate }),
+        }),
       });
       if (!res.ok) throw new Error((await extractApiError(res)).message);
       const next = FactorySettingsViewSchema.parse(await res.json());

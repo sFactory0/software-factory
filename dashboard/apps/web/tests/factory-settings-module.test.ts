@@ -19,6 +19,8 @@ const settings = (patch: Partial<FactorySettingsView> = {}): FactorySettingsView
   default_repository: "sFactory0/software-factory",
   org: "sFactory0",
   updated_at: "2026-11-30T10:00:00Z",
+  work_on_issues_template: "Work on these:\n{{issues}}",
+  work_on_issues_default: "Default:\n{{issues}}",
   options: [option("codex-luna"), option("codex-bad", { issues_ready: false, issues_detail: "signed out" })],
   ...patch,
 });
@@ -117,6 +119,22 @@ describe("saving Factory Settings", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ writing_model: "codex-luna", default_repository: null });
     expect(fs.snapshot().settings?.default_repository).toBeNull();
     expect(notify).toHaveBeenCalledWith("Factory Settings saved.", "success");
+  });
+
+  it("sends the Work on Issues Template only when the page passes one", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      void init;
+      return Response.json(settings({ work_on_issues_template: "Mine {{issues}}" }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { fs } = setup({ settings: settings() });
+    await fs.save({ writingModel: "codex-luna", defaultRepository: "", workOnIssuesTemplate: "Mine {{issues}}" });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      writing_model: "codex-luna",
+      default_repository: null,
+      work_on_issues_template: "Mine {{issues}}",
+    });
+    expect(fs.snapshot().settings?.work_on_issues_template).toBe("Mine {{issues}}");
   });
 
   it("warns, without failing, when the saved model cannot draft Scratchpad Issues yet", async () => {

@@ -19,6 +19,7 @@ function setup({
 } = {}) {
   const inventory = { reloadSilently: vi.fn(async () => undefined), snapshot: () => ({ sandboxes: [], apps: [] }) as never };
   const notify = vi.fn();
+  const confirm = vi.fn(async () => true);
   const browser = { setLaunchId: vi.fn(), navigate: vi.fn() };
   const defaults = { selection };
   const builder = createBuilder(
@@ -27,12 +28,13 @@ function setup({
       profile: { current: () => profile },
       defaultRepository: { defaultSelection: () => defaults.selection },
       notify,
+      confirm,
       browser,
     },
     initial,
   );
   const draft = () => builder.snapshot().draft;
-  return { builder, inventory, notify, browser, defaults, draft };
+  return { builder, inventory, notify, confirm, browser, defaults, draft };
 }
 
 const draftWith = (patch: Partial<BuilderDraftState>) => ({ ...setup().draft(), ...patch });
@@ -315,5 +317,52 @@ describe("following a launch", () => {
     stop();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("Builder: handing over selected issues (ADR 0123)", () => {
+  const work = {
+    repo: "sFactory0/app",
+    branch: "develop",
+    prompt: "Work on:\n- #12 Crash — https://github.com/sFactory0/app/issues/12",
+    name: "Issues #12",
+  };
+
+  it("fills repository, branch, prompt and name, and turns web app off so the prompt is all that is sent", async () => {
+    const { builder, confirm, draft } = setup({ initial: { draft: draftWith({ web_app: true }) } });
+    expect(await builder.loadIssueWork(work)).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(draft()).toMatchObject({
+      repo: "sFactory0/app",
+      branch: "develop",
+      prompt: work.prompt,
+      name: "Issues #12",
+      web_app: false,
+      mobile_app: false,
+    });
+  });
+
+  it("keeps the model and sandbox features as last used", async () => {
+    const { builder, draft } = setup({
+      initial: { draft: draftWith({ provider: "codex", model: "gpt-6", vm: false, browser: true }) },
+    });
+    await builder.loadIssueWork(work);
+    expect(draft()).toMatchObject({ provider: "codex", model: "gpt-6", vm: false, browser: true });
+  });
+
+  it("asks before replacing a different prompt and changes nothing when declined", async () => {
+    const { builder, confirm, draft } = setup({ initial: { draft: draftWith({ prompt: "my own idea" }) } });
+    confirm.mockResolvedValueOnce(false);
+    expect(await builder.loadIssueWork(work)).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Replace Builder prompt?" }));
+    expect(draft()).toMatchObject({ prompt: "my own idea", repo: null });
+    expect(await builder.loadIssueWork(work)).toBe(true);
+    expect(draft().prompt).toBe(work.prompt);
+  });
+
+  it("does not ask when the prompt is already the same", async () => {
+    const { builder, confirm } = setup({ initial: { draft: draftWith({ prompt: work.prompt }) } });
+    expect(await builder.loadIssueWork(work)).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
   });
 });

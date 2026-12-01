@@ -26,6 +26,9 @@ export const useT3Connect = () => useModule(useDashboardModules().t3Connect);
 /** Factory Settings and the Repository Catalog, with save, apply and refresh actions. */
 export const useFactorySettings = () => useModule(useDashboardModules().factorySettings);
 
+/** Open GitHub issues listed in the Scratchpad, their selection, and the Builder handoff. */
+export const useOpenIssues = () => useModule(useDashboardModules().openIssues);
+
 /** Raw Notes in the Scratchpad: catalog, selection, draft and their actions. */
 export const useScratchpadNotes = () => useModule(useDashboardModules().scratchpadNotes);
 

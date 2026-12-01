@@ -6,6 +6,7 @@ import { createFactorySettings, type FactorySettings, type FactorySettingsState 
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
 import { IssueEditor } from "@/lib/issue-editor";
+import { createOpenIssues, type OpenIssues, type OpenIssuesRequest, type OpenIssuesState } from "./open-issues";
 import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState } from "./scratchpad-notes";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 
@@ -25,6 +26,7 @@ export interface Dashboard {
   t3Connect: T3Connect;
   factorySettings: FactorySettings;
   scratchpadNotes: ScratchpadNotes;
+  openIssues: OpenIssues;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
 }
@@ -35,6 +37,8 @@ export interface DashboardOptions {
   browser?: BrowserPort;
   /** The Scratchpad Issue Draft editor; tests pass one with a fake request. */
   issueEditor?: IssueEditor;
+  /** Fetches a page of open issues; tests pass a fake. */
+  openIssuesRequest?: OpenIssuesRequest;
   /** Seed module state, for server rendering and tests. */
   initial?: {
     feedback?: Partial<FeedbackState>;
@@ -44,6 +48,7 @@ export interface DashboardOptions {
     t3Connect?: Partial<T3ConnectState>;
     factorySettings?: Partial<FactorySettingsState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
+    openIssues?: Partial<OpenIssuesState>;
   };
 }
 
@@ -51,6 +56,7 @@ export function createDashboard({
   path = "/",
   browser = windowBrowser,
   issueEditor = new IssueEditor(),
+  openIssuesRequest,
   initial = {},
 }: DashboardOptions = {}): Dashboard {
   const feedback = createFeedback(initial.feedback);
@@ -74,6 +80,7 @@ export function createDashboard({
       profile: modalProfile,
       defaultRepository: factorySettings,
       notify: feedback.notify,
+      confirm: feedback.confirm,
       browser,
     },
     initial.builder,
@@ -81,6 +88,10 @@ export function createDashboard({
   const scratchpadNotes = createScratchpadNotes(
     { notify: feedback.notify, confirm: feedback.confirm },
     initial.scratchpadNotes,
+  );
+  const openIssues = createOpenIssues(
+    { request: openIssuesRequest, builder, settings: factorySettings, notify: feedback.notify },
+    initial.openIssues,
   );
 
   let bootstrapped = false;
@@ -114,6 +125,7 @@ export function createDashboard({
     t3Connect,
     factorySettings,
     scratchpadNotes,
+    openIssues,
     start() {
       const stopInventory = inventory.start();
       const stopBuilder = builder.start();

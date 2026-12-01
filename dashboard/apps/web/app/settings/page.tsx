@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ApplyWritingModelResult } from "@dashboard/types";
 import { Loader2, RefreshCw } from "lucide-react";
+import { WorkOnIssuesSection } from "@/components/settings/work-on-issues-section";
 import { useFactorySettings } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
 
@@ -24,11 +25,13 @@ export default function SettingsPage() {
   const saved = settings.settings;
   const repoCatalog = settings.catalog;
   // Unsaved edits overlay the saved record; clearing the draft returns the form to what is saved.
-  const [draft, setDraft] = useState<{ writingModel?: string; defaultRepo?: string }>({});
+  const [draft, setDraft] = useState<{ writingModel?: string; defaultRepo?: string; workOnIssues?: string }>({});
   const writingModel = draft.writingModel ?? saved?.writing_model ?? "";
   const defaultRepo = draft.defaultRepo ?? saved?.default_repository ?? "";
+  const workOnIssues = draft.workOnIssues ?? saved?.work_on_issues_template ?? "";
   const setWritingModel = (value: string) => setDraft((d) => ({ ...d, writingModel: value }));
   const setDefaultRepo = (value: string) => setDraft((d) => ({ ...d, defaultRepo: value }));
+  const setWorkOnIssues = (value: string) => setDraft((d) => ({ ...d, workOnIssues: value }));
   const [saving, setSaving] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
@@ -38,7 +41,10 @@ export default function SettingsPage() {
   const selected = options.find((o) => o.id === writingModel);
   const dirty =
     !!saved &&
-    (writingModel !== saved.writing_model || defaultRepo !== (saved.default_repository ?? ""));
+    (writingModel !== saved.writing_model ||
+      defaultRepo !== (saved.default_repository ?? "") ||
+      workOnIssues !== (saved.work_on_issues_template ?? ""));
+  const templateEmpty = !workOnIssues.trim();
   const repoChoices = useMemo(() => {
     const names = repoCatalog.repos.map((r) => r.full_name);
     if (defaultRepo && !names.includes(defaultRepo)) names.unshift(defaultRepo);
@@ -46,10 +52,14 @@ export default function SettingsPage() {
   }, [repoCatalog.repos, defaultRepo]);
 
   async function save() {
-    if (!saved || saving) return;
+    if (!saved || saving || templateEmpty) return;
     setSaving(true);
     setError("");
-    const outcome = await settings.save({ writingModel, defaultRepository: defaultRepo });
+    const outcome = await settings.save({
+      writingModel,
+      defaultRepository: defaultRepo,
+      workOnIssuesTemplate: workOnIssues,
+    });
     if (outcome.ok) setDraft({});
     else setError(outcome.error);
     setSaving(false);
@@ -173,6 +183,12 @@ export default function SettingsPage() {
             </div>
           </section>
 
+          <WorkOnIssuesSection
+            value={workOnIssues}
+            defaultText={saved.work_on_issues_default ?? ""}
+            onChange={setWorkOnIssues}
+          />
+
           {error && (
             <div role="alert" className="p-3 rounded-lg bg-error/10 border border-error/30 text-xs text-error break-words">
               {error}
@@ -183,7 +199,7 @@ export default function SettingsPage() {
             <button
               id="settings-save-btn"
               type="button"
-              disabled={saving || !dirty}
+              disabled={saving || !dirty || templateEmpty}
               onClick={() => void save()}
               className={`${button} bg-primary hover:bg-primary-active text-on-primary`}
             >

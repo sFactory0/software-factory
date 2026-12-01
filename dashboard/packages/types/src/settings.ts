@@ -14,6 +14,10 @@ export const FactorySettingsViewSchema = z.object({
   writing_model: z.string(),
   default_repository: z.string().nullable().optional(),
   org: z.string().nullable().optional(),
+  /** The saved Work on Issues Template, or the built-in default (ADR 0123). */
+  work_on_issues_template: z.string().optional().default(""),
+  /** The built-in default, for Reset to default. */
+  work_on_issues_default: z.string().optional().default(""),
   updated_at: z.string().nullable().optional(),
   options: z.array(WritingModelOptionSchema).optional().default([]),
 });
@@ -22,6 +26,7 @@ export type FactorySettingsView = z.infer<typeof FactorySettingsViewSchema>;
 export const FactorySettingsUpdateSchema = z.object({
   writing_model: z.string(),
   default_repository: z.string().nullable(),
+  work_on_issues_template: z.string().optional(),
 });
 export type FactorySettingsUpdate = z.infer<typeof FactorySettingsUpdateSchema>;
 

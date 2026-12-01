@@ -1,10 +1,10 @@
-"""Authenticated issue drafting endpoints; ordinary reads never call GitHub."""
+"""Authenticated issue endpoints. Draft reads never call GitHub; the open-issue list is live."""
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from ._github import GitHubFailure
-from ._models import DraftConflict, DraftFields, IssueDraft
+from ._models import DraftConflict, DraftFields, IssueDraft, OpenIssuePage
 from ._service import IssueService, get_issue_service
 
 issue_router = APIRouter(prefix="/api/scratchpad/issues", tags=["issue-drafts"])
@@ -50,6 +50,19 @@ def list_drafts(response: Response, backend: IssueService = Depends(service)):
 @issue_router.post("", response_model=IssueDraft, status_code=201)
 def create_draft(fields: DraftFields, backend: IssueService = Depends(service)):
     return invoke(backend.create, fields.model_dump())
+
+
+# Registered before "/{draft_id}" so the literal path wins.
+@issue_router.get("/open", response_model=OpenIssuePage)
+def list_open_issues(
+    response: Response,
+    repo: str = Query(min_length=3, max_length=150),
+    cursor: str | None = Query(default=None, max_length=200),
+    backend: IssueService = Depends(service),
+):
+    """One page of a repository's published open issues, for the Scratchpad (ADR 0123)."""
+    response.headers["Cache-Control"] = "no-store"
+    return invoke(backend.open_issues, repo, cursor)
 
 
 @issue_router.get("/{draft_id}", response_model=IssueDraft)

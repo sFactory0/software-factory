@@ -20,6 +20,24 @@ class DraftFields(BaseModel):
     acknowledge_unknowns: bool = False
 
 
+class OpenIssue(BaseModel):
+    """One open, published GitHub issue offered for selection in the Scratchpad (ADR 0123)."""
+
+    number: int = Field(ge=1)
+    title: str
+    url: str
+    labels: list[str] = Field(default_factory=list)
+    updated_at: str
+
+
+class OpenIssuePage(BaseModel):
+    """A page of open issues; ``next_cursor`` continues the list and is None on the last page."""
+
+    repo: str
+    issues: list[OpenIssue]
+    next_cursor: str | None = None
+
+
 class IssueImprovement(BaseModel):
     """Structured output from the primary Scratchpad model."""
 

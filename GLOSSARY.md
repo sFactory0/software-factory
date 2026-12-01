@@ -46,7 +46,7 @@ The area of the Factory Dashboard for managing the saved Anthropic sign-in and S
 The area of the Factory Dashboard for managing shared Antigravity Profiles and their saved Google sign-ins.
 
 **Factory Settings**:
-The area of the Factory Dashboard for the Writing Model and Default Repository, shared by all operators.
+The area of the Factory Dashboard for the Writing Model, Default Repository, and Work on Issues Template, shared by all operators.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -322,13 +322,17 @@ The browser access path to an XFCE Desktop Sandbox's graphical desktop.
 ### Notes and catalogs
 
 **Scratchpad**:
-The area of the Factory Dashboard for capturing Raw Notes and preparing Issue Drafts.
+The area of the Factory Dashboard for capturing Raw Notes, preparing Issue Drafts, and choosing published GitHub issues of one repository to work on through the Builder.
 
 **Raw Note**:
 A Scratchpad note saved verbatim without AI refinement.
 
 **Issue Draft**:
 An unpublished bug report or feature request prepared in the Scratchpad for user review before becoming a GitHub issue.
+
+**Work on Issues Template**:
+The operator-editable instructions, kept in Factory Settings, that become a Builder prompt for working on the published GitHub issues chosen in the Scratchpad. The operator reviews and launches that prompt in the Builder like any other.
+_Avoid_: Work on Issues skill, issue skill
 
 **Repository Catalog**:
 The factory's saved list of accessible GitHub repositories available for selection in the Builder, Launch Sandbox form, Scratchpad, and Factory Settings.

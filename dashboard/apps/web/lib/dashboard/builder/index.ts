@@ -2,7 +2,7 @@ import type { LaunchStatusResponse, ModelChoice, SandboxSummary } from "@dashboa
 import { createLaunchObserver, type LaunchObserver } from "@/lib/launch-observer";
 import { extractApiError } from "@/lib/format";
 import type { BrowserPort } from "../browser";
-import type { Notify } from "../feedback";
+import type { Confirm, Notify } from "../feedback";
 import type { RepositorySelection } from "../factory-settings";
 import type { Inventory } from "../inventory";
 import { createStore, type Observable } from "../store";
@@ -30,7 +30,17 @@ export interface BuilderDeps {
   /** Where a new draft starts (ADR 0115). */
   defaultRepository: { defaultSelection(): RepositorySelection | null };
   notify: Notify;
+  /** Asks before an Issue Work handoff replaces a prompt the operator typed. */
+  confirm: Confirm;
   browser: Pick<BrowserPort, "setLaunchId" | "navigate">;
+}
+
+/** What the Scratchpad hands the Builder for the selected issues (ADR 0123). */
+export interface IssueWork {
+  repo: string;
+  branch: string;
+  prompt: string;
+  name: string;
 }
 
 /**
@@ -53,6 +63,12 @@ export interface Builder extends Observable<BuilderState> {
   setXfce(on: boolean): void;
   /** Replace the prompt, e.g. with a Raw Note. */
   loadPrompt(prompt: string): void;
+  /**
+   * Fill the draft for working on selected issues: the repository and branch, the prompt, the
+   * workspace name, and "web app" off so the prompt shown is all the agent receives. Asks before
+   * replacing a different prompt; resolves false (changing nothing) when the operator declines.
+   */
+  loadIssueWork(work: IssueWork): Promise<boolean>;
   /** Host the next workspace on this running sandbox, or launch a new one with null. */
   chooseSandbox(sandboxId: string | null): void;
   /** The sandboxes the current draft may use and the one selected (null: launch a new one). */
@@ -197,6 +213,24 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
     setVm: (on) => edit(draftRules.setVm(on)),
     setXfce: (on) => edit(draftRules.setXfce(on)),
     loadPrompt: (prompt) => edit((d) => ({ ...d, prompt })),
+    async loadIssueWork(work) {
+      const current = store.snapshot().draft.prompt.trim();
+      if (current && current !== work.prompt.trim()) {
+        const accepted = await deps.confirm({
+          title: "Replace Builder prompt?",
+          message: "The Builder already has a prompt. Replace it with the selected issues?",
+          confirmLabel: "Replace",
+        });
+        if (!accepted) return false;
+      }
+      edit((d) => ({
+        ...draftRules.selectRepository(work.repo, work.branch)(d),
+        prompt: work.prompt,
+        name: work.name,
+        web_app: false,
+      }));
+      return true;
+    },
     chooseSandbox: (sandboxId) =>
       store.set({ sandboxChoice: sandboxId === null ? { mode: "new" } : { mode: "existing", sandboxId } }),
     sandboxSelection,

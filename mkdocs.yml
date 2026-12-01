@@ -208,6 +208,7 @@ nav:
     - '0120: Factory Dashboard Antigravity Account Login': adr/0120-factory-dashboard-antigravity-login.md
     - '0121: Explicit Sandbox Selection Replaces Prime Sandbox': adr/0121-explicit-sandbox-selection-replaces-prime-sandbox.md
     - '0122: Provider Egress Through a Preferred Android Gateway': adr/0122-provider-egress-through-preferred-android-gateway.md
+    - '0123: Scratchpad Issue Selection and the Work on Issues Template': adr/0123-scratchpad-issue-selection-and-work-on-issues-template.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

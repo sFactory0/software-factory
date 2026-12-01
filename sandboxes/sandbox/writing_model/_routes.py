@@ -9,7 +9,10 @@ from pydantic import BaseModel, Field
 
 from shared.writing_model import ENTRIES
 
-from ._settings import effective_default_repository
+from ._settings import (
+    DEFAULT_WORK_ON_ISSUES_TEMPLATE, WORK_ON_ISSUES_MAX_LENGTH, effective_default_repository,
+    effective_work_on_issues_template,
+)
 
 settings_router = APIRouter(prefix="/api/settings", tags=["factory-settings"])
 
@@ -17,6 +20,8 @@ settings_router = APIRouter(prefix="/api/settings", tags=["factory-settings"])
 class SettingsUpdate(BaseModel):
     writing_model: str
     default_repository: str | None = Field(default=None, max_length=150)
+    # Omitted keeps the saved template, so older clients cannot erase it.
+    work_on_issues_template: str | None = Field(default=None, max_length=WORK_ON_ISSUES_MAX_LENGTH)
 
 
 def _store():
@@ -38,6 +43,8 @@ def _view(store) -> dict:
         "writing_model": saved.writing_model,
         "default_repository": effective_default_repository(saved, org),
         "org": org or None,
+        "work_on_issues_template": effective_work_on_issues_template(saved),
+        "work_on_issues_default": DEFAULT_WORK_ON_ISSUES_TEMPLATE,
         "updated_at": saved.updated_at,
         "options": [o.model_dump() for o in writing_model_options(os.environ, store, saved.writing_model)],
     }
@@ -69,7 +76,13 @@ def put_settings(payload: SettingsUpdate):
     if payload.writing_model not in ENTRIES:
         raise HTTPException(400, f"Unknown Writing Model '{payload.writing_model}'")
     repository = _validated_repository(store, payload.default_repository, _org(store))
-    store.save_factory_settings(payload.writing_model, repository)
+    template = payload.work_on_issues_template
+    if template is None:
+        template = store.get_factory_settings().work_on_issues_template
+    try:
+        store.save_factory_settings(payload.writing_model, repository, template)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     return _view(store)
 
 

@@ -1,4 +1,4 @@
-"""Scratchpad Issue Drafts: durable review, refinement, and GitHub publication."""
+"""Scratchpad Issues: durable Issue Drafts with GitHub publication, and live open-issue listing."""
 
 from ._state import IssueStateMixin
 from ._routes import issue_router

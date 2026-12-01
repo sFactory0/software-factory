@@ -1,12 +1,23 @@
-"""Bounded GitHub REST integration for templates, labels, and recoverable publication."""
+"""Bounded GitHub integration for templates, labels, recoverable publication, and open issues."""
 
 import base64
 from urllib.parse import quote
 
 import httpx
 
-from ._models import IssueDraft, publication_body
+from ._models import IssueDraft, OpenIssue, OpenIssuePage, publication_body
 from ._templates import FALLBACKS, render_template
+
+OPEN_ISSUE_PAGE_SIZE = 5
+# GraphQL lists issues without pull requests and pages by cursor, so every page is a full five.
+_OPEN_ISSUES_QUERY = """query($owner: String!, $name: String!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: $first, after: $after, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes { number title updatedAt labels(first: 20) { nodes { name } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}"""
 
 
 class GitHubFailure(RuntimeError):
@@ -98,6 +109,26 @@ class IssueGitHub:
         if not isinstance(number, int) or number < 1 or str(issue.get("html_url", "")).lower() != f"https://github.com/{repo}/issues/{number}".lower():
             raise ValueError("GitHub did not return a verifiable issue receipt")
         return {"number": number, "html_url": issue["html_url"]}
+
+    def open_issues(self, repo, cursor=None):
+        """One page of open issues, most recently updated first. URLs are built, never trusted."""
+        owner, name = repo.split("/", 1)
+        data = self.request("POST", "/graphql", json={"query": _OPEN_ISSUES_QUERY, "variables": {
+            "owner": owner, "name": name, "first": OPEN_ISSUE_PAGE_SIZE, "after": cursor or None,
+        }})
+        data = data if isinstance(data, dict) else {}
+        repository = (data.get("data") or {}).get("repository")
+        if data.get("errors") or not repository:
+            raise GitHubFailure(502, "GitHub could not list this repository's open issues. Check repository access and Issues permissions.")
+        connection = repository["issues"]
+        issues = [OpenIssue(
+            number=node["number"], title=node["title"], updated_at=node["updatedAt"],
+            url=f"https://github.com/{repo}/issues/{node['number']}",
+            labels=[label["name"] for label in (node.get("labels") or {}).get("nodes") or [] if label],
+        ) for node in connection.get("nodes") or [] if node]
+        info = connection.get("pageInfo") or {}
+        return OpenIssuePage(repo=repo, issues=issues,
+                             next_cursor=info.get("endCursor") if info.get("hasNextPage") else None)
 
     def reconcile(self, draft):
         marker = f"<!-- software-factory-issue-draft:{draft.id} -->"

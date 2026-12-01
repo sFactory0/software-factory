@@ -4,8 +4,16 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useFactorySettings, useIssueEditor, useNotify } from "@/hooks/use-dashboard";
 import { copyToClipboard, formatDate } from "@/lib/format";
 import { IssueDraftForm } from "./issue-form";
+import { OpenIssuesPanel } from "./open-issues-panel";
 
 const button = "rounded-lg border border-hairline px-3 py-2 text-sm font-medium disabled:opacity-40 hover:bg-surface-soft";
+
+/** Drafts are unpublished Issue Drafts; Open on GitHub lists published issues to work on (ADR 0123). */
+type IssuesMode = "drafts" | "open";
+const MODES: { id: IssuesMode; label: string }[] = [
+  { id: "drafts", label: "Drafts" },
+  { id: "open", label: "Open on GitHub" },
+];
 
 export function IssuesSection() {
   const editor = useIssueEditor();
@@ -21,6 +29,7 @@ export function IssuesSection() {
     if (!repoChosen.current && defaultRepository) setRepo(defaultRepository);
   }, [defaultRepository]);
   const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<IssuesMode>("drafts");
   useEffect(() => {
     let backup: Storage | undefined;
     try { backup = window.sessionStorage; } catch {}
@@ -34,16 +43,21 @@ export function IssuesSection() {
   }
   const destination = view.fields?.repo || repo;
   return <div className="space-y-5">
+    <div role="group" aria-label="Issues view" className="inline-flex w-full sm:w-auto bg-surface-soft p-0.5 rounded-lg border border-hairline">
+      {MODES.map((m) => <button key={m.id} id={`issues-mode-${m.id}`} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}
+        className={`flex-1 sm:flex-initial px-3.5 py-2 sm:py-1.5 rounded-md text-xs sm:text-sm font-medium transition-colors ${mode === m.id ? "bg-primary text-on-primary" : "text-muted hover:text-ink"}`}>{m.label}</button>)}
+    </div>
     <div className="flex flex-wrap gap-2 items-center">
-      <select aria-label="Filter issue drafts by repository" className="rounded-lg border border-hairline bg-canvas text-sm p-2 text-ink" value={repo} onChange={(e) => { repoChosen.current = true; setRepo(e.target.value); }}>
-        <option value="">All repositories · choose one for a new draft</option>
+      <select aria-label={mode === "drafts" ? "Filter issue drafts by repository" : "Repository to list open issues from"} className="rounded-lg border border-hairline bg-canvas text-sm p-2 text-ink" value={repo} onChange={(e) => { repoChosen.current = true; setRepo(e.target.value); }}>
+        <option value="">{mode === "drafts" ? "All repositories · choose one for a new draft" : "Choose a repository"}</option>
         {repo && !repoCatalog.repos.some((r) => r.full_name === repo) && <option value={repo}>{repo}</option>}
         {repoCatalog.repos.map((r) => <option key={r.full_name} value={r.full_name}>{r.full_name}</option>)}
       </select>
       <button className={button} disabled={refreshingRepositories} onClick={() => void refreshRepositories()}>{refreshingRepositories ? "Refreshing…" : "Refresh repositories"}</button>
-      <button className={`${button} bg-primary text-on-primary`} disabled={!repo || !!view.busy || !view.loaded} onClick={() => void editor.create(repo)}>New issue draft</button>
+      {mode === "drafts" && <button className={`${button} bg-primary text-on-primary`} disabled={!repo || !!view.busy || !view.loaded} onClick={() => void editor.create(repo)}>New issue draft</button>}
       {destination && <a className="text-sm text-primary-active underline sm:ml-auto" href={`https://github.com/${destination}/issues`} target="_blank" rel="noreferrer">Browse issues on GitHub ↗</a>}
     </div>
+    {mode === "open" ? <OpenIssuesPanel repo={repo} /> : <>
     {view.error && <div role="alert" className="rounded-xl border border-hairline bg-surface-soft p-4 text-sm text-ink space-y-3">
       <p>{view.error}</p>
       {view.conflict && <div className="flex flex-wrap gap-2">
@@ -71,5 +85,6 @@ export function IssuesSection() {
         : <div className="rounded-xl border border-dashed border-hairline p-10 text-center text-sm text-muted">Select a repository and start a new issue draft, or open a saved draft.</div>}
       </div>
     </div>
+    </>}
   </div>;
 }

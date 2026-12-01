@@ -34,3 +34,21 @@ export function issuePublicationBody(draft: IssueDraft, fields: IssueFields): st
   }
   return body + `\n\n<!-- software-factory-issue-draft:${draft.id} -->`;
 }
+
+/** One published, open GitHub issue offered for selection in the Scratchpad (ADR 0123). */
+export const OpenIssueSchema = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  url: z.string(),
+  labels: z.array(z.string()).default([]),
+  updated_at: z.string(),
+});
+export type OpenIssue = z.infer<typeof OpenIssueSchema>;
+
+/** A page of open issues, newest activity first; `next_cursor` is null on the last page. */
+export const OpenIssuePageSchema = z.object({
+  repo: z.string(),
+  issues: z.array(OpenIssueSchema),
+  next_cursor: z.string().nullable().default(null),
+});
+export type OpenIssuePage = z.infer<typeof OpenIssuePageSchema>;

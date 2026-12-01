@@ -29,18 +29,26 @@ class IssueService:
     def __init__(self, store, owner, github, refine):
         self.store, self.owner, self.github, self.refine = store, owner, github, refine
 
-    def normalize(self, fields):
+    def catalog_repository(self, repo):
+        """The Repository Catalog spelling of ``repo``, which must belong to the organization."""
         from sandbox.apps._github_repos import EXCLUDED_INFRA_REPOS, normalize_repo_spec
 
-        fields = DraftFields.model_validate(fields)
-        full, owner, name = normalize_repo_spec(fields.repo)
+        full, owner, name = normalize_repo_spec(repo)
         if owner.lower() != self.owner.lower() or name.lower() in EXCLUDED_INFRA_REPOS:
             raise ValueError("Choose a repository owned by the configured GitHub organization")
         match = next((r for r in self.store.get_repo_catalog().repos
                       if r.full_name.lower() == full.lower()), None)
         if match is None:
             raise ValueError("Select a repository from the Repository Catalog; refresh it if necessary")
-        return fields.model_copy(update={"repo": match.full_name})
+        return match.full_name
+
+    def normalize(self, fields):
+        fields = DraftFields.model_validate(fields)
+        return fields.model_copy(update={"repo": self.catalog_repository(fields.repo)})
+
+    def open_issues(self, repo, cursor=None):
+        """A live page of the repository's open issues; nothing is stored."""
+        return self.github.open_issues(self.catalog_repository(repo), cursor)
 
     def get(self, draft_id):
         record = self.store.get_issue_draft(draft_id)
