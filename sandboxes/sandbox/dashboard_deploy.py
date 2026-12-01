@@ -260,7 +260,7 @@ def _deploy_vps_nextjs_stack(
         _emit(f"❌ {msg_env}", err=True)
         return 1
 
-    if not local_build and target != DASHBOARD_TARGET:
+    if not local_build:
         ghcr_env = ghcr_registry_env(env_map)
         if ghcr_env:
             ok_ghcr, msg_ghcr = _write_remote_b64(

@@ -93,6 +93,16 @@ modal-sandbox deployment resume
 
 Pause submissions and allow running work to finish before upgrading. The upgrade check refuses active deployment execution or maintenance. Preserve the separate state/snapshot directories and verify the API and workers before reopening submissions. Update Deployment Dashboard independently with `modal-sandbox infra deployer`.
 
+### Upgrading past the quota-cron retirement
+
+Upgrade **Deployment Backend** before using **Deploy Factory Dashboard** for a release that retires the `quota-cron` sidecar. The running deployment workers determine which images to require; checking out a newer application commit does not update those workers. An older worker still requires `software-factory-quota-cron:sha-<commit>`, while the newer `images.yml` correctly publishes only `factory-backend` and `dashboard-web` for the dashboard stack.
+
+The symptom is a successful GitHub Actions build followed by `Workflow completed but GHCR manifest(s) remain missing` naming only `software-factory-quota-cron`. This failure happens before maintenance or application replacement. Use the independent upgrade commands above, selecting the same full commit as the intended dashboard release, then start a new **Deploy Factory Dashboard** job. Rebuilding the dashboard images alone cannot resolve the obsolete requirement. Keep the existing deployment configuration snapshot and history; no configuration refresh or state reset is needed for this upgrade.
+
+The new Factory Backend schedules Quota Refresher runs in process. A still-running old sidecar is harmless because run claims prevent duplicates; the subsequent Factory Dashboard deployment removes the orphaned sidecar.
+
+Private image pulls use the worker snapshot's `GHCR_TOKEN` (or `GH_TOKEN` when no separate registry token is configured). The dashboard deploy transfers it in a protected temporary `.ghcr.env`, which the host deploy script loads and deletes before starting Compose. Registry credentials are excluded from the application containers' `.env`.
+
 ## Migration from the legacy Modal controller
 
 The retired `sandbox-deployment-backend` App stores JSON jobs in `factory-deployment-state-v1` and configuration snapshots in named Modal Secrets. This is migration input, not the steady-state runtime. A record's Secret name alone is insufficient to preserve its configuration.

@@ -140,7 +140,7 @@ modal-sandbox infra deployment-backend bootstrap
 
 Deployment Backend runs in its own Compose project at `/opt/deployment-backend`, with separate HTTP and job-worker containers, its own SQLite database, and immutable configuration snapshots. Set `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` for host-container callers. For local development, tunnel host loopback port `18001` and use `DEPLOYMENT_BACKEND_URL=http://127.0.0.1:18001`. Modal credentials remain necessary for Development Sandbox operations; deployment control itself uses the Factory Host.
 
-Private GHCR pulls require a classic `GHCR_TOKEN` with `read:packages`; `GH_TOKEN` supplies GitHub repository and Actions access. Keep registry credentials in the worker configuration snapshot, outside the HTTP and dashboard containers.
+Private GHCR pulls require a classic `GHCR_TOKEN` with `read:packages`; `GH_TOKEN` supplies GitHub repository and Actions access. Keep registry credentials in the worker configuration snapshot, outside the HTTP and dashboard containers. Image deploys transfer registry credentials through a protected temporary `.ghcr.env` that the host script consumes and deletes before starting Compose.
 
 **Factory Backend** runs alongside **Factory Dashboard** on the **Factory Host** (`/opt/sandbox-dashboard`) backed by a host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`). Prebuilt `:sha-<commit>` images are published on demand by the manual GitHub Actions workflow (`.github/workflows/images.yml`); `modal-sandbox infra <deploy|dashboard|deployer>` pulls those GHCR images by default and skips Docker builds on the VPS (pass `--local-build` to upload sources and build directly on the VPS for dirty local edits).
 
@@ -158,6 +158,8 @@ modal-sandbox state restore --input ./factory-backup.db --yes
 ```
 
 Deployment Dashboard shows the live Factory Dashboard commit beside the latest `main` commit (hash, message, IST time, and commits behind). Page loads never contact GitHub; only its **Refresh from GitHub** button does, and the last successful lookup time is always shown. The Deployment Backend upgrade writes `GH_ORG_NAME` into the host `.env` for this and refuses to run without it; upgrade Deployment Backend before Deployment Dashboard.
+
+Before deploying a release that retires `quota-cron`, upgrade **Deployment Backend** to that release using the [independent upgrade procedure](docs/guides/deployment-backend.md#independent-upgrades), then use **Deploy Factory Dashboard**. An older deployment worker still requires the retired image and fails with `Workflow completed but GHCR manifest(s) remain missing` even after a successful build. The upgrade preserves deployment history and configuration snapshots; the subsequent dashboard deployment removes the old sidecar.
 
 The [deployment guide](docs/guides/deployment-backend.md) gives bootstrap, independent upgrades, encrypted backup/restore, migration from the legacy Modal controller, and explicit recovery for interrupted jobs. Deployment history and snapshots move together; execution stays disabled during import and restore. Recovery from a Factory Host outage uses SSH or the VPS provider's console.
 

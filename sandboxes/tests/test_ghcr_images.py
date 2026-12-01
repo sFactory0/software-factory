@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 import httpx
 import pytest
@@ -88,12 +89,19 @@ def test_ensure_stack_images_dispatches_workflow_when_missing_and_waits_for_comp
     built = {"done": False}
     poll_count = {"n": 0}
     dispatch_bodies = []
+    root = Path(__file__).resolve().parents[2]
+    workflow = yaml.safe_load((root / ".github/workflows/images.yml").read_text())
+    published_packages = {
+        f"software-factory-{entry['name']}"
+        for entry in workflow["jobs"]["dashboard"]["strategy"]["matrix"]["include"]
+    }
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/token":
             return httpx.Response(200, json={"token": "tok"})
         if request.method == "HEAD":
-            return httpx.Response(200 if built["done"] else 404)
+            package = request.url.path.split("/")[3]
+            return httpx.Response(200 if built["done"] and package in published_packages else 404)
         if request.method == "POST" and request.url.path.endswith("/dispatches"):
             dispatch_bodies.append(request.read().decode("utf-8"))
             return httpx.Response(204)
@@ -133,6 +141,12 @@ def test_ensure_stack_images_dispatches_workflow_when_missing_and_waits_for_comp
     assert len(dispatch_bodies) == 1
     assert f'"commit": "{COMMIT}"' in dispatch_bodies[0] or f'"commit":"{COMMIT}"' in dispatch_bodies[0]
     assert imgs["FACTORY_BACKEND_IMAGE"].endswith(f":sha-{COMMIT}")
+    compose = yaml.safe_load((root / "dashboard/docker-compose.prod.yml").read_text())
+    required_image_vars = {
+        re.match(r"\$\{(\w+)", service["image"])[1]
+        for service in compose["services"].values()
+    }
+    assert set(imgs) == required_image_vars
 
 
 def test_ensure_stack_images_fails_on_failed_workflow():

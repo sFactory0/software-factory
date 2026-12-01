@@ -134,8 +134,8 @@ class TestDashboardDeploy(unittest.TestCase):
             )
         self.assertEqual(code, 0)
         self.assertEqual(mock_sync.call_args.args[0].remote_dir, "/opt/sandbox-dashboard")
-        self.assertEqual(mock_write.call_args.args[1], "/opt/sandbox-dashboard/.env")
-        written_env = mock_write.call_args.args[2]
+        self.assertEqual(mock_write.call_args_list[0].args[1], "/opt/sandbox-dashboard/.env")
+        written_env = mock_write.call_args_list[0].args[2]
         self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-backend:8000", written_env)
         self.assertIn("GH_TOKEN=ghp_runtime", written_env)
         self.assertIn(f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{'a' * 40}", written_env)
