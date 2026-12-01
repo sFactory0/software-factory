@@ -248,6 +248,26 @@ export async function fetchLiveDocsInfo(
   );
 }
 
+/**
+ * The only path that makes Deployment Backend contact GitHub. The browser asks for a
+ * refresh; the live dashboard commit is read here, not trusted from the client.
+ */
+export async function refreshCommitComparison(
+  options: { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {},
+): Promise<Response> {
+  loadWorkspaceEnv();
+  const env = options.env ?? process.env;
+  const baseDomain = normalizeBaseDomain(env.APPS_BASE_DOMAIN);
+  const live = await fetchLiveDashboardHealth(baseDomain ? `https://${baseDomain}` : null, options.fetchImpl ?? fetch);
+  return proxyControlPlaneRequest("/api/commits/refresh", {
+    method: "POST",
+    body: JSON.stringify({ live_commit: live.commit }),
+    fetchImpl: options.fetchImpl,
+    env,
+    signal: options.signal,
+  });
+}
+
 export async function gatherDeployerStatus(
   options: { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv } = {},
 ): Promise<DeployerStatusPayload> {

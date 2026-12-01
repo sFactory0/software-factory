@@ -58,6 +58,22 @@ _Avoid_: Documentation Web App, Factory Documentation, Modal docs app
 The identity of the factory source revision used to deploy the Factory Backend, including whether that source contained local modifications.
 _Avoid_: Control Plane Provenance
 
+**Live Dashboard Commit**:
+The factory source revision the running Factory Dashboard reports it was deployed from, however it was deployed, and whether that source contained local modifications. It can differ from the commit a Deployment Backend job pinned.
+_Avoid_: Deployed commit (unqualified), Dashboard version
+
+**Latest Main Commit**:
+The newest commit on the `main` branch of the factory source repository that a deployment would pin, as last retrieved from GitHub. It changes only when the operator refreshes it, so it can be behind the actual `main`.
+_Avoid_: Head commit, Latest release
+
+**Commits Behind Main**:
+The number of commits in the Latest Main Commit's history that the Live Dashboard Commit lacks, as of the last time the operator refreshed it. It is reported alongside any commits the Live Dashboard Commit has that `main` lacks.
+_Avoid_: Version drift, Pull requests behind
+
+**Commit Comparison**:
+The saved result of an operator-requested GitHub lookup, covering the Live Dashboard Commit's details, the Latest Main Commit, and Commits Behind Main, with the time of its last successful lookup. It is never refreshed automatically, so it can describe a Live Dashboard Commit that is no longer running.
+_Avoid_: Commit cache, Version check
+
 **Factory Host**:
 The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Factory Dashboard, Factory Backend, Deployment Backend, Deployment Dashboard, and Hosted Apps.
 _Avoid_: resources VPS server, db-host, Resource Plane VPS

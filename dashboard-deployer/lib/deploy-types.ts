@@ -117,6 +117,56 @@ export const VersionInfoSchema = z.object({
 });
 export type VersionInfo = z.infer<typeof VersionInfoSchema>;
 
+export const CommitDetailsSchema = z.object({
+  sha: z.string(),
+  short: z.string(),
+  message: z.string(),
+  committed_at: z.string(),
+  url: z.string(),
+});
+export type CommitDetails = z.infer<typeof CommitDetailsSchema>;
+
+export const LookupFailureSchema = z.object({
+  reason: z.string(),
+  message: z.string(),
+  at: z.string(),
+  reset_at: z.string().nullable().optional().default(null),
+});
+export type LookupFailure = z.infer<typeof LookupFailureSchema>;
+
+export const DeployedSideSchema = z.object({
+  requested: z.string().nullable().optional().default(null),
+  dirty: z.boolean().optional().default(false),
+  commit: CommitDetailsSchema.nullable().optional().default(null),
+  failure: LookupFailureSchema.nullable().optional().default(null),
+});
+export type DeployedSide = z.infer<typeof DeployedSideSchema>;
+
+export const CommitStateSchema = z.enum(["up_to_date", "behind", "diverged", "ahead"]);
+export type CommitState = z.infer<typeof CommitStateSchema>;
+
+export const ComparisonSchema = z.object({
+  state: CommitStateSchema,
+  deployed_sha: z.string(),
+  main_sha: z.string(),
+  behind_main: z.number().int().nonnegative(),
+  ahead_of_main: z.number().int().nonnegative(),
+});
+export type Comparison = z.infer<typeof ComparisonSchema>;
+
+/** The saved Commit Comparison served by Deployment Backend. Reading it never calls GitHub. */
+export const CommitComparisonSchema = z.object({
+  repository: z.string().nullable().optional().default(null),
+  configured: z.boolean().optional().default(true),
+  last_success_at: z.string().nullable().optional().default(null),
+  last_attempt_at: z.string().nullable().optional().default(null),
+  last_failure: LookupFailureSchema.nullable().optional().default(null),
+  main: CommitDetailsSchema.nullable().optional().default(null),
+  deployed: DeployedSideSchema.nullable().optional().default(null),
+  comparison: ComparisonSchema.nullable().optional().default(null),
+});
+export type CommitComparison = z.infer<typeof CommitComparisonSchema>;
+
 export interface DeployerStatusPayload {
   apps_base_domain: string | null;
   target_url: string | null;

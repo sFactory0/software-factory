@@ -17,7 +17,13 @@ state have been imported and validated. Use `modal-sandbox infra
 deployment-backend upgrade` for later pinned image upgrades. Upgrade checks
 refuse active jobs.
 
-The API receives only shared HTTP authentication and the SQLite state volume.
+The API receives only shared HTTP authentication, the non-secret `GH_ORG_NAME`
+(rendered into `.env` by bootstrap and upgrade, which refuse to run without it), and
+the SQLite state volume. It holds no GitHub credential: `GET /api/commits` serves the
+saved Commit Comparison from `.data/state/commit-comparison.json`, and only
+`POST /api/commits/refresh` calls GitHub's unauthenticated REST API for
+`${GH_ORG_NAME}/software-factory`. That file is disposable (a lost file costs one
+refresh), so it stays outside the deployment SQLite database and backups.
 Only workers receive the configuration snapshot volume, which contains the
 resolved existing SSH identity needed for deployment tasks. The API has no
 Docker socket, snapshot volume, or host-management credentials.

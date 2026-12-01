@@ -29,6 +29,7 @@ import {
   type DocsDeployRecord,
   type ResourcesDeployRecord,
 } from "@/lib/deploy-types";
+import { CommitComparisonPanel } from "./commit-comparison-panel";
 
 type ConfirmTarget = "dashboard" | "resources" | "docs" | "retry" | null;
 
@@ -119,6 +120,8 @@ interface DeployStackSectionProps {
   latestTitle: string;
   emptyText: string;
   openLabel: string;
+  /** When defined, replaces the live-commit tile. `null` renders nothing until it is ready. */
+  commitPanel?: ReactNode | null;
 }
 
 function DeployStackSection({
@@ -142,6 +145,7 @@ function DeployStackSection({
   latestTitle,
   emptyText,
   openLabel,
+  commitPanel,
 }: DeployStackSectionProps) {
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -185,7 +189,7 @@ function DeployStackSection({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-hairline">
+      <div className={`grid grid-cols-1 ${commitPanel === undefined ? "sm:grid-cols-3" : "sm:grid-cols-2"} gap-3 pt-2 border-t border-hairline`}>
         <div className="rounded-xl bg-canvas border border-hairline p-3.5 space-y-1">
           <div className="text-xs text-muted">{domainTileLabel}</div>
           {targetUrl && domainText ? (
@@ -211,19 +215,23 @@ function DeployStackSection({
           </div>
         </div>
 
-        <div className="rounded-xl bg-canvas border border-hairline p-3.5 space-y-1">
-          <div className="text-xs text-muted">{liveCommitLabel}</div>
-          <div className="text-sm font-mono font-medium text-ink">
-            {loading
-              ? "Checking..."
-              : liveCommit
-                ? liveCommit
-                : liveReachable
-                  ? "Live (commit unknown)"
-                  : "Unreachable"}
+        {commitPanel === undefined && (
+          <div className="rounded-xl bg-canvas border border-hairline p-3.5 space-y-1">
+            <div className="text-xs text-muted">{liveCommitLabel}</div>
+            <div className="text-sm font-mono font-medium text-ink">
+              {loading
+                ? "Checking..."
+                : liveCommit
+                  ? liveCommit
+                  : liveReachable
+                    ? "Live (commit unknown)"
+                    : "Unreachable"}
+            </div>
           </div>
-        </div>
+        )}
       </div>
+
+      {commitPanel}
 
       <div className="rounded-2xl border border-hairline bg-canvas p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -347,6 +355,8 @@ export function DeployerConsole() {
       setLoading(false);
     }
   }, []);
+
+  const reloadStatus = useCallback(() => void loadStatus(), [loadStatus]);
 
   useEffect(() => {
     let cancelled = false;
@@ -552,6 +562,16 @@ export function DeployerConsole() {
           latestTitle="Latest Dashboard Deployment"
           emptyText="No dashboard deployments recorded yet."
           openLabel="Open Factory Dashboard"
+          commitPanel={
+            status ? (
+              <CommitComparisonPanel
+                liveCommit={status.live_dashboard_commit}
+                liveReachable={status.live_dashboard_reachable}
+                reloadSignal={status}
+                onRefreshed={reloadStatus}
+              />
+            ) : null
+          }
         />
 
         <DeployStackSection

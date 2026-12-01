@@ -7,6 +7,7 @@ services:
       FACTORY_DEPLOYMENT_DIR: /state
       WEB_UI_USERNAME: ${WEB_UI_USERNAME:?set shared dashboard username}
       WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:?set shared dashboard password}
+      GH_ORG_NAME: ${GH_ORG_NAME:?set GH_ORG_NAME}
       HOST: 0.0.0.0
       PORT: 8000
     volumes:

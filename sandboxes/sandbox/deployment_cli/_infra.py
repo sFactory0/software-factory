@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -31,12 +32,23 @@ def _registry_login(config, values):
         raise RuntimeError("Factory Host could not authenticate to GHCR")
 
 
-def _render_host_env(credentials: dict[str, str], images: dict[str, str]) -> str:
-    required = {"WEB_UI_USERNAME", "WEB_UI_PASSWORD", "DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE"}
-    values = {**credentials, **images}
-    missing = required - values.keys()
-    if missing or any(not values.get(name) or "replace-with" in values[name] for name in required):
-        raise ValueError("Factory Host Deployment Backend environment is missing real credentials or pinned images.")
+def _require_github_org(env: dict[str, str]) -> dict[str, str]:
+    """GH_ORG_NAME is non-secret; the API names the repository for the Commit Comparison."""
+    org = (env.get("GH_ORG_NAME") or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", org):
+        raise ValueError("Set a valid GH_ORG_NAME; the Deployment Backend API needs it to look up commits on GitHub.")
+    return {"GH_ORG_NAME": org}
+
+
+def _render_host_env(credentials: dict[str, str], images: dict[str, str], settings: dict[str, str]) -> str:
+    required = {"WEB_UI_USERNAME", "WEB_UI_PASSWORD", "DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE", "GH_ORG_NAME"}
+    values = {**credentials, **images, **settings}
+    unusable = sorted(name for name in required if not values.get(name) or "replace-with" in values[name])
+    if unusable:
+        raise ValueError(
+            "Factory Host Deployment Backend environment is missing real credentials, pinned images, or settings: "
+            + ", ".join(unusable)
+        )
     safe_values = {key: values[key] for key in required}
     # Compose expands dollar references in dotenv values; $$ preserves a literal dollar.
     for name in ("WEB_UI_USERNAME", "WEB_UI_PASSWORD"):
@@ -57,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         root = resolve_factory_root()
         dotenv = parse_env_file(root / ".env")
         env = {**dotenv, **os.environ}
+        settings = _require_github_org(env)
         host = args.host or env.get("DEPLOYMENT_HOST_SSH_HOST") or env.get("RESOURCE_PLANE_SSH_HOST")
         if not host:
             raise ValueError("Set RESOURCE_PLANE_SSH_HOST or pass --host.")
@@ -91,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
         images = ensure_stack_images("deployment-backend", commit, gh_token=env.get("GH_TOKEN"), env=env, log=print)
         _registry_login(config, env)
         credentials = resolve_web_ui_credentials(root, env=env, enforce=True)
-        initial_env = _render_host_env(credentials, images)
+        initial_env = _render_host_env(credentials, images, settings)
         remote += (
             "docker compose --env-file .env -p deployment-backend -f compose.yml config >/dev/null && "
             "docker compose --env-file .env -p deployment-backend -f compose.yml pull && "

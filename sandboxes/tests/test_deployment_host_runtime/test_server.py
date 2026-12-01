@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 
 from sandbox.deployment_host import _server
+from sandbox.deployment_host._commits import CommitComparison, CommitLookupNotConfigured
 
 
 class Store:
@@ -56,3 +57,69 @@ def test_authentication_is_required(monkeypatch):
     monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
     response = TestClient(_server.app).get("/api/docs/deploy")
     assert response.status_code == 401
+
+
+class Comparisons:
+    def __init__(self, fail=None):
+        self.calls = []
+        self.fail = fail
+
+    def current(self):
+        self.calls.append("current")
+        return CommitComparison(repository="acme/software-factory")
+
+    def refresh(self, live_commit):
+        self.calls.append(("refresh", live_commit))
+        if self.fail:
+            raise self.fail
+        return CommitComparison(repository="acme/software-factory", last_success_at="2026-12-01T11:00:00Z")
+
+
+def _auth(monkeypatch):
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+
+
+def test_reading_commit_comparison_only_reads_saved_state(monkeypatch):
+    comparisons = Comparisons()
+    monkeypatch.setattr(_server, "_commits", lambda: comparisons)
+    _auth(monkeypatch)
+    response = TestClient(_server.app).get("/api/commits", auth=("operator", "secret"))
+    assert response.status_code == 200
+    assert response.json()["repository"] == "acme/software-factory"
+    assert comparisons.calls == ["current"]
+
+
+def test_refresh_passes_the_live_commit_to_the_lookup(monkeypatch):
+    comparisons = Comparisons()
+    monkeypatch.setattr(_server, "_commits", lambda: comparisons)
+    _auth(monkeypatch)
+    response = TestClient(_server.app).post(
+        "/api/commits/refresh", auth=("operator", "secret"), json={"live_commit": "abc1234*"}
+    )
+    assert response.status_code == 200
+    assert response.json()["last_success_at"] == "2026-12-01T11:00:00Z"
+    assert comparisons.calls == [("refresh", "abc1234*")]
+
+
+def test_refresh_without_a_body_still_looks_up_main(monkeypatch):
+    comparisons = Comparisons()
+    monkeypatch.setattr(_server, "_commits", lambda: comparisons)
+    _auth(monkeypatch)
+    assert TestClient(_server.app).post("/api/commits/refresh", auth=("operator", "secret")).status_code == 200
+    assert comparisons.calls == [("refresh", None)]
+
+
+def test_refresh_reports_missing_organization_as_unavailable(monkeypatch):
+    monkeypatch.setattr(_server, "_commits", lambda: Comparisons(fail=CommitLookupNotConfigured("GH_ORG_NAME is not configured")))
+    _auth(monkeypatch)
+    response = TestClient(_server.app).post("/api/commits/refresh", auth=("operator", "secret"))
+    assert response.status_code == 503
+    assert "GH_ORG_NAME" in response.json()["detail"]
+
+
+def test_commit_comparison_routes_require_authentication(monkeypatch):
+    _auth(monkeypatch)
+    client = TestClient(_server.app)
+    assert client.get("/api/commits").status_code == 401
+    assert client.post("/api/commits/refresh").status_code == 401

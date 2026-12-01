@@ -127,6 +127,8 @@ modal-sandbox state backup --output ./factory-backup.db
 modal-sandbox state restore --input ./factory-backup.db --yes
 ```
 
+Deployment Dashboard shows the live Factory Dashboard commit beside the latest `main` commit (hash, message, IST time, and commits behind). Page loads never contact GitHub; only its **Refresh from GitHub** button does, and the last successful lookup time is always shown. The Deployment Backend upgrade writes `GH_ORG_NAME` into the host `.env` for this and refuses to run without it; upgrade Deployment Backend before Deployment Dashboard.
+
 The [deployment guide](docs/guides/deployment-backend.md) gives bootstrap, independent upgrades, encrypted backup/restore, migration from the legacy Modal controller, and explicit recovery for interrupted jobs. Deployment history and snapshots move together; execution stays disabled during import and restore. Recovery from a Factory Host outage uses SSH or the VPS provider's console.
 
 You can run the Factory Backend (`FACTORY_BACKEND_LOCAL=1 uvicorn sandbox.server:app --host 127.0.0.1 --port 8000` from `sandboxes/`), Next.js **Factory Dashboard** (`dashboard/`), and standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both stacks to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:

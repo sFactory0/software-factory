@@ -50,6 +50,14 @@ Resources Dashboard deployment preserves its `.env` and persistent data, verifie
 
 Deployment Backend and Deployment Dashboard upgrades use their own CLI commands. A normal job does not replace its own coordinator.
 
+## Commit Comparison
+
+Deployment Dashboard compares the **Live Dashboard Commit** with the **Latest Main Commit**. The API stores one saved result at `.data/state/commit-comparison.json`, written atomically and separate from the deployment SQLite database, so it is outside backup, export, and recovery guarantees and can be deleted safely. `GET /api/commits` returns it and never contacts GitHub. `POST /api/commits/refresh` takes the dashboard's live commit, calls GitHub's unauthenticated REST API for `${GH_ORG_NAME}/software-factory` (the head of `main` plus one compare call), and saves the result. Overlapping refreshes share one lookup.
+
+The saved record keeps the time of the last successful lookup. A failed refresh, such as a rate limit, an unreachable GitHub, or a missing repository, leaves the previous result in place and records the failure and its reason. A deployed commit missing from GitHub updates only the `main` side. Commit times are stored as UTC and displayed in IST by Deployment Dashboard.
+
+The API container needs `GH_ORG_NAME` for this and holds no GitHub credential, so a private repository shows as unavailable. `modal-sandbox infra deployment-backend bootstrap` and `upgrade` write it into the host `.env` and fail early if it is missing or invalid. Upgrade Deployment Backend before Deployment Dashboard; against an older backend the dashboard reports that Deployment Backend needs upgrading.
+
 ## Interrupted jobs and explicit recovery
 
 Workers claim jobs transactionally and coordinate exclusive target ownership. Worker restart never automatically repeats an operation whose outcome is uncertain. An interrupted running job retains checkpoints and blocks another job touching that target until explicit recovery. Deployment Dashboard displays **Recovery required** and the command to run.

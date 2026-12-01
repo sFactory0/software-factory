@@ -18,6 +18,14 @@ Standalone Next.js 16 + React 19 deployment console for independently triggering
 The dashboard action ensures/builds prebuilt `:sha-<commit>` GHCR images via `.github/workflows/images.yml` before entering maintenance, closes Factory Backend's HTTPS maintenance gate on `https://<APPS_BASE_DOMAIN>`, drains active in-process operations for up to 15 minutes without terminating Development Sandboxes, swaps `/opt/sandbox-dashboard` containers over SSH (`factory-backend` verified before `web` + `quota-cron`), and reopens admission. A failed backend replacement attempts restoration of the previous image tag; a later dashboard failure offers **Retry Dashboard** at the same commit. Deployment status lives in Deployment Backend's separate Factory Host SQLite database and remains available during Factory Backend replacement. Interrupted jobs show **Recovery required**, display the CLI command, and block conflicting deployment buttons.
 
 - **`/api/deploy/[deployId]/retry`** (`POST`): Proxy to dashboard-only retry for a partial deployment.
+- **`/api/commits`** (`GET`): Authenticated proxy to the saved **Commit Comparison** on `GET /api/commits`. It never contacts GitHub.
+- **`/api/commits/refresh`** (`POST`): Reads the running Factory Dashboard's commit from `https://<APPS_BASE_DOMAIN>/api/health` and forwards it to `POST /api/commits/refresh`. This is the only route that causes a GitHub request.
+
+## Commit Comparison
+
+The **Factory Dashboard** card shows the **Live Dashboard Commit** (what the running dashboard reports) beside the **Latest Main Commit** (`main` of `${GH_ORG_NAME}/software-factory`). Each side has its 7-character hash linked to GitHub, the first line of its commit message, and its commit time in IST (Asia/Kolkata), whatever the browser's timezone. A badge reads "Up to date", "N commits behind main", "Diverged: N behind, M ahead", or "Ahead of main by M commits"; a deployment from a tree with local edits (`abc1234*`) is marked "local modifications".
+
+Loading or reloading the page never contacts GitHub. Only the card's **Refresh from GitHub** button does, then Deployment Backend saves the result with the time of the last successful lookup. A failed lookup keeps the saved result and shows when the latest attempt failed and why (a rate-limit failure includes GitHub's reset time). If the live dashboard commit changes after a deployment, its card shows "Not checked for this commit" until the next refresh. Against a Deployment Backend that predates this feature, the card shows "Deployment Backend needs upgrading"; upgrade Deployment Backend first, then this dashboard.
 
 ## Local Development
 
