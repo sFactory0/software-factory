@@ -115,6 +115,8 @@ Cloudflare application ingress requires `CLOUDFLARE_TUNNEL_TOKEN` and a tunnel r
 
 The Factory Dashboard's **Launch Fresh Sandbox** form previews the Claude and Codex Sign-ins and Provider Account details for the selected Modal Profile. It marks manual sign-in when needed. Preview reads reserve no Sign-ins; if the reviewed selection changes before launch claims it, launch stops and refreshes the Sign-ins for review before retrying.
 
+Launch success waits for repository dependency installation and sandbox startup to finish, with a ten-minute startup timeout. Startup failures are shown in the launch dialog. Dependency installation uses a 4 GiB Node.js heap ceiling so fresh launches can use Modal's burst memory; an explicit heap setting in `NODE_OPTIONS` takes precedence.
+
 T3 Code setup defaults new threads to isolated Git worktrees when `defaultThreadEnvMode` is unset, preserving an explicitly configured mode. This repository also sets the worktree default in its root `t3.json`. See [AI tooling](docs/guides/ai-tooling.md).
 
 See [setup](docs/getting-started/prerequisites.md), [quickstart](docs/getting-started/quickstart.md), and the [CLI reference](docs/guides/cli.md).

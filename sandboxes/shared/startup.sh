@@ -899,10 +899,13 @@ fi
 
 # 3. Install dependencies if package manifest exists
 if [ "${RESUME_SNAPSHOT:-0}" != "1" ]; then
+    # Node sizes its default heap from the VM's initial RAM, which can be much
+    # smaller than Modal's burst limit. Keep this override local to installation.
+    INSTALL_NODE_OPTIONS="--max-old-space-size=4096${NODE_OPTIONS:+ $NODE_OPTIONS}"
     if [ -f "pnpm-lock.yaml" ]; then
-        pnpm install
+        NODE_OPTIONS="$INSTALL_NODE_OPTIONS" pnpm install
     elif [ -f "package.json" ]; then
-        npm install
+        NODE_OPTIONS="$INSTALL_NODE_OPTIONS" npm install
     fi
 
     if [ "${ENABLE_MODAL:-}" = "1" ] && [ -f "requirements.txt" ]; then

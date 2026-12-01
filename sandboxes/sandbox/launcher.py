@@ -32,7 +32,7 @@ from sandbox.config import (
 )
 from sandbox.profile_pool import sandbox_claims
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
-from sandbox._sandbox_startup import sandbox_startup_args
+from sandbox._sandbox_startup import STARTUP_READY_CHECK, sandbox_startup_args, wait_for_startup
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import setup_t3 as _setup_t3
 from shared.image import (
@@ -363,6 +363,7 @@ class SandboxLauncher:
             "volumes": volumes, "unencrypted_ports": [22], "encrypted_ports": encrypted_ports,
             "cpu": (0.125, 4.0), "env": env, "runtime": "vm" if req.vm else "gvisor",
             "memory": (128, 16384),
+            "readiness_probe": modal.Probe.with_exec("python3", "-c", STARTUP_READY_CHECK, interval_ms=500),
         }
         if target_client is not None:
             sandbox_kwargs["client"] = target_client
@@ -382,16 +383,7 @@ class SandboxLauncher:
             claims.bind(sandbox.object_id)
 
         self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
-        poll_val = sandbox.poll()
-        if isinstance(poll_val, int) and poll_val != 0:
-            err = ""
-            try:
-                err = (sandbox.stderr.read() or sandbox.stdout.read() or "").strip()
-            except Exception:
-                pass
-            msg = f"Container terminated with exit code {poll_val}: {err}"
-            self._emit_log(f"❌ {msg}")
-            raise RuntimeError(msg)
+        wait_for_startup(sandbox, self._emit_log)
 
         self._emit_log("🌐 Resolving network tunnels and connection endpoints...")
         ssh_info, metro_url, t3_url, xfce_url = None, None, None, None

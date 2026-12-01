@@ -303,7 +303,13 @@ def api_launch_fresh_sandbox_stream(payload: FreshSandboxLaunchPayload) -> Strea
         start_background(run_launch, "Streaming sandbox launch")
 
         while True:
-            item = q.get()
+            try:
+                item = q.get(timeout=15)
+            except queue.Empty:
+                # Dependency installation can be quiet for minutes. Keep the
+                # stream alive while readiness is still pending.
+                yield ": keepalive\n\n"
+                continue
             if item is None:
                 break
             yield f"data: {json.dumps(item)}\n\n"
