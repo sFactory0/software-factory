@@ -92,7 +92,7 @@ For the default desktop port 3000, configure a Cloudflare tunnel token and route
 
 ## Sandbox lifetime
 
-New Factory launches set a 22-hour maximum lifetime and a 4-hour idle timeout for both runtimes. The Factory Dashboard calculates the lifespan countdown from the sandbox's recorded timeout. Snapshot retention is separate from the lifetime of a running sandbox.
+New Factory launches set a 24-hour maximum lifetime and a 24-hour idle timeout for both runtimes. The idle timeout equals the lifetime because Modal does not count work done through the T3 web UI as activity ([ADR 0133](../adr/0133-sandbox-idle-timeout-equals-lifetime.md)); sandboxes launched earlier keep their 22-hour and 4-hour limits. The Factory Dashboard calculates the lifespan countdown from the sandbox's recorded timeout. Snapshot retention is separate from the lifetime of a running sandbox.
 
 ## Python dependency installation
 

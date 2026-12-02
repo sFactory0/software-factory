@@ -242,6 +242,8 @@ class TestSandboxLauncher(unittest.TestCase):
         call_kwargs = mock_create.call_args.kwargs
         call_env = call_kwargs["env"]
         call_tags = call_kwargs["tags"]
+        self.assertEqual((call_kwargs["timeout"], call_kwargs["idle_timeout"]), (86400, 86400))
+        self.assertEqual(call_tags["timeout_secs"], "86400")
 
         self.assertEqual(call_env["SOFTWARE_FACTORY_COMMIT"], "e8a1f89c01234567890abcdef1234567890abcde")
         self.assertEqual(call_env["SOFTWARE_FACTORY_COMMIT_SHORT"], "e8a1f89")

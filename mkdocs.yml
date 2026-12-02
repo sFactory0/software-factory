@@ -218,6 +218,7 @@ nav:
     - '0130: Host Configuration in the Factory Dashboard': adr/0130-host-configuration-in-the-factory-dashboard.md
     - '0131: Local Factory': adr/0131-local-factory.md
     - '0132: Settings Export and Credentials Transfer': adr/0132-settings-export-and-credentials-transfer.md
+    - '0133: Sandbox Idle Timeout Equals Its 24-Hour Lifetime': adr/0133-sandbox-idle-timeout-equals-lifetime.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

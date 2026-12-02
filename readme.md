@@ -109,7 +109,7 @@ chmod 600 ~/.ssh/modal-sandbox
 
 For dashboard launches, save your sandbox SSH public key in Factory Settings → General. No image rebuild is needed. Direct contributor CLI launches use the tracked file.
 
-Each launch creates an instance such as `dev-box-a1b2c3d4`. Use the **printed SSH alias**, including the generated suffix, rather than the requested app name. Standalone workspaces live at `/root/<instance-name>`; repository workspaces use `/root/<repo>`. New sandboxes have a 22-hour maximum lifetime and a 4-hour idle timeout; the dashboard countdown uses the recorded timeout for each sandbox.
+Each launch creates an instance such as `dev-box-a1b2c3d4`. Use the **printed SSH alias**, including the generated suffix, rather than the requested app name. Standalone workspaces live at `/root/<instance-name>`; repository workspaces use `/root/<repo>`. New sandboxes have a 24-hour maximum lifetime and a 24-hour idle timeout (equal on purpose; see [ADR 0133](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0133-sandbox-idle-timeout-equals-lifetime.md)); the dashboard countdown uses the recorded timeout for each sandbox.
 
 Cloudflare application ingress requires `CLOUDFLARE_TUNNEL_TOKEN` and a tunnel route configured for port 3000. Without a token, startup skips the tunnel (use `ssh -N -L 3000:127.0.0.1:3000 <alias>` for local forwarding). `MODAL_SANDBOX_TUNNEL_DOMAIN` controls only the displayed hostname; it does not provision DNS or a tunnel. T3 Code has a separate Modal HTTPS endpoint.
 

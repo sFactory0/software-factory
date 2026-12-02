@@ -405,3 +405,11 @@ class TestConfigModule(unittest.TestCase):
         self.assertEqual(len(secrets), 2)
         self.assertIsInstance(secrets[0], modal.Secret)
 
+
+
+class TestSandboxLifetime(unittest.TestCase):
+    def test_idle_timeout_equals_the_24_hour_lifetime(self):
+        from sandbox.config import IDLE_TIMEOUT_SECS, TIMEOUT_SECS
+
+        self.assertEqual(TIMEOUT_SECS, 24 * 60 * 60)
+        self.assertEqual(IDLE_TIMEOUT_SECS, TIMEOUT_SECS)
