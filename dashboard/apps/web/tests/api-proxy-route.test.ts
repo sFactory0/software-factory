@@ -6,7 +6,7 @@ const { proxyToControlPlane } = vi.hoisted(() => ({
 
 vi.mock("@/lib/control-plane", () => ({ proxyToControlPlane }));
 
-import { DELETE, GET, POST, PUT } from "@/app/api/[...path]/route";
+import { DELETE, GET, POST, PUT, PATCH } from "@/app/api/[...path]/route";
 
 describe("dashboard API proxy route", () => {
   it("routes PUT requests to the control plane proxy", async () => {
@@ -15,6 +15,16 @@ describe("dashboard API proxy route", () => {
       body: JSON.stringify({ writing_model: "codex-luna" }),
     });
     const response = await PUT(request, { params: Promise.resolve({ path: ["settings"] }) });
+
+    expect(response.status).toBe(200);
+    expect(proxyToControlPlane).toHaveBeenCalledWith(request, ["settings"]);
+  });
+  it("routes PATCH requests to the control plane proxy", async () => {
+    const request = new Request("http://localhost:3000/api/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ writing_model: "codex-luna" }),
+    });
+    const response = await PATCH(request, { params: Promise.resolve({ path: ["settings"] }) });
 
     expect(response.status).toBe(200);
     expect(proxyToControlPlane).toHaveBeenCalledWith(request, ["settings"]);

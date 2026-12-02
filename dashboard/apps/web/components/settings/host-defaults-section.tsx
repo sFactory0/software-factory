@@ -1,5 +1,7 @@
 "use client";
 
+import { useSettingsDraft, useSettingsOperation } from "./settings-visit";
+
 import { useState } from "react";
 import type { HostConfigItem } from "@dashboard/types";
 import { Loader2 } from "lucide-react";
@@ -15,8 +17,14 @@ const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
 
 const HELP: Record<string, { description: string; placeholder: string }> = {
-  git_name: { description: "The author name on commits made in newly launched sandboxes.", placeholder: "Ada Lovelace" },
-  git_email: { description: "The author email on commits made in newly launched sandboxes.", placeholder: "ada@example.com" },
+  git_name: {
+    description: "The author name on commits made in newly launched sandboxes.",
+    placeholder: "Ada Lovelace",
+  },
+  git_email: {
+    description: "The author email on commits made in newly launched sandboxes.",
+    placeholder: "ada@example.com",
+  },
   timezone: {
     description: "The IANA timezone newly launched sandboxes run in. Until one is saved they run in UTC.",
     placeholder: "Europe/Berlin",
@@ -28,7 +36,11 @@ const HELP: Record<string, { description: string; placeholder: string }> = {
   },
 };
 
-const SOURCE_LABELS = { imported: "Imported from the environment", saved: "Saved", default: "Built-in default" } as const;
+const SOURCE_LABELS = {
+  imported: "Imported from the environment",
+  saved: "Saved",
+  default: "Built-in default",
+} as const;
 
 /** Where the shown value comes from, in words. */
 function sourceLabel(item: HostConfigItem, proposed: string | null): string {
@@ -37,6 +49,7 @@ function sourceLabel(item: HostConfigItem, proposed: string | null): string {
 }
 
 function SettingRow({ item }: { item: HostConfigItem }) {
+  const operation = useSettingsOperation();
   const hostConfig = useHostConfig();
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
@@ -45,6 +58,7 @@ function SettingRow({ item }: { item: HostConfigItem }) {
   const id = `settings-host-${item.key}`;
   const proposed = hostConfig.proposal(item.key);
   const shown = draft ?? hostConfig.startingValue(item.key);
+  useSettingsDraft(`host_settings.${item.key}`, draft !== null && shown !== (item.value ?? ""), () => setDraft(null));
   const dirty = shown.trim() !== "" && shown.trim() !== (item.value ?? "");
   const removable = item.source === "saved" || item.source === "imported";
   const multiline = item.type === "ssh-public-key";
@@ -53,7 +67,8 @@ function SettingRow({ item }: { item: HostConfigItem }) {
   async function run(action: "save" | "remove") {
     setBusy(action);
     setError("");
-    const outcome = action === "save" ? await hostConfig.save(item.key, shown.trim()) : await hostConfig.remove(item.key);
+    const outcome =
+      action === "save" ? await hostConfig.save(item.key, shown.trim()) : await hostConfig.remove(item.key);
     if (outcome.ok) setDraft(null);
     else setError(outcome.error);
     setBusy(null);
@@ -81,7 +96,7 @@ function SettingRow({ item }: { item: HostConfigItem }) {
           id={`${id}-save`}
           className={`${button} bg-primary hover:bg-primary-active text-on-primary`}
           disabled={busy !== null || !dirty}
-          onClick={() => void run("save")}
+          onClick={() => void operation(() => run("save"))}
         >
           {busy === "save" && <Loader2 className="w-4 h-4 animate-spin" />}
           {busy === "save" ? "Saving…" : "Save"}
@@ -92,7 +107,7 @@ function SettingRow({ item }: { item: HostConfigItem }) {
             id={`${id}-remove`}
             className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}
             disabled={busy !== null}
-            onClick={() => void run("remove")}
+            onClick={() => void operation(() => run("remove"))}
           >
             {busy === "remove" ? "Removing…" : "Remove saved value"}
           </button>
@@ -112,11 +127,11 @@ function SettingRow({ item }: { item: HostConfigItem }) {
 }
 
 /**
- * Host Configuration settings under General (ADR 0130, decision 3): git identity, timezone, tunnel
- * domain, and the sandbox SSH public key. They have their own API, so each is saved on its own and
- * independently of the Factory Settings Save above.
+ * Host defaults: git identity, timezone, and the sandbox SSH public key.
+ * Each saves independently of General and Issue prompts.
  */
 export function HostDefaultsSection() {
+  const operation = useSettingsOperation();
   const { settings, status, load } = useHostConfig();
   return (
     <section
@@ -124,7 +139,7 @@ export function HostDefaultsSection() {
       className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 scroll-mt-4"
     >
       <div>
-        <h4 className="text-base font-semibold text-ink">Host defaults</h4>
+        <h3 className="text-lg sm:text-xl font-bold tracking-tight text-ink">Host defaults</h3>
         <p className="text-xs sm:text-sm text-muted">
           Used by every sandbox launched afterwards. Each value saves on its own; running sandboxes keep what they
           started with.
@@ -137,21 +152,19 @@ export function HostDefaultsSection() {
           <button
             type="button"
             className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}
-            onClick={() => void load()}
+            onClick={() => void operation(() => load())}
           >
             Try again
           </button>
         </div>
       )}
-      {status === "ready" && (
-        <ul className="space-y-5" aria-label="Host defaults">
+        <ul hidden={status !== "ready"} className="space-y-5" aria-label="Host defaults">
           {settings
             .filter((item) => (item.section ?? "general") === "general" && !CONNECTION_SETTING_KEYS.includes(item.key))
             .map((item) => (
-            <SettingRow key={item.key} item={item} />
-          ))}
+              <SettingRow key={item.key} item={item} />
+            ))}
         </ul>
-      )}
     </section>
   );
 }

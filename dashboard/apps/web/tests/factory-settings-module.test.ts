@@ -117,10 +117,18 @@ describe("saving Factory Settings", () => {
     expect(outcome).toEqual({ ok: true });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/settings");
-    expect(init?.method).toBe("PUT");
+    expect(init?.method).toBe("PATCH");
     expect(JSON.parse(String(init?.body))).toEqual({ writing_model: "codex-luna", default_repository: null });
     expect(fs.snapshot().settings?.default_repository).toBeNull();
     expect(notify).toHaveBeenCalledWith("Factory Settings saved.", "success");
+  });
+
+  it("saves prompts without sending General fields", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => { void _url; void _init; return Response.json(settings()); });
+    vi.stubGlobal("fetch", fetchMock);
+    const { fs } = setup({ settings: settings() });
+    await fs.save({ issueImprovementPrompt: "Only this prompt." });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ issue_improvement_prompt: "Only this prompt." });
   });
 
   it("sends the Work on Issues Template only when the page passes one", async () => {

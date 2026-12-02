@@ -57,7 +57,7 @@ describe("loading Host Configuration", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     stubFetch(respond);
     const { hostConfig } = setup();
-    await expect(hostConfig.load()).resolves.toBeUndefined();
+    await expect(hostConfig.load()).resolves.toBe(false);
     expect(hostConfig.snapshot().status).toBe("unavailable");
   });
 

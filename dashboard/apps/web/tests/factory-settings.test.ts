@@ -59,7 +59,7 @@ describe("Factory Settings page", () => {
     expect(html).toContain("Scratchpad Issues will fail with this model");
     expect(html).toContain("None — no preselection");
     expect(html).toContain("sFactory0/software-factory");
-    expect(html).toContain("Apply to running sandboxes");
+    expect(html).toContain("Apply saved Writing Model to running sandboxes");
     expect(html).not.toMatch(/Last saved:[^<]*<span[^>]*>[^<]*not saved yet/);
     // Single shared Basic Auth login: no actor is ever shown.
     expect(html).not.toMatch(/saved by|operator:/i);

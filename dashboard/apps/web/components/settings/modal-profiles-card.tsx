@@ -1,5 +1,7 @@
 "use client";
 
+import { useSettingsDraft, useSettingsOperation } from "./settings-visit";
+
 import { useState } from "react";
 import type { StoredModalProfile } from "@dashboard/types";
 import { Loader2 } from "lucide-react";
@@ -61,11 +63,16 @@ function TokenFields({
 }
 
 function ProfileRow({ profile }: { profile: StoredModalProfile }) {
+  const operation = useSettingsOperation();
   const connections = useConnections();
   const [busy, setBusy] = useState<"default" | "remove" | "token" | null>(null);
   const [replacing, setReplacing] = useState(false);
   const [credentials, setCredentials] = useState({ tokenId: "", tokenSecret: "" });
   const [error, setError] = useState("");
+  useSettingsDraft(`modal_profiles.${profile.name}`, !!credentials.tokenId || !!credentials.tokenSecret, () => {
+    setCredentials({ tokenId: "", tokenSecret: "" });
+    setReplacing(false);
+  });
   const id = `modal-profile-${profile.name}`;
 
   async function run(action: "default" | "remove" | "token") {
@@ -106,26 +113,48 @@ function ProfileRow({ profile }: { profile: StoredModalProfile }) {
       </p>
       <div className="flex flex-col sm:flex-row gap-2">
         {!profile.default && (
-          <button type="button" id={`${id}-default`} className={quiet} disabled={busy !== null} onClick={() => void run("default")}>
+          <button
+            type="button"
+            id={`${id}-default`}
+            className={quiet}
+            disabled={busy !== null}
+            onClick={() => void operation(() => run("default"))}
+          >
             {busy === "default" ? "Setting…" : "Set as default"}
           </button>
         )}
-        <button type="button" id={`${id}-replace`} className={quiet} disabled={busy !== null} onClick={() => setReplacing((open) => !open)}>
+        <button
+          type="button"
+          id={`${id}-replace`}
+          className={quiet}
+          disabled={busy !== null}
+          onClick={() => setReplacing((open) => !open)}
+        >
           {replacing ? "Cancel replace" : "Replace token"}
         </button>
-        <button type="button" id={`${id}-remove`} className={quiet} disabled={busy !== null} onClick={() => void run("remove")}>
+        <button
+          type="button"
+          id={`${id}-remove`}
+          className={quiet}
+          disabled={busy !== null}
+          onClick={() => void operation(() => run("remove"))}
+        >
           {busy === "remove" ? "Removing…" : "Remove"}
         </button>
       </div>
       {replacing && (
         <div className="space-y-2">
-          <TokenFields idPrefix={id} {...credentials} onChange={(patch) => setCredentials((c) => ({ ...c, ...patch }))} />
+          <TokenFields
+            idPrefix={id}
+            {...credentials}
+            onChange={(patch) => setCredentials((c) => ({ ...c, ...patch }))}
+          />
           <button
             type="button"
             id={`${id}-replace-save`}
             className={primary}
             disabled={busy !== null || !credentials.tokenId.trim() || !credentials.tokenSecret.trim()}
-            onClick={() => void run("token")}
+            onClick={() => void operation(() => run("token"))}
           >
             {busy === "token" && <Loader2 className="w-4 h-4 animate-spin" />}
             {busy === "token" ? "Verifying with Modal…" : "Verify and replace"}
@@ -142,12 +171,22 @@ function ProfileRow({ profile }: { profile: StoredModalProfile }) {
 }
 
 function AddProfileForm() {
+  const operation = useSettingsOperation();
   const connections = useConnections();
   const [name, setName] = useState("");
   const [environment, setEnvironment] = useState("");
   const [credentials, setCredentials] = useState({ tokenId: "", tokenSecret: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useSettingsDraft(
+    `modal_new.${name.trim() || "new"}`,
+    !!name || !!environment || !!credentials.tokenId || !!credentials.tokenSecret,
+    () => {
+      setName("");
+      setEnvironment("");
+      setCredentials({ tokenId: "", tokenSecret: "" });
+    },
+  );
   const ready = !!name.trim() && !!credentials.tokenId.trim() && !!credentials.tokenSecret.trim();
 
   async function add() {
@@ -201,8 +240,18 @@ function AddProfileForm() {
           />
         </div>
       </div>
-      <TokenFields idPrefix="modal-profile-new" {...credentials} onChange={(patch) => setCredentials((c) => ({ ...c, ...patch }))} />
-      <button type="button" id="modal-profile-new-save" className={primary} disabled={busy || !ready} onClick={() => void add()}>
+      <TokenFields
+        idPrefix="modal-profile-new"
+        {...credentials}
+        onChange={(patch) => setCredentials((c) => ({ ...c, ...patch }))}
+      />
+      <button
+        type="button"
+        id="modal-profile-new-save"
+        className={primary}
+        disabled={busy || !ready}
+        onClick={() => void operation(() => add())}
+      >
         {busy && <Loader2 className="w-4 h-4 animate-spin" />}
         {busy ? "Verifying with Modal…" : "Verify and add"}
       </button>
@@ -217,6 +266,7 @@ function AddProfileForm() {
 
 /** The Modal Profiles of Connections: list, add and verify, set default, replace token, remove (ADR 0130, decision 15). */
 export function ModalProfilesCard() {
+  const operation = useSettingsOperation();
   const { profiles, status, load } = useConnections();
   return (
     <section
@@ -233,25 +283,23 @@ export function ModalProfilesCard() {
       {status === "unavailable" && (
         <div role="alert" className="space-y-2 text-xs sm:text-sm text-error">
           <p>Modal Profiles could not be loaded from the Factory Backend.</p>
-          <button type="button" className={quiet} onClick={() => void load()}>
+          <button type="button" className={quiet} onClick={() => void operation(() => load())}>
             Try again
           </button>
         </div>
       )}
-      {status === "ready" && (
-        <>
-          {profiles.length === 0 ? (
-            <p className="text-sm text-muted">No Modal Profile yet. Add one below to launch sandboxes.</p>
-          ) : (
-            <ul className="divide-y divide-hairline" aria-label="Modal Profiles">
-              {profiles.map((profile) => (
-                <ProfileRow key={profile.name} profile={profile} />
-              ))}
-            </ul>
-          )}
-          <AddProfileForm />
-        </>
-      )}
+      <div hidden={status !== "ready"}>
+        {profiles.length === 0 ? (
+          <p className="text-sm text-muted">No Modal Profile yet. Add one below to launch sandboxes.</p>
+        ) : (
+          <ul className="divide-y divide-hairline" aria-label="Modal Profiles">
+            {profiles.map((profile) => (
+              <ProfileRow key={profile.name} profile={profile} />
+            ))}
+          </ul>
+        )}
+        <AddProfileForm />
+      </div>
     </section>
   );
 }

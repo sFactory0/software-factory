@@ -1,5 +1,7 @@
 "use client";
 
+import { useSettingsDraft, useSettingsOperation } from "./settings-visit";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QUOTA_PING_PROVIDERS, type QuotaPingProvider, type QuotaPolicy } from "@dashboard/types";
 import { Loader2 } from "lucide-react";
@@ -174,8 +176,9 @@ export function QuotaRefresherForm({
  * and is independent of the Factory Settings Save above it.
  */
 export function QuotaRefresherSection() {
+  const operation = useSettingsOperation();
   const quotas = useOptionalQuotas();
-  const sectionRef = useRef<HTMLElement>(null);
+  const policyGeneration = useRef(0);
   const [saved, setSaved] = useState<QuotaPolicy | null>(null);
   const [draft, setDraft] = useState<QuotaPolicy | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -187,20 +190,80 @@ export function QuotaRefresherSection() {
 
   useEffect(() => {
     let live = true;
+    const generation = ++policyGeneration.current;
     loadQuotaPolicy().then(
-      (policy) => { if (live) { setSaved(policy); setLoadError(""); } },
-      (err) => { if (live) setLoadError(err instanceof Error ? err.message : "Quota Refresher settings are unavailable."); },
+      (policy) => {
+        if (live && generation === policyGeneration.current) {
+          setSaved(policy);
+          setLoadError("");
+        }
+      },
+      (err) => {
+        if (live && generation === policyGeneration.current)
+          setLoadError(err instanceof Error ? err.message : "Quota Refresher settings are unavailable.");
+      },
     );
-    return () => { live = false; };
+    return () => {
+      live = false;
+    };
   }, [attempt]);
 
   // The Quota page links here; the section only exists once the page has rendered, so scroll on arrival.
   useEffect(() => {
-    if (loaded && window.location.hash === `#${QUOTA_REFRESHER_SECTION_ID}`) sectionRef.current?.scrollIntoView();
+    if (!loaded) return;
+    const id = window.location.hash.slice(1);
+    const target = id.startsWith("settings-quota-") ? document.getElementById(id) : null;
+    if (target && !target.closest("[hidden]")) target.scrollIntoView();
   }, [loaded]);
 
   const policy = draft ?? saved;
   const dirty = !!saved && !!draft && !policiesEqual(draft, saved);
+
+  const importPolicy = useRef<Promise<QuotaPolicy> | null>(null);
+  const resetPolicyField = async (key: string) => {
+    policyGeneration.current += 1;
+    const pending = importPolicy.current ?? loadQuotaPolicy();
+    importPolicy.current = pending;
+    let next: QuotaPolicy;
+    try {
+      next = await pending;
+    } finally {
+      importPolicy.current = null;
+    }
+    setSaved(next);
+    setDraft((current) => {
+      if (!current) return null;
+      if (key.startsWith("ping.")) {
+        const provider = key.slice(5) as QuotaPingProvider;
+        return { ...current, ping: { ...current.ping, [provider]: next.ping[provider] } };
+      }
+      return { ...current, [key]: next[key as "interval_minutes" | "no_ping"] };
+    });
+  };
+  useSettingsDraft(
+    "quota_refresher.interval_minutes",
+    !!draft && draft.interval_minutes !== saved?.interval_minutes,
+    () => resetPolicyField("interval_minutes"),
+  );
+  useSettingsDraft(
+    "quota_refresher.no_ping",
+    !!draft && JSON.stringify(draft.no_ping) !== JSON.stringify(saved?.no_ping),
+    () => resetPolicyField("no_ping"),
+  );
+  useSettingsDraft("quota_refresher.ping.codex", !!draft && draft.ping.codex !== saved?.ping.codex, () =>
+    resetPolicyField("ping.codex"),
+  );
+  useSettingsDraft("quota_refresher.ping.claude", !!draft && draft.ping.claude !== saved?.ping.claude, () =>
+    resetPolicyField("ping.claude"),
+  );
+  useSettingsDraft(
+    "quota_refresher.ping.antigravity",
+    !!draft && draft.ping.antigravity !== saved?.ping.antigravity,
+    () => resetPolicyField("ping.antigravity"),
+  );
+  useSettingsDraft("quota_refresher.ping.opencode", !!draft && draft.ping.opencode !== saved?.ping.opencode, () =>
+    resetPolicyField("ping.opencode"),
+  );
 
   async function save() {
     if (!policy || !dirty || saving || hasErrors(validatePolicy(policy))) return;
@@ -222,7 +285,6 @@ export function QuotaRefresherSection() {
   return (
     <section
       id={QUOTA_REFRESHER_SECTION_ID}
-      ref={sectionRef}
       className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4"
     >
       <div>
@@ -239,19 +301,30 @@ export function QuotaRefresherSection() {
           saving={saving}
           error={error}
           notice={notice}
-          onChange={(next) => { setDraft(next); setNotice(""); }}
-          onSave={() => void save()}
+          onChange={(next) => {
+            setDraft(next);
+            setNotice("");
+          }}
+          onSave={() => void operation(save)}
         />
       ) : loadError ? (
         <div role="alert" className="space-y-2">
           <p className="text-xs text-error break-words">{loadError}</p>
-          <button type="button" onClick={() => { setLoadError(""); setAttempt((n) => n + 1); }}
-            className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError("");
+              setAttempt((n) => n + 1);
+            }}
+            className={`${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`}
+          >
             Try again
           </button>
         </div>
       ) : (
-        <p role="status" className="text-sm text-muted">Loading Quota Refresher settings…</p>
+        <p role="status" className="text-sm text-muted">
+          Loading Quota Refresher settings…
+        </p>
       )}
     </section>
   );

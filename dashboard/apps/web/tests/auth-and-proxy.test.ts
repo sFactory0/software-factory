@@ -165,6 +165,35 @@ describe("Control Plane BFF proxy", () => {
     expect(capturedMethod).toBe("PUT");
     expect(capturedBody).toBe(body);
   });
+  it("forwards PATCH settings updates to the control plane", async () => {
+    let capturedMethod = "";
+    let capturedBody = "";
+    const body = JSON.stringify({ writing_model: "codex-luna", default_repository: null });
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body,
+      }),
+      ["settings"],
+      {
+        env: {
+          SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+          WEB_UI_USERNAME: "operator",
+          WEB_UI_PASSWORD: "secret",
+        } as unknown as NodeJS.ProcessEnv,
+        fetchImpl: async (_input, init) => {
+          capturedMethod = String(init?.method);
+          capturedBody = await new Request("https://ws.modal.run/api/settings", init).text();
+          return Response.json({ writing_model: "codex-luna" });
+        },
+      },
+    );
+
+    expect(res.status).toBe(200);
+    expect(capturedMethod).toBe("PATCH");
+    expect(capturedBody).toBe(body);
+  });
 
   it("forwards OpenCode Sign-in PUT, check, and DELETE requests with server-side auth and the upstream status", async () => {
     const env = {

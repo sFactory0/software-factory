@@ -28,8 +28,8 @@ export type HostConfigOutcome = { ok: true } | { ok: false; error: string };
  * maintainer timezone, so the form starts from the browser's until one is saved.
  */
 export interface HostConfig extends Observable<HostConfigState> {
-  /** Load every registered key. A failure is logged and marks the module unavailable; it never throws. */
-  load(): Promise<void>;
+  /** Load every registered key. A failure is logged and marks the module unavailable; returns whether loading succeeded. */
+  load(): Promise<boolean>;
   /** Save one value, adopt the saved view and toast the result. Failures are an outcome, not a throw. */
   save(key: string, value: string): Promise<HostConfigOutcome>;
   /** Remove the saved value, falling back to the default (if any), and toast the result. */
@@ -79,9 +79,11 @@ export function createHostConfig(
       if (!res.ok) throw new Error((await extractApiError(res)).message);
       const view = HostConfigViewSchema.parse(await res.json());
       store.set({ settings: view.settings, credentials: view.credentials, status: "ready" });
+      return true;
     } catch (err) {
       console.error("Failed loading Host Configuration:", err);
       store.set({ status: "unavailable" });
+      return false;
     }
   }
 

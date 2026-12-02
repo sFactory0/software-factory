@@ -45,12 +45,19 @@ function render(hostConfig: Partial<HostConfigState>, timezone: () => string | n
 const control = (html: string, id: string) => html.match(new RegExp(`<(?:input|textarea|button)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 
 describe("Factory Settings sections", () => {
-  it("lists the four sections in order, each reachable from the in-page navigation", () => {
+  it("lists categories and individual Connections in the desktop menu", () => {
     const html = render(freshHost());
     const nav = html.match(/<nav[^>]*aria-label="Factory Settings sections"[\s\S]*?<\/nav>/)?.[0] ?? "";
     expect([...nav.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([
       "General",
+      "Issue prompts",
+      "Host defaults",
       "Connections",
+      "Modal Profiles",
+      "GitHub access",
+      "Cloudflare tunnel",
+      "Configuration store",
+      "Resource Plane",
       "Quota Refresher",
       "Backup and Transfer",
     ]);
@@ -61,7 +68,16 @@ describe("Factory Settings sections", () => {
     for (const id of ids) expect(nav).toContain(`href="#${id}"`);
   });
 
-  it("keeps the existing Factory Settings inside General, before the host defaults", () => {
+  it("keeps inactive panels mounted but only General visible on first entry", () => {
+    const html = render(freshHost());
+    const panels = [...html.matchAll(/<div( hidden="")? data-settings-panel="([^"]+)"/g)];
+    expect(panels).toHaveLength(10);
+    expect(panels.filter((p) => !p[1]).map((p) => p[2])).toEqual(["settings-general"]);
+    expect(html).toContain('aria-label="Settings category"');
+    expect(html).toContain('<optgroup label="Connections">');
+  });
+
+  it("gives Host defaults their own retained panel before Connections", () => {
     const html = render(freshHost());
     const general = html.indexOf('id="settings-general"');
     const connections = html.indexOf('id="settings-connections"');

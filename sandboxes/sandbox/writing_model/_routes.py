@@ -12,7 +12,7 @@ from shared.writing_model import ENTRIES
 from ._settings import (
     DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH,
     WORK_ON_ISSUES_MAX_LENGTH, effective_default_repository, effective_issue_improvement_prompt,
-    effective_work_on_issues_template,
+    effective_work_on_issues_template, normalized_work_on_issues_template, normalized_issue_improvement_prompt,
 )
 
 settings_router = APIRouter(prefix="/api/settings", tags=["factory-settings"])
@@ -88,6 +88,35 @@ def put_settings(payload: SettingsUpdate):
         store.save_factory_settings(payload.writing_model, repository, template, prompt)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
+    return _view(store)
+
+
+class SettingsPatch(SettingsUpdate):
+    writing_model: str | None = None
+
+
+@settings_router.patch("")
+def patch_settings(payload: SettingsPatch):
+    """Update only submitted fields, atomically preserving other categories' settings."""
+    store = _store()
+    changes = {}
+    if "writing_model" in payload.model_fields_set:
+        if payload.writing_model not in ENTRIES:
+            raise HTTPException(400, "Unknown Writing Model")
+        changes["writing_model"] = payload.writing_model
+    if "default_repository" in payload.model_fields_set:
+        changes["default_repository"] = _validated_repository(store, payload.default_repository, _org(store))
+        changes["default_repository_set"] = True
+    try:
+        if payload.work_on_issues_template is not None:
+            changes["work_on_issues_template"] = normalized_work_on_issues_template(payload.work_on_issues_template)
+        if payload.issue_improvement_prompt is not None:
+            changes["issue_improvement_prompt"] = normalized_issue_improvement_prompt(payload.issue_improvement_prompt)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if not changes:
+        raise HTTPException(400, "Submit at least one setting")
+    store.modify_factory_settings(lambda current: current.model_copy(update=changes))
     return _view(store)
 
 

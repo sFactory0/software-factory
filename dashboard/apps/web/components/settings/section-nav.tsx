@@ -1,29 +1,62 @@
-import { QUOTA_REFRESHER_SECTION_ID } from "@/components/settings/quota-refresher-section";
+"use client";
 
+import { CONNECTION_PANELS, SETTINGS_CATEGORIES } from "@/lib/settings-navigation";
 export const GENERAL_SECTION_ID = "settings-general";
 export const CONNECTIONS_SECTION_ID = "settings-connections";
 export const BACKUP_TRANSFER_SECTION_ID = "settings-backup-transfer";
 
-const SECTIONS = [
-  { id: GENERAL_SECTION_ID, label: "General" },
-  { id: CONNECTIONS_SECTION_ID, label: "Connections" },
-  { id: QUOTA_REFRESHER_SECTION_ID, label: "Quota Refresher" },
-  { id: BACKUP_TRANSFER_SECTION_ID, label: "Backup and Transfer" },
-] as const;
-
-/** In-page links to the four Factory Settings sections (ADR 0130, decision 14). */
-export function SettingsSectionNav() {
+export function SettingsSectionNav({ selected = GENERAL_SECTION_ID }: { selected?: string }) {
+  const connection = CONNECTION_PANELS.some((p) => p.id === selected);
+  function link(id: string, label: string, nested = false) {
+    const active = id === selected || (id === CONNECTIONS_SECTION_ID && connection);
+    return (
+      <a
+        key={id}
+        href={`#${id}`}
+        aria-current={id === selected ? "location" : undefined}
+        className={`block rounded-lg px-3 py-2 text-sm transition-colors ${nested ? "ml-3 border-l border-hairline" : "font-semibold"} ${active ? "bg-primary/10 text-primary" : "text-muted hover:bg-surface-soft hover:text-ink"}`}
+      >
+        {label}
+      </a>
+    );
+  }
   return (
-    <nav aria-label="Factory Settings sections" className="flex flex-wrap gap-2">
-      {SECTIONS.map(({ id, label }) => (
-        <a
-          key={id}
-          href={`#${id}`}
-          className="px-3 py-1.5 rounded-full border border-hairline bg-surface-card text-xs sm:text-sm font-medium text-ink hover:bg-canvas"
+    <nav aria-label="Factory Settings sections" className="md:sticky md:top-4 md:self-start">
+      <label className="block space-y-2 md:hidden">
+        <span className="text-xs font-semibold text-muted">Settings category</span>
+        <select
+          aria-label="Settings category"
+          value={selected}
+          onChange={(e) => {
+            window.location.hash = e.target.value;
+          }}
+          className="w-full rounded-lg border border-hairline bg-surface-card px-3 py-3 text-ink"
         >
-          {label}
-        </a>
-      ))}
+          {SETTINGS_CATEGORIES.map((p) =>
+            p.id === CONNECTIONS_SECTION_ID ? (
+              <optgroup key={p.id} label="Connections">
+                {CONNECTION_PANELS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </optgroup>
+            ) : (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ),
+          )}
+        </select>
+      </label>
+      <div className="hidden md:block space-y-1">
+        {SETTINGS_CATEGORIES.map((p) => (
+          <div key={p.id}>
+            {link(p.id, p.label)}
+            {p.id === CONNECTIONS_SECTION_ID && CONNECTION_PANELS.map((c) => link(c.id, c.label, true))}
+          </div>
+        ))}
+      </div>
     </nav>
   );
 }

@@ -26,3 +26,8 @@ export async function DELETE(request: Request, context: RouteContext) {
   const { path } = await context.params;
   return proxyToControlPlane(request, path);
 }
+
+export async function PATCH(request: Request, context: RouteContext) {
+  const { path } = await context.params;
+  return proxyToControlPlane(request, path);
+}

@@ -1,5 +1,7 @@
 "use client";
 
+import { useSettingsDraft, useSettingsOperation } from "./settings-visit";
+
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useHostConfig } from "@/hooks/use-dashboard";
@@ -20,6 +22,7 @@ const SOURCE = { imported: "Imported from the environment", saved: "Saved", defa
  * never shown again, and the organization. The deployment copies in `.env` are separate.
  */
 export function GitHubAccessCard() {
+  const operation = useSettingsOperation();
   const hostConfig = useHostConfig();
   const { status, load } = hostConfig;
   const { token, organization } = githubAccess(hostConfig);
@@ -28,6 +31,10 @@ export function GitHubAccessCard() {
   const [busy, setBusy] = useState<"token" | "remove-token" | "org" | null>(null);
   const [errors, setErrors] = useState<{ token?: string; org?: string }>({});
   const orgShown = orgDraft ?? organization?.value ?? "";
+  useSettingsDraft("host_settings.gh_org_name", orgDraft !== null && orgShown !== (organization?.value ?? ""), () =>
+    setOrgDraft(null),
+  );
+  useSettingsDraft("host_credentials.gh_token", !!tokenDraft, () => setTokenDraft(""));
   const orgDirty = orgShown.trim() !== "" && orgShown.trim() !== (organization?.value ?? "");
 
   async function saveToken() {
@@ -73,107 +80,109 @@ export function GitHubAccessCard() {
       {status === "unavailable" && (
         <div role="alert" className="space-y-2 text-xs sm:text-sm text-error">
           <p>GitHub access could not be loaded from the Factory Backend.</p>
-          <button type="button" className={quiet} onClick={() => void load()}>
+          <button type="button" className={quiet} onClick={() => void operation(() => load())}>
             Try again
           </button>
         </div>
       )}
-      {status === "ready" && (
-        <div className="space-y-5">
-          <div className="space-y-2">
-            <label htmlFor="settings-github-token" className="block text-sm font-semibold text-ink">
-              GitHub token
-            </label>
-            <p className="text-xs text-muted" data-github-token-state={token?.configured ? "saved" : "missing"}>
-              {token?.configured ? (
-                <>
-                  Saved token <span className="font-mono text-ink">{token.hint}</span>
-                  {token.source ? ` · ${SOURCE[token.source]}` : ""}
-                  {token.updated_at ? ` · ${formatDate(token.updated_at)}` : ""}. Paste a new one to replace it.
-                </>
-              ) : (
-                "No token saved."
-              )}
-            </p>
-            <input
-              id="settings-github-token"
-              type="password"
-              className={`${field} font-mono`}
-              value={tokenDraft}
-              placeholder="ghp_… or github_pat_…"
-              spellCheck={false}
-              autoComplete="new-password"
-              onChange={(e) => setTokenDraft(e.target.value)}
-            />
-            <div className="flex flex-col sm:flex-row gap-2">
+      <div hidden={status !== "ready"} className="space-y-5">
+        <div className="space-y-2">
+          <label htmlFor="settings-github-token" className="block text-sm font-semibold text-ink">
+            GitHub token
+          </label>
+          <p className="text-xs text-muted" data-github-token-state={token?.configured ? "saved" : "missing"}>
+            {token?.configured ? (
+              <>
+                Saved token <span className="font-mono text-ink">{token.hint}</span>
+                {token.source ? ` · ${SOURCE[token.source]}` : ""}
+                {token.updated_at ? ` · ${formatDate(token.updated_at)}` : ""}. Paste a new one to replace it.
+              </>
+            ) : (
+              "No token saved."
+            )}
+          </p>
+          <input
+            id="settings-github-token"
+            type="password"
+            className={`${field} font-mono`}
+            value={tokenDraft}
+            placeholder="ghp_… or github_pat_…"
+            spellCheck={false}
+            autoComplete="new-password"
+            onChange={(e) => setTokenDraft(e.target.value)}
+          />
+          <div className="flex flex-col sm:flex-row gap-2">
+            <button
+              type="button"
+              id="settings-github-token-save"
+              className={primary}
+              disabled={busy !== null || !tokenDraft.trim()}
+              onClick={() => void operation(() => saveToken())}
+            >
+              {busy === "token" && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy === "token"
+                ? "Verifying with GitHub…"
+                : token?.configured
+                  ? "Verify and replace"
+                  : "Verify and save"}
+            </button>
+            {token?.configured && (
               <button
                 type="button"
-                id="settings-github-token-save"
-                className={primary}
-                disabled={busy !== null || !tokenDraft.trim()}
-                onClick={() => void saveToken()}
+                id="settings-github-token-remove"
+                className={quiet}
+                disabled={busy !== null}
+                onClick={() => void operation(() => removeToken())}
               >
-                {busy === "token" && <Loader2 className="w-4 h-4 animate-spin" />}
-                {busy === "token" ? "Verifying with GitHub…" : token?.configured ? "Verify and replace" : "Verify and save"}
+                {busy === "remove-token" ? "Removing…" : "Remove token"}
               </button>
-              {token?.configured && (
-                <button
-                  type="button"
-                  id="settings-github-token-remove"
-                  className={quiet}
-                  disabled={busy !== null}
-                  onClick={() => void removeToken()}
-                >
-                  {busy === "remove-token" ? "Removing…" : "Remove token"}
-                </button>
-              )}
-            </div>
-            {errors.token && (
-              <p role="alert" className="text-xs text-error break-words">
-                {errors.token}
-              </p>
             )}
           </div>
-          <div className="space-y-2">
-            <label htmlFor="settings-github-org" className="block text-sm font-semibold text-ink">
-              GitHub organization
-            </label>
-            <p className="text-xs text-muted">
-              The organization or user whose repositories the factory lists, and the owner of a bare repository name.
+          {errors.token && (
+            <p role="alert" className="text-xs text-error break-words">
+              {errors.token}
             </p>
-            <input
-              id="settings-github-org"
-              className={field}
-              value={orgShown}
-              placeholder="acme"
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(e) => setOrgDraft(e.target.value)}
-            />
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <button
-                type="button"
-                id="settings-github-org-save"
-                className={primary}
-                disabled={busy !== null || !orgDirty}
-                onClick={() => void saveOrg()}
-              >
-                {busy === "org" && <Loader2 className="w-4 h-4 animate-spin" />}
-                {busy === "org" ? "Saving…" : "Save"}
-              </button>
-              <span className="text-xs text-muted sm:ml-auto">
-                {organization?.source ? SOURCE[organization.source] : "Not set"}
-                {organization?.updated_at ? ` · ${formatDate(organization.updated_at)}` : ""}
-              </span>
-            </div>
-            {errors.org && (
-              <p role="alert" className="text-xs text-error break-words">
-                {errors.org}
-              </p>
-            )}
-          </div>
+          )}
         </div>
-      )}
+        <div className="space-y-2">
+          <label htmlFor="settings-github-org" className="block text-sm font-semibold text-ink">
+            GitHub organization
+          </label>
+          <p className="text-xs text-muted">
+            The organization or user whose repositories the factory lists, and the owner of a bare repository name.
+          </p>
+          <input
+            id="settings-github-org"
+            className={field}
+            value={orgShown}
+            placeholder="acme"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setOrgDraft(e.target.value)}
+          />
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <button
+              type="button"
+              id="settings-github-org-save"
+              className={primary}
+              disabled={busy !== null || !orgDirty}
+              onClick={() => void operation(() => saveOrg())}
+            >
+              {busy === "org" && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy === "org" ? "Saving…" : "Save"}
+            </button>
+            <span className="text-xs text-muted sm:ml-auto">
+              {organization?.source ? SOURCE[organization.source] : "Not set"}
+              {organization?.updated_at ? ` · ${formatDate(organization.updated_at)}` : ""}
+            </span>
+          </div>
+          {errors.org && (
+            <p role="alert" className="text-xs text-error break-words">
+              {errors.org}
+            </p>
+          )}
+        </div>
+      </div>
     </section>
   );
 }

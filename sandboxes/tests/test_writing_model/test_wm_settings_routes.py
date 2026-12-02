@@ -37,6 +37,7 @@ def test_requires_basic_auth(client):
         assert anonymous.get("/api/settings").status_code == 401
         assert anonymous.put("/api/settings", json={"writing_model": "codex-luna"}).status_code == 401
         assert anonymous.post("/api/settings/apply").status_code == 401
+        assert anonymous.patch("/api/settings", json={"writing_model": "codex-luna"}).status_code == 401
 
 
 def test_defaults_seed_the_repository_and_offer_only_configured_providers(client):
@@ -167,3 +168,30 @@ def test_apply_on_launch_never_fails_the_launch():
         _apply.apply_on_launch(MagicMock(), {}, logs.append)
     assert apply.call_args.kwargs == {"wait_secs": 30}
     assert logs == ["ℹ️ note", "✍️ Writing Model Codex selected"]
+
+
+def test_category_patch_preserves_other_categories_and_the_seeded_repository(client):
+    changed = client.patch("/api/settings", json={"issue_improvement_prompt": "Keep my edits."})
+    assert changed.status_code == 200
+    assert changed.json()["default_repository"] == "owner/software-factory"
+    assert not client.store.get_factory_settings().default_repository_set
+    assert changed.json()["issue_improvement_prompt"] == "Keep my edits."
+    client.patch("/api/settings", json={"writing_model": "codex-luna", "default_repository": "owner/app"})
+    # A prompt form opened before the General save submits no stale General values.
+    latest = client.patch("/api/settings", json={"work_on_issues_template": "Work {{issues}}"}).json()
+    assert latest["writing_model"] == "codex-luna"
+    assert latest["default_repository"] == "owner/app"
+    assert latest["issue_improvement_prompt"] == "Keep my edits."
+    assert latest["work_on_issues_template"] == "Work {{issues}}"
+    cleared = client.patch("/api/settings", json={"default_repository": None}).json()
+    assert cleared["default_repository"] is None
+    assert cleared["work_on_issues_template"] == "Work {{issues}}"
+
+
+@pytest.mark.parametrize("payload", [{}, {"writing_model": None}, {"writing_model": "missing"},
+                                    {"default_repository": "owner/missing"}, {"work_on_issues_template": " "},
+                                    {"issue_improvement_prompt": "x" * 8001}])
+def test_category_patch_rejects_invalid_input_without_mutation(client, payload):
+    before = client.store.get_factory_settings()
+    assert client.patch("/api/settings", json=payload).status_code in (400, 422)
+    assert client.store.get_factory_settings() == before

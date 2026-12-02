@@ -35,8 +35,8 @@ export interface RepositorySelection {
  * catalog knows it), or nothing when none is set.
  */
 export interface FactorySettings extends Observable<FactorySettingsState> {
-  /** Load saved settings and the cached catalog. Failures are logged and leave state untouched. */
-  load(): Promise<void>;
+  /** Load saved settings and the cached catalog. Failures are logged and leave state untouched. Returns whether settings loaded. */
+  load(): Promise<boolean>;
   refreshRepositories(): Promise<void>;
   /** Save, adopt the saved record and toast the result. Never throws; failures are an outcome. */
   save(input: SettingsInput): Promise<SaveOutcome>;
@@ -45,10 +45,10 @@ export interface FactorySettings extends Observable<FactorySettingsState> {
   defaultSelection(): RepositorySelection | null;
 }
 
-/** What Save sends. An omitted Work on Issues Template or Issue Improvement Prompt keeps the saved one. */
+/** Only supplied fields are saved; omitted fields retain their saved values. */
 export interface SettingsInput {
-  writingModel: string;
-  defaultRepository: string;
+  writingModel?: string;
+  defaultRepository?: string;
   workOnIssuesTemplate?: string;
   issueImprovementPrompt?: string;
 }
@@ -67,6 +67,7 @@ export function createFactorySettings(
   });
 
   async function load() {
+    let loaded = false;
     await Promise.all([
       fetch("/api/github/repos", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
@@ -77,10 +78,11 @@ export function createFactorySettings(
       fetch("/api/settings", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((data: FactorySettingsView | null) => {
-          if (data) store.set({ settings: data });
+          if (data) { store.set({ settings: data }); loaded = true; }
         })
         .catch((e) => console.error("Failed loading Factory Settings:", e)),
     ]);
+    return loaded;
   }
 
   async function refreshRepositories() {
@@ -107,11 +109,11 @@ export function createFactorySettings(
   }: SettingsInput): Promise<SaveOutcome> {
     try {
       const res = await fetch("/api/settings", {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          writing_model: writingModel,
-          default_repository: defaultRepository || null,
+          ...(writingModel === undefined ? {} : { writing_model: writingModel }),
+          ...(defaultRepository === undefined ? {} : { default_repository: defaultRepository || null }),
           ...(workOnIssuesTemplate === undefined ? {} : { work_on_issues_template: workOnIssuesTemplate }),
           ...(issueImprovementPrompt === undefined ? {} : { issue_improvement_prompt: issueImprovementPrompt }),
         }),

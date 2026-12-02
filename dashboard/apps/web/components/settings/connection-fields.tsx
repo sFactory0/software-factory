@@ -1,5 +1,7 @@
 "use client";
 
+import { useSettingsDraft, useSettingsOperation } from "./settings-visit";
+
 import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useHostConfig } from "@/hooks/use-dashboard";
@@ -16,12 +18,26 @@ const SOURCE = { imported: "Imported from the environment", saved: "Saved", defa
 
 /**
  * The frame of a Connections card: title, what it is used for, and the load states of Host Configuration.
- * The children render only once the backend has answered.
+ * Forms stay mounted but hidden during failed refreshes so their drafts survive.
  */
-export function ConnectionCard({ id, title, description, children }: { id: string; title: string; description: ReactNode; children: ReactNode }) {
+export function ConnectionCard({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description: ReactNode;
+  children: ReactNode;
+}) {
+  const operation = useSettingsOperation();
   const { status, load } = useHostConfig();
   return (
-    <section id={id} className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 scroll-mt-4">
+    <section
+      id={id}
+      className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 scroll-mt-4"
+    >
       <div>
         <h4 className="text-base font-semibold text-ink">{title}</h4>
         <p className="text-xs sm:text-sm text-muted">{description}</p>
@@ -30,12 +46,14 @@ export function ConnectionCard({ id, title, description, children }: { id: strin
       {status === "unavailable" && (
         <div role="alert" className="space-y-2 text-xs sm:text-sm text-error">
           <p>{title} could not be loaded from the Factory Backend.</p>
-          <button type="button" className={quietButton} onClick={() => void load()}>
+          <button type="button" className={quietButton} onClick={() => void operation(() => load())}>
             Try again
           </button>
         </div>
       )}
-      {status === "ready" && <div className="space-y-5">{children}</div>}
+      <div hidden={status !== "ready"} className="space-y-5">
+        {children}
+      </div>
     </section>
   );
 }
@@ -53,11 +71,13 @@ interface FieldProps {
  * checked over the network, so a saved value is well formed but not proven to work.
  */
 export function SecretField({ itemKey, label, help, placeholder }: FieldProps) {
+  const operation = useSettingsOperation();
   const hostConfig = useHostConfig();
   const item = hostConfig.credentials.find((entry) => entry.key === itemKey);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
   const [error, setError] = useState("");
+  useSettingsDraft(`host_credentials.${itemKey}`, !!draft, () => setDraft(""));
   const id = `settings-${itemKey.replaceAll("_", "-")}`;
 
   async function run(action: "save" | "remove") {
@@ -97,12 +117,24 @@ export function SecretField({ itemKey, label, help, placeholder }: FieldProps) {
         onChange={(e) => setDraft(e.target.value)}
       />
       <div className="flex flex-col sm:flex-row gap-2">
-        <button type="button" id={`${id}-save`} className={primaryButton} disabled={busy !== null || !draft.trim()} onClick={() => void run("save")}>
+        <button
+          type="button"
+          id={`${id}-save`}
+          className={primaryButton}
+          disabled={busy !== null || !draft.trim()}
+          onClick={() => void operation(() => run("save"))}
+        >
           {busy === "save" && <Loader2 className="w-4 h-4 animate-spin" />}
           {busy === "save" ? "Saving…" : item?.configured ? "Replace" : "Save"}
         </button>
         {item?.configured && (
-          <button type="button" id={`${id}-remove`} className={quietButton} disabled={busy !== null} onClick={() => void run("remove")}>
+          <button
+            type="button"
+            id={`${id}-remove`}
+            className={quietButton}
+            disabled={busy !== null}
+            onClick={() => void operation(() => run("remove"))}
+          >
             {busy === "remove" ? "Removing…" : "Remove"}
           </button>
         )}
@@ -118,6 +150,7 @@ export function SecretField({ itemKey, label, help, placeholder }: FieldProps) {
 
 /** A plain setting that sits beside its Connection: shown, editable, and removable once saved. */
 export function SettingField({ itemKey, label, help, placeholder }: FieldProps) {
+  const operation = useSettingsOperation();
   const hostConfig = useHostConfig();
   const item = hostConfig.settings.find((entry) => entry.key === itemKey);
   const [draft, setDraft] = useState<string | null>(null);
@@ -126,6 +159,7 @@ export function SettingField({ itemKey, label, help, placeholder }: FieldProps) 
   const id = `settings-${itemKey.replaceAll("_", "-")}`;
   const shown = draft ?? item?.value ?? "";
   const dirty = shown.trim() !== "" && shown.trim() !== (item?.value ?? "");
+  useSettingsDraft(`host_settings.${itemKey}`, draft !== null && shown !== (item?.value ?? ""), () => setDraft(null));
   const removable = item?.source === "saved" || item?.source === "imported";
 
   async function run(action: "save" | "remove") {
@@ -153,12 +187,24 @@ export function SettingField({ itemKey, label, help, placeholder }: FieldProps) 
         onChange={(e) => setDraft(e.target.value)}
       />
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-        <button type="button" id={`${id}-save`} className={primaryButton} disabled={busy !== null || !dirty} onClick={() => void run("save")}>
+        <button
+          type="button"
+          id={`${id}-save`}
+          className={primaryButton}
+          disabled={busy !== null || !dirty}
+          onClick={() => void operation(() => run("save"))}
+        >
           {busy === "save" && <Loader2 className="w-4 h-4 animate-spin" />}
           {busy === "save" ? "Saving…" : "Save"}
         </button>
         {removable && (
-          <button type="button" id={`${id}-remove`} className={quietButton} disabled={busy !== null} onClick={() => void run("remove")}>
+          <button
+            type="button"
+            id={`${id}-remove`}
+            className={quietButton}
+            disabled={busy !== null}
+            onClick={() => void operation(() => run("remove"))}
+          >
             {busy === "remove" ? "Removing…" : "Remove saved value"}
           </button>
         )}
