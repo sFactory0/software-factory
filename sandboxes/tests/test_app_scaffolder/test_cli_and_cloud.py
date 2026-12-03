@@ -233,8 +233,8 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             registered=True, recorded_features=(), notice=None, receipt_id=None, skipped_reason=None,
         )
 
-        with patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"}, clear=False):
-          with patch("sandbox.app_scaffolder._cloud.record_scaffold_project", return_value=inventory):
+        with patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"}, clear=False), \
+                patch("sandbox.app_scaffolder._cloud.record_scaffold_project", return_value=inventory):
             res = wire_cloud_resources(
                 "my-saas",
                 project_dir,
