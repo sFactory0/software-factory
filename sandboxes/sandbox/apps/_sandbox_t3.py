@@ -8,9 +8,6 @@ import re
 import time
 from typing import Any, Callable
 
-from sandbox.app_scaffolder._cloud import sanitize_db_name
-from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
-
 from ._idle_thread import create_idle_thread_via_ws
 from ._models import FactoryAppRecord, build_initial_thread_prompt
 from ._prompts import GENERIC_REPO_OPEN_PROMPT
@@ -52,42 +49,6 @@ _T3_PROBE_SCRIPT = (
     "        pass\n"
     "print(json.dumps({'environment_id': env_id, 'settings': settings, 'caches': caches}))\n"
 )
-
-_ENV_WRITER_SCRIPT = (
-    "import json, os, re, sys\n"
-    "data = json.load(sys.stdin)\n"
-    "app_dir, conn = data['app_dir'], data['connection_string']\n"
-    "env_path = os.path.join(app_dir, '.env')\n"
-    "vault_dir = os.path.join(app_dir, '.git', 'env-vault')\n"
-    "os.makedirs(vault_dir, mode=0o700, exist_ok=True)\n"
-    "os.chmod(vault_dir, 0o700)\n"
-    "pattern = re.compile(r'^\\s*(export\\s+)?DATABASE_URL\\s*=.*$')\n"
-    "new_line = f'DATABASE_URL=\"{conn}\"\\n'\n"
-    "lines = open(env_path, encoding='utf-8').read().splitlines(keepends=True) if os.path.isfile(env_path) else []\n"
-    "out = []\n"
-    "replaced = False\n"
-    "for line in lines:\n"
-    "    if pattern.match(line):\n"
-    "        out.append(new_line)\n"
-    "        replaced = True\n"
-    "    else:\n"
-    "        out.append(line)\n"
-    "if not replaced:\n"
-    "    if out and not out[-1].endswith('\\n'):\n"
-    "        out[-1] += '\\n'\n"
-    "    out.append(new_line)\n"
-    "content = ''.join(out)\n"
-    "for target in (env_path, os.path.join(vault_dir, 'default.env')):\n"
-    "    os.makedirs(os.path.dirname(target), exist_ok=True)\n"
-    "    with open(target, 'w', encoding='utf-8') as f:\n"
-    "        f.write(content)\n"
-    "    os.chmod(target, 0o600)\n"
-    "map_path = os.path.join(vault_dir, 'env.map')\n"
-    "with open(map_path, 'w', encoding='utf-8') as f:\n"
-    "    f.write('default.env=.env\\n')\n"
-    "os.chmod(map_path, 0o600)\n"
-)
-
 
 def prepare_app_workspace(
     sb: Any,
@@ -229,44 +190,6 @@ def resolve_provider_model(
         if isinstance(cfg, dict) and cfg.get("driver") == requested_provider and cfg.get("enabled", True):
             return iid, requested_model, requested_thought_level
     raise RuntimeError(f"Requested provider '{requested_provider}' is not enabled inside this sandbox.")
-
-
-def provision_optional_database(
-    sb: Any,
-    app: FactoryAppRecord,
-    app_dir: str,
-    *,
-    env: dict[str, str],
-    create_db_fn: Callable[..., Any],
-) -> str | None:
-    """Provisions a Resource Plane database for scratch Next.js apps when configured."""
-    if app.repo or app.template != "nextjs":
-        return None
-    rp_domain = (
-        env.get("RESOURCE_PLANE_DOMAIN")
-        or resolve_default_resource_plane_domain(dotenv=env, allow_environ=False)
-    )
-    rp_token = env.get("RESOURCE_PLANE_ADMIN_TOKEN")
-    if not (rp_domain and rp_token):
-        return None
-
-    db_info = create_db_fn(
-        database_name=sanitize_db_name(app.slug),
-        project_name=app.slug,
-        domain=rp_domain,
-        token=rp_token,
-    )
-    rc, _, err = exec_in_sandbox(
-        sb,
-        "python3",
-        "-c",
-        _ENV_WRITER_SCRIPT,
-        stdin_text=json.dumps({"app_dir": app_dir, "connection_string": db_info.connection_string}),
-        timeout=30,
-    )
-    if rc != 0:
-        raise RuntimeError(f"Failed writing DATABASE_URL into sandbox workspace: {err}")
-    return str(db_info.name)
 
 
 def _probe_project_threads(sb: Any, app_dir: str) -> tuple[bool, list[dict[str, Any]]]:

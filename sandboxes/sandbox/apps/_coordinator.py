@@ -12,7 +12,6 @@ import modal
 
 from sandbox import host_config
 from sandbox.config import default_org, resolve_factory_credentials
-from sandbox.db_host import create_database_connection
 from sandbox.deployments import activity
 from sandbox.env_store import resolve_gh_token
 from sandbox.launcher import launch_sandbox
@@ -76,7 +75,6 @@ class LaunchCoordinator:
         store: FactoryStateStore | None = None,
         *,
         launch_fn: Callable[..., Any] | None = None,
-        create_db_fn: Callable[..., Any] | None = None,
         terminate_fn: Callable[..., dict[str, Any]] | None = None,
         list_snapshots_fn: Callable[..., list[dict[str, Any]]] | None = None,
         client_for_profile_fn: Callable[[str], Any] | None = None,
@@ -89,7 +87,6 @@ class LaunchCoordinator:
     ) -> None:
         self.store = store or get_default_store()
         self.launch_fn = launch_fn or launch_sandbox
-        self.create_db_fn = create_db_fn or create_database_connection
         self.terminate_fn = terminate_fn or terminate_sandbox
         self.list_snapshots_fn = list_snapshots_fn or list_snapshots
         self.client_for_profile_fn = client_for_profile_fn or get_client_for_profile
@@ -269,7 +266,6 @@ class LaunchCoordinator:
         deps = PipelineDeps(
             store=self.store,
             launch_fn=self.launch_fn,
-            create_db_fn=self.create_db_fn,
             terminate_quietly=self._terminate_quietly,
             get_running_sandbox=self._get_running_sandbox,
             effective_env=self._effective_env,

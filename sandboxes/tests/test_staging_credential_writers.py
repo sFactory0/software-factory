@@ -10,8 +10,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Remove each entry with its named migration slice; these are the only known legacy local writers.
 WRITER_ALLOWLIST = {
-    # #298 Builder removes this entry.
-    "sandboxes/sandbox/apps/_sandbox_t3.py": ("provision_optional_database", "#298 Builder"),
     # #299 create-app/create-db/create-s3 removes this entry.
     "sandboxes/sandbox/app_scaffolder/_cloud.py": ("wire_cloud_resources", "#299 create-app/create-db/create-s3"),
     # #299 create-app/create-db/create-s3 removes this entry.

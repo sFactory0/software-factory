@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock
 
@@ -110,7 +109,7 @@ class _FakeSandbox:
 
 
 class TestLaunchCoordinator(unittest.TestCase):
-    def test_execute_launch_happy_path_nextjs_with_optional_db(self):
+    def test_execute_launch_happy_path_nextjs_starts_without_database(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))
             fake_sb = _FakeSandbox("sb-100")
@@ -129,16 +128,9 @@ class TestLaunchCoordinator(unittest.TestCase):
                 return fake_sb, launch_resp
 
             mock_launch = MagicMock(side_effect=_launch_with_many_logs)
-            mock_db = MagicMock(
-                return_value=SimpleNamespace(
-                    name="habit_tracker",
-                    connection_string="postgresql://u:p@db.example.com:5432/habit_tracker?sslmode=verify-full",
-                )
-            )
             coord = LaunchCoordinator(
                 store=store,
                 launch_fn=mock_launch,
-                create_db_fn=mock_db,
                 env={
                     "RESOURCE_PLANE_DOMAIN": "https://rp.example.com",
                     "RESOURCE_PLANE_ADMIN_TOKEN": "rp-secret",
@@ -163,7 +155,7 @@ class TestLaunchCoordinator(unittest.TestCase):
             self.assertEqual(res.app.status, "ready")
             self.assertTrue(res.app.workspace_ready)
             self.assertIsNone(res.app.failed_step)
-            self.assertEqual(res.app.database_name, "habit_tracker")
+            self.assertIsNone(res.app.database_name)
 
             launch_req_arg = mock_launch.call_args[0][0]
             self.assertTrue(launch_req_arg.no_cloudflare)
@@ -174,6 +166,8 @@ class TestLaunchCoordinator(unittest.TestCase):
             self.assertIsNone(launch_req_arg.repo)
 
             cmds = [" ".join(cmd) for cmd, _ in fake_sb.calls]
+            self.assertFalse(any("DATABASE_URL" in cmd for cmd in cmds))
+            self.assertFalse(any(stdin and "DATABASE_URL" in stdin for _, stdin in fake_sb.calls))
             create_cmds = [c for c in cmds if c.startswith("create-app /root/habit-tracker -y")]
             self.assertEqual(len(create_cmds), 1)
             self.assertNotIn("--force", create_cmds[0])
@@ -199,15 +193,13 @@ class TestLaunchCoordinator(unittest.TestCase):
                     ),
                 )
             )
-            mock_db = MagicMock()
-            coord = LaunchCoordinator(store=store, launch_fn=mock_launch, create_db_fn=mock_db, env={})
+            coord = LaunchCoordinator(store=store, launch_fn=mock_launch, env={})
 
             _, req = coord.create_and_dispatch(
                 CreateAppPayload(prompt="Static HTML game", name="scratch", template="blank")
             )
             res = coord.execute_launch_request(req.request_id)
             self.assertEqual(res.request.status, "ready")
-            mock_db.assert_not_called()
             cmds = [" ".join(cmd) for cmd, _ in fake_sb.calls]
             self.assertFalse(any("create-app" in c for c in cmds))
             self.assertTrue(any("git init -b main" in c and "/root/scratch" in c for c in cmds))
@@ -321,6 +313,8 @@ class TestLaunchCoordinator(unittest.TestCase):
             self.assertEqual(failed.app.failed_step, "starting_thread")
             mock_terminate.assert_not_called()
 
+            store.save_app(failed.app.model_copy(update={"database_name": "existing_database"}))
+
             # Clear injected failure and click Retry (resume=True): should reuse sb-resume and skip launch/create-app
             fake_sb.fail_cmd = None
             calls_before_retry = len(fake_sb.calls)
@@ -331,6 +325,7 @@ class TestLaunchCoordinator(unittest.TestCase):
             retried = coord.execute_launch_request(retry_req.request_id)
             self.assertEqual(retried.request.status, "ready")
             self.assertEqual(retried.app.status, "ready")
+            self.assertEqual(retried.app.database_name, "existing_database")
             self.assertIsNone(retried.app.failed_step)
             self.assertEqual(mock_launch.call_count, 1)
             retry_cmds = [" ".join(cmd) for cmd, _ in fake_sb.calls[calls_before_retry:]]

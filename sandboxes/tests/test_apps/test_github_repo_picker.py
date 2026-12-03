@@ -240,7 +240,6 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                     ),
                 )
             )
-            mock_db = MagicMock()
             mock_bundle = MagicMock(
                 return_value=VaultBundle(
                     dotenv_b64=base64.b64encode(b"SECRET_KEY=xyz\n").decode("ascii"),
@@ -251,7 +250,6 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             coord = LaunchCoordinator(
                 store=store,
                 launch_fn=mock_launch,
-                create_db_fn=mock_db,
                 sandbox_from_id_fn=lambda _sid, **_kw: sb,
                 resolve_bundle_fn=mock_bundle,
                 env={"GH_ORG_NAME": "my-org", "GH_TOKEN": "ghp_tok123"},
@@ -266,7 +264,6 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
             self.assertEqual(res1.app.workspace_path, "/root/.t3/worktrees/acme-api/wt-1")
             self.assertIsNone(res1.app.dev_port)
             self.assertEqual(res1.app.thread_id, "idle-thread-1")
-            mock_db.assert_not_called()
 
             # Verify token never leaked into command args, only stdin
             for cmd, _ in sb.calls:

@@ -22,7 +22,6 @@ from ._ports import listening_ports
 from ._sandbox_t3 import (
     ensure_worktree_or_app_thread,
     prepare_app_workspace,
-    provision_optional_database,
     resolve_provider_model,
     wait_for_t3_ready,
 )
@@ -69,7 +68,6 @@ class PipelineDeps:
 
     store: FactoryStateStore
     launch_fn: Callable[..., Any]
-    create_db_fn: Callable[..., Any]
     terminate_quietly: Callable[..., None]
     get_running_sandbox: Callable[[str | None, str | None], Any | None]
     effective_env: Callable[[], dict[str, str]]
@@ -193,9 +191,6 @@ def run_launch_pipeline(
                 log_cb=flusher.append,
             )
             flusher.flush()
-            db_name = db_name or provision_optional_database(
-                sb, app, app_dir, env=deps.effective_env(), create_db_fn=deps.create_db_fn
-            )
             workspace_ready = True
             deps.store.update_app_if_current_request(
                 app.app_id, request_id, workspace_ready=True, database_name=db_name
