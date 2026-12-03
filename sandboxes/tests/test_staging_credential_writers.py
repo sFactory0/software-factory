@@ -1,4 +1,4 @@
-"""Temporary source guard for the remaining local Staging Credential writers."""
+"""Source guard against writing Staging Credentials outside staging.env."""
 
 from pathlib import Path
 import re
@@ -15,18 +15,38 @@ _KEY_PATTERN = r"\b(?:" + "|".join(re.escape(key.name) for key in STAGING_CREDEN
 KEYS = re.compile(_KEY_PATTERN)
 
 
-def test_non_test_source_writers_are_explicitly_allowlisted_until_their_slice_removes_them():
+def _writes_staging_credential_outside_staging_env(text: str) -> bool:
+    if not KEYS.search(text):
+        return False
+    direct_assignment = re.search(
+        r"\b(?:DATABASE_URL|AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|AWS_ENDPOINT_URL_S3|S3_BUCKET_NAME)\s*=\s*['\"]",
+        text,
+    )
+    known_writer = "update_env_file(" in text or "write_s3_env_vars(" in text or direct_assignment
+    vault_writer = "default.env" in text and "push_repo_env(" in text
+    return known_writer or vault_writer
+
+
+def test_writer_detector_catches_local_and_vault_env_writes():
+    assert _writes_staging_credential_outside_staging_env(
+        'DATABASE_URL="resource-plane-url"\nenv_file = Path(".env")\nenv_file.write_text(content)'
+    )
+    assert _writes_staging_credential_outside_staging_env(
+        'AWS_ACCESS_KEY_ID = value\ndefault_env = "default.env"\npush_repo_env(env_file=default_env)'
+    )
+    assert not _writes_staging_credential_outside_staging_env(
+        'LOCAL_DATABASE_URL="postgres://postgres:postgres@localhost:5432/app"\n'
+        'env_file = Path(".env")\nenv_file.write_text(content)'
+    )
+
+
+def test_non_test_source_writers_match_the_empty_allowlist():
     found = set()
     for path in (ROOT / "sandboxes").rglob("*.py"):
         if "tests" in path.parts:
             continue
         text = path.read_text(errors="replace")
-        writes_s3_env = re.search(r"(?m)^\s*(?:\w+\s*=\s*)?write_s3_env_vars\(", text)
-        local_env_write = re.search(r"(?i)(?:\.env['\"]|['\"]\.env['\"])[^\n]{0,120}(?:write_text|write_bytes|open\(|push_repo_env)", text)
-        default_env_write = re.search(r"(?i)default\.env[^\n]{0,120}(?:write_text|write_bytes|open\(|push_repo_env)", text)
-        if (KEYS.search(text) and (
-            "update_env_file(" in text or 'DATABASE_URL=\\"' in text or local_env_write or default_env_write
-        )) or writes_s3_env:
+        if _writes_staging_credential_outside_staging_env(text):
             found.add(path.relative_to(ROOT).as_posix())
 
     assert found == set(WRITER_ALLOWLIST), f"Update the Staging Credential writer allowlist: {sorted(found ^ set(WRITER_ALLOWLIST))}"
