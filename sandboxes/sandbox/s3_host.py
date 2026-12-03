@@ -8,7 +8,6 @@ provisioning, credential retrieval, and environment variable formatting.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 import re
 from typing import Any
 
@@ -20,7 +19,6 @@ from sandbox.db_host_client import (
     call_mcp_tool,
     resolve_db_host_config,
     resolve_project_name,
-    update_env_file,
 )
 from sandbox.staging_env import OBJECT_STORAGE_KEYS
 
@@ -139,20 +137,6 @@ def s3_env_vars(info: S3BucketInfo, prefix: str = "") -> dict[str, str]:
     clean_prefix = prefix.strip()
     values = (info.access_key_id, info.secret_access_key, info.endpoint, info.region, info.bucket_name)
     return {f"{clean_prefix}{key.name}": value for key, value in zip(OBJECT_STORAGE_KEYS, values, strict=True)}
-
-
-def write_s3_env_vars(
-    env_file_path: Path,
-    info: S3BucketInfo,
-    prefix: str = "",
-) -> list[str]:
-    """Injects standard AWS SDK environment variables into a .env file."""
-    updated_keys: list[str] = []
-    for key, value in s3_env_vars(info, prefix).items():
-        update_env_file(env_file_path, key, value)
-        updated_keys.append(key)
-
-    return updated_keys
 
 
 def create_s3_bucket(

@@ -2,8 +2,8 @@
 """CLI utility to provision and resolve S3 object storage buckets on db-host.
 
 Provisions a SeaweedFS S3 bucket under an auto-detected or specified project
-on db-host, retrieves IAM access credentials, and optionally outputs or injects
-standard AWS SDK environment variables into the local project .env file.
+on db-host, retrieves IAM access credentials, and prints details without
+writing a file.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 # Ensure repository root is on sys.path
@@ -27,11 +26,7 @@ try:
 except ImportError:
     pass
 
-from sandbox.s3_host import (
-    S3BucketInfo,
-    create_s3_bucket,
-    write_s3_env_vars,
-)
+from sandbox.s3_host import S3BucketInfo, create_s3_bucket
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -65,28 +60,6 @@ def create_parser() -> argparse.ArgumentParser:
         help="db-host admin authentication token (defaults to RESOURCE_PLANE_ADMIN_TOKEN env var).",
     )
     parser.add_argument(
-        "--write-env",
-        action="store_true",
-        help="Inject or update standard AWS SDK environment variables in the local .env file.",
-    )
-    parser.add_argument(
-        "--env-file",
-        default=".env",
-        metavar="PATH",
-        help="Path to .env file when --write-env is enabled (default: .env).",
-    )
-    parser.add_argument(
-        "--prefix",
-        default="",
-        metavar="PREFIX",
-        help="Prefix prepended to environment variable names (e.g. 'UPLOADS_').",
-    )
-    parser.add_argument(
-        "--push-vault",
-        action="store_true",
-        help="Automatically encrypt and push updated .env to Central Config Store (config).",
-    )
-    parser.add_argument(
         "--json",
         action="store_true",
         help="Output raw bucket credentials and code snippets as JSON.",
@@ -105,11 +78,7 @@ def create_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def format_text_output(
-    info: S3BucketInfo,
-    written_env: list[str] | None = None,
-    env_path: Path | None = None,
-) -> str:
+def format_text_output(info: S3BucketInfo) -> str:
     """Formats bucket details nicely for terminal display."""
     status_str = "Reused existing S3 bucket" if info.already_existed else "Created new S3 bucket"
     status_icon = "🔄" if info.already_existed else "✨"
@@ -125,12 +94,6 @@ def format_text_output(
         "💻 Quick Test (AWS CLI):",
         f"   aws s3 ls {info.s3_uri} --endpoint-url {info.endpoint}",
     ]
-
-    if written_env and env_path:
-        lines.append("")
-        lines.append(f"📝 Injected into {env_path}:")
-        for key in written_env:
-            lines.append(f"   • {key}")
 
     return "\n".join(lines)
 
@@ -152,34 +115,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    written_env_keys: list[str] | None = None
-    env_file_path: Path | None = None
-
-    if args.write_env:
-        env_file_path = Path(args.env_file)
-        written_env_keys = write_s3_env_vars(
-            env_file_path=env_file_path,
-            info=info,
-            prefix=args.prefix,
-        )
-
-        if args.push_vault:
-            print("🔐 Pushing updated secrets to Central Config Store...")
-            cmd = ["push-repo-env", "-e", str(env_file_path)]
-            res = subprocess.run(cmd, check=False)
-            if res.returncode != 0:
-                print("Warning: push-repo-env exited with non-zero status.", file=sys.stderr)
-
     if args.json:
         payload = info.as_dict()
-        if args.write_env and env_file_path and written_env_keys:
-            payload["env_file_updated"] = str(env_file_path)
-            payload["env_vars_written"] = written_env_keys
         print(json.dumps(payload, indent=2))
     elif args.quiet:
         print(info.s3_uri)
     else:
-        print(format_text_output(info, written_env=written_env_keys, env_path=env_file_path))
+        print(format_text_output(info))
 
     return 0
 

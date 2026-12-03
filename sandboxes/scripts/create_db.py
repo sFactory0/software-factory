@@ -2,17 +2,14 @@
 """CLI utility to create and resolve PostgreSQL database connections on db-host.
 
 Provisions a database under an auto-detected or specified project on db-host,
-downloads and caches the root CA certificate, and outputs or injects the
-connection URI with sslrootcert into the local project .env file.
+downloads and caches the root CA certificate, and prints the connection URI.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 
 # Ensure repository root is on sys.path
@@ -32,7 +29,6 @@ from sandbox.db_host import (
     DEFAULT_CA_FILENAME,
     DatabaseConnectionInfo,
     create_database_connection,
-    update_env_file,
 )
 
 
@@ -67,28 +63,6 @@ def create_parser() -> argparse.ArgumentParser:
         help="db-host admin authentication token (defaults to RESOURCE_PLANE_ADMIN_TOKEN env var).",
     )
     parser.add_argument(
-        "--write-env",
-        action="store_true",
-        help="Inject or update the database connection URI in the local .env file.",
-    )
-    parser.add_argument(
-        "--env-file",
-        default=".env",
-        metavar="PATH",
-        help="Path to .env file when --write-env is enabled (default: .env).",
-    )
-    parser.add_argument(
-        "--env-var",
-        default="DATABASE_URL",
-        metavar="VAR_NAME",
-        help="Environment variable name for connection URI (default: DATABASE_URL).",
-    )
-    parser.add_argument(
-        "--push-vault",
-        action="store_true",
-        help="Automatically encrypt and push updated .env to Central Config Store (config).",
-    )
-    parser.add_argument(
         "--ca-path",
         default=None,
         metavar="PATH",
@@ -113,7 +87,7 @@ def create_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def format_text_output(info: DatabaseConnectionInfo, written_env: str | None = None) -> str:
+def format_text_output(info: DatabaseConnectionInfo) -> str:
     """Formats connection details nicely for terminal display."""
     status_str = "Reused existing database" if info.already_existed else "Created new database"
     status_icon = "🔄" if info.already_existed else "✨"
@@ -128,10 +102,6 @@ def format_text_output(info: DatabaseConnectionInfo, written_env: str | None = N
         "🔗 Connection URI:",
         f"   {info.connection_string}",
     ]
-
-    if written_env:
-        lines.append("")
-        lines.append(f"📝 Injected into {written_env}")
 
     return "\n".join(lines)
 
@@ -156,29 +126,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    written_env_msg = None
-    if args.write_env:
-        env_path = Path(args.env_file)
-        update_env_file(env_path, args.env_var, info.connection_string)
-        written_env_msg = f"{env_path} as {args.env_var}"
-
-        if args.push_vault:
-            print("🔐 Pushing updated secrets to Central Config Store...")
-            cmd = ["push-repo-env", "-e", str(env_path)]
-            res = subprocess.run(cmd, check=False)
-            if res.returncode != 0:
-                print("Warning: push-repo-env exited with non-zero status.", file=sys.stderr)
-
     if args.json:
         payload = info.as_dict()
-        if args.write_env:
-            payload["env_file_updated"] = str(args.env_file)
-            payload["env_var"] = args.env_var
         print(json.dumps(payload, indent=2))
     elif args.quiet:
         print(info.connection_string)
     else:
-        print(format_text_output(info, written_env=written_env_msg))
+        print(format_text_output(info))
 
     return 0
 

@@ -51,7 +51,6 @@ The App Template has its own `app-template/VERSION` (`2.0.0`: the starter now de
 | :--- | :--- |
 | Create/push GitHub repository | `GH_TOKEN` with repository creation/push access, `GH_ORG_NAME` or explicit owner in `--repo-name`, and Git authorship |
 | Provision PostgreSQL or S3 | Deployed Resource Plane, `RESOURCE_PLANE_DOMAIN`, `RESOURCE_PLANE_ADMIN_TOKEN` |
-| Push secrets to Central Config Store (`config/env/`) | GitHub write access to the private `config` repository and SOPS available; launch host needs an Age key to decrypt the vault later |
 | Launch development sandbox | Authenticated Modal client using the selected Modal Profile, launch-host SSH public-key file, and GitHub access to the pushed repository |
 | Deploy a Hosted App | Deployment host SSH key, VPS Docker, Caddy wildcard ingress, and the configuration described below |
 
@@ -60,7 +59,7 @@ create-app my-app --cloud -y
 create-app my-mobile-app --cloud --mobile-app --provision-s3 -y
 ```
 
-`--cloud` enables GitHub repository creation, database provisioning when the database overlay is enabled, pushing `.env` to the vault, and launching a T3 sandbox. S3 and production deployment remain opt-in. Each operation can also be selected independently with `--github`, `--provision-db`, `--provision-s3`, `--push-vault`, `--launch`, or `--deploy`.
+`--cloud` enables GitHub repository creation, database provisioning when the database overlay is enabled, and launching a T3 sandbox. S3 and production deployment remain opt-in. Provisioning happens after the repository is pushed and connected, and stores Resource Plane credentials only in `staging.env`; the generated `.env` keeps its localhost Postgres and SeaweedFS values. `create-app` provisions only database and object storage. If auth was selected, add its allowlist later with the printed `modal-sandbox projects provision <repo> auth --signup-email <email>` command. Each operation can also be selected independently with `--github`, `--provision-db`, `--provision-s3`, `--launch`, or `--deploy`.
 
 Cloud operations execute in sequence and are not one transaction. If a later step fails, inspect resources already created before retrying. `--launch` can target an existing repository with `--repo-name owner/name`; push the scaffolded files there before relying on that repository as the launch source.
 

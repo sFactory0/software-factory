@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import httpx
 
@@ -23,7 +24,6 @@ from sandbox.db_host import (
     normalize_base_url,
     resolve_db_host_config,
     resolve_project_name,
-    update_env_file,
 )
 from scripts.create_db import create_parser, format_text_output, main
 
@@ -173,21 +173,14 @@ class TestDbHostClient(unittest.TestCase):
         self.assertEqual(proj["id"], "new-p1")
         self.assertEqual(calls, ["list_projects", "create_project"])
 
-    def test_update_env_file(self):
-        env_file = self.tmp_path / ".env"
-        env_file.write_text("FOO=bar\nDATABASE_URL=old_url\nBAZ=qux\n")
-        update_env_file(env_file, "DATABASE_URL", "postgresql://new_url")
-        content = env_file.read_text()
-        self.assertIn('DATABASE_URL="postgresql://new_url"', content)
-        self.assertIn("FOO=bar", content)
-        self.assertIn("BAZ=qux", content)
-
-        # Appending new variable
-        update_env_file(env_file, "NEW_VAR", "hello")
-        self.assertIn('NEW_VAR="hello"', env_file.read_text())
 
 
 class TestCreateDbCli(unittest.TestCase):
+    def test_removed_env_writer_flags_are_rejected(self):
+        for flag in ("--write-env", "--env-file", "--env-var", "--push-vault"):
+            with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                create_parser().parse_args(["db", flag])
+
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.tmp_path = Path(self.temp_dir.name)
@@ -266,69 +259,7 @@ class TestCreateDbCli(unittest.TestCase):
         self.assertTrue(info.already_existed)
         self.assertEqual(info.username, "existing_user")
 
-    @patch("scripts.create_db.create_database_connection")
-    def test_cli_main_json_and_write_env(self, mock_create):
-        ca_path = self.tmp_path / "ca.crt"
-        env_file = self.tmp_path / ".env"
 
-        mock_create.return_value = DatabaseConnectionInfo(
-            name="demo_db",
-            username="u_demo",
-            password="pwd",
-            host="db-host.test",
-            port=DEFAULT_PORT,
-            connection_string="postgresql://u_demo:pwd@db-host.test:54320/demo_db?sslmode=verify-full&sslrootcert=/tmp/ca.crt",
-            ca_cert_path=ca_path,
-            project_name="demo-proj",
-            project_id="proj-123",
-            already_existed=False,
-        )
-
-        exit_code = main([
-            "demo_db",
-            "--domain", "db-host.test",
-            "--token", "test-token",
-            "--write-env",
-            "--env-file", str(env_file),
-            "--json",
-        ])
-
-        self.assertEqual(exit_code, 0)
-        self.assertTrue(env_file.exists())
-        self.assertIn('DATABASE_URL="postgresql://u_demo:pwd@db-host.test:54320/demo_db', env_file.read_text())
-
-    @patch("scripts.create_db.create_database_connection")
-    def test_cli_main_write_env_and_push_vault_passes_env_flag(self, mock_create):
-        ca_path = self.tmp_path / "ca.crt"
-        env_file = self.tmp_path / "apps" / "web" / ".env"
-
-        mock_create.return_value = DatabaseConnectionInfo(
-            name="demo_db",
-            username="u_demo",
-            password="pwd",
-            host="db-host.test",
-            port=DEFAULT_PORT,
-            connection_string="postgresql://u_demo:pwd@db-host.test:54320/demo_db",
-            ca_cert_path=ca_path,
-            project_name="demo-proj",
-            project_id="proj-123",
-            already_existed=False,
-        )
-
-        with patch("subprocess.run") as mock_sub:
-            mock_sub.return_value = MagicMock(returncode=0)
-            exit_code = main([
-                "demo_db",
-                "--domain", "db-host.test",
-                "--token", "test-token",
-                "--write-env",
-                "--env-file", str(env_file),
-                "--push-vault",
-                "--json",
-            ])
-
-        self.assertEqual(exit_code, 0)
-        mock_sub.assert_called_once_with(["push-repo-env", "-e", str(env_file)], check=False)
 
     @patch("scripts.create_db.create_database_connection")
     def test_cli_main_quiet_flag(self, mock_create):
@@ -345,9 +276,15 @@ class TestCreateDbCli(unittest.TestCase):
             already_existed=True,
         )
 
-        with patch("sys.stdout") as mock_stdout:
-            exit_code = main(["demo_db", "--domain", "db-host.test", "--token", "tok", "-q"])
+        original_cwd = Path.cwd()
+        os.chdir(self.tmp_path)
+        try:
+            with patch("sys.stdout"):
+                exit_code = main(["demo_db", "--domain", "db-host.test", "--token", "tok", "-q"])
             self.assertEqual(exit_code, 0)
+        finally:
+            os.chdir(original_cwd)
+        self.assertFalse((self.tmp_path / ".env").exists())
 
 
 class TestDbHostClientDirect(unittest.TestCase):
@@ -364,11 +301,3 @@ class TestDbHostClientDirect(unittest.TestCase):
         res = client.call_tool("list_projects", {})
         self.assertEqual(res["id"], "p-1")
         mock_tool.assert_called_once()
-
-    def test_client_update_env_file(self):
-        with tempfile.TemporaryDirectory() as td:
-            env_file = Path(td) / ".env"
-            client = DbHostClient(domain="test.host.internal", token="tok")
-            client.update_env_file(env_file, "FOO", "BAR")
-            self.assertIn('FOO="BAR"', env_file.read_text())
-

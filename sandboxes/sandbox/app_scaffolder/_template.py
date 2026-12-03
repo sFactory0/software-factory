@@ -34,10 +34,7 @@ class CloudWiringOptions:
     repo_name: str | None = None
     org_name: str | None = None
     provision_db: bool = False
-    db_name: str | None = None
     provision_s3: bool = False
-    bucket_name: str | None = None
-    push_vault: bool = False
     launch: bool = False
     vm: bool = False
     profile: str | None = None

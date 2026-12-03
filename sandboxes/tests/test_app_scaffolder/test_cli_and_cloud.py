@@ -11,8 +11,6 @@ from unittest.mock import MagicMock, patch
 
 from sandbox.app_scaffolder import CloudWiringOptions, ensure_github_repo_and_push, wire_cloud_resources
 from sandbox.core import LaunchResponse
-from sandbox.db_host import DatabaseConnectionInfo
-from sandbox.s3_host import S3BucketInfo
 from scripts.create_app import create_parser, _resolve_options, main as create_app_main
 from shared.image import stage_app_template_into_image
 from startup_support import inlined_startup
@@ -51,6 +49,12 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertEqual(res_alias.returncode, 0)
         self.assertIn("--provision-db", res_alias.stdout)
         self.assertIn("--deploy", res_alias.stdout)
+        self.assertNotIn("--push-vault", res_app.stdout)
+
+    def test_removed_push_vault_flag_is_rejected(self):
+        for flag in ("--push-vault", "--db-name", "--bucket-name"):
+            with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                create_parser().parse_args(["my-app", flag, "old-value"])
 
     def test_deploy_flag_wires_hosted_app_deploy(self):
         parser = create_parser()
@@ -78,7 +82,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertEqual(res.deploy_result.url, "https://preview.apps.example.com")
         mock_deploy.assert_called_once()
 
-    def test_cloud_shorthand_resolves_db_github_vault_launch_and_keeps_s3_opt_in(self):
+    def test_cloud_shorthand_resolves_db_github_and_launch_and_keeps_s3_opt_in(self):
         parser = create_parser()
         raw = ["my-cloud-app", "--cloud", "--mobile-app"]
         args = parser.parse_args(raw)
@@ -89,7 +93,6 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertTrue(cloud.github)
         self.assertTrue(cloud.provision_db)
         self.assertFalse(cloud.provision_s3)
-        self.assertTrue(cloud.push_vault)
         self.assertTrue(cloud.launch)
         self.assertTrue(cloud.mobile_app)
 
@@ -100,6 +103,15 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertFalse(req2.db)
         self.assertFalse(cloud2.provision_db)
         self.assertTrue(cloud2.provision_s3)
+
+    def test_cloud_no_db_provisions_nothing(self):
+        parser = create_parser()
+        raw = ["my-cloud-app", "--cloud", "--no-db"]
+        with patch("sys.stdin.isatty", return_value=False):
+            req, cloud = _resolve_options(parser.parse_args(raw), raw)
+        self.assertFalse(req.db)
+        self.assertFalse(cloud.provision_db)
+        self.assertFalse(cloud.provision_s3)
 
     def test_auth_defaults_with_the_database_and_requires_it(self):
         parser = create_parser()
@@ -207,45 +219,22 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertEqual(calls[1], ("POST", "/orgs/sFactory0/repos", {"name": "demo-app", "private": True, "auto_init": False}))
         self.assertEqual(pushed[0][1], "https://github.com/sFactory0/demo-app.git")
 
-    def test_wire_cloud_resources_orchestrates_db_s3_vault_and_sandbox_launch(self):
+    def test_wire_cloud_resources_uses_provisioning_and_preserves_local_env(self):
         project_dir = self.tmp_path / "my-saas"
         project_dir.mkdir()
         (project_dir / ".env").write_text("NODE_ENV=development\n", encoding="utf-8")
 
-        db_info = DatabaseConnectionInfo(
-            name="my_saas",
-            username="u1",
-            password="p1",
-            host="rp.example.com",
-            port=54320,
-            connection_string="postgresql://u1:p1@rp.example.com:54320/my_saas?sslmode=verify-full&sslrootcert=/tmp/ca.crt",
-            ca_cert_path=Path("/tmp/ca.crt"),
-            project_name="my-saas",
-            project_id="proj-1",
-            already_existed=False,
-        )
-        s3_info = S3BucketInfo(
-            id="b1",
-            bucket_name="my-saas",
-            project_name="my-saas",
-            project_id="proj-1",
-            access_key_id="ak1",
-            secret_access_key="sk1",
-            endpoint="https://s3.example.com",
-            region="us-east-1",
-            already_existed=False,
-            s3_uri="s3://my-saas",
-            formatted_env="",
-            formatted_aws_cli="",
-            formatted_node_sdk="",
-            formatted_boto3="",
-        )
         launch_resp = LaunchResponse(sandbox_id="sb-1", app_name="my-saas", sandbox_name="my-saas-1234", t3_pair_url="https://t3.example")
-        mock_vault = MagicMock(return_value=MagicMock(success=True))
         mock_launch = MagicMock(return_value=(MagicMock(), launch_resp))
         mock_gh = MagicMock(return_value="sFactory0/my-saas")
+        provision_report = MagicMock(resources=())
+        provision = MagicMock(return_value=provision_report)
+        inventory = MagicMock(
+            registered=True, recorded_features=(), notice=None, receipt_id=None, skipped_reason=None,
+        )
 
         with patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"}, clear=False):
+          with patch("sandbox.app_scaffolder._cloud.record_scaffold_project", return_value=inventory):
             res = wire_cloud_resources(
                 "my-saas",
                 project_dir,
@@ -253,38 +242,40 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
                     github=True,
                     provision_db=True,
                     provision_s3=True,
-                    push_vault=True,
                     launch=True,
                     mobile_app=True,
                 ),
                 repo_root=self.tmp_path,
                 github_fn=mock_gh,
-                create_db_fn=MagicMock(return_value=db_info),
-                create_s3_fn=MagicMock(return_value=s3_info),
-                push_vault_fn=mock_vault,
+                provision_project_fn=provision,
                 launch_fn=mock_launch,
             )
 
         self.assertEqual(res.github_repo, "sFactory0/my-saas")
-        self.assertTrue(res.vault_pushed)
+        self.assertIs(res.provision_report, provision_report)
         self.assertEqual(res.launch_response.sandbox_id, "sb-1")
-
-        env_content = (project_dir / ".env").read_text(encoding="utf-8")
-        self.assertIn("DATABASE_URL=", env_content)
-        self.assertIn("AWS_ACCESS_KEY_ID=", env_content)
-        self.assertIn("S3_BUCKET_NAME=", env_content)
-
-        mock_vault.assert_called_once_with(
-            repo_dir=project_dir,
-            env_file=project_dir / ".env",
-            repo_name="my-saas",
-            org_name="sFactory0",
-            gh_token="ghp_tok",
-        )
+        self.assertEqual((project_dir / ".env").read_text(encoding="utf-8"), "NODE_ENV=development\n")
+        provision.assert_called_once_with("my-saas", ["database", "object-storage"], owner="sFactory0", token="ghp_tok")
         launch_req = mock_launch.call_args.args[0]
         self.assertEqual(launch_req.repo, "sFactory0/my-saas")
         self.assertNotIn("t3", launch_req.model_fields_set)
         self.assertTrue(launch_req.react_native)
+
+    def test_cloud_without_database_does_not_call_provisioning(self):
+        project_dir = self.tmp_path / "no-db"
+        project_dir.mkdir()
+        (project_dir / ".env").write_text("NODE_ENV=development\n", encoding="utf-8")
+        inventory = MagicMock(registered=True, recorded_features=(), notice=None, receipt_id=None, skipped_reason=None)
+        provision = MagicMock()
+        with patch.dict("os.environ", {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"}, clear=False), \
+                patch("sandbox.app_scaffolder._cloud.record_scaffold_project", return_value=inventory):
+            res = wire_cloud_resources(
+                "no-db", project_dir, CloudWiringOptions(github=True), repo_root=self.tmp_path,
+                github_fn=MagicMock(return_value="sFactory0/no-db"), provision_project_fn=provision,
+            )
+        self.assertIsNone(res.provision_report)
+        provision.assert_not_called()
+        self.assertEqual((project_dir / ".env").read_text(encoding="utf-8"), "NODE_ENV=development\n")
 
     def test_stage_app_template_into_image_stages_blueprint_and_filtered_skills(self):
         mock_img = MagicMock()

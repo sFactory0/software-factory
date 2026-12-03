@@ -607,7 +607,7 @@ See [deployment operations](deployment-backend.md) for fencing the old controlle
 ## Database & Storage Provisioning CLI Utilities
 
 ### `create-db`
-Provisions an isolated PostgreSQL database connection on the hosted **Resource Plane** deployment, automatically resolves or creates the associated Resource Plane Project, downloads and caches the TLS root CA certificate, and outputs or injects the connection URI into the local application workspace's `.env`.
+Provisions or resolves an isolated PostgreSQL database connection on the hosted **Resource Plane** deployment, automatically resolves or creates the associated Resource Plane Project, downloads and caches the TLS root CA certificate, and prints connection details without writing a file.
 
 ```bash
 # Provision or resolve a database in the Resource Plane Project derived from the Git repo name
@@ -615,15 +615,6 @@ create-db <database_name>
 
 # Explicitly target a Resource Plane Project
 create-db my-service-db -p custom-project
-
-# Inject connection URI into local .env as DATABASE_URL
-create-db my-service-db --write-env
-
-# Inject into custom variable name in custom env file
-create-db my-service-db --write-env --env-file .env.local --env-var ANALYTICS_DB_URL
-
-# Inject and immediately encrypt into the Central Config Store (config/env/)
-create-db my-service-db --write-env --push-vault
 
 # Output raw JSON for automation and agent scripts
 create-db my-service-db --json
@@ -640,10 +631,6 @@ create-db my-service-db --fail-if-exists
 | `-p, --project` | string | Git repo name / `default` | Resource Plane Project scope. |
 | `--domain` | string | `RESOURCE_PLANE_DOMAIN` | Domain or URL of the Resource Plane (falls back to `DB_HOST_DOMAIN`). |
 | `--token` | string | `RESOURCE_PLANE_ADMIN_TOKEN` | Admin bearer token for MCP server authentication (falls back to `RESOURCE_PLANE_TOKEN`, then `DB_HOST_TOKEN`). A `401` from the Resource Plane stops with a message that names the setting actually used, says whether it came from the process environment, the saved Factory Settings Connection or `--token`, and says how to refresh it from `ADMIN_TOKEN` on the host; the value is never printed. |
-| `--write-env` | flag | `False` | Inject or update connection URI in local `.env` file. |
-| `--env-file` | path | `.env` | Path to target environment file for `--write-env`. |
-| `--env-var` | string | `DATABASE_URL` | Variable name to write in environment file. |
-| `--push-vault` | flag | `False` | Automatically push updated `.env` to Central Config Store (`config/env/`) via `push-repo-env`. |
 | `--ca-path` | path | `~/.config/resource-plane/ca.crt` | Destination path for cached root CA certificate (falls back to `~/.config/db-host/ca.crt`). |
 | `--json` | flag | `False` | Emit raw credentials and connection details as JSON. |
 | `-q, --quiet` | flag | `False` | Output only the PostgreSQL connection URI string. |
@@ -652,7 +639,7 @@ create-db my-service-db --fail-if-exists
 ---
 
 ### `create-s3`
-Provisions an isolated SeaweedFS S3 object storage bucket on the hosted **Resource Plane** deployment, validates bucket naming rules, retrieves dedicated IAM credentials, and optionally injects standard AWS SDK environment variables into the local application workspace's `.env`.
+Provisions an isolated SeaweedFS S3 object storage bucket on the hosted **Resource Plane** deployment, validates bucket naming rules, retrieves dedicated IAM credentials, and prints connection details without writing a file.
 
 ```bash
 # Provision or resolve an S3 bucket in the Resource Plane Project derived from the Git repo name
@@ -660,15 +647,6 @@ create-s3 <bucket_name>
 
 # Explicitly target a Resource Plane Project
 create-s3 my-bucket -p custom-project
-
-# Inject standard AWS SDK variables into local .env
-create-s3 my-bucket --write-env
-
-# Inject with custom variable prefix (e.g. UPLOADS_AWS_ACCESS_KEY_ID)
-create-s3 my-bucket --write-env --prefix UPLOADS_
-
-# Inject and immediately encrypt into the Central Config Store (config/env/)
-create-s3 my-bucket --write-env --push-vault
 
 # Output raw JSON with credentials and code snippets (boto3, Node SDK, AWS CLI)
 create-s3 my-bucket --json
@@ -688,10 +666,6 @@ create-s3 my-bucket --fail-if-exists
 | `-p, --project` | string | Git repo name / `default` | Resource Plane Project scope. |
 | `--domain` | string | `RESOURCE_PLANE_DOMAIN` | Domain or URL of the Resource Plane (falls back to `DB_HOST_DOMAIN`). |
 | `--token` | string | `RESOURCE_PLANE_ADMIN_TOKEN` | Admin bearer token for MCP server authentication (falls back to `RESOURCE_PLANE_TOKEN`, then `DB_HOST_TOKEN`). A `401` is explained as for `create-db`. |
-| `--write-env` | flag | `False` | Inject or update standard AWS SDK variables in local `.env` file. |
-| `--env-file` | path | `.env` | Path to target environment file for `--write-env`. |
-| `--prefix` | string | `""` | Prefix prepended to environment variable names. |
-| `--push-vault` | flag | `False` | Automatically push updated `.env` to Central Config Store (`config/env/`) via `push-repo-env`. |
 | `--json` | flag | `False` | Emit raw credentials, connection details, and code snippets as JSON. |
 | `-q, --quiet` | flag | `False` | Output only the canonical S3 URI (`s3://<bucket-name>`). |
 | `--fail-if-exists` | flag | `False` | Exit with error if bucket already exists instead of reusing existing credentials. |
@@ -713,7 +687,7 @@ create-app . -y
 # Full-stack web + mobile app with local defaults
 create-app my-app --mobile-app -y
 
-# One-shot cloud creation: GitHub repo + Resource Plane DB + config/env/ + T3 sandbox launch
+# One-shot cloud creation: GitHub repo + Resource Plane DB in staging.env + T3 sandbox launch
 create-app my-app --cloud
 
 # Full cloud flow including an S3 bucket and mobile client
@@ -736,15 +710,12 @@ modal-sandbox create-app my-app --cloud
 | `--git / --no-git` | flag | `True` | Initialize Git repository (or reuse existing `.git` in standalone sandboxes) and create initial commit. |
 | `--force` | flag | `False` | Allow scaffolding into a non-empty existing directory. |
 | `-y, --default` | flag | `False` | Skip interactive prompts and apply default template options. |
-| `--cloud` | flag | `False` | Enable `--github`, `--provision-db` (when `--db` is active), `--push-vault`, and `--launch` (`--provision-s3` stays opt-in). |
+| `--cloud` | flag | `False` | Enable `--github`, `--provision-db` (when `--db` is active), and `--launch` (`--provision-s3` stays opt-in). |
 | `--github` | flag | `False` | Create repository in `GH_ORG_NAME` (private by default) and push initial commit. |
 | `--public` | flag | `False` | Create public GitHub repository when `--github` is enabled. |
-| `--repo-name` | string | Application name | Override GitHub/`config/env/` target repository (`<repo>` or `<owner>/<repo>`). |
-| `--provision-db` | flag | `False` | Provision a Resource Plane PostgreSQL database via `create-db` and write `DATABASE_URL` to `.env`. |
-| `--db-name` | string | Derived | Explicit Resource Plane database name. |
-| `--provision-s3` | flag | `False` | Provision a Resource Plane S3 bucket via `create-s3` and write AWS SDK vars to `.env`. |
-| `--bucket-name` | string | Derived | Explicit Resource Plane S3 bucket name. |
-| `--push-vault` | flag | `False` | Encrypt and push `.env` to Central Config Store (`config/env/<repo>/`). |
+| `--repo-name` | string | Application name | Override GitHub target repository (`<repo>` or `<owner>/<repo>`). |
+| `--provision-db` | flag | `False` | Provision a Resource Plane PostgreSQL database through `projects provision` into the connected project's `staging.env`. Requires `--github` or `--cloud`. |
+| `--provision-s3` | flag | `False` | Provision a Resource Plane S3 bucket through `projects provision` into the connected project's `staging.env`. Requires `--github` or `--cloud`. |
 | `--launch` | flag | `False` | Launch a Modal Sandbox after scaffolding (plus `--react-native` if `--mobile-app`). |
 | `--vm` | flag | `False` | Launch the sandbox as a full Linux VM (used with `--launch`). |
 | `--profile` | string | `None` | Modal Profile for `--launch`. |

@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from sandbox.s3_host import (
     S3BucketInfo,
     create_s3_bucket,
     generate_boto3_snippet,
     validate_bucket_name,
-    write_s3_env_vars,
 )
 from scripts.create_s3 import create_parser, format_text_output, main
 
@@ -69,68 +69,7 @@ class TestS3HostDomain(unittest.TestCase):
         self.assertIn("region_name='us-east-1'", snippet)
         self.assertIn("Bucket='my-test-bucket'", snippet)
 
-    def test_write_s3_env_vars(self):
-        env_file = self.tmp_path / ".env"
-        env_file.write_text("EXISTING=1\nAWS_ACCESS_KEY_ID=old\n")
 
-        info = S3BucketInfo(
-            id="storage-1",
-            bucket_name="test-bucket",
-            project_name="demo-proj",
-            project_id="p-1",
-            access_key_id="NEW_KEY",
-            secret_access_key="NEW_SECRET",
-            endpoint="http://db-host.example.com:8333",
-            region="us-east-1",
-            already_existed=False,
-            s3_uri="s3://test-bucket",
-            formatted_env="",
-            formatted_aws_cli="",
-            formatted_node_sdk="",
-            formatted_boto3="",
-        )
-
-        keys = write_s3_env_vars(env_file, info)
-        self.assertIn("AWS_ACCESS_KEY_ID", keys)
-        self.assertIn("AWS_SECRET_ACCESS_KEY", keys)
-        self.assertIn("AWS_ENDPOINT_URL_S3", keys)
-        self.assertIn("AWS_REGION", keys)
-        self.assertIn("S3_BUCKET_NAME", keys)
-
-        content = env_file.read_text()
-        self.assertIn('AWS_ACCESS_KEY_ID="NEW_KEY"', content)
-        self.assertIn('AWS_SECRET_ACCESS_KEY="NEW_SECRET"', content)
-        self.assertIn('AWS_ENDPOINT_URL_S3="http://db-host.example.com:8333"', content)
-        self.assertIn('AWS_REGION="us-east-1"', content)
-        self.assertIn('S3_BUCKET_NAME="test-bucket"', content)
-        self.assertIn("EXISTING=1", content)
-
-    def test_write_s3_env_vars_with_prefix(self):
-        env_file = self.tmp_path / ".env"
-        info = S3BucketInfo(
-            id="storage-1",
-            bucket_name="test-bucket",
-            project_name="demo-proj",
-            project_id="p-1",
-            access_key_id="KEY",
-            secret_access_key="SECRET",
-            endpoint="http://db-host.example.com:8333",
-            region="us-east-1",
-            already_existed=False,
-            s3_uri="s3://test-bucket",
-            formatted_env="",
-            formatted_aws_cli="",
-            formatted_node_sdk="",
-            formatted_boto3="",
-        )
-
-        keys = write_s3_env_vars(env_file, info, prefix="APP_")
-        self.assertIn("APP_AWS_ACCESS_KEY_ID", keys)
-        self.assertIn("APP_S3_BUCKET_NAME", keys)
-
-        content = env_file.read_text()
-        self.assertIn('APP_AWS_ACCESS_KEY_ID="KEY"', content)
-        self.assertIn('APP_S3_BUCKET_NAME="test-bucket"', content)
 
     @patch("sandbox.s3_host.call_mcp_tool")
     def test_create_s3_bucket_flow(self, mock_mcp):
@@ -227,7 +166,6 @@ class TestS3HostDomain(unittest.TestCase):
             )
         self.assertIn("already exists", str(ctx.exception))
 
-
 class TestCreateS3Cli(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -236,15 +174,11 @@ class TestCreateS3Cli(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    def test_parser_configuration(self):
-        parser = create_parser()
-        args = parser.parse_args(["my-bucket", "--write-env", "--prefix", "PRE_"])
-        self.assertEqual(args.name, "my-bucket")
-        self.assertTrue(args.write_env)
-        self.assertEqual(args.prefix, "PRE_")
-        self.assertFalse(args.push_vault)
-        self.assertFalse(args.json)
-        self.assertFalse(args.quiet)
+    def test_removed_env_writer_flags_are_rejected(self):
+        for flag in ("--write-env", "--env-file", "--prefix", "--push-vault"):
+            with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                create_parser().parse_args(["bucket", flag])
+
 
     def test_format_text_output(self):
         info = S3BucketInfo(
@@ -263,11 +197,10 @@ class TestCreateS3Cli(unittest.TestCase):
             formatted_node_sdk="",
             formatted_boto3="",
         )
-        text = format_text_output(info, written_env=["AWS_ACCESS_KEY_ID"], env_path=Path(".env"))
+        text = format_text_output(info)
         self.assertIn("Created new S3 bucket: demo-bucket", text)
         self.assertIn("s3://demo-bucket", text)
         self.assertIn("http://db-host.example.com:8333", text)
-        self.assertIn("Injected into .env", text)
 
         info.already_existed = True
         text_reused = format_text_output(info)
@@ -293,9 +226,15 @@ class TestCreateS3Cli(unittest.TestCase):
         )
         mock_create.return_value = mock_info
 
-        with patch("sys.stdout") as mock_stdout:
-            exit_code = main(["cli-bucket", "--domain", "test.dev", "--token", "tok"])
+        original_cwd = Path.cwd()
+        os.chdir(self.tmp_path)
+        try:
+            with patch("sys.stdout"):
+                exit_code = main(["cli-bucket", "--domain", "test.dev", "--token", "tok"])
             self.assertEqual(exit_code, 0)
+        finally:
+            os.chdir(original_cwd)
+        self.assertFalse((self.tmp_path / ".env").exists())
 
     @patch("scripts.create_s3.create_s3_bucket")
     def test_cli_main_quiet(self, mock_create):
@@ -351,77 +290,6 @@ class TestCreateS3Cli(unittest.TestCase):
             self.assertEqual(data["bucket_name"], "json-bucket")
             self.assertEqual(data["s3_uri"], "s3://json-bucket")
 
-    @patch("scripts.create_s3.create_s3_bucket")
-    def test_cli_main_write_env_and_push_vault(self, mock_create):
-        mock_info = S3BucketInfo(
-            id="st-1",
-            bucket_name="vault-bucket",
-            project_name="cli-proj",
-            project_id="p-1",
-            access_key_id="KEY",
-            secret_access_key="SECRET",
-            endpoint="http://db-host.example.com:8333",
-            region="us-east-1",
-            already_existed=False,
-            s3_uri="s3://vault-bucket",
-            formatted_env="",
-            formatted_aws_cli="",
-            formatted_node_sdk="",
-            formatted_boto3="",
-        )
-        mock_create.return_value = mock_info
-
-        env_file = self.tmp_path / ".env"
-
-        with patch("subprocess.run") as mock_sub:
-            mock_sub.return_value = MagicMock(returncode=0)
-            exit_code = main([
-                "vault-bucket",
-                "--write-env",
-                "--env-file", str(env_file),
-                "--push-vault",
-                "--domain", "test.dev",
-                "--token", "tok",
-            ])
-            self.assertEqual(exit_code, 0)
-            self.assertTrue(env_file.exists())
-            self.assertIn('AWS_ACCESS_KEY_ID="KEY"', env_file.read_text())
-            mock_sub.assert_called_once_with(["push-repo-env", "-e", str(env_file)], check=False)
-
-    @patch("scripts.create_s3.create_s3_bucket")
-    def test_cli_main_write_env_subpath_and_push_vault(self, mock_create):
-        mock_info = S3BucketInfo(
-            id="st-1",
-            bucket_name="vault-bucket",
-            project_name="cli-proj",
-            project_id="p-1",
-            access_key_id="KEY",
-            secret_access_key="SECRET",
-            endpoint="http://db-host.example.com:8333",
-            region="us-east-1",
-            already_existed=False,
-            s3_uri="s3://vault-bucket",
-            formatted_env="",
-            formatted_aws_cli="",
-            formatted_node_sdk="",
-            formatted_boto3="",
-        )
-        mock_create.return_value = mock_info
-
-        env_file = self.tmp_path / "apps" / "web" / ".env"
-
-        with patch("subprocess.run") as mock_sub:
-            mock_sub.return_value = MagicMock(returncode=0)
-            exit_code = main([
-                "vault-bucket",
-                "--write-env",
-                "--env-file", str(env_file),
-                "--push-vault",
-                "--domain", "test.dev",
-                "--token", "tok",
-            ])
-            self.assertEqual(exit_code, 0)
-            mock_sub.assert_called_once_with(["push-repo-env", "-e", str(env_file)], check=False)
 
     def test_cli_main_invalid_name_error(self):
         with patch("sys.stderr.write"):

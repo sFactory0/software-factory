@@ -243,12 +243,12 @@ modal-sandbox infra deploy --check-only
 modal-sandbox infra deploy
 modal-sandbox infra caddy --bootstrap --wildcard
 
-create-db app-db --write-env
-create-s3 app-assets --write-env
+create-db app-db
+create-s3 app-assets
 create-app my-app --cloud
 ```
 
-`create-app --cloud` requires `GH_TOKEN`, `GH_ORG_NAME`, configured Git authorship (`user.name`/`user.email`), a deployed Resource Plane, `sops` on the host, and a private `${GH_ORG_NAME}/config` repository for encrypted environment secrets.
+`create-db` and `create-s3` print connection details and write no files. For a scaffolded project, `create-app --cloud` pushes and connects the GitHub repository, then provisions database credentials into that project's `staging.env` in the Central Config Store; its local `.env` keeps localhost Postgres and SeaweedFS values. It requires GitHub access, configured Git authorship, Modal launch access, and the deployed Resource Plane. If the scaffold includes auth, run the printed `modal-sandbox projects provision <repo> auth --signup-email <email>` command after choosing an allowed sign-up email.
 
 Every SSH command to the Factory Host checks its key strictly. **First time on a new machine or sandbox**, make sure the key is pinned: run `modal-sandbox host pin` once (it shows the fingerprints and writes nothing until you confirm; the pin is stored in the Central Config Store, so other machines read it from there), then `modal-sandbox doctor credentials` to see which credentials are set and whether the admin token is accepted. Without a pin, SSH commands stop before connecting and name `modal-sandbox host pin`. See the [CLI reference](docs/guides/cli.md#factory-host-ssh-key-and-credentials-check-modal-sandbox-host-modal-sandbox-doctor).
 

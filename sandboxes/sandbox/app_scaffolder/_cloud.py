@@ -14,22 +14,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sandbox import host_config
 from sandbox.app_scaffolder._template import CloudWiringOptions
-from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 from sandbox.config import resolve_factory_credentials, resolve_factory_root
 from sandbox.core import LaunchRequest, LaunchResponse
-from sandbox.db_host import DatabaseConnectionInfo, create_database_connection
-from sandbox.db_host_client import update_env_file
 from sandbox.env_store import resolve_gh_token
-from sandbox.env_store_push import push_repo_env
 from sandbox.launcher import launch_sandbox
 from sandbox.projects import (
     InventoryReceiptStore,
     ProjectManifestStore,
     record_scaffold_project,
 )
-from sandbox.s3_host import S3BucketInfo, create_s3_bucket, write_s3_env_vars
+from sandbox.projects._provision import ProvisionReport, provision_project
 
 
 @dataclass
@@ -37,9 +32,7 @@ class CloudWiringResult:
     """Summary of cloud resources created and wired for a scaffolded application."""
 
     github_repo: str | None = None
-    database_info: DatabaseConnectionInfo | None = None
-    s3_info: S3BucketInfo | None = None
-    vault_pushed: bool = False
+    provision_report: ProvisionReport | None = None
     launch_response: LaunchResponse | None = None
     deploy_result: Any = None
     github_repo_created: bool = False
@@ -67,14 +60,6 @@ def sanitize_db_name(project_name: str) -> str:
     if cleaned[0].isdigit():
         cleaned = f"app_{cleaned}"
     return cleaned[:48]
-
-
-def sanitize_bucket_name(project_name: str) -> str:
-    """Derives a valid S3 bucket name (3-63 lowercase chars/hyphens) from project_name."""
-    cleaned = re.sub(r"[^a-z0-9-]+", "-", project_name.strip().lower()).strip("-") or "app-storage"
-    if len(cleaned) < 3:
-        cleaned = f"{cleaned}-app"[:63].strip("-")
-    return cleaned[:63].strip("-")
 
 
 def _github_api_request(
@@ -268,9 +253,7 @@ def wire_cloud_resources(
     options: CloudWiringOptions,
     *,
     repo_root: Path | None = None,
-    create_db_fn: Any = None,
-    create_s3_fn: Any = None,
-    push_vault_fn: Any = None,
+    provision_project_fn: Any = None,
     launch_fn: Any = None,
     github_fn: Any = None,
     deploy_fn: Any = None,
@@ -280,32 +263,17 @@ def wire_cloud_resources(
 ) -> CloudWiringResult:
     """Executes requested cloud provisioning steps after local App Template scaffolding."""
     creds = resolve_factory_credentials(repo_root=repo_root or resolve_factory_root(), mutate_environ=True)
-    extra_env = creds.extra_env
     gh_token = os.environ.get("GH_TOKEN") or creds.gh_token or resolve_gh_token()
     default_org = os.environ.get("GH_ORG_NAME") or creds.gh_org_name
-    # On a Factory Host or Local Factory the saved Resource Plane access is authoritative; a CLI run reads the environment.
-    rp_domain = (
-        host_config.resource_plane_domain(lambda: (
-            os.environ.get("RESOURCE_PLANE_DOMAIN")
-            or extra_env.get("RESOURCE_PLANE_DOMAIN")
-        ))
-        or resolve_default_resource_plane_domain(dotenv=extra_env)
-    )
-    rp_token = host_config.resource_plane_token(lambda: (
-        os.environ.get("RESOURCE_PLANE_ADMIN_TOKEN")
-        or extra_env.get("RESOURCE_PLANE_ADMIN_TOKEN")
-    ))
-
     result = CloudWiringResult()
     owner = options.org_name or default_org
     bare_repo = (options.repo_name or project_name).strip().rstrip("/").rsplit("/", 1)[-1]
-    needs_github_owner = options.github or options.push_vault or options.launch
+    needs_github_owner = options.github or options.launch
     if needs_github_owner or "/" in (options.repo_name or ""):
         owner, bare_repo = _resolve_repo_owner_and_name(
             project_name, options.repo_name, options.org_name, default_org
         )
     target_repo = f"{owner}/{bare_repo}" if owner else bare_repo
-    env_file = project_dir / ".env"
 
     if options.github:
         if github_fn is None:
@@ -359,42 +327,22 @@ def wire_cloud_resources(
         if result.inventory_receipt_id and inventory_pending_fn:
             inventory_pending_fn(result.inventory_receipt_id)
 
-    if options.provision_db:
-        db_impl = create_db_fn or create_database_connection
-        db_name = options.db_name or sanitize_db_name(bare_repo)
-        db_info = db_impl(
-            database_name=db_name,
-            project_name=bare_repo,
-            domain=rp_domain,
-            token=rp_token,
+    features = [
+        feature for enabled, feature in (
+            (options.provision_db, "database"),
+            (options.provision_s3, "object-storage"),
+        ) if enabled
+    ]
+    if features:
+        if not result.project_registered:
+            raise ValueError("Resource Plane provisioning requires a GitHub repository that was pushed and connected.")
+        provision = provision_project_fn or provision_project
+        result.provision_report = provision(
+            bare_repo,
+            features,
+            owner=default_org or owner or "",
+            token=gh_token or "",
         )
-        update_env_file(env_file, "DATABASE_URL", db_info.connection_string)
-        result.database_info = db_info
-
-    if options.provision_s3:
-        s3_impl = create_s3_fn or create_s3_bucket
-        bucket_name = options.bucket_name or sanitize_bucket_name(bare_repo)
-        s3_info = s3_impl(
-            bucket_name=bucket_name,
-            project_name=bare_repo,
-            domain=rp_domain,
-            token=rp_token,
-        )
-        write_s3_env_vars(env_file, s3_info)
-        result.s3_info = s3_info
-
-    if options.push_vault:
-        push_impl = push_vault_fn or push_repo_env
-        push_res = push_impl(
-            repo_dir=project_dir,
-            env_file=env_file,
-            repo_name=bare_repo,
-            org_name=owner,
-            gh_token=gh_token,
-        )
-        if not getattr(push_res, "success", False):
-            raise RuntimeError(f"Failed pushing secrets to Central Config Store: {getattr(push_res, 'message', push_res)}")
-        result.vault_pushed = True
 
     if options.launch:
         launcher = launch_fn or launch_sandbox

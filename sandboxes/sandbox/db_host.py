@@ -26,7 +26,6 @@ from sandbox.db_host_client import (
     normalize_base_url,
     resolve_db_host_config,
     resolve_project_name,
-    update_env_file,
 )
 
 

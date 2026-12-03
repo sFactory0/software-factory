@@ -40,15 +40,12 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("-y", "--default", action="store_true", help="Use default template options without prompting.")
 
     # Factory cloud automation flags
-    parser.add_argument("--cloud", action="store_true", help="Enable --github, --provision-db (when --db), --push-vault, and --launch.")
+    parser.add_argument("--cloud", action="store_true", help="Enable --github, --provision-db (when --db), and --launch.")
     parser.add_argument("--github", action="store_true", help="Create GitHub repository in GH_ORG_NAME and push initial commit.")
     parser.add_argument("--public", action="store_true", help="Create public GitHub repository (used with --github; default: private).")
     parser.add_argument("--repo-name", default=None, help="Override GitHub/config env repository name (<repo> or <owner>/<repo>).")
-    parser.add_argument("--provision-db", action="store_true", help="Provision Resource Plane PostgreSQL database and inject DATABASE_URL.")
-    parser.add_argument("--db-name", default=None, help="Explicit Resource Plane PostgreSQL database name.")
-    parser.add_argument("--provision-s3", action="store_true", help="Provision Resource Plane S3 bucket and inject AWS SDK variables.")
-    parser.add_argument("--bucket-name", default=None, help="Explicit Resource Plane S3 bucket name.")
-    parser.add_argument("--push-vault", action="store_true", help="Encrypt and push .env to Central Config Store (config/env/<repo>/).")
+    parser.add_argument("--provision-db", action="store_true", help="Provision a Resource Plane PostgreSQL database into the connected project's staging.env.")
+    parser.add_argument("--provision-s3", action="store_true", help="Provision a Resource Plane S3 bucket into the connected project's staging.env.")
     parser.add_argument("--launch", action="store_true", help="Launch a Modal Sandbox after scaffolding.")
     parser.add_argument("--vm", action="store_true", help="Launch sandbox as a full Linux VM (used with --launch).")
     parser.add_argument("--profile", default=None, help="Modal workspace profile to use with --launch.")
@@ -132,18 +129,16 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
     github = bool(args.github or args.cloud)
     provision_db = bool(args.provision_db or (args.cloud and db))
     provision_s3 = bool(args.provision_s3)
-    push_vault = bool(args.push_vault or args.cloud)
     launch = bool(args.launch or args.cloud)
+    if (provision_db or provision_s3) and not github:
+        raise ValueError("--provision-db and --provision-s3 require --github (or --cloud) to connect the project first.")
 
     cloud_opts = CloudWiringOptions(
         github=github,
         public_repo=args.public,
         repo_name=args.repo_name,
         provision_db=provision_db,
-        db_name=args.db_name,
         provision_s3=provision_s3,
-        bucket_name=args.bucket_name,
-        push_vault=push_vault,
         launch=launch,
         vm=args.vm,
         profile=args.profile,
@@ -203,7 +198,6 @@ def main(argv: list[str] | None = None) -> int:
             cloud_opts.github,
             cloud_opts.provision_db,
             cloud_opts.provision_s3,
-            cloud_opts.push_vault,
             cloud_opts.launch,
             cloud_opts.deploy,
         ])
@@ -241,12 +235,15 @@ def main(argv: list[str] | None = None) -> int:
                 print("⚠ Features awaiting staging verification: " + ", ".join(cloud_res.pending_features))
                 print("  From the operator's machine or Factory Host with deploy credentials, run: "
                       f"modal-sandbox projects verify {repo} {' '.join(cloud_res.pending_features)}")
-            if cloud_res.database_info:
-                print(f"✓ Provisioned PostgreSQL DB: {cloud_res.database_info.name}")
-            if cloud_res.s3_info:
-                print(f"✓ Provisioned S3 bucket: {cloud_res.s3_info.bucket_name}")
-            if cloud_res.vault_pushed:
-                print("✓ Pushed .env secrets to Central Config Store (config)")
+            if cloud_res.provision_report:
+                from sandbox.projects._provision_cli import format_report
+
+                print("✓ Provisioned project resources:")
+                print("\n".join(format_report(cloud_res.provision_report)))
+                if scaffold_req.auth and cloud_opts.provision_db and cloud_res.github_repo:
+                    repo = cloud_res.github_repo.rsplit("/", 1)[-1]
+                    print("  To provision auth after choosing a sign-up email, run: "
+                          f"modal-sandbox projects provision {repo} auth --signup-email <email>")
             if cloud_res.launch_response is not None:
                 from sandbox.formatting import display_launch_summary
 

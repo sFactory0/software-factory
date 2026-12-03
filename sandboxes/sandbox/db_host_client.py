@@ -1,8 +1,7 @@
 """Client and core transport logic for db-host control plane interaction.
 
 Integrates with the db-host control plane MCP server (JSON-RPC 2.0 over HTTP)
-and handles project resolution, TLS root CA certificate caching, and .env
-synchronization behind a unified client seam.
+and handles project resolution and TLS root CA certificate caching.
 """
 
 from __future__ import annotations
@@ -11,7 +10,6 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
-import re
 from typing import Any
 import urllib.error
 import urllib.parse
@@ -263,39 +261,6 @@ def ensure_project(
     return created
 
 
-def update_env_file(env_file_path: Path | str, key: str, value: str) -> bool:
-    """Injects or updates an environment variable in a .env file."""
-    env_file = Path(env_file_path)
-    new_line = f'{key}="{value}"\n'
-
-    if not env_file.exists():
-        env_file.parent.mkdir(parents=True, exist_ok=True)
-        env_file.write_text(new_line, encoding="utf-8")
-        return True
-
-    content = env_file.read_text(encoding="utf-8")
-    lines = content.splitlines(keepends=True)
-
-    pattern = re.compile(rf"^\s*(export\s+)?{re.escape(key)}\s*=.*$")
-    replaced = False
-    new_lines: list[str] = []
-
-    for line in lines:
-        if pattern.match(line):
-            new_lines.append(new_line)
-            replaced = True
-        else:
-            new_lines.append(line)
-
-    if not replaced:
-        if new_lines and not new_lines[-1].endswith("\n"):
-            new_lines[-1] += "\n"
-        new_lines.append(new_line)
-
-    env_file.write_text("".join(new_lines), encoding="utf-8")
-    return True
-
-
 class DbHostClient:
     """Deep client encapsulating db-host control plane JSON-RPC transport and project scoping."""
 
@@ -381,11 +346,6 @@ class DbHostClient:
             timeout=timeout,
             client=self.http_client,
         )
-
-    def update_env_file(self, env_file_path: Path | str, key: str, value: str) -> bool:
-        """Updates or injects an environment variable in a .env file."""
-        return update_env_file(env_file_path, key, value)
-
 
 # Canonical domain aliases for Resource Plane
 ResourcePlaneClient = DbHostClient

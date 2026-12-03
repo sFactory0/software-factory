@@ -11,7 +11,7 @@ create-app my-app -y
 # Minimal web app without persistence/authentication requirements.
 create-app my-demo --no-db --no-auth -y
 
-# Opt-in GitHub + Resource Plane DB + Central Config Store + T3 sandbox.
+# Opt-in GitHub + Resource Plane DB in staging.env + T3 sandbox.
 create-app my-app --cloud -y
 ```
 
@@ -87,7 +87,7 @@ export const GET = createHealthHandler({ database: databaseCheck(db) });
 
 ### Object-storage contract
 
-The client reads the variables `create-s3 --write-env` writes: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` (default `us-east-1`) and `S3_BUCKET_NAME`. Without `AWS_ENDPOINT_URL_S3` the Local Environment object storage is used; with it, a missing variable is an error that names it, so a half-configured Staging Environment never falls back to local values. `createStorage({ prefix })` reads the variables of `create-s3 --prefix`. Addressing is path-style, and `createStorage()` reads the environment on first use, so a build needs none.
+The client reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` (default `us-east-1`) and `S3_BUCKET_NAME`. `modal-sandbox projects provision <repo> object-storage` records these Staging Credentials in `staging.env`; `create-s3` prints connection details without writing a file. Without `AWS_ENDPOINT_URL_S3` the Local Environment object storage is used; with it, a missing variable is an error that names it, so a half-configured Staging Environment never falls back to local values. `createStorage({ prefix })` reads environment variables with that prefix. Addressing is path-style, and `createStorage()` reads the environment on first use, so a build needs none.
 
 ```ts
 // app/api/health/route.ts
