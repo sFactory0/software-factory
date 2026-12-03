@@ -152,6 +152,10 @@ The anonymized, operator-approved public statement proposing one Absorption, wri
 A development workspace registered with the Builder, either created there or attached from an existing top-level T3 conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates. Removing it settles its conversation and leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
 
+**Scratch Workspace**:
+A Builder Workspace created without a Target Repository, from the Next.js starter. It starts without a database and is not a Factory Project until it is connected to a repository.
+_Avoid_: Scratch app (except existing code and UI names), blank workspace
+
 **Resource Plane Project**:
 A named grouping of application databases and object storage managed by the Resource Plane.
 _Avoid_: Unqualified project
@@ -172,6 +176,10 @@ _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator
 
 **Staging Credentials**:
 The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
+
+**Provisioning**:
+Creating the Resource Plane resources a Factory Project needs and recording their Staging Credentials, the only way those credentials are recorded. It happens only for resources the operator has approved.
+_Avoid_: Creating a database or bucket by hand and copying its credentials into an environment file
 
 **Portable Core**:
 The files a Factory Project carries so that anyone can build, test and run it without Software Factory: its build and run files in standard formats and conventional names under a Factory-owned header, its documented environment variables, and its lockfile.
