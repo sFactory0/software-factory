@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import sys
 from typing import Any
+from urllib.parse import urlsplit
 
-from sandbox.staging_env import STAGING_ENV_NAME, is_staging_env_name
+from sandbox.staging_env import STAGING_CREDENTIAL_KEYS, STAGING_ENV_NAME, is_staging_env_name
 from sandbox.env_store_push._transport import (
     NonInteractivePromptError,
     PushFileOutcome,
@@ -22,6 +24,45 @@ _STAGING_PUSH_REFUSED = (
     f"{STAGING_ENV_NAME} holds Staging Credentials (ADR 0136) and is written only by "
     "'modal-sandbox projects provision', never by push-repo-env or env.map."
 )
+
+
+def _resource_plane_hosts(values: dict[str, str]) -> set[str]:
+    """Resolve the Resource Plane service hostnames without resolving or exposing a credential."""
+    from sandbox.db_host_client import resolve_db_host_config
+
+    domain = values.get("RESOURCE_PLANE_DOMAIN") or os.environ.get("RESOURCE_PLANE_DOMAIN")
+    try:
+        config = resolve_db_host_config(domain=domain, token="push-repo-env-guard")
+    except (RuntimeError, ValueError):
+        return set()
+    host = urlsplit(config.base_url).hostname
+    if not host:
+        return set()
+    clean = host.lower().rstrip(".")
+    return {clean, f"postgres.{clean}", f"s3.{clean}"}
+
+
+def _credential_push_refusal(text: str, destination: str) -> str | None:
+    """Return a safe refusal when a declared credential targets Resource Plane outside staging.env."""
+    from sandbox.env_store import parse_env_text
+
+    if is_staging_env_name(destination):
+        return None
+    values = parse_env_text(text)
+    names = {key.name for key in STAGING_CREDENTIAL_KEYS}
+    hosts = _resource_plane_hosts(values)
+    if not hosts:
+        return None
+    for key, value in values.items():
+        if key not in names:
+            continue
+        try:
+            target_host = urlsplit(value.strip()).hostname
+        except ValueError:
+            target_host = None
+        if target_host and target_host.lower().rstrip(".") in hosts:
+            return f"Refusing to push Resource Plane credential key {key} to {destination}."
+    return None
 
 
 def _normalize_map_dest(repo_root: Path, dest_rel: str) -> str | None:
@@ -191,6 +232,10 @@ def _push_single_file(
     if is_staging_env_name(dest_name):
         return PushResult(False, final_repo, "", message=_STAGING_PUSH_REFUSED, org_name=final_org)
 
+    refusal = _credential_push_refusal(src.read_text(encoding="utf-8", errors="replace"), dest_name)
+    if refusal:
+        return PushResult(False, final_repo, "", message=refusal, org_name=final_org)
+
     from sandbox.env_store import ENV_STORE_PREFIX
 
     ensure_gitignore(repo_dir)
@@ -297,6 +342,13 @@ def _push_from_env_map(
             message="No files selected to push.",
             org_name=final_org, skipped_files=skipped, declined_all=True,
         )
+
+    for vault_name, rel_path in selected:
+        refusal = _credential_push_refusal(
+            (repo_root / rel_path).read_text(encoding="utf-8", errors="replace"), vault_name
+        )
+        if refusal:
+            return PushResult(False, final_repo, "", message=refusal, org_name=final_org, skipped_files=skipped)
 
     ensure_gitignore(repo_dir)
     pushed: list[PushFileOutcome] = []

@@ -22,6 +22,7 @@ from sandbox.db_host_client import (
     resolve_project_name,
     update_env_file,
 )
+from sandbox.staging_env import OBJECT_STORAGE_KEYS
 
 
 def ensure_project(
@@ -136,13 +137,8 @@ def generate_boto3_snippet(
 def s3_env_vars(info: S3BucketInfo, prefix: str = "") -> dict[str, str]:
     """The standard AWS SDK environment variables for a bucket (ADR 0139 names), in write order."""
     clean_prefix = prefix.strip()
-    return {
-        f"{clean_prefix}AWS_ACCESS_KEY_ID": info.access_key_id,
-        f"{clean_prefix}AWS_SECRET_ACCESS_KEY": info.secret_access_key,
-        f"{clean_prefix}AWS_ENDPOINT_URL_S3": info.endpoint,
-        f"{clean_prefix}AWS_REGION": info.region,
-        f"{clean_prefix}S3_BUCKET_NAME": info.bucket_name,
-    }
+    values = (info.access_key_id, info.secret_access_key, info.endpoint, info.region, info.bucket_name)
+    return {f"{clean_prefix}{key.name}": value for key, value in zip(OBJECT_STORAGE_KEYS, values, strict=True)}
 
 
 def write_s3_env_vars(

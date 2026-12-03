@@ -21,6 +21,7 @@ from sandbox.db_host_client import DbHostClient
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
 from sandbox.s3_host import create_s3_bucket, s3_env_vars, validate_bucket_name
 from sandbox.staging_env import (
+    DATABASE_URL_KEY,
     STAGING_ENV_NAME,
     MergeResult,
     StagingEnvError,
@@ -29,11 +30,10 @@ from sandbox.staging_env import (
     write_staging_env,
 )
 
-# Provisioning order matters only for readable output; ``auth`` needs ``DATABASE_URL`` to exist.
+# Provisioning order matters only for readable output; ``auth`` needs the database key to exist.
 PROVISIONABLE_FEATURES = ("database", "object-storage", "auth")
 AUTH_SECRET_KEY = "BETTER_AUTH_SECRET"
 ALLOWLIST_KEY = "SIGNUP_ALLOWLIST"
-DATABASE_KEY = "DATABASE_URL"
 _DATABASE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 _EMAIL = re.compile(r"^[^@\s,;'\"]+@[^@\s,;'\"]+\.[^@\s,;'\"]+$")
 _MIN_SECRET_VALUE = 6
@@ -155,7 +155,7 @@ def provision_project(
 
     # Read first: a file we cannot decrypt must stop us before any resource is created.
     current = read_staging_env(store, repo, age_key=age_key, decrypt=decrypt)
-    if "auth" in plan and "database" not in plan and DATABASE_KEY not in current.values:
+    if "auth" in plan and "database" not in plan and DATABASE_URL_KEY.name not in current.values:
         raise ProvisionError(
             "auth stores its accounts in the database: provision database as well, or provision it first."
         )
@@ -174,7 +174,7 @@ def provision_project(
             if feature == "database":
                 db = create_db(database_name=db_name, project_name=repo, db_host_client=client)
                 known_secrets.append(db.password)
-                desired[DATABASE_KEY] = rewrite_sslrootcert(db.connection_string, "ca.crt")
+                desired[DATABASE_URL_KEY.name] = rewrite_sslrootcert(db.connection_string, "ca.crt")
                 outcomes.append(ResourceOutcome(feature, "database", db.name, not db.already_existed))
             elif feature == "object-storage":
                 s3 = create_s3(bucket_name=bucket, project_name=repo, db_host_client=client)

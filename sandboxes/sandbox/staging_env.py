@@ -27,6 +27,25 @@ STAGING_ENV_NAME = "staging.env"
 _ENV_PREFIX = "env"
 _FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
+
+@dataclass(frozen=True)
+class StagingCredentialKey:
+    """One environment key written by Resource Plane provisioning."""
+
+    name: str
+
+
+# Credential names belong here once; consumers interpret these entries without name-specific branches.
+DATABASE_URL_KEY = StagingCredentialKey("DATABASE_URL")
+OBJECT_STORAGE_KEYS = (
+    StagingCredentialKey("AWS_ACCESS_KEY_ID"),
+    StagingCredentialKey("AWS_SECRET_ACCESS_KEY"),
+    StagingCredentialKey("AWS_ENDPOINT_URL_S3"),
+    StagingCredentialKey("AWS_REGION"),
+    StagingCredentialKey("S3_BUCKET_NAME"),
+)
+STAGING_CREDENTIAL_KEYS = (DATABASE_URL_KEY, *OBJECT_STORAGE_KEYS)
+
 Decrypt = Callable[[str], str]
 Encrypt = Callable[[str], str]
 
