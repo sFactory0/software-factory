@@ -16,10 +16,35 @@ Use this template for writing the PR body:
 
 <diagram, diff-sketch, or tree>
 
+## Code logic flow
+
+<short explanation of what changed>
+
+### Before
+
+<Before Mermaid flowchart of the affected code logic>
+
+### After
+
+<After Mermaid flowchart of the affected code logic>
+
+<If logic is unchanged, replace the Before/After subsections with
+"No logic-flow change" and explain why.>
+
+## UI screenshots
+
+<embed labeled Desktop and Mobile screenshots for each materially changed
+screen/state, or state "No UI change">
+
 ## Evidence
 
-- **Before:** <screenshot/output/failing test run>
-  **After:** <screenshot/output/passing test run>
+- **Before:** <output/failing test run, when available>
+  **After:** <output/passing test run>
+
+## Missing evidence
+
+<None, or identify missing desktop/mobile screenshots, Before/After diagrams,
+or both, with reasons when known>
 
 ## Merge Danger
 
@@ -31,6 +56,28 @@ Use this template for writing the PR body:
 
 <optional: potential ramifications of merge>
 ```
+
+## PR evidence policy
+
+Apply this policy to every PR in this repository, including updates to an existing PR.
+
+### Code logic flow
+
+When code logic changes, include separate **Before** and **After** Mermaid flowcharts in fenced `mermaid` blocks. Focus on the affected control flow, data flow, and decision points, with a short explanation of what changed. For new logic, show the previous behavior or absence of that flow in Before. Diagrams explain code logic; summary sketches and UI/component trees may supplement them.
+
+When code logic is unchanged, including documentation-only or styling-only PRs, keep the Code logic flow section and state **No logic-flow change**, with an explanation of why.
+
+### UI screenshots
+
+For changes to user-visible appearance or behavior, embed labeled **Desktop** and **Mobile** screenshots of the final implementation for every materially changed screen or state. This covers styling, copy, and interactions across all repository UI surfaces, including the Factory Dashboard, Deployment Dashboard, Resources Dashboard, and App Template. Before screenshots are optional when they help explain the change.
+
+When a PR has no UI changes, keep the UI screenshots section and state **No UI change**.
+
+### Missing evidence
+
+Keep a Missing evidence section in every PR. Identify any missing desktop/mobile screenshots, Before/After diagrams, or both, naming the affected screens or states where applicable. Give the reason when known. If nothing is missing, state **None**.
+
+Missing screenshots or diagrams do not block PR readiness or merging; disclose the gap in the PR description.
 
 ## Sections
 
@@ -157,11 +204,7 @@ You may use one of these, you may use several, it is unlikely you will use all o
 
 ### Evidence
 
-Concrete evidence that the change works. Show a before and after.
-
-Screenshots are S-tier - when the environment is set up for it and the change is visual.
-
-Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
+Show concrete execution evidence that the change works: exact test commands and results, or observed output. Include before/after results when available. Record UI screenshots and logic diagrams in their dedicated sections according to the PR evidence policy above.
 
 ### Merge Danger
 

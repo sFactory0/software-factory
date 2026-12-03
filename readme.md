@@ -266,6 +266,8 @@ For a fresh Software Factory repository sandbox with Modal tooling enabled, star
 
 The [documentation homepage](docs/index.md) links the guides and architecture references. [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md), and [ADRs](docs/adr/index.md) describe project practices and decision history.
 
+For every PR, follow the [PR evidence policy](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/pr/SKILL.md#pr-evidence-policy) for UI screenshots, Before/After code logic flowcharts, and missing-evidence notes.
+
 ### Credentials Transfer and state backup
 
 Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Codex and Claude Sign-ins stay in Modal Volumes; generated callback secrets stay with each Factory Backend.

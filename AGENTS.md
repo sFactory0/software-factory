@@ -30,6 +30,10 @@ Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See [`docs/a
 
 ## Code & Verification standards
 
+### Pull request evidence
+
+For every PR, follow the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evidence-policy): desktop/mobile screenshots for UI changes, Before/After Mermaid flowcharts for code logic changes, explanations for unchanged logic, and explicit notes for missing evidence and known reasons. This applies when creating or updating a PR in any subsystem.
+
 ### Verification
 
 - **Automated tests**: Run `pytest` before finalizing changes. All tests and line budgets must pass cleanly.
