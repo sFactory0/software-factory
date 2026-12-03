@@ -35,7 +35,8 @@ def test_entry_schema(feature_id):
     entry = FEATURES[feature_id]
     assert set(entry) == ENTRY_KEYS
     assert SEMVER.match(entry["version"])
-    assert entry["version"] == "1.0.0", "every feature starts at 1.0.0 (ADR 0139)"
+    # Every feature started at 1.0.0 (ADR 0139). `db` is at 1.1.0: its health check confirms the migrations ran (#246).
+    assert entry["version"] == ("1.1.0" if feature_id == "database" else "1.0.0")
 
     if entry["package"] is None:
         assert entry["source"] is None, "a feature without a package has no source directory"
@@ -192,7 +193,7 @@ def test_every_package_feature_has_a_computed_tarball_url():
     assert set(urls) == {"web", "styling", "auth", "database", "object-storage"}
     assert urls["web"] == "https://github.com/sFactory0/software-factory/releases/download/app-template/web/v1.0.0/web-1.0.0.tgz"
     # The asset and the tag are named after the package directory, not the feature id.
-    assert urls["database"].endswith("/app-template/db/v1.0.0/db-1.0.0.tgz")
+    assert urls["database"].endswith("/app-template/db/v1.1.0/db-1.1.0.tgz")
     assert urls["object-storage"].endswith("/app-template/storage/v1.0.0/storage-1.0.0.tgz")
     assert len(set(urls.values())) == len(urls)
     for url in urls.values():

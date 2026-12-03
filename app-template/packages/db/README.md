@@ -6,6 +6,17 @@ The `database` Factory Feature of Software Factory: connection settings from `DA
 import { createDb, databaseCheck, runMigrations } from "@repo/db"; // alias for @software-factory/db
 ```
 
+## Health check
+
+`databaseCheck(db, options?)` returns the probe for `createHealthHandler({ database: ... })`. It runs `select 1` and then confirms that every factory migration folder was applied: the tracking table `drizzle.__factory_<name>_migrations` must exist and hold at least as many rows as the folder has migrations. Otherwise the check is `unavailable`, which is how a deploy that skipped the compose `migrate` service shows up in `/api/health` and in `projects verify`. The check only reads and never throws.
+
+```ts
+databaseCheck(db); // the package's own dbMigrations
+databaseCheck(db, { factoryMigrations: [dbMigrations, authMigrations] }); // when the project also applies the auth migrations
+```
+
+Upgrading from `1.0.0` to `1.1.0`: pass the same `factoryMigrations` list to `databaseCheck` as to `runMigrations`. A project with `auth` that keeps `databaseCheck(db)` still reports `ok`, but only confirms the `db` migrations.
+
 Regenerate the factory migrations with `pnpm db:generate` inside `app-template/packages/db`. See [`app-template/README.md`](../../README.md) and ADR 0139.
 
 ## Payload files

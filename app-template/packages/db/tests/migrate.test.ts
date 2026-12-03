@@ -56,17 +56,3 @@ describe("runMigrations validation", () => {
     ).rejects.toThrow(/the project/);
   });
 });
-
-describe("health check", () => {
-  it("databaseCheck reports ok and unavailable from the query outcome", async () => {
-    const { databaseCheck } = await import("../src/index.js");
-    expect(await databaseCheck({ execute: async () => [] })()).toBe("ok");
-    expect(
-      await databaseCheck({
-        execute: async () => {
-          throw new Error("connection refused");
-        },
-      })(),
-    ).toBe("unavailable");
-  });
-});

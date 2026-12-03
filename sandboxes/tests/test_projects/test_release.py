@@ -96,5 +96,6 @@ def test_staged_release_attestation_detects_template_content_changes(tmp_path):
 def test_app_template_version_is_a_dedicated_release_file():
     # 2.0.0: the starter content changed incompatibly when create-app moved to the released packages, and the
     # `app-template/v1.0.0` tag must stay available for the pre-package tree that `migrate-manifests` reads.
+    # 2.1.0: a compatible addition, the glue-auth health route that passes the auth migrations to `databaseCheck`.
     repo_root = Path(__file__).resolve().parents[3]
-    assert (repo_root / "app-template" / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
+    assert (repo_root / "app-template" / "VERSION").read_text(encoding="utf-8").strip() == "2.1.0"

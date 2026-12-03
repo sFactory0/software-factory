@@ -44,7 +44,7 @@ def test_areas_prints_the_checklist_with_registry_packages(capsys):
     out = capsys.readouterr().out
     for name in ("web", "db", "auth", "storage", "styling", "template", "payload", "skills", "docs", "tooling"):
         assert f"\n  {name} " in out
-    assert "[@software-factory/db 1.0.0]" in out
+    assert "[@software-factory/db 1.1.0]" in out
 
 
 def test_areas_json_needs_no_credentials_and_no_store(capsys):
@@ -54,7 +54,7 @@ def test_areas_json_needs_no_credentials_and_no_store(capsys):
     assert run(["areas", "--json"], None, creds=no_credentials) == 0
     rows = json.loads(capsys.readouterr().out)
     assert [row["area"] for row in rows][:5] == ["web", "db", "auth", "storage", "styling"]
-    assert rows[1] == {"area": "db", "covers": rows[1]["covers"], "package": "@software-factory/db", "version": "1.0.0"}
+    assert rows[1] == {"area": "db", "covers": rows[1]["covers"], "package": "@software-factory/db", "version": "1.1.0"}
 
 
 def test_save_validates_stores_and_prints_the_proposal_ids(tmp_path, capsys):

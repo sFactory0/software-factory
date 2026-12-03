@@ -24,7 +24,7 @@ from sandbox.projects._gate import (
     run_command,
 )
 from sandbox.projects._github import ProjectGitHubError
-from sandbox.projects._health import HealthError, await_health, evaluate_health, fetch_health, required_checks
+from sandbox.projects._health import DATABASE_MIGRATIONS_HINT, HealthError, await_health, evaluate_health, fetch_health, required_checks
 from sandbox.projects._manifest import FeatureConflictError, ProjectManifestError, ProjectManifestStore
 from sandbox.projects._registry import load_registry
 from verify_support import OWNER, REPO, Harness
@@ -221,8 +221,19 @@ def test_health_retries_then_gives_up_with_the_last_reason():
         return item
 
     outcome = await_health("https://x/api/health", {"database": "database"}, fetch=fetch, attempts=3, delay=2, sleep=sleeps.append)
-    assert not outcome.passed and outcome.failures == {"database": "checks.database is 'unavailable', not 'ok'"}
+    assert not outcome.passed and outcome.failures == {"database": f"checks.database is 'unavailable', not 'ok'. {DATABASE_MIGRATIONS_HINT}"}
     assert sleeps == [2, 2]
+
+
+def test_a_failing_database_check_names_the_migrations_and_other_checks_do_not():
+    required = required_checks(["database", "object-storage"])
+    outcome = evaluate_health({"checks": {"database": "unavailable", "storage": "unavailable"}}, required)
+    assert "migrate" in outcome.failures["database"] and "migrations have not been applied" in outcome.failures["database"]
+    assert outcome.failures["database"].startswith("checks.database is 'unavailable', not 'ok'")
+    assert outcome.failures["object-storage"] == "checks.storage is 'unavailable', not 'ok'"
+    # A body without the key says what is missing; the migrations hint is for a check that reported a failure.
+    assert evaluate_health({"checks": {}}, {"database": "database"}).failures == {"database": "the health route reports no checks.database"}
+    assert evaluate_health({"checks": {"database": "ok"}}, {"database": "database"}).failures == {}
 
 
 def test_the_health_request_is_https_only_and_does_not_follow_redirects():

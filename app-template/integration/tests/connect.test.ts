@@ -325,6 +325,16 @@ describe.skipIf(!hasDocker)(
 
       const url = secure.url("?sslmode=verify-full");
       const env = { DATABASE_URL: url, RESOURCE_PLANE_CA_CERT: caPath, ...storageEnv };
+      // The database answers but has no schema yet: the check must not report it `ok`.
+      const unmigrated = await startStandalone(consumer, env);
+      try {
+        const health = await getHealth(unmigrated.port);
+        expect(health.status).toBe(200);
+        expect(health.body.checks).toEqual({ database: "unavailable", storage: "ok" });
+      } finally {
+        await unmigrated.stop();
+      }
+
       expect(run("node", ["scripts/migrate.mjs"], { cwd: consumer, env })).toContain("migrations applied");
       expect(secure.query("select count(*) from drizzle.__factory_db_migrations")).toBe("1");
 

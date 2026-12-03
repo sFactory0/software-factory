@@ -27,7 +27,7 @@ Use this skill only after the operator asks to connect a named existing reposito
 
 ## Versioned glue references
 
-Read the reference for every selected feature before editing glue: [web health](templates/1.0.0/web.md), [database and migrations](templates/1.0.0/database.md), [authentication](templates/1.0.0/auth.md), [styling](templates/1.0.0/styling.md), and [object storage](templates/1.0.0/object-storage.md). These references cover package version 1.0.0; another version requires its own contract review.
+Read the reference for every selected feature before editing glue: [web health](templates/1.0.0/web.md), [database and migrations](templates/1.1.0/database.md), [authentication](templates/1.1.0/auth.md), [styling](templates/1.0.0/styling.md), and [object storage](templates/1.0.0/object-storage.md). Each folder names the package version its references cover: `1.0.0` for `web`, `styling` and `storage`, and `1.1.0` for `db` (with `auth` 1.0.0), whose `databaseCheck` also confirms the migrations were applied, so a project with `auth` passes `[dbMigrations, authMigrations]` to it. A project that stays on `db` 1.0.0 uses [database 1.0.0](templates/1.0.0/database.md) and [authentication 1.0.0](templates/1.0.0/auth.md). Another version requires its own contract review.
 
 `mobile` and `agent-skills` have no package and cannot be recorded by the current `projects verify` command. Report that limitation if new adoption of either is requested; do not pass those names to verification or claim them as completed. Preserve any existing manifest entries.
 

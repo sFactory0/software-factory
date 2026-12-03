@@ -18,6 +18,12 @@ from dataclasses import dataclass
 HEALTH_CHECKS = {"database": "database", "object-storage": "storage"}
 HEALTH_PATH = "/api/health"
 MAX_BODY_BYTES = 1_000_000
+# `checks.database` also reports `unavailable` for a database whose factory migrations were not applied (`db` 1.1.0),
+# which is what a deploy that skipped the compose `migrate` service leaves behind.
+DATABASE_MIGRATIONS_HINT = (
+    "The database check also fails when the database migrations have not been applied: "
+    "run the app's compose `migrate` service."
+)
 
 
 class HealthError(RuntimeError):
@@ -77,6 +83,8 @@ def evaluate_health(body: dict, required: dict[str, str]) -> HealthOutcome:
             failures[feature] = f"the health route reports no checks.{key}"
         elif checks[key] != "ok":
             failures[feature] = f"checks.{key} is {checks[key]!r}, not 'ok'"
+            if key == "database":
+                failures[feature] += f". {DATABASE_MIGRATIONS_HINT}"
     return HealthOutcome(not failures, status, checks, failures)
 
 
