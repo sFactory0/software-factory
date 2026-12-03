@@ -173,7 +173,7 @@ Now `create-db` and `create-s3` will provision against your hosted Resource Plan
 
 ```bash
 # Provision a PostgreSQL database
-create-db app-db --write-env
+create-db app-db
 
 # Provision an S3 bucket
 create-s3 app-assets
