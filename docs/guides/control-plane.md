@@ -265,6 +265,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/antigravity-admin` | Basic | Read host-wide named Antigravity Sign-ins and login attempts; reusable credentials are omitted. |
 | `POST` | `/api/antigravity-admin` | Basic | Add an Antigravity Sign-in with a unique display name and stable provider identity. |
 | `POST` | `/api/antigravity-admin/{account_id}/rename` | Basic | Rename a Sign-in without changing its provider ID or quota cooldown key. |
+| `POST` | `/api/antigravity-admin/{account_id}/primary` | Basic | Promote a Sign-in to Primary (first in configured Antigravity account priority order). |
 | `DELETE` | `/api/antigravity-admin/{account_id}` | Basic | Forget a Sign-in locally and fence pending publication, without globally revoking Google authorization. |
 | `POST` | `/api/antigravity-admin/{account_id}/login` | Basic | Start an isolated native Google PKCE login lasting at most 15 minutes. |
 | `POST` | `/api/antigravity-admin/{account_id}/login/{attempt_id}/complete` | Basic | Submit an authorization code or callback URL to the native worker; save only verified credentials for the expected Google identity. |

@@ -387,7 +387,7 @@ push-repo-env git --name "Jane Doe" --email "jane@example.com" [-r <repo>] [-o <
 | `-d, --dest` | string | Mapped or `default.env` | Destination filename in vault for single-file push. **Required for new unmapped files other than repo-root `.env`**. Automatically creates or updates `env/<repo>/env.map` in `config`. |
 | `--all` | flag | `False` | Push all existing local files mapped in `env/<repo>/env.map` (plus unmapped root `.env`) without prompting. Mutually exclusive with `-e` and `-d`. |
 | `--allow-binary` | flag | `False` | Allow encrypting new destination files with unknown/binary extensions (existing `env.map` entries are allowed implicitly). |
-| `--recipient` | string | Default key | Age public recipient key for SOPS encryption. |
+| `--recipient` | string | `AGE_RECIPIENT` / `AGE_PRIVATE_KEY` | Age public recipient key for SOPS encryption. |
 
 #### `push-repo-env git` Options
 
@@ -398,7 +398,7 @@ push-repo-env git --name "Jane Doe" --email "jane@example.com" [-r <repo>] [-o <
 | `-r, --repo` | string | Origin remote | Target repository name. |
 | `-o, --org` | string | `GH_ORG_NAME` | Target GitHub organization hosting `config`. |
 | `-t, --token` | string | `GH_TOKEN` | GitHub Personal Access Token with repository write permissions. |
-| `--recipient` | string | Default key | Age public recipient key for SOPS encryption. |
+| `--recipient` | string | `AGE_RECIPIENT` / `AGE_PRIVATE_KEY` | Age public recipient key for SOPS encryption. |
 
 ### `pull-repo-env`
 Pulls and decrypts environment secrets from `config` (`env/<repo>/`) into the local directory (mode `0600`) and applies repository Git authorship locally to `.git/config`.

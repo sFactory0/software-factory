@@ -78,6 +78,7 @@ class FakeGitHub:
 @pytest.fixture
 def github(monkeypatch):
     fake = FakeGitHub()
+    monkeypatch.setenv("AGE_RECIPIENT", "age1testrecipient")
     monkeypatch.setattr("sandbox.config_store.github_json_request", fake)
     monkeypatch.setattr("sandbox.env_store.decrypt_sops_payload", fake_decrypt)
     monkeypatch.setattr("sandbox.env_store_push.run_sops_encrypt", lambda src, dest, recipient, filename_override=None: dest.write_text(fake_encrypt(src.read_text())))

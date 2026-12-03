@@ -172,7 +172,7 @@ def test_distribution_block_is_a_github_release_of_this_repository():
     assert set(DISTRIBUTION) == {"type", "repository", "tagTemplate", "assetTemplate"}
     assert DISTRIBUTION["type"] == "github-release"
     assert REPOSITORY.match(DISTRIBUTION["repository"])
-    assert DISTRIBUTION["repository"] == "sFactory0/software-factory"
+    assert DISTRIBUTION["repository"] == "YoungMahesh/software-factory"
     for key in ("tagTemplate", "assetTemplate"):
         template = DISTRIBUTION[key]
         assert "{name}" in template and "{version}" in template, f"{key} must name the package and the version"
@@ -193,7 +193,7 @@ def test_no_registry_is_configured_for_the_packages():
 def test_every_package_feature_has_a_computed_tarball_url():
     urls = {fid: tarball_url(fid) for fid, e in FEATURES.items() if e["package"]}
     assert set(urls) == {"web", "styling", "auth", "database", "object-storage"}
-    assert urls["web"] == "https://github.com/sFactory0/software-factory/releases/download/app-template/web/v1.1.1/web-1.1.1.tgz"
+    assert urls["web"] == "https://github.com/YoungMahesh/software-factory/releases/download/app-template/web/v1.1.1/web-1.1.1.tgz"
     # The asset and the tag are named after the package directory, not the feature id.
     assert urls["database"].endswith("/app-template/db/v1.1.0/db-1.1.0.tgz")
     assert urls["object-storage"].endswith("/app-template/storage/v1.0.0/storage-1.0.0.tgz")

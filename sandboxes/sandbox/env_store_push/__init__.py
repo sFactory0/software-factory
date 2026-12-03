@@ -7,7 +7,6 @@ via the GitHub Contents REST API, and managing the env.map mapping manifest.
 
 from sandbox.env_store_push._sync import push_repo_env
 from sandbox.env_store_push._transport import (
-    DEFAULT_AGE_RECIPIENT,
     NonInteractivePromptError,
     PushFileOutcome,
     PushResult,
@@ -15,10 +14,10 @@ from sandbox.env_store_push._transport import (
     ensure_gitignore,
     push_repo_git_identity,
     run_sops_encrypt,
+    resolve_age_recipient,
 )
 
 __all__ = [
-    "DEFAULT_AGE_RECIPIENT",
     "NonInteractivePromptError",
     "PushFileOutcome",
     "PushResult",
@@ -27,4 +26,5 @@ __all__ = [
     "push_repo_env",
     "push_repo_git_identity",
     "run_sops_encrypt",
+    "resolve_age_recipient",
 ]

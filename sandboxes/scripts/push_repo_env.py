@@ -20,7 +20,6 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from sandbox.env_store import (
-    DEFAULT_AGE_RECIPIENT,
     DEFAULT_KEY_FILE,
     DEFAULT_VAULT_REPO,
     PushFileOutcome,
@@ -114,8 +113,8 @@ def main() -> None:
         git_parser.add_argument("-t", "--token", help="GitHub Personal Access Token.")
         git_parser.add_argument(
             "--recipient",
-            default=DEFAULT_AGE_RECIPIENT,
-            help="Age public key recipient for encryption.",
+            default=None,
+            help="Age public key recipient (defaults to AGE_RECIPIENT or is derived from AGE_PRIVATE_KEY).",
         )
         args = git_parser.parse_args()
 
@@ -165,8 +164,8 @@ def main() -> None:
         )
         parser.add_argument(
             "--recipient",
-            default=DEFAULT_AGE_RECIPIENT,
-            help="Age public key recipient for encryption.",
+            default=None,
+            help="Age public key recipient (defaults to AGE_RECIPIENT or is derived from AGE_PRIVATE_KEY).",
         )
         parser.add_argument(
             "--allow-binary",

@@ -7,8 +7,15 @@ export type AntigravityAction = (path: string, body?: Record<string, string>, me
 const field = "w-full min-w-0 rounded-lg border border-hairline bg-canvas px-3 py-2 text-base sm:text-sm";
 const button = "rounded-lg border border-hairline px-3 py-2 text-sm disabled:opacity-50 hover:bg-surface-card";
 
-export function AntigravitySignInCard({ signIn, busy, now, act }: {
-  signIn: AntigravitySignIn; busy: boolean; now: number; act: AntigravityAction;
+export function antigravityRankLabel(index: number): string {
+  if (index === 0) return "Primary";
+  if (index === 1) return "Secondary";
+  if (index === 2) return "Tertiary";
+  return `Account ${index + 1}`;
+}
+
+export function AntigravitySignInCard({ signIn, rank, isPrimary = true, busy, now, act }: {
+  signIn: AntigravitySignIn; rank?: string; isPrimary?: boolean; busy: boolean; now: number; act: AntigravityAction;
 }) {
   const [code, setCode] = useState("");
   const [name, setName] = useState(signIn.name);
@@ -21,7 +28,11 @@ export function AntigravitySignInCard({ signIn, busy, now, act }: {
 
   return <section className="min-w-0 space-y-4 rounded-xl border border-hairline bg-surface-soft p-4" aria-label={signIn.name}>
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="min-w-0"><h3 className="break-words font-semibold">{signIn.name}</h3>
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="break-words font-semibold">{signIn.name}</h3>
+          {rank && <span className="rounded-md border border-hairline bg-canvas px-2 py-0.5 text-xs font-medium text-muted">{rank}</span>}
+        </div>
         {signIn.email && <p className="break-words text-sm text-muted">{signIn.email}</p>}
       </div>
       <span className={`text-sm ${signIn.signed_in ? "text-success" : "text-muted"}`}>
@@ -39,6 +50,7 @@ export function AntigravitySignInCard({ signIn, busy, now, act }: {
       <button className={button} disabled={busy || active} type="button" onClick={() => void act(`${prefix}/login`)}>
         {signIn.signed_in || signIn.sign_in_required ? "Sign in again" : "Sign in with Google"}
       </button>
+      {!isPrimary && <button className={button} disabled={busy} type="button" onClick={() => void act(`${prefix}/primary`)}>Set primary</button>}
       <button className={button} disabled={busy} type="button" onClick={() => { setName(signIn.name); setRenaming(true); }}>Rename</button>
       <button className={button} disabled={busy} type="button" onClick={() => setRemoving(true)}>Remove</button>
     </div>}

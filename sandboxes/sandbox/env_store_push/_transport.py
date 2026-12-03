@@ -12,7 +12,28 @@ from typing import Any
 
 from sandbox.config_store import CentralConfigStore
 
-DEFAULT_AGE_RECIPIENT = "age1zwr6flwyk3lt6k0xsd9wy0qy4dlytkdyv5aggvqu6zxqt3p2eyrsw5n4qj"
+def resolve_age_recipient(recipient: str | None = None, *, age_key: str | None = None) -> str:
+    """Resolve an Age recipient from an explicit value, environment, or private key."""
+    if recipient and recipient.strip():
+        return recipient.strip()
+    for name in ("AGE_RECIPIENT", "SOPS_AGE_RECIPIENT"):
+        configured = os.environ.get(name)
+        if configured and configured.strip():
+            return configured.strip()
+    from sandbox.env_store import resolve_age_key
+
+    key = age_key if age_key is not None else resolve_age_key()
+    if key and key.strip():
+        try:
+            from pyrage.x25519 import Identity
+
+            return str(Identity.from_str(key.strip()).to_public())
+        except Exception:  # noqa: BLE001 - library errors must not expose the private key
+            raise ValueError("Configured Age private key is malformed.") from None
+    raise ValueError(
+        "Age recipient not configured. Pass --recipient, set AGE_RECIPIENT / "
+        "SOPS_AGE_RECIPIENT, or configure AGE_PRIVATE_KEY."
+    )
 
 
 class NonInteractivePromptError(RuntimeError):
@@ -145,7 +166,10 @@ def _resolve_repo_context(
     final_repo = repo_name or det_name
     final_org = org_name or det_org or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG")
     token = resolve_gh_token(gh_token)
-    recip = recipient or DEFAULT_AGE_RECIPIENT
+    try:
+        recip = resolve_age_recipient(recipient)
+    except ValueError as exc:
+        return final_repo, final_org, token, "", str(exc)
     if not final_org:
         return final_repo, None, token, recip, "GitHub organization not found. Please set GH_ORG_NAME or pass -o <org>."
     if not token:

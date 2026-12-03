@@ -460,7 +460,6 @@ def detect_repo_name(repo_dir: Path | str | None = None) -> tuple[str | None, st
 
 
 from sandbox.env_store_push import (
-    DEFAULT_AGE_RECIPIENT,
     PushFileOutcome,
     PushResult,
     commit_to_env_store,
@@ -468,4 +467,5 @@ from sandbox.env_store_push import (
     push_repo_env,
     push_repo_git_identity,
     run_sops_encrypt,
+    resolve_age_recipient,
 )

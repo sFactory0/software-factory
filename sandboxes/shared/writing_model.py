@@ -17,8 +17,6 @@ from typing import Any, Mapping
 DEFAULT_ENTRY = "antigravity-hydrogen-low"
 SETTINGS_PATH = "/root/.t3/userdata/settings.json"
 SELECTION_KEYS = ("sourceControlWriterModelSelection", "textGenerationModelSelection")
-# Account preference only; this chooses which signed-in Antigravity account serves the model.
-ANTIGRAVITY_ORDER = ("antigravity-anv", "antigravity-mgh", "antigravity")
 
 # The curated list: one low-effort drafting model per provider, no picker for effort.
 ENTRIES: dict[str, dict[str, Any]] = {
@@ -61,9 +59,6 @@ def resolve_instance(entry_id: str, settings: Mapping[str, Any], env: Mapping[st
     if provider == "antigravity":
         configured = [k for k, v in instances.items() if isinstance(v, dict)
                       and v.get("driver") == "antigravity" and v.get("enabled")]
-        for candidate in ANTIGRAVITY_ORDER:
-            if candidate in configured:
-                return candidate, ""
         return (configured[0], "") if configured else (None, "no authenticated Antigravity account")
     if provider == "codex":
         if not _enabled(settings, "codex"):

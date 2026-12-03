@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AntigravitySignInsSchema, type AntigravitySignIn } from "@dashboard/types";
-import { AntigravitySignInCard } from "@/components/antigravity-sign-in-card";
+import { AntigravitySignInCard, antigravityRankLabel } from "@/components/antigravity-sign-in-card";
 
 vi.mock("@/components/search-query", () => ({ useSearchQuery: () => ({ searchQuery: "" }) }));
 import { AntigravitySignInsPage } from "@/components/antigravity-sign-ins-page";
@@ -12,9 +12,9 @@ const signIn: AntigravitySignIn = {
   signed_in: true, sign_in_required: false, attempt: null,
 };
 
-function card(overrides: Partial<AntigravitySignIn> = {}) {
+function card(overrides: Partial<AntigravitySignIn> = {}, props: { rank?: string; isPrimary?: boolean } = {}) {
   return renderToStaticMarkup(createElement(AntigravitySignInCard, {
-    signIn: { ...signIn, ...overrides }, busy: false, now: 0, act: async () => true,
+    signIn: { ...signIn, ...overrides }, busy: false, now: 0, act: async () => true, ...props,
   }));
 }
 
@@ -36,6 +36,15 @@ describe("Antigravity Sign-in management", () => {
     expect(card()).toContain("Sign in again");
     expect(card()).toContain("Rename");
     expect(card()).toContain("Remove");
+    expect(card({}, { rank: "Primary", isPrimary: true })).toContain("Primary");
+    expect(card({}, { rank: "Primary", isPrimary: true })).not.toContain("Set primary");
+    const secondary = card({}, { rank: "Secondary", isPrimary: false });
+    expect(secondary).toContain("Secondary");
+    expect(secondary).toContain("Set primary");
+    expect(antigravityRankLabel(0)).toBe("Primary");
+    expect(antigravityRankLabel(1)).toBe("Secondary");
+    expect(antigravityRankLabel(2)).toBe("Tertiary");
+    expect(antigravityRankLabel(3)).toBe("Account 4");
     expect(card({ signed_in: false, sign_in_required: true })).toContain("Sign-in required");
     expect(card({ signed_in: false, sign_in_required: false })).toContain("Sign in with Google");
   });

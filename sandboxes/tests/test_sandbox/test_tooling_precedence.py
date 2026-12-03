@@ -10,8 +10,6 @@ import tempfile
 import unittest
 
 from shared.image import (
-    LOCAL_AGYPROFILE,
-    LOCAL_AGYQ,
     LOCAL_PUSH_REPO_ENV,
     LOCAL_PULL_REPO_ENV,
     LOCAL_GHCLONE,
@@ -30,11 +28,9 @@ class TestDynamicDotDirectoryResolution(unittest.TestCase):
 
     def test_local_tool_paths_exist_in_repository(self):
         for tool_path in (
-            LOCAL_AGYQ,
             LOCAL_GHLS,
             LOCAL_GHPR,
             LOCAL_GHCLONE,
-            LOCAL_AGYPROFILE,
             LOCAL_PUSH_REPO_ENV,
             LOCAL_PULL_REPO_ENV,
         ):
@@ -79,7 +75,7 @@ class TestDynamicDotDirectoryResolution(unittest.TestCase):
             dot_scripts.mkdir()
             dot_secrets.mkdir()
 
-            (dot_scripts / "agyq").write_text("#!/bin/sh\necho test\n")
+            (dot_scripts / "ghls").write_text("#!/bin/sh\necho test\n")
             (dot_secrets / "opencode.env").write_text("DUMMY=1\n")
 
             resolved_scripts = _resolve_dir(
@@ -96,8 +92,8 @@ class TestDynamicDotDirectoryResolution(unittest.TestCase):
             )
             self.assertEqual(resolved_secrets, dot_secrets)
 
-            resolved_agyq = _resolve_file("agyq", resolved_scripts, dot_scripts)
-            self.assertEqual(resolved_agyq, dot_scripts / "agyq")
+            resolved_ghls = _resolve_file("ghls", resolved_scripts, dot_scripts)
+            self.assertEqual(resolved_ghls, dot_scripts / "ghls")
 
 
 class TestToolingPrecedenceInStartupScript(unittest.TestCase):
@@ -124,8 +120,8 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             # Staged dot directory with tool
             staged_scripts = fake_root / ".scripts"
             staged_scripts.mkdir()
-            (staged_scripts / "agyq").write_text("#!/bin/sh\necho staged\n")
-            (staged_scripts / "agyq").chmod(0o755)
+            (staged_scripts / "ghls").write_text("#!/bin/sh\necho staged\n")
+            (staged_scripts / "ghls").chmod(0o755)
 
             # Target repo with updated tool
             target_repo = fake_root / "software-factory"
@@ -133,12 +129,12 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             (target_repo / ".git").mkdir()
             target_scripts = target_repo / "scripts"
             target_scripts.mkdir()
-            (target_scripts / "agyq").write_text("#!/bin/sh\necho repo-latest\n")
-            (target_scripts / "agyq").chmod(0o755)
+            (target_scripts / "ghls").write_text("#!/bin/sh\necho repo-latest\n")
+            (target_scripts / "ghls").chmod(0o755)
 
             # Base image binary in /usr/local/bin
-            (fake_bin / "agyq").write_text("#!/bin/sh\necho base-image\n")
-            (fake_bin / "agyq").chmod(0o755)
+            (fake_bin / "ghls").write_text("#!/bin/sh\necho base-image\n")
+            (fake_bin / "ghls").chmod(0o755)
 
             run_script = f"""
             export HOME="{fake_root}"
@@ -163,13 +159,13 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             res = subprocess.run(["bash", "-c", run_script], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
 
-            # Verify /usr/local/bin/agyq points to target_repo/scripts/agyq
-            agyq_bin = fake_bin / "agyq"
-            self.assertTrue(agyq_bin.is_symlink())
-            self.assertEqual(agyq_bin.resolve(), (target_scripts / "agyq").resolve())
+            # Verify /usr/local/bin/ghls points to target_repo/scripts/ghls
+            ghls_bin = fake_bin / "ghls"
+            self.assertTrue(ghls_bin.is_symlink())
+            self.assertEqual(ghls_bin.resolve(), (target_scripts / "ghls").resolve())
 
-            # Running agyq outputs repo-latest
-            output = subprocess.run([str(agyq_bin)], capture_output=True, text=True, check=True).stdout.strip()
+            # Running ghls outputs repo-latest
+            output = subprocess.run([str(ghls_bin)], capture_output=True, text=True, check=True).stdout.strip()
             self.assertEqual(output, "repo-latest")
 
     def test_precedence_execution_staged_scripts_override_base_when_no_repo_scripts(self):
@@ -183,8 +179,8 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             # Staged dot directory with tool
             staged_scripts = fake_root / ".scripts"
             staged_scripts.mkdir()
-            (staged_scripts / "agyq").write_text("#!/bin/sh\necho staged-tool\n")
-            (staged_scripts / "agyq").chmod(0o755)
+            (staged_scripts / "ghls").write_text("#!/bin/sh\necho staged-tool\n")
+            (staged_scripts / "ghls").chmod(0o755)
 
             # Target repo without scripts directory
             target_repo = fake_root / "other-app"
@@ -192,8 +188,8 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             (target_repo / ".git").mkdir()
 
             # Base image binary in /usr/local/bin
-            (fake_bin / "agyq").write_text("#!/bin/sh\necho base-image\n")
-            (fake_bin / "agyq").chmod(0o755)
+            (fake_bin / "ghls").write_text("#!/bin/sh\necho base-image\n")
+            (fake_bin / "ghls").chmod(0o755)
 
             run_script = f"""
             export HOME="{fake_root}"
@@ -218,13 +214,13 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             res = subprocess.run(["bash", "-c", run_script], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
 
-            # Verify /usr/local/bin/agyq points to staged_scripts/agyq
-            agyq_bin = fake_bin / "agyq"
-            self.assertTrue(agyq_bin.is_symlink())
-            self.assertEqual(agyq_bin.resolve(), (staged_scripts / "agyq").resolve())
+            # Verify /usr/local/bin/ghls points to staged_scripts/ghls
+            ghls_bin = fake_bin / "ghls"
+            self.assertTrue(ghls_bin.is_symlink())
+            self.assertEqual(ghls_bin.resolve(), (staged_scripts / "ghls").resolve())
 
-            # Running agyq outputs staged-tool
-            output = subprocess.run([str(agyq_bin)], capture_output=True, text=True, check=True).stdout.strip()
+            # Running ghls outputs staged-tool
+            output = subprocess.run([str(ghls_bin)], capture_output=True, text=True, check=True).stdout.strip()
             self.assertEqual(output, "staged-tool")
 
     def test_no_circular_symlinks_between_scripts_and_bin(self):
@@ -239,8 +235,8 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             staged_scripts.mkdir()
 
             # Pre-baked base binary
-            (fake_bin / "agyq").write_text("#!/bin/sh\necho prebaked\n")
-            (fake_bin / "agyq").chmod(0o755)
+            (fake_bin / "ghls").write_text("#!/bin/sh\necho prebaked\n")
+            (fake_bin / "ghls").chmod(0o755)
 
             # Target repo without scripts
             target_repo = fake_root / "test-app"
@@ -270,15 +266,15 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             res = subprocess.run(["bash", "-c", run_script], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"startup.sh failed: {res.stderr}\nstdout: {res.stdout}")
 
-            agyq_bin = fake_bin / "agyq"
+            ghls_bin = fake_bin / "ghls"
             # Base binary remains regular file
-            self.assertFalse(agyq_bin.is_symlink())
-            self.assertEqual(agyq_bin.read_text().strip(), "#!/bin/sh\necho prebaked")
+            self.assertFalse(ghls_bin.is_symlink())
+            self.assertEqual(ghls_bin.read_text().strip(), "#!/bin/sh\necho prebaked")
 
-            # Convenience link in .scripts points to fake_bin/agyq
-            staged_agyq = staged_scripts / "agyq"
-            self.assertTrue(staged_agyq.is_symlink())
-            self.assertEqual(staged_agyq.resolve(), agyq_bin.resolve())
+            # Convenience link in .scripts points to fake_bin/ghls
+            staged_ghls = staged_scripts / "ghls"
+            self.assertTrue(staged_ghls.is_symlink())
+            self.assertEqual(staged_ghls.resolve(), ghls_bin.resolve())
 
 
 if __name__ == "__main__":

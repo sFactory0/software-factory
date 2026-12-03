@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -104,7 +105,18 @@ def load_registry(template_dir: Path | None = None) -> FeatureRegistry:
     for candidate in candidates:
         path = candidate / REGISTRY_FILE
         if path.is_file():
-            return parse_registry(path.read_text(encoding="utf-8"))
+            registry = parse_registry(path.read_text(encoding="utf-8"))
+            repository = os.environ.get("APP_TEMPLATE_REPOSITORY", "").strip()
+            if repository and registry.distribution is not None:
+                if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+                    raise FeatureRegistryError(
+                        f"APP_TEMPLATE_REPOSITORY must be owner/repository, got {repository!r}."
+                    )
+                distribution = Distribution(
+                    repository, registry.distribution.tag_template, registry.distribution.asset_template,
+                )
+                return FeatureRegistry(registry.features, distribution)
+            return registry
     raise FileNotFoundError(
         f"Feature registry not found. Expected app-template/{REGISTRY_FILE} under the factory root, "
         f"APP_TEMPLATE_DIR, or {DEFAULT_SANDBOX_TEMPLATE_DIR}."

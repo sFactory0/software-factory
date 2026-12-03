@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AntigravitySignInsSchema, type AntigravitySignIn } from "@dashboard/types";
-import { AntigravitySignInCard, type AntigravityAction } from "@/components/antigravity-sign-in-card";
+import { AntigravitySignInCard, antigravityRankLabel, type AntigravityAction } from "@/components/antigravity-sign-in-card";
 import { useSearchQuery } from "@/components/search-query";
 import { extractApiError } from "@/lib/format";
 
@@ -64,7 +64,9 @@ export function AntigravitySignInsPage() {
     }
   };
 
-  const filtered = signIns?.filter((s) => `${s.name} ${s.email ?? ""}`.toLowerCase().includes(searchQuery.toLowerCase()));
+  const filtered = signIns
+    ?.map((signIn, index) => ({ signIn, index }))
+    .filter(({ signIn }) => `${signIn.name} ${signIn.email ?? ""}`.toLowerCase().includes(searchQuery.toLowerCase()));
   return <div className="space-y-5">
     <section className="space-y-3 rounded-xl border border-hairline bg-surface-soft p-4 sm:p-5">
       <h2 className="text-xl font-semibold">Antigravity Sign-ins</h2>
@@ -86,7 +88,9 @@ export function AntigravitySignInsPage() {
     {!signIns && !error && !loadError && <p role="status" className="text-muted">Loading Antigravity Sign-ins…</p>}
     {signIns?.length === 0 && <p className="text-muted">No saved Antigravity sign-ins. Add a sign-in, then authorize it with Google.</p>}
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      {filtered?.map((signIn) => <AntigravitySignInCard key={signIn.id} signIn={signIn} busy={busy} now={now} act={act} />)}
+      {filtered?.map(({ signIn, index }) => (
+        <AntigravitySignInCard key={signIn.id} signIn={signIn} rank={antigravityRankLabel(index)} isPrimary={index === 0} busy={busy} now={now} act={act} />
+      ))}
     </div>
   </div>;
 }

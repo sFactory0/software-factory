@@ -47,6 +47,11 @@ def rename(account_id: str, body: Name):
     return _call("rename", account_id, body.name)
 
 
+@router.post("/{account_id}/primary")
+def set_primary(account_id: str):
+    return _call("set_primary", account_id)
+
+
 @router.delete("/{account_id}")
 def remove(account_id: str):
     _call("remove", account_id)

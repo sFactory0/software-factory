@@ -30,6 +30,30 @@ class TestT3CodeStartup(unittest.TestCase):
         ]:
             self.assertIn(token, content)
 
+    def test_check_software_factory_comparison_url_requires_org(self):
+        content = self.startup_sh.read_text()
+        start_marker = "cat << 'EOF' > /usr/local/bin/check-software-factory\n"
+        start = content.index(start_marker) + len(start_marker)
+        end = content.index("\nEOF\n", start)
+        snippet = content[start:end]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            script = Path(tmpdir) / "check-software-factory"
+            script.write_text(snippet)
+            base_env = {"PATH": os.environ.get("PATH", "/bin:/usr/bin"), "SOFTWARE_FACTORY_COMMIT": "abc123"}
+
+            unset_env = dict(base_env)
+            unset_env.pop("GH_ORG_NAME", None)
+            unavailable = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=unset_env)
+            self.assertEqual(unavailable.returncode, 0, unavailable.stderr)
+            self.assertIn("Comparison URL unavailable (GH_ORG_NAME is not set).", unavailable.stdout)
+            self.assertNotIn("https://github.com//software-factory/compare/", unavailable.stdout)
+
+            set_env = {**base_env, "GH_ORG_NAME": "example-org"}
+            available = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=set_env)
+            self.assertEqual(available.returncode, 0, available.stderr)
+            self.assertIn("https://github.com/example-org/software-factory/compare/abc123...main", available.stdout)
+
     def test_startup_script_contains_t3_daemon_and_check_script(self):
         content = self.startup_sh.read_text()
         for token in ["ENABLE_T3", "check-t3", "t3 serve", "GitHub CLI", "$TARGET_DIR"]:
@@ -155,7 +179,7 @@ class TestT3CodeStartup(unittest.TestCase):
                 "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
                 "HOME": str(home_dir),
                 "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
-                "ANTIGRAVITY_TOKENS": '[{"name": "ANV", "token": "anv-token"}, {"name": "MGH", "token": "mgh-token"}]',
+                "ANTIGRAVITY_TOKENS": '[{"name": "Primary", "token": "primary-token"}, {"name": "Secondary", "token": "secondary-token"}]',
             }
             res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)
             self.assertEqual(res.returncode, 0, f"setup.sh failed: {res.stderr}")
@@ -163,40 +187,12 @@ class TestT3CodeStartup(unittest.TestCase):
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             self.assertTrue(settings_path.exists())
             settings_data = json.loads(settings_path.read_text())
-            # The shared Writing Model step uses the same account order as startup.sh (anv, mgh, then default).
-            expected = {"instanceId": "antigravity-mgh", "model": "gemini-4-hydrogen-low"}
+            expected = {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"}
             self.assertEqual(settings_data["sourceControlWriterModelSelection"], expected)
             self.assertEqual(settings_data["textGenerationModelSelection"], expected)
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
-            self.assertIn("antigravity-mgh", settings_data["providerInstances"])
-            self.assertEqual(settings_data["providerInstances"]["antigravity"]["displayName"], "ANV")
-            self.assertEqual(settings_data["providerInstances"]["antigravity-mgh"]["displayName"], "MGH")
-
-    def test_switch_agy_profile_offline_with_cached_profiles(self):
-        agyprofile_script = self.repo_root / "scripts" / "agyprofile"
-        switch_script = self.repo_root / "scripts" / "switch-agy-profile.sh"
-        self.assertTrue(agyprofile_script.exists())
-        self.assertTrue(switch_script.exists())
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            target_dir = Path(tmpdir) / ".gemini" / "antigravity-cli"
-            profiles_dir = target_dir / "profiles"
-            profiles_dir.mkdir(parents=True)
-            (profiles_dir / "mgh").write_text('{"refresh_token": "token-mgh"}')
-            (profiles_dir / "anv").write_text('{"refresh_token": "token-anv"}')
-            (profiles_dir / "m47").write_text('{"refresh_token": "token-m47"}')
-
-            env = {"TARGET_DIR": str(target_dir), "PATH": os.environ["PATH"]}
-            res = subprocess.run(["bash", str(agyprofile_script), "mgh"], capture_output=True, text=True, env=env)
-            self.assertEqual(res.returncode, 0, f"Failed: {res.stderr}")
-            self.assertIn("Switched Antigravity CLI profile to: mgh", res.stdout)
-            self.assertEqual((target_dir / "antigravity-oauth-token").read_text(), '{"refresh_token": "token-mgh"}')
-
-            # Verify backwards compatibility symlink
-            res_legacy = subprocess.run(["bash", str(switch_script), "anv"], capture_output=True, text=True, env=env)
-            self.assertEqual(res_legacy.returncode, 0, f"Failed: {res_legacy.stderr}")
-            self.assertIn("Switched Antigravity CLI profile to: anv", res_legacy.stdout)
-            self.assertEqual((target_dir / "antigravity-oauth-token").read_text(), '{"refresh_token": "token-anv"}')
+            self.assertEqual(settings_data["providerInstances"]["antigravity"]["displayName"], "Primary")
+            self.assertEqual(settings_data["providerInstances"]["antigravity-secondary"]["displayName"], "Secondary")
 
     def test_startup_and_setup_scripts_contain_opencode_preauth(self):
         startup_content = self.startup_sh.read_text()

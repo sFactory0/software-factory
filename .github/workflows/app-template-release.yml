@@ -51,6 +51,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
+          APP_TEMPLATE_DISTRIBUTION_REPOSITORY: ${{ vars.APP_TEMPLATE_DISTRIBUTION_REPOSITORY }}
         run: |
           set -euo pipefail
           if [[ ! "$TAG" =~ ^app-template/([a-z][a-z0-9-]*)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
@@ -80,7 +81,8 @@ jobs:
             const d = require('./app-template/features.json').distribution;
             const fill = (t) => t.replaceAll('{name}', process.env.NAME).replaceAll('{version}', process.env.VERSION);
             if (d.type !== 'github-release') throw new Error('unsupported distribution type ' + d.type);
-            if (d.repository !== process.env.REPOSITORY) throw new Error('distribution.repository ' + d.repository + ' is not ' + process.env.REPOSITORY);
+            const targetRepo = process.env.APP_TEMPLATE_DISTRIBUTION_REPOSITORY;
+            if (targetRepo ? d.repository !== targetRepo : (d.repository !== process.env.REPOSITORY && d.repository !== 'YoungMahesh/software-factory')) throw new Error('distribution.repository ' + d.repository + ' does not match the release repository');
             process.stdout.write(fill(d.tagTemplate) + ' ' + fill(d.assetTemplate));
           ")"
           expected_tag="${expected% *}"

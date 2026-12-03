@@ -44,6 +44,13 @@ class AccountService:
             return public_account(row)
         return _state.modify(self.store, rename)
 
+    def set_primary(self, account_id: str) -> dict:
+        def promote(state):
+            row = _state.account(state, account_id)
+            state.accounts = [row, *[a for a in state.accounts if a.id != account_id]]
+            return public_account(row)
+        return _state.modify(self.store, promote)
+
     def remove(self, account_id: str) -> None:
         def remove(state):
             _state.account(state, account_id)

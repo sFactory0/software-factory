@@ -14,11 +14,11 @@ from sandbox.apps._store import FactoryStateStore
 
 def test_legacy_import_is_once_and_removed_accounts_never_return(service, monkeypatch):
     monkeypatch.setenv("ANTIGRAVITY_TOKENS", json.dumps([
-        {"name": "Personal", "token": "legacy-one"}, {"name": "ANV", "token": "legacy-two"},
+        {"name": "Primary", "token": "legacy-one"}, {"name": "Secondary", "token": "legacy-two"},
     ]))
     rows = service.accounts()
-    assert [a.instance_id for a in rows] == ["antigravity", "antigravity-anv"]
-    assert [a.quota_key for a in rows] == ["Personal", "ANV"]
+    assert [a.instance_id for a in rows] == ["antigravity", "antigravity-secondary"]
+    assert [a.quota_key for a in rows] == ["Primary", "Secondary"]
     for row in rows:
         service.remove(row.id)
     monkeypatch.setenv("ANTIGRAVITY_TOKENS", "malformed-old-config")
@@ -27,6 +27,20 @@ def test_legacy_import_is_once_and_removed_accounts_never_return(service, monkey
     assert reopened.export() == []
     added = reopened.add("New account")
     assert added["instance_id"] != "antigravity"  # Never reassign a retired provider identity.
+
+
+def test_set_primary_reorders_accounts_without_mutating_identities(service, monkeypatch):
+    monkeypatch.setenv("ANTIGRAVITY_TOKENS", json.dumps([
+        {"name": "Primary", "token": "tok-1"},
+        {"name": "Secondary", "token": "tok-2"},
+        {"name": "Tertiary", "token": "tok-3"},
+    ]))
+    rows = service.accounts()
+    promoted = service.set_primary(rows[2].id)
+    assert promoted["instance_id"] == "antigravity-tertiary"
+    reordered = service.accounts()
+    assert [a.name for a in reordered] == ["Tertiary", "Primary", "Secondary"]
+    assert [a.instance_id for a in reordered] == ["antigravity-tertiary", "antigravity", "antigravity-secondary"]
 
 
 @pytest.mark.parametrize("raw", ["invalid", "{}", '[{"name":"Missing token"}]',

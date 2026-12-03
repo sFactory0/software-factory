@@ -13,7 +13,6 @@ from ._opencode import run_opencode
 
 MAX_PROMPT_CHARS = 32_000
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL | re.IGNORECASE)
-_ACCOUNT_PREFERENCE = ("anv", "mgh")
 
 
 def _effort(entry: dict) -> str:
@@ -27,10 +26,6 @@ def _antigravity(entry: dict, prompt: str, store) -> str:
     accounts = [account for account in accounts if getattr(account[1], "signed_in", True)]
     if not accounts:
         raise QuotaError("Antigravity sign-in is required. Open Antigravity Profiles.")
-    def preference(account):
-        key = getattr(account[1], "instance_id", account[0].lower()).removeprefix("antigravity-")
-        return _ACCOUNT_PREFERENCE.index(key) if key in _ACCOUNT_PREFERENCE else 99
-    accounts.sort(key=preference)
     return agy.AntigravityProfile(accounts[0][1]).generate(prompt)
 
 

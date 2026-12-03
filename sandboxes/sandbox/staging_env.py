@@ -72,9 +72,9 @@ def _sops_decrypt(age_key: str | None) -> Decrypt:
     return decrypt
 
 
-def _sops_encrypt(recipient: str | None) -> Encrypt:
+def _sops_encrypt(recipient: str | None, *, age_key: str | None = None) -> Encrypt:
     def encrypt(plaintext: str) -> str:
-        from sandbox.env_store_push import DEFAULT_AGE_RECIPIENT, run_sops_encrypt
+        from sandbox.env_store_push import resolve_age_recipient, run_sops_encrypt
 
         # The plaintext only ever touches a 0600 temporary file that is removed immediately.
         fd, src_name = tempfile.mkstemp(suffix=".env")
@@ -82,7 +82,10 @@ def _sops_encrypt(recipient: str | None) -> Encrypt:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(plaintext)
-            run_sops_encrypt(src, out, recipient or DEFAULT_AGE_RECIPIENT, filename_override=STAGING_ENV_NAME)
+            run_sops_encrypt(
+                src, out, resolve_age_recipient(recipient, age_key=age_key),
+                filename_override=STAGING_ENV_NAME,
+            )
             return out.read_text(encoding="utf-8")
         finally:
             src.unlink(missing_ok=True)
@@ -109,7 +112,8 @@ def read_staging_env(
 
 def write_staging_env(
     store: CentralConfigStore, repo: str, values: dict[str, str], *, expected_sha: str | None,
-    recipient: str | None = None, encrypt: Encrypt | None = None, message: str | None = None,
+    recipient: str | None = None, age_key: str | None = None,
+    encrypt: Encrypt | None = None, message: str | None = None,
 ) -> None:
     """Encrypt and write conditionally: ``expected_sha=None`` creates only, otherwise replaces that exact version."""
     from sandbox.env_store import is_encrypted_sops_payload, serialize_env_dict
@@ -117,7 +121,7 @@ def write_staging_env(
     path = staging_env_path(repo)
     plaintext = serialize_env_dict(values)
     try:
-        ciphertext = (encrypt or _sops_encrypt(recipient))(plaintext)
+        ciphertext = (encrypt or _sops_encrypt(recipient, age_key=age_key))(plaintext)
     except Exception as exc:  # noqa: BLE001
         raise StagingEnvError(f"Could not encrypt {STAGING_ENV_NAME} for {repo} ({type(exc).__name__}).") from None
     # Never commit anything that could be plaintext: it must look like SOPS output and hide every longer value.

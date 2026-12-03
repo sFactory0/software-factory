@@ -10,7 +10,7 @@ from shared import writing_model as wm
 def settings(**extra):
     base = {"providerInstances": {
         "antigravity": {"driver": "antigravity", "enabled": True},
-        "antigravity-mgh": {"driver": "antigravity", "enabled": True},
+        "antigravity-secondary": {"driver": "antigravity", "enabled": True},
         "opencode": {"driver": "opencode", "enabled": True},
         "claudeAgent": {"driver": "claudeAgent", "enabled": True},
         "codex": {"driver": "codex", "enabled": True},
@@ -36,13 +36,15 @@ def test_catalog_is_four_low_effort_entries_with_a_default():
 
 
 def test_antigravity_account_order_is_selection_not_fallback():
-    assert wm.resolve_instance("antigravity-hydrogen-low", settings(), {}) == ("antigravity-mgh", "")
-    only_default = settings()
-    del only_default["providerInstances"]["antigravity-mgh"]
-    assert wm.resolve_instance("antigravity-hydrogen-low", only_default, {}) == ("antigravity", "")
-    anv = settings()
-    anv["providerInstances"]["antigravity-anv"] = {"driver": "antigravity", "enabled": True}
-    assert wm.resolve_instance("antigravity-hydrogen-low", anv, {})[0] == "antigravity-anv"
+    assert wm.resolve_instance("antigravity-hydrogen-low", settings(), {}) == ("antigravity", "")
+    only_secondary = settings()
+    del only_secondary["providerInstances"]["antigravity"]
+    assert wm.resolve_instance("antigravity-hydrogen-low", only_secondary, {}) == ("antigravity-secondary", "")
+    reordered = {"providerInstances": {
+        "antigravity-tertiary": {"driver": "antigravity", "enabled": True},
+        "antigravity": {"driver": "antigravity", "enabled": True},
+    }}
+    assert wm.resolve_instance("antigravity-hydrogen-low", reordered, {}) == ("antigravity-tertiary", "")
     assert wm.resolve_instance("antigravity-hydrogen-low", {"providerInstances": {}}, {})[0] is None
 
 

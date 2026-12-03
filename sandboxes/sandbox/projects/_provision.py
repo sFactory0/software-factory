@@ -200,7 +200,8 @@ def provision_project(
     merge = merge_staging_values(current.values, desired, overwrite=overwrite_keys)
     if merge.changed:
         try:
-            write_staging_env(store, repo, merge.values, expected_sha=current.sha, encrypt=encrypt)
+            write_staging_env(store, repo, merge.values, expected_sha=current.sha,
+                              age_key=age_key, encrypt=encrypt)
         except StagingEnvError as exc:
             raise ProvisionError(
                 f"{exc} The resources exist; running provision again is safe and writes {STAGING_ENV_NAME}."

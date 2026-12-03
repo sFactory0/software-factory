@@ -36,6 +36,7 @@ def test_management_routes_require_basic_auth_and_never_return_credentials(clien
     assert status.headers["cache-control"] == "no-store"
     assert "private-refresh" not in status.text and "private-client" not in status.text
     assert client.post(f"/api/antigravity-admin/{account_id}/rename", json={"name": "Team"}).status_code == 200
+    assert client.post(f"/api/antigravity-admin/{account_id}/primary").status_code == 200
     assert client.delete(f"/api/antigravity-admin/{account_id}").json() == {"removed": True}
     assert client.get("/api/antigravity-admin").json()["accounts"] == []
     assert client.post("/api/antigravity-admin/missing/login").status_code in {404, 409}
@@ -88,8 +89,9 @@ def test_setup_retains_explicit_provider_id_and_per_account_oauth_binding(tmp_pa
 def test_host_writer_uses_saved_accounts_and_preserves_preference_after_rename(service, monkeypatch):
     from sandbox.quotas import _antigravity
     from sandbox.writing_model import _run
-    monkeypatch.setenv("ANTIGRAVITY_TOKENS", '[{"name":"Default","token":"first"},{"name":"ANV","token":"preferred"}]')
+    monkeypatch.setenv("ANTIGRAVITY_TOKENS", '[{"name":"Primary","token":"first"},{"name":"Secondary","token":"second"}]')
     rows = service.accounts()
+    service.set_primary(rows[1].id)
     service.rename(rows[1].id, "Renamed preferred account")
     monkeypatch.setenv("ANTIGRAVITY_TOKENS", '[{"name":"Do not use","token":"obsolete"}]')
     selected = []
@@ -100,7 +102,7 @@ def test_host_writer_uses_saved_accounts_and_preserves_preference_after_rename(s
             return "draft"
     monkeypatch.setattr(_antigravity, "AntigravityProfile", Profile)
     assert _run._antigravity({}, "prompt", service.store) == "draft"
-    assert selected == ["antigravity-anv"]
+    assert selected == ["antigravity-secondary"]
 
 
 def test_host_quota_labels_change_without_losing_cooldown_identity(service, signed):

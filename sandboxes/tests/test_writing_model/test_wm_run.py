@@ -33,14 +33,14 @@ def test_parse_json_object_tolerates_fences_and_chatter():
 
 
 def test_default_model_is_antigravity_and_runs_through_one_account(store, monkeypatch):
-    accounts = [("Account 1", "t1"), ("MGH", "t2"), ("ANV", "t3")]
+    accounts = [("Primary", "t1"), ("Secondary", "t2"), ("Tertiary", "t3")]
     profile = MagicMock()
     profile.generate.return_value = json.dumps(PAYLOAD)
     with patch("sandbox.quotas._antigravity.configured_profiles", return_value=accounts), \
          patch("sandbox.quotas._antigravity.AntigravityProfile", return_value=profile) as cls:
         payload, label = run_writing_json("prompt", store=store)
     assert payload == PAYLOAD and "Hydrogen" in label
-    cls.assert_called_once_with("t3")  # ANV is preferred; the others are never tried
+    cls.assert_called_once_with("t1")  # Primary (first configured account) is used; the others are never tried
     profile.generate.assert_called_once_with("prompt")
 
 

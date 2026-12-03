@@ -28,16 +28,12 @@ LOCAL_GITCONFIG = SHARED_DIR / "gitconfig"
 REMOTE_GITCONFIG = "/root/.gitconfig"
 LOCAL_SETUP_SCRIPT = _resolve_file("setup.sh", *_SCRIPTS_SEARCH_DIRS)
 REMOTE_SETUP_SCRIPT = "/root/.scripts/setup.sh"
-LOCAL_AGYQ = _resolve_file("agyq", *_SCRIPTS_SEARCH_DIRS)
-REMOTE_AGYQ = "/usr/local/bin/agyq"
 LOCAL_GHLS = _resolve_file("ghls", *_SCRIPTS_SEARCH_DIRS)
 REMOTE_GHLS = "/usr/local/bin/ghls"
 LOCAL_GHPR = _resolve_file("ghpr", *_SCRIPTS_SEARCH_DIRS)
 REMOTE_GHPR = "/usr/local/bin/ghpr"
 LOCAL_GHCLONE = _resolve_file("ghclone", *_SCRIPTS_SEARCH_DIRS)
 REMOTE_GHCLONE = "/usr/local/bin/ghclone"
-LOCAL_AGYPROFILE = _resolve_file("agyprofile", *_SCRIPTS_SEARCH_DIRS)
-REMOTE_AGYPROFILE = "/usr/local/bin/agyprofile"
 LOCAL_PUSH_REPO_ENV = _resolve_file("push_repo_env.py", *_SCRIPTS_SEARCH_DIRS)
 REMOTE_PUSH_REPO_ENV = "/usr/local/bin/push-repo-env"
 LOCAL_PULL_REPO_ENV = _resolve_file("pull_repo_env.py", *_SCRIPTS_SEARCH_DIRS)
@@ -83,26 +79,14 @@ class Tool:
     scripts_aliases: tuple[str, ...] = ()
 
 
-_SWITCH_AGY_PROFILE = ("switch-agy-profile", "switch-agy-profile.sh")
-
 TOOLS: tuple[Tool, ...] = (
     Tool("startup", LOCAL_STARTUP_SCRIPT, REMOTE_STARTUP_SCRIPT),
     Tool("aliases-bash", LOCAL_ALIASES_BASH, REMOTE_ALIASES_BASH),
     Tool("gitconfig", LOCAL_GITCONFIG, REMOTE_GITCONFIG),
     Tool("setup", LOCAL_SETUP_SCRIPT, REMOTE_SETUP_SCRIPT, chmod=Chmod.GROUP_LAST),
-    Tool("agyq", LOCAL_AGYQ, REMOTE_AGYQ, chmod=Chmod.GROUP, in_scripts_dir=True),
     Tool("ghls", LOCAL_GHLS, REMOTE_GHLS, chmod=Chmod.GROUP, in_scripts_dir=True),
     Tool("ghpr", LOCAL_GHPR, REMOTE_GHPR, chmod=Chmod.GROUP, in_scripts_dir=True),
     Tool("ghclone", LOCAL_GHCLONE, REMOTE_GHCLONE, chmod=Chmod.GROUP, in_scripts_dir=True),
-    Tool(
-        "agyprofile",
-        LOCAL_AGYPROFILE,
-        REMOTE_AGYPROFILE,
-        chmod=Chmod.GROUP,
-        in_scripts_dir=True,
-        bin_aliases=_SWITCH_AGY_PROFILE,
-        scripts_aliases=_SWITCH_AGY_PROFILE,
-    ),
     Tool(
         "push-repo-env",
         LOCAL_PUSH_REPO_ENV,

@@ -198,18 +198,13 @@ def resolve_provider_model(
     instances = settings.get("providerInstances") or {}
 
     if requested_provider == "antigravity":
-        preferred = ["antigravity", "antigravity-anv", "antigravity-mgh"]
         candidates = [
-            iid for iid in preferred if isinstance(instances.get(iid), dict) and instances[iid].get("enabled", True)
+            iid
+            for iid, cfg in instances.items()
+            if isinstance(cfg, dict)
+            and cfg.get("driver") == "antigravity"
+            and cfg.get("enabled", True)
         ]
-        for iid, cfg in instances.items():
-            if (
-                iid not in candidates
-                and isinstance(cfg, dict)
-                and cfg.get("driver") == "antigravity"
-                and cfg.get("enabled", True)
-            ):
-                candidates.append(iid)
 
         chosen = next(
             (iid for iid in candidates if (caches.get(iid) or {}).get("auth", {}).get("status") == "authenticated"),

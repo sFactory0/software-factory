@@ -134,16 +134,12 @@ class TestSandboxImageStaging(unittest.TestCase):
             REMOTE_GITCONFIG,
             LOCAL_SETUP_SCRIPT,
             REMOTE_SETUP_SCRIPT,
-            LOCAL_AGYQ,
-            REMOTE_AGYQ,
             LOCAL_GHLS,
             REMOTE_GHLS,
             LOCAL_GHPR,
             REMOTE_GHPR,
             LOCAL_GHCLONE,
             REMOTE_GHCLONE,
-            LOCAL_AGYPROFILE,
-            REMOTE_AGYPROFILE,
             LOCAL_PUSH_REPO_ENV,
             REMOTE_PUSH_REPO_ENV,
             LOCAL_PULL_REPO_ENV,
@@ -169,11 +165,9 @@ class TestSandboxImageStaging(unittest.TestCase):
             (LOCAL_ALIASES_BASH, REMOTE_ALIASES_BASH),
             (LOCAL_GITCONFIG, REMOTE_GITCONFIG),
             (LOCAL_SETUP_SCRIPT, REMOTE_SETUP_SCRIPT),
-            (LOCAL_AGYQ, REMOTE_AGYQ),
             (LOCAL_GHLS, REMOTE_GHLS),
             (LOCAL_GHPR, REMOTE_GHPR),
             (LOCAL_GHCLONE, REMOTE_GHCLONE),
-            (LOCAL_AGYPROFILE, REMOTE_AGYPROFILE),
             (LOCAL_PUSH_REPO_ENV, REMOTE_PUSH_REPO_ENV),
             (LOCAL_PULL_REPO_ENV, REMOTE_PULL_REPO_ENV),
             (LOCAL_CREATE_DB, REMOTE_CREATE_DB),
@@ -192,16 +186,12 @@ class TestSandboxImageStaging(unittest.TestCase):
     def test_developer_commands_staged_and_symlinked_system_wide(self):
         repo_root = Path(__file__).resolve().parents[2]
         from shared.image import (
-            LOCAL_AGYQ,
-            REMOTE_AGYQ,
             LOCAL_GHLS,
             REMOTE_GHLS,
             LOCAL_GHPR,
             REMOTE_GHPR,
             LOCAL_GHCLONE,
             REMOTE_GHCLONE,
-            LOCAL_AGYPROFILE,
-            REMOTE_AGYPROFILE,
             LOCAL_PUSH_REPO_ENV,
             REMOTE_PUSH_REPO_ENV,
             LOCAL_PULL_REPO_ENV,
@@ -218,21 +208,17 @@ class TestSandboxImageStaging(unittest.TestCase):
             REMOTE_POST_CHECKOUT_HOOK,
         )
 
-        self.assertEqual(REMOTE_AGYQ, "/usr/local/bin/agyq")
         self.assertEqual(REMOTE_GHLS, "/usr/local/bin/ghls")
         self.assertEqual(REMOTE_GHPR, "/usr/local/bin/ghpr")
         self.assertEqual(REMOTE_GHCLONE, "/usr/local/bin/ghclone")
-        self.assertEqual(REMOTE_AGYPROFILE, "/usr/local/bin/agyprofile")
         self.assertEqual(REMOTE_PUSH_REPO_ENV, "/usr/local/bin/push-repo-env")
         self.assertEqual(REMOTE_PULL_REPO_ENV, "/usr/local/bin/pull-repo-env")
         self.assertEqual(REMOTE_T3_USAGE_SYNC, "/usr/local/bin/t3-usage-sync")
         self.assertEqual(REMOTE_POST_CHECKOUT_HOOK, "/root/.git-hooks/post-checkout")
 
-        self.assertTrue(LOCAL_AGYQ.exists(), "scripts/agyq must exist")
         self.assertTrue(LOCAL_GHLS.exists(), "scripts/ghls must exist")
         self.assertTrue(LOCAL_GHPR.exists(), "scripts/ghpr must exist")
         self.assertTrue(LOCAL_GHCLONE.exists(), "scripts/ghclone must exist")
-        self.assertTrue(LOCAL_AGYPROFILE.exists(), "scripts/agyprofile must exist")
         self.assertTrue(LOCAL_PUSH_REPO_ENV.exists(), "scripts/push_repo_env.py must exist")
         self.assertTrue(LOCAL_PULL_REPO_ENV.exists(), "scripts/pull_repo_env.py must exist")
         self.assertTrue(LOCAL_CREATE_DB.exists(), "scripts/create_db.py must exist")
@@ -242,9 +228,6 @@ class TestSandboxImageStaging(unittest.TestCase):
         self.assertTrue(LOCAL_T3_USAGE_SYNC.exists(), "shared/t3_usage_sync.py must exist")
 
         startup_content = inlined_startup().read_text()
-        self.assertIn("chmod +x /usr/local/bin/agyq /usr/local/bin/ghls /usr/local/bin/ghpr /usr/local/bin/ghclone /usr/local/bin/agyprofile", startup_content)
-        self.assertIn("ln -sf /usr/local/bin/agyprofile /usr/local/bin/switch-agy-profile", startup_content)
-        self.assertIn("ln -sf /usr/local/bin/agyprofile /usr/local/bin/switch-agy-profile.sh", startup_content)
         self.assertIn("export PATH=\"/usr/local/bin:$PATH\"", startup_content)
 
     def test_add_local_files_if_present_stages_existing_and_skips_missing(self):

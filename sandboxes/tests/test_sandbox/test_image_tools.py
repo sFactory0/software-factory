@@ -42,16 +42,16 @@ class TestToolRegistrySelfValidation(unittest.TestCase):
     def test_alias_colliding_with_a_staged_bin_name_is_rejected(self):
         from shared.image._tools import TOOLS, validate_tools
 
-        agyq = next(t for t in TOOLS if t.name == "agyq")
-        clash = replace(agyq, name="clash", install="/usr/local/bin/clash", bin_aliases=("agyq",))
-        with self.assertRaisesRegex(ValueError, "duplicate /usr/local/bin link name: agyq"):
+        ghls = next(t for t in TOOLS if t.name == "ghls")
+        clash = replace(ghls, name="clash", install="/usr/local/bin/clash", bin_aliases=("ghls",))
+        with self.assertRaisesRegex(ValueError, "duplicate /usr/local/bin link name: ghls"):
             validate_tools((*TOOLS, clash))
 
     def test_scripts_dir_tool_must_install_under_usr_local_bin(self):
         from shared.image._tools import TOOLS, validate_tools
 
-        agyq = next(t for t in TOOLS if t.name == "agyq")
-        misplaced = replace(agyq, install="/opt/agyq")
+        ghls = next(t for t in TOOLS if t.name == "ghls")
+        misplaced = replace(ghls, install="/opt/ghls")
         with self.assertRaisesRegex(ValueError, "in_scripts_dir needs an install path under /usr/local/bin"):
             validate_tools((misplaced,))
 

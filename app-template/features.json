@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "distribution": {
     "type": "github-release",
-    "repository": "sFactory0/software-factory",
+    "repository": "YoungMahesh/software-factory",
     "tagTemplate": "app-template/{name}/v{version}",
     "assetTemplate": "{name}-{version}.tgz"
   },
