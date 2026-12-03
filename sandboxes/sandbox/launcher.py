@@ -230,7 +230,9 @@ class SandboxLauncher:
         secret_options = {"host_config": True, "log_cb": self._emit_log} if on_host else {}
         if on_host and not req.from_snapshot:
             secret_options.update(host_antigravity=True, host_opencode=True)
-        sandbox_secrets = build_sandbox_secrets(dotenv_file, **secret_options)
+        sandbox_secrets = build_sandbox_secrets(
+            dotenv_file, target_repository_name=bare_repo, **secret_options,
+        )
 
         target_tz = host_config.timezone(lambda: resolve_timezone(repo_root))
         env: dict[str, str | None] = {

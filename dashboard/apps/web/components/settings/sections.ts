@@ -85,7 +85,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "host-defaults",
     group: "workspace",
     label: "Host Defaults",
-    description: "Used by every sandbox launched afterwards. Each value saves on its own; running sandboxes keep what they started with.",
+    description: "Host settings affect newly launched sandboxes. Each value saves on its own; running sandboxes keep what they started with.",
     entries: [
       {
         id: "settings-host-git_name",

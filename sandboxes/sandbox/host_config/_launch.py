@@ -67,13 +67,13 @@ def modal_tokens() -> str | None:
     ])
 
 
-def apply_to_secrets(filtered: dict[str, str]) -> None:
+def apply_to_secrets(filtered: dict[str, str], target_repository_name: str | None = None) -> None:
     """Override the environment-derived launch secrets with the store, even when a value is unset."""
     if tokens := modal_tokens():
         filtered["MODAL_TOKENS"] = tokens
     else:
         filtered.pop("MODAL_TOKENS", None)
-    for variable, value in HostConfig().launch_env().items():
+    for variable, value in HostConfig().launch_env(target_repository_name).items():
         if value:
             filtered[variable] = value
         else:

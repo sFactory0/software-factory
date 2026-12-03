@@ -8,6 +8,7 @@ from . import _validators as validators
 from . import _connection_validators as connection_validators
 from ._github_verify import verify_github_token
 from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
+from sandbox.provenance import FACTORY_REPOSITORY_NAME
 
 
 def _tracked_ssh_public_key() -> str | None:
@@ -57,6 +58,8 @@ class Key:
     guard: Callable[[str | None, str], None] | None = None
     # Overlaid on a Factory Host by the Connection readers: the launch variable takes the stored value, or is removed.
     connection: bool = False
+    # A launch variable with a scope is delivered only when its launch context matches.
+    launch_scope: Literal["factory-repository"] | None = None
 
     def __post_init__(self) -> None:
         if self.generated and not self.secret:
@@ -66,6 +69,14 @@ class Key:
 
     def default_value(self) -> str | None:
         return self.default() if callable(self.default) else self.default
+
+
+def launch_scope_allows(key: Key, target_repository_name: str | None) -> bool:
+    """Interpret a registered launch scope using the bare target repository name."""
+    return key.launch_scope is None or (
+        key.launch_scope == "factory-repository"
+        and target_repository_name == FACTORY_REPOSITORY_NAME
+    )
 
 
 @dataclass(frozen=True)
@@ -136,7 +147,7 @@ REGISTRY = validate_registry(Registry((
     # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
     Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token, connection=True),
     Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, connection=True),
-    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True),
+    Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True, launch_scope="factory-repository"),
     # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
     Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain, connection=True),
 )))

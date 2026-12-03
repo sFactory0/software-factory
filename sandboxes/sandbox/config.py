@@ -6,12 +6,14 @@ from dataclasses import dataclass, field
 import os
 from pathlib import Path
 
+from sandbox.provenance import FACTORY_REPOSITORY_NAME
+
 # Modal's default timeout for Sandbox.create is 300s (5 minutes) if omitted; max allowed is 24 hours.
 TIMEOUT_SECS = 24 * 60 * 60  # 24 hours, Modal's maximum
 # Equal to the lifetime on purpose (ADR 0133): Modal counts only exec, stdin and Modal Tunnel
 # connections as activity, so work done through the T3 web UI looks idle and a shorter value kills live sessions.
 IDLE_TIMEOUT_SECS = TIMEOUT_SECS
-TEST_BASELINE_REPO = "software-factory"
+TEST_BASELINE_REPO = FACTORY_REPOSITORY_NAME
 
 DEFAULT_WEB_PORT = 3000
 DEFAULT_METRO_PORT = 8081

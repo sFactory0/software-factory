@@ -7,6 +7,9 @@ from pathlib import Path
 import subprocess
 
 
+FACTORY_REPOSITORY_NAME = "software-factory"
+
+
 def resolve_host_git_identity(repo_root: Path | None = None) -> dict[str, str]:
     """Dynamically resolves host Git identity from environment, .env file, or git configuration."""
     git_env: dict[str, str] = {}

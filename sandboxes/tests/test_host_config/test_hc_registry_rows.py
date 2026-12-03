@@ -11,6 +11,8 @@ from sandbox.host_config import _connections, _pools
 from sandbox.host_config._docs import render_host_config_keys
 from sandbox.host_config._registry import validate_registry
 from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
+from sandbox.host_config import HostConfig
+from sandbox._launcher_secrets import build_sandbox_secrets
 
 
 def _pool_keys():
@@ -87,3 +89,24 @@ def test_the_rendered_key_table_never_carries_a_value_or_a_default():
     text = render_host_config_keys()
     assert all(key.default not in text for key in REGISTRY.keys if isinstance(key.default, str))
     assert "AGE-SECRET-KEY" not in text
+
+
+def test_launch_scope_is_interpreted_from_any_registry_key_declaration(config):
+    scoped = Key("scoped_value", "Scoped value", launch_env="SCOPED_VALUE", default="present", launch_scope="factory-repository")
+    host = HostConfig(store=config.store, registry=Registry((scoped,)))
+
+    assert host.launch_env("software-factory") == {"SCOPED_VALUE": "present"}
+    assert host.launch_env("some-project") == {"SCOPED_VALUE": None}
+
+
+def test_secret_composition_honors_a_scope_on_an_unrelated_registry_key(tmp_path, monkeypatch):
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    monkeypatch.setattr(
+        "sandbox.host_config.REGISTRY",
+        Registry((Key("unrelated", "Unrelated", launch_env="UNRELATED_SCOPED_VALUE", launch_scope="factory-repository"),)),
+    )
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("UNRELATED_SCOPED_VALUE=present\n")
+
+    assert build_sandbox_secrets(dotenv, target_repository_name="some-project") == []
+    assert build_sandbox_secrets(dotenv, target_repository_name="software-factory")[0] == {"UNRELATED_SCOPED_VALUE": "present"}

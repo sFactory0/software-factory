@@ -140,3 +140,52 @@ def launch_options(monkeypatch, tmp_path, *, on_host, **args):
 def test_host_launches_ask_for_host_configuration_and_local_cli_launches_do_not(monkeypatch, tmp_path, args, on_host, expected):
     options = launch_options(monkeypatch, tmp_path, on_host=on_host, **args)
     assert bool(options.get("host_config")) is expected
+
+
+def test_testing_launch_for_factory_baseline_keeps_factory_repository_scope(monkeypatch, tmp_path):
+    monkeypatch.setenv("GH_TOKEN", "not-a-real-token")
+    monkeypatch.setenv("GH_ORG_NAME", "example-org")
+
+    options = launch_options(
+        monkeypatch, tmp_path, on_host=False, repo="example-org/software-factory", testing=True,
+    )
+
+    assert options["target_repository_name"] == "software-factory"
+
+
+def test_snapshot_launch_without_a_repository_fails_closed(monkeypatch, tmp_path):
+    options = launch_options(monkeypatch, tmp_path, on_host=True, from_snapshot="im-snapshot")
+
+    assert options["target_repository_name"] is None
+
+
+def test_factory_repository_launch_gets_the_saved_resource_plane_token(host, dotenv):
+    host.save("resource_plane_admin_token", SECRET)
+
+    data = secrets(dotenv, host_config=True, target_repository_name="software-factory")
+
+    assert data["RESOURCE_PLANE_ADMIN_TOKEN"] == SECRET
+
+
+@pytest.mark.parametrize("target_repository_name", ["my-project", None])
+def test_project_and_standalone_launches_drop_resource_plane_token(host, dotenv, target_repository_name):
+    host.save("resource_plane_admin_token", SECRET)
+
+    data = secrets(dotenv, host_config=True, target_repository_name=target_repository_name)
+
+    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in data
+
+
+def test_scratch_builder_launch_drops_token_from_dotenv(host, tmp_path):
+    host.save("resource_plane_admin_token", SECRET)
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(f"RESOURCE_PLANE_ADMIN_TOKEN={SECRET}\n")
+
+    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv, host_config=True, target_repository_name=None)
+
+
+def test_local_project_launch_filters_scoped_values_without_host_config(tmp_path):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(f"RESOURCE_PLANE_ADMIN_TOKEN={SECRET}\n")
+
+    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv, target_repository_name="my-project")
