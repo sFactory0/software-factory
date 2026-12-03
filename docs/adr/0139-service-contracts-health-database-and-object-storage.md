@@ -13,7 +13,7 @@ Each service package implements a contract, and Feature Version `1.0.0` is its f
 - The connection string comes from `DATABASE_URL`, and trust in the Resource Plane's certificate authority comes from `RESOURCE_PLANE_CA_CERT`.
 - Factory tables live in the `factory` Postgres schema with migrations shipped in the package. The project's tables stay in its own schema and migration folder.
 - The web workspace has a `db:migrate` script that runs the factory's migrations first and then the project's. The compose `migrate` service runs it.
-- `checks.database` runs a trivial query. From `db` 1.1.0 it also confirms that the factory migrations were applied: each factory migration folder's tracking table (`drizzle.__factory_<name>_migrations`) must hold at least as many rows as the folder has migrations, otherwise the check is `unavailable`. A deploy whose `migrate` step did not run then fails verification instead of being recorded (issue #246). The default folder is the package's own `dbMigrations`; a project that also applies `authMigrations` passes `[dbMigrations, authMigrations]` to `databaseCheck`.
+- `checks.database` runs a trivial query. From `db` 1.1.0 it also confirms that the factory migrations were applied: the tracking table `drizzle.__factory_db_migrations` must hold at least as many rows as the package ships migrations, otherwise the check is `unavailable`. A deploy whose `migrate` step did not run then fails verification instead of being recorded (issue #246). The count is a constant in the package, checked against the migrations folder by a test, because the health route is bundled and cannot read the folder at runtime.
 - The local Postgres definition uses the Resource Plane's major version.
 
 ## Authentication

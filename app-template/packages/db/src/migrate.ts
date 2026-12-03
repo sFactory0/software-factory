@@ -2,6 +2,9 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import { factoryTrackingTable, TRACKING_SCHEMA } from "./tracking.js";
+
+export { factoryTrackingTable, TRACKING_SCHEMA };
 
 /** A folder of migrations that ships with a factory package. */
 export interface FactoryMigrationFolder {
@@ -31,15 +34,7 @@ export interface RunMigrationsOptions {
   projectMigrationsFolder?: string;
 }
 
-/** The schema that holds every tracking table. It is never `factory`. */
-export const TRACKING_SCHEMA = "drizzle";
-
 const NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
-
-/** Each factory folder is tracked in its own table, `drizzle.__factory_<name>_migrations`. */
-export function factoryTrackingTable(name: string): string {
-  return `__factory_${name}_migrations`;
-}
 
 function requireFolder(folder: string, owner: string): void {
   if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {

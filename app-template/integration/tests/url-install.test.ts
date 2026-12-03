@@ -147,7 +147,7 @@ describe("factory packages as URL dependencies of a project", () => {
   it("computes the URL of every packed tarball from features.json", () => {
     expect(distribution.type).toBe("github-release");
     expect(urls.web).toMatch(/\/app-template\/web\/v1\.0\.0\/web-1\.0\.0\.tgz$/);
-    expect(urls.db).toMatch(/\/app-template\/db\/v1\.0\.0\/db-1\.0\.0\.tgz$/);
+    expect(urls.db).toMatch(/\/app-template\/db\/v1\.1\.0\/db-1\.1\.0\.tgz$/);
   });
 
   describe.each(managers)("$name", (manager) => {

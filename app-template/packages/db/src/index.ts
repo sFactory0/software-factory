@@ -1,7 +1,7 @@
 export { resolveDatabaseConfig, DEFAULT_LOCAL_DATABASE_URL } from "./config.js";
 export type { DatabaseConfig } from "./config.js";
 export { createDb, databaseCheck } from "./client.js";
-export type { CreateDbOptions, DatabaseCheckOptions, Queryable } from "./client.js";
+export type { CreateDbOptions, Queryable } from "./client.js";
 export {
   dbMigrations,
   factoryTrackingTable,

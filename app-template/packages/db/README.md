@@ -8,16 +8,11 @@ import { createDb, databaseCheck, runMigrations } from "@repo/db"; // alias for 
 
 ## Health check
 
-`databaseCheck(db, options?)` returns the probe for `createHealthHandler({ database: ... })`. It runs `select 1` and then confirms that every factory migration folder was applied: the tracking table `drizzle.__factory_<name>_migrations` must exist and hold at least as many rows as the folder has migrations. Otherwise the check is `unavailable`, which is how a deploy that skipped the compose `migrate` service shows up in `/api/health` and in `projects verify`. The check only reads and never throws.
+`databaseCheck(db)` returns the probe for `createHealthHandler({ database: ... })`. It runs `select 1` and then confirms that the factory migrations were applied: the tracking table `drizzle.__factory_db_migrations` must exist and hold at least as many rows as the package ships migrations (`DB_MIGRATION_COUNT` in `src/migration-count.ts`). Otherwise the check is `unavailable`, which is how a deploy that skipped the compose `migrate` service shows up in `/api/health` and in `projects verify`. More rows than the count, from a later package version, are fine. The check only reads and never throws.
 
-```ts
-databaseCheck(db); // the package's own dbMigrations
-databaseCheck(db, { factoryMigrations: [dbMigrations, authMigrations] }); // when the project also applies the auth migrations
-```
+The count is a constant, not a read of the `migrations/` folder, so a route that imports `databaseCheck` has nothing for a bundler to follow: `new URL("../migrations", import.meta.url)` in `migrate.ts` breaks a Next/Turbopack build and, once bundled, no longer points into the package. A test fails when the number of folders in `migrations/` differs from the count, so when you generate a migration with `pnpm db:generate`, update the constant. Nothing in `client.ts` may import `migrate.ts`.
 
-Upgrading from `1.0.0` to `1.1.0`: pass the same `factoryMigrations` list to `databaseCheck` as to `runMigrations`. A project with `auth` that keeps `databaseCheck(db)` still reports `ok`, but only confirms the `db` migrations.
-
-Regenerate the factory migrations with `pnpm db:generate` inside `app-template/packages/db`. See [`app-template/README.md`](../../README.md) and ADR 0139.
+Upgrading from `1.0.0` needs no code change: update the dependency and deploy so the `migrate` service runs.
 
 ## Payload files
 

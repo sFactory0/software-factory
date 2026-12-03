@@ -65,8 +65,7 @@ def test_glue_files_are_written_once_from_the_templates(tmp_path):
     assert "createAuth({ db, schema: authSchema })" in (web / "lib" / "auth.ts").read_text(encoding="utf-8")
     assert "toNextJsHandler" in (web / "app" / "api" / "auth" / "[...all]" / "route.ts").read_text(encoding="utf-8")
     health = (web / "app" / "api" / "health" / "route.ts").read_text(encoding="utf-8")
-    # With auth the health check confirms the same migration folders that scripts/migrate.mjs applies.
-    assert "databaseCheck(db, { factoryMigrations: [dbMigrations, authMigrations] })" in health and "createHealthHandler" in health
+    assert "databaseCheck(db)" in health and "createHealthHandler" in health
     migrate = (web / "scripts" / "migrate.mjs").read_text(encoding="utf-8")
     assert "factoryMigrations: [dbMigrations, authMigrations]" in migrate
 
@@ -75,8 +74,6 @@ def test_database_without_auth_migrates_only_the_database_tables(tmp_path):
     web = scaffold(tmp_path, db=True, auth=False).project_dir / "apps" / "web"
     migrate = (web / "scripts" / "migrate.mjs").read_text(encoding="utf-8")
     assert "factoryMigrations: [dbMigrations]," in migrate and "authMigrations" not in migrate
-    health = (web / "app" / "api" / "health" / "route.ts").read_text(encoding="utf-8")
-    assert "databaseCheck(db)" in health and "authMigrations" not in health
     assert not (web / "lib" / "auth.ts").exists()
     assert "@repo/auth" not in web_manifest(web.parent.parent)["dependencies"]
 
