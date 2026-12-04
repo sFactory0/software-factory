@@ -25,7 +25,7 @@ def staged(github):
 
 
 def pull(dest, **kw):
-    return pull_repo_env(repo_name=REPO, org_name=OWNER, dest_file=dest, gh_token="token", age_key="key", name="staging.env", **kw)
+    return pull_repo_env(repo_name=REPO, org_name=OWNER, dest_file=dest, gh_token="token", name="staging.env", **kw)
 
 
 def test_named_pull_writes_exactly_the_destination_with_owner_only_mode(staged, tmp_path, monkeypatch):
@@ -74,10 +74,16 @@ def test_named_pull_error_does_not_echo_values(staged, tmp_path, monkeypatch, ca
     assert SECRET not in capsys.readouterr().err
 
 
+def test_named_pull_fails_closed_without_staging_key(staged, tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("STAGING_AGE_PRIVATE_KEY", raising=False)
+    assert not pull(tmp_path / "staging.env")
+    assert "staging_age_private_key" in capsys.readouterr().err
+
+
 def test_command_line_selects_a_file_by_name(staged, tmp_path, monkeypatch, capsys):
     (tmp_path / ".git").mkdir()
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["pull-repo-env", "-r", REPO, "-o", OWNER, "-t", "token", "-k", "key", "--name", "staging.env", "-d", "mine.env"])
+    monkeypatch.setattr(sys, "argv", ["pull-repo-env", "-r", REPO, "-o", OWNER, "-t", "token", "-k", "wrong-key", "--name", "staging.env", "-d", "mine.env"])
     with pytest.raises(SystemExit) as done:
         pull_module.main()
     assert done.value.code == 0 and (tmp_path / "mine.env").read_text() == STAGING
@@ -125,6 +131,13 @@ def test_deploy_stops_rather_than_run_without_credentials_it_cannot_read(staged,
     with pytest.raises(RuntimeError, match="Staging Credentials") as raised:
         base_env()
     assert SECRET not in str(raised.value)
+
+
+def test_deploy_fails_closed_without_staging_key_even_when_default_key_exists(staged, monkeypatch):
+    monkeypatch.delenv("STAGING_AGE_PRIVATE_KEY", raising=False)
+    monkeypatch.setenv("AGE_PRIVATE_KEY", "not-the-staging-key")
+    with pytest.raises(RuntimeError, match="staging_age_private_key.*STAGING_AGE_PRIVATE_KEY"):
+        base_env()
 
 
 def test_local_deploys_never_read_the_config_store_staging_file(staged, tmp_path):

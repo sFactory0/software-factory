@@ -67,7 +67,7 @@ modal-sandbox projects provision my-app database object-storage
 modal-sandbox projects provision my-app database auth --signup-email owner@example.com
 ```
 
-Provisioning creates empty resources and stores Staging Credentials in the Central Config Store. It moves no existing data. The operator is responsible for planning and performing data movement. Staging Credentials stay out of Development Sandboxes. If an operator needs local staging data, they must explicitly pull `staging.env` to an operator-controlled machine:
+Provisioning creates empty resources and stores Staging Credentials in the Central Config Store. It moves no existing data. The operator is responsible for planning and performing data movement. Staging Credentials stay out of Development Sandboxes. `staging.env` uses the separate Staging Key (`staging_age_private_key` in Host Configuration, `STAGING_AGE_PRIVATE_KEY` in factory-repository sandboxes); the global Age recipient overrides do not apply. If an operator needs local staging data, they must explicitly pull `staging.env` to an operator-controlled machine that has the Staging Key:
 
 ```bash
 pull-repo-env -r my-app --name staging.env --dest /secure/operator-only/my-app-staging.env

@@ -77,7 +77,10 @@ class FakeGitHub:
 
 @pytest.fixture
 def github(monkeypatch):
+    from pyrage.x25519 import Identity
+
     fake = FakeGitHub()
+    monkeypatch.setenv("STAGING_AGE_PRIVATE_KEY", str(Identity.generate()))
     monkeypatch.setenv("AGE_RECIPIENT", "age1testrecipient")
     monkeypatch.setattr("sandbox.config_store.github_json_request", fake)
     monkeypatch.setattr("sandbox.env_store.decrypt_sops_payload", fake_decrypt)

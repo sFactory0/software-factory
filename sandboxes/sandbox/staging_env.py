@@ -80,6 +80,32 @@ class StagingEnvConflict(StagingEnvError):
     """``staging.env`` changed (or appeared) between the read and the conditional write."""
 
 
+def resolve_staging_age_key(explicit_key: str | None = None) -> tuple[str, str]:
+    """Return the Staging Key and its derived recipient, without consulting default Age settings."""
+    key = explicit_key.strip() if explicit_key and explicit_key.strip() else None
+    if key is None:
+        from sandbox import host_config
+
+        if host_config.on_factory_host():
+            from sandbox.host_config import HostConfig
+
+            key = HostConfig().resolve("staging_age_private_key") or None
+        else:
+            key = os.environ.get("STAGING_AGE_PRIVATE_KEY")
+            key = key.strip() if key and key.strip() else None
+    if not key:
+        raise StagingEnvError(
+            "Staging Key is missing. Configure staging_age_private_key in Host Configuration "
+            "or set STAGING_AGE_PRIVATE_KEY."
+        )
+    try:
+        from pyrage.x25519 import Identity
+
+        return key, str(Identity.from_str(key).to_public())
+    except Exception:  # noqa: BLE001 - parser errors must not expose the private key
+        raise StagingEnvError("Configured Staging Key (staging_age_private_key / STAGING_AGE_PRIVATE_KEY) is malformed.") from None
+
+
 def is_staging_env_name(filename: str | os.PathLike[str]) -> bool:
     """True for any spelling of the staging file name: any directory part, any letter case."""
     base = str(filename).replace("\\", "/").rsplit("/", 1)[-1]
@@ -139,21 +165,27 @@ def read_staging_env(
     store: CentralConfigStore, repo: str, *, age_key: str | None = None, decrypt: Decrypt | None = None,
 ) -> StagingEnv:
     """Read and decrypt ``env/<repo>/staging.env``; a missing file is an empty ``StagingEnv`` with ``sha=None``."""
-    from sandbox.env_store import parse_env_text, resolve_age_key
+    from sandbox.env_store import parse_env_text
 
     stored = store.read(staging_env_path(repo))
     if stored is None:
         return StagingEnv({}, None)
     try:
-        plaintext = (decrypt or _sops_decrypt(resolve_age_key(age_key)))(stored.content.decode("utf-8"))
+        key, _recipient = resolve_staging_age_key(age_key)
+        plaintext = (decrypt or _sops_decrypt(key))(stored.content.decode("utf-8"))
     except Exception as exc:  # noqa: BLE001 - sops stderr and decoder errors may echo content
-        raise StagingEnvError(f"Could not decrypt {STAGING_ENV_NAME} for {repo} ({type(exc).__name__}).") from None
+        if isinstance(exc, StagingEnvError):
+            raise
+        raise StagingEnvError(
+            f"{STAGING_ENV_NAME} for {repo} has not been migrated yet; run the staging key migration "
+            f"on the Factory Host. ({type(exc).__name__})"
+        ) from None
     return StagingEnv(parse_env_text(plaintext), stored.sha)
 
 
 def write_staging_env(
     store: CentralConfigStore, repo: str, values: dict[str, str], *, expected_sha: str | None,
-    recipient: str | None = None, age_key: str | None = None,
+    age_key: str | None = None,
     encrypt: Encrypt | None = None, message: str | None = None,
 ) -> None:
     """Encrypt and write conditionally: ``expected_sha=None`` creates only, otherwise replaces that exact version."""
@@ -162,8 +194,11 @@ def write_staging_env(
     path = staging_env_path(repo)
     plaintext = serialize_env_dict(values)
     try:
-        ciphertext = (encrypt or _sops_encrypt(recipient, age_key=age_key))(plaintext)
+        key, staging_recipient = resolve_staging_age_key(age_key)
+        ciphertext = (encrypt or _sops_encrypt(staging_recipient, age_key=key))(plaintext)
     except Exception as exc:  # noqa: BLE001
+        if isinstance(exc, StagingEnvError):
+            raise
         raise StagingEnvError(f"Could not encrypt {STAGING_ENV_NAME} for {repo} ({type(exc).__name__}).") from None
     # Never commit anything that could be plaintext: it must look like SOPS output and hide every longer value.
     if not is_encrypted_sops_payload(ciphertext) or any(len(v) >= 8 and v in ciphertext for v in values.values()):
@@ -204,10 +239,18 @@ def read_env_file_text(
         return None
     try:
         text = stored.content.decode("utf-8")
+        key = resolve_staging_age_key(age_key)[0] if is_staging_env_name(name) else resolve_age_key(age_key)
         if decrypt is not None:
             return decrypt(text)
-        return decrypt_sops_payload(text, age_private_key=resolve_age_key(age_key), target_filename=name)
+        return decrypt_sops_payload(text, age_private_key=key, target_filename=name)
     except Exception as exc:  # noqa: BLE001 - sops stderr may echo content
+        if isinstance(exc, StagingEnvError):
+            raise
+        if is_staging_env_name(name):
+            raise StagingEnvError(
+                f"{name} for {repo} has not been migrated yet; run the staging key migration "
+                f"on the Factory Host. ({type(exc).__name__})"
+            ) from None
         raise StagingEnvError(f"Could not decrypt {name} for {repo} ({type(exc).__name__}).") from None
 
 

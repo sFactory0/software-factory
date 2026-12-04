@@ -16,7 +16,7 @@ from sandbox.projects._provision import (
     database_name_for,
     provision_project,
 )
-from sandbox.staging_env import staging_env_path
+from sandbox.staging_env import StagingEnvError, staging_env_path
 
 from .conftest import OWNER, REPO, fake_decrypt
 
@@ -105,6 +105,13 @@ def test_database_and_object_storage_write_adr_0139_variables_with_one_create_on
     # The operator's machine path is not recorded; the Resource Plane's own relative form is.
     assert values["DATABASE_URL"].endswith("/my_app?sslmode=verify-full&sslrootcert=ca.crt")
     assert connected.writes == [(PATH, connected.files[PATH][0], None)]
+
+
+def test_missing_staging_key_stops_provision_before_resource_creation(connected, plane, monkeypatch):
+    monkeypatch.delenv("STAGING_AGE_PRIVATE_KEY", raising=False)
+    with pytest.raises(StagingEnvError, match="staging_age_private_key.*STAGING_AGE_PRIVATE_KEY"):
+        run(plane, ["database"])
+    assert plane.calls == [] and connected.writes == []
 
 
 def test_credentials_are_encrypted_at_rest_and_never_printed(connected, plane, capsys):

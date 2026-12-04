@@ -28,6 +28,18 @@ def test_a_failed_deploy_leaves_the_manifest_unchanged_and_hides_secrets(tmp_pat
     assert "Docker build failed" in report.message and TOKEN not in render_report(report)
 
 
+def test_missing_staging_key_in_deploy_path_blocks_verify_and_recording(tmp_path):
+    deploy = FakeDeploy(RuntimeError(
+        "Cannot deploy my-app without its Staging Credentials: "
+        "Staging Key is missing. Configure staging_age_private_key or STAGING_AGE_PRIVATE_KEY."
+    ))
+    harness = Harness(tmp_path, deploy=deploy)
+    report = run(harness)
+    assert report.failed_stage == "deploy"
+    assert "STAGING_AGE_PRIVATE_KEY" in report.message
+    assert harness.manifest_unchanged() and harness.health.urls == []
+
+
 @pytest.mark.parametrize("body, reason", [
     ({"status": "degraded", "checks": {"database": "unavailable"}}, "checks.database is 'unavailable'"),
     ({"status": "ok", "checks": {}}, "reports no checks.database"),

@@ -28,6 +28,7 @@ from sandbox.staging_env import (
     merge_staging_values,
     read_staging_env,
     write_staging_env,
+    resolve_staging_age_key,
 )
 
 # Provisioning order matters only for readable output; ``auth`` needs the database key to exist.
@@ -153,8 +154,10 @@ def provision_project(
     if manifests.read(repo)[0] is None:
         raise ProvisionError(f"{owner}/{repo} is not connected; run 'modal-sandbox projects connect {repo}' first.")
 
+    # Fail before creating resources when this machine cannot read and write the Staging Key file.
+    staging_key, _staging_recipient = resolve_staging_age_key(age_key)
     # Read first: a file we cannot decrypt must stop us before any resource is created.
-    current = read_staging_env(store, repo, age_key=age_key, decrypt=decrypt)
+    current = read_staging_env(store, repo, age_key=staging_key, decrypt=decrypt)
     if "auth" in plan and "database" not in plan and DATABASE_URL_KEY.name not in current.values:
         raise ProvisionError(
             "auth stores its accounts in the database: provision database as well, or provision it first."
@@ -201,7 +204,7 @@ def provision_project(
     if merge.changed:
         try:
             write_staging_env(store, repo, merge.values, expected_sha=current.sha,
-                              age_key=age_key, encrypt=encrypt)
+                              age_key=staging_key, encrypt=encrypt)
         except StagingEnvError as exc:
             raise ProvisionError(
                 f"{exc} The resources exist; running provision again is safe and writes {STAGING_ENV_NAME}."

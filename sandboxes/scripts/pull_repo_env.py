@@ -289,7 +289,8 @@ def main() -> None:
         org_name=args.org,
         dest_file=dest,
         gh_token=args.token,
-        age_key=args.key,
+        # The CLI's generic --key must never override the Staging Key for this file.
+        age_key=None if args.name and args.name.casefold() == "staging.env" else args.key,
         optional=args.optional,
         name=args.name,
         force=args.force,
