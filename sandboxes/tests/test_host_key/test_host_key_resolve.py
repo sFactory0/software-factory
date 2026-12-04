@@ -16,6 +16,7 @@ from sandbox.infra_deploy import check_ssh_connection
 
 CONFIG = VpsSshConfig(host=HOST, key_path=__import__("pathlib").Path("/k"), port=2222)
 PINNED = known_hosts_line(HOST, "ssh-ed25519", 1, 2222) + "\n"
+REAL_OPEN_STORE = _store.open_store  # captured before conftest's autouse fixture replaces it
 
 
 def use_store(monkeypatch, store):
@@ -71,6 +72,22 @@ def test_a_store_without_this_host_counts_as_unpinned(monkeypatch):
     use_store(monkeypatch, FakeStore(known_hosts_line("other.test", "ssh-ed25519", 9) + "\n"))
     with pytest.raises(host_key.HostKeyNotPinned):
         host_key.ensure_known_hosts(CONFIG)
+
+
+def test_a_key_pinned_for_another_port_is_named_in_the_message(monkeypatch):
+    use_store(monkeypatch, FakeStore(known_hosts_line(HOST, "ssh-ed25519", 1) + "\n"))
+    with pytest.raises(host_key.HostKeyNotPinned) as raised:
+        host_key.ensure_known_hosts(CONFIG)
+    message = str(raised.value)
+    assert f"checked host {HOST}, port 2222" in message and "port 22," in message and "per host and port" in message
+
+
+def test_an_unconfigured_store_names_the_settings_to_set(monkeypatch):
+    monkeypatch.setattr("sandbox.host_key._store.resolve_gh_token", lambda extra=None: None)
+    monkeypatch.setattr("sandbox.host_key._store.resolve_gh_org", lambda extra=None: None)
+    with pytest.raises(_store.StoreNotConfigured) as raised:
+        REAL_OPEN_STORE()  # the real function, captured before the autouse fixture replaced it
+    assert "GH_TOKEN" in str(raised.value) and "GH_ORG_NAME" in str(raised.value) and ".env" in str(raised.value)
 
 
 def test_an_unreachable_store_says_so_instead_of_unpinned(monkeypatch):

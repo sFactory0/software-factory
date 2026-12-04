@@ -17,10 +17,9 @@ def pin_for_snapshot(config) -> str:
 
     path = ensure_known_hosts(config)
     text = read_local(path) or ""
-    pattern = host_pattern(config.host, int(config.port)).lower()
-    selected = [line for line in text.splitlines()
-                if line.split() and pattern in (name.lower() for name in line.split()[0].split(","))]
-    return validate_snapshot_pin("\n".join(selected), config.host, int(config.port))
+    host, port = config.host, int(config.port)
+    selected = [f"{host_pattern(host, port)} {kind} {key}" for kind, key in lines_for(text, host, port)]
+    return validate_snapshot_pin("\n".join(selected), host, port)
 
 
 def validate_snapshot_pin(text: str | None, host: str, port: int) -> str:

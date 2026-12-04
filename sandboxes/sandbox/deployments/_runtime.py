@@ -30,6 +30,7 @@ from sandbox.dashboard_deploy import (
     sync_dashboard_to_vps,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
+from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
 from ._ghcr import build_stack_images, ensure_stack_images, ghcr_registry_env
@@ -73,13 +74,18 @@ class DeploymentRuntime:
         )
 
     def _run_ssh(self, cfg: VpsSshConfig, script: str, *, timeout: int = 180) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
+        result = subprocess.run(
             build_ssh_cmd(cfg, script),
             timeout=timeout,
             capture_output=True,
             text=True,
             check=False,
         )
+        if result.returncode != 0:
+            explanation = explain_ssh_failure(result.stderr or "", cfg.host, cfg.port)
+            if explanation:
+                raise HostKeyError(explanation)
+        return result
 
     def version(self) -> dict:
         response = httpx.get(f"{self.origin}/api/version", auth=self.auth, timeout=20, follow_redirects=False)

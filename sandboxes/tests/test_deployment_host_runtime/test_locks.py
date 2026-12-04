@@ -1,12 +1,67 @@
 """Cross-kind lock grouping remains consistent across workers and recovery."""
 
-import pytest
+import base64
+from pathlib import Path
+import struct
 import subprocess
 import time
-from pathlib import Path
 
-from sandbox.deployment_host._locks import target_group, target_lock
+import pytest
+
+from sandbox import host_key
 from sandbox._infra_helpers import VpsSshConfig, build_ssh_cmd
+from sandbox.deployment_host import _locks
+from sandbox.deployment_host._locks import remote_target_lock, target_group, target_lock
+from sandbox.host_key import FACTORY_HOST_KNOWN_HOSTS, write_job_known_hosts
+
+HOST = "factory-host.test"
+
+
+def _pin(port: int) -> str:
+    name = b"ssh-ed25519"
+    key = base64.b64encode(struct.pack(">I", len(name)) + name + struct.pack(">I", 32) + b"\x05" * 32).decode()
+    return f"[{HOST}]:{port} ssh-ed25519 {key}\n"
+
+
+def _deployment_values():
+    return {
+        "RESOURCE_PLANE_SSH_HOST": HOST,
+        "RESOURCE_PLANE_SSH_PORT": "2222",
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "private-key",
+        FACTORY_HOST_KNOWN_HOSTS: _pin(2222),
+    }
+
+
+def _deployment_env(monkeypatch, tmp_path, values):
+    known_hosts = write_job_known_hosts(values, tmp_path / "known_hosts")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_HOST", "1")
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_KNOWN_HOSTS_FILE", str(known_hosts))
+
+
+def test_a_changed_host_key_is_not_reported_as_a_busy_target(monkeypatch, tmp_path):
+    values = _deployment_values()
+    _deployment_env(monkeypatch, tmp_path, values)
+    changed = subprocess.CompletedProcess(
+        [], 255, stdout="", stderr="@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@\n"
+    )
+    monkeypatch.setattr(_locks.subprocess, "run", lambda *args, **kwargs: changed)
+    with pytest.raises(host_key.HostKeyError) as raised:
+        with remote_target_lock("dashboard", values):
+            pass
+    message = str(raised.value)
+    assert "changed" in message and "modal-sandbox host pin" in message
+    assert "busy" not in message
+
+
+def test_a_non_key_ssh_failure_is_still_reported_as_busy(monkeypatch, tmp_path):
+    values = _deployment_values()
+    _deployment_env(monkeypatch, tmp_path, values)
+    busy = subprocess.CompletedProcess([], 1, stdout="", stderr="flock: failed to get lock\n")
+    monkeypatch.setattr(_locks.subprocess, "run", lambda *args, **kwargs: busy)
+    with pytest.raises(RuntimeError, match="target is busy"):
+        with remote_target_lock("resources", values):
+            pass
 
 
 def test_dashboard_and_resources_share_lock(tmp_path):

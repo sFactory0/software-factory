@@ -1,6 +1,7 @@
 """Deployment adapter contracts tested without contacting Modal or SSHing to a real VPS."""
 
 import subprocess
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
@@ -9,6 +10,7 @@ from sandbox.dashboard_deploy import find_dashboard_source_dir
 from sandbox.deployments._configuration import encode_configuration, write_snapshot
 from sandbox.deployments._runtime import DeploymentRuntime
 from sandbox.deployments._source import _git
+from sandbox.host_key import HostKeyError
 
 COMMIT = "a" * 40
 OLD_COMMIT = "b" * 40
@@ -202,3 +204,15 @@ def test_selected_backend_definition_can_be_validated_without_a_cloud_deployment
     runtime.values = {}
     runtime.log = lambda message: None
     runtime.preflight_backend(Path(__file__).resolve().parents[2])
+
+
+def test_run_ssh_translates_a_changed_host_key_instead_of_returning_stderr():
+    runtime = object.__new__(DeploymentRuntime)
+    cfg = SimpleNamespace(host="factory-host.test", port=2222)
+    refused = subprocess.CompletedProcess([], 255, stdout="", stderr="WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!\n")
+    with (
+        patch("sandbox.deployments._runtime.build_ssh_cmd", return_value=["ssh"]),
+        patch("sandbox.deployments._runtime.subprocess.run", return_value=refused),
+    ):
+        with pytest.raises(HostKeyError, match="modal-sandbox host pin"):
+            runtime._run_ssh(cfg, "true")

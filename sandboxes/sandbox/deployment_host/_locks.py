@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
+from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 
 
@@ -60,6 +61,9 @@ def remote_target_lock(kind: str, values: dict[str, str]):
             capture_output=True, text=True, timeout=30,
         )
         if result.returncode:
+            explanation = explain_ssh_failure(result.stderr or "", cfg.host, cfg.port)
+            if explanation:
+                raise HostKeyError(explanation)
             raise RuntimeError("Remote deployment target is busy; an earlier host operation may still be running")
         old_mode = os.environ.get("FACTORY_DEPLOYMENT_REMOTE_LOCK")
         old_path = os.environ.get("FACTORY_DEPLOYMENT_REMOTE_LOCK_PATH")
