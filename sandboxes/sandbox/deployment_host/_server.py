@@ -125,8 +125,5 @@ def health():
 
 if __name__ == "__main__":
     import uvicorn
-    from sandbox.host_key import use_headless_policy
-
-    use_headless_policy()  # a headless container: no operator, no Central Config Store (ADR 0143)
 
     uvicorn.run(app, host=os.environ.get("HOST", "0.0.0.0"), port=int(os.environ.get("PORT", "8000")))

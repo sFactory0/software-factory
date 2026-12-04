@@ -56,19 +56,14 @@ class DashboardDeployStatusResponse(BaseModel):
 
 
 def ensure_headless_ssh_config(ssh_dir: Path | None = None) -> None:
-    """Configures non-interactive SSH host key acceptance for headless Modal deploy workers.
-
-    This is the mechanism of the ``headless`` host-key policy (ADR 0143): headless processes cannot read the pinned
-    key from the Central Config Store, so ``build_ssh_cmd`` adds no host-key option for them and this ``accept-new``
-    default applies, as it did before pinning. Operator CLI paths do not rely on it: their explicit options win.
-    """
+    """Configures non-interactive SSH without choosing a host-key policy."""
     target_dir = ssh_dir or (Path.home() / ".ssh")
     target_dir.mkdir(parents=True, exist_ok=True)
     target_dir.chmod(0o700)
     cfg_path = target_dir / "config"
     existing = cfg_path.read_text(encoding="utf-8") if cfg_path.is_file() else ""
-    if "StrictHostKeyChecking accept-new" not in existing:
-        block = "Host *\n  BatchMode yes\n  StrictHostKeyChecking accept-new\n"
+    if "BatchMode yes" not in existing:
+        block = "Host *\n  BatchMode yes\n"
         content = (existing.rstrip() + "\n\n" + block) if existing.strip() else block
         cfg_path.write_text(content, encoding="utf-8")
     cfg_path.chmod(0o600)

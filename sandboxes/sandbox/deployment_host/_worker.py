@@ -5,7 +5,7 @@ import logging
 import os
 import time
 
-from sandbox.host_key import use_headless_policy
+from sandbox.host_key import HostKeyError
 from ._store import DeploymentStore
 from ._execution import execute_job
 from ._locks import target_lock
@@ -36,8 +36,10 @@ def run(kind: str, *, store=None, stop=lambda: False, idle_seconds: float = 1.0)
             LOG.error("Deployment %s/%s stopped (%s)", kind, record.deploy_id, type(exc).__name__)
             current = database.get(kind, record.deploy_id)
             if current and current.status == "queued" and not current.claimed_by:
+                error = (str(exc) if isinstance(exc, HostKeyError) else
+                         f"Deployment could not start ({type(exc).__name__}); inspect worker configuration and logs.")
                 database.update(kind, record.deploy_id, status="failed", current_label="Could not start deployment",
-                                error=f"Deployment could not start ({type(exc).__name__}); inspect worker configuration and logs.")
+                                error=error)
             time.sleep(idle_seconds)
 
 
@@ -45,7 +47,6 @@ def main():
     parser = argparse.ArgumentParser(description="Run a Factory Host deployment worker")
     parser.add_argument("--kind", choices=("dashboard", "resources", "docs"), required=True)
     args = parser.parse_args()
-    use_headless_policy()  # this container cannot read the Central Config Store (ADR 0143)
     run(args.kind)
 
 

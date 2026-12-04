@@ -478,7 +478,7 @@ Backups are written with mode `0600`. A plain backup contains all credentials an
 
 Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine and sandbox then gets the pin from the Central Config Store.
 
-The Deployment Backend workers and API are headless: they cannot read the Central Config Store, so they keep their previous `accept-new` SSH behavior for now and do not need the pin. Everything else (operator CLI paths and Development Sandboxes) is strict.
+Deployment Backend jobs and explicit recovery use the Factory Host key carried in their immutable configuration snapshot. `deployment refresh-config` reads the pin from the local copy or Central Config Store; jobs use strict verification and fail without changing the pin if the host key differs.
 
 ### `modal-sandbox host pin`
 
@@ -493,6 +493,8 @@ modal-sandbox host pin --confirm SHA256:<fingerprint>
 It reads `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_PORT` and `RESOURCE_PLANE_SSH_USER` (the same settings as `infra deploy`), fetches the host's public keys with `ssh-keyscan` **without trusting them**, and prints each key's type and SHA256 fingerprint with the host and port (and the key currently pinned, if any). Compare a fingerprint with one you get another way, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host or the provider's console. Nothing is written until you confirm: type `yes` at the prompt (pins every key listed), or pass `--confirm SHA256:<fingerprint>`, which must equal a fingerprint fetched by that same run and pins that key only (repeat the flag for several keys). A fingerprint that was not just fetched writes nothing.
 
 On confirmation it stores the public key lines in the Central Config Store at `factory-host/known_hosts` (conditional write; only this host's lines change) and copies them to `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`, mode `0600` in a `0700` directory). It needs `GH_TOKEN` and `GH_ORG_NAME`; if the store cannot be reached it says so and writes nothing. Only public keys are stored.
+
+`modal-sandbox deployment refresh-config` also requires this pin. It copies the configured Factory Host's lines into the Deployment Backend snapshot from the local pin or Central Config Store, and fails with `modal-sandbox host pin` guidance when neither has a pin. Each deployment job checks SSH strictly against its snapshot and never refreshes a changed key.
 
 - **`--confirm SHA256:<fingerprint>`**: confirm without a prompt. May be repeated.
 - **`--timeout SECONDS`**: key scan timeout (default 10).

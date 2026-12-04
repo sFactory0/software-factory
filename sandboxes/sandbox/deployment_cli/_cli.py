@@ -9,10 +9,12 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+from types import SimpleNamespace
 
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.app_deploy._config import serialize_dotenv
+from sandbox.host_key import HostKeyError
 from dotenv import dotenv_values
 
 REMOTE_DIR = "/opt/deployment-backend"
@@ -76,6 +78,13 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
         key_path = values.get("RESOURCE_PLANE_SSH_KEY") or values.get("DEPLOYMENT_HOST_SSH_KEY")
         from sandbox.bootstrap_config import deployment_values
         values = deployment_values(values)
+        from sandbox.host_key import FACTORY_HOST_KNOWN_HOSTS, pin_for_snapshot
+        host = values.get("RESOURCE_PLANE_SSH_HOST", "").strip()
+        port = int(values.get("RESOURCE_PLANE_SSH_PORT", "22") or "22")
+        if not host:
+            raise ValueError("Missing VPS SSH host. Set RESOURCE_PLANE_SSH_HOST in .env.")
+        ssh_config = SimpleNamespace(host=host, port=port)
+        values[FACTORY_HOST_KNOWN_HOSTS] = pin_for_snapshot(ssh_config)
         key_file = Path(key_path).expanduser() if key_path else None
         if key_file and not key_file.is_absolute():
             key_file = source.parent / key_file
@@ -175,6 +184,6 @@ def main(argv: list[str] | None = None) -> int:
         args.ssh_opts = ["-p", str(config.port), "-i", str(config.key_path)]
         args.ssh_target = f"{config.user}@{config.host}"
         return _run(args, REMOTE_DIR)
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+    except (HostKeyError, OSError, ValueError, subprocess.CalledProcessError) as exc:
         print(f"Deployment Backend command failed: {exc}", file=sys.stderr)
         return 1

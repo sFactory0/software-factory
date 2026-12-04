@@ -67,6 +67,8 @@ def interrupted_store(tmp_path):
 def test_recovery_binds_snapshot_and_reopens_both_maintenance_gates(monkeypatch, tmp_path):
     store, job = interrupted_store(tmp_path)
     monkeypatch.setenv("FACTORY_DEPLOYMENT_DIR", str(tmp_path))
+    monkeypatch.setattr("sandbox.deployment_host._execution.write_job_known_hosts",
+                        lambda values, path: (path.write_text("pinned\n"), path)[1])
     monkeypatch.setattr(_recovery, "load_snapshot", lambda name: {"CUSTOM_KEY": "bound-value"})
     monkeypatch.setattr(_recovery, "remote_target_lock", lambda kind, values: nullcontext())
     runtime = Mock()
@@ -87,6 +89,8 @@ def test_recovery_binds_snapshot_and_reopens_both_maintenance_gates(monkeypatch,
 def test_another_remote_maintenance_owner_blocks_all_recovery_actions(monkeypatch, tmp_path):
     store, job = interrupted_store(tmp_path)
     monkeypatch.setenv("FACTORY_DEPLOYMENT_DIR", str(tmp_path))
+    monkeypatch.setattr("sandbox.deployment_host._execution.write_job_known_hosts",
+                        lambda values, path: (path.write_text("pinned\n"), path)[1])
     monkeypatch.setattr(_recovery, "load_snapshot", lambda name: {})
     monkeypatch.setattr(_recovery, "remote_target_lock", lambda kind, values: nullcontext())
     runtime = Mock()

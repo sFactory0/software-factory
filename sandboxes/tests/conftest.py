@@ -43,12 +43,6 @@ def pinned_factory_host(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def strict_host_key_policy(monkeypatch):
-    """The host-key policy is per process; an entry point a test runs must not leak the headless policy to later tests."""
-    monkeypatch.setattr("sandbox.host_key._policy._policy", "strict")
-
-
-@pytest.fixture(autouse=True)
 def mock_profile_claims():
     """Launches in unit tests claim no Profiles; pool behaviour is tested through the pool itself."""
     with patch("sandbox.launcher.sandbox_claims", side_effect=lambda *args, **kwargs: nullcontext(SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None))) as claims:

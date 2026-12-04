@@ -38,6 +38,8 @@ Refresh configuration explicitly:
 modal-sandbox deployment refresh-config --env-file .env
 ```
 
+Refreshing also copies the confirmed `factory-host/known_hosts` lines for `RESOURCE_PLANE_SSH_HOST` into the immutable snapshot, reading the local pin first or the Central Config Store when needed. If no pin is available, the command stops with guidance to run `modal-sandbox host pin`. Workers write the snapshot pin to a private `0600` `known_hosts` file for each job and require strict SSH verification; a changed key fails the job and is never refreshed automatically.
+
 Existing jobs retain their bound configuration. Editing another stack's `.env` does not silently replace a queued job's snapshot. Referenced snapshots remain available for deployment history, restoration, and explicit recovery.
 
 ## Deployment behavior

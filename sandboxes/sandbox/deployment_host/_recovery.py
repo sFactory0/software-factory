@@ -10,7 +10,6 @@ import time
 
 import httpx
 
-from sandbox.host_key import use_headless_policy
 from ._store import DeploymentStore
 from ._execution import bound_environment
 from sandbox.caddy_wildcard import resolve_apps_base_domain
@@ -155,7 +154,7 @@ def recover(kind: str, deploy_id: str, outcome: str, *, store=None):
         if kind == "dashboard" and outcome not in {"finalized", "restored", "failed"}:
             raise ValueError("Dashboard recovery requires --outcome finalized|restored|failed")
         values = load_snapshot(record.config_id) if record.config_id else {}
-        with bound_environment(values), remote_target_lock(kind, values):
+        with bound_environment(values, deploy_id), remote_target_lock(kind, values):
             runtime = None
             if kind == "dashboard":
                 runtime = DeploymentRuntime(lambda _line: None)
@@ -193,7 +192,6 @@ def main(argv=None):
     command.add_argument("deploy_id")
     command.add_argument("--outcome", required=True, help="Verified final outcome; docs: published|not_published")
     args = parser.parse_args(argv)
-    use_headless_policy()  # runs inside the worker image, like the worker (ADR 0143)
     store = DeploymentStore()
     if args.command == "list":
         for record in store.list_jobs():

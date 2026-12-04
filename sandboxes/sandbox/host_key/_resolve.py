@@ -9,7 +9,6 @@ from typing import Protocol
 from sandbox.config_store import ConfigStoreError
 
 from . import _store
-from ._policy import is_headless
 from ._errors import (
     HostKeyError,
     HostKeyNotPinned,
@@ -81,8 +80,6 @@ def ensure_known_hosts(config: _Target) -> Path:
 
 def explain_ssh_failure(stderr: str, host: str, port: int) -> str | None:
     """A clear message when ssh's stderr says the host key was refused, else ``None``. Never refreshes the pin."""
-    if is_headless():
-        return None  # the headless policy does not pin; the wording about `host pin` would not help there
     text = stderr or ""
     if "REMOTE HOST IDENTIFICATION HAS CHANGED" in text or "Offending" in text:
         return mismatch_message(host, port)

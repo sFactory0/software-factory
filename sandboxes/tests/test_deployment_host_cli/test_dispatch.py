@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+from io import StringIO
+from types import SimpleNamespace
+import subprocess
+
 import pytest
 
+from dotenv import dotenv_values
+from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.deployments._ghcr import build_stack_images
-from sandbox.deployment_cli._cli import _parser
+from sandbox.deployment_cli._cli import _parser, _run
 from sandbox.deployment_cli._infra import _render_host_env, _require_github_org
 from sandbox.config import parse_env_file
 
@@ -21,6 +27,25 @@ def test_operator_cli_accepts_local_dir_and_backup_archive() -> None:
     assert args.command == "backup"
     assert str(args.local_dir) == "/tmp/deployment"
     assert str(args.archive) == "/tmp/backup.tar.age"
+
+
+def test_refresh_config_includes_the_resolved_host_pin_in_snapshot_input(monkeypatch, tmp_path):
+    source = tmp_path / "factory.env"
+    source.write_text(serialize_dotenv({"RESOURCE_PLANE_SSH_HOST": "factory.example",
+                                        "RESOURCE_PLANE_SSH_PORT": "2222"}))
+    pin = "factory.example ssh-ed25519 public-key-line\n"
+    monkeypatch.setattr("sandbox.host_key.pin_for_snapshot", lambda cfg: pin if (cfg.host, cfg.port) == ("factory.example", 2222) else "")
+    captured = {}
+
+    def run(command, **kwargs):
+        captured.update(kwargs)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    args = SimpleNamespace(local_dir=tmp_path, command="refresh-config", env_file=source)
+    assert _run(args, str(tmp_path)) == 0
+    uploaded = dotenv_values(stream=StringIO(captured["input"].decode()))
+    assert uploaded["FACTORY_HOST_KNOWN_HOSTS"] == pin
 
 
 def test_recovery_cli_requires_verified_outcome() -> None:

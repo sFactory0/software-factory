@@ -45,9 +45,8 @@ def build_ssh_cmd(config: VpsSshConfig, remote_cmd: str | None = None) -> list[s
     """Builds SSH commands, wrapping host deployment operations in remote flock.
 
     By default every command checks the Factory Host's key strictly against the pinned ``known_hosts`` (ADR 0143)
-    and raises ``HostKeyError`` before any connection when nothing is pinned or the pin cannot be read. A headless
-    process (the deployment workers) selects the ``headless`` policy once at its entry point; then no host-key
-    option is added and the command is exactly what it was before pinning.
+    and raises ``HostKeyError`` before any connection when nothing is pinned or the pin cannot be read. Deployment
+    jobs use the known_hosts file materialized from their immutable configuration snapshot.
     """
     cmd = [
         "ssh",
@@ -56,15 +55,19 @@ def build_ssh_cmd(config: VpsSshConfig, remote_cmd: str | None = None) -> list[s
         "-i",
         str(config.key_path),
     ]
-    if not host_key.is_headless():
-        cmd += [
-            "-o",
-            "StrictHostKeyChecking=yes",
-            "-o",
-            f"UserKnownHostsFile={host_key.ssh_option_value(host_key.ensure_known_hosts(config))}",
-            "-o",
-            "GlobalKnownHostsFile=/dev/null",
-        ]
+    deployment_path = os.environ.get("FACTORY_DEPLOYMENT_KNOWN_HOSTS_FILE")
+    if os.environ.get("FACTORY_DEPLOYMENT_HOST") == "1":
+        if not deployment_path or not Path(deployment_path).is_file():
+            from sandbox.host_key._errors import HostKeyNotPinned
+            raise HostKeyNotPinned(config.host, config.port, [])
+        known_hosts = Path(deployment_path)
+    else:
+        known_hosts = host_key.ensure_known_hosts(config)
+    cmd += [
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", f"UserKnownHostsFile={host_key.ssh_option_value(known_hosts)}",
+        "-o", "GlobalKnownHostsFile=/dev/null",
+    ]
     cmd.append(f"{config.user}@{config.host}")
     if remote_cmd:
         lock_mode = os.environ.get("FACTORY_DEPLOYMENT_REMOTE_LOCK", "")
