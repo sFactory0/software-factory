@@ -92,7 +92,7 @@ def _decode_file(
         if decrypt is not None:
             text = decrypt(text)
         else:
-            text = decrypt_sops_payload(text, age_private_key=age_key, target_filename=Path(name).name)
+            text = decrypt_sops_payload(text, age_private_key=resolve_age_key(age_key), target_filename=Path(name).name)
         return parse_env_text(text)
     except Exception as exc:  # noqa: BLE001 - decryptor errors may contain secret plaintext
         raise RuntimeError(f"{repo}/{name} could not be inspected ({type(exc).__name__}).") from None

@@ -80,3 +80,20 @@ def test_report_never_leaks_any_value_even_when_an_error_contains_it(capsys):
     assert code == 1
     assert DATABASE_URL not in text and AWS_SECRET not in text and S3_ENDPOINT not in text
     assert "RuntimeError" in text and "could not be completed" in text
+
+
+def test_non_staging_files_are_decrypted_with_the_resolved_default_key(monkeypatch):
+    from sandbox.host_key import _credential_report
+
+    seen = []
+    monkeypatch.setattr(_credential_report, "resolve_age_key", lambda explicit=None: "DEFAULT-KEY-SENTINEL")
+
+    def decrypt(ciphertext, age_private_key=None, target_filename=None):
+        seen.append((age_private_key, target_filename))
+        return ciphertext
+
+    monkeypatch.setattr("sandbox.env_store.decrypt_sops_payload", decrypt)
+    store = FakeStore([file("checkout", "default.env", "KEY=1\n")])
+
+    assert _credential_report._decode_file(store, "checkout", "default.env", age_key=None) == {"KEY": "1"}
+    assert seen == [("DEFAULT-KEY-SENTINEL", "default.env")]
