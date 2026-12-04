@@ -37,5 +37,5 @@ Each one breaks principle 2 (a resource nobody confirmed), principle 6 (a local 
 
 - A scratch app that wants a Resource Plane database must become a Factory Project first; the Builder no longer saves that step.
 - `provision`, `create-db`, `create-s3` and `create-app --cloud` work in sandboxes launched for the factory repository and on the Factory Host, and fail with a missing-token error in other sandboxes.
-- Not covered: every sandbox still receives the GitHub token and the age key, which together can decrypt `staging.env` from the config repository by hand. Issue #302 puts the options to the operator.
+- Not covered here: every sandbox still receives the GitHub token and the age key, which together can decrypt `staging.env` from the config repository by hand. [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md) closes that gap with a second age key for `staging.env` that project sandboxes do not hold (issue #302).
 - Operators with scratch apps or pushed `default.env` entries from before this change see them in the `doctor` report and decide what to do.

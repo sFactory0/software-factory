@@ -1,0 +1,36 @@
+# Staging Credentials Are Encrypted to a Key Project Sandboxes Do Not Hold
+
+**Status**: Accepted; implementation pending (tracking issue #296, design question #302). Extends [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md), whose decision 7 supplies the delivery rule reused here. Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md). Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) and realizes principle 6 and principle 11.
+
+`staging.env` is encrypted to a second age key, the **Staging Key**, that only the Factory Host and sandboxes launched for the factory's own repository hold. Every other sandbox keeps the one age key it has today, which decrypts `default.env` and nothing else. The rule that [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) states, that Staging Credentials never reach a Development Sandbox, then holds by cryptography and no longer only by what the delivery code leaves out.
+
+## Context
+
+[ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) keeps Staging Credentials out of sandboxes by excluding `staging.env` from every delivery path, and [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md) stops the Resource Plane admin token from reaching sandboxes that do not belong to the factory. Two operator credentials still reach every sandbox: the GitHub token, which can read the private config repository, and the age private key, which decrypts every file in it. An agent in any project sandbox can fetch `env/<repo>/staging.env` and decrypt it by hand. The exclusions in the code do not stop that, because `staging.env` and `default.env` are encrypted to the same key.
+
+Neither credential can be withdrawn. A sandbox needs the GitHub token for `git`, `gh` and pull requests, and the age key to decrypt its repository's `default.env` at startup. The two files can instead be encrypted to different keys. Every writer already passes the recipient to SOPS explicitly (`--age`), so the writer chooses the recipient and no creation rule in this repository ties both files to one key.
+
+## Decisions
+
+1. **`staging.env` is encrypted to the Staging Key; `default.env` and every other file keep the existing key.** The Staging Key is an age identity separate from the existing one. Project sandboxes, scratch sandboxes and standalone sandboxes hold only the existing key.
+2. **The Staging Key is delivered only to the Factory Host and to sandboxes launched for the factory repository.** It is one Host Configuration entry, a secret the operator enters in the Factory Dashboard (principle 11), and it carries the same declared launch scope as the Resource Plane admin token ([ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md) decision 7). No second list of repositories is written: one scope declaration serves both entries (principle 12). Running sandboxes and snapshots keep their environment until relaunched.
+3. **Staging reads and writes resolve their key apart from the global one.** A staging read or write uses the Staging Key and its recipient only, never `AGE_RECIPIENT`, `AGE_PRIVATE_KEY` or the Host's default key. A missing Staging Key fails closed with a message that names the setting and no value; it never falls back to the default key, so a mistake cannot write a Staging Credential that every sandbox can read.
+4. **Existing `staging.env` files are migrated once, from the Factory Host.** A host-only command decrypts each file with the old key and rewrites it to the Staging Key alone, with a dry-run report that lists repository and file names and counts, never values, and with conditional writes. It runs where both keys exist. Until a file is migrated, a project sandbox can still decrypt it, so the operator runs the migration as part of the rollout. After it, a project sandbox holds only ciphertext it cannot read.
+5. **Sandboxes launched for the factory repository may pull `staging.env` explicitly.** The operator develops the factory from those sandboxes and already holds every operator credential there. `push-repo-env` still refuses to write `staging.env`, and project sandboxes still exclude it from delivery.
+6. **The GitHub token is not scoped, and no `.sops.yaml` is added.** A project sandbox can still fetch `staging.env`, and gets ciphertext it cannot decrypt. A creation rule would only matter if the recipient policy needed to be enforced in the repository.
+7. **The Staging Key's rotation is the operator's.** Rotating repeats the migration with the old and new Staging Key, and every factory-repository launch is relaunched afterwards. The operator decides when to retire the old key; the migration rewrites the files, so retiring it later does not affect them.
+
+## Considered Options
+
+- **A scoped GitHub token for project sandboxes.** Not chosen: it needs a second token and a per-repository scope on every launch path, and it leaves the age key able to decrypt anything an agent can fetch some other way.
+- **Host-side decryption of `default.env`, so no sandbox holds an age key.** Not chosen now: it changes how every sandbox reads its environment at startup. It remains possible later and would make decisions 1 to 4 apply to `default.env` too.
+- **Withdraw the age key or the GitHub token from sandboxes.** Rejected: both break core agent work (`git`, `gh`, and starting with a repository's environment).
+- **Add a `.sops.yaml` creation rule.** Rejected: explicit recipients are how every writer works today and a rule adds nothing the Staging Key does not.
+
+## Consequences
+
+- The tracking issue's last open gap closes: project sandboxes can no longer read Staging Credentials, by the Resource Plane admin token, by delivery or by decrypting `staging.env` by hand.
+- The operator does two things by hand: generates the Staging Key and enters it in Host Configuration, and runs the migration on the Factory Host.
+- `projects provision`, `deploy-app` and `projects verify` keep working where they run today (the Factory Host and factory-repository sandboxes) and fail in other sandboxes for want of the Staging Key, the same way they fail for want of the admin token.
+- `pull-repo-env --name staging.env` works in a factory-repository sandbox and on the Factory Host, and fails elsewhere.
+- Existing `default.env` files are untouched. The existing key stays in every sandbox, so anything it still decrypts stays readable there.

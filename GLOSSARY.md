@@ -177,6 +177,9 @@ _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator
 **Staging Credentials**:
 The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
 
+**Staging Key**:
+The age key that encrypts and decrypts a Factory Project's `staging.env`. Only the Factory Host and sandboxes launched for the factory's own repository hold it; every other sandbox holds just the age key for `default.env`, so it cannot read Staging Credentials even from the Central Config Store (ADR 0154).
+
 **Provisioning**:
 Creating the Resource Plane resources a Factory Project needs and recording their Staging Credentials, the only way those credentials are recorded. It happens only for resources the operator has approved.
 _Avoid_: Creating a database or bucket by hand and copying its credentials into an environment file
