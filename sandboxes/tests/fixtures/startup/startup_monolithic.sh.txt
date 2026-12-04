@@ -677,7 +677,7 @@ if [ "${ENABLE_SOPS:-}" = "1" ]; then
 
     if [ -n "${STAGING_AGE_PRIVATE_KEY:-}" ]; then
         mkdir -p /root/.config/sops/age
-        printf '%s\n' "$STAGING_AGE_PRIVATE_KEY" >> /root/.config/sops/age/keys.txt
+        grep -qxF -- "$STAGING_AGE_PRIVATE_KEY" /root/.config/sops/age/keys.txt 2>/dev/null || printf '%s\n' "$STAGING_AGE_PRIVATE_KEY" >> /root/.config/sops/age/keys.txt
         chmod 600 /root/.config/sops/age/keys.txt
     fi
 

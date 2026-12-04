@@ -142,14 +142,14 @@ def test_sops_stage_adds_staging_identity_without_replacing_or_persisting_it(tmp
     script = script.replace("/etc/environment", str(tmp_path / "environment"))
     script = script.replace("/etc/profile.d", str(tmp_path / "profile.d"))
     script = script.replace('/root/.config/sops/age/keys.txt', str(home / ".config" / "sops" / "age" / "keys.txt"))
-    result = subprocess.run(
-        [BASH, "-c", script],
-        env={"PATH": str(Path(BASH).parent), "HOME": str(home), "ENABLE_SOPS": "1",
-             "AGE_PRIVATE_KEY": "AGE-TEST-DEFAULT", "STAGING_AGE_PRIVATE_KEY": staging_key},
-        capture_output=True, text=True, check=False,
-    )
-
-    assert result.returncode == 0, result.stderr
+    for _ in range(2):  # a second run, as on a restart, must not append the staging identity again
+        result = subprocess.run(
+            [BASH, "-c", script],
+            env={"PATH": str(Path(BASH).parent), "HOME": str(home), "ENABLE_SOPS": "1",
+                 "AGE_PRIVATE_KEY": "AGE-TEST-DEFAULT", "STAGING_AGE_PRIVATE_KEY": staging_key},
+            capture_output=True, text=True, check=False,
+        )
+        assert result.returncode == 0, result.stderr
     identities = (home / ".config" / "sops" / "age" / "keys.txt").read_text().splitlines()
     assert identities == ["AGE-TEST-DEFAULT", *( ["AGE-TEST-STAGING"] if expected else [])]
     persisted = "\n".join((home / ".bashrc").read_text().splitlines()) + "\n"
