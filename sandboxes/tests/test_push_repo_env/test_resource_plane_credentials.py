@@ -66,6 +66,34 @@ def test_external_database_value_is_accepted():
         temp.cleanup()
 
 
+def test_database_url_marker_is_refused_even_when_host_differs():
+    secret_url = "postgresql://user:private@db.example.net:5432/app?sslmode=verify-full&sslrootcert=ca.crt"
+    result, _, commit, encrypt, temp = run_push(f"DATABASE_URL={secret_url}\n")
+    try:
+        assert not result.success
+        assert "DATABASE_URL" in result.message
+        assert "default.env" in result.message
+        assert secret_url not in result.message
+        commit.assert_not_called()
+        encrypt.assert_not_called()
+    finally:
+        temp.cleanup()
+
+
+def test_database_url_query_marker_is_parsed_as_a_parameter():
+    from sandbox.staging_env import has_resource_plane_database_url_marker
+
+    assert has_resource_plane_database_url_marker(
+        "postgresql://db.example.net/app?sslmode=verify-full&sslrootcert=ca.crt"
+    )
+    assert not has_resource_plane_database_url_marker(
+        "postgresql://db.example.net/app?note=sslrootcert=ca.crt"
+    )
+    assert not has_resource_plane_database_url_marker(
+        "postgresql://db.example.net/app?sslrootcert=ca.crt.pem"
+    )
+
+
 def test_resource_plane_s3_endpoint_is_refused():
     endpoint = "https://resources.example.test:8333"
     result, _, commit, encrypt, temp = run_push(f"AWS_ENDPOINT_URL_S3={endpoint}\n")

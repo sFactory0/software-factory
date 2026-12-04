@@ -8,7 +8,13 @@ import sys
 from typing import Any
 from urllib.parse import urlsplit
 
-from sandbox.staging_env import STAGING_CREDENTIAL_KEYS, STAGING_ENV_NAME, is_staging_env_name
+from sandbox.staging_env import (
+    DATABASE_URL_KEY,
+    STAGING_CREDENTIAL_KEYS,
+    STAGING_ENV_NAME,
+    has_resource_plane_database_url_marker,
+    is_staging_env_name,
+)
 from sandbox.env_store_push._transport import (
     NonInteractivePromptError,
     PushFileOutcome,
@@ -51,10 +57,12 @@ def _credential_push_refusal(text: str, destination: str) -> str | None:
     values = parse_env_text(text)
     names = {key.name for key in STAGING_CREDENTIAL_KEYS}
     hosts = _resource_plane_hosts(values)
-    if not hosts:
-        return None
     for key, value in values.items():
         if key not in names:
+            continue
+        if key == DATABASE_URL_KEY.name and has_resource_plane_database_url_marker(value):
+            return f"Refusing to push Resource Plane credential key {key} to {destination}."
+        if not hosts:
             continue
         try:
             target_host = urlsplit(value.strip()).hostname

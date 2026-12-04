@@ -351,7 +351,7 @@ If the issue is created but recording it fails, `file` says so, prints the issue
 ### `push-repo-env`
 Encrypts and commits repository secrets or Git authorship into the centralized `config` repository under `env/<repo>/` without leaving sensitive unencrypted keys in the workspace. Checks `env/<repo>/env.map` in `config` before pushing so monorepo `.env` files at paths other than `.env` are discovered and synchronized cleanly.
 
-When a declared Resource Plane credential points at the configured Resource Plane host or its S3 endpoint, `push-repo-env` refuses to write it to any destination other than `staging.env` (which `push-repo-env` already refuses outright). The refusal names the credential key and destination file, never its value; external database URLs continue to pass.
+When a declared Resource Plane credential points at the configured Resource Plane host or its S3 endpoint, or `DATABASE_URL` contains the `sslrootcert=ca.crt` marker, `push-repo-env` refuses to write it to any destination other than `staging.env` (which `push-repo-env` already refuses outright). The refusal names the credential key and destination file, never its value; external database URLs without the marker continue to pass.
 
 ```bash
 # Sync all local files listed in env/<repo>/env.map (plus unmapped root .env -> default.env)

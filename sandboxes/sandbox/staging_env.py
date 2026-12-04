@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from urllib.parse import parse_qsl, urlsplit
 
 from sandbox.config_store import (
     CentralConfigStore,
@@ -37,6 +38,7 @@ class StagingCredentialKey:
 
 # Credential names belong here once; consumers interpret these entries without name-specific branches.
 DATABASE_URL_KEY = StagingCredentialKey("DATABASE_URL")
+RESOURCE_PLANE_DATABASE_URL_MARKER = ("sslrootcert", "ca.crt")
 OBJECT_STORAGE_KEYS = (
     StagingCredentialKey("AWS_ACCESS_KEY_ID"),
     StagingCredentialKey("AWS_SECRET_ACCESS_KEY"),
@@ -45,6 +47,15 @@ OBJECT_STORAGE_KEYS = (
     StagingCredentialKey("S3_BUCKET_NAME"),
 )
 STAGING_CREDENTIAL_KEYS = (DATABASE_URL_KEY, *OBJECT_STORAGE_KEYS)
+
+
+def has_resource_plane_database_url_marker(value: str) -> bool:
+    """Return whether a database URL query contains the Resource Plane CA marker."""
+    try:
+        query = parse_qsl(urlsplit(value.strip()).query, keep_blank_values=True)
+    except ValueError:
+        return False
+    return RESOURCE_PLANE_DATABASE_URL_MARKER in query
 
 Decrypt = Callable[[str], str]
 Encrypt = Callable[[str], str]
