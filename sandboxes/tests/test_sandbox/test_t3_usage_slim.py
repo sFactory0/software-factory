@@ -284,7 +284,8 @@ class TestT3UsageVolumeMigration(unittest.TestCase):
         mock_src_vol, mock_dst_vol = MagicMock(), MagicMock()
         mock_src_vol.with_mount_options.return_value = "ro-src-mount"
         mock_sb = MagicMock()
-        mock_sb.wait.return_value = 0
+        mock_sb.wait.return_value = None
+        mock_sb.returncode = 0
         mock_sb.stdout.read.return_value = json.dumps({"files": 3, "bytes": 42, "verified": True})
         with (
             patch.object(migrate._volumes.modal.Volume, "from_name", side_effect=[mock_src_vol, mock_dst_vol]),
@@ -296,6 +297,20 @@ class TestT3UsageVolumeMigration(unittest.TestCase):
         self.assertEqual(res["verified"], True)
         mock_src_vol.with_mount_options.assert_called_once_with(read_only=True)
         self.assertEqual(mock_create.call_args.kwargs["volumes"], {"/src": "ro-src-mount", "/dst": mock_dst_vol})
+
+        mock_fail = MagicMock()
+        mock_fail.wait.return_value = None
+        mock_fail.returncode = 2
+        mock_fail.stdout.read.return_value = ""
+        mock_fail.stderr.read.return_value = "boom"
+        with (
+            patch.object(migrate._volumes.modal.Volume, "from_name", side_effect=[MagicMock(), MagicMock()]),
+            patch.object(migrate._volumes.modal.App, "lookup", return_value="mock-app"),
+            patch.object(migrate._volumes.modal.Image, "debian_slim", return_value="py-img"),
+            patch.object(migrate._volumes.modal.Sandbox, "create", return_value=mock_fail),
+            self.assertRaisesRegex(RuntimeError, "rc=2"),
+        ):
+            migrate.backup_modal_volume("t3code-usage-v1", "t3code-usage-v1-backup")
 
     @unittest.skipUnless(t3_usage_harness.T3_BINARY.is_file(), "T3 0.1.11 binary is not installed")
     def test_verify_matches_full_and_built_and_catches_seeded_difference(self):

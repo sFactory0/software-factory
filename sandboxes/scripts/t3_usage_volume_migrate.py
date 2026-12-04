@@ -382,7 +382,10 @@ def backup_modal_volume(
         **sb_kwargs,
     )
     try:
-        rc = sandbox.wait()
+        wait_rc = sandbox.wait()
+        rc = getattr(sandbox, "returncode", None)
+        if rc is None:
+            rc = wait_rc
         stdout = sandbox.stdout.read() if hasattr(sandbox, "stdout") else ""
         stderr = sandbox.stderr.read() if hasattr(sandbox, "stderr") else ""
         if rc != 0:
