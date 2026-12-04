@@ -529,6 +529,29 @@ Resource Plane credentials outside staging.env (names only):
 2 credential location(s), 1 Builder database(s) found.
 ```
 
+### `modal-sandbox host migrate-staging-key`
+
+Run this command only on the Factory Host, where both the existing Age key and the Staging Key are available. It defaults to a read-only dry run; `--apply` conditionally rewrites each old `staging.env` to the Staging Key and rereads it to verify the parsed values. It reports repository names, file names, states and counts. A file that decrypts with neither key is reported as `cannot decrypt`; apply stops on that file or on a concurrent edit, which gets a retryable conflict message. Re-running is safe: files already encrypted to the Staging Key are skipped.
+
+```bash
+# Dry run first; inspect repository/file states and counts.
+modal-sandbox host migrate-staging-key
+
+# Apply only after reviewing the dry run.
+modal-sandbox host migrate-staging-key --apply
+```
+
+#### Factory Host rollout runbook
+
+1. Enter the Staging Key in **Host Configuration** as `staging_age_private_key`.
+2. Deploy S6 and S7 together, so host readers and writers use the Staging Key when the deployment is active.
+3. On the Factory Host, run `modal-sandbox host migrate-staging-key` and review every repository/file state and count.
+4. Run `modal-sandbox host migrate-staging-key --apply`; confirm there are no `needs migration` or `cannot decrypt` files in the result.
+5. Relaunch running sandboxes so their credentials match the deployed key scope.
+6. Run `modal-sandbox doctor credential-locations` and review any reported credential locations outside `staging.env`.
+
+Keep the old Age key in Host Configuration throughout the rollback window. The migration has no rollback command; retiring the old key after that window is the operator's decision.
+
 ## Resource Plane & VPS Infrastructure Deployment
 
 Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.

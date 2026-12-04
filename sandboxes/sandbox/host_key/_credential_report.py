@@ -18,6 +18,8 @@ from sandbox.staging_env import (
     read_staging_env,
 )
 
+from ._repositories import store_repositories
+
 
 def _builder_apps() -> list[dict[str, str]]:
     """Read existing Builder records via SQLite read-only mode; do not initialize missing state."""
@@ -41,24 +43,6 @@ def _builder_apps() -> list[dict[str, str]]:
         return result
     except Exception as exc:  # noqa: BLE001 - state errors can include arbitrary stored data
         raise RuntimeError(f"Builder database records could not be inspected ({type(exc).__name__}).") from None
-
-
-def _store_repositories(store: CentralConfigStore) -> dict[str, list[str]]:
-    """Return file names grouped by repositories represented under env/<repo>/ in the tree."""
-    repos: dict[str, set[str]] = {}
-    try:
-        tree = store.list_tree()
-        for entry in tree:
-            path = str(entry.get("path", ""))
-            parts = path.split("/")
-            if len(parts) == 3 and parts[0] == "env" and entry.get("type") == "blob":
-                repos.setdefault(parts[1], set()).add(parts[2])
-            elif len(parts) > 3 and parts[0] == "env" and entry.get("type") == "blob":
-                # Any nested files are also mapped environment files; display only their relative file name.
-                repos.setdefault(parts[1], set()).add("/".join(parts[2:]))
-    except Exception as exc:  # noqa: BLE001 - store errors must not echo response data
-        raise RuntimeError(f"Central Config Store could not be inspected ({type(exc).__name__}).") from None
-    return {repo: sorted(files) for repo, files in sorted(repos.items())}
 
 
 def _data_hosts(values: dict[str, str], configured_hosts: set[str]) -> set[str]:
@@ -110,7 +94,7 @@ def run_credential_locations(
 
     app_rows = _builder_apps() if apps is None else apps
     findings: list[tuple[str, str, str]] = []
-    repositories = _store_repositories(store)
+    repositories = store_repositories(store)
     for repo, files in repositories.items():
         try:
             # This is the only staging.env read/decryption path used by the report.

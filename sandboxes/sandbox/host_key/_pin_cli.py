@@ -42,6 +42,11 @@ def create_parser() -> argparse.ArgumentParser:
         help="Confirm without a prompt: pin the key(s) whose fingerprint this equals. It must equal a fingerprint "
              "fetched by this run; repeat it to pin several keys.")
     pin.add_argument("--timeout", type=int, default=10, metavar="SECONDS", help="Key scan timeout (default: 10).")
+    migrate = commands.add_parser(
+        "migrate-staging-key",
+        help="Re-encrypt existing staging.env files to the Staging Key (dry run by default).",
+    )
+    migrate.add_argument("--apply", action="store_true", help="Write and verify files that need migration.")
     return parser
 
 
@@ -160,6 +165,10 @@ def _resolve_config() -> Any:
 def main(argv: list[str], **deps: Any) -> int:
     parser = create_parser()
     args = parser.parse_args(argv)
+    if args.command == "migrate-staging-key":
+        from ._migrate_staging_key import main as migrate_main
+
+        return migrate_main(["--apply"] if args.apply else [], **deps)
     if args.command != "pin":
         parser.print_help(sys.stderr)
         return 2
