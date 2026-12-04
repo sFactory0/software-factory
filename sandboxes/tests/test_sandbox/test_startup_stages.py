@@ -128,6 +128,38 @@ def test_scripts_are_valid_bash(script):
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.skipif(BASH is None, reason="bash is not installed, so the startup scripts cannot be run")
+@pytest.mark.parametrize("staging_key, expected", [("AGE-TEST-STAGING", True), ("", False)])
+def test_sops_stage_adds_staging_identity_without_replacing_or_persisting_it(tmp_path, staging_key, expected):
+    stage = LOCAL_STARTUP_STAGES_DIR / "credentials" / "10-sops.sh"
+    home = tmp_path / "home"
+    (home / ".config" / "sops" / "age").mkdir(parents=True)
+    (home / ".config" / "sops" / "age" / "keys.txt").write_text("AGE-TEST-DEFAULT\n")
+    (home / ".bashrc").touch()
+    (tmp_path / "environment").touch()
+    (tmp_path / "profile.d").mkdir()
+    script = stage.read_text(encoding="utf-8")
+    script = script.replace("/etc/environment", str(tmp_path / "environment"))
+    script = script.replace("/etc/profile.d", str(tmp_path / "profile.d"))
+    script = script.replace('/root/.config/sops/age/keys.txt', str(home / ".config" / "sops" / "age" / "keys.txt"))
+    result = subprocess.run(
+        [BASH, "-c", script],
+        env={"PATH": str(Path(BASH).parent), "HOME": str(home), "ENABLE_SOPS": "1",
+             "AGE_PRIVATE_KEY": "AGE-TEST-DEFAULT", "STAGING_AGE_PRIVATE_KEY": staging_key},
+        capture_output=True, text=True, check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    identities = (home / ".config" / "sops" / "age" / "keys.txt").read_text().splitlines()
+    assert identities == ["AGE-TEST-DEFAULT", *( ["AGE-TEST-STAGING"] if expected else [])]
+    persisted = "\n".join((home / ".bashrc").read_text().splitlines()) + "\n"
+    persisted += (tmp_path / "environment").read_text()
+    persisted += (tmp_path / "profile.d" / "sops.sh").read_text()
+    assert "AGE-TEST-DEFAULT" in persisted
+    assert "AGE-TEST-STAGING" not in persisted
+    assert "AGE-TEST-STAGING" not in result.stdout
+
+
 # --- sourcing from a function --------------------------------------------------------------------------------------
 
 HEREDOC = re.compile(r"<<-?\s*'?(?P<tag>\w+)'?")

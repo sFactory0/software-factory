@@ -62,6 +62,7 @@ const CONNECTION_SECRET_KEYS = new Set([
   "gh_token",
   "tunnel_token",
   "age_private_key",
+  "staging_age_private_key",
   "resource_plane_admin_token",
 ]);
 

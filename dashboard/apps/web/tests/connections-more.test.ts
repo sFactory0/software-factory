@@ -32,7 +32,7 @@ const item = (key: string, patch: Partial<HostConfigItem> = {}): HostConfigItem 
 });
 const secret = (key: string, configured: boolean, patch: Partial<HostConfigItem> = {}) =>
   item(key, { secret: true, exportable: false, configured, source: configured ? "saved" : null, hint: configured ? "…wxyz" : null, ...patch });
-const SECRETS = ["gh_token", "tunnel_token", "age_private_key", "resource_plane_admin_token"] as const;
+const SECRETS = ["gh_token", "tunnel_token", "age_private_key", "resource_plane_admin_token", "staging_age_private_key"] as const;
 
 /** Everything configured except what `missing` names. */
 function hostConfig(missing: readonly string[] = [], domain = true): HostConfigState {
@@ -127,8 +127,8 @@ const control = (html: string, id: string) => html.match(new RegExp(`<(?:input|t
 
 describe("the new Connections cards", () => {
   it("offer write-only password fields that start empty and cannot be saved empty", () => {
-    const html = render(SettingsPage, hostConfig(["tunnel_token", "age_private_key", "resource_plane_admin_token"]));
-    for (const id of ["settings-tunnel-token", "settings-age-private-key", "settings-resource-plane-admin-token"]) {
+    const html = render(SettingsPage, hostConfig(["tunnel_token", "age_private_key", "resource_plane_admin_token", "staging_age_private_key"]));
+    for (const id of ["settings-tunnel-token", "settings-age-private-key", "settings-resource-plane-admin-token", "settings-staging-age-private-key"]) {
       expect(control(html, id)).toContain('type="password"');
       expect(control(html, id)).toContain('value=""');
       expect(control(html, `${id}-save`)).toContain('disabled=""');
@@ -137,6 +137,7 @@ describe("the new Connections cards", () => {
     expect(html).toContain("Cloudflare tunnel");
     expect(html).toContain("Configuration store");
     expect(html).toContain("Resource Plane");
+    expect(html).toContain("Staging key");
   });
 
   it("show a saved Connection only as its hint, with a way to remove it", () => {

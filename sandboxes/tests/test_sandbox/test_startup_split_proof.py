@@ -1,10 +1,10 @@
-"""Proof that moving the optional blocks of `shared/startup.sh` into `shared/startup.d/` changed no byte of them
+"""Proof that the optional blocks in `shared/startup.d/` match their monolithic startup baseline
 (ADR 0150 decision 5, ADR 0148 decision 7).
 
-`fixtures/startup/startup_monolithic.sh.txt` is `git show origin/main:sandboxes/shared/startup.sh` taken before
-the split. Historical Filesystem Snapshots still run a script like it. The split is mechanical: every moved block
-sits verbatim in exactly one stage file, and the main script is the old script minus those blocks, plus the
-dispatch header and one `run_startup_phase` line per phase."""
+`fixtures/startup/startup_monolithic.sh.txt` is the monolithic startup baseline from before the split, with the S6
+Staging Key addition applied to its SOPS block. Historical Filesystem Snapshots still run a script like it. The split
+is mechanical: every moved block sits verbatim in exactly one stage file, and the main script is the baseline minus
+those blocks, plus the dispatch header and one `run_startup_phase` line per phase."""
 
 from pathlib import Path
 

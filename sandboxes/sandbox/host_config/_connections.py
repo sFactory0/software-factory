@@ -1,4 +1,4 @@
-"""The tunnel token, configuration-store key, and Resource Plane access, resolved from the store when used (ADR 0130).
+"""The tunnel token, configuration-store keys, and Resource Plane access, resolved from the store when used (ADR 0130).
 
 Like the GitHub access of ``_github``: on a Factory Host or Local Factory the store is authoritative and a stale
 environment value (or a dead alias) never stands in for a removed one; local CLI runs keep reading the environment.

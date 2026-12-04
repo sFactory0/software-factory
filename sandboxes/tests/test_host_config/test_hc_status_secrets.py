@@ -49,7 +49,7 @@ def test_an_unusable_env_value_is_replaced_by_a_generated_one(config, monkeypatc
 def test_the_view_never_carries_a_value_and_the_listing_omits_generated_secrets(config):
     value = config.resolve(NAMES[0])
     assert "value" not in config.view(NAMES[0]) and value not in repr(config.view(NAMES[0]))
-    assert [item["key"] for item in config.view_all()["credentials"]] == ["gh_token", "tunnel_token", "age_private_key", "resource_plane_admin_token", "test_token"]
+    assert [item["key"] for item in config.view_all()["credentials"]] == ["gh_token", "tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token", "test_token"]
 
 
 @pytest.mark.parametrize("name", NAMES)

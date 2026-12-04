@@ -1,4 +1,4 @@
-"""Tunnel token, configuration-store key, and Resource Plane access: validated locally, imported once, write-only."""
+"""Tunnel and age keys plus Resource Plane access: validated locally, imported once, write-only."""
 
 import socket
 
@@ -11,7 +11,7 @@ from host_config_support import reopen
 from sandbox.host_config import REGISTRY, Rejected
 from sandbox.host_config import _connection_validators as shape
 
-SECRET_KEYS = ("tunnel_token", "age_private_key", "resource_plane_admin_token")
+SECRET_KEYS = ("tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token")
 
 
 @pytest.fixture(autouse=True)
@@ -67,6 +67,7 @@ def test_no_new_connection_has_a_verify_hook_so_nothing_is_checked_over_the_netw
 @pytest.mark.parametrize("name, value, hint", [
     ("tunnel_token", TUNNEL_TOKEN, f"…{TUNNEL_TOKEN[-4:]}"),
     ("age_private_key", AGE_KEY, f"…{AGE_KEY[-4:]}"),
+    ("staging_age_private_key", OTHER_AGE_KEY, f"…{OTHER_AGE_KEY[-4:]}"),
     ("resource_plane_admin_token", ADMIN_TOKEN, "…1234" if ADMIN_TOKEN.endswith("1234") else f"…{ADMIN_TOKEN[-4:]}"),
 ])
 def test_a_saved_credential_is_write_only_and_survives_a_restart(config, name, value, hint):
@@ -116,6 +117,13 @@ def test_a_saved_value_beats_a_different_environment_value(config, monkeypatch):
     monkeypatch.setenv("AGE_PRIVATE_KEY", AGE_KEY)
     config.save("age_private_key", OTHER_AGE_KEY)
     assert reopen(config).resolve("age_private_key") == OTHER_AGE_KEY
+
+
+def test_the_staging_key_never_seeds_from_the_default_age_key_environment(config, monkeypatch):
+    monkeypatch.setenv("AGE_PRIVATE_KEY", AGE_KEY)
+    monkeypatch.setenv("SOPS_AGE_KEY", AGE_KEY)
+
+    assert config.resolve("staging_age_private_key") is None
 
 
 def test_an_invalid_environment_value_is_ignored_and_only_its_variable_is_named(config, monkeypatch, caplog):

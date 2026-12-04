@@ -67,9 +67,19 @@ def test_the_connection_overlay_is_derived_from_the_declared_connections():
         "CLOUDFLARE_TUNNEL_TOKEN": "tunnel_token",
         "AGE_PRIVATE_KEY": "age_private_key",
         "RESOURCE_PLANE_ADMIN_TOKEN": "resource_plane_admin_token",
+        "STAGING_AGE_PRIVATE_KEY": "staging_age_private_key",
         "RESOURCE_PLANE_DOMAIN": "resource_plane_domain",
     }
     assert {key.name for key in REGISTRY.keys if key.connection} == set(_connections._VARIABLES.values())
+
+
+def test_staging_key_is_a_scoped_secret_and_does_not_seed_from_the_default_age_key():
+    key = REGISTRY.get("staging_age_private_key")
+
+    assert key.secret and not key.exportable and key.type == "age-private-key"
+    assert key.launch_env == "STAGING_AGE_PRIVATE_KEY"
+    assert key.launch_scope == "factory-repository"
+    assert key.seed_env == ()
 
 
 def test_the_sign_in_pool_variables_are_the_seed_variables_of_their_keys():

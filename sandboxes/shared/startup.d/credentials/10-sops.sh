@@ -3,6 +3,12 @@ if [ "${ENABLE_SOPS:-}" = "1" ]; then
     export SOPS_AGE_KEY_FILE="/root/.config/sops/age/keys.txt"
     export SOPS_AGE_KEY="$AGE_PRIVATE_KEY"
 
+    if [ -n "${STAGING_AGE_PRIVATE_KEY:-}" ]; then
+        mkdir -p /root/.config/sops/age
+        printf '%s\n' "$STAGING_AGE_PRIVATE_KEY" >> /root/.config/sops/age/keys.txt
+        chmod 600 /root/.config/sops/age/keys.txt
+    fi
+
     grep -qxF 'export SOPS_AGE_KEY_FILE="/root/.config/sops/age/keys.txt"' ~/.bashrc 2>/dev/null || echo 'export SOPS_AGE_KEY_FILE="/root/.config/sops/age/keys.txt"' >> ~/.bashrc
     grep -qxF "export SOPS_AGE_KEY=\"$AGE_PRIVATE_KEY\"" ~/.bashrc 2>/dev/null || echo "export SOPS_AGE_KEY=\"$AGE_PRIVATE_KEY\"" >> ~/.bashrc
     grep -qxF "export AGE_PRIVATE_KEY=\"$AGE_PRIVATE_KEY\"" ~/.bashrc 2>/dev/null || echo "export AGE_PRIVATE_KEY=\"$AGE_PRIVATE_KEY\"" >> ~/.bashrc

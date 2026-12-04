@@ -25,14 +25,14 @@ def client(config, monkeypatch, tmp_path):
 
 
 def test_saving_each_connection_returns_only_a_hint_and_listing_never_shows_a_value(client):
-    for name, value in (("tunnel_token", TUNNEL_TOKEN), ("age_private_key", AGE_KEY), ("resource_plane_admin_token", ADMIN_TOKEN)):
+    for name, value in (("tunnel_token", TUNNEL_TOKEN), ("age_private_key", AGE_KEY), ("staging_age_private_key", AGE_KEY), ("resource_plane_admin_token", ADMIN_TOKEN)):
         saved = client.put(f"{URL}/{name}", json={"value": value})
         assert saved.status_code == 200 and saved.json()["item"]["hint"] == f"…{value[-4:]}"
         assert saved.headers["cache-control"] == "no-store" and value not in saved.text
     listing = client.get(URL)
     assert all(secret not in listing.text for secret in EVERY_SECRET)
     credentials = {item["key"]: item for item in listing.json()["credentials"]}
-    assert all(credentials[name]["configured"] for name in ("tunnel_token", "age_private_key", "resource_plane_admin_token"))
+    assert all(credentials[name]["configured"] for name in ("tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token"))
 
 
 def test_a_refused_value_is_a_fixed_text_422_that_never_echoes_the_request(client):

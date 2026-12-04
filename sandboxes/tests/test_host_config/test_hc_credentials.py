@@ -19,7 +19,7 @@ def test_a_saved_credential_is_viewed_as_a_hint_and_never_as_a_value(config):
 
 def test_view_all_separates_settings_from_credentials(config):
     names = {part: [item["key"] for item in items] for part, items in config.view_all().items()}
-    assert names["credentials"] == ["gh_token", "tunnel_token", "age_private_key", "resource_plane_admin_token", "test_token"]
+    assert names["credentials"] == ["gh_token", "tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token", "test_token"]
     assert names["settings"] == ["git_name", "git_email", "timezone", "tunnel_domain", "codex_pool_prefix", "claude_pool_prefix", "ssh_public_key", "gh_org_name", "resource_plane_domain"]
 
 

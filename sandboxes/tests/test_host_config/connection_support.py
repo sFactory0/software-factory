@@ -1,4 +1,4 @@
-"""Made-up values for the tunnel token, configuration-store key, and Resource Plane access; none of them is real."""
+"""Made-up values for tunnel and age keys plus Resource Plane access; none of them is real."""
 
 import base64
 import json

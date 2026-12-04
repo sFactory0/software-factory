@@ -6,18 +6,19 @@ variable and key tables from ``REGISTRY`` cannot change a launch environment or 
 
 import pytest
 
-from connection_support import ADMIN_TOKEN, AGE_KEY, TUNNEL_TOKEN
+from connection_support import ADMIN_TOKEN, AGE_KEY, OTHER_AGE_KEY, TUNNEL_TOKEN
 from sandbox.apps._store import set_default_store
 from sandbox.host_config import overlay_connections, pool_prefix, status_secret
 from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
 
 # The launch variables the connection overlay owns, and the stale aliases the host drops with them.
-OVERLAID = ("CLOUDFLARE_TUNNEL_TOKEN", "AGE_PRIVATE_KEY", "RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_DOMAIN")
+OVERLAID = ("CLOUDFLARE_TUNNEL_TOKEN", "AGE_PRIVATE_KEY", "STAGING_AGE_PRIVATE_KEY", "RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_DOMAIN")
 ALIASES = ("CF_TOKEN", "SOPS_AGE_KEY", "DB_HOST_ADMIN_TOKEN", "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN", "DB_HOST_DOMAIN",
            "RESOURCE_PLANE_URL", "DB_HOST_URL")
 STORED = {
     "tunnel_token": TUNNEL_TOKEN,
     "age_private_key": AGE_KEY,
+    "staging_age_private_key": OTHER_AGE_KEY,
     "resource_plane_admin_token": ADMIN_TOKEN,
     "resource_plane_domain": "rp.example.com",
 }
@@ -50,6 +51,7 @@ def test_on_a_host_stored_connections_are_set_and_stale_copies_are_dropped(host)
     assert env == {
         "CLOUDFLARE_TUNNEL_TOKEN": TUNNEL_TOKEN,
         "AGE_PRIVATE_KEY": AGE_KEY,
+        "STAGING_AGE_PRIVATE_KEY": OTHER_AGE_KEY,
         "RESOURCE_PLANE_ADMIN_TOKEN": ADMIN_TOKEN,
         "RESOURCE_PLANE_DOMAIN": "rp.example.com",
         "UNRELATED": "kept",

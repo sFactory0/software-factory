@@ -167,6 +167,39 @@ def test_factory_repository_launch_gets_the_saved_resource_plane_token(host, dot
     assert data["RESOURCE_PLANE_ADMIN_TOKEN"] == SECRET
 
 
+def test_factory_repository_launch_gets_both_saved_age_keys(host, dotenv):
+    from connection_support import age_key
+
+    host.save("age_private_key", age_key(5))
+    host.save("staging_age_private_key", age_key(11))
+
+    data = secrets(dotenv, host_config=True, target_repository_name="software-factory")
+
+    assert data["AGE_PRIVATE_KEY"] == age_key(5)
+    assert data["STAGING_AGE_PRIVATE_KEY"] == age_key(11)
+
+
+@pytest.mark.parametrize("target_repository_name", ["my-project", None])
+def test_project_and_standalone_launches_drop_staging_age_key(host, dotenv, target_repository_name):
+    from connection_support import age_key
+
+    host.save("staging_age_private_key", age_key(11))
+    dotenv.write_text(dotenv.read_text() + f"STAGING_AGE_PRIVATE_KEY={age_key(11)}\n")
+
+    data = secrets(dotenv, host_config=True, target_repository_name=target_repository_name)
+
+    assert "STAGING_AGE_PRIVATE_KEY" not in data
+
+
+def test_missing_staging_age_key_is_simply_absent(host, dotenv):
+    from connection_support import age_key
+
+    dotenv.write_text(dotenv.read_text() + f"STAGING_AGE_PRIVATE_KEY={age_key(11)}\n")
+    data = secrets(dotenv, host_config=True, target_repository_name="software-factory")
+
+    assert "STAGING_AGE_PRIVATE_KEY" not in data
+
+
 @pytest.mark.parametrize("target_repository_name", ["my-project", None])
 def test_project_and_standalone_launches_drop_resource_plane_token(host, dotenv, target_repository_name):
     host.save("resource_plane_admin_token", SECRET)

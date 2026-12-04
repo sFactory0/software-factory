@@ -6,16 +6,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "test_host_config"))
 
-from connection_support import ADMIN_TOKEN, AGE_KEY, EVERY_SECRET, OTHER_ADMIN_TOKEN, TUNNEL_TOKEN  # noqa: E402
+from connection_support import ADMIN_TOKEN, AGE_KEY, EVERY_SECRET, OTHER_ADMIN_TOKEN, OTHER_AGE_KEY, TUNNEL_TOKEN  # noqa: E402
 from sandbox.host_config import HostConfig, _state  # noqa: E402
 
-SECRET_KEYS = ("tunnel_token", "age_private_key", "resource_plane_admin_token")
+SECRET_KEYS = ("tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token")
 
 
 def fill(store):
     config = HostConfig(store)
     config.save("tunnel_token", TUNNEL_TOKEN)
     config.save("age_private_key", AGE_KEY)
+    config.save("staging_age_private_key", OTHER_AGE_KEY)
     config.save("resource_plane_admin_token", ADMIN_TOKEN)
     config.save("resource_plane_domain", "rp.example.com")
     return config
