@@ -110,7 +110,7 @@ def test_snapshot_startup_preserves_t3_only_when_the_saved_image_has_it(tmp_path
     env = {
         "PATH": str(tmp_path / "empty-path"), "RESUME_SNAPSHOT": "1",
         "ENABLE_T3": "1", "ENABLE_BROWSER": "1", "ENABLE_T3_PERSISTENCE": "1",
-        "T3_PORT": "3775", "T3_USAGE_VOLUME": "t3code-usage-v1",
+        "T3_PORT": "3775", "T3_USAGE_VOLUME": "t3code-usage-v2",
     }
     argv = [sys.executable, "-c", script, "{}", sys.executable, "-c", command]
 
@@ -125,7 +125,7 @@ def test_snapshot_startup_preserves_t3_only_when_the_saved_image_has_it(tmp_path
     present = subprocess.run(argv, env=env, capture_output=True, text=True, check=True)
     assert json.loads(present.stdout) == {
         "ENABLE_T3": "1", "ENABLE_BROWSER": "1", "ENABLE_T3_PERSISTENCE": "1",
-        "T3_PORT": "3775", "T3_USAGE_VOLUME": "t3code-usage-v1",
+        "T3_PORT": "3775", "T3_USAGE_VOLUME": "t3code-usage-v2",
     }
 
 

@@ -5,7 +5,7 @@ import modal
 GRADLE_CACHE_PATH = "/root/.gradle/caches"
 GRADLE_WRAPPER_PATH = "/root/.gradle/wrapper"
 
-T3_USAGE_VOLUME_NAME = "t3code-usage-v1"
+T3_USAGE_VOLUME_NAME = "t3code-usage-v2"
 T3_STORAGE_MOUNT_PATH = "/root/.t3-storage"
 DEFAULT_T3_USAGE_VOLUME = T3_USAGE_VOLUME_NAME
 
