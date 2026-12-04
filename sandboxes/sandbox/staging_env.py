@@ -171,8 +171,12 @@ def read_staging_env(
     if stored is None:
         return StagingEnv({}, None)
     try:
-        key, _recipient = resolve_staging_age_key(age_key)
-        plaintext = (decrypt or _sops_decrypt(key))(stored.content.decode("utf-8"))
+        ciphertext = stored.content.decode("utf-8")
+        if decrypt is not None:
+            plaintext = decrypt(ciphertext)
+        else:
+            key, _recipient = resolve_staging_age_key(age_key)
+            plaintext = _sops_decrypt(key)(ciphertext)
     except Exception as exc:  # noqa: BLE001 - sops stderr and decoder errors may echo content
         if isinstance(exc, StagingEnvError):
             raise
@@ -239,9 +243,9 @@ def read_env_file_text(
         return None
     try:
         text = stored.content.decode("utf-8")
-        key = resolve_staging_age_key(age_key)[0] if is_staging_env_name(name) else resolve_age_key(age_key)
         if decrypt is not None:
             return decrypt(text)
+        key = resolve_staging_age_key(age_key)[0] if is_staging_env_name(name) else resolve_age_key(age_key)
         return decrypt_sops_payload(text, age_private_key=key, target_filename=name)
     except Exception as exc:  # noqa: BLE001 - sops stderr may echo content
         if isinstance(exc, StagingEnvError):
