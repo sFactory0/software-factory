@@ -179,7 +179,7 @@ create-db app-db
 create-s3 app-assets
 ```
 
-`create-db` and `create-s3` print the connection details and write no file; connected project credentials are recorded with `modal-sandbox projects provision <repo> database` or `modal-sandbox projects provision <repo> object-storage` in `staging.env`.
+`create-db` and `create-s3` print the connection details and write no file; connected project credentials are recorded with `modal-sandbox projects provision <repo> database` or `modal-sandbox projects provision <repo> object-storage` in `staging.env`. Run `projects provision` on the Factory Host or in a sandbox launched for the `software-factory` repository; project sandboxes do not receive the Resource Plane admin token.
 
 ---
 

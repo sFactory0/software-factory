@@ -27,7 +27,7 @@ def launch_profiles(tmp_path, monkeypatch):
     monkeypatch.setattr("modal.Sandbox.create", create)
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
     config = {"CODEX_PROFILE_VOLUME_PREFIX": "codex", "CLAUDE_PROFILE_VOLUME_PREFIX": "claude"}
     for key, value in config.items():
         monkeypatch.setenv(key, value)

@@ -59,9 +59,10 @@ modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-ch
 
 Show the detection report, the Comparison's verdicts, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. A connection request alone does not approve features.
 
-Provision only confirmed resource-backed features. `auth` needs at least one allowed sign-up email and also requires `database`:
+After approval, hand the operator the exact command with the repository, confirmed resource-backed features, and any auth email substituted. Ask them to run it on the Factory Host or in a sandbox launched for the `software-factory` repository; a project sandbox does not receive the Resource Plane admin token. If you are already working in a `software-factory` sandbox, run it only at the operator's request. `auth` needs at least one allowed sign-up email and also requires `database`:
 
 ```bash
+# Run on the Factory Host or in a software-factory sandbox.
 modal-sandbox projects provision my-app database object-storage
 modal-sandbox projects provision my-app database auth --signup-email owner@example.com
 ```

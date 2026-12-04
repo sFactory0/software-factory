@@ -140,6 +140,7 @@ modal-sandbox projects migrate-manifests --dry-run
 modal-sandbox projects migrate-manifests
 
 # Create Resource Plane resources for a connected project and record its Staging Credentials
+# Run from the Factory Host or a software-factory sandbox.
 modal-sandbox projects provision my-service database object-storage
 modal-sandbox projects provision my-service database auth --signup-email owner@example.com
 
@@ -198,6 +199,8 @@ modal-sandbox projects compare file my-service auth-revoke-sessions-on-password-
 #### `projects provision`
 
 `provision <repo> <feature>...` supports `database`, `object-storage` and `auth` ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 3). The repository must already be connected. It ensures a Resource Plane Project named after the repository, then creates, or returns if they already exist, the database (repository name with hyphens changed to underscores) and the bucket (repository name) through the same internals as `create-db` and `create-s3`. A repository name that cannot be a database or bucket name is refused rather than changed. It creates empty resources and moves no data. It needs the Resource Plane domain and admin token that `create-db` uses.
+
+Run this command on the Factory Host or in a sandbox launched for the `software-factory` repository. Other project sandboxes do not receive the Resource Plane admin token.
 
 Credentials go only to `env/<repo>/staging.env` in the Central Config Store, SOPS-encrypted and written conditionally (create-only, or replacing the exact version it read), and never to a local `.env`. The variable names are those of [ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md): `DATABASE_URL` for `database` (its certificate path is the Resource Plane's relative `ca.crt`; `deploy-app` supplies the container path and `RESOURCE_PLANE_CA_CERT`); `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION` and `S3_BUCKET_NAME` for `object-storage`; and `SIGNUP_ALLOWLIST` plus a generated `BETTER_AUTH_SECRET` for `auth`. `auth` is refused without at least one `--signup-email` (an empty allowlist closes sign-up), and needs `database` provisioned in the same run or already present in `staging.env`.
 

@@ -131,7 +131,7 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(),
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     launcher.launch(LaunchRequest(name="codex-defaults",

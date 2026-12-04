@@ -304,7 +304,7 @@ def launcher(both, tmp_path):
 def launching(both, monkeypatch):
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
     return both
 
 
