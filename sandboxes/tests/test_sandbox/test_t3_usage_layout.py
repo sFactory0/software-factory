@@ -346,7 +346,11 @@ class TestT3UsageLayout(unittest.TestCase):
 
             live_antigravity = syncer.home_dir / ".gemini/antigravity-acp/conversations/live.db"
             live_antigravity.parent.mkdir(parents=True)
-            live_antigravity.write_text("live antigravity")
+            with sqlite3.connect(live_antigravity) as db:
+                db.execute("create table steps (idx integer, metadata blob, step_payload blob)")
+                db.execute("create table unused_blob (data blob)")
+                db.execute("insert into steps values (0, X'0102', ?)", (b"p" * 2048,))
+                db.execute("insert into unused_blob values (?)", (b"u" * 4096,))
             live_claude = syncer.claude_projects / "proj" / "chat.jsonl"
             live_claude.parent.mkdir(parents=True)
             live_claude.write_text("live claude")
@@ -374,9 +378,12 @@ class TestT3UsageLayout(unittest.TestCase):
             )
             synced = syncer.sync()
         self.assertEqual(hydrated, {"caches": 1, "conversations": 0, "transcripts": 0})
-        self.assertEqual(synced["conversations"], 1)  # Antigravity flush remains full-copy in S2.
+        self.assertEqual(synced["conversations"], 1)  # Antigravity flush slims SQLite on marker volumes (S3).
         self.assertEqual(synced["transcripts"], 1)  # OpenCode per-sandbox DB is counted here.
-        self.assertEqual((self.storage / "conversations/live.db").read_text(), "live antigravity")
+        with sqlite3.connect(self.storage / "conversations/live.db") as db:
+            tables = {r[0] for r in db.execute("select name from sqlite_master where type='table'")}
+            self.assertEqual(tables, {"steps"})
+            self.assertEqual(db.execute("select idx, metadata from steps").fetchall(), [(0, b"\x01\x02")])
         self.assertFalse((syncer.userdata_dir / "old.db").exists())
         self.assertEqual((syncer.claude_projects / "proj/chat.jsonl").read_text(), "live claude")
         self.assertFalse((syncer.home_dir / ".codex/sessions/session.jsonl").exists())

@@ -19,9 +19,10 @@ import time
 from typing import Any
 
 try:
-    from shared import t3_usage_layout
+    from shared import t3_usage_layout, t3_usage_slim
 except ImportError:  # Installed as a standalone script beside its helper.
     import t3_usage_layout
+    import t3_usage_slim
 
 logger = logging.getLogger("t3-usage-sync")
 
@@ -196,13 +197,16 @@ class T3UsageSync:
                 if _atomic_copy_file(cache_file, target):
                     counts["caches"] += 1
 
-        # 2. Sync Antigravity conversations
-        live_dirs = self.find_live_antigravity_conv_dirs()
-        for ldir in live_dirs:
-            for db_file in ldir.glob("*.db*"):
-                target = self.storage_conversations / db_file.name
-                if _atomic_copy_file(db_file, target):
-                    counts["conversations"] += 1
+        # 2. Sync Antigravity conversations (slimmed on marker volumes, full copy on legacy)
+        if marked:
+            t3_usage_slim.sync_antigravity_slim(self, counts)
+        else:
+            live_dirs = self.find_live_antigravity_conv_dirs()
+            for ldir in live_dirs:
+                for db_file in ldir.glob("*.db*"):
+                    target = self.storage_conversations / db_file.name
+                    if _atomic_copy_file(db_file, target):
+                        counts["conversations"] += 1
 
         # 3. Sync Claude transcripts
         claude_projects = self.claude_projects
@@ -269,6 +273,10 @@ class T3UsageSync:
         result["deltas"], result["opencode_files"] = t3_usage_layout.details(self.storage_dir)
         return result
 
+    def prune(self, *, now: float | None = None) -> int:
+        """Prune expired usage artifacts on a marker volume according to T3 settings."""
+        return t3_usage_slim.prune_storage(self.storage_dir, self.userdata_dir, now=now)
+
     def run_daemon(self) -> None:
         """Runs the continuous synchronization loop."""
         logger.info(
@@ -286,8 +294,16 @@ class T3UsageSync:
         signal.signal(signal.SIGINT, _handle_signal)
 
         self.hydrate()
+        self.prune()
+        last_prune = time.monotonic()
 
         while self._running:
+            if time.monotonic() - last_prune >= t3_usage_slim.SECONDS_PER_DAY:
+                try:
+                    self.prune()
+                except Exception as exc:
+                    logger.error("Error during retention prune: %s", exc)
+                last_prune = time.monotonic()
             try:
                 self.sync()
             except Exception as exc:

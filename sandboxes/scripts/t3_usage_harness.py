@@ -181,6 +181,7 @@ def usage_totals(
     env_overrides: dict[str, str] | None = None,
     include_scan_paths: bool = False,
     remove_transcripts_after_query: bool = False,
+    export_cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Start throwaway T3, copy data into a private HOME, and query usage totals."""
     if not T3_BINARY.is_file():
@@ -297,6 +298,13 @@ def usage_totals(
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
+            if export_cache_dir is not None and (base / "userdata").is_dir():
+                export_cache_dir.mkdir(parents=True, exist_ok=True)
+                reverse = {str(home / relative): source for source, (_, relative) in roots.items()}
+                for item in (base / "userdata").glob("usage-scan-cache-*.json"):
+                    target = export_cache_dir / item.name
+                    shutil.copy2(item, target)
+                    _remap_cache_paths(target, reverse)
 
 
 def _load_cache(path: Path) -> dict[str, Any]:
