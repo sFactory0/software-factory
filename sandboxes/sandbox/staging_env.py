@@ -57,6 +57,17 @@ def has_resource_plane_database_url_marker(value: str) -> bool:
         return False
     return RESOURCE_PLANE_DATABASE_URL_MARKER in query
 
+
+def is_resource_plane_credential(key: str, value: str, hosts: set[str]) -> bool:
+    """Apply the shared push/report rule: Resource Plane host, or the issued database URL marker."""
+    if key == DATABASE_URL_KEY.name and has_resource_plane_database_url_marker(value):
+        return True
+    try:
+        host = urlsplit(value.strip()).hostname
+    except ValueError:
+        return False
+    return bool(host and host.lower().rstrip(".") in hosts)
+
 Decrypt = Callable[[str], str]
 Encrypt = Callable[[str], str]
 

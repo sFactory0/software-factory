@@ -9,10 +9,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from sandbox.staging_env import (
-    DATABASE_URL_KEY,
     STAGING_CREDENTIAL_KEYS,
     STAGING_ENV_NAME,
-    has_resource_plane_database_url_marker,
+    is_resource_plane_credential,
     is_staging_env_name,
 )
 from sandbox.env_store_push._transport import (
@@ -60,15 +59,7 @@ def _credential_push_refusal(text: str, destination: str) -> str | None:
     for key, value in values.items():
         if key not in names:
             continue
-        if key == DATABASE_URL_KEY.name and has_resource_plane_database_url_marker(value):
-            return f"Refusing to push Resource Plane credential key {key} to {destination}."
-        if not hosts:
-            continue
-        try:
-            target_host = urlsplit(value.strip()).hostname
-        except ValueError:
-            target_host = None
-        if target_host and target_host.lower().rstrip(".") in hosts:
+        if is_resource_plane_credential(key, value, hosts):
             return f"Refusing to push Resource Plane credential key {key} to {destination}."
     return None
 

@@ -38,6 +38,10 @@ def create_parser() -> argparse.ArgumentParser:
     )
     creds.add_argument("--timeout", type=float, default=10.0, metavar="SECONDS",
                        help="Timeout of the one Resource Plane call (default: 10).")
+    commands.add_parser(
+        "credential-locations",
+        help="Report Resource Plane credential locations outside staging.env (names only).",
+    )
     return parser
 
 
@@ -174,6 +178,23 @@ def run_credentials(
 def main(argv: list[str], **deps: Any) -> int:
     parser = create_parser()
     args = parser.parse_args(argv)
+    if args.command == "credential-locations":
+        from ._credential_report import run_credential_locations
+
+        store = deps.pop("store", None)
+        if store is None:
+            from ._store import open_store
+
+            try:
+                store = open_store()
+            except Exception as exc:  # noqa: BLE001 - store errors may contain response content
+                print(f"Central Config Store could not be opened ({type(exc).__name__}).", file=sys.stderr)
+                return 1
+        try:
+            return run_credential_locations(store=store, **deps)
+        except Exception as exc:  # noqa: BLE001 - report errors must never expose decrypted content
+            print(f"Credential locations report could not be completed ({type(exc).__name__}).", file=sys.stderr)
+            return 1
     if args.command != "credentials":
         parser.print_help(sys.stderr)
         return 2

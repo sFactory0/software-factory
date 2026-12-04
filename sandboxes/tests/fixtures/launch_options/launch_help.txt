@@ -62,6 +62,7 @@ Subcommands:
   modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend
   modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)
   modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)
+  modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)
   modal-sandbox state <migrate|backup|restore>   Migrate JSON state and backup/restore SQLite
   modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features
   modal-sandbox automations <register|check>     Register or check a Factory Automation Task

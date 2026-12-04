@@ -511,6 +511,24 @@ Lists each credential the factory needs to reach the Factory Host and the Resour
 
 - **`--timeout SECONDS`**: timeout of the one Resource Plane call (default 10).
 
+### `modal-sandbox doctor credential-locations`
+
+```bash
+modal-sandbox doctor credential-locations
+```
+
+Reads the Central Config Store and reports declared Resource Plane credential keys in any repository file outside `staging.env`, plus Builder apps that still have a database name. It decrypts files only in memory, compares values using the same Resource Plane host and `sslrootcert=ca.crt` rule as `push-repo-env`, and never prints values, connection strings or hostnames. The report writes and deletes nothing. Exit status is `1` when it finds a credential location or Builder database, `0` when it finds none, and `1` when the store or a file cannot be inspected safely.
+
+Example output on fake data:
+
+```text
+Resource Plane credentials outside staging.env (names only):
+  checkout  default.env  AWS_ENDPOINT_URL_S3
+  checkout  dev.env  DATABASE_URL
+  Builder app Old scratch app  database checkout_db
+2 credential location(s), 1 Builder database(s) found.
+```
+
 ## Resource Plane & VPS Infrastructure Deployment
 
 Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `deployer`, `deployment-backend`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
