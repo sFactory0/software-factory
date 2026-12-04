@@ -48,7 +48,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | `--xfce-password` | string | `None` | Optional password for VNC session authentication (defaults to passwordless). |
 <!-- /generated:launch-options -->
 
-`--testing` also accepts `--test`. Every new launch includes T3 Code and headless browser tooling. T3 uses port `3775`, the sandbox instance name as its SSH alias, and the fixed `t3code-usage-v1` history volume; history synchronization is on except for `--testing`. These settings are fixed rather than launch options. A snapshot without T3 restores as saved, without migration, and the launch log reports T3 as absent. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [setup](../getting-started/prerequisites.md) for SSH keys, and [ingress](../architecture/ingress.md) for tunnel prerequisites.
+`--testing` also accepts `--test`. Every new launch includes T3 Code and headless browser tooling. T3 uses port `3775`, the sandbox instance name as its SSH alias, and the `t3code-usage-v2` usage-record volume; synchronization is on except that `--testing` launches do not mount the volume. These settings are fixed rather than launch options. A snapshot without T3 restores as saved, without migration, and the launch log reports T3 as absent. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [setup](../getting-started/prerequisites.md) for SSH keys, and [ingress](../architecture/ingress.md) for tunnel prerequisites.
 
 
 ---

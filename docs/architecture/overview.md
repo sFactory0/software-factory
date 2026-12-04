@@ -38,7 +38,7 @@ flowchart TD
             WorkspaceDir["/root/<workspace>"]
             AIStack["T3 Code providers<br/>Antigravity / OpenCode / Codex / Claude"]
         end
-        Volumes["Modal Volumes (T3 history, Codex and Claude Sign-ins)"]
+        Volumes["Modal Volumes (T3 usage records, Codex and Claude Sign-ins)"]
         SnapshotStorage["Modal Image Registry (from_id)"]
     end
 
@@ -76,7 +76,7 @@ flowchart TD
 
 ### 1. Execution Plane (`sandboxes/`)
 
-Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is the instance name, and history sync uses `t3code-usage-v1` except in `--testing` launches. Restores preserve the saved image, so a snapshot made without T3 remains without it and the launch log reports that state. Automation Run containers also carry T3 at the shared pinned version. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md).
+Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is the instance name, and usage records persist in `t3code-usage-v2` except in `--testing` launches, which do not mount the volume. The volume keeps usage records only, not conversation history. Restores preserve the saved image, so a snapshot made without T3 remains without it and the launch log reports that state. Automation Run containers also carry T3 at the shared pinned version. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md) and [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md).
 
 - **`sandboxes/sandbox/main.py`**: The primary CLI entrypoint (`modal-sandbox`). Parses runtime flags, resolves local configuration, triggers snapshots, and dispatches subcommands (including `modal-sandbox infra deploy`).
 - **`sandboxes/sandbox/web.py` & `sandboxes/sandbox/server.py`**: **Factory Backend** FastAPI service run as a single-worker uvicorn container (`factory-backend:8000`) in `/opt/sandbox-dashboard`. Exposes the REST API (`POST /api/apps`, `GET /api/sandboxes`, `GET /api/github/repos`, `GET /api/sandboxes/costs`, `POST /api/sandboxes`, `POST /launch`, `/api/internal/maintenance/*`, etc.), runs Launch Request, Quota Refresher, and Codex/Claude Sign-in login and Antigravity Sign-in login handlers in-process, and persists state in a single host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`).
@@ -85,7 +85,7 @@ Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is 
 - **`sandboxes/sandbox/env_store.py`**: Retrieves and decrypts target repository secrets host-side from the Central Config Store (`config` under `env/<repo>/`) before injecting them into sandboxes via `modal.Secret`.
 - **`sandboxes/shared/startup.sh`**: Runs as the entrypoint inside the sandbox container. Starts `sshd`, executes cloudflared ingress, configures AI developer harnesses, clones target repositories, and materializes local `.env` files.
 - **Antigravity Sign-ins**: Shared saved identities and OAuth credentials persist in Factory Backend's host-local SQLite state, instead of dedicated Modal Volumes; fresh hosted T3 launches receive runtime credential copies.
-- **Filesystem Snapshots & Volumes**: Copy-on-write image capture leveraging `modal.Image.from_id()` and persistent Modal Volumes for sandbox-mounted agent usage metrics (`t3code-usage-v1`), Codex Sign-ins (`-a`/`-b`/`-c`), and Claude Sign-ins (`-a`/`-b`/`-c`).
+- **Filesystem Snapshots & Volumes**: Copy-on-write image capture using `modal.Image.from_id()` and persistent Modal Volumes for T3 usage records (`t3code-usage-v2`), Codex Sign-ins (`-a`/`-b`/`-c`), and Claude Sign-ins (`-a`/`-b`/`-c`).
 
 ### 2. Factory Dashboard (`dashboard/`) & Deployment Dashboard (`dashboard-deployer/`)
 

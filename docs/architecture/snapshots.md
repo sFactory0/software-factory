@@ -47,12 +47,12 @@ Fresh and snapshot launches allocate available Codex and Claude Sign-ins from th
 
 | Data | Storage |
 | :--- | :--- |
-| T3 history, provider transcripts, and usage caches | `t3code-usage-v1` mounted at `/root/.t3-storage`; startup hydrates supported local files and runs a synchronization daemon |
+| T3 usage records | `t3code-usage-v2` mounted at `/root/.t3-storage`; startup merges per-sandbox usage-cache deltas and keeps slim Antigravity usage data and per-sandbox OpenCode databases |
 | Codex saved authentication | Assigned Codex Sign-in volume mounted at `/root/.codex-profile`, configured independently from T3 history |
 | Claude saved authentication | Assigned Claude Sign-in volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`), configured independently from T3 history |
 | Gradle cache and wrapper | `gradle-caches` at `/root/.gradle/caches` and `gradle-wrapper` at `/root/.gradle/wrapper` with `--react-native` |
 
-T3 history synchronization is enabled by default and uses the fixed `t3code-usage-v1` volume. `--testing` disables history synchronization and does not mount that volume, keeping shared history clean. The volume is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Sign-in assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md).
+T3 usage-record synchronization is enabled by default and uses `t3code-usage-v2`. The volume keeps usage records only; conversation history stays with the sandbox and its Sign-in profile while it runs. `--testing` launches do not mount the volume. The volume is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Sign-in assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md) and [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md).
 
 ## Credential handling
 

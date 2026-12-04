@@ -46,7 +46,7 @@ With GitHub access configured:
 modal-sandbox --repo my-org/my-repo --no-cloudflare
 ```
 
-Every new launch includes T3 Code on port `3775` and browser tooling. T3 Code uses its own Modal HTTPS endpoint and pairing URL, and the SSH alias is the sandbox instance name. T3 history synchronization uses `t3code-usage-v1` by default; `--testing` keeps the shared history volume clean. Snapshot restores keep the saved image as-is; a snapshot without T3 restores without it and the launch log reports its absence. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md) and [AI tooling](../guides/ai-tooling.md) for provider authentication.
+Every new launch includes T3 Code on port `3775` and browser tooling. T3 Code uses its own Modal HTTPS endpoint and pairing URL, and the SSH alias is the sandbox instance name. T3 usage records persist in `t3code-usage-v2`; `--testing` launches do not mount that volume. The volume keeps usage records only, not conversation history. Snapshot restores keep the saved image as-is; a snapshot without T3 restores without it and the launch log reports its absence. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md) and [AI tooling](../guides/ai-tooling.md) for provider authentication.
 
 ## Stop the sandbox
 

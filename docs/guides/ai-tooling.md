@@ -16,7 +16,7 @@ Modal Sandboxes provide pre-configured integrations for autonomous coding agent 
 Every new Development Sandbox includes the T3 Code server:
 - Starts the T3 Code server (`t3 serve`) on internal port `3775`.
 - Defaults new threads to isolated Git worktrees (`"defaultThreadEnvMode": "worktree"` in `/root/.t3/userdata/settings.json` when unset, and in the repository's root `t3.json`).
-- Mounts `t3code-usage-v1` at `/root/.t3-storage` and synchronizes supported conversation state, provider transcripts, and usage caches. `--testing` launches skip the mount and synchronization so throwaway runs leave shared history unchanged. Arbitrary repository files and worktrees require Git or filesystem snapshots.
+- Mounts `t3code-usage-v2` at `/root/.t3-storage` and synchronizes usage records only: per-sandbox usage-cache deltas, slim Antigravity usage data, and per-sandbox OpenCode databases. Claude/Codex transcripts and Antigravity message content are not copied. `--testing` launches skip the mount. Arbitrary repository files and worktrees require Git or filesystem snapshots.
 - Generates an encrypted pairing URL and prints an ASCII QR code in your terminal on launch.
 - Scan the QR code or click the pairing URL to connect your desktop app, browser, or mobile device directly to the sandbox.
 
@@ -41,7 +41,11 @@ The sandbox automatically provisions provider backends:
 
 ### Persistence and connection settings
 
-T3 uses port `3775`, the sandbox instance name as its SSH alias, and the `t3code-usage-v1` history volume. These are fixed launch settings. Testing launches skip history persistence; Codex Sign-ins are configured independently of T3 history.
+T3 uses port `3775`, the sandbox instance name as its SSH alias, and the `t3code-usage-v2` volume for usage records only. These are fixed launch settings. `--testing` launches do not mount the volume; Codex Sign-ins are configured independently. See [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md).
+
+### Changing the pinned T3 version
+
+The T3 version, release URL, and SHA-256 are pinned together in `sandboxes/shared/image/_versions.py` (`T3_VERSION`, `T3_TAR_URL`, and `T3_SHA256`; see [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md)). Before changing them, make sure no sandbox is running and run `t3-usage-sync compact` under the old T3 version. This merges same-version usage-cache deltas into the base cache and deletes the compacted deltas. Then update the pin; T3's own cache migration can carry the history across versions.
 
 ### Codex subagent configuration
 
