@@ -117,7 +117,7 @@ Each launch creates an instance such as `dev-box-a1b2c3d4`. Use the **printed SS
 
 Cloudflare application ingress requires `CLOUDFLARE_TUNNEL_TOKEN` and a tunnel route configured for port 3000. Without a token, startup skips the tunnel (use `ssh -N -L 3000:127.0.0.1:3000 <alias>` for local forwarding). `MODAL_SANDBOX_TUNNEL_DOMAIN` controls only the displayed hostname; it does not provision DNS or a tunnel. T3 Code has a separate Modal HTTPS endpoint.
 
-The Factory Dashboard's **Launch Fresh Sandbox** form previews the Claude and Codex Sign-ins and Provider Account details for the selected Modal Profile. It marks manual sign-in when needed. Preview reads reserve no Sign-ins; if the reviewed selection changes before launch claims it, launch stops and refreshes the Sign-ins for review before retrying.
+The Factory Dashboard's **Launch Fresh Sandbox** form previews the Claude and Codex Sign-ins and Provider Account details for the selected Modal Profile. It marks manual sign-in when needed. Preview reads reserve no Sign-ins; if the reviewed selection changes before launch claims it, launch stops and refreshes the Sign-ins for review before retrying. The form does not show Modal SDK or SOPS switches: a fresh launch of the `software-factory` repository gets both toolings by default, while other repositories and standalone launches do not.
 
 Launch success waits for repository dependency installation and sandbox startup to finish, with a ten-minute startup timeout. Startup failures are shown in the launch dialog. Dependency installation uses a 4 GiB Node.js heap ceiling so fresh launches can use Modal's burst memory; an explicit heap setting in `NODE_OPTIONS` takes precedence.
 

@@ -147,8 +147,8 @@ describe("@dashboard/types Zod contracts", () => {
 
     const freshDefaults = FreshSandboxLaunchPayloadSchema.parse({});
     expect(freshDefaults.vm).toBe(true);
-    expect(freshDefaults.modal).toBe(true);
-    expect(freshDefaults.sops).toBe(true);
+    expect(freshDefaults.modal).toBe(false);
+    expect(freshDefaults.sops).toBe(false);
     const legacyFreshPayload = FreshSandboxLaunchPayloadSchema.parse({ t3: false, browser: false });
     expect(legacyFreshPayload).not.toHaveProperty("t3");
     expect(legacyFreshPayload).not.toHaveProperty("browser");

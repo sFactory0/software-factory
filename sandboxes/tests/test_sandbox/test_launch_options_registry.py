@@ -11,12 +11,14 @@ from sandbox.apps._features import FEATURE_FLAGS, FeatureRequirements, SandboxFe
 from sandbox.cli import create_parser
 from sandbox.core import LaunchRequest, validate_launch_request
 from sandbox.launch_options import (
+    FACTORY_REPOSITORY_TOOLING,
     LAUNCH_OPTIONS,
     UNCONDITIONAL_EFFECTS,
     EnvVar,
     Tunnel,
     active_options,
     apply_launch_options,
+    factory_tooling_defaults,
     launch_values,
     image_layers,
     option_error,
@@ -47,6 +49,28 @@ def _add(option):
 
 def test_the_shipped_table_is_valid():
     validate_options(LAUNCH_OPTIONS)
+
+
+def test_the_factory_repository_tooling_names_are_real_switches():
+    assert set(FACTORY_REPOSITORY_TOOLING) <= set(BY_NAME)
+    for name in FACTORY_REPOSITORY_TOOLING:
+        assert BY_NAME[name].kind == "switch"
+        assert BY_NAME[name].default is False
+
+
+@pytest.mark.parametrize(
+    ("repository", "expected"),
+    [
+        ("software-factory", True),
+        ("sFactory0/software-factory", True),
+        ("Software-Factory/", True),
+        ("test-software-factory", False),
+        ("another-project", False),
+        (None, False),
+    ],
+)
+def test_factory_tooling_defaults_follow_the_bare_repository_name(repository, expected):
+    assert factory_tooling_defaults(repository) == {"modal": expected, "sops": expected}
 
 
 @pytest.mark.parametrize(

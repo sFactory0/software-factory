@@ -94,8 +94,8 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
         self.assertTrue(defaults.vm)
         self.assertEqual(defaults.memory, 1)
         self.assertNotIn("t3", FreshSandboxLaunchPayload.model_fields)
-        self.assertTrue(defaults.modal)
-        self.assertTrue(defaults.sops)
+        self.assertFalse(defaults.modal)
+        self.assertFalse(defaults.sops)
 
         with patch("sandbox.launcher.launch_sandbox") as mock_launch:
             mock_launch.return_value = (

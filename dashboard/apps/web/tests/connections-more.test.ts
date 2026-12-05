@@ -176,7 +176,7 @@ describe("the new Connections cards", () => {
 });
 
 describe("gating the new features", () => {
-  it("keeps T3 mandatory in a fresh launch and always reviews provider sign-ins", () => {
+  it("keeps T3 mandatory, omits integrated tooling, and always reviews provider sign-ins", () => {
     const html = renderWithDashboard(
       createElement(FreshSandboxModal, {
         open: true,
@@ -190,6 +190,9 @@ describe("gating the new features", () => {
       createDashboard({ initial: { hostConfig: hostConfig(), connections: modal } }),
     );
     expect(html).not.toContain("T3 Code Server");
+    expect(html).not.toContain("Integrated Tooling");
+    expect(html).not.toContain("Modal SDK");
+    expect(html).not.toContain("SOPS");
     expect(html).toContain("Sign-ins for this sandbox");
   });
 

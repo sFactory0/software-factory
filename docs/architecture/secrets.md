@@ -33,7 +33,7 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | T3 Connect account OAuth credentials | Factory Host's `factory.db` and its backups; not copied into sandboxes or returned to the browser |
 | T3 Connect sandbox credential | Only that sandbox's scoped environment credential and managed connector configuration, stored by its T3 Code Server |
 
-The Host Configuration Staging Key is injected as `STAGING_AGE_PRIVATE_KEY` only into new sandboxes launched for the `software-factory` repository. With SOPS enabled, startup appends it to the existing age identity file alongside `AGE_PRIVATE_KEY`; it is not persisted to shell startup files or `/etc/environment`. Other sandboxes keep only the default age key.
+The Host Configuration Staging Key is injected as `STAGING_AGE_PRIVATE_KEY` only into new sandboxes launched for the `software-factory` repository. With SOPS enabled, startup appends it to the existing age identity file alongside `AGE_PRIVATE_KEY`; it is not persisted to shell startup files or `/etc/environment`. Other sandboxes keep only the default age key. Fresh dashboard launches of the `software-factory` repository enable SOPS retention by default; other repositories and standalone launches keep the ephemeral default ([ADR 0161](../adr/0161-sandbox-tooling-follows-the-target-repository.md)).
 
 Removing an environment variable from a shell does not erase copies already written to files, child processes, logs, snapshots, or volumes. `0600` restricts file access; it does not exclude a file from a filesystem snapshot.
 

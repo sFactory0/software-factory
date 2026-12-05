@@ -248,6 +248,7 @@ nav:
     - '0158: Operator Decisions Live in the Factory Dashboard': adr/0158-operator-decisions-live-in-the-factory-dashboard.md
     - '0159: Deployment Dashboard Exposes Read-Only WebMCP Tools': adr/0159-deployment-dashboard-exposes-read-only-webmcp-tools.md
     - '0160: Manually Selected GitHub Issues Drive Automation Runs': adr/0160-manually-selected-github-issues-drive-automation-runs.md
+    - '0161: Sandbox Tooling Follows the Target Repository': adr/0161-sandbox-tooling-follows-the-target-repository.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

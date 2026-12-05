@@ -134,8 +134,8 @@ export const FreshSandboxLaunchPayloadSchema = z
     vm: z.boolean().default(true),
     memory: z.number().int().nullable().optional(),
     no_cloudflare: z.boolean().default(false),
-    modal: z.boolean().default(true),
-    sops: z.boolean().default(true),
+    modal: z.boolean().default(false),
+    sops: z.boolean().default(false),
     full_clone: z.boolean().default(false),
   });
 export type FreshSandboxLaunchPayload = z.infer<typeof FreshSandboxLaunchPayloadSchema>;

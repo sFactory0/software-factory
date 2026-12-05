@@ -33,14 +33,58 @@ class TestWebFreshLaunch(unittest.TestCase):
 
     def test_payload_model_defaults(self):
         fresh = FreshSandboxLaunchPayload()
-        self.assertTrue(fresh.sops)
-        self.assertTrue(fresh.modal)
+        self.assertFalse(fresh.sops)
+        self.assertFalse(fresh.modal)
         self.assertNotIn("t3", FreshSandboxLaunchPayload.model_fields)
 
         snap = SnapshotLaunchPayload()
         self.assertFalse(snap.sops)
         self.assertFalse(snap.modal)
         self.assertNotIn("t3", SnapshotLaunchPayload.model_fields)
+
+    def _launch_request(self, payload: dict) -> LaunchRequest:
+        with patch("sandbox.launcher.launch_sandbox") as mock_launch:
+            mock_launch.return_value = (
+                MagicMock(),
+                LaunchResponse(sandbox_id="sb-tooling", app_name="app", sandbox_name="app-1"),
+            )
+            res = self.client.post("/api/sandboxes", json=payload)
+        self.assertEqual(res.status_code, 200)
+        return mock_launch.call_args[0][0]
+
+    def test_fresh_launch_defaults_factory_repository_tooling_on(self):
+        for repo in ("software-factory", "sFactory0/software-factory", "Software-Factory/"):
+            with self.subTest(repo=repo):
+                req = self._launch_request({"mode": "repo", "repo": repo})
+                self.assertTrue(req.modal)
+                self.assertTrue(req.sops)
+
+    def test_fresh_launch_leaves_tooling_off_for_other_repositories_and_standalone(self):
+        for payload in (
+            {"mode": "repo", "repo": "another-project"},
+            {"mode": "repo", "repo": "other-org/software-factory-copy"},
+            {"mode": "standalone", "name": "demo"},
+        ):
+            with self.subTest(payload=payload):
+                req = self._launch_request(payload)
+                self.assertFalse(req.modal)
+                self.assertFalse(req.sops)
+
+    def test_fresh_launch_keeps_explicit_tooling_fields(self):
+        cases = (
+            ({"modal": False, "sops": False}, (False, False)),
+            ({"modal": True, "sops": True}, (True, True)),
+            ({"modal": False}, (False, True)),
+            ({"sops": True}, (True, True)),
+        )
+        for fields, expected in cases:
+            with self.subTest(fields=fields):
+                req = self._launch_request({"mode": "repo", "repo": "software-factory", **fields})
+                self.assertEqual((req.modal, req.sops), expected)
+
+        elsewhere = self._launch_request({"mode": "repo", "repo": "another-project", "modal": True})
+        self.assertTrue(elsewhere.modal)
+        self.assertFalse(elsewhere.sops)
 
     @patch("sandbox.launcher.launch_sandbox")
     def test_launch_fresh_sandbox_propagates_sops(self, mock_launch):
@@ -124,7 +168,7 @@ class TestWebFreshLaunch(unittest.TestCase):
         err_evt = next(e for e in events if e["type"] == "error")
         self.assertIn("Failed to clone repository", err_evt["detail"])
 
-    def test_index_html_has_software_factory_and_sops(self):
+    def test_fresh_launch_modal_defers_tooling_to_the_backend(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
         self.assertIn("Factory Backend", res.text)
@@ -138,6 +182,9 @@ class TestWebFreshLaunch(unittest.TestCase):
             / "fresh-sandbox-modal.tsx"
         ).read_text(encoding="utf-8")
         self.assertIn("software-factory", modal_src)
-        self.assertIn("SOPS", modal_src)
+        self.assertNotIn("Integrated Tooling", modal_src)
+        self.assertNotIn("Modal SDK", modal_src)
+        self.assertNotIn("SOPS", modal_src)
+        self.assertIn('featureId="central-config-store"', modal_src)
         self.assertIn("/api/sandboxes/stream", modal_src)
         self.assertIn("fresh-launch-log-box", modal_src)

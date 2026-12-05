@@ -1,6 +1,6 @@
 # Launch Fresh Sandboxes from Control Plane Web UI
 
-**Status**: Accepted (Amends [ADR 0003](0029-constant-modal-app-and-named-sandboxes.md), [ADR 0040](0040-hosted-sandbox-control-plane-function.md), [ADR 0024](0045-sandbox-runner-web-ui-and-snapshot-registry.md), and [ADR 0025](0046-retire-local-web-ui-and-enforce-basic-auth.md))
+**Status**: Accepted (Amends [ADR 0003](0029-constant-modal-app-and-named-sandboxes.md), [ADR 0040](0040-hosted-sandbox-control-plane-function.md), [ADR 0024](0045-sandbox-runner-web-ui-and-snapshot-registry.md), and [ADR 0025](0046-retire-local-web-ui-and-enforce-basic-auth.md); amended by [ADR 0161](0161-sandbox-tooling-follows-the-target-repository.md))
 
 We introduce the capability to launch fresh sandboxes—both Repository Sandboxes and Standalone Sandboxes—directly through the Modal Sandbox Runner Control Plane Web UI (`sandbox/static/index.html`) backed by an authenticated REST endpoint (`POST /api/sandboxes` in `sandbox/web.py`).
 

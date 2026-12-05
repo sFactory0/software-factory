@@ -52,8 +52,6 @@ function FreshSandboxModalContent({
   // Follows the sign-in state until the operator touches the checkbox, then keeps their choice.
   const [t3ConnectChoice, setT3ConnectChoice] = useState<boolean | null>(null);
   const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect);
-  const [modalSdk, setModalSdk] = useState(true);
-  const [sops, setSops] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [signInView, setSignInView] = useState(emptySignInPreview);
@@ -105,8 +103,6 @@ function FreshSandboxModalContent({
           memory: vm ? memory : null,
           no_cloudflare: false,
           t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3ConnectRequested),
-          modal: modalSdk,
-          sops,
         }),
       });
 
@@ -347,30 +343,7 @@ function FreshSandboxModalContent({
               </label>
             )}
 
-            <div className="space-y-2">
-              <span className="block text-xs font-medium text-muted">Integrated Tooling</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-ink">
-                <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={modalSdk}
-                    onChange={(e) => setModalSdk(e.target.checked)}
-                    className="rounded border-hairline text-primary focus:ring-0"
-                  />
-                  <span>Modal SDK</span>
-                </label>
-                <label className="flex items-center gap-2 bg-surface-soft p-2.5 rounded-lg border border-hairline cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={sops}
-                    onChange={(e) => setSops(e.target.checked)}
-                    className="rounded border-hairline text-primary focus:ring-0"
-                  />
-                  <span>SOPS</span>
-                </label>
-              </div>
-              <BlockedNotice featureId="central-config-store" />
-            </div>
+            <BlockedNotice featureId="central-config-store" />
 
             <LaunchSignInPreview view={signInView} profile={profile}
               disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />

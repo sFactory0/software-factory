@@ -9,6 +9,7 @@ explicit classes pinned to it by agreement tests. Each option also names the sta
 from __future__ import annotations
 
 from ._cli import add_launch_arguments, launch_values
+from ._defaults import FACTORY_REPOSITORY_TOOLING, factory_tooling_defaults
 from ._docs import render_launch_options_table
 from ._effects import LaunchEffects, apply_launch_options
 from ._manifest import LaunchOptionManifest, launch_option_manifest
@@ -24,6 +25,7 @@ __all__ = [
     "LAUNCH_OPTIONS", "UNCONDITIONAL_EFFECTS", "MEMORY_ERROR", "STARTUP_PHASES", "EnvVar", "LaunchEffects", "LaunchOption", "Phase", "Stage",
     "Tunnel", "UnconditionalEffect", "active_options", "add_launch_arguments", "apply_launch_options", "check_stage_files", "image_layers",
     "launch_values", "option_error", "render_launch_options_table", "startup_stage_files", "startup_stages",
+    "FACTORY_REPOSITORY_TOOLING", "factory_tooling_defaults",
     "LaunchOptionManifest", "launch_option_manifest", "launch_options_router",
     "validate_options",
 ]
