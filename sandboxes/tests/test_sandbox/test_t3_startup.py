@@ -13,6 +13,7 @@ WRITING_ENTRY = {
     "id": "antigravity-hydrogen-low", "provider": "antigravity", "model": "gemini-4-hydrogen-low",
     "label": "Antigravity · Gemini 4 Hydrogen Low", "options": None,
 }
+FAVORITES = [{"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}]
 
 
 class TestT3CodeStartup(unittest.TestCase):
@@ -24,7 +25,8 @@ class TestT3CodeStartup(unittest.TestCase):
         """A copy of setup.sh that reads the compiled Factory T3 defaults from a temporary file."""
         defaults_path = tmp_path / "t3-defaults.json"
         defaults_path.write_text(json.dumps(
-            {"defaultThreadEnvMode": "worktree", "writingModelEntry": WRITING_ENTRY} if defaults is None else defaults
+            {"defaultThreadEnvMode": "worktree", "favorites": FAVORITES, "writingModelEntry": WRITING_ENTRY}
+            if defaults is None else defaults
         ))
         script = tmp_path / "setup.sh"
         script.write_text(
@@ -155,8 +157,9 @@ class TestT3CodeStartup(unittest.TestCase):
                 {"instanceId": "antigravity", "model": "gemini-4-hydrogen-low"},
             )
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
+            self.assertEqual(settings_data["favorites"], FAVORITES)
 
-    def test_setup_script_defaults_and_preserves_thread_env_mode(self):
+    def test_setup_script_defaults_and_preserves_saved_values(self):
         startup_content = self.startup_sh.read_text()
         setup_script = self.repo_root / "scripts" / "setup.sh"
         setup_content = setup_script.read_text()
@@ -171,11 +174,16 @@ class TestT3CodeStartup(unittest.TestCase):
             home_dir = tmp_path / "home"
             home_dir.mkdir()
 
-            executable_setup = self._setup_with_defaults(tmp_path, {"defaultThreadEnvMode": "worktree"})
+            executable_setup = self._setup_with_defaults(
+                tmp_path, {"defaultThreadEnvMode": "worktree", "favorites": FAVORITES}
+            )
 
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             settings_path.parent.mkdir(parents=True)
-            settings_path.write_text(json.dumps({"defaultThreadEnvMode": "local"}))
+            saved_favorites = [{"provider": "codex", "model": "gpt-6-luna"}]
+            settings_path.write_text(json.dumps({
+                "defaultThreadEnvMode": "local", "favorites": saved_favorites,
+            }))
 
             env = {
                 "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
@@ -185,8 +193,9 @@ class TestT3CodeStartup(unittest.TestCase):
             res = subprocess.run(["bash", str(executable_setup), "--t3"], capture_output=True, text=True, env=env)
             self.assertEqual(res.returncode, 0, f"setup.sh failed: {res.stderr}")
             settings_data = json.loads(settings_path.read_text())
-            # A value saved in settings.json survives: the Factory default only fills what is unset.
+            # Saved values survive: Factory defaults only fill what is unset.
             self.assertEqual(settings_data["defaultThreadEnvMode"], "local")
+            self.assertEqual(settings_data["favorites"], saved_favorites)
 
     def test_setup_script_applies_the_factory_antigravity_account_order(self):
         with tempfile.TemporaryDirectory() as tmpdir:

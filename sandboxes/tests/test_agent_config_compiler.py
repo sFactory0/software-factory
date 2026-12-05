@@ -92,7 +92,11 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     assert compile_codex(default) == CODEX_GOLDEN
     assert compile_claude(default) == CLAUDE_GOLDEN
     selected = next(row for row in default["models"]["writing"] if row["id"] == default["writing_model"]["selected"])
-    assert compile_t3_defaults(default) == {"defaultThreadEnvMode": "worktree", "writingModelEntry": selected}
+    assert compile_t3_defaults(default) == {
+        "defaultThreadEnvMode": "worktree",
+        "favorites": [{"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}],
+        "writingModelEntry": selected,
+    }
     assert _parse_jsonc(compile_opencode(default)) == OPENCODE_GOLDEN
     assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {
         "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-haiku-5-5"}
@@ -100,6 +104,8 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     default["subagents"]["force_subagent_model"] = "off"
     assert compile_claude_subagent_model(default) is None
     assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {"env": {}}
+    default["t3"]["favorites"] = []
+    assert "favorites" not in compile_t3_defaults(default)
 
 
 def test_provider_registry_maps_claude_spec_id_to_t3_driver():

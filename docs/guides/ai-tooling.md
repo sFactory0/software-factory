@@ -16,6 +16,7 @@ Modal Sandboxes provide pre-configured integrations for autonomous coding agent 
 Every new Development Sandbox includes the T3 Code server:
 - Starts the T3 Code server (`t3 serve`) on internal port `3775`.
 - Defaults new threads to isolated Git worktrees (`"defaultThreadEnvMode": "worktree"` in `/root/.t3/userdata/settings.json` when unset, and in the repository's root `t3.json`).
+- Stars the Orchestration Spec's `t3.favorites` entries in the T3 Code model menu when a new sandbox has no saved Favorites. A restored sandbox keeps the Favorites already saved in its `settings.json`.
 - Mounts `t3code-usage-v2` at `/root/.t3-storage` and synchronizes usage records only: per-sandbox usage-cache deltas, slim Antigravity usage data, and per-sandbox OpenCode databases. Claude/Codex transcripts and Antigravity message content are not copied. `--testing` launches skip the mount. Arbitrary repository files and worktrees require Git or filesystem snapshots.
 - Generates an encrypted pairing URL and prints an ASCII QR code in your terminal on launch.
 - Scan the QR code or click the pairing URL to connect your desktop app, browser, or mobile device directly to the sandbox.
@@ -92,6 +93,9 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | **T3** (`t3`) | `models.*.option_key` | Configured option key value. |
 | **T3** (`t3`) | `models.*.options` | Configured options value. |
 | **T3** (`t3`) | `models.*.default_option` | Configured default option value. |
+| **T3** (`t3`) | `favorites` | Models starred in the T3 Code model menu of a new sandbox. |
+| **T3** (`t3`) | `favorites.*.provider` | T3 provider instance, such as opencode. |
+| **T3** (`t3`) | `favorites.*.model` | Model identifier as T3 lists it, such as opencode-go/deepseek-v4.1-flash. |
 | **Models** (`models`) | `builder` | Maintainer-curated Builder model catalog. |
 | **Models** (`models`) | `builder.*.provider` | Configured provider value. |
 | **Models** (`models`) | `builder.*.model` | Configured model value. |

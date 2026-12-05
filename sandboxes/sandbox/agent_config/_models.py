@@ -47,10 +47,18 @@ class T3Model(StrictModel):
     default_option: str
 
 
+class T3Favorite(StrictModel):
+    provider: str = Field(description="T3 provider instance, such as opencode.")
+    model: str = Field(description="Model identifier as T3 lists it, such as opencode-go/deepseek-v4.1-flash.")
+
+
 class T3(StrictModel):
     default_thread_env_mode: str = Field(description="Default environment mode for new T3 threads.")
     driver_order: list[str] = Field(description="Ordered T3 provider drivers.")
     models: list[T3Model] = Field(description="Curated Automation model choices and effort defaults.")
+    favorites: list[T3Favorite] = Field(
+        default_factory=list, description="Models starred in the T3 Code model menu of a new sandbox."
+    )
 
 
 class BuilderOption(StrictModel):

@@ -36,6 +36,9 @@ def test_builtin_default_characterizes_every_migrated_source():
         {"provider": "claude", "model": "claude-haiku-5-5", "effort": "medium"}
     ]
     assert default["t3"]["default_thread_env_mode"] == "worktree"
+    assert default["t3"]["favorites"] == [
+        {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
+    ]
     assert len(default["t3"]["models"]) == 13
     assert default["writing_model"]["selected"] == "antigravity-hydrogen-low"
     assert [entry["id"] for entry in default["models"]["writing"]] == [

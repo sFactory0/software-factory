@@ -79,8 +79,14 @@ def compile_claude(spec: dict[str, Any]) -> str:
 
 
 def compile_t3_defaults(spec: dict[str, Any]) -> dict[str, Any]:
-    """What T3's startup fills into settings.json: the thread mode, and the selected Writing Model entry."""
+    """What T3's startup fills into settings.json: the thread mode, Favorites, and the selected Writing Model."""
     defaults: dict[str, Any] = {"defaultThreadEnvMode": spec["t3"]["default_thread_env_mode"]}
+    favorites = [
+        {"provider": entry["provider"], "model": entry["model"]}
+        for entry in spec["t3"].get("favorites", [])
+    ]
+    if favorites:
+        defaults["favorites"] = favorites
     selected = spec["writing_model"]["selected"]
     entry = next((row for row in spec["models"]["writing"] if row["id"] == selected), None)
     if entry is not None:

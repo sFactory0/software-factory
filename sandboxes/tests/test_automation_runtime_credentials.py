@@ -76,6 +76,9 @@ def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_pat
         assert "stored-custom-model" in expected[CLAUDE_PATH]
         settings = json.loads((state / "t3/userdata/settings.json").read_text())
         assert settings["defaultThreadEnvMode"] == "local"
+        assert settings["favorites"] == [
+            {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
+        ]
         assert "writingModelEntry" not in settings
         assert all(path.stat().st_mode & 0o777 == 0o644 for path in (
             state / "agent-defaults/etc/codex/config.toml",

@@ -14,6 +14,8 @@ subagents:
 t3:
   default_thread_env_mode: worktree
   driver_order: [antigravity, opencode, claudeAgent, codex]
+  favorites:
+    - {provider: opencode, model: opencode-go/deepseek-v4.1-flash}
   models:
     - {provider: codex, model: gpt-6.2-sol, label: "Codex · GPT-6.2 Sol", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
     - {provider: codex, model: gpt-6.2-astra, label: "Codex · GPT-6.2 Astra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
