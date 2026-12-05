@@ -100,6 +100,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
     { href: "/providers", label: "Providers", count: null, Icon: KeyRound, id: "nav-tab-providers" },
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/automations", label: "Automations", count: null, Icon: Workflow, id: "nav-tab-automations" },
+    { href: "/projects", label: "Projects", count: null, Icon: Layers, id: "nav-tab-projects" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {
       href: "/sandboxes",

@@ -183,6 +183,8 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/health` | None | Factory Backend liveness |
 | `GET` | `/api/version` | Basic | Deployed factory provenance |
 | `GET` | `/api/profiles` | Basic | Modal Profiles |
+| `GET` | `/api/projects` | Basic | Read-only Factory Project inventory from the Central Config Store: each connected `repo` and its recorded `features` (`id`, `version`, `verified_commit`) |
+| `GET` | `/api/projects/{repo}` | Basic | One connected Factory Project by bare repository name |
 | `GET` | `/api/providers` | Basic | The Provider Registry manifest in dashboard order: each Provider's `id` and `title`, its Sign-in Pool (`labels`, `sandbox_labels`, `refresher_label`, `prefix_setting_key`) or `null`, and whether it has a `quota` and `automation` |
 | `GET` | `/api/models` | Basic | Available builder provider/model choices |
 | `GET` | `/api/github/repos` | Basic | Return persisted Repository Catalog from SQLite `factory.db` |

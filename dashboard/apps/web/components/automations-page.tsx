@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import AutomationRegistrationCredentials from "@/components/automation-registration-credentials";
 import { useAutomations, useFactorySettings } from "@/hooks/use-dashboard";
@@ -108,7 +109,7 @@ export default function AutomationsPage() {
         <p className="mt-1 text-sm text-muted">Daily Factory Host tasks run at the saved time in Asia/Kolkata.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <a className={button} href="/automations/runs/demo">Preview orchestration</a>
+        <Link className={button} href="/automations/runs/demo">Preview orchestration</Link>
         <button className={button} onClick={() => void auto.load(true)}>Refresh</button>
       </div>
     </header>

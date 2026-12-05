@@ -45,6 +45,7 @@ from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.scratchpad import scratchpad_router
 from sandbox.issues import issue_router
 from sandbox.providers import pool_ids, router as providers_router
+from sandbox.projects._routes import router as projects_router
 from sandbox.quotas import quota_router
 from sandbox.writing_model import settings_router
 from sandbox.codex_login import login_router
@@ -389,6 +390,7 @@ router.include_router(costs_router)
 router.include_router(billing_router)
 router.include_router(quota_router)
 router.include_router(providers_router)
+router.include_router(projects_router)
 router.include_router(settings_router)
 router.include_router(login_router)
 router.include_router(claude_login_router)

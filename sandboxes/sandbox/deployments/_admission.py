@@ -155,6 +155,7 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/version",
     "/api/profiles",
     "/api/providers",
+    "/api/projects",
     "/api/models",
     "/api/sandboxes",
     "/api/t3-connect",
@@ -177,6 +178,7 @@ _READ_ONLY_EXACT_PATHS = frozenset({
 _READ_ONLY_SINGLE_SEGMENT_PREFIXES = (
     "/api/apps/",
     "/api/launches/",
+    "/api/projects/",
     "/api/dashboard/deploy/",
     "/api/docs/deploy/",
 )
