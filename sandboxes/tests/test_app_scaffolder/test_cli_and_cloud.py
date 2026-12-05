@@ -141,7 +141,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             status = create_app_main([str(target), "-y", "--no-git", "--no-skills"])
         self.assertEqual(status, 0)
         text = out.getvalue()
-        self.assertIn("Adopted features: web 1.1.1, styling 1.0.0, auth 1.0.0, database 1.1.0", text)
+        self.assertIn("Adopted features: web 1.1.1, styling 1.0.0, auth 1.0.0, database 1.2.0", text)
         self.assertIn("github.com cannot be reached", text)
         self.assertIn("  pnpm install", text, "the next steps still tell the user to install")
         self.assertTrue((target / "Dockerfile").is_file())

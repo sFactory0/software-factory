@@ -10,7 +10,7 @@ const STAGING = {
 };
 
 describe("resolveStorageConfig", () => {
-  it("reads the variables create-s3 --write-env writes", () => {
+  it("reads the AWS SDK variables Provisioning records in staging.env", () => {
     expect(resolveStorageConfig(STAGING)).toEqual({
       accessKeyId: "key-id",
       secretAccessKey: "secret",

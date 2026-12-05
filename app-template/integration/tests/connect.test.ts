@@ -383,7 +383,7 @@ describe.skipIf(!hasDocker)(
         "-e", "BETTER_AUTH_SECRET=integration-secret-integration-secret-1234",
         "-e", `NEXT_PUBLIC_APP_URL=http://127.0.0.1:${port}`,
         "-e", "SIGNUP_ALLOWLIST=docker@example.com",
-        // The variables create-s3 --write-env writes, pointing at the local object storage.
+        // The AWS SDK variables Provisioning records in staging.env, pointing at the local object storage.
         ...Object.entries(seaweed.envFor(`http://${STORAGE_HOST}:8333`, BUCKET)).flatMap(([key, value]) => ["-e", `${key}=${value}`]),
         IMAGE,
       ]);

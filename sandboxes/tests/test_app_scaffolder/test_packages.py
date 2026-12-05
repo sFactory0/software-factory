@@ -113,7 +113,7 @@ def test_selection_follows_the_options():
     assert ids() == ["web", "styling"]
     assert ids(db=True) == ["web", "styling", "database"]
     assert ids(db=True, auth=True, mobile_app=True, skills=True) == ["web", "styling", "auth", "database", "mobile", "agent-skills"]
-    assert {f.feature_id: f.version for f in select_features(REGISTRY, db=True, auth=False, mobile_app=False, skills=False)}["database"] == "1.1.0"
+    assert {f.feature_id: f.version for f in select_features(REGISTRY, db=True, auth=False, mobile_app=False, skills=False)}["database"] == "1.2.0"
 
 
 def test_install_runs_the_payload_sync_against_the_installed_packages(tmp_path, monkeypatch):

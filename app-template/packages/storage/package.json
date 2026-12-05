@@ -1,7 +1,7 @@
 {
   "name": "@software-factory/storage",
-  "version": "1.0.0",
-  "description": "Software Factory object-storage feature: S3 client factory, configuration from the create-s3 variables and the storage health check. Prebuilt: compiled JavaScript, type declarations and the local object-storage definition only.",
+  "version": "1.1.0",
+  "description": "Software Factory object-storage feature: S3 client factory, configuration from the AWS SDK variables Provisioning records in staging.env and the storage health check. Prebuilt: compiled JavaScript, type declarations and the local object-storage definition only.",
   "license": "MIT",
   "repository": {
     "type": "git",

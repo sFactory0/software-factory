@@ -28,7 +28,7 @@ export class SeaweedFsContainer {
     return container;
   }
 
-  /** The variables `create-s3 --write-env` writes, for a process on the host. */
+  /** The AWS SDK variables Provisioning records in `staging.env`, for a process on the host. */
   hostEnv(bucket: string): NodeJS.ProcessEnv {
     return this.envFor(`http://127.0.0.1:${this.port}`, bucket);
   }

@@ -1,4 +1,4 @@
-/** Connection settings for one S3 bucket, read from the variables `create-s3 --write-env` writes. */
+/** Connection settings for one S3 bucket, read from the AWS SDK variables `modal-sandbox projects provision <repo> object-storage` records in `staging.env`. */
 export interface StorageConfig {
   accessKeyId: string;
   secretAccessKey: string;

@@ -1,6 +1,6 @@
 # @software-factory/storage
 
-The `object-storage` Factory Feature of Software Factory: an S3 client factory that reads the variables `create-s3 --write-env` writes, the `checks.storage` health probe, and the local object-storage definition (SeaweedFS). The package is prebuilt: compiled JavaScript, type declarations and the `payload/` folder only.
+The `object-storage` Factory Feature of Software Factory: an S3 client factory that reads the AWS SDK variables `modal-sandbox projects provision <repo> object-storage` records in `staging.env`, the `checks.storage` health probe, and the local object-storage definition (SeaweedFS). The package is prebuilt: compiled JavaScript, type declarations and the `payload/` folder only.
 
 ```ts
 import { createStorage, storageCheck } from "@repo/storage"; // alias for @software-factory/storage

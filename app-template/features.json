@@ -40,7 +40,7 @@
     "database": {
       "package": "@software-factory/db",
       "source": "packages/db",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "requires": ["web"],
       "payload": ["apps/web/drizzle.config.ts", "docker-compose.db.yml"],
       "libraries": [
@@ -76,7 +76,7 @@
     "object-storage": {
       "package": "@software-factory/storage",
       "source": "packages/storage",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "requires": ["web"],
       "payload": ["docker-compose.storage.yml"],
       "libraries": [

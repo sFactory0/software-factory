@@ -1,6 +1,6 @@
 {
   "name": "@software-factory/db",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Software Factory database feature: connection config, Drizzle client, factory schema migrations, migration runner and the Drizzle config and local PostgreSQL definition synced into a project. Prebuilt: compiled JavaScript, type declarations, migrations and payload files only.",
   "license": "MIT",
   "repository": {

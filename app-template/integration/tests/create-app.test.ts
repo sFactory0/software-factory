@@ -51,7 +51,7 @@ const DETECT = path.join(import.meta.dirname, "detect-scaffold.py");
 const SUFFIX = Math.random().toString(36).slice(2, 8);
 const PACKAGES = { web: "@repo/web", db: "@repo/db", auth: "@repo/auth", styling: "@repo/styling" } as const;
 // The features a default `create-app` adopts, with their registry versions, in registry order.
-const ADOPTED = { web: "1.1.1", styling: "1.0.0", auth: "1.0.0", database: "1.1.0" };
+const ADOPTED = { web: "1.1.1", styling: "1.0.0", auth: "1.0.0", database: "1.2.0" };
 const PASSWORD = "correct horse battery staple";
 
 const { distribution, features } = JSON.parse(fs.readFileSync(path.join(APP_TEMPLATE, "features.json"), "utf8"));
@@ -104,7 +104,7 @@ describe.skipIf(!hasDocker || !hasPython)(
     it("scaffolds with URL dependencies computed from features.json, never hard-coded", () => {
       const result = tryRun(PYTHON, [CREATE_APP, project, "-y", "--no-install", "--no-git", "--no-skills"], { env: PYTHON_ENV });
       expect(result.status, result.output).toBe(0);
-      expect(result.output).toContain("Adopted features: web 1.1.1, styling 1.0.0, auth 1.0.0, database 1.1.0");
+      expect(result.output).toContain("Adopted features: web 1.1.1, styling 1.0.0, auth 1.0.0, database 1.2.0");
 
       const manifest = JSON.parse(fs.readFileSync(path.join(web, "package.json"), "utf8"));
       for (const [name, alias] of Object.entries(PACKAGES)) {
