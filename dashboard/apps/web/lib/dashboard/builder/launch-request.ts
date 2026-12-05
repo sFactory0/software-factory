@@ -1,4 +1,5 @@
 import type { BuilderDraftState } from "./draft";
+import { LAUNCH_OPTIONS } from "@dashboard/types";
 
 /** Whether the draft says enough to launch: a repository to open or a prompt to build from. */
 export function canLaunch(draft: BuilderDraftState): boolean {
@@ -12,12 +13,23 @@ export function canLaunch(draft: BuilderDraftState): boolean {
  * profile, the selected Modal Profile applies (unless that is "all"). `sandboxId` is the sandbox to
  * host the workspace; null launches a new one.
  */
-export function launchRequestBody(draft: BuilderDraftState, selectedProfile: string, sandboxId: string | null = null) {
+export function launchRequestBody(
+  draft: BuilderDraftState,
+  selectedProfile: string,
+  sandboxId: string | null = null,
+): Record<string, unknown> {
   const repo = draft.repo?.trim() || null;
   const prompt = draft.prompt.trim();
   const effectiveVm = Boolean(draft.vm || draft.xfce);
   const effectiveMobile = !repo && draft.template === "nextjs" ? draft.mobile_app : false;
+  const optionValues = Object.fromEntries(
+    LAUNCH_OPTIONS.map((option) => [
+      option.name,
+      (draft as unknown as Record<string, unknown>)[option.name],
+    ]),
+  );
   return {
+    ...optionValues,
     prompt,
     name: draft.name.trim() || null,
     repo,
@@ -29,14 +41,7 @@ export function launchRequestBody(draft: BuilderDraftState, selectedProfile: str
     vm: effectiveVm,
     memory: effectiveVm ? draft.memory : null,
     testing: draft.testing,
-    full_clone: draft.full_clone,
-    metro_port: draft.metro_port,
-    modal: draft.modal,
-    sops: draft.sops,
     react_native: Boolean(draft.react_native || effectiveMobile),
-    no_cloudflare: draft.no_cloudflare,
-    xfce: draft.xfce,
-    xfce_port: draft.xfce_port,
     xfce_password: draft.xfce_password.trim() || null,
     profile: draft.profile || (selectedProfile !== "all" ? selectedProfile : null),
     sandbox_id: sandboxId,

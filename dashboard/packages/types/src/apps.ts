@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FallbackChoiceSchema, FallbackRequestSchema } from "./model-fallback";
+import { LaunchOptionValuesSchema } from "./launch-options";
 
 export const AppTemplateKindSchema = z.enum(["nextjs", "blank"]);
 export type AppTemplateKind = z.infer<typeof AppTemplateKindSchema>;
@@ -65,34 +66,38 @@ export const LaunchStepSchema = z.object({
 });
 export type LaunchStep = z.infer<typeof LaunchStepSchema>;
 
-export const CreateAppPayloadSchema = z.object({
-  prompt: z.string().default(""),
-  name: z.string().nullable().optional(),
-  repo: z.string().nullable().optional(),
-  branch: z.string().nullable().optional(),
-  template: AppTemplateKindSchema.default("nextjs"),
-  web_app: z.boolean().nullable().optional(),
-  grill_with_docs: z.boolean().optional().default(false),
-  mobile_app: z.boolean().default(false),
-  vm: z.boolean().default(true),
-  memory: z.number().int().nullable().optional().default(1),
-  testing: z.boolean().optional().default(false),
-  full_clone: z.boolean().optional().default(false),
-  metro_port: z.number().int().optional().default(8081),
-  modal: z.boolean().optional().default(true),
-  sops: z.boolean().optional().default(true),
-  react_native: z.boolean().optional().default(false),
-  no_cloudflare: z.boolean().optional().default(true),
-  xfce: z.boolean().optional().default(false),
-  xfce_port: z.number().int().optional().default(3000),
-  xfce_password: z.string().nullable().optional(),
-  profile: z.string().nullable().optional(),
-  sandbox_id: z.string().nullable().optional(),
-  provider: z.string().default("antigravity"),
-  model: z.string().default("gemini-4-hydrogen"),
-  thought_level: z.string().nullable().optional(),
-  fallback: FallbackRequestSchema.optional().default({ mode: "default", sequence: [] }),
-});
+export const CreateAppPayloadSchema = z
+  .object({
+    prompt: z.string().default(""),
+    name: z.string().nullable().optional(),
+    repo: z.string().nullable().optional(),
+    branch: z.string().nullable().optional(),
+    template: AppTemplateKindSchema.default("nextjs"),
+    web_app: z.boolean().nullable().optional(),
+    grill_with_docs: z.boolean().optional().default(false),
+    mobile_app: z.boolean().default(false),
+    testing: z.boolean().optional().default(false),
+    sandbox_id: z.string().nullable().optional(),
+    provider: z.string().default("antigravity"),
+    model: z.string().default("gemini-4-hydrogen"),
+    thought_level: z.string().nullable().optional(),
+    fallback: FallbackRequestSchema.optional().default({ mode: "default", sequence: [] }),
+  })
+  .extend(LaunchOptionValuesSchema.shape)
+  .extend({
+    vm: z.boolean().default(true),
+    memory: z.number().int().nullable().optional().default(1),
+    full_clone: z.boolean().optional().default(false),
+    metro_port: z.number().int().optional().default(8081),
+    modal: z.boolean().optional().default(true),
+    sops: z.boolean().optional().default(true),
+    react_native: z.boolean().optional().default(false),
+    no_cloudflare: z.boolean().optional().default(true),
+    xfce: z.boolean().optional().default(false),
+    xfce_port: z.number().int().optional().default(3000),
+    xfce_password: z.string().nullable().optional(),
+    profile: z.string().nullable().optional(),
+  });
 export type CreateAppPayload = z.infer<typeof CreateAppPayloadSchema>;
 
 export const FactoryAppRecordSchema = z.object({

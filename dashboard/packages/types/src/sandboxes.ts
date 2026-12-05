@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { T3ConnectLinkSchema } from "./t3-connect";
+import { LaunchOptionValuesSchema } from "./launch-options";
 
 /** What a Development Sandbox was launched with, recorded by the Factory Backend (ADR 0121). */
 export const SandboxFeaturesSchema = z.object({
@@ -118,23 +119,25 @@ export const SandboxSignInsPreviewSchema = z.object({
 });
 export type SandboxSignInsPreview = z.infer<typeof SandboxSignInsPreviewSchema>;
 
-export const FreshSandboxLaunchPayloadSchema = z.object({
-  profile_preview: SandboxSignInsPreviewSchema.nullable().optional(),
-  mode: z.enum(["repo", "standalone"]).default("repo"),
-  repo: z.string().nullable().optional(),
-  github_branch: z.string().default("main"),
-  testing: z.boolean().default(false),
-  full_clone: z.boolean().default(false),
-  name: z.string().nullable().optional(),
-  profile: z.string().nullable().optional(),
-  vm: z.boolean().default(true),
-  memory: z.number().int().nullable().optional(),
-  no_cloudflare: z.boolean().default(false),
-  t3_connect: z.boolean().default(true),
-  modal: z.boolean().default(true),
-  sops: z.boolean().default(true),
-  react_native: z.boolean().optional(),
-});
+export const FreshSandboxLaunchPayloadSchema = z
+  .object({
+    profile_preview: SandboxSignInsPreviewSchema.nullable().optional(),
+    mode: z.enum(["repo", "standalone"]).default("repo"),
+    repo: z.string().nullable().optional(),
+    github_branch: z.string().default("main"),
+    testing: z.boolean().default(false),
+    name: z.string().nullable().optional(),
+    t3_connect: z.boolean().default(true),
+  })
+  .extend(LaunchOptionValuesSchema.shape)
+  .extend({
+    vm: z.boolean().default(true),
+    memory: z.number().int().nullable().optional(),
+    no_cloudflare: z.boolean().default(false),
+    modal: z.boolean().default(true),
+    sops: z.boolean().default(true),
+    full_clone: z.boolean().default(false),
+  });
 export type FreshSandboxLaunchPayload = z.infer<typeof FreshSandboxLaunchPayloadSchema>;
 
 export const SnapshotCreatePayloadSchema = z.object({
@@ -146,15 +149,19 @@ export const SnapshotCreatePayloadSchema = z.object({
 });
 export type SnapshotCreatePayload = z.infer<typeof SnapshotCreatePayloadSchema>;
 
-export const SnapshotLaunchPayloadSchema = z.object({
-  name: z.string().default("resumed-sandbox"),
-  vm: z.boolean().default(false),
-  memory: z.number().int().nullable().optional(),
-  no_cloudflare: z.boolean().optional(),
-  modal: z.boolean().default(true),
-  sops: z.boolean().default(true),
-  profile: z.string().nullable().optional(),
-});
+export const SnapshotLaunchPayloadSchema = z
+  .object({
+    name: z.string().default("resumed-sandbox"),
+  })
+  .extend(LaunchOptionValuesSchema.shape)
+  .extend({
+    vm: z.boolean().default(false),
+    memory: z.number().int().nullable().optional(),
+    no_cloudflare: z.boolean().optional(),
+    modal: z.boolean().default(true),
+    sops: z.boolean().default(true),
+    profile: z.string().nullable().optional(),
+  });
 export type SnapshotLaunchPayload = z.infer<typeof SnapshotLaunchPayloadSchema>;
 
 export const LaunchResponseSchema = z.object({

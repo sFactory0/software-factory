@@ -1,4 +1,5 @@
 import type { FactoryAppView, SandboxSummary } from "@dashboard/types";
+import { FEATURE_FLAGS } from "@dashboard/types";
 import type { launchRequestBody } from "./launch-request";
 
 /**
@@ -18,23 +19,24 @@ export interface FeatureRequirements {
   sops: boolean;
 }
 
-/** Features match as "at least these"; these are the ones that can be required. */
-const FEATURE_FLAGS = ["vm", "react_native", "xfce", "modal", "sops"] as const;
+/** Features match as "at least these"; these are the Launch Options the manifest marks `matched`. */
+const matchable = FEATURE_FLAGS as readonly (keyof FeatureRequirements)[];
 
 /**
  * The requirements of a launch request. Settings such as memory and ports are not requirements,
  * and the Modal Profile and testing mode must match exactly.
  */
 export function requirementsFor(body: ReturnType<typeof launchRequestBody>): FeatureRequirements {
+  const request = body as Record<string, unknown>;
+  const features = Object.fromEntries(
+    matchable.map((flag) => [flag, Boolean(request[flag])]),
+  );
   return {
-    profile: body.profile ?? null,
-    testing: body.testing,
-    vm: Boolean(body.vm || body.xfce),
-    react_native: body.react_native,
-    xfce: body.xfce,
-    modal: body.modal,
-    sops: body.sops,
-  };
+    profile: typeof request.profile === "string" ? request.profile : null,
+    testing: Boolean(request.testing),
+    ...features,
+    vm: Boolean(request.vm || request.xfce),
+  } as FeatureRequirements;
 }
 
 /** Whether a recorded T3 sandbox can host a workspace with these requirements while alive or booting. */
@@ -43,7 +45,8 @@ export function isEligible(sandbox: SandboxSummary, required: FeatureRequirement
   if (!features || !features.t3) return false;
   if (!(sandbox.running || sandbox.booting)) return false;
   if ((features.profile ?? null) !== required.profile || Boolean(features.testing) !== required.testing) return false;
-  return FEATURE_FLAGS.every((flag) => features[flag] || !required[flag]);
+  const recorded = features as Record<string, unknown>;
+  return FEATURE_FLAGS.every((flag) => Boolean(recorded[flag]) || !required[flag as keyof FeatureRequirements]);
 }
 
 export function eligibleSandboxes(sandboxes: SandboxSummary[], required: FeatureRequirements): SandboxSummary[] {

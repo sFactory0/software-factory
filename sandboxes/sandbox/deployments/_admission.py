@@ -155,6 +155,7 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/version",
     "/api/profiles",
     "/api/providers",
+    "/api/launch-options",
     "/api/projects",
     "/api/models",
     "/api/sandboxes",

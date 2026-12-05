@@ -1,4 +1,5 @@
 import type { AppTemplateKind, ModelChoice, FallbackRequest } from "@dashboard/types";
+import { LAUNCH_OPTIONS } from "@dashboard/types";
 
 /** Everything the Builder form can say about the Builder Workspace to launch. */
 export interface BuilderDraftState {
@@ -44,8 +45,28 @@ export const DEFAULT_MODEL: ModelChoice = {
   default_thought_level: "xhigh",
 };
 
+/** Builder UX defaults, layered over the CLI defaults the manifest serves. */
+const BUILDER_LAUNCH_DEFAULTS: Record<string, boolean | number | string | null> = {
+  vm: true,
+  memory: 1,
+  modal: true,
+  sops: true,
+  no_cloudflare: true,
+  profile: "",
+  xfce_password: "",
+};
+
+/** Every draft field that is a Launch Option, with the CLI default and the Builder's own overrides. */
+function launchDefaults(): Record<string, unknown> {
+  return {
+    ...Object.fromEntries(LAUNCH_OPTIONS.map((option) => [option.name, option.default])),
+    ...BUILDER_LAUNCH_DEFAULTS,
+  };
+}
+
 export function initialDraft(): BuilderDraftState {
   return {
+    ...(launchDefaults() as Pick<BuilderDraftState, keyof BuilderDraftState>),
     fallback: { mode: "default", sequence: [] },
     prompt: "",
     name: "",
@@ -55,19 +76,7 @@ export function initialDraft(): BuilderDraftState {
     web_app: false,
     grill_with_docs: true,
     mobile_app: false,
-    vm: true,
-    memory: 1,
     testing: false,
-    full_clone: false,
-    metro_port: 8081,
-    modal: true,
-    sops: true,
-    react_native: false,
-    no_cloudflare: true,
-    xfce: false,
-    xfce_port: 3000,
-    xfce_password: "",
-    profile: "",
     provider: "antigravity",
     model: "gemini-4-hydrogen",
     thought_level: "xhigh",
