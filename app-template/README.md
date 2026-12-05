@@ -15,7 +15,7 @@ create-app my-demo --no-db --no-auth -y
 create-app my-app --cloud -y
 ```
 
-`apps/web/base` supplies the web app's starter pages, and `apps/web/glue-db` and `apps/web/glue-auth` the glue files that `--db` and `--auth` add. `apps/mobile/base` supplies the mobile client when requested. `skills.json` defines the agent skill allowlist. Nothing Factory-Owned is copied into the project except payload files: `create-app` depends on the released packages ([How `create-app` adopts the packages](#how-create-app-adopts-the-packages)).
+`apps/web/base` supplies the web app's starter pages, and `apps/web/glue-db` and `apps/web/glue-auth` the glue files that `--db` and `--auth` add. Its `next.config.ts` also reads `NEXT_ALLOWED_DEV_ORIGINS` (comma-separated hostnames, no scheme or port) into Next's `allowedDevOrigins`, so a remote sandbox or tunnel can load dev-only assets. `apps/mobile/base` supplies the mobile client when requested. `skills.json` defines the agent skill allowlist. Nothing Factory-Owned is copied into the project except payload files: `create-app` depends on the released packages ([How `create-app` adopts the packages](#how-create-app-adopts-the-packages)).
 
 This directory is excluded from the factory's pnpm workspace. Run installation, tests, and app commands inside a generated application. Configure `DATABASE_URL` before using database-backed features; credentials and cloud resources are opt-in rather than prerequisites for a minimal web scaffold.
 
