@@ -216,6 +216,7 @@ class AutomationService:
         run = self._run(run_id)
         if run.status not in {
             "queued",
+            "awaiting_input",
             "preparing",
             "running",
             "checking",
@@ -223,7 +224,7 @@ class AutomationService:
             "cancel_requested",
         }:
             return run
-        if run.status == "queued":
+        if run.status in {"queued", "awaiting_input"}:
             return self.store.update_run(
                 run_id, status="cancelled", finished_at=now_iso()
             )
@@ -256,6 +257,19 @@ class AutomationService:
 
     def get_run(self, run_id: str) -> Run:
         return self._run(run_id)
+
+    def answer_run(self, run_id: str, request_id: str, answers) -> Run:
+        """Validate and durably queue one answer for a live Automation Run question."""
+        from sandbox.automation_runtime._interaction import normalize_answers
+
+        run = self._run(run_id)
+        if run.status != "awaiting_input":
+            raise AutomationConflict("Automation Run is not awaiting input")
+        questions = [item for item in run.pending_inputs if item.get("id") == request_id and item.get("state") == "pending"]
+        if not questions:
+            raise AutomationConflict("Input request is stale or does not belong to this run")
+        normalized = normalize_answers(questions, answers)
+        return self.store.answer_waiting_run(run_id, request_id, normalized)
 
     def canvas(self, run_id: str) -> dict:
         """Run plus task metadata for the dashboard orchestration canvas."""

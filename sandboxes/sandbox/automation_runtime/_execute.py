@@ -11,11 +11,13 @@ from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
 from sandbox.automations._models import now_iso
 from ._credentials import OrchestrationSpecUnavailable, RuntimeCredentials
+from ._attempt_support import log, quota_identity, record_attempt, skip_attempt
 from ._docker import DockerError, RunContainer
 from ._images import ImageChecker
 from ._outcome import ACTIVE, RuntimeProtocolError, inspect_attempt
 from ._dispatch import dispatch, ensure_project, prepare_branch, wait_t3_ready
 from ._orchestration import capture_and_persist, handle_terminal
+from ._interaction import dispatch_pending_answer, pause_run, pending_questions
 from ._state import (
     build_prompt,
     bundle_script,
@@ -33,6 +35,11 @@ from ._state import (
 class _Stopped(RuntimeError):
     def __init__(self, status: str, detail: str):
         self.status, self.detail = status, detail
+
+
+class _AwaitingInput(RuntimeError):
+    def __init__(self, questions):
+        self.questions = questions
 
 
 class RuntimeExecutor:
@@ -156,6 +163,10 @@ class RuntimeExecutor:
             self._quiesce(container, credential_context)
             credential_context = None
             return self._finish(run, fence, stop.status, error=stop.detail)
+        except _AwaitingInput as pause:
+            updates = pause_run(self, container, run, fence, credential_context, pause.questions)
+            credential_context = None
+            return updates
         except (DockerError, RuntimeProtocolError, ValueError, OSError) as exc:
             self._quiesce(container, credential_context)
             credential_context = None
@@ -177,6 +188,8 @@ class RuntimeExecutor:
 
     def _attempts(self, task, run, fence, container, credentials, project, github, base, recovering):
         meta = self._load_meta(container)
+        if getattr(run, "continue_pending", False):
+            recovering = dispatch_pending_answer(container, run, meta)
         attempts = list(meta.get("attempts", []))
         history_count = meta.get("history_count", len(attempts)) if recovering else len(attempts)
         thread_id = meta.get("thread_id")
@@ -189,7 +202,7 @@ class RuntimeExecutor:
             start_at = 0
         self._save_meta(container, {"attempt_start": start_at, "history_count": history_count})
         exhausted_quotas = set(getattr(credentials, "exhausted_quotas", ())) | {
-            self._quota_identity(credentials, row) for row in attempts[history_count:] if row.get("quota_exhausted")
+            quota_identity(credentials, row) for row in attempts[history_count:] if row.get("quota_exhausted")
         }
         if recovering and thread_id:
             # Reconnect to the saved thread and its current attempt; never dispatch twice.
@@ -204,6 +217,8 @@ class RuntimeExecutor:
                 chosen = credentials.selection(selection) if selection is not None else None
                 result, t3_run = self._wait(container, thread_id, t3_run, run, fence, chosen) if pending.get("status") in ACTIVE else (projection, t3_run)
                 outcome = inspect_attempt(result, t3_run)
+                if outcome.needs_input and pending_questions(result):
+                    raise _AwaitingInput(pending_questions(result))
                 self._record_attempt(run, fence, container, attempts, start_at, outcome, t3_run)
                 attempts = self._load_meta(container).get("attempts") or attempts
                 if selection is not None and attempts and not attempts[-1].get("provider"):
@@ -212,6 +227,9 @@ class RuntimeExecutor:
                     self._persist(run, fence, attempts=attempts)
                 self._save_meta(container, {"pending_message": None, "active_run_id": None, "attempt_start": start_at + 1})
                 if outcome.needs_input:
+                    questions = pending_questions(result)
+                    if questions:
+                        raise _AwaitingInput(questions)
                     return self._finish(run, fence, "needs_decision", summary="Provider requested input; no autonomous decision was made")
                 if outcome.status == "completed":
                     return self._complete(task, run, fence, container, credentials, github, base, result, t3_run)
@@ -219,7 +237,7 @@ class RuntimeExecutor:
                     status = "cancelled" if outcome.status == "cancelled" else "interrupted" if outcome.status == "interrupted" else "failed"
                     return self._finish(run, fence, status, error="Recovered T3 attempt did not complete successfully")
                 if selection is not None:
-                    exhausted_quotas.add(self._quota_identity(credentials, selection))
+                    exhausted_quotas.add(quota_identity(credentials, selection))
                 start_at = start_at + 1
             elif saved_active:
                 recorded = next((row for row in reversed(attempts) if row.get("run_id") == saved_active), None)
@@ -245,14 +263,14 @@ class RuntimeExecutor:
                    for row in credentials.unavailable):
                 if index == 0:
                     return self._finish(run, fence, "failed", error="Primary Provider Sign-in is unavailable; no quota fallback was authorized")
-                self._skip_attempt(run, fence, container, attempts, index, selection, "sign_in_unavailable", False)
+                skip_attempt(self, run, fence, container, attempts, index, selection, "sign_in_unavailable", False)
                 continue
-            quota_id = self._quota_identity(credentials, selection)
+            quota_id = quota_identity(credentials, selection)
             if quota_id in exhausted_quotas:
-                self._skip_attempt(run, fence, container, attempts, index, selection, "shared_quota_exhausted", True)
+                skip_attempt(self, run, fence, container, attempts, index, selection, "shared_quota_exhausted", True)
                 continue
             if index > 0 and attempts[history_count:]:
-                self._log(run, fence, f"Switching fallback to {selection.provider}/{selection.model}")
+                log(self, run, fence, f"Switching fallback to {selection.provider}/{selection.model}")
             chosen = credentials.selection(selection)
             thread_id, t3_run = dispatch(container, run, index, project, self._branch(run),
                                           chosen, build_prompt(task, attempts), self._save_meta)
@@ -263,11 +281,16 @@ class RuntimeExecutor:
             self._persist(run, fence, status="running", thread_id=thread_id)
             projection, t3_run = self._wait(container, thread_id, t3_run, run, fence, chosen)
             outcome = inspect_attempt(projection, t3_run)
+            if outcome.needs_input and pending_questions(projection):
+                raise _AwaitingInput(pending_questions(projection))
             self._record_attempt(run, fence, container, attempts, index, outcome, t3_run, selection)
             attempts = self._load_meta(container)["attempts"]
             self._save_meta(container, {"active_run_id": None, "attempts": attempts,
                                         "thread_id": thread_id, "base_commit": base, "project_id": project})
             if outcome.needs_input:
+                questions = pending_questions(projection)
+                if questions:
+                    raise _AwaitingInput(questions)
                 return self._finish(run, fence, "needs_decision", summary="Provider requested input; no autonomous decision was made")
             if outcome.quota_exhausted:
                 exhausted_quotas.add(quota_id)
@@ -317,11 +340,11 @@ class RuntimeExecutor:
             result = container.stage(task.image_digest, argv, timeout=self._remaining(run),
                                      check_cancel=lambda: self._check(run, fence))
             verification.append({"command": argv, "exit_code": result.returncode})
-            self._log(run, fence, f"Verification {' '.join(argv)} exited {result.returncode}")
+            log(self, run, fence, f"Verification {' '.join(argv)} exited {result.returncode}")
             if result.returncode:
                 tail = verification_tail(result)
                 if tail:
-                    self._log(run, fence, f"Verification output tail: {tail}")
+                    log(self, run, fence, f"Verification output tail: {tail}")
                 return self._finish(run, fence, "failed", summary=summary,
                                     error="Independent verification failed; no pull request was created")
         bundle = self._bundle(container, task.image_digest, run, fence, base)
@@ -375,36 +398,6 @@ class RuntimeExecutor:
                 return projection, t3_run
             self.sleep(min(self.poll_seconds, max(0.05, self._remaining(run))))
 
-    def _skip_attempt(self, run, fence, container, attempts, index, selection, reason, quota_exhausted):
-        row = {"index": index + 1, "run_id": None, "status": "skipped", "failure_class": reason,
-               "failure_code": reason, "quota_exhausted": quota_exhausted, "provider": selection.provider,
-               "model": selection.model, "sign_in_id": selection.sign_in_id}
-        attempts.append(row)
-        self._save_meta(container, {"attempts": attempts, "attempt_start": index + 1})
-        self._persist(run, fence, attempts=attempts)
-        self._log(run, fence, f"Skipped fallback {selection.provider}/{selection.model}: {reason}")
-
-    @staticmethod
-    def _quota_identity(credentials, entry):
-        if hasattr(credentials, "quota_key"):
-            return credentials.quota_key(entry)
-        return str(get_attr_or_key(entry, "provider") or ""), str(get_attr_or_key(entry, "sign_in_id") or "")
-
-    def _log(self, run, fence, line):
-        current = self.store.get_run(run.id)
-        safe = getattr(self.store, "_sanitize_log", lambda text: text)(line)
-        self._persist(run, fence, logs=[*getattr(current, "logs", []), f"{now_iso()} {safe}"][-200:])
-
-    def _record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection=None):
-        row = {"index": index + 1, "run_id": t3_run, "status": outcome.status,
-               "failure_class": outcome.failure_class, "failure_code": outcome.failure_code,
-               "quota_exhausted": outcome.quota_exhausted}
-        if selection is not None:
-            row.update(provider=selection.provider, model=selection.model, sign_in_id=selection.sign_in_id)
-        attempts.append(row)
-        self._save_meta(container, {"attempts": attempts})
-        self._persist(run, fence, attempts=attempts)
-
     def _reconcile_original(self, run, fence):
         target_id = run.resume_of or run.id
         original = self.store.get_run(target_id)
@@ -428,6 +421,9 @@ class RuntimeExecutor:
                 return None
             return self._finish(run, fence, "needs_verification", error="Original publication remains uncertain; no new publication was attempted")
         return None
+
+    def _record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection=None):
+        record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection)
 
     def _quiesce_original(self, task, run):
         original = self.docker_factory(self.factory_store.root_dir, run.resume_of)

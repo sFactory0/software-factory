@@ -203,10 +203,32 @@ class AutomationStore:
             if lease[0] and float(lease[2] or 0) > lease_now: return None
             fence = lease[1] + 1
             c.execute("UPDATE automation_lease SET run_id=?,owner=?,fence=?,until_at=? WHERE id=1", (run_id, owner, fence, str(lease_now + ttl_seconds)))
-            deadline = now + timedelta(minutes=snapshot.deadline_minutes)
-            preparing = run.model_copy(update={"status": "preparing", "started_at": now.isoformat(), "deadline_at": deadline.isoformat()})
+            seconds = run.remaining_seconds if run.continue_pending and run.remaining_seconds is not None else snapshot.deadline_minutes * 60
+            deadline = now + timedelta(seconds=max(0, seconds))
+            if seconds <= 0:
+                expired = run.model_copy(update={"status": "timed_out", "finished_at": now.isoformat(), "error": "Automation run deadline expired"})
+                c.execute("UPDATE automation_runs SET status='timed_out',data=? WHERE id=?", (expired.model_dump_json(), run_id))
+                return None
+            preparing = run.model_copy(update={"status": "preparing", "started_at": now.isoformat(), "deadline_at": deadline.isoformat(), "remaining_seconds": None})
             c.execute("UPDATE automation_runs SET status='preparing',data=? WHERE id=?", (preparing.model_dump_json(), run_id))
             return preparing, fence
+
+    def answer_waiting_run(self, run_id: str, request_id: str, answers: dict) -> Run:
+        """Atomically queue one answer for the currently pending T3 request."""
+        with self._tx() as c:
+            row = c.execute("SELECT data FROM automation_runs WHERE id=?", (run_id,)).fetchone()
+            if not row: raise KeyError(run_id)
+            run = Run.model_validate_json(row[0])
+            if run.status != "awaiting_input": raise AutomationConflict("Automation Run is not awaiting input")
+            if not any(item.get("id") == request_id and item.get("state") == "pending" for item in run.pending_inputs):
+                raise AutomationConflict("Input request is stale or does not belong to this run")
+            answer = {"request_id": request_id, "answers": answers, "answered_at": now_iso()}
+            pending = [{**item, "state": "answered"} if item.get("id") == request_id else item for item in run.pending_inputs]
+            updated = run.model_copy(update={"status": "queued", "continue_pending": True,
+                "input_answers": [*run.input_answers, answer], "pending_inputs": pending,
+                "awaiting_input_since": None, "finished_at": None})
+            c.execute("UPDATE automation_runs SET status='queued',data=? WHERE id=? AND status='awaiting_input'", (updated.model_dump_json(), run_id))
+            return updated
 
     def release_host_lease(self, run_id: str, fence: int) -> bool:
         with self._tx() as c:

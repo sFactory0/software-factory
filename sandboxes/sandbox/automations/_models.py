@@ -15,6 +15,7 @@ RunStatus = Literal[
     "checking",
     "publishing",
     "cancel_requested",
+    "awaiting_input",
     "completed",
     "no_change",
     "needs_decision",
@@ -172,3 +173,9 @@ class Run(BaseModel):
     resume_of: str | None = None
     # Normalized T3 shell projection for the run canvas. Kept out of list responses.
     orchestration: dict[str, Any] | None = None
+    issue: dict[str, Any] | None = None
+    pending_inputs: list[dict[str, Any]] = Field(default_factory=list)
+    input_answers: list[dict[str, Any]] = Field(default_factory=list)
+    awaiting_input_since: str | None = None
+    remaining_seconds: float | None = None
+    continue_pending: bool = False

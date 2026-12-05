@@ -3,6 +3,7 @@
 import pytest
 
 from sandbox.automation_runtime import RuntimeProtocolError, inspect_attempt
+from sandbox.automation_runtime._interaction import pending_questions, normalize_answers, dispatch_answer
 
 
 def projection(status="failed", failure_class="usage_limit"):
@@ -48,6 +49,28 @@ def test_unanswered_runtime_request_prevents_automatic_fallback():
     data["runtimeRequests"] = [{"runId": "current", "status": "pending"}]
     outcome = inspect_attempt(data, "current")
     assert outcome.needs_input and not outcome.quota_exhausted
+
+
+def test_pinned_t3_user_input_projection_and_answer_rpc_contract():
+    data = {"runtimeRequests": [{"id": "req-1", "kind": "user_input", "status": "pending"}],
+            "turnItems": [{"type": "user_input_request", "requestId": "req-1",
+                           "questions": [{"id": "q-1", "header": "Target", "question": "Which branch?",
+                                          "options": [{"label": "main", "description": "Default", "value": "main"}]}]}]}
+    questions = pending_questions(data)
+    assert questions[0]["id"] == "req-1" and questions[0]["question_id"] == "q-1"
+    assert questions[0]["header"] == "Target" and questions[0]["options"][0]["value"] == "main"
+    assert normalize_answers(questions, "main") == {"q-1": "main"}
+
+    class Container:
+        def control(self, **request):
+            self.request = request
+
+    container = Container()
+    dispatch_answer(container, type("Run", (), {"id": "a" * 32})(), "thread-1", "req-1", {"q-1": "main"}, 0)
+    payload = container.request["payload"]
+    assert payload["type"] == "runtime-request.respond"
+    assert payload["threadId"] == "thread-1" and payload["requestId"] == "req-1"
+    assert payload["answers"] == {"q-1": "main"}
 
 
 @pytest.mark.parametrize("malformation", ["missing_records", "unknown_run", "duplicate_run", "unknown_status",

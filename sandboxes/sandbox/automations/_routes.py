@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import Any, Callable
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel
 
@@ -17,6 +17,11 @@ class EnableBody(BaseModel):
 
 class CredentialBody(BaseModel):
     repositories: list[str]
+
+
+class AnswerBody(BaseModel):
+    request_id: str
+    answers: dict[str, Any] | str
 
 
 def create_router(
@@ -143,6 +148,11 @@ def create_router(
     def cancel_run(request: Request, run_id: str):
         dashboard(request)
         return invoke(lambda: service().cancel(run_id))
+
+    @router.post("/api/automation-runs/{run_id}/answer")
+    def answer_run(request: Request, run_id: str, payload: AnswerBody):
+        dashboard(request)
+        return invoke(lambda: service().answer_run(run_id, payload.request_id, payload.answers))
 
     @router.post("/api/automation-runs/{run_id}/resume")
     def resume_run(request: Request, run_id: str):
