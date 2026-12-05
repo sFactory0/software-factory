@@ -1,6 +1,6 @@
 # Manually Selected GitHub Issues Drive Automation Runs
 
-**Status**: Accepted design; implementation in progress. Extends [ADR 0147](0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0119](0119-dashboard-domain-modules.md), and [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md). Uses the configured Default Repository of [ADR 0115](0115-unified-writing-model-and-default-repository.md).
+**Status**: Accepted; implementation delivered; live Provider authentication and hosted PR publication verification pending. Extends [ADR 0147](0147-automation-tasks-outlive-their-authoring-sandboxes.md), [ADR 0119](0119-dashboard-domain-modules.md), and [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md). Uses the configured Default Repository of [ADR 0115](0115-unified-writing-model-and-default-repository.md).
 
 The operator already uses repository skills and multi-round conversations in a Development Sandbox to prepare work. Rebuilding that authoring experience in Automations would duplicate it. The first delivery instead uses the existing `to-spec` skill to publish the agreed work as a GitHub Issue, and the Factory Dashboard to choose and execute it. GitHub owns the work brief; Factory state owns execution settings, run snapshots, questions, answers, and outcomes.
 
