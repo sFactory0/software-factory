@@ -35,6 +35,17 @@ def test_saving_each_connection_returns_only_a_hint_and_listing_never_shows_a_va
     assert all(credentials[name]["configured"] for name in ("tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token"))
 
 
+def test_saving_an_age_key_returns_its_public_key_but_never_the_private_value(client):
+    saved = client.put(f"{URL}/staging_age_private_key", json={"value": AGE_KEY})
+    item = saved.json()["item"]
+    assert item["public_key"].startswith("age1")
+    assert AGE_KEY not in saved.text
+    listing = client.get(URL)
+    credentials = {entry["key"]: entry for entry in listing.json()["credentials"]}
+    assert credentials["staging_age_private_key"]["public_key"] == item["public_key"]
+    assert AGE_KEY not in listing.text
+
+
 def test_a_refused_value_is_a_fixed_text_422_that_never_echoes_the_request(client):
     bad = "AGE-SECRET-KEY-1definitely-not-valid-" + "z" * 30
     response = client.put(f"{URL}/age_private_key", json={"value": bad})

@@ -51,6 +51,13 @@ def age_private_key(value: str) -> str:
     return value
 
 
+def age_public_key(value: str) -> str:
+    """The public recipient of one age secret key, for display only. Never returns the private value."""
+    from pyrage.x25519 import Identity
+
+    return str(Identity.from_str(value).to_public())
+
+
 def tunnel_token(value: str) -> str:
     """A Cloudflare Tunnel token: base64 of a JSON object with the account (``a``), tunnel (``t``), and secret (``s``)."""
     message = "Enter the tunnel token from Cloudflare (the long string after --token in the tunnel's install command)."

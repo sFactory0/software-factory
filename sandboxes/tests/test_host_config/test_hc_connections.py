@@ -58,6 +58,24 @@ def test_an_admin_token_is_one_string_with_no_whitespace():
             shape.admin_token(bad)
 
 
+def test_every_age_private_key_declares_a_public_derivation():
+    age_keys = [key for key in REGISTRY.keys if key.type == "age-private-key"]
+    assert {key.name for key in age_keys} == {"age_private_key", "staging_age_private_key"}
+    assert all(key.public_value is not None for key in age_keys)
+
+
+def test_a_saved_age_key_view_exposes_only_its_derived_public_key(config):
+    from pyrage.x25519 import Identity
+
+    for name, value in (("age_private_key", AGE_KEY), ("staging_age_private_key", OTHER_AGE_KEY)):
+        view = config.save(name, value)
+        assert view["public_key"] == str(Identity.from_str(value).to_public())
+        assert value not in repr(view)
+        assert value not in repr(config.view_all())
+        assert config.remove(name) is True
+        assert "public_key" not in config.view(name)
+
+
 def test_no_new_connection_has_a_verify_hook_so_nothing_is_checked_over_the_network():
     for name in (*SECRET_KEYS, "resource_plane_domain"):
         assert REGISTRY.get(name).verify is None

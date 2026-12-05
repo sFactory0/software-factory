@@ -41,6 +41,11 @@ class HostConfig:
             view.update(configured=True, source="default")
         if key.secret:
             view["hint"] = mask_hint(entry.value) if entry else None
+            if key.public_value is not None and entry is not None:
+                try:
+                    view["public_key"] = key.public_value(entry.value)
+                except Exception:  # noqa: BLE001 - a malformed legacy value must not break the settings view
+                    pass
         else:
             view["value"] = entry.value if entry else key.default_value()
         return view

@@ -56,6 +56,8 @@ class Key:
     generated: bool = False
     # Called with (current effective value, new value) before a change is stored; raises Rejected or Unavailable.
     guard: Callable[[str | None, str], None] | None = None
+    # A non-secret value derived from a saved secret for display (for example an age public key).
+    public_value: Callable[[str], str] | None = None
     # Overlaid on a Factory Host by the Connection readers: the launch variable takes the stored value, or is removed.
     connection: bool = False
     # A launch variable with a scope is delivered only when its launch context matches.
@@ -113,6 +115,8 @@ def validate_registry(registry: Registry) -> Registry:
             raise ValueError(f"host configuration key {key.name!r} needs a name and a label")
         if key.connection and not key.launch_env:
             raise ValueError(f"connection {key.name!r} needs a launch variable")
+        if key.type == "age-private-key" and key.public_value is None:
+            raise ValueError(f"age private key {key.name!r} needs a public-value derivation")
     _require_unique("launch variable", [key.launch_env for key in registry.keys if key.launch_env])
     _require_unique("seed variable", [variable for key in registry.keys for variable in key.seed_env])
     # The Sign-in Pool readers (_pools) name these keys by provider.
@@ -146,8 +150,8 @@ REGISTRY = validate_registry(Registry((
     Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),
     # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
     Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token, connection=True),
-    Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, connection=True),
-    Key("staging_age_private_key", "Staging decryption key", type="age-private-key", secret=True, launch_env="STAGING_AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, connection=True, launch_scope="factory-repository"),
+    Key("age_private_key", "Configuration-store decryption key", type="age-private-key", secret=True, seed_env=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"), launch_env="AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, public_value=connection_validators.age_public_key, connection=True),
+    Key("staging_age_private_key", "Staging decryption key", type="age-private-key", secret=True, launch_env="STAGING_AGE_PRIVATE_KEY", validate=connection_validators.age_private_key, public_value=connection_validators.age_public_key, connection=True, launch_scope="factory-repository"),
     Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True, launch_scope="factory-repository"),
     # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
     Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain, connection=True),

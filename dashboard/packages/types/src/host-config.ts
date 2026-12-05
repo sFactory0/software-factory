@@ -21,6 +21,8 @@ export const HostConfigItemSchema = z.object({
   updated_at: z.string().nullable(),
   value: z.string().nullable().optional(),
   hint: z.string().nullable().optional(),
+  /** A non-secret value derived from a saved secret, such as an age public key. */
+  public_key: z.string().nullable().optional(),
 });
 export type HostConfigItem = z.infer<typeof HostConfigItemSchema>;
 

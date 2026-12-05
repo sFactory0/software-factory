@@ -147,6 +147,25 @@ describe("the new Connections cards", () => {
     expect(control(html, "settings-age-private-key")).toContain('value=""');
   });
 
+  it("show the derived public key for each saved age private key", () => {
+    const host = hostConfig();
+    const withPublic = {
+      ...host,
+      credentials: host.credentials.map((entry) =>
+        entry.key === "age_private_key"
+          ? { ...entry, public_key: "age1configuration" }
+          : entry.key === "staging_age_private_key"
+            ? { ...entry, public_key: "age1staging" }
+            : entry,
+      ),
+    };
+    const html = render(SettingsPage, withPublic);
+    expect(html).toContain("Configuration-store public key");
+    expect(html).toContain("age1configuration");
+    expect(html).toContain("Staging public key");
+    expect(html).toContain("age1staging");
+  });
+
   it("list the tunnel domain and Resource Plane domain with their Connection, not under General", () => {
     const html = render(SettingsPage, hostConfig());
     expect(control(html, "settings-tunnel-domain")).toContain('value="box.example.com"');

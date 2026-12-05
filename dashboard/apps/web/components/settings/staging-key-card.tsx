@@ -15,6 +15,7 @@ export function StagingKeyCard() {
         label="Staging decryption key"
         help="One line that starts with AGE-SECRET-KEY-1, from the separate age key file you created for staging.env."
         placeholder="AGE-SECRET-KEY-1…"
+        publicKeyLabel="Staging public key"
       />
     </ConnectionCard>
   );

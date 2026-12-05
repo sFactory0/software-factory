@@ -15,6 +15,7 @@ export function ConfigStoreCard() {
         label="Decryption key"
         help="One line that starts with AGE-SECRET-KEY-1, from the key file you created with age-keygen."
         placeholder="AGE-SECRET-KEY-1…"
+        publicKeyLabel="Configuration-store public key"
       />
     </ConnectionCard>
   );

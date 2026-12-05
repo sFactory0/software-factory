@@ -47,13 +47,15 @@ interface FieldProps {
   label: string;
   help: string;
   placeholder: string;
+  /** Label for a derived public value, when the key has one. */
+  publicKeyLabel?: string;
 }
 
 /**
  * A write-only Connection value: shown only as its `…last4` hint, never read back. Saving replaces it; nothing is
  * checked over the network, so a saved value is well formed but not proven to work.
  */
-export function SecretField({ itemKey, label, help, placeholder }: FieldProps) {
+export function SecretField({ itemKey, label, help, placeholder, publicKeyLabel = "Public key" }: FieldProps) {
   const hostConfig = useHostConfig();
   const drafts = useOptionalSettingsDrafts();
   const item = hostConfig.credentials.find((entry) => entry.key === itemKey);
@@ -91,6 +93,11 @@ export function SecretField({ itemKey, label, help, placeholder }: FieldProps) {
           "Not saved."
         )}
       </p>
+      {item?.public_key && (
+        <p className="text-xs text-muted" data-public-key={itemKey}>
+          {publicKeyLabel}: <span className="font-mono text-ink break-all">{item.public_key}</span>
+        </p>
+      )}
       <input
         id={id}
         type="password"
