@@ -6,6 +6,7 @@ from typing import Annotated, get_args, get_origin
 
 from pydantic import BaseModel
 from sandbox.agent_config._models import REGISTRY
+from sandbox.credentials_map import render_credentials_map
 from sandbox.host_config._docs import render_host_config_keys
 from sandbox.launch_options import render_launch_options_table
 
@@ -50,12 +51,21 @@ def render_orchestration_sections() -> str:
 
     for section in REGISTRY:
         for path, description in fields(section.model):
-            lines.append(f"| **{section.title}** (`{section.name}`) | `{path}` | {description} |")
+            lines.append(
+                f"| **{section.title}** (`{section.name}`) | `{path}` | {description} |"
+            )
     return "\n".join(lines)
 
 
 GENERATORS: tuple[Generator, ...] = (
-    Generator("docs/reference/environment.md", "host-config-keys", render_host_config_keys),
+    Generator("AGENTS.md", "factory-host-credentials", render_credentials_map),
+    Generator(
+        "docs/reference/environment.md", "host-config-keys", render_host_config_keys
+    ),
     Generator("docs/guides/cli.md", "launch-options", render_launch_options_table),
-    Generator("docs/guides/ai-tooling.md", "orchestration-sections", render_orchestration_sections),
+    Generator(
+        "docs/guides/ai-tooling.md",
+        "orchestration-sections",
+        render_orchestration_sections,
+    ),
 )

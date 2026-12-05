@@ -1,7 +1,9 @@
 """``modal-sandbox doctor credentials``: which credentials for the Factory Host and Resource Plane are usable.
 
-Each line is a name and a state, never a value. The admin token gets one cheap authenticated read-only call
-(``list_projects``), so ``accepted`` / ``rejected`` / ``unreachable`` is real, not just "present".
+Each line is a name and a state, never a value. The map in ``sandbox.credentials_map`` is the single list of
+credentials; AGENTS.md renders the same table, and a drift test keeps the two and ``.env.example`` aligned.
+The admin token gets one cheap authenticated read-only call (``list_projects``), so ``accepted`` / ``rejected`` /
+``unreachable`` is real, not just "present".
 """
 
 from __future__ import annotations
@@ -16,13 +18,13 @@ from typing import Any
 import httpx
 
 from sandbox.config import parse_env_file, resolve_factory_root
+from sandbox.credentials_map import CREDENTIALS, Credential, credential_names
 
 from ._resolve import PinStatus, pin_status
 
 TOKEN_NAMES = ("RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN")
 DOMAIN_NAMES = ("RESOURCE_PLANE_DOMAIN", "RESOURCE_PLANE_URL", "DB_HOST_URL")
-_BOTH = ("RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_PORT", "RESOURCE_PLANE_DOMAIN", "RESOURCE_PLANE_URL",
-         "DB_HOST_URL", "APPS_BASE_DOMAIN", *TOKEN_NAMES)
+DOTENV_NAMES = credential_names()
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -33,11 +35,16 @@ def create_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="<command>")
     creds = commands.add_parser(
         "credentials",
-        help="List each credential for the Factory Host and Resource Plane as set/unset; check the admin token "
-             "and the pinned SSH host key.",
+        help="List each Factory Host and Resource Plane credential as set/unset; check the admin token and the "
+        "pinned SSH host key.",
     )
-    creds.add_argument("--timeout", type=float, default=10.0, metavar="SECONDS",
-                       help="Timeout of the one Resource Plane call (default: 10).")
+    creds.add_argument(
+        "--timeout",
+        type=float,
+        default=10.0,
+        metavar="SECONDS",
+        help="Timeout of the one Resource Plane call (default: 10).",
+    )
     commands.add_parser(
         "credential-locations",
         help="Report Resource Plane credential locations outside staging.env (names only).",
@@ -54,14 +61,24 @@ def _find(names: tuple[str, ...], dotenv: Mapping[str, str]) -> tuple[str, str] 
     return None
 
 
-def _setting(name: str, dotenv: Mapping[str, str]) -> str:
-    return (os.environ.get(name) or str(dotenv.get(name, ""))).strip()
+def _setting(names: str | tuple[str, ...], dotenv: Mapping[str, str]) -> str:
+    if isinstance(names, str):
+        names = (names,)
+    for name in names:
+        value = (os.environ.get(name) or str(dotenv.get(name, ""))).strip()
+        if value:
+            return value
+    return ""
 
 
 @contextmanager
 def _dotenv_visible(dotenv: Mapping[str, str]) -> Iterator[None]:
     """Lets the existing resolver see the factory-root .env values this check reports, then restores the environment."""
-    added = [k for k in _BOTH if str(dotenv.get(k, "")).strip() and not os.environ.get(k)]
+    added = [
+        k
+        for k in DOTENV_NAMES
+        if str(dotenv.get(k, "")).strip() and not os.environ.get(k)
+    ]
     for key in added:
         os.environ[key] = str(dotenv[key])
     try:
@@ -71,42 +88,132 @@ def _dotenv_visible(dotenv: Mapping[str, str]) -> Iterator[None]:
             os.environ.pop(key, None)
 
 
-def _token_state(timeout: float, client: httpx.Client | None, call: Callable[..., Any] | None) -> tuple[str, str]:
-    from sandbox.db_host_client import ResourcePlaneAuthError, call_mcp_tool, resolve_db_host_config
+def _token_state(
+    timeout: float, client: httpx.Client | None, call: Callable[..., Any] | None
+) -> tuple[str, str]:
+    from sandbox.db_host_client import (
+        ResourcePlaneAuthError,
+        call_mcp_tool,
+        resolve_db_host_config,
+    )
 
     try:
         config = resolve_db_host_config()
     except ValueError as exc:
         return "not checked", str(exc)
     try:
-        (call or call_mcp_tool)(config.base_url, config.admin_token, "list_projects", {}, timeout=timeout, client=client)
+        (call or call_mcp_tool)(
+            config.base_url,
+            config.admin_token,
+            "list_projects",
+            {},
+            timeout=timeout,
+            client=client,
+        )
     except ResourcePlaneAuthError as exc:
         return "rejected", str(exc)
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         if code == 403:
-            return "rejected", f"{config.base_url} answered HTTP 403 Forbidden to the admin token."
+            return (
+                "rejected",
+                f"{config.base_url} answered HTTP 403 Forbidden to the admin token.",
+            )
         return "unreachable", f"{config.base_url} answered HTTP {code}."
     except (httpx.TransportError, OSError) as exc:
         return "unreachable", f"cannot reach {config.base_url} ({type(exc).__name__})."
     except RuntimeError:
-        return "accepted", ""  # the server authenticated the call and then refused the tool: the token itself is fine
+        return (
+            "accepted",
+            "",
+        )  # the server authenticated the call and then refused the tool: the token itself is fine
     except ValueError:
-        return "unreachable", f"{config.base_url} gave an answer that is not a Resource Plane response."
+        return (
+            "unreachable",
+            f"{config.base_url} gave an answer that is not a Resource Plane response.",
+        )
     return "accepted", ""
 
 
-def _host_key_line(host: str | None, port: int, status_fn: Callable[[str, int], PinStatus]) -> tuple[str, str]:
+def _host_key_line(
+    host: str | None, port: int, status_fn: Callable[[str, int], PinStatus]
+) -> tuple[str, str]:
     if not host:
-        return "unknown", "RESOURCE_PLANE_SSH_HOST is unset, so there is no host to check"
+        return (
+            "unknown",
+            "RESOURCE_PLANE_SSH_HOST is unset, so there is no host to check",
+        )
     status = status_fn(host, port)
     if status.state == "local":
         return "pinned", "from the local known_hosts file"
     if status.state == "store":
-        return "pinned", "from the Central Config Store; the first SSH command copies it to this machine"
+        return (
+            "pinned",
+            "from the Central Config Store; the first SSH command copies it to this machine",
+        )
     if status.state == "unreachable":
         return "unknown", status.detail
     return "unpinned", "run: modal-sandbox host pin"
+
+
+def _presence(
+    credential: Credential, dotenv: Mapping[str, str]
+) -> tuple[str, str, bool]:
+    found = _find(credential.names, dotenv) if credential.names else None
+    if found:
+        name, where = found
+        note = (
+            f"read from {name}, a fallback name, in the {where}"
+            if name != credential.names[0]
+            else ""
+        )
+        if not note and where == ".env":
+            note = "read from the .env"
+        return "set", note, True
+    if credential.default:
+        return (
+            "set",
+            f"default {credential.default}",
+            not credential.problem_when_missing,
+        )
+    return "unset", credential.note, not credential.problem_when_missing
+
+
+def _domain_line(dotenv: Mapping[str, str]) -> tuple[str, str, bool]:
+    found = _find(DOMAIN_NAMES, dotenv)
+    if found:
+        name, where = found
+        note = (
+            f"read from {name}, a fallback name, in the {where}"
+            if name != DOMAIN_NAMES[0]
+            else ""
+        )
+        if not note and where == ".env":
+            note = "read from the .env"
+        return "set", note, True
+    if _find(("APPS_BASE_DOMAIN",), dotenv):
+        return "set", "derived from APPS_BASE_DOMAIN", True
+    return "unset", "", False
+
+
+def _token_line(
+    dotenv: Mapping[str, str],
+    timeout: float,
+    client: httpx.Client | None,
+    call: Callable[..., Any] | None,
+) -> tuple[str, str, bool, str]:
+    found = _find(TOKEN_NAMES, dotenv)
+    if not found:
+        return "unset", "not checked", False, ""
+    name, where = found
+    with _dotenv_visible(dotenv):
+        state, detail = _token_state(timeout, client, call)
+    origin = (
+        f"read from {name}, a fallback name, in the {where}"
+        if name != TOKEN_NAMES[0]
+        else f"read from the {where}"
+    )
+    return f"set, {state}", origin, state == "accepted", detail
 
 
 def run_credentials(
@@ -121,56 +228,61 @@ def run_credentials(
         root = resolve_factory_root()
         dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     problems = 0
-    lines: list[tuple[str, str, str]] = []
+    rows: list[tuple[str, str, str, str]] = []
 
-    def row(label: str, state: str, note: str = "", *, ok: bool = True) -> None:
+    def row(
+        group: str, label: str, state: str, note: str = "", *, ok: bool = True
+    ) -> None:
         nonlocal problems
         problems += 0 if ok else 1
-        lines.append((label, state, note))
+        rows.append((group, label, state, note))
 
-    host = _find(("RESOURCE_PLANE_SSH_HOST",), dotenv)
-    row("RESOURCE_PLANE_SSH_HOST", "set" if host else "unset", ok=bool(host))
-    key = _find(("RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY"), dotenv)
-    row("RESOURCE_PLANE_SSH_KEY / RESOURCE_PLANE_SSH_PRIVATE_KEY", "set" if key else "unset", ok=bool(key))
     try:
-        port = int(_setting("RESOURCE_PLANE_SSH_PORT", dotenv) or 22)
+        port = int(
+            _setting(("RESOURCE_PLANE_SSH_PORT", "DEPLOYMENT_HOST_SSH_PORT"), dotenv)
+            or 22
+        )
     except ValueError:
         port = 22
-    host_value = _setting("RESOURCE_PLANE_SSH_HOST", dotenv) or None
-    state, note = _host_key_line(host_value, port, status_fn)
-    row("Factory Host SSH host key", state, note, ok=state == "pinned")
+    host = (
+        _setting(("RESOURCE_PLANE_SSH_HOST", "DEPLOYMENT_HOST_SSH_HOST"), dotenv)
+        or None
+    )
 
-    org = _find(("GH_ORG_NAME", "GH_ORG"), dotenv)
-    token = _find(("GH_TOKEN", "GITHUB_TOKEN"), dotenv)
-    row("GH_TOKEN (Central Config Store)", "set" if token else "unset", "or the gh CLI login; not checked here" if not token else "", ok=bool(token))
-    row("GH_ORG_NAME (Central Config Store)", "set" if org else "unset", ok=bool(org))
+    for credential in CREDENTIALS:
+        if credential.check == "host-key":
+            state, note = _host_key_line(host, port, status_fn)
+            row(credential.group, credential.label, state, note, ok=state == "pinned")
+        elif credential.check == "domain":
+            state, note, ok = _domain_line(dotenv)
+            row(credential.group, credential.label, state, note, ok=ok)
+        elif credential.check == "admin-token":
+            state, note, ok, detail = _token_line(dotenv, args.timeout, client, call)
+            row(credential.group, credential.label, state, note, ok=ok)
+            if detail:
+                rows.append((credential.group, "", "", detail))
+        else:
+            state, note, ok = _presence(credential, dotenv)
+            row(credential.group, credential.label, state, note, ok=ok)
 
-    domain = _find(DOMAIN_NAMES, dotenv)
-    derived = bool(_find(("APPS_BASE_DOMAIN",), dotenv))
-    row("RESOURCE_PLANE_DOMAIN", "set" if domain else ("set" if derived else "unset"),
-        "" if domain else ("derived from APPS_BASE_DOMAIN" if derived else ""), ok=bool(domain or derived))
-    found = _find(TOKEN_NAMES, dotenv)
-    if not found:
-        row("RESOURCE_PLANE_ADMIN_TOKEN", "unset", "not checked", ok=False)
-    else:
-        name, where = found
-        with _dotenv_visible(dotenv):
-            state, detail = _token_state(args.timeout, client, call)
-        origin = f"read from {name}, a fallback name, in the {where}" if name != TOKEN_NAMES[0] else f"read from the {where}"
-        row("RESOURCE_PLANE_ADMIN_TOKEN", f"set, {state}", origin, ok=state == "accepted")
-        if detail:
-            lines.append(("", "", detail))
-
-    print("Credentials for the Factory Host and the Resource Plane (values are never shown):")
-    width = max(len(label) for label, _, _ in lines)
-    for label, state, note in lines:
+    print(
+        "Credentials for the Factory Host and the Resource Plane (values are never shown):"
+    )
+    width = max((len(label) for _, label, _, _ in rows), default=0)
+    group = None
+    for row_group, label, state, note in rows:
+        if row_group != group:
+            print(f"\n  {row_group}:")
+            group = row_group
         if label:
-            print(f"  {label:<{width}}  {state}" + (f"  ({note})" if note else ""))
+            print(f"    {label:<{width}}  {state}" + (f"  ({note})" if note else ""))
         else:
             print(f"      {note}")
-    if any(state.startswith("unset") for _, state, _ in lines):
-        print("Only the process environment and the factory-root .env are read. On a Factory Host, or if the value is "
-              "kept in a saved Connection, it can be set there and still show as unset here.")
+    if any(state.startswith("unset") for _, _, state, _ in rows):
+        print(
+            "Only the process environment and the factory-root .env are read. On a Factory Host, or if the value is "
+            "kept in a saved Connection, it can be set there and still show as unset here."
+        )
     print("All good." if not problems else f"{problems} item(s) need attention.")
     return 0 if not problems else 1
 
@@ -188,12 +300,18 @@ def main(argv: list[str], **deps: Any) -> int:
             try:
                 store = open_store()
             except Exception as exc:  # noqa: BLE001 - store errors may contain response content
-                print(f"Central Config Store could not be opened ({type(exc).__name__}).", file=sys.stderr)
+                print(
+                    f"Central Config Store could not be opened ({type(exc).__name__}).",
+                    file=sys.stderr,
+                )
                 return 1
         try:
             return run_credential_locations(store=store, **deps)
         except Exception as exc:  # noqa: BLE001 - report errors must never expose decrypted content
-            print(f"Credential locations report could not be completed ({type(exc).__name__}).", file=sys.stderr)
+            print(
+                f"Credential locations report could not be completed ({type(exc).__name__}).",
+                file=sys.stderr,
+            )
             return 1
     if args.command != "credentials":
         parser.print_help(sys.stderr)

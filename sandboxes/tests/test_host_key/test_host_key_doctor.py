@@ -11,11 +11,28 @@ from sandbox.host_key import _doctor, _store
 # Distinct, recognisable sentinels: if any piece of one reaches the output, a test fails.
 TOKEN = "tok-SENTINEL-9f3a7c1d"
 GH_TOKEN = "ghp_SENTINEL_4b8e2d6a"
-SSH_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----SENTINEL-c1e5-----END OPENSSH PRIVATE KEY-----"
+SSH_KEY = (
+    "-----BEGIN OPENSSH PRIVATE KEY-----SENTINEL-c1e5-----END OPENSSH PRIVATE KEY-----"
+)
 SENTINELS = (TOKEN, GH_TOKEN, "SENTINEL", "9f3a7c1d", "4b8e2d6a", "c1e5")
-ENV_NAMES = ("RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_PORT", "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY",
-             "RESOURCE_PLANE_DOMAIN", "RESOURCE_PLANE_URL", "DB_HOST_URL", "APPS_BASE_DOMAIN", "RESOURCE_PLANE_ADMIN_TOKEN",
-             "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "GH_ORG_NAME", "GH_ORG", "FACTORY_BACKEND_LOCAL")
+ENV_NAMES = (
+    "RESOURCE_PLANE_SSH_HOST",
+    "RESOURCE_PLANE_SSH_PORT",
+    "RESOURCE_PLANE_SSH_KEY",
+    "RESOURCE_PLANE_SSH_PRIVATE_KEY",
+    "RESOURCE_PLANE_DOMAIN",
+    "RESOURCE_PLANE_URL",
+    "DB_HOST_URL",
+    "APPS_BASE_DOMAIN",
+    "RESOURCE_PLANE_ADMIN_TOKEN",
+    "RESOURCE_PLANE_TOKEN",
+    "DB_HOST_TOKEN",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ORG_NAME",
+    "GH_ORG",
+    "FACTORY_BACKEND_LOCAL",
+)
 PINNED = known_hosts_line(HOST, "ssh-ed25519", 1) + "\n"
 
 
@@ -41,7 +58,12 @@ def plane(status=200, *, boom=None, body=None, seen=None):
             seen.append(request)
         if boom:
             raise boom
-        return httpx.Response(status, json=body if body is not None else {"result": {"content": [{"text": "[]"}]}})
+        return httpx.Response(
+            status,
+            json=body
+            if body is not None
+            else {"result": {"content": [{"text": "[]"}]}},
+        )
 
     return httpx.Client(transport=httpx.MockTransport(handler))
 
@@ -49,8 +71,14 @@ def plane(status=200, *, boom=None, body=None, seen=None):
 def run(capsys, *, client=None, status="local", dotenv=None):
     from sandbox.host_key import PinStatus
 
-    code = _doctor.main(["credentials"], dotenv=dotenv if dotenv is not None else {}, client=client,
-                        status_fn=lambda host, port: PinStatus(status, "the store said no" if status == "unreachable" else ""))
+    code = _doctor.main(
+        ["credentials"],
+        dotenv=dotenv if dotenv is not None else {},
+        client=client,
+        status_fn=lambda host, port: PinStatus(
+            status, "the store said no" if status == "unreachable" else ""
+        ),
+    )
     out, err = capsys.readouterr()
     return code, out + err
 
@@ -64,22 +92,38 @@ def test_everything_usable_prints_states_only_and_exits_zero(configured, capsys)
     seen = []
     code, text = run(capsys, client=plane(seen=seen))
     assert code == 0
-    for line in ("RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_ADMIN_TOKEN", "GH_TOKEN", "GH_ORG_NAME", "RESOURCE_PLANE_DOMAIN"):
+    for line in (
+        "RESOURCE_PLANE_SSH_HOST",
+        "RESOURCE_PLANE_ADMIN_TOKEN",
+        "GH_TOKEN",
+        "GH_ORG_NAME",
+        "RESOURCE_PLANE_DOMAIN",
+    ):
         assert line in text
-    assert "set, accepted" in text and "pinned" in text and "unset" not in text
+    assert "set, accepted" in text and "pinned" in text and "All good." in text
+    assert "need attention" not in text
     assert_no_secret(text)
-    assert len(seen) == 1 and json.loads(seen[0].content)["params"]["name"] == "list_projects"  # one read-only call
+    assert (
+        len(seen) == 1
+        and json.loads(seen[0].content)["params"]["name"] == "list_projects"
+    )  # one read-only call
 
 
 def test_a_rejected_token_is_named_and_explained_without_its_value(configured, capsys):
     code, text = run(capsys, client=plane(401))
     assert code == 1
-    assert "set, rejected" in text and "RESOURCE_PLANE_ADMIN_TOKEN" in text and "stale or wrong" in text
+    assert (
+        "set, rejected" in text
+        and "RESOURCE_PLANE_ADMIN_TOKEN" in text
+        and "stale or wrong" in text
+    )
     assert_no_secret(text)
 
 
 def test_an_unreachable_resource_plane_is_reported_as_unreachable(configured, capsys):
-    code, text = run(capsys, client=plane(boom=httpx.ConnectError(f"cannot connect with {TOKEN}")))
+    code, text = run(
+        capsys, client=plane(boom=httpx.ConnectError(f"cannot connect with {TOKEN}"))
+    )
     assert code == 1 and "set, unreachable" in text
     assert_no_secret(text)
 
@@ -94,7 +138,9 @@ def test_a_tool_error_after_authentication_still_means_accepted(configured, caps
     assert "set, accepted" in text
 
 
-def test_a_fallback_token_name_is_reported_by_name_only(configured, monkeypatch, capsys):
+def test_a_fallback_token_name_is_reported_by_name_only(
+    configured, monkeypatch, capsys
+):
     monkeypatch.delenv("RESOURCE_PLANE_ADMIN_TOKEN")
     monkeypatch.setenv("RESOURCE_PLANE_TOKEN", TOKEN)
     code, text = run(capsys, client=plane())
@@ -103,8 +149,14 @@ def test_a_fallback_token_name_is_reported_by_name_only(configured, monkeypatch,
 
 
 def test_values_from_the_factory_root_dotenv_count_and_are_used(capsys):
-    dotenv = {"RESOURCE_PLANE_SSH_HOST": HOST, "RESOURCE_PLANE_SSH_KEY": "/nowhere", "RESOURCE_PLANE_DOMAIN": "plane.example.test",
-              "RESOURCE_PLANE_ADMIN_TOKEN": TOKEN, "GH_TOKEN": GH_TOKEN, "GH_ORG_NAME": "my-org"}
+    dotenv = {
+        "RESOURCE_PLANE_SSH_HOST": HOST,
+        "RESOURCE_PLANE_SSH_KEY": "/nowhere",
+        "RESOURCE_PLANE_DOMAIN": "plane.example.test",
+        "RESOURCE_PLANE_ADMIN_TOKEN": TOKEN,
+        "GH_TOKEN": GH_TOKEN,
+        "GH_ORG_NAME": "my-org",
+    }
     seen = []
     code, text = run(capsys, client=plane(seen=seen), dotenv=dotenv)
     assert code == 0 and ".env" in text
@@ -116,24 +168,35 @@ def test_nothing_set_says_unset_for_each_and_does_not_call_the_resource_plane(ca
     seen = []
     code, text = run(capsys, client=plane(seen=seen), status="unpinned")
     assert code == 1 and seen == []
-    assert text.count("unset") >= 5 and "unknown" in text  # no host: the host key cannot be checked
+    assert (
+        text.count("unset") >= 5 and "unknown" in text
+    )  # no host: the host key cannot be checked
     assert "need attention" in text
-    assert "saved Connection" in text and "Factory Host" in text  # a saved Connection may hold what is unset here
+    assert (
+        "saved Connection" in text and "Factory Host" in text
+    )  # a saved Connection may hold what is unset here
 
 
-@pytest.mark.parametrize("status, expected", [
-    ("local", "pinned  (from the local known_hosts file)"),
-    ("store", "pinned  (from the Central Config Store"),
-    ("unpinned", "unpinned  (run: modal-sandbox host pin)"),
-    ("unreachable", "unknown  (the store said no)"),
-])
-def test_the_host_key_line_says_where_the_pin_came_from(configured, capsys, status, expected):
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        ("local", "pinned  (from the local known_hosts file)"),
+        ("store", "pinned  (from the Central Config Store"),
+        ("unpinned", "unpinned  (run: modal-sandbox host pin)"),
+        ("unreachable", "unknown  (the store said no)"),
+    ],
+)
+def test_the_host_key_line_says_where_the_pin_came_from(
+    configured, capsys, status, expected
+):
     code, text = run(capsys, client=plane(), status=status)
     assert expected in text
     assert code == (0 if status in ("local", "store") else 1)
 
 
-def test_the_real_pin_check_reads_the_store_without_writing_the_local_file(configured, monkeypatch, capsys):
+def test_the_real_pin_check_reads_the_store_without_writing_the_local_file(
+    configured, monkeypatch, capsys
+):
     from sandbox.host_key._known_hosts import known_hosts_path
 
     store = FakeStore(PINNED)
@@ -147,8 +210,20 @@ def test_the_real_pin_check_reads_the_store_without_writing_the_local_file(confi
     assert "unknown" in capsys.readouterr().out
 
 
-def test_the_environment_is_restored_after_dotenv_values_were_made_visible(monkeypatch, capsys):
+def test_the_environment_is_restored_after_dotenv_values_were_made_visible(
+    monkeypatch, capsys
+):
     import os
 
-    run(capsys, client=plane(), dotenv={"RESOURCE_PLANE_ADMIN_TOKEN": TOKEN, "RESOURCE_PLANE_DOMAIN": "plane.example.test"})
-    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in os.environ and "RESOURCE_PLANE_DOMAIN" not in os.environ
+    run(
+        capsys,
+        client=plane(),
+        dotenv={
+            "RESOURCE_PLANE_ADMIN_TOKEN": TOKEN,
+            "RESOURCE_PLANE_DOMAIN": "plane.example.test",
+        },
+    )
+    assert (
+        "RESOURCE_PLANE_ADMIN_TOKEN" not in os.environ
+        and "RESOURCE_PLANE_DOMAIN" not in os.environ
+    )

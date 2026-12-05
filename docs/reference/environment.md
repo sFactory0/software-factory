@@ -4,7 +4,7 @@ Factory Host deployment starts with the Bootstrap Configuration in the root [`.e
 
 ## Bootstrap Configuration
 
-The root `.env.example` is only for deploying a Factory Host: dashboard login, App Base Domain, explicit SSH host/key, deployment GitHub access, DNS certificate token, and Factory Docs publishing credentials. `GHCR_TOKEN` is optional. Runtime Connections and Provider Sign-ins are managed in the Factory Dashboard. A Local Factory needs no `.env`.
+The root `.env.example` is only for deploying a Factory Host: dashboard login, App Base Domain, explicit SSH host/key, deployment GitHub access, DNS certificate token, and Factory Docs publishing credentials. It also lists the runtime Connection variable names for a one-time import; those values normally live in Host Configuration. `GHCR_TOKEN` is optional. The [Factory Host credentials map](https://github.com/YoungMahesh/software-factory/blob/main/AGENTS.md#factory-host-credentials) records each credential's purpose, location, and who may hold it. Runtime Connections and Provider Sign-ins are managed in the Factory Dashboard. A Local Factory needs no `.env`.
 
 Deployment workers receive an allowlisted snapshot of deployment configuration, never Modal Profiles, provider Sign-ins, tunnel tokens, the configuration-store decryption key, generated status secrets, or runtime settings. Their GitHub deployment copy remains separate from the runtime Connection. The Factory Backend receives only the GitHub seed, deployment service URL, login and derived host metadata; its persisted `factory.db` is authoritative for runtime values.
 

@@ -1,0 +1,291 @@
+"""The Factory Host and Resource Plane credentials, declared once for the doctor, AGENTS.md and drift tests.
+
+The names still say ``RESOURCE_PLANE_SSH_*`` for historical reasons: they are the Factory Host's SSH
+settings. The rename is deferred, so the map records the names the code reads today. Every credential
+is shown as a name and a state, never as a value (ADR 0143, ADR 0148).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+Check = Literal["presence", "host-key", "domain", "admin-token"]
+
+
+@dataclass(frozen=True)
+class Credential:
+    """One entry of the map: the names it reads, where it lives, and who may hold it."""
+
+    group: str
+    purpose: str
+    location: str
+    holders: str
+    names: tuple[str, ...] = ()
+    label: str = ""
+    # The first name is the documented name; the rest are accepted fallbacks.
+    check: Check = "presence"
+    default: str = ""
+    note: str = ""
+    problem_when_missing: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.label:
+            object.__setattr__(
+                self,
+                "label",
+                self.names[0] if self.names else "Factory Host SSH host key",
+            )
+
+
+GROUPS = (
+    "Factory Host SSH",
+    "Dashboard and deployment",
+    "Resource Plane",
+    "Host-held runtime credentials",
+)
+
+CREDENTIALS: tuple[Credential, ...] = (
+    Credential(
+        group=GROUPS[0],
+        names=("RESOURCE_PLANE_SSH_HOST", "DEPLOYMENT_HOST_SSH_HOST"),
+        purpose="Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to.",
+        location="Factory-root `.env`; copied into the Deployment Backend's protected configuration snapshot.",
+        holders="Operator machine and Factory Host. Never a project sandbox.",
+        problem_when_missing=True,
+    ),
+    Credential(
+        group=GROUPS[0],
+        names=("RESOURCE_PLANE_SSH_USER", "DEPLOYMENT_HOST_SSH_USER"),
+        purpose="SSH user for Factory Host commands.",
+        location="Factory-root `.env`; defaults to `root`.",
+        holders="Operator machine and Factory Host. Never a project sandbox.",
+        default="root",
+    ),
+    Credential(
+        group=GROUPS[0],
+        names=("RESOURCE_PLANE_SSH_PORT", "DEPLOYMENT_HOST_SSH_PORT"),
+        purpose="SSH port for Factory Host commands.",
+        location="Factory-root `.env`; defaults to `22`.",
+        holders="Operator machine and Factory Host. Never a project sandbox.",
+        default="22",
+    ),
+    Credential(
+        group=GROUPS[0],
+        names=(
+            "RESOURCE_PLANE_SSH_KEY",
+            "RESOURCE_PLANE_SSH_PRIVATE_KEY",
+            "DEPLOYMENT_HOST_SSH_KEY",
+        ),
+        purpose="Path to the Factory Host SSH private key; `RESOURCE_PLANE_SSH_PRIVATE_KEY` is the resolved key "
+        "material a Deployment Backend worker reads.",
+        location="Factory-root `.env` for the path, normally `.secrets/resource_plane_ssh`; key material only in "
+        "the Deployment Backend's protected configuration snapshot.",
+        holders="Operator machine and Factory Host deployment workers. Never a project sandbox.",
+        problem_when_missing=True,
+    ),
+    Credential(
+        group=GROUPS[0],
+        label="Factory Host SSH host key",
+        purpose="Public host key checked strictly on every SSH command; pin it once.",
+        location="Central Config Store at `factory-host/known_hosts`; copied to "
+        "`~/.config/software-factory/known_hosts`.",
+        holders="Public key only; every machine that runs SSH commands to the Factory Host.",
+        check="host-key",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("WEB_UI_USERNAME",),
+        purpose="Shared Basic-auth user for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
+        "Resources Dashboard.",
+        location="Factory-root `.env`; `/opt/*/.env` on the Factory Host.",
+        holders="Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime.",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("WEB_UI_PASSWORD",),
+        purpose="Shared Basic-auth password for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
+        "Resources Dashboard.",
+        location="Factory-root `.env`; `/opt/*/.env` on the Factory Host.",
+        holders="Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime.",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("APPS_BASE_DOMAIN",),
+        purpose="Root DNS domain for `https://<domain>` and the `deploy.`, `docs.`, `resources.` and hosted-app "
+        "subdomains.",
+        location="Factory-root `.env`.",
+        holders="Operator machine and Factory Host. Not a secret.",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("GH_TOKEN", "GITHUB_TOKEN"),
+        purpose="GitHub and Central Config Store access for clones, pushes, issues and deployment workers.",
+        location="Factory-root `.env` for the deployment copy; Host Configuration key `gh_token` for the runtime copy.",
+        holders="Operator machine, Factory Host and Development Sandboxes that work on repositories. Never a "
+        "project's deployed runtime.",
+        problem_when_missing=True,
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("GH_ORG_NAME", "GH_ORG"),
+        purpose="GitHub organization that owns the repositories and the Central Config Store.",
+        location="Factory-root `.env` for the deployment copy; Host Configuration key `gh_org_name` for the runtime copy.",
+        holders="Operator machine, Factory Host and Development Sandboxes. Not a secret.",
+        problem_when_missing=True,
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("GHCR_TOKEN", "GH_TOKEN"),
+        label="GHCR_TOKEN",
+        purpose="Optional GitHub Container Registry token for private images; `GH_TOKEN` is the fallback. "
+        "`GHCR_USERNAME` names the registry user.",
+        location="Factory-root `.env`; used by Deployment Backend workers for image pulls.",
+        holders="Operator machine and Factory Host deployment workers. Never a sandbox.",
+        note="optional; falls back to GH_TOKEN",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("GHCR_USERNAME",),
+        purpose="Optional GitHub Container Registry user for private image pulls.",
+        location="Factory-root `.env`; used with `GHCR_TOKEN` or `GH_TOKEN` by Deployment Backend workers.",
+        holders="Operator machine and Factory Host deployment workers. Never a sandbox.",
+        note="optional; defaults to `x-access-token`",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("CLOUDFLARE_DNS_API_TOKEN", "CLOUDFLARE_API_TOKEN"),
+        label="CLOUDFLARE_DNS_API_TOKEN",
+        purpose="DNS-01 token for the wildcard TLS certificate; `CLOUDFLARE_API_TOKEN` is the fallback.",
+        location="Factory-root `.env`; written to `/opt/caddy/.env` on the Factory Host.",
+        holders="Operator machine and Factory Host. Never a sandbox.",
+        note="needed for wildcard TLS",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("CLOUDFLARE_ACCOUNT_ID",),
+        purpose="Cloudflare account ID for Factory Docs publishing.",
+        location="Factory-root `.env`.",
+        holders="Operator machine and Factory Host. Never a sandbox.",
+        note="optional; needed for documentation publishing",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("CLOUDFLARE_API_TOKEN",),
+        purpose="Cloudflare API token for Factory Docs publishing; also a fallback for wildcard DNS.",
+        location="Factory-root `.env`.",
+        holders="Operator machine and Factory Host. Never a sandbox.",
+        note="optional; needed for documentation publishing",
+    ),
+    Credential(
+        group=GROUPS[2],
+        names=("RESOURCE_PLANE_DOMAIN", "RESOURCE_PLANE_URL", "DB_HOST_URL"),
+        label="RESOURCE_PLANE_DOMAIN",
+        purpose="Resource Plane API hostname; derived from `APPS_BASE_DOMAIN` when unset.",
+        location="Factory-root `.env`; Host Configuration key `resource_plane_domain` on a Factory Host.",
+        holders="Operator machine, Factory Host and Development Sandboxes. Not a secret.",
+        check="domain",
+        problem_when_missing=True,
+    ),
+    Credential(
+        group=GROUPS[2],
+        names=("RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN"),
+        label="RESOURCE_PLANE_ADMIN_TOKEN",
+        purpose="Bearer token for Resource Plane administration (`create-db`, `create-s3`, `projects provision`).",
+        location="Host Configuration key `resource_plane_admin_token`; an existing `.env` value seeds it once. "
+        "The other names are retired aliases the doctor still recognises.",
+        holders="Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
+        check="admin-token",
+        problem_when_missing=True,
+    ),
+    Credential(
+        group=GROUPS[3],
+        names=("AGE_PRIVATE_KEY", "SOPS_AGE_KEY"),
+        label="AGE_PRIVATE_KEY",
+        purpose="Configuration-store decryption key for repository environment files.",
+        location="Host Configuration key `age_private_key`; an existing `.env` value seeds it once.",
+        holders="Operator machine, Factory Host and Development Sandboxes that request SOPS. Never a project sandbox.",
+        note="optional; needed to read repository environments",
+    ),
+    Credential(
+        group=GROUPS[3],
+        names=("STAGING_AGE_PRIVATE_KEY",),
+        purpose="Staging Key that decrypts `staging.env`.",
+        location="Host Configuration key `staging_age_private_key`; delivered only to factory-repository "
+        "sandboxes.",
+        holders="Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
+        note="needed for staging deploys",
+    ),
+    Credential(
+        group=GROUPS[3],
+        names=("MODAL_TOKENS",),
+        purpose="JSON list of Modal Profiles for Development Sandbox launches and `--modal`.",
+        location="Host Configuration Modal Profiles on a Factory Host; `~/.modal.toml` or this variable locally.",
+        holders="Operator machine, Factory Host and Development Sandboxes launched with `--modal`.",
+        note="optional; a saved Modal Profile or ~/.modal.toml also works",
+    ),
+    Credential(
+        group=GROUPS[3],
+        names=("CLOUDFLARE_TUNNEL_TOKEN",),
+        purpose="Token for the preconfigured sandbox application tunnel.",
+        location="Host Configuration key `tunnel_token`; an existing `.env` value seeds it once.",
+        holders="Operator machine, Factory Host and Development Sandboxes that start an application tunnel.",
+        note="optional; without it startup skips the tunnel",
+    ),
+)
+
+# Deployment configuration that is not a credential: coordinates, paths and public settings. Keeping the list here
+# lets the drift test fail when a new deployment key appears without being classified (ADR 0148).
+NON_CREDENTIAL_DEPLOYMENT_KEYS = frozenset(
+    {
+        "CADDY_STORE_PROFILE",
+        "CLOUDFLARE_PAGES_BRANCH",
+        "CLOUDFLARE_PAGES_PROJECT",
+        "DEPLOYMENT_BACKEND_URL",
+        "FACTORY_HOST_KNOWN_HOSTS",
+        "GHCR_OWNER",
+        "GHCR_REPO",
+        "SANDBOX_DASHBOARD_UPSTREAM",
+    }
+)
+
+
+def credential_names() -> frozenset[str]:
+    """Every environment name mentioned by the map, aliases included."""
+    return frozenset(name for credential in CREDENTIALS for name in credential.names)
+
+
+def _display_names(credential: Credential) -> str:
+    if not credential.names:
+        return credential.label
+    first, *fallbacks = credential.names
+    text = f"`{first}`"
+    if fallbacks:
+        text += " (fallback " + ", ".join(f"`{name}`" for name in fallbacks) + ")"
+    return text
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|")
+
+
+def render_credentials_map() -> str:
+    """The AGENTS.md map: one table per group, with purpose, location and who may hold it."""
+    lines: list[str] = []
+    for group in GROUPS:
+        rows = [credential for credential in CREDENTIALS if credential.group == group]
+        lines.extend(
+            [
+                f"### {group}",
+                "",
+                "| Credential | Purpose | Lives in | Who may hold it |",
+                "| :--- | :--- | :--- | :--- |",
+            ]
+        )
+        for credential in rows:
+            lines.append(
+                f"| {_display_names(credential)} | {_cell(credential.purpose)} | {_cell(credential.location)} | "
+                f"{_cell(credential.holders)} |"
+            )
+        lines.append("")
+    return "\n".join(lines).rstrip()

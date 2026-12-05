@@ -28,6 +28,55 @@ Canonical five-role triage vocabulary. See [`docs/agents/triage-labels.md`](docs
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See [`docs/agents/domain.md`](docs/agents/domain.md).
 
+## Factory Host credentials
+
+The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: they are the host's deploy credentials, not a database host. Read the map below before guessing a name, then run `modal-sandbox doctor credentials` to see each name and its `set`/`unset` state (never a value). Credentials whose location says Host Configuration live in the Factory Host's `factory.db`; on an operator machine the process environment and factory-root `.env` are the fallback.
+
+<!-- generated:factory-host-credentials - edit the registry, then run python -m sandbox.docgen -->
+### Factory Host SSH
+
+| Credential | Purpose | Lives in | Who may hold it |
+| :--- | :--- | :--- | :--- |
+| `RESOURCE_PLANE_SSH_HOST` (fallback `DEPLOYMENT_HOST_SSH_HOST`) | Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to. | Factory-root `.env`; copied into the Deployment Backend's protected configuration snapshot. | Operator machine and Factory Host. Never a project sandbox. |
+| `RESOURCE_PLANE_SSH_USER` (fallback `DEPLOYMENT_HOST_SSH_USER`) | SSH user for Factory Host commands. | Factory-root `.env`; defaults to `root`. | Operator machine and Factory Host. Never a project sandbox. |
+| `RESOURCE_PLANE_SSH_PORT` (fallback `DEPLOYMENT_HOST_SSH_PORT`) | SSH port for Factory Host commands. | Factory-root `.env`; defaults to `22`. | Operator machine and Factory Host. Never a project sandbox. |
+| `RESOURCE_PLANE_SSH_KEY` (fallback `RESOURCE_PLANE_SSH_PRIVATE_KEY`, `DEPLOYMENT_HOST_SSH_KEY`) | Path to the Factory Host SSH private key; `RESOURCE_PLANE_SSH_PRIVATE_KEY` is the resolved key material a Deployment Backend worker reads. | Factory-root `.env` for the path, normally `.secrets/resource_plane_ssh`; key material only in the Deployment Backend's protected configuration snapshot. | Operator machine and Factory Host deployment workers. Never a project sandbox. |
+| Factory Host SSH host key | Public host key checked strictly on every SSH command; pin it once. | Central Config Store at `factory-host/known_hosts`; copied to `~/.config/software-factory/known_hosts`. | Public key only; every machine that runs SSH commands to the Factory Host. |
+
+### Dashboard and deployment
+
+| Credential | Purpose | Lives in | Who may hold it |
+| :--- | :--- | :--- | :--- |
+| `WEB_UI_USERNAME` | Shared Basic-auth user for the Factory Dashboard, Deployment Dashboard, Factory Backend and Resources Dashboard. | Factory-root `.env`; `/opt/*/.env` on the Factory Host. | Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime. |
+| `WEB_UI_PASSWORD` | Shared Basic-auth password for the Factory Dashboard, Deployment Dashboard, Factory Backend and Resources Dashboard. | Factory-root `.env`; `/opt/*/.env` on the Factory Host. | Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime. |
+| `APPS_BASE_DOMAIN` | Root DNS domain for `https://<domain>` and the `deploy.`, `docs.`, `resources.` and hosted-app subdomains. | Factory-root `.env`. | Operator machine and Factory Host. Not a secret. |
+| `GH_TOKEN` (fallback `GITHUB_TOKEN`) | GitHub and Central Config Store access for clones, pushes, issues and deployment workers. | Factory-root `.env` for the deployment copy; Host Configuration key `gh_token` for the runtime copy. | Operator machine, Factory Host and Development Sandboxes that work on repositories. Never a project's deployed runtime. |
+| `GH_ORG_NAME` (fallback `GH_ORG`) | GitHub organization that owns the repositories and the Central Config Store. | Factory-root `.env` for the deployment copy; Host Configuration key `gh_org_name` for the runtime copy. | Operator machine, Factory Host and Development Sandboxes. Not a secret. |
+| `GHCR_TOKEN` (fallback `GH_TOKEN`) | Optional GitHub Container Registry token for private images; `GH_TOKEN` is the fallback. `GHCR_USERNAME` names the registry user. | Factory-root `.env`; used by Deployment Backend workers for image pulls. | Operator machine and Factory Host deployment workers. Never a sandbox. |
+| `GHCR_USERNAME` | Optional GitHub Container Registry user for private image pulls. | Factory-root `.env`; used with `GHCR_TOKEN` or `GH_TOKEN` by Deployment Backend workers. | Operator machine and Factory Host deployment workers. Never a sandbox. |
+| `CLOUDFLARE_DNS_API_TOKEN` (fallback `CLOUDFLARE_API_TOKEN`) | DNS-01 token for the wildcard TLS certificate; `CLOUDFLARE_API_TOKEN` is the fallback. | Factory-root `.env`; written to `/opt/caddy/.env` on the Factory Host. | Operator machine and Factory Host. Never a sandbox. |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID for Factory Docs publishing. | Factory-root `.env`. | Operator machine and Factory Host. Never a sandbox. |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token for Factory Docs publishing; also a fallback for wildcard DNS. | Factory-root `.env`. | Operator machine and Factory Host. Never a sandbox. |
+
+### Resource Plane
+
+| Credential | Purpose | Lives in | Who may hold it |
+| :--- | :--- | :--- | :--- |
+| `RESOURCE_PLANE_DOMAIN` (fallback `RESOURCE_PLANE_URL`, `DB_HOST_URL`) | Resource Plane API hostname; derived from `APPS_BASE_DOMAIN` when unset. | Factory-root `.env`; Host Configuration key `resource_plane_domain` on a Factory Host. | Operator machine, Factory Host and Development Sandboxes. Not a secret. |
+| `RESOURCE_PLANE_ADMIN_TOKEN` (fallback `RESOURCE_PLANE_TOKEN`, `DB_HOST_TOKEN`) | Bearer token for Resource Plane administration (`create-db`, `create-s3`, `projects provision`). | Host Configuration key `resource_plane_admin_token`; an existing `.env` value seeds it once. The other names are retired aliases the doctor still recognises. | Factory Host and factory-repository Development Sandboxes only. Never a project sandbox. |
+
+### Host-held runtime credentials
+
+| Credential | Purpose | Lives in | Who may hold it |
+| :--- | :--- | :--- | :--- |
+| `AGE_PRIVATE_KEY` (fallback `SOPS_AGE_KEY`) | Configuration-store decryption key for repository environment files. | Host Configuration key `age_private_key`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes that request SOPS. Never a project sandbox. |
+| `STAGING_AGE_PRIVATE_KEY` | Staging Key that decrypts `staging.env`. | Host Configuration key `staging_age_private_key`; delivered only to factory-repository sandboxes. | Factory Host and factory-repository Development Sandboxes only. Never a project sandbox. |
+| `MODAL_TOKENS` | JSON list of Modal Profiles for Development Sandbox launches and `--modal`. | Host Configuration Modal Profiles on a Factory Host; `~/.modal.toml` or this variable locally. | Operator machine, Factory Host and Development Sandboxes launched with `--modal`. |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Token for the preconfigured sandbox application tunnel. | Host Configuration key `tunnel_token`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes that start an application tunnel. |
+<!-- /generated:factory-host-credentials -->
+
+Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` and staged deploys run only from the operator machine or the Factory Host.
+
 ## Delegation
 
 All work on this repository runs in T3 Code threads. Delegated children use the factory delegation default, GPT-6 Luna.

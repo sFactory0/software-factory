@@ -511,7 +511,7 @@ Exit status: `0` pinned (or already pinned), `1` refused or failed, `2` not inte
 modal-sandbox doctor credentials
 ```
 
-Lists each credential the factory needs to reach the Factory Host and the Resource Plane as `set` or `unset` (`RESOURCE_PLANE_SSH_HOST`, the SSH key, `GH_TOKEN` and `GH_ORG_NAME` for the Central Config Store, `RESOURCE_PLANE_DOMAIN`, `RESOURCE_PLANE_ADMIN_TOKEN`), with one read-only authenticated call to check the admin token (`accepted`, `rejected` with the reason from a 401, or `unreachable`) and the host key (`pinned` from the local file or from the Central Config Store, `unpinned`, or `unknown` when the store cannot be read). It reads the process environment and the factory-root `.env`, never prints a value (not even part of one), and exits non-zero when anything needs attention.
+Lists each credential in the [Factory Host credentials map](https://github.com/YoungMahesh/software-factory/blob/main/AGENTS.md#factory-host-credentials) as `set` or `unset`, grouped by Factory Host SSH, dashboard and deployment, Resource Plane, and host-held runtime credentials. It checks the admin token with one read-only authenticated call (`accepted`, `rejected` with the reason from a 401, or `unreachable`) and the host key (`pinned` from the local file or from the Central Config Store, `unpinned`, or `unknown` when the store cannot be read). Optional credentials are named with a note; missing required ones make the command exit non-zero. It reads the process environment and the factory-root `.env`, never prints a value (not even part of one), and says when a value may still be saved in Host Configuration instead.
 
 - **`--timeout SECONDS`**: timeout of the one Resource Plane call (default 10).
 
