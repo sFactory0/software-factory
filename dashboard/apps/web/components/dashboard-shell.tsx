@@ -389,10 +389,10 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
       </header>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
+        <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
           <nav
             aria-label="Dashboard sections"
-            className="grid grid-cols-2 sm:flex sm:flex-wrap xl:flex-nowrap gap-1.5 bg-surface-soft p-1.5 sm:p-1 rounded-xl border border-hairline w-full xl:w-auto"
+            className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 bg-surface-soft p-1.5 sm:p-1 rounded-xl border border-hairline w-full"
           >
             {navItems.map(({ href, label, count, Icon, id }) => {
               const active = href === "/" ? pathname === "/" : pathname.startsWith(href);

@@ -200,10 +200,16 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 ### Automations
 
 **Automation Task**:
-A reusable set of instructions for unattended work on a selected Target Repository, authored from a Development Sandbox and managed through the Factory Dashboard. Its lifetime is independent of the sandbox used to create it.
+A reusable set of instructions for coding-agent work on a selected Target Repository, created and managed through the Factory Dashboard or registered from a Development Sandbox. Its lifetime is independent of the environment used to create it.
 
 **Automation Run**:
 One execution of an Automation Task, with its own progress and outcome. A run may use successive Provider and model selections when a selection exhausts its quota.
+
+**Automation Inbox**:
+The repository-scoped list of open GitHub Issues labeled `ready-for-agent`, offered to the operator for explicit selection and execution.
+
+**Awaiting Input**:
+The state of an Automation Run paused for an operator's answer, after which that run can continue.
 
 ### Development sandboxes
 

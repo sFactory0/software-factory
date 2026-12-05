@@ -6,6 +6,7 @@ The operator authors Automation Tasks during everyday work in Development Sandbo
 
 ## Agreed constraints
 
+- The operator can create multiple saved tasks directly in the Factory Dashboard and manually run a selected task. New dashboard tasks default to manual execution; saving a task does not start it or activate a schedule. Recurring scheduling is optional.
 - The Factory worker owns schedule dispatch, the run deadline, quota detection, and fallback order in SQLite. T3 Code runs the selected Provider/model for each attempt. A quota-exhausted model is not responsible for requesting its own replacement.
 - Every Automation Run executes in an isolated container on the Factory Host with a dedicated checkout, resource limits, and the access needed for the task. Required-tool checks target that execution runtime.
 - A factory-maintained base image contains T3 Code and common tools; task-specific Dockerfile extensions add dependencies. Registration builds and checks the image on the Factory Host. A successful task revision records its exact image digest, which overnight runs use; missing tools are resolved by updating and rebuilding the image.
@@ -22,6 +23,10 @@ The operator authors Automation Tasks during everyday work in Development Sandbo
 - A task has at most one open automation PR for its Target Repository. While it is open, subsequent occurrences skip implementation and show that PR's link. Merging or closing the PR permits future work; proposals closed without merging are remembered to avoid repeated submissions.
 - After a worker restart, it reconnects to a surviving run container. If the container is lost, the run becomes Interrupted and retains its workspace for explicit resume. Pending branch pushes and PR creation are reconciled before publication is retried.
 - Recurring Automation Task definitions, schedules, and execution state stay in SQLite. Labeled GitHub Issues are an optional source of work, using the existing ready-for-agent role and an automation-specific label when needed. Tasks can also inspect a repository and identify improvements without a pre-existing issue. Issue labels do not replace dashboard activation.
+
+## Issue-backed runs
+
+[ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md) extends this design with a manually fetched, repository-scoped Automation Inbox, issue-specific execution and publication guards, and durable T3-backed operator input. Its issue-backed rules supersede the per-task open-PR guard and terminal input-request handling for that workflow; recurring tasks retain the behavior described above unless explicitly extended there.
 
 ## Implementation record
 

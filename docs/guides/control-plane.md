@@ -190,6 +190,10 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/models` | Basic | Available builder provider/model choices |
 | `GET` | `/api/github/repos` | Basic | Return persisted Repository Catalog from SQLite `factory.db` |
 | `POST` | `/api/github/repos/refresh` | Basic | Manually refresh Repository Catalog from GitHub |
+| `GET` | `/api/automation-issues` | Basic | Explicitly fetch one page of open `ready-for-agent` Issues for one catalog `repo`, with specifications, recorded blockers, and Factory execution status; optional `cursor` continues the list |
+| `POST` | `/api/automation-issues/run` | Basic | Revalidate the selected `repo`/`number` and reviewed `fingerprint`; return queued work, an updated specification requiring review, a blocker, or existing run/PR without duplicate execution |
+| `GET` | `/api/automation-repository-settings` | Basic | Read the saved execution task for `repo` from Factory state without fetching GitHub Issues |
+| `PUT` | `/api/automation-repository-settings` | Basic | Save the repository's versioned execution task without enabling a schedule or starting a run |
 | `GET` | `/api/automations` | Basic | List Automation Tasks and recent runs |
 | `POST` | `/api/automations` | Basic or repository-scoped Automation credential | Register a task for an allowed catalog repository; a sandbox credential can register only within its repository scope |
 | `GET` | `/api/automations/{task_id}` | Basic | Read an Automation Task and its readiness report |
@@ -201,6 +205,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/automation-runs/{run_id}/canvas` | Basic | Read the run, its task, and the normalized T3 orchestrator and subagent snapshot for the run canvas |
 | `POST` | `/api/automation-runs/{run_id}/cancel` | Basic | Cancel an active Automation Run |
 | `POST` | `/api/automation-runs/{run_id}/resume` | Basic | Create an explicit continuation for a resumable run state |
+| `POST` | `/api/automation-runs/{run_id}/answer` | Basic | Answer the specified pending input request and queue continuation of the same Automation Run with its preserved execution budget |
 | `GET` | `/api/automations/credentials` | Basic | List registration credential IDs and repository scopes without secrets |
 | `POST` | `/api/automations/credentials` | Basic | Issue a one-time repository-scoped credential for task registration and checks |
 | `DELETE` | `/api/automations/credentials/{credential_id}` | Basic | Revoke a repository-scoped task credential |
