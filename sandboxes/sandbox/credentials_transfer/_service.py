@@ -26,7 +26,11 @@ class InvalidTransfer(Exception):
 
 
 class CredentialsTransfer:
-    def __init__(self, store=None, config: HostConfig | None = None, modal: ModalProfiles | None = None, opencode: SignInService | None = None):
+    def __init__(
+        self, store=None, config: HostConfig | None = None,
+        modal: ModalProfiles | None = None, opencode: SignInService | None = None,
+        *, _crypto=age_passphrase,
+    ):
         if store is None:
             from sandbox.apps._store import get_default_store
             store = get_default_store()
@@ -34,6 +38,8 @@ class CredentialsTransfer:
         self.config = config or HostConfig(store)
         self.modal = modal or ModalProfiles(store)
         self.opencode = opencode or SignInService(store)
+        # Private seam for orchestration tests; production callers use age_passphrase.
+        self._crypto = _crypto
 
     def export_file(self, passphrase: str) -> bytes:
         """The armored age file. Everything it holds is encrypted; no plaintext form of it is ever built beyond this call."""
@@ -45,11 +51,11 @@ class CredentialsTransfer:
         document = {"kind": KIND, "schema_version": SCHEMA_VERSION, "exported_at": stamp, "items": items}
         plain = json.dumps(document, sort_keys=True).encode("utf-8")
         del document, items
-        return age_passphrase.encrypt(plain, passphrase, armored=True)
+        return self._crypto.encrypt(plain, passphrase, armored=True)
 
     def import_file(self, data: bytes, passphrase: str) -> dict:
         """Apply each item of the file on its own and return a per-item report. A file that cannot be opened stores nothing."""
-        raw_items = _read(age_passphrase.decrypt(data, passphrase))
+        raw_items = _read(self._crypto.decrypt(data, passphrase))
         results = []
         modal_before = bool(self.modal.entries())
         file_default = next((i.get("name") for i in raw_items if isinstance(i, dict) and i.get("type") == "modal_profile" and i.get("default") is True), None)

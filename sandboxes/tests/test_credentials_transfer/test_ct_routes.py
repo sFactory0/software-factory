@@ -6,7 +6,7 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 
-from ct_support import EVERY_SECRET, GITHUB, LOGIN, PASSPHRASE
+from ct_support import EVERY_SECRET, GITHUB, LOGIN, PASSPHRASE, REAL_CRYPTO
 from sandbox import credentials_transfer
 from sandbox.apps._store import set_default_store
 from sandbox.credentials_transfer import LOGIN_GATE
@@ -30,6 +30,12 @@ def client(source, monkeypatch):
     set_default_store(None)
 
 
+@pytest.fixture
+def client_real(client, source, monkeypatch):
+    monkeypatch.setattr(_routes, "CredentialsTransfer", lambda: source.transfer(REAL_CRYPTO))
+    return client
+
+
 def export(client, **body):
     return client.post(f"{URL}/export", json={"login_password": LOGIN, "passphrase": PASSPHRASE, **body})
 
@@ -40,7 +46,8 @@ def test_every_route_requires_basic_auth(client):
     assert client.post(f"{URL}/import", json={}).status_code == 401
 
 
-def test_export_returns_an_encrypted_no_store_download_with_no_secret(client):
+def test_export_returns_an_encrypted_no_store_download_with_no_secret(client_real):
+    client = client_real
     response = export(client)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
@@ -78,7 +85,8 @@ def test_no_dashboard_password_configured_means_no_transfer(client, monkeypatch)
     assert export(client, login_password="").status_code == 503
 
 
-def test_passphrase_rules_and_failures_are_fixed_text(client):
+def test_passphrase_rules_and_failures_are_fixed_text(client_real):
+    client = client_real
     short = export(client, passphrase="short")
     assert short.status_code == 422 and "at least 12" in short.json()["detail"]
     assert export(client, passphrase=None).status_code == 422
@@ -90,9 +98,10 @@ def test_passphrase_rules_and_failures_are_fixed_text(client):
     assert plain.status_code == 422 and plain.json() != wrong.json()
 
 
-def test_import_reports_each_item_and_leaks_nothing(client, target, source, monkeypatch):
+def test_import_reports_each_item_and_leaks_nothing(client_real, target, source, monkeypatch):
+    client = client_real
     file = export(client).text
-    monkeypatch.setattr(_routes, "CredentialsTransfer", lambda: target.transfer())
+    monkeypatch.setattr(_routes, "CredentialsTransfer", lambda: target.transfer(REAL_CRYPTO))
     response = client.post(f"{URL}/import", json={"login_password": LOGIN, "passphrase": PASSPHRASE, "file": file})
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     body = response.json()
@@ -124,8 +133,10 @@ def test_nothing_secret_reaches_the_log(client, caplog):
     caplog.set_level(logging.DEBUG)
     export(client, login_password="wrong")
     file = export(client).text
-    client.post(f"{URL}/import", json={"login_password": LOGIN, "passphrase": "nope-nope-nope", "file": file})
-    client.post(f"{URL}/import", json={"login_password": LOGIN, "passphrase": PASSPHRASE, "file": file})
+    wrong = client.post(f"{URL}/import", json={"login_password": LOGIN, "passphrase": "nope-nope-nope", "file": file})
+    assert wrong.status_code == 422
+    imported = client.post(f"{URL}/import", json={"login_password": LOGIN, "passphrase": PASSPHRASE, "file": file})
+    assert imported.status_code == 200
     for secret in EVERY_SECRET + (PASSPHRASE, "nope-nope-nope", LOGIN, "wrong"):
         assert secret not in caplog.text
 

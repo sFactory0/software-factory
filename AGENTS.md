@@ -38,6 +38,10 @@ All work on this repository runs in T3 Code threads. Delegated children use the 
 
 ## Code & Verification standards
 
+### Testing policy
+
+Before creating, changing, reviewing, or removing tests, changing test configuration, or choosing verification, read and follow [`testing.md`](testing.md). It defines test-value criteria, methods, isolation, performance, and completion requirements for every subsystem.
+
 ### Pull request evidence
 
 For every PR, follow the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evidence-policy): desktop/mobile screenshots for UI changes, Before/After Mermaid flowcharts for code logic changes, explanations for unchanged logic, and explicit notes for missing evidence and known reasons. This applies when creating or updating a PR in any subsystem.

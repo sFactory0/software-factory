@@ -440,6 +440,7 @@ class TestT3UsageLayout(unittest.TestCase):
         self.assertFalse(list((self.storage / "opencode").glob("opencode-*.db")))
         self.assertEqual(unmarked.status()["layout"], "none")
 
+    @patch.dict(os.environ, {"OPENCODE_DATA_DIR": "/operator/opencode"})
     def test_opencode_data_dir_is_gated_by_marker_not_set_in_launch_hook(self):
         effects = LaunchEffects(active=frozenset())
         t3_persistence({"testing": False}, effects)
@@ -453,10 +454,11 @@ class TestT3UsageLayout(unittest.TestCase):
             storage = Path(tmp) / "storage"
             storage.mkdir()
             probe = block.replace("/root/.t3-storage", str(storage)).replace("/etc/environment", f"{tmp}/env").replace("/root/.bashrc", f"{tmp}/bashrc")
-            res_unmarked = subprocess.run(["bash", "-c", probe + 'printf "VAL=%s" "${OPENCODE_DATA_DIR:-}"'], capture_output=True, text=True, check=True)
+            env = {key: value for key, value in os.environ.items() if key != "OPENCODE_DATA_DIR"}
+            res_unmarked = subprocess.run(["bash", "-c", probe + 'printf "VAL=%s" "${OPENCODE_DATA_DIR:-}"'], capture_output=True, text=True, check=True, env=env)
             self.assertEqual(res_unmarked.stdout.splitlines()[-1], "VAL=")
             (storage / ".usage-layout").write_text("records-1\n")
-            res_marked = subprocess.run(["bash", "-c", probe + 'printf "VAL=%s" "${OPENCODE_DATA_DIR:-}"'], capture_output=True, text=True, check=True)
+            res_marked = subprocess.run(["bash", "-c", probe + 'printf "VAL=%s" "${OPENCODE_DATA_DIR:-}"'], capture_output=True, text=True, check=True, env=env)
             self.assertEqual(res_marked.stdout.splitlines()[-1], f"VAL=/root/.local/share/opencode,{storage}/opencode")
 
 

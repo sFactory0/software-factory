@@ -1,6 +1,7 @@
 """Fakes for Credentials Transfer tests: two isolated hosts and scripted verification. Every credential is made up."""
 
 import dataclasses
+import secrets
 import pty
 import os
 import select
@@ -9,6 +10,7 @@ import time
 import uuid
 
 from sandbox.antigravity import _state as agy_state
+from sandbox import age_passphrase as age
 from sandbox.antigravity._models import Account, Credentials
 from sandbox.apps._store import FactoryStateStore
 from sandbox.credentials_transfer import CredentialsTransfer
@@ -26,6 +28,31 @@ OPENCODE = "oc-test-key-0123456789abcdef"
 REFRESH = "agy-refresh-0123456789abcdef"
 AGY_CLIENT_SECRET = "agy-client-secret-0123456789"
 EVERY_SECRET = (MODAL_ID, MODAL_SECRET, OTHER_MODAL_ID, OTHER_MODAL_SECRET, GITHUB, TEST_TOKEN, OPENCODE, REFRESH, AGY_CLIENT_SECRET)
+
+
+class FastCrypto:
+    """Opaque in-memory file handles for transfer orchestration tests; this is not encryption."""
+
+    def __init__(self):
+        self._files = {}
+
+    def encrypt(self, plain, passphrase, armored=True):
+        age.check_passphrase(passphrase)
+        token = b"CT-TEST-OPAQUE-" + secrets.token_hex(32).encode("ascii")
+        self._files[token] = (passphrase, plain)
+        return token
+
+    def decrypt(self, data, passphrase):
+        entry = self._files.get(data)
+        if entry is None:
+            raise age.NotAnAgeFile("not an age file")
+        if entry[0] != passphrase:
+            raise age.NotDecryptable("could not decrypt")
+        return entry[1]
+
+
+FAST_CRYPTO = FastCrypto()
+REAL_CRYPTO = age
 
 
 class Script:
@@ -60,8 +87,10 @@ class Host:
         self.opencode_script = Script()
         self.opencode = SignInService(self.store, fetch=lambda key: self.opencode_script.check(key))
 
-    def transfer(self) -> CredentialsTransfer:
-        return CredentialsTransfer(self.store, self.config, self.modal, self.opencode)
+    def transfer(self, crypto=FAST_CRYPTO) -> CredentialsTransfer:
+        # Real-crypto cases exercise the production default, including its wiring.
+        options = {} if crypto is REAL_CRYPTO else {"_crypto": crypto}
+        return CredentialsTransfer(self.store, self.config, self.modal, self.opencode, **options)
 
     def add_antigravity(self, name="Personal", subject="google-sub", email="me@example.invalid", refresh=REFRESH):
         def add(state):
