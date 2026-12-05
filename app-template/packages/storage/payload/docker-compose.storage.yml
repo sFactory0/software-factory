@@ -4,13 +4,17 @@
 #   docker compose -f docker-compose.storage.yml up -d --wait
 #
 # The S3 API listens on http://localhost:8333 (override the host port with
-# S3_LOCAL_PORT). The credentials below are for local use only and match the
-# defaults of the storage package, so a project with no AWS_ENDPOINT_URL_S3 set
-# needs no configuration. The bucket is created on first write.
+# S3_LOCAL_PORT). The container is named after the Compose project
+# (<project>-object-storage), so two projects on one Docker host do not collide.
+# Set COMPOSE_PROJECT_NAME to give a checkout its own project name, or
+# STORAGE_CONTAINER_NAME to override the name. The credentials below are for
+# local use only and match the defaults of the storage package, so a project
+# with no AWS_ENDPOINT_URL_S3 set needs no configuration. The bucket is created
+# on first write.
 services:
   object-storage:
     image: chrislusf/seaweedfs:4.56
-    container_name: ${STORAGE_CONTAINER_NAME:-app-object-storage}
+    container_name: ${STORAGE_CONTAINER_NAME:-${COMPOSE_PROJECT_NAME}-object-storage}
     restart: unless-stopped
     command: server -s3 -filer -dir=/data
     environment:

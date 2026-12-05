@@ -5,6 +5,9 @@
 #   docker compose -f docker-compose.db.yml up -d --wait
 #
 # It listens on 127.0.0.1:5432 (override the host port with DATABASE_LOCAL_PORT).
+# The container is named after the Compose project (<project>-database), so two
+# projects on one Docker host do not collide. Set COMPOSE_PROJECT_NAME to give a
+# checkout its own project name, or DATABASE_CONTAINER_NAME to override the name.
 # The credentials below are for local use only and match the default of the db
 # package, so a project with no DATABASE_URL set needs no configuration:
 #
@@ -14,7 +17,7 @@
 services:
   database:
     image: postgres:16-alpine
-    container_name: ${DATABASE_CONTAINER_NAME:-app-database}
+    container_name: ${DATABASE_CONTAINER_NAME:-${COMPOSE_PROJECT_NAME}-database}
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
