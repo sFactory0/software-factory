@@ -157,3 +157,66 @@ def test_open_issue_pr_guard_is_independent_of_task_identity(tmp_path):
     result = api.open_pr_guard(task, issue=issue)
     assert result == "https://github.com/acme/widgets/pull/44"
     assert store.get_proposal("acme/widgets", "issue:17")["state"] == "open"
+
+
+def test_fetch_does_not_require_execution_settings(tmp_path):
+    store, _service, github, client = setup(tmp_path)
+    response = client.get("/api/automation-issues", params={"repo": "widgets"})
+    assert response.status_code == 200
+    assert response.json()["issues"][0]["number"] == 17
+    assert github.reads == 1
+    assert store.repository_task("acme/widgets") is None
+    assert store.list_runs() == []
+
+
+def test_proposal_recorded_during_run_check_returns_existing_pr(tmp_path):
+    store, service, github, client = setup(tmp_path)
+    save_ready(service)
+    url = "https://github.com/acme/widgets/pull/44"
+
+    def publication_finishes(task, issue=None):
+        store.record_proposal(task.repo, "issue:17", "open", url)
+        return None
+
+    github.open_pr_guard = publication_finishes
+    response = client.post("/api/automation-issues/run", json={
+        "repo": "widgets", "number": 17, "fingerprint": "spec-a"})
+    assert response.status_code == 200
+    assert response.json()["status"] == "existing"
+    assert response.json()["issue"]["pr_url"] == url
+    assert store.list_runs() == []
+
+
+def test_issue_claim_observes_proposal_with_canonical_repository_case(tmp_path):
+    store, service, github, _client = setup(tmp_path)
+    task = save_ready(service)
+    store.record_proposal("Acme/Widgets", "issue:17", "open", "https://github.com/acme/widgets/pull/44")
+    run, existing, proposal = store.claim_issue_run(task, github.issue)
+    assert run is None and existing is None
+    assert proposal["state"] == "open"
+    assert store.list_runs() == []
+
+
+def test_fetch_reuses_list_payload_and_one_pr_list_for_the_page(tmp_path):
+    store, service, _github, _client = setup(tmp_path)
+    save_ready(service)
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if request.url.path.endswith("/issues"):
+            return httpx.Response(200, json=[{
+                "number": number, "state": "open", "title": f"Issue {number}", "body": "Full specification",
+                "html_url": f"https://github.com/acme/widgets/issues/{number}", "updated_at": "now",
+                "labels": [{"name": "ready-for-agent"}],
+            } for number in (17, 18)])
+        if request.url.path.endswith("/dependencies/blocked_by") or request.url.path.endswith("/pulls"):
+            return httpx.Response(200, json=[])
+        raise AssertionError(f"Unnecessary GitHub request: {request.url.path}")
+
+    service.github = AutomationGitHub(SimpleNamespace(get_repo_catalog=lambda: service.repo_catalog), store,
+        token_resolver=lambda: "token", http_transport=httpx.MockTransport(handler))
+    page = service.list_automation_issues("widgets")
+    assert [issue.number for issue in page["issues"]] == [17, 18]
+    assert calls == ["/repos/acme/widgets/issues", "/repos/acme/widgets/issues/17/dependencies/blocked_by",
+                     "/repos/acme/widgets/issues/18/dependencies/blocked_by", "/repos/acme/widgets/pulls"]

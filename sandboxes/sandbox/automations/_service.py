@@ -80,25 +80,17 @@ class AutomationService:
         return {"repo": saved.repo, "task": saved}
 
     def list_automation_issues(self, raw_repo: str, cursor: str | None = None) -> dict:
-        repo, _ = self.catalog_repository(raw_repo)
+        repo, branch = self.catalog_repository(raw_repo)
         if self.github is None:
             raise ValueError("GitHub issue access is not configured")
-        task = self.store.repository_task(repo)
-        if task is None:
-            raise ValueError("Save automation settings for this repository before fetching issues")
+        task = self.store.repository_task(repo) or Task(
+            id="inbox-read", name="Issue inbox", repo=repo, branch=branch
+        )
         page = self.github.list_ready_issues(task, cursor)
         for issue in page["issues"]:
             run, _proposal = self.store.issue_run_state(repo, issue.number)
             if run:
                 issue.status, issue.run_id, issue.pr_url = run.status, run.id, run.pr_url
-            elif issue.status == "ready":
-                try:
-                    guarded = self.github.open_pr_guard(task, issue=issue)
-                    if guarded:
-                        issue.status = "needs_verification" if guarded == "needs_verification" else "pr_open"
-                        issue.pr_url = None if guarded == "needs_verification" else guarded
-                except Exception:
-                    issue.status = "blocked"
         return {"repo": repo, **page}
 
     def run_automation_issue(self, raw_repo: str, number: int, fingerprint: str) -> dict:
@@ -135,6 +127,10 @@ class AutomationService:
         if existing:
             issue.status, issue.run_id, issue.pr_url = existing.status, existing.id, existing.pr_url
             return {"status": "existing", "issue": issue, "run": existing, "detail": "An automation run already exists for this issue"}
+        if proposal:
+            issue.status, issue.pr_url = "pr_open", proposal["pr_url"]
+            return {"status": "existing", "issue": issue, "run": None,
+                    "detail": "An automation pull request was recorded while this run was being checked"}
         issue.status, issue.run_id = "queued", run.id
         return {"status": "queued", "issue": issue, "run": run, "detail": None}
 

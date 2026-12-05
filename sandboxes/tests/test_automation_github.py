@@ -75,7 +75,9 @@ def test_issue_inbox_filters_ready_label_excludes_pr_and_reports_blockers(tmp_pa
                 "html_url": "https://github.com/acme/widgets/issues/3", "updated_at": "2026-01-01T00:00:00Z",
                 "labels": [{"name": "ready-for-agent"}]})
         return httpx.Response(200, json=[
-            {"number": 3, "title": "Issue", "labels": [{"name": "ready-for-agent"}]},
+            {"number": 3, "state": "open", "title": "Issue", "body": "Complete spec",
+             "html_url": "https://github.com/acme/widgets/issues/3", "updated_at": "2026-01-01T00:00:00Z",
+             "labels": [{"name": "ready-for-agent"}]},
             {"number": 4, "title": "Pull request", "pull_request": {}}])
 
     api = AutomationGitHub(FakeFactoryStore(), store, token_resolver=lambda: "token",

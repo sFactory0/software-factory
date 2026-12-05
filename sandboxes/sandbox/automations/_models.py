@@ -167,6 +167,7 @@ class IssueSnapshot(BaseModel):
     fingerprint: str
     labels: list[str] = Field(default_factory=list)
     blocked_by: list[Blocker] = Field(default_factory=list)
+    blocked_reason: str | None = None
     status: str = "ready"
     run_id: str | None = None
     pr_url: str | None = None

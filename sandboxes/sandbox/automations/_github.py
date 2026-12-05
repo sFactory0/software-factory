@@ -171,6 +171,10 @@ class AutomationGitHub:
         row = self._api("GET", f"/repos/{self._clean_repo(repo)}/issues/{number}")
         if not isinstance(row, dict) or "pull_request" in row or row.get("number") != number:
             raise ValueError("Selected item is not a GitHub issue")
+        return self._snapshot_from_row(repo, row)
+
+    def _snapshot_from_row(self, repo: str, row: dict) -> IssueSnapshot:
+        number = row["number"]
         labels = [str(item.get("name", "")) for item in row.get("labels", []) if isinstance(item, dict)]
         ready = "ready-for-agent" in labels
         blockers_known = True
@@ -181,10 +185,19 @@ class AutomationGitHub:
             blockers_known = False
         open_blockers = [blocker for blocker in blockers if blocker.state.casefold() != "closed"]
         status = "ready" if row.get("state") == "open" and ready and not open_blockers and blockers_known else "blocked"
+        reason = None
+        if not blockers_known:
+            reason = "Could not verify this issue's blocking dependencies. Fetch again before running."
+        elif row.get("state") != "open":
+            reason = "This issue is closed."
+        elif not ready:
+            reason = "This issue no longer has the ready-for-agent label."
+        elif open_blockers:
+            reason = "Complete the blocking issues before running this issue."
         return IssueSnapshot(repo=repo, number=number, title=str(row.get("title") or ""),
             body=str(row.get("body") or ""), url=str(row.get("html_url") or ""),
             updated_at=str(row.get("updated_at") or ""), fingerprint=self._issue_fingerprint(row, labels),
-            labels=labels, blocked_by=blockers, status=status)
+            labels=labels, blocked_by=blockers, blocked_reason=reason, status=status)
 
     def list_ready_issues(self, task, cursor: str | None = None) -> dict[str, Any]:
         """Page only open ready-for-agent issues; cursor is an opaque REST page token."""
@@ -204,8 +217,27 @@ class AutomationGitHub:
         for row in rows:
             if not isinstance(row, dict) or "pull_request" in row:
                 continue
-            snapshot = self.issue_snapshot(task, int(row["number"]), listing=True)
+            if row.get("state") != "open" or not any(
+                isinstance(label, dict) and label.get("name") == "ready-for-agent" for label in row.get("labels", [])
+            ):
+                continue
+            snapshot = self._snapshot_from_row(repo, row)
             issues.append(snapshot)
+        if any(issue.status == "ready" for issue in issues):
+            try:
+                open_prs = self._list_prs(repo)
+                for issue in issues:
+                    if issue.status != "ready":
+                        continue
+                    guarded = self.open_pr_guard(task, issue=issue, open_prs=open_prs)
+                    if guarded:
+                        issue.status = "needs_verification" if guarded == "needs_verification" else "pr_open"
+                        issue.pr_url = None if guarded == "needs_verification" else guarded
+            except RuntimeError:
+                for issue in issues:
+                    if issue.status == "ready":
+                        issue.status = "blocked"
+                        issue.blocked_reason = "Could not verify open automation pull requests. Fetch again before running."
         next_cursor = base64.urlsafe_b64encode(str(page + 1).encode()).decode().rstrip("=") if len(rows) == 50 else None
         return {"repo": repo, "issues": issues, "next_cursor": next_cursor}
 
@@ -229,18 +261,19 @@ class AutomationGitHub:
                 return result
         raise RuntimeError("GitHub pull request history exceeds the safe reconciliation limit")
 
-    def open_pr_guard(self, task, issue=None) -> str | None:
+    def open_pr_guard(self, task, issue=None, *, open_prs=None) -> str | None:
         """Reconcile GitHub state and enforce the task or selected issue PR guard."""
         repo, _ = self._repo(task)
         fingerprint = f"issue:{issue.number}" if issue is not None else f"task:{task.id}"
+        rows = self._list_prs(repo) if open_prs is None else open_prs
         if issue is not None:
             # The issue is the deduplication identity, independent of which saved task
             # produced a proposal. Legacy task markers remain readable on recurring runs.
-            prefix = f"{_MARKER_PREFIX}"
-            matches = [p for p in self._list_prs(repo) if f"issue={issue.repo}#{issue.number};" in (p.get("body") or "")]
+            matches = [p for p in rows if _MARKER_PREFIX in (p.get("body") or "")
+                       and f"issue={issue.repo}#{issue.number};" in (p.get("body") or "")]
         else:
             prefix = f"{_MARKER_PREFIX}task={task.id};run="
-            matches = [p for p in self._list_prs(repo) if prefix in (p.get("body") or "")]
+            matches = [p for p in rows if prefix in (p.get("body") or "")]
         if len(matches) > 1:
             return "needs_verification"
         if matches:
@@ -252,7 +285,7 @@ class AutomationGitHub:
         if known and known.get("state") != "open":
             known = None
         if known:
-            known["fingerprint"] = f"task:{task.id}"
+            known["fingerprint"] = fingerprint
         if known and (known.get("fingerprint", "").startswith("task:") or known.get("fingerprint", "").startswith("issue:")):
             # GitHub says no open PR: verify the remembered PR URL directly before releasing the guard.
             match = re.fullmatch(rf"https://github\.com/{re.escape(repo)}/pull/(\d+)", known.get("pr_url") or "")
