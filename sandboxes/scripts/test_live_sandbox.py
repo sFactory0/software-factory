@@ -20,7 +20,14 @@ from shared.image import (
     build_sandbox_image,
     load_ssh_pub_key,
 )
-from sandbox.config import TEST_BASELINE_REPO, parse_env_file, resolve_factory_root
+from sandbox.config import (
+    DEFAULT_METRO_PORT,
+    DEFAULT_T3_PORT,
+    DEFAULT_XFCE_PORT,
+    TEST_BASELINE_REPO,
+    parse_env_file,
+    resolve_factory_root,
+)
 
 
 def resolve_default_org() -> str:
@@ -28,6 +35,74 @@ def resolve_default_org() -> str:
 
 
 DEFAULT_ORG = resolve_default_org()
+
+# Optional startup stages the live verifier can select. The environment each one sets is the contract the
+# startup stage scripts read; keep this table and the parser options together so a stage cannot be forgotten.
+STAGE_OPTIONS = (
+    ("t3", "T3 Code", "Exercise the T3 Code tooling, inspector and server stages"),
+    ("xfce", "XFCE desktop", "Exercise the XFCE desktop stages (implies --vm)"),
+    ("react_native", "React Native", "Exercise the React Native tooling stage"),
+    ("modal", "Modal tooling", "Exercise the Modal tooling stage"),
+    ("browser", "Browser", "Exercise the browser tooling stage"),
+    ("sops", "SOPS", "Exercise the SOPS credentials stage (needs AGE_PRIVATE_KEY)"),
+    ("cloudflare_tunnel", "Cloudflare Tunnel", "Exercise the Cloudflare Tunnel stages (needs CLOUDFLARE_TUNNEL_TOKEN)"),
+)
+
+STAGE_ENV: dict[str, dict[str, str]] = {
+    "t3": {"ENABLE_T3": "1", "T3_PORT": str(DEFAULT_T3_PORT)},
+    "xfce": {"ENABLE_XFCE": "1", "XFCE_PORT": str(DEFAULT_XFCE_PORT)},
+    "react_native": {"ENABLE_REACT_NATIVE": "1", "METRO_PORT": str(DEFAULT_METRO_PORT)},
+    "modal": {"ENABLE_MODAL": "1"},
+    "browser": {"ENABLE_BROWSER": "1"},
+    "sops": {"ENABLE_SOPS": "1"},
+    "cloudflare_tunnel": {"ENABLE_CLOUDFLARE": "1"},
+}
+
+# A cheap post-start assertion per stage: the stage's own inspector script or the tool it installs.
+STAGE_CHECKS: dict[str, tuple[str, str]] = {
+    "t3": ("T3 Code", "test -x /usr/local/bin/check-t3 && test -x /opt/t3/t3"),
+    "xfce": ("XFCE desktop", "test -x /usr/local/bin/check-xfce && test -x /opt/google/chrome/chrome"),
+    "react_native": ("React Native tooling", "test -x /usr/local/bin/check-react-native && test -d /opt/android-sdk"),
+    "modal": ("Modal tooling", 'test -x "$TARGET_DIR/.venv/bin/modal"'),
+    "browser": ("browser", "test -x /usr/local/bin/check-browser && test -x /opt/google/chrome/chrome"),
+    "sops": ("SOPS credentials", "test -x /usr/local/bin/check-sops && grep -q SOPS_AGE_KEY_FILE /root/.bashrc"),
+    "cloudflare_tunnel": ("Cloudflare Tunnel", "test -x /usr/local/bin/check-cloudflare && command -v cloudflared"),
+}
+
+
+def factory_value(name: str) -> str:
+    return os.environ.get(name) or parse_env_file(resolve_factory_root() / ".env").get(name, "")
+
+
+def stage_environment(args: argparse.Namespace) -> dict[str, str]:
+    """The environment variables the selected optional startup stages read."""
+    env: dict[str, str] = {}
+    for dest, _label, _help in STAGE_OPTIONS:
+        if getattr(args, dest):
+            env.update(STAGE_ENV[dest])
+    return env
+
+
+def select_stages(args: argparse.Namespace) -> argparse.Namespace:
+    """Apply --all-stages to every optional stage."""
+    if args.all_stages:
+        for dest, _label, _help in STAGE_OPTIONS:
+            setattr(args, dest, True)
+    return args
+
+
+def resolve_vm(args: argparse.Namespace) -> bool:
+    return bool(args.vm or args.xfce)
+
+
+def missing_stage_inputs(args: argparse.Namespace) -> list[str]:
+    """Credentials a selected stage needs to do real work (never read from a value on the command line)."""
+    missing = []
+    if args.sops and not factory_value("AGE_PRIVATE_KEY"):
+        missing.append("AGE_PRIVATE_KEY")
+    if args.cloudflare_tunnel and not factory_value("CLOUDFLARE_TUNNEL_TOKEN"):
+        missing.append("CLOUDFLARE_TUNNEL_TOKEN")
+    return missing
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -50,6 +125,13 @@ def create_parser() -> argparse.ArgumentParser:
         help="Test Filesystem Snapshot capture and restore capability",
     )
     parser.add_argument(
+        "--all-stages",
+        action="store_true",
+        help="Exercise every optional startup stage (implies --vm; needs AGE_PRIVATE_KEY and CLOUDFLARE_TUNNEL_TOKEN)",
+    )
+    for dest, _label, help_text in STAGE_OPTIONS:
+        parser.add_argument(f"--{dest.replace('_', '-')}", action="store_true", help=help_text)
+    parser.add_argument(
         "--timeout",
         type=int,
         default=300,
@@ -60,7 +142,11 @@ def create_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     parser = create_parser()
-    args = parser.parse_args()
+    args = select_stages(parser.parse_args())
+    vm = resolve_vm(args)
+    missing = missing_stage_inputs(args)
+    if missing:
+        raise ValueError(f"Selected startup stages need: {', '.join(missing)}")
 
     if "/" in args.repo:
         target_org, repo_name = args.repo.split("/", 1)
@@ -82,11 +168,12 @@ def main() -> None:
     print("================================================================")
     print("🚀 Sandbox Live Verification")
     print(f"   Target: {target_repo}")
-    print(f"   Mode:   {'VM Sandbox' if args.vm else 'Standard Sandbox'}")
+    print(f"   Mode:   {'VM Sandbox' if vm else 'Standard Sandbox'}")
     print(f"   Snapshots Check: {'Yes' if args.snapshots else 'No'}")
+    print(f"   Startup Stages: {', '.join(label for dest, label, _ in STAGE_OPTIONS if getattr(args, dest)) or 'baseline only'}")
     print("================================================================\n")
 
-    image = build_sandbox_image()
+    image = build_sandbox_image(modal_tooling=args.modal, react_native=args.react_native, xfce=args.xfce)
 
     env = {
         "SSH_AUTHORIZED_KEY": pubkey,
@@ -96,26 +183,38 @@ def main() -> None:
         "ENABLE_CLOUDFLARE": "0",
         "GH_REPO": target_repo,
     }
+    env.update(stage_environment(args))
 
     sandbox_kwargs: dict = {
         "image": image,
         "app": app,
         "timeout": args.timeout,
         "idle_timeout": 120,
-        "unencrypted_ports": [22],
+        "unencrypted_ports": [22]
+        + ([DEFAULT_T3_PORT] if args.t3 else [])
+        + ([DEFAULT_METRO_PORT] if args.react_native else [])
+        + ([DEFAULT_XFCE_PORT] if args.xfce else []),
         "cpu": (0.125, 2.0),
         "env": env,
     }
 
-    sandbox_kwargs["runtime"] = "vm" if args.vm else "gvisor"
+    sandbox_kwargs["runtime"] = "vm" if vm else "gvisor"
     sandbox_kwargs["memory"] = (128, 4096)
 
-    if args.vm:
+    if vm:
         env["SWAP_GB"] = "2"
         env["ENABLE_DOCKER"] = "1"
 
-    github_token = os.environ.get("GH_TOKEN") or parse_env_file(resolve_factory_root() / ".env").get("GH_TOKEN", "")
-    sandbox_secrets = [modal.Secret.from_dict({"GH_TOKEN": github_token})]
+    secret_values = {"GH_TOKEN": factory_value("GH_TOKEN")}
+    for name, selected in (
+        ("AGE_PRIVATE_KEY", args.sops),
+        ("CLOUDFLARE_TUNNEL_TOKEN", args.cloudflare_tunnel),
+        ("MODAL_TOKENS", args.modal),
+    ):
+        value = factory_value(name) if selected else ""
+        if value:
+            secret_values[name] = value
+    sandbox_secrets = [modal.Secret.from_dict(secret_values)]
 
     print(f"📦 Provisioning ephemeral Modal Sandbox for {target_repo}...")
     sandbox = modal.Sandbox.create(
@@ -161,14 +260,26 @@ def main() -> None:
         print(f"🌱 Git active branch verified: {branch_name}")
 
         # 4. If VM mode, verify Docker daemon is reachable
-        if args.vm:
+        if vm:
             print("🐳 Verifying Docker daemon in VM Sandbox...")
             docker_proc = sandbox.exec("docker", "info")
             if docker_proc.wait() != 0:
                 raise RuntimeError("Docker daemon is not running in VM Sandbox!")
             print("✅ Docker daemon verified running.")
 
-        # 5. If snapshots mode, exercise snapshot capture and restore
+        # 5. Verify every selected optional startup stage left its tool or inspector in place
+        for dest, label, _help in STAGE_OPTIONS:
+            if not getattr(args, dest):
+                continue
+            stage_label, check = STAGE_CHECKS[dest]
+            check_proc = sandbox.exec(
+                "bash", "-c", f'TARGET_DIR={target_path}; {check} && echo STAGE_READY || echo STAGE_MISSING'
+            )
+            if "STAGE_READY" not in check_proc.stdout.read():
+                raise RuntimeError(f"Selected startup stage {stage_label} did not complete")
+            print(f"✅ Startup stage verified: {label}")
+
+        # 6. If snapshots mode, exercise snapshot capture and restore
         if args.snapshots:
             print("📸 Testing Filesystem Snapshot capture...")
             sync_proc = sandbox.exec("sync")
