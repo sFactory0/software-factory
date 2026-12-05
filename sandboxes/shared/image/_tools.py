@@ -17,9 +17,12 @@ BIN_DIR = "/usr/local/bin"
 SCRIPTS_DIR = "/root/.scripts"
 
 LOCAL_STARTUP_SCRIPT = SHARED_DIR / "startup.sh"
-REMOTE_STARTUP_SCRIPT = "/root/startup.sh"
-# The stage scripts of the Launch Options (ADR 0150). startup.sh finds them next to itself, so they are baked in
-# beside it, and a Filesystem Snapshot that holds an older startup.sh holds the matching (or no) startup.d.
+# The factory's startup artifacts stay in a hidden directory, like the staged scripts and secrets of ADR 0043, so a
+# sandbox's home directory lists its projects and not the machinery that boots them. startup.sh finds its stages next
+# to itself, so the stage directory keeps its name inside .startup.
+REMOTE_STARTUP_SCRIPT = "/root/.startup/startup.sh"
+# A Filesystem Snapshot captured before the move holds the visible startup script; a snapshot launch falls back to it.
+LEGACY_REMOTE_STARTUP_SCRIPT = "/root/startup.sh"
 LOCAL_STARTUP_STAGES_DIR = SHARED_DIR / "startup.d"
 REMOTE_STARTUP_STAGES_DIR = str(PurePosixPath(REMOTE_STARTUP_SCRIPT).with_name("startup.d"))
 LOCAL_ALIASES_BASH = SHARED_DIR / "aliases.bash"

@@ -6,7 +6,7 @@ from typing import Any, Callable
 from sandbox._t3_snapshot import snapshot_startup_args
 from sandbox.agent_config._compiler import CLAUDE_PATH, CODEX_PATH, compile_files
 from sandbox.agent_config._core import load_default
-from shared.image import restore_refresh_files
+from shared.image import LEGACY_REMOTE_STARTUP_SCRIPT, restore_refresh_files
 
 
 CODEX_SYSTEM_CONFIG = CODEX_PATH
@@ -104,7 +104,7 @@ def sandbox_startup_args(
     A snapshot launch also reinstalls the usage-sync tools (`restore_refresh_files`): the image holds
     the build the snapshot was captured from, whose sync may not know the volume's layout marker."""
     command = (
-        snapshot_startup_args(branch, startup_script)
+        snapshot_startup_args(branch, startup_script, LEGACY_REMOTE_STARTUP_SCRIPT)
         if from_snapshot else ("bash", startup_script, branch)
     )
     files: dict[str, Any] = dict(defaults or sandbox_defaults())

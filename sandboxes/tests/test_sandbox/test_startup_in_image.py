@@ -1,8 +1,9 @@
-"""`startup.sh` and its `startup.d` stage scripts are baked into the image together (ADR 0150 decision 5).
+"""`startup.sh` and its `startup.d` stage scripts are baked into the image together (ADR 0150 decision 5, ADR 0157).
 
-The launcher runs `bash /root/startup.sh`; the script finds `startup.d` beside itself and refuses to start without it,
-so a fresh launch needs both in the Shared Base Image. A Filesystem Snapshot restores the filesystem it was taken from:
-it holds its own `/root/startup.sh` (an older, monolithic one needs no `startup.d`) and the `startup.d` baked next to it."""
+The launcher runs `bash /root/.startup/startup.sh`; the script finds `startup.d` beside itself and refuses to start
+without it, so a fresh launch needs both in the Shared Base Image. A Filesystem Snapshot restores the filesystem it was
+taken from: it holds its own startup artifacts, either under `/root/.startup` or at `/root/startup.sh` from before the
+move, and runs them unchanged."""
 
 import importlib
 import tomllib
@@ -45,7 +46,7 @@ def _base_image_calls():
 
 def test_the_stage_directory_is_baked_in_beside_the_script_before_the_tool_commands():
     calls = _base_image_calls()
-    staged = [index for index, (name, args, _) in enumerate(calls) if name == "add_local_dir" and args[1] == "/root/startup.d"]
+    staged = [index for index, (name, args, _) in enumerate(calls) if name == "add_local_dir" and args[1] == REMOTE_STARTUP_STAGES_DIR]
     assert len(staged) == 1
     name, args, kwargs = calls[staged[0]]
     assert args == (LOCAL_STARTUP_STAGES_DIR, REMOTE_STARTUP_STAGES_DIR) and kwargs == {"copy": True}
@@ -55,8 +56,10 @@ def test_the_stage_directory_is_baked_in_beside_the_script_before_the_tool_comma
     assert staged[0] < first_tool_command
 
 
-def test_the_stage_directory_is_a_sibling_of_the_script_in_the_image():
+def test_the_stage_directory_is_a_sibling_of_the_script_in_a_hidden_directory():
+    assert REMOTE_STARTUP_SCRIPT == "/root/.startup/startup.sh"
     assert PurePosixPath(REMOTE_STARTUP_STAGES_DIR).parent == PurePosixPath(REMOTE_STARTUP_SCRIPT).parent
+    assert PurePosixPath(REMOTE_STARTUP_SCRIPT).parent.name == ".startup"
     assert PurePosixPath(REMOTE_STARTUP_STAGES_DIR).name == "startup.d"
 
 

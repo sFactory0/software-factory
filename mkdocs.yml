@@ -244,6 +244,7 @@ nav:
     - '0154: Staging Credentials Are Encrypted to a Key Project Sandboxes Do Not Hold': adr/0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md
     - '0155: The Orchestration Spec Declares How Agents and Subagents Work': adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md
     - '0156: The T3 Code Persistent Storage Volume Keeps Usage Records, Not Conversations': adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md
+    - '0157: Sandbox Startup Scripts Live in a Hidden Directory': adr/0157-sandbox-startup-scripts-live-in-a-hidden-directory.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

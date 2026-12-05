@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 SANDBOXES = Path(__file__).resolve().parents[2]
 
 GOLDEN_BASE_IMAGE_FILES = [
-    ("shared/startup.sh", "/root/startup.sh"),
+    ("shared/startup.sh", "/root/.startup/startup.sh"),
     ("shared/aliases.bash", "/root/.bash_aliases"),
     ("shared/gitconfig", "/root/.gitconfig"),
     ("scripts/setup.sh", "/root/.scripts/setup.sh"),

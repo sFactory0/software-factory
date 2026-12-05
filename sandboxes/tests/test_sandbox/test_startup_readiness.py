@@ -83,7 +83,7 @@ def test_readiness_checks_startup_child_not_modal_runtime_agent(tmp_path):
 
     proc = tmp_path / "proc"
     for pid, command in [(1, b'/__modal/runch-agent\0runch.memory_bursting\0'),
-                         (42, b'bash\0/root/startup.sh\0main\0')]:
+                         (42, b'bash\0/root/.startup/startup.sh\0main\0')]:
         (proc / str(pid)).mkdir(parents=True)
         (proc / str(pid) / "cmdline").write_bytes(command)
     check = STARTUP_READY_CHECK.replace("Path('/proc')", f"Path({str(proc)!r})")

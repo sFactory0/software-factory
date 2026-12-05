@@ -34,8 +34,10 @@ def _run(tmp_path: Path, body: str, *stages: tuple[str, str]):
     return subprocess.run([BASH, str(script)], capture_output=True, text=True, cwd=tmp_path, env={"PATH": "/usr/bin:/bin"})
 
 
-def test_stage_directory_sits_beside_the_script_in_the_image():
+def test_stage_directory_sits_beside_the_script_in_a_hidden_image_directory():
+    assert REMOTE_STARTUP_SCRIPT == "/root/.startup/startup.sh"
     assert str(Path(REMOTE_STARTUP_STAGES_DIR).parent) == str(Path(REMOTE_STARTUP_SCRIPT).parent)
+    assert Path(REMOTE_STARTUP_SCRIPT).parent.name == ".startup"
     assert Path(REMOTE_STARTUP_STAGES_DIR).name == "startup.d"
 
 

@@ -15,7 +15,7 @@ from sandbox._sandbox_startup import (
 )
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
-from shared.image import restore_refresh_files
+from shared.image import REMOTE_STARTUP_SCRIPT, restore_refresh_files
 
 
 def _delegate_target(text: str) -> dict:
@@ -155,7 +155,7 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
     launcher.launch(LaunchRequest(name="codex-defaults",
                                   from_snapshot=from_snapshot))
     args = create.call_args.args
-    assert args == sandbox_startup_args("main", "/root/startup.sh", from_snapshot=bool(from_snapshot))
+    assert args == sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=bool(from_snapshot))
     expected = {
         "/etc/codex/config.toml", "/etc/claude-code/CLAUDE.md",
         "/etc/claude-code/managed-settings.json", "/run/factory/t3-defaults.json",

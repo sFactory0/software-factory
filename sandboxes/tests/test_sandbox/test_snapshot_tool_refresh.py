@@ -14,8 +14,8 @@ import pytest
 
 from sandbox._sandbox_startup import INSTALL_DEFAULTS, sandbox_startup_args
 from shared.image import (
-    REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_ROOTS, REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_SYNC, SHARED_DIR,
-    restore_refresh_files,
+    REMOTE_STARTUP_SCRIPT, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_ROOTS, REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_SYNC,
+    SHARED_DIR, restore_refresh_files,
 )
 
 USAGE_FILES = {REMOTE_T3_USAGE_SYNC, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_ROOTS}
@@ -38,14 +38,14 @@ def test_every_usage_module_is_refreshed_so_a_new_one_cannot_be_forgotten():
 
 
 def test_only_a_snapshot_launch_carries_the_tools():
-    restored = json.loads(sandbox_startup_args("main", "/root/startup.sh", from_snapshot=True, defaults={"/etc/x": "x"})[3])
-    fresh = json.loads(sandbox_startup_args("main", "/root/startup.sh", defaults={"/etc/x": "x"})[3])
+    restored = json.loads(sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=True, defaults={"/etc/x": "x"})[3])
+    fresh = json.loads(sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, defaults={"/etc/x": "x"})[3])
     assert set(restored) == USAGE_FILES | {"/etc/x"}
     assert set(fresh) == {"/etc/x"}
 
 
 def test_the_payload_stays_far_below_the_per_argument_limit():
-    payload = sandbox_startup_args("main", "/root/startup.sh", from_snapshot=True)[3]
+    payload = sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=True)[3]
     assert len(payload.encode()) < MAX_ARG_STRLEN * 3 // 4
 
 
