@@ -40,6 +40,14 @@ The sandbox automatically provisions provider backends:
 
 ---
 
+### Skill discovery in the composer
+
+The `$` picker lists skills from the selected Provider for the thread's current workspace; it does not scan `.agents/skills` itself. In the pinned T3 Code 0.1.11, T3 Code keeps the Provider's skill list for each workspace for five minutes and refreshes it when you type after the snapshot expires.
+
+OpenCode discovers a new worktree's skills lazily. The first request can arrive while OpenCode is still scanning, so the picker can show only OpenCode's built-in skills (`OpenCode`, `Report`, and `Browser`) and omit repository skills such as `.agents/skills/plan`. After the snapshot expires, open `$` and type again; the picker refreshes it. **Restart agent session** reloads the agent's skill list, but not the composer's per-workspace snapshot, so it does not by itself repopulate the `$` picker.
+
+Upstream T3 Code 0.1.12 reworked the OpenCode scan so the workspace read waits for the scan to finish. The factory receives that behavior when `T3_VERSION` moves past 0.1.11, following [Changing the pinned T3 version](#changing-the-pinned-t3-version).
+
 ### Persistence and connection settings
 
 T3 uses port `3775`, the sandbox instance name as its SSH alias, and the `t3code-usage-v2` volume for usage records only. These are fixed launch settings. `--testing` launches do not mount the volume; Codex Sign-ins are configured independently. See [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md).
