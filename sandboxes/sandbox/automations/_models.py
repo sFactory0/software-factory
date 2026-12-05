@@ -14,8 +14,8 @@ RunStatus = Literal[
     "running",
     "checking",
     "publishing",
-    "cancel_requested",
     "awaiting_input",
+    "cancel_requested",
     "completed",
     "no_change",
     "needs_decision",
@@ -150,12 +150,40 @@ class TaskUpdate(TaskCreate):
     expected_revision: int
 
 
+class Blocker(BaseModel):
+    number: int
+    title: str
+    url: str
+    state: str
+
+
+class IssueSnapshot(BaseModel):
+    repo: str
+    number: int
+    title: str
+    body: str
+    url: str
+    updated_at: str
+    fingerprint: str
+    labels: list[str] = Field(default_factory=list)
+    blocked_by: list[Blocker] = Field(default_factory=list)
+    status: str = "ready"
+    run_id: str | None = None
+    pr_url: str | None = None
+
+
 class Run(BaseModel):
     id: str
     task_id: str
     task_revision: int
     source: Literal["scheduled", "manual", "resume"]
     status: RunStatus = "queued"
+    issue: IssueSnapshot | None = None
+    pending_inputs: list[dict[str, Any]] = Field(default_factory=list)
+    input_answers: list[dict[str, Any]] = Field(default_factory=list)
+    awaiting_input_since: str | None = None
+    remaining_seconds: float | None = None
+    continue_pending: bool = False
     scheduled_at: str | None = None
     started_at: str | None = None
     finished_at: str | None = None
@@ -173,9 +201,3 @@ class Run(BaseModel):
     resume_of: str | None = None
     # Normalized T3 shell projection for the run canvas. Kept out of list responses.
     orchestration: dict[str, Any] | None = None
-    issue: dict[str, Any] | None = None
-    pending_inputs: list[dict[str, Any]] = Field(default_factory=list)
-    input_answers: list[dict[str, Any]] = Field(default_factory=list)
-    awaiting_input_since: str | None = None
-    remaining_seconds: float | None = None
-    continue_pending: bool = False

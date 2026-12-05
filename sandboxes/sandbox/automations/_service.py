@@ -47,6 +47,7 @@ class AutomationService:
         executor: Callable | None = None,
         sign_in_ready: Callable[[str, str], bool] | None = None,
         model_catalog: Callable[[], list[dict]] | None = None,
+        github=None,
     ):
         self.store, self.repo_catalog, self.allowed_org = (
             store,
@@ -59,11 +60,83 @@ class AutomationService:
             sign_in_ready,
         )
         self.model_catalog = model_catalog
+        self.github = github
 
     def catalog_repository(self, raw: str) -> tuple[str, str]:
         return resolve_catalog_repository(
             self.repo_catalog, raw, allowed_org=self.allowed_org
         )
+
+    def repository_settings(self, raw: str) -> dict:
+        repo, _ = self.catalog_repository(raw)
+        task = self.store.repository_task(repo)
+        return {"repo": repo, "task": task}
+
+    def save_repository_settings(self, payload: TaskCreate) -> dict:
+        data = self._fields(payload)
+        current = self.store.repository_task(data["repo"])
+        task = Task(id=current.id if current else uuid.uuid4().hex, **data)
+        saved = self.store.save_repository_task(task)
+        return {"repo": saved.repo, "task": saved}
+
+    def list_automation_issues(self, raw_repo: str, cursor: str | None = None) -> dict:
+        repo, _ = self.catalog_repository(raw_repo)
+        if self.github is None:
+            raise ValueError("GitHub issue access is not configured")
+        task = self.store.repository_task(repo)
+        if task is None:
+            raise ValueError("Save automation settings for this repository before fetching issues")
+        page = self.github.list_ready_issues(task, cursor)
+        for issue in page["issues"]:
+            run, _proposal = self.store.issue_run_state(repo, issue.number)
+            if run:
+                issue.status, issue.run_id, issue.pr_url = run.status, run.id, run.pr_url
+            elif issue.status == "ready":
+                try:
+                    guarded = self.github.open_pr_guard(task, issue=issue)
+                    if guarded:
+                        issue.status = "needs_verification" if guarded == "needs_verification" else "pr_open"
+                        issue.pr_url = None if guarded == "needs_verification" else guarded
+                except Exception:
+                    issue.status = "blocked"
+        return {"repo": repo, **page}
+
+    def run_automation_issue(self, raw_repo: str, number: int, fingerprint: str) -> dict:
+        repo, _ = self.catalog_repository(raw_repo)
+        task = self.store.repository_task(repo)
+        if task is None:
+            raise ValueError("Save automation settings for this repository before running an issue")
+        self._validate_actionable(task)
+        if self.github is None:
+            raise ValueError("GitHub issue access is not configured")
+        issue = self.github.issue_snapshot(task, number)
+        if issue.status != "ready":
+            return {"status": "blocked", "issue": issue, "run": None,
+                    "detail": "Issue is closed, missing ready-for-agent, has unresolved blockers, or its blockers could not be verified"}
+        existing, _proposal = self.store.issue_run_state(repo, number)
+        if existing:
+            issue.status, issue.run_id, issue.pr_url = existing.status, existing.id, existing.pr_url
+            return {"status": "existing", "issue": issue, "run": existing, "detail": "An automation run already exists for this issue"}
+        try:
+            guarded = self.github.open_pr_guard(task, issue=issue)
+        except Exception:
+            issue.status = "blocked"
+            return {"status": "blocked", "issue": issue, "run": None,
+                    "detail": "Could not verify whether an automation pull request is already open"}
+        if guarded:
+            issue.status = "needs_verification" if guarded == "needs_verification" else "pr_open"
+            issue.pr_url = None if guarded == "needs_verification" else guarded
+            detail = "Could not reconcile the existing automation pull request" if guarded == "needs_verification" else "An automation pull request is already open for this issue"
+            return {"status": "existing", "issue": issue, "run": None, "detail": detail}
+        if fingerprint != issue.fingerprint:
+            return {"status": "review_required", "issue": issue, "run": None,
+                    "detail": "Issue specification changed; review the updated title, body, and labels before running"}
+        run, existing, proposal = self.store.claim_issue_run(task, issue)
+        if existing:
+            issue.status, issue.run_id, issue.pr_url = existing.status, existing.id, existing.pr_url
+            return {"status": "existing", "issue": issue, "run": existing, "detail": "An automation run already exists for this issue"}
+        issue.status, issue.run_id = "queued", run.id
+        return {"status": "queued", "issue": issue, "run": run, "detail": None}
 
     def _fields(self, payload: TaskCreate | TaskUpdate) -> dict:
         data = payload.model_dump(exclude={"expected_revision"})
@@ -221,6 +294,7 @@ class AutomationService:
             "running",
             "checking",
             "publishing",
+            "awaiting_input",
             "cancel_requested",
         }:
             return run
@@ -253,6 +327,25 @@ class AutomationService:
         snapshot = self.store.get_run_snapshot(run_id)
         if snapshot is None:
             raise KeyError(run_id)
+        if run.issue is not None:
+            if self.github is None:
+                raise ValueError("GitHub issue access is unavailable; the issue run cannot be resumed safely")
+            current_issue = self.github.issue_snapshot(snapshot, run.issue.number)
+            if current_issue.status != "ready":
+                raise ValueError("The selected issue is no longer ready; review its blockers and ready-for-agent label")
+            if current_issue.fingerprint != run.issue.fingerprint:
+                raise ValueError("Issue specification changed; review the updated issue and start a new run")
+            guarded = self.github.open_pr_guard(snapshot, issue=current_issue)
+            if guarded:
+                raise ValueError("An existing automation pull request must be reconciled before resuming this issue")
+            resumed, existing, proposal = self.store.claim_issue_run(
+                snapshot, current_issue, source="resume", resume_of=run_id
+            )
+            if existing:
+                return existing
+            if proposal:
+                raise ValueError("An automation pull request is already open for this issue")
+            return resumed
         return self.store.create_run(snapshot, "resume", resume_of=run_id)
 
     def get_run(self, run_id: str) -> Run:

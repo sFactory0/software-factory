@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 from sandbox.automations import AutomationService, AutomationStore
+from sandbox.automations._github import AutomationGitHub
 from sandbox.host_signins import HostSignInStore, HostSignIns
 from sandbox.providers import pool_ids
 from ._checks import RuntimeCheckQueue
@@ -43,6 +44,7 @@ def make_service(factory_store, store: AutomationStore | None = None) -> Automat
         checker=queue.enqueue,
         sign_in_ready=ready,
         model_catalog=lambda: factory_store.get_agent_config()[0]["t3"]["models"],
+        github=AutomationGitHub(factory_store, store),
     )
 
 

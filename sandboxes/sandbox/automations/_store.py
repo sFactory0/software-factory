@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 
-from ._models import Run, Task, now_iso
+from ._models import IssueSnapshot, Run, Task, now_iso
 
 class AutomationConflict(ValueError): pass
 
@@ -37,6 +37,7 @@ class AutomationStore:
             CREATE TABLE IF NOT EXISTS automation_credentials(id TEXT PRIMARY KEY, digest TEXT NOT NULL, repos TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS automation_receipts(run_id TEXT PRIMARY KEY, state TEXT NOT NULL, branch TEXT, commit_sha TEXT, pr_url TEXT, detail TEXT);
             CREATE TABLE IF NOT EXISTS automation_proposals(repo TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, pr_url TEXT, updated_at TEXT NOT NULL, PRIMARY KEY(repo,fingerprint));
+            CREATE TABLE IF NOT EXISTS automation_repository_settings(repo TEXT PRIMARY KEY, task_id TEXT NOT NULL);
             """)
 
     @contextmanager
@@ -66,6 +67,66 @@ class AutomationStore:
             c.execute("INSERT INTO automation_tasks VALUES(?,?,?)", (task.id, task.revision, raw))
             c.execute("INSERT INTO automation_snapshots VALUES(?,?,?)", (task.id, task.revision, raw))
         return task
+
+    def save_repository_task(self, task: Task) -> Task:
+        """Save the explicit repo-to-task choice while preserving immutable revisions."""
+        with self._tx() as c:
+            row = c.execute("SELECT task_id FROM automation_repository_settings WHERE repo=?", (task.repo.casefold(),)).fetchone()
+            if row:
+                current = c.execute("SELECT revision,data FROM automation_tasks WHERE id=?", (row[0],)).fetchone()
+                if not current:
+                    raise AutomationConflict("Repository automation mapping is invalid")
+                old = Task.model_validate_json(current[1])
+                saved = Task.model_validate({**old.model_dump(), **task.model_dump(), "id": old.id,
+                    "revision": old.revision + 1, "enabled": False,
+                    "readiness": {"ready": False, "detail": "Revision requires a new check", "checks": []},
+                    "image_digest": None, "updated_at": now_iso()})
+                raw = saved.model_dump_json()
+                c.execute("UPDATE automation_tasks SET revision=?,data=? WHERE id=?", (saved.revision, raw, saved.id))
+                c.execute("INSERT INTO automation_snapshots VALUES(?,?,?)", (saved.id, saved.revision, raw))
+            else:
+                saved = task
+                raw = saved.model_dump_json()
+                c.execute("INSERT INTO automation_tasks VALUES(?,?,?)", (saved.id, saved.revision, raw))
+                c.execute("INSERT INTO automation_snapshots VALUES(?,?,?)", (saved.id, saved.revision, raw))
+                c.execute("INSERT INTO automation_repository_settings VALUES(?,?)", (saved.repo.casefold(), saved.id))
+            return saved
+
+    def repository_task(self, repo: str) -> Task | None:
+        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+            row = c.execute("SELECT t.data FROM automation_repository_settings s JOIN automation_tasks t ON t.id=s.task_id WHERE s.repo=?", (repo.casefold(),)).fetchone()
+        return Task.model_validate_json(row[0]) if row else None
+
+    def issue_run_state(self, repo: str, number: int) -> tuple[Run | None, dict | None]:
+        active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
+        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+            rows = c.execute("SELECT data FROM automation_runs WHERE status IN (" + ",".join("?" for _ in active) + ") ORDER BY rowid DESC", active).fetchall()
+            proposal = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (repo.casefold(), f"issue:{number}")).fetchone()
+        for row in rows:
+            run = Run.model_validate_json(row[0])
+            if run.issue and run.issue.repo.casefold() == repo.casefold() and run.issue.number == number:
+                return run, None
+        if proposal and proposal[0] == "open":
+            return None, {"state": proposal[0], "pr_url": proposal[1], "updated_at": proposal[2]}
+        return None, None
+
+    def claim_issue_run(self, task: Task, issue: IssueSnapshot, *, source: str = "manual",
+                        resume_of: str | None = None) -> tuple[Run | None, Run | None, dict | None]:
+        """Atomically prevent duplicate issue runs and issue PRs across processes."""
+        with self._tx() as c:
+            active = ("queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested")
+            rows = c.execute("SELECT data FROM automation_runs WHERE status IN (" + ",".join("?" for _ in active) + ")", active).fetchall()
+            for row in rows:
+                existing = Run.model_validate_json(row[0])
+                if existing.issue and existing.issue.repo.casefold() == issue.repo.casefold() and existing.issue.number == issue.number:
+                    return None, existing, None
+            proposal = c.execute("SELECT state,pr_url,updated_at FROM automation_proposals WHERE repo=? AND fingerprint=?", (issue.repo.casefold(), f"issue:{issue.number}")).fetchone()
+            if proposal and proposal[0] == "open":
+                return None, None, {"state": proposal[0], "pr_url": proposal[1], "updated_at": proposal[2]}
+            run = Run(id=uuid.uuid4().hex, task_id=task.id, task_revision=task.revision,
+                      source=source, resume_of=resume_of, issue=issue)
+            c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), task.model_dump_json()))
+            return run, None, None
 
     def get_task(self, task_id: str) -> Task | None:
         with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:

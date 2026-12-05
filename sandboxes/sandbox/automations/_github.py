@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ from urllib.parse import quote
 
 import httpx
 
-from ._models import resolve_catalog_repository
+from ._models import Blocker, IssueSnapshot, resolve_catalog_repository
 
 _API = "https://api.github.com"
 _MARKER_PREFIX = "<!-- software-factory-automation:"
@@ -144,8 +145,74 @@ class AutomationGitHub:
                 for row in rows if isinstance(row, dict) and "pull_request" not in row]
 
     @staticmethod
-    def _marker(task_id: str, run_id: str | None = None) -> str:
-        return f"{_MARKER_PREFIX}task={task_id};run={run_id or '*'} -->"
+    def _issue_fingerprint(row: dict, labels: list[str]) -> str:
+        spec = json.dumps({"title": row.get("title", ""), "body": row.get("body") or "",
+                           "labels": sorted(labels)}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(spec.encode()).hexdigest()
+
+    def _blocked_by(self, repo: str, number: int) -> list[Blocker]:
+        result: list[Blocker] = []
+        for page in range(1, 21):
+            rows = self._api("GET", f"/repos/{self._clean_repo(repo)}/issues/{number}/dependencies/blocked_by",
+                             params={"per_page": 100, "page": page})
+            if not isinstance(rows, list):
+                raise RuntimeError("GitHub returned invalid issue dependency data")
+            for row in rows:
+                if not isinstance(row, dict) or not isinstance(row.get("number"), int):
+                    raise RuntimeError("GitHub returned invalid issue dependency data")
+                result.append(Blocker(number=row["number"], title=str(row.get("title") or ""),
+                                      url=str(row.get("html_url") or ""), state=str(row.get("state") or "unknown")))
+            if len(rows) < 100:
+                return result
+        raise RuntimeError("Issue dependency list exceeds safe limit")
+
+    def issue_snapshot(self, task, number: int, *, listing: bool = False) -> IssueSnapshot:
+        repo, _ = self._repo(task)
+        row = self._api("GET", f"/repos/{self._clean_repo(repo)}/issues/{number}")
+        if not isinstance(row, dict) or "pull_request" in row or row.get("number") != number:
+            raise ValueError("Selected item is not a GitHub issue")
+        labels = [str(item.get("name", "")) for item in row.get("labels", []) if isinstance(item, dict)]
+        ready = "ready-for-agent" in labels
+        blockers_known = True
+        try:
+            blockers = self._blocked_by(repo, number)
+        except Exception:
+            blockers = []
+            blockers_known = False
+        open_blockers = [blocker for blocker in blockers if blocker.state.casefold() != "closed"]
+        status = "ready" if row.get("state") == "open" and ready and not open_blockers and blockers_known else "blocked"
+        return IssueSnapshot(repo=repo, number=number, title=str(row.get("title") or ""),
+            body=str(row.get("body") or ""), url=str(row.get("html_url") or ""),
+            updated_at=str(row.get("updated_at") or ""), fingerprint=self._issue_fingerprint(row, labels),
+            labels=labels, blocked_by=blockers, status=status)
+
+    def list_ready_issues(self, task, cursor: str | None = None) -> dict[str, Any]:
+        """Page only open ready-for-agent issues; cursor is an opaque REST page token."""
+        repo, _ = self._repo(task)
+        try:
+            page = int(base64.urlsafe_b64decode(cursor.encode() + b"==").decode()) if cursor else 1
+        except Exception:
+            raise ValueError("Invalid issue cursor") from None
+        if page < 1 or page > 10000:
+            raise ValueError("Invalid issue cursor")
+        rows = self._api("GET", f"/repos/{self._clean_repo(repo)}/issues", params={
+            "state": "open", "labels": "ready-for-agent", "per_page": 50, "page": page,
+            "sort": "updated", "direction": "desc"})
+        if not isinstance(rows, list):
+            raise RuntimeError("GitHub returned invalid issue data")
+        issues = []
+        for row in rows:
+            if not isinstance(row, dict) or "pull_request" in row:
+                continue
+            snapshot = self.issue_snapshot(task, int(row["number"]), listing=True)
+            issues.append(snapshot)
+        next_cursor = base64.urlsafe_b64encode(str(page + 1).encode()).decode().rstrip("=") if len(rows) == 50 else None
+        return {"repo": repo, "issues": issues, "next_cursor": next_cursor}
+
+    @staticmethod
+    def _marker(task_id: str, run_id: str | None = None, issue=None) -> str:
+        issue_marker = f"issue={issue.repo}#{issue.number};" if issue is not None else ""
+        return f"{_MARKER_PREFIX}task={task_id};{issue_marker}run={run_id or '*'} -->"
 
     def _list_prs(self, repo: str, state: str = "open", *, head: str | None = None) -> list[dict]:
         result = []
@@ -162,24 +229,31 @@ class AutomationGitHub:
                 return result
         raise RuntimeError("GitHub pull request history exceeds the safe reconciliation limit")
 
-    def open_pr_guard(self, task) -> str | None:
-        """Reconcile GitHub state and enforce at most one open PR for this task/repository."""
+    def open_pr_guard(self, task, issue=None) -> str | None:
+        """Reconcile GitHub state and enforce the task or selected issue PR guard."""
         repo, _ = self._repo(task)
-        prefix = f"{_MARKER_PREFIX}task={task.id};run="
-        matches = [p for p in self._list_prs(repo) if prefix in (p.get("body") or "")]
+        fingerprint = f"issue:{issue.number}" if issue is not None else f"task:{task.id}"
+        if issue is not None:
+            # The issue is the deduplication identity, independent of which saved task
+            # produced a proposal. Legacy task markers remain readable on recurring runs.
+            prefix = f"{_MARKER_PREFIX}"
+            matches = [p for p in self._list_prs(repo) if f"issue={issue.repo}#{issue.number};" in (p.get("body") or "")]
+        else:
+            prefix = f"{_MARKER_PREFIX}task={task.id};run="
+            matches = [p for p in self._list_prs(repo) if prefix in (p.get("body") or "")]
         if len(matches) > 1:
             return "needs_verification"
         if matches:
             pr = matches[0]
             url = self._valid_pr_url(repo, pr)
-            self.automation_store.record_proposal(repo, f"task:{task.id}", "open", url)
+            self.automation_store.record_proposal(repo, fingerprint, "open", url)
             return url
-        known = self.automation_store.get_proposal(repo, f"task:{task.id}")
+        known = self.automation_store.get_proposal(repo, fingerprint)
         if known and known.get("state") != "open":
             known = None
         if known:
             known["fingerprint"] = f"task:{task.id}"
-        if known and known.get("fingerprint", "").startswith("task:"):
+        if known and (known.get("fingerprint", "").startswith("task:") or known.get("fingerprint", "").startswith("issue:")):
             # GitHub says no open PR: verify the remembered PR URL directly before releasing the guard.
             match = re.fullmatch(rf"https://github\.com/{re.escape(repo)}/pull/(\d+)", known.get("pr_url") or "")
             if not match:
@@ -203,8 +277,8 @@ class AutomationGitHub:
             raise RuntimeError("GitHub returned an invalid pull request receipt")
         return url
 
-    def _reconcile_run_pr(self, repo: str, task_id: str, run_id: str) -> str | None:
-        marker = self._marker(task_id, run_id)
+    def _reconcile_run_pr(self, repo: str, task_id: str, run_id: str, issue=None) -> str | None:
+        marker = self._marker(task_id, run_id, issue)
         owner = repo.split("/", 1)[0]
         rows = [
             p for p in self._list_prs(repo, state="all", head=f"{owner}:factory/automation-{run_id}")
@@ -220,7 +294,7 @@ class AutomationGitHub:
         if task is None:
             return None
         repo, _ = self._repo(task)
-        return self._reconcile_run_pr(repo, task.id, run.id)
+        return self._reconcile_run_pr(repo, task.id, run.id, run.issue)
 
     def prepare_publication(self, run, bundle_path, base_commit, summary, verification, *, guard=lambda: None) -> dict[str, Any]:
         """Import agent commit objects into a fresh trusted checkout, then publish safely."""
@@ -235,15 +309,21 @@ class AutomationGitHub:
             prior = self.automation_store.get_receipt(run.id)
             if prior and prior.get("state") == "published":
                 return {"state": "published", "pr_url": prior.get("pr_url"), "branch": branch}
-            existing = self._reconcile_run_pr(repo, task.id, run.id)
+            existing = self._reconcile_run_pr(repo, task.id, run.id, run.issue)
             if existing:
                 self.automation_store.receipt(run.id, "published", branch=branch, pr_url=existing)
-                self.automation_store.record_proposal(repo, f"task:{task.id}", "open", existing)
+                self.automation_store.record_proposal(repo, f"issue:{run.issue.number}" if run.issue else f"task:{task.id}", "open", existing)
                 return {"state": "published", "pr_url": existing, "branch": branch}
             if prior and prior.get("state") in {"pr_intent", "needs_verification"}:
                 # A missing match never proves a previous POST was rejected remotely.
                 return {"state": "needs_verification", "error": _SAFE_ERROR}
-            guarded = self.open_pr_guard(task)
+            if run.issue is not None:
+                current_issue = self.issue_snapshot(task, run.issue.number)
+                if current_issue.status != "ready":
+                    return {"state": "needs_decision", "error": "Selected issue is no longer ready for an automation run"}
+                if current_issue.fingerprint != run.issue.fingerprint:
+                    return {"state": "needs_decision", "error": "Selected issue changed after the run snapshot; review it before publishing"}
+            guarded = self.open_pr_guard(task, issue=run.issue)
             if guarded:
                 return {"state": "needs_verification"} if guarded == "needs_verification" else {"state": "open_pr", "pr_url": guarded}
             guard()
@@ -281,11 +361,12 @@ class AutomationGitHub:
                     if not remote_sha.startswith(candidate + "\t"):
                         self.automation_store.receipt(run.id, "needs_verification", branch=branch, commit_sha=candidate)
                         return {"state": "needs_verification", "error": _SAFE_ERROR}
-                body = (f"{summary}\n\nVerification: {verification}\n\n"
-                        f"{self._marker(task.id, run.id)}")
+                issue_line = f"\n\nCloses #{run.issue.number}" if run.issue is not None else ""
+                body = (f"{summary}{issue_line}\n\nVerification: {verification}\n\n"
+                        f"{self._marker(task.id, run.id, run.issue)}")
                 self.automation_store.receipt(run.id, "pr_intent", branch=branch, commit_sha=candidate, detail="create_pr")
                 # Reconcile first, including after restart at the PR intent boundary.
-                pr_url = self._reconcile_run_pr(repo, task.id, run.id)
+                pr_url = self._reconcile_run_pr(repo, task.id, run.id, run.issue)
                 if not pr_url:
                     try:
                         guard()
@@ -295,12 +376,12 @@ class AutomationGitHub:
                         pr_url = self._valid_pr_url(repo, created)
                     except Exception:
                         # Any uncertain POST is reconciled exactly once; no blind create retry.
-                        pr_url = self._reconcile_run_pr(repo, task.id, run.id)
+                        pr_url = self._reconcile_run_pr(repo, task.id, run.id, run.issue)
                         if not pr_url:
                             self.automation_store.receipt(run.id, "needs_verification", branch=branch, commit_sha=candidate)
                             return {"state": "needs_verification", "error": _SAFE_ERROR}
                 self.automation_store.receipt(run.id, "published", branch=branch, commit_sha=candidate, pr_url=pr_url)
-                self.automation_store.record_proposal(repo, f"task:{task.id}", "open", pr_url)
+                self.automation_store.record_proposal(repo, f"issue:{run.issue.number}" if run.issue else f"task:{task.id}", "open", pr_url)
                 self.automation_store.record_proposal(repo, f"change:{fingerprint}", "open", pr_url)
                 return {"state": "published", "pr_url": pr_url, "branch": branch, "commit_sha": candidate}
         except Exception:
