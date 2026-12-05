@@ -252,4 +252,5 @@ nav:
   - Glossary: reference/glossary.md
   - Environment Variables: reference/environment.md
   - Contributing Guide: reference/contributing.md
+  - Testing Policy: reference/testing.md
   - Security Policy: reference/security.md

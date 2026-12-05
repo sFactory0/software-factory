@@ -127,7 +127,6 @@ class TestT3UsageSlimAndPrune(unittest.TestCase):
         finally:
             lock_con.rollback()
             lock_con.close()
-        self.assertEqual([p.name for p in conv_dir.iterdir() if p.suffix not in (".db", ".db-wal", ".db-shm")] if False else [], [])
         self.assertFalse((self.storage / "conversations/corrupt.db").exists())
 
     def test_age_prune_respects_retention_boundaries_never_prune_and_daemon_schedule(self):

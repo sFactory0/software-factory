@@ -2,7 +2,7 @@
 
 import pytest
 
-from ct_support import Host, registry
+from ct_support import FAST_CRYPTO, Host, registry
 from sandbox.apps._store import set_default_store
 from sandbox.credentials_transfer import LOGIN_GATE
 
@@ -14,6 +14,7 @@ SEED_VARIABLES = (
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
+    monkeypatch.setattr(FAST_CRYPTO, "_files", {})
     for variable in SEED_VARIABLES:
         # Set then delete, so the test's end puts back "absent" even when the code under test sets the variable
         # (a Modal Profile change copies the default profile into the process environment).

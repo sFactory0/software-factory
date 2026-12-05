@@ -64,25 +64,26 @@ Modules should have small, simple interfaces that hide complex internal mechanis
 
 ### Hermetic Unit Tests
 
-- Automated test suites must run without requiring live external network access, paid cloud services, or real credentials.
-- Mock all Modal cloud calls (`modal.Sandbox.create`, `modal.App.spawn`) in unit tests.
+Follow the [testing policy](testing.md#keep-tests-isolated-and-parallel-safe) for unit-test isolation, external adapters, and integration requirements.
 
 ---
 
 ## 4. Testing Your Changes
 
-Before submitting a Pull Request, run the automated test suite locally:
+Read and follow [testing.md](testing.md) when designing, changing, or reviewing tests. It defines when coverage is useful, how to choose a test seam, and how to preserve security and integration checks while controlling runtime. Before submitting a Pull Request, run the automated test suite locally:
 
 ```bash
 # Run standards check and line budget ratchet:
-pytest sandboxes/tests/test_standards.py
+pytest -n 0 sandboxes/tests/test_standards.py
 
-# Run the complete hermetic test suite:
+# Run the complete sandbox Python suite (four parallel workers):
 pytest
 
 # Build and validate documentation:
 zensical build --strict
 ```
+
+`requirements.txt` includes `pytest-xdist`. The default work-stealing scheduler uses four workers; `pytest -n 0` runs serially for debugging, and `-n 2` lowers the worker count. Focused tests usually start faster with `-n 0`. Run the full suite before submitting, including the Docker and native T3 integration checks when those tools are installed.
 
 The manually dispatched docs CI workflow installs the documentation extras and runs the site build and reference contract checks, so missing Zensical cannot silently skip the build there.
 

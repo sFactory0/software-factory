@@ -278,9 +278,11 @@ pnpm --dir dashboard-deployer typecheck
 pnpm --dir dashboard-deployer build
 ```
 
+`pytest` runs the sandbox Python suite with four worker processes and work stealing (`pytest-xdist`, included in the `dev` extra). Use `pytest -n 0` for a serial run or debugging, and override the worker count with `-n 2` on smaller machines. For a focused module, use `pytest -n 0 sandboxes/tests/test_standards.py` to avoid worker startup overhead. Docker and native T3 integration checks still run when their tools are available; parallel execution does not exclude them.
+
 For a fresh Software Factory repository sandbox with Modal tooling enabled, startup installs `requirements.txt`, including documentation dependencies. `--modal` requires valid `MODAL_TOKENS`. Existing or resumed sandboxes can install the current requirements manually.
 
-The [documentation homepage](docs/index.md) links the guides and architecture references. [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md), and [ADRs](docs/adr/index.md) describe project practices and decision history.
+The [documentation homepage](docs/index.md) links the guides and architecture references. [Testing policy](testing.md), [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md), [code of conduct](CODE_OF_CONDUCT.md), and [ADRs](docs/adr/index.md) describe project practices and decision history.
 
 For every PR, follow the [PR evidence policy](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/pr/SKILL.md#pr-evidence-policy) for UI screenshots, Before/After code logic flowcharts, and missing-evidence notes.
 

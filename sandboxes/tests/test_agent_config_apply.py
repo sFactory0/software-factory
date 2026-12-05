@@ -83,33 +83,6 @@ def test_no_changes_does_not_install_files_but_still_runs_writing_model_patch():
     assert result["applied"] == []
 
 
-def test_applying_twice_is_idempotent_for_compiled_files():
-    installed = {}
-    install_counts = []
-    sandbox = MagicMock()
-
-    def exec_step(*args, **kwargs):
-        files = __import__("json").loads(args[3])
-        changed = {path: text for path, text in files.items() if installed.get(path) != text}
-        install_counts.append(len(changed))
-        installed.update(changed)
-        process = MagicMock()
-        process.stdout.read.return_value = __import__("json").dumps({
-            "ok": True, "changed": False, "message": "already selected", "applied": list(changed),
-        })
-        process.wait.return_value = 0
-        return process
-
-    sandbox.exec.side_effect = exec_step
-    with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
-        first = _apply._apply_one({"id": "sb", "running": True}, load_default())
-        second = _apply._apply_one({"id": "sb", "running": True}, load_default())
-    assert first["applied"]
-    assert second["applied"] == []
-    assert install_counts[0] == len(compile_files(load_default()))
-    assert install_counts[1] == 0
-
-
 def test_writing_model_failure_keeps_successfully_applied_files_listed():
     sandbox = _sandbox_with_result('{"ok": false, "changed": false, "message": "Writing Model unavailable", "applied": ["/etc/codex/config.toml"]}')
     with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):

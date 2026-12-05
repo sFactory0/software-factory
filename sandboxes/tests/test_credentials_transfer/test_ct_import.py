@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from ct_support import (AGY_CLIENT_SECRET, EVERY_SECRET, GITHUB, KeyRejected, MODAL_ID, MODAL_SECRET, OPENCODE, MODAL_ID,
-                        PASSPHRASE, REFRESH, Rejected, TEST_TOKEN, Unavailable)
+from ct_support import (AGY_CLIENT_SECRET, EVERY_SECRET, FAST_CRYPTO, GITHUB, KeyRejected, MODAL_ID, MODAL_SECRET, OPENCODE, MODAL_ID,
+                        PASSPHRASE, REAL_CRYPTO, REFRESH, Rejected, TEST_TOKEN, Unavailable)
 from sandbox import age_passphrase as age
 from sandbox.antigravity import _state as agy_state
 from sandbox.credentials_transfer import InvalidTransfer
@@ -27,8 +27,8 @@ def stored_everything(host) -> dict:
 
 
 def test_round_trip_restores_every_item_on_a_fresh_factory(source, target):
-    file = source.transfer().export_file(PASSPHRASE)
-    result = target.transfer().import_file(file, PASSPHRASE)
+    file = source.transfer(REAL_CRYPTO).export_file(PASSPHRASE)
+    result = target.transfer(REAL_CRYPTO).import_file(file, PASSPHRASE)
     assert set(outcomes(result).values()) == {"added"}
     assert stored_everything(target) == stored_everything(source)
     # The source's default is the target's default, not whichever profile arrived first.
@@ -36,9 +36,9 @@ def test_round_trip_restores_every_item_on_a_fresh_factory(source, target):
 
 
 def test_a_wrong_passphrase_fails_and_stores_nothing(source, target):
-    file = source.transfer().export_file(PASSPHRASE)
+    file = source.transfer(REAL_CRYPTO).export_file(PASSPHRASE)
     with pytest.raises(age.NotDecryptable):
-        target.transfer().import_file(file, "not the passphrase at all")
+        target.transfer(REAL_CRYPTO).import_file(file, "not the passphrase at all")
     assert stored_everything(target) == {"modal": {}, "github": None, "test": None, "opencode": None, "antigravity": []}
     # Nothing was even asked of Modal, GitHub, or OpenCode.
     assert not (target.modal_script.calls or target.script.calls or target.opencode_script.calls)
@@ -47,7 +47,7 @@ def test_a_wrong_passphrase_fails_and_stores_nothing(source, target):
 def test_a_plain_file_is_refused_not_imported(target):
     plain = json.dumps({"kind": "software-factory-credentials-transfer", "schema_version": 1, "items": []}).encode()
     with pytest.raises(age.NotAnAgeFile):
-        target.transfer().import_file(plain, PASSPHRASE)
+        target.transfer(REAL_CRYPTO).import_file(plain, PASSPHRASE)
 
 
 def test_each_item_is_verified_and_a_failure_stores_nothing_for_that_item_only(source, target):
@@ -149,7 +149,7 @@ def test_the_file_may_carry_items_this_factory_cannot_use(target, keys):
         {"type": "connection", "key": "test_token", "value": TEST_TOKEN},
     ]
     document = {"kind": "software-factory-credentials-transfer", "schema_version": 1, "items": items}
-    file = age.encrypt(json.dumps(document).encode(), PASSPHRASE, armored=True)
+    file = FAST_CRYPTO.encrypt(json.dumps(document).encode(), PASSPHRASE)
     result = target.transfer().import_file(file, PASSPHRASE)
     assert [row["outcome"] for row in result["items"]] == ["skipped", "skipped", "skipped", "failed", "skipped", "added"]
     assert target.config.resolve("git_name") is None and target.config.resolve("test_token") == TEST_TOKEN
@@ -165,7 +165,7 @@ def test_the_file_may_carry_items_this_factory_cannot_use(target, keys):
     [],
 ])
 def test_a_file_that_is_not_a_readable_transfer_stores_nothing(target, document):
-    file = age.encrypt(json.dumps(document).encode(), PASSPHRASE)
+    file = FAST_CRYPTO.encrypt(json.dumps(document).encode(), PASSPHRASE)
     with pytest.raises(InvalidTransfer):
         target.transfer().import_file(file, PASSPHRASE)
     assert stored_everything(target)["github"] is None
@@ -173,4 +173,4 @@ def test_a_file_that_is_not_a_readable_transfer_stores_nothing(target, document)
 
 def test_bad_json_inside_the_envelope_is_not_a_transfer(target):
     with pytest.raises(InvalidTransfer):
-        target.transfer().import_file(age.encrypt(b"\xff not json", PASSPHRASE), PASSPHRASE)
+        target.transfer(REAL_CRYPTO).import_file(age.encrypt(b"\xff not json", PASSPHRASE), PASSPHRASE)

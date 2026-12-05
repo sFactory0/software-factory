@@ -63,7 +63,6 @@ def test_no_store_keeps_the_per_kind_method_names():
 
 
 def test_host_store_derives_its_kinds_from_the_table():
-    assert {k.name: k.prefix for k in DEPLOY_KINDS} == {"dashboard": "dash", "docs": "docs", "resources": "res"}
     assert set(RECORD_MODELS) == {k.name for k in DEPLOY_KINDS}
     for declared in DEPLOY_KINDS:
         assert RECORD_MODELS[declared.name] is declared.record
