@@ -59,6 +59,9 @@ export const useIssueEditor = () => useDashboardModules().issueEditor;
 /** Durable Factory Host automation tasks and runs, including saved Provider choices. */
 export const useAutomations = () => useModule(useDashboardModules().automations);
 
+/** Explicitly fetched GitHub issue inbox and per-repository execution settings. */
+export const useAutomationInbox = () => useModule(useDashboardModules().automationInbox);
+
 /** Factory Host Codex and Claude sign-ins used by Automation Tasks. */
 export const useHostSignIns = () => useModule(useDashboardModules().hostSignIns);
 

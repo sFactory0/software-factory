@@ -102,6 +102,7 @@ export interface AutomationRun {
   error?: string | null;
   pr_url?: string | null;
   resume_of?: string | null;
+  issue?: { repo: string; number: number; title?: string } | null;
 }
 
 export interface AutomationSignIn {

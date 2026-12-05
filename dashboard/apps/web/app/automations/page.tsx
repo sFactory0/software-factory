@@ -1,3 +1,3 @@
-import AutomationsPage from "@/components/automations-page";
+import AutomationInboxPage from "@/components/automation-inbox-page";
 
-export default function AutomationsRoute() { return <AutomationsPage />; }
+export default function AutomationsRoute() { return <AutomationInboxPage />; }

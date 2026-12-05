@@ -16,6 +16,7 @@ import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState 
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 import { createAutomations, type Automations, type AutomationState } from "./automations";
 import { createHostSignIns, type HostSignIns, type HostSignInsState } from "./host-sign-ins";
+import { createAutomationInbox, type AutomationInbox, type AutomationInboxState } from "./automation-inbox";
 
 export type { BrowserPort } from "./browser";
 
@@ -44,6 +45,7 @@ export interface Dashboard {
   scratchpadNotes: ScratchpadNotes;
   openIssues: OpenIssues;
   automations: Automations;
+  automationInbox: AutomationInbox;
   hostSignIns: HostSignIns;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
@@ -76,6 +78,7 @@ export interface DashboardOptions {
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
     automations?: Partial<AutomationState>;
+    automationInbox?: Partial<AutomationInboxState>;
     hostSignIns?: Partial<HostSignInsState>;
   };
 }
@@ -132,6 +135,7 @@ export function createDashboard({
     initial.openIssues,
   );
   const automations = createAutomations({ route, notify: feedback.notify }, initial.automations);
+  const automationInbox = createAutomationInbox({ runs: automations }, initial.automationInbox);
   const hostSignIns = createHostSignIns({ notify: feedback.notify }, initial.hostSignIns);
 
   let bootstrapped = false;
@@ -176,6 +180,7 @@ export function createDashboard({
     scratchpadNotes,
     openIssues,
     automations,
+    automationInbox,
     hostSignIns,
     start() {
       const stopInventory = inventory.start();

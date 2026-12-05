@@ -105,7 +105,8 @@ export default function AutomationsPage() {
   return <div className="space-y-5">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="text-2xl font-bold">Automations</h2>
+        <div className="mb-2 flex gap-2"><Link className={`${button} bg-primary/10 text-primary-active`} href="/automations">Issue inbox</Link><span className={`${button} bg-surface-soft`}>Tasks</span></div>
+        <h2 className="text-2xl font-bold">Automation tasks</h2>
         <p className="mt-1 text-sm text-muted">Daily Factory Host tasks run at the saved time in Asia/Kolkata.</p>
       </div>
       <div className="flex flex-wrap gap-2">
