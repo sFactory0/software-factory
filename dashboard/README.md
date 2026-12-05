@@ -99,6 +99,18 @@ The template lives in **Factory Settings → Prompts → Work on Issues**, share
 
 The simplest way to run the Factory Dashboard is the **Local Factory**: `pnpm run dev` from the monorepo root starts the Factory Backend and this dashboard together, generates a login, and keeps state in `~/.software-factory/` (`FACTORY_DATA_DIR` overrides it). It needs no `.env` and no manual backend. See [Local development](../readme.md#local-development).
 
+Automation execution and runtime checks also need Docker, the `factory-automation-runtime:local` base image (or the configured `FACTORY_AUTOMATION_BASE_IMAGE`), and the separate worker. With the Local Factory running, start its worker in another terminal against the same data directory:
+
+```bash
+FACTORY_BACKEND_LOCAL=1 \
+FACTORY_STATE_DIR="${FACTORY_DATA_DIR:-$HOME/.software-factory}" \
+FACTORY_STATE_DB_PATH="${FACTORY_DATA_DIR:-$HOME/.software-factory}/factory.db" \
+FACTORY_AUTOMATION_HOST_STATE_DIR="${FACTORY_DATA_DIR:-$HOME/.software-factory}" \
+.venv/bin/python -m sandbox.automation_runtime._worker
+```
+
+Stop it with Ctrl+C. Only one worker may hold the state-directory lock. The worker executes enabled schedules and queued runs in that data directory; use separate local state when verifying with synthetic work. The API process itself does not open Docker.
+
 To run only the dashboard against a backend you already have, install dependencies from the monorepo root:
 
 ```bash

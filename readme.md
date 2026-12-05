@@ -73,6 +73,8 @@ pnpm run dev
 - **Platforms**: Linux x64, macOS, and WSL2. Native Windows is not supported.
 - **Limits**: the in-sandbox `codexprofile` and `claudeprofile` status commands need a public HTTPS backend URL, so a Local Factory reports that pool status needs a public endpoint. Deploying a Factory Host from the dashboard is not available locally.
 
+Local Automation execution and runtime checks additionally require Docker, an available automation base image, and the separate worker using the same data directory. `pnpm run dev` starts the API and dashboard; start the worker as described in the [dashboard local-development guide](dashboard/README.md#local-development).
+
 `pnpm run dev -- --doctor` prints the report and exits, and `pnpm run dev -- --no-reload` starts the backend without auto-reload. `pnpm run dev:resources` starts the Resource Plane console, which `pnpm run dev` ran before the Local Factory. `pnpm run test:dev` runs the runner's unit tests.
 
 ## Bootstrap Configuration
