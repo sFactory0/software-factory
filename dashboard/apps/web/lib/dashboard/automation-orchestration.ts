@@ -545,7 +545,6 @@ export function orchestrationFromPayload(payload: AutomationCanvasPayload): Auto
   }));
   const planPublished = Boolean(source.plan?.subtasks?.length);
   const live = Boolean(source.live) && status === "running";
-  const terminal = status !== "running";
   const events: OrchestrationEvent[] = (source.events ?? []).map((row) => ({
     at: asClock(row.at),
     kind: asEventKind(row.kind),
