@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 
 from sandbox.quotas._models import QuotaError
@@ -43,7 +44,17 @@ def _claude(entry: dict, prompt: str, store) -> str:
 
 
 def _opencode(entry: dict, prompt: str, store) -> str:
-    return run_opencode(entry["model"], prompt)
+    api_key = None
+    if entry["model"].startswith("opencode-go/"):
+        from sandbox.opencode import signing_key
+
+        api_key = signing_key(os.environ, store)
+        if not api_key:
+            raise WritingModelUnavailable(
+                "OpenCode Go sign-in is required for this Writing Model. Your draft is saved; "
+                "open the OpenCode Sign-in on the Providers page, or choose another Writing Model."
+            )
+    return run_opencode(entry["model"], prompt, api_key=api_key)
 
 
 _ADAPTERS = {"antigravity": _antigravity, "codex": _codex, "claudeAgent": _claude, "opencode": _opencode}

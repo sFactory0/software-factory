@@ -10,6 +10,7 @@ from sandbox.apps import LaunchCoordinator
 from sandbox.apps._store import set_default_store
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
+from sandbox.opencode import signing_key
 from sandbox.writing_model._catalog import writing_model_options
 
 
@@ -134,17 +135,38 @@ def option_ids(store, env, selected="antigravity-hydrogen-low"):
 
 def test_writing_model_gate_uses_the_environment_off_the_host(service):
     assert "opencode-mimo-free" not in option_ids(service.store, {})
-    assert option_ids(service.store, {"OPENCODE_GO_API_KEY": KEY})["opencode-mimo-free"].issues_ready is True
+    assert "opencode-go-deepseek" not in option_ids(service.store, {})
+    offered = option_ids(service.store, {"OPENCODE_GO_API_KEY": KEY})
+    assert offered["opencode-mimo-free"].issues_ready is True
+    assert offered["opencode-go-deepseek"].issues_ready is True
+    assert "OpenCode Go sign-in" in offered["opencode-go-deepseek"].issues_detail
     service.set_key(KEY)
     assert "opencode-mimo-free" not in option_ids(service.store, {})
+    assert "opencode-go-deepseek" not in option_ids(service.store, {})
 
 
 def test_writing_model_gate_uses_the_saved_sign_in_on_the_host(host):
     assert "opencode-mimo-free" not in option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY})
+    assert "opencode-go-deepseek" not in option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY})
     host.set_key(KEY)
     offered = option_ids(host.store, {})["opencode-mimo-free"]
+    go_offered = option_ids(host.store, {})["opencode-go-deepseek"]
     assert offered.issues_ready is True and offered.provider == "opencode"
+    assert go_offered.issues_ready is True and "OpenCode Go sign-in" in go_offered.issues_detail
     host.remove()
     # A saved selection stays visible but unready once the sign-in is gone.
     stale = option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY}, selected="opencode-mimo-free")["opencode-mimo-free"]
+    stale_go = option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY}, selected="opencode-go-deepseek")["opencode-go-deepseek"]
     assert stale.issues_ready is False and "Not configured" in stale.issues_detail
+    assert stale_go.issues_ready is False and "Not configured" in stale_go.issues_detail
+
+
+def test_signing_key_reads_the_host_store_and_the_environment_off_it(host, service, monkeypatch):
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    assert signing_key({"OPENCODE_GO_API_KEY": KEY}, service.store) == KEY
+    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
+    assert signing_key({"OPENCODE_GO_API_KEY": KEY}, host.store) is None
+    host.set_key(KEY)
+    assert signing_key({}, host.store) == KEY
+    host.remove()
+    assert signing_key({}, host.store) is None

@@ -58,6 +58,7 @@ models:
     - {id: codex-luna, provider: codex, model: gpt-6-luna, label: "Codex · GPT-6 Luna (low)", options: [{id: reasoningEffort, value: low}]}
     - {id: claude-haiku, provider: claudeAgent, model: claude-haiku-5-5, label: "Claude · Haiku 5.5 (low)", options: [{id: effort, value: low}]}
     - {id: opencode-mimo-free, provider: opencode, model: opencode/mimo-v2.6-flash-free, label: "OpenCode · MiMo v2.6 Flash (free)"}
+    - {id: opencode-go-deepseek, provider: opencode, model: opencode-go/deepseek-v4.1-flash, label: "OpenCode Go · DeepSeek V4.1 Flash 1017"}
 writing_model:
   selected: antigravity-hydrogen-low
 fallback:

@@ -90,7 +90,8 @@ def test_opencode_runs_with_no_credentials_or_tool_access(store, monkeypatch):
     monkeypatch.setenv("GH_TOKEN", "private-github-token")
     monkeypatch.setenv("OPENCODE_API_KEY", "paid-key")
     output = json.dumps({"type": "text", "part": {"type": "text", "text": json.dumps(PAYLOAD)}})
-    with patch("sandbox.writing_model._opencode.resolve_opencode_binary", return_value="opencode"), \
+    with patch("sandbox.opencode.SignInService.export", return_value="sk-go-secret"), \
+         patch("sandbox.writing_model._opencode.resolve_opencode_binary", return_value="opencode"), \
          patch("sandbox.writing_model._opencode.subprocess.run",
                return_value=SimpleNamespace(returncode=0, stdout=output, stderr="")) as run:
         payload, label = run_writing_json("prompt", store=store)
@@ -98,9 +99,41 @@ def test_opencode_runs_with_no_credentials_or_tool_access(store, monkeypatch):
     assert run.call_args.args[0][-3:-1] == ["-m", "opencode/mimo-v2.6-flash-free"]
     env = run.call_args.kwargs["env"]
     assert "GH_TOKEN" not in env and "OPENCODE_API_KEY" not in env
-    assert json.loads(env["OPENCODE_CONFIG_CONTENT"])["permissions"] == [
+    assert "OPENCODE_GO_API_KEY" not in env
+    config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+    assert "provider" not in config
+    assert config["permissions"] == [
         {"action": "*", "resource": "*", "effect": "deny"}]
     assert run.call_args.kwargs["cwd"] == env["HOME"]
+
+
+def test_opencode_go_uses_the_saved_sign_in_and_no_other_credentials(store, monkeypatch):
+    choose(store, "opencode-go-deepseek")
+    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
+    monkeypatch.setenv("GH_TOKEN", "private-github-token")
+    output = json.dumps({"type": "text", "part": {"type": "text", "text": json.dumps(PAYLOAD)}})
+    with patch("sandbox.opencode.SignInService.export", return_value="sk-go-secret"), \
+         patch("sandbox.writing_model._opencode.resolve_opencode_binary", return_value="opencode"), \
+         patch("sandbox.writing_model._opencode.subprocess.run",
+               return_value=SimpleNamespace(returncode=0, stdout=output, stderr="")) as run:
+        payload, label = run_writing_json("prompt", store=store)
+    assert payload == PAYLOAD and "DeepSeek" in label
+    assert run.call_args.args[0][-3:-1] == ["-m", "opencode-go/deepseek-v4.1-flash"]
+    env = run.call_args.kwargs["env"]
+    assert env["OPENCODE_GO_API_KEY"] == "sk-go-secret"
+    assert "GH_TOKEN" not in env
+    assert json.loads(env["OPENCODE_CONFIG_CONTENT"])["provider"] == {
+        "opencode-go": {"env": ["{env:OPENCODE_GO_API_KEY}"]}}
+
+
+def test_opencode_go_without_a_sign_in_is_actionable(store, monkeypatch):
+    choose(store, "opencode-go-deepseek")
+    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
+    with patch("sandbox.opencode.SignInService.export", return_value=None), \
+         patch("sandbox.writing_model._run.run_opencode") as run:
+        with pytest.raises(WritingModelUnavailable, match="OpenCode Go sign-in"):
+            run_writing_json("prompt", store=store)
+    run.assert_not_called()
 
 
 def test_opencode_free_limit_is_actionable_and_does_not_expose_cli_output():

@@ -64,6 +64,7 @@ def test_codex_and_claude_need_an_enabled_provider_and_a_saved_login(tmp_path, s
     disabled["providerInstances"]["codex"]["enabled"] = False
     assert "not enabled" in wm.resolve_instance("codex-luna", entry("codex-luna"), disabled, signed_in)[1]
     assert wm.resolve_instance("opencode-mimo-free", entry("opencode-mimo-free"), settings(), {}) == ("opencode", "")
+    assert wm.resolve_instance("opencode-go-deepseek", entry("opencode-go-deepseek"), settings(), {}) == ("opencode", "")
     assert wm.resolve_instance("nope", {}, settings(), {})[0] is None
 
 

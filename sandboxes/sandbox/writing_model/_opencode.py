@@ -1,4 +1,4 @@
-"""OpenCode CLI adapter for the Writing Model: free-tier models, no credentials, no tools."""
+"""OpenCode CLI adapter for the Writing Model: free or OpenCode Go models, no tools."""
 
 from __future__ import annotations
 
@@ -59,19 +59,26 @@ def _error_messages(stdout: str) -> list[str]:
 
 
 def run_opencode(model: str, prompt: str, *, timeout_secs: int = DEFAULT_TIMEOUT_SECS,
-                 opencode_bin: str | None = None) -> str:
-    """Run one tool-less completion in an isolated HOME with a stripped environment."""
+                 opencode_bin: str | None = None, api_key: str | None = None) -> str:
+    """Run one tool-less completion in an isolated HOME with a stripped environment.
+
+    ``api_key`` is passed only for OpenCode Go models; free models keep no credentials.
+    """
     binary = resolve_opencode_binary(opencode_bin)
     with tempfile.TemporaryDirectory(prefix="sf-writing-model-") as tmp_home:
         home = Path(tmp_home)
         env = {k: v for k, v in os.environ.items() if k in _PASSTHROUGH_ENV}
+        config: dict = {
+            "mcp": {}, "lsp": False,
+            "permissions": [{"action": "*", "resource": "*", "effect": "deny"}],
+        }
+        if api_key:
+            config["provider"] = {"opencode-go": {"env": ["{env:OPENCODE_GO_API_KEY}"]}}
+            env["OPENCODE_GO_API_KEY"] = api_key
         env.update({
             "HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"),
             "XDG_DATA_HOME": str(home / ".local" / "share"), "XDG_STATE_HOME": str(home / ".local" / "state"),
-            "OPENCODE_CONFIG_CONTENT": json.dumps({
-                "mcp": {}, "lsp": False,
-                "permissions": [{"action": "*", "resource": "*", "effect": "deny"}],
-            }),
+            "OPENCODE_CONFIG_CONTENT": json.dumps(config),
             "NO_COLOR": "1",
         })
         try:

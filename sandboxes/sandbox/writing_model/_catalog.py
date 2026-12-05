@@ -39,7 +39,8 @@ def _profile_b_readiness(store, provider: str) -> tuple[bool, str]:
     return True, f"{label} profile B is signed in"
 
 
-def _readiness(provider: str, store) -> tuple[bool, str]:
+def _readiness(entry: dict, store) -> tuple[bool, str]:
+    provider = entry["provider"]
     if provider == "antigravity":
         from sandbox.quotas import _antigravity
         try:
@@ -48,6 +49,8 @@ def _readiness(provider: str, store) -> tuple[bool, str]:
             return False, "No usable Antigravity account; open Antigravity Profiles"
         return (True, f"{count} Antigravity account(s) configured") if count else (False, "Antigravity sign-in required; open Antigravity Profiles")
     if provider == "opencode":
+        if str(entry["model"]).startswith("opencode-go/"):
+            return True, "OpenCode Go sign-in is configured"
         return True, "Free OpenCode models need no credentials"
     return _profile_b_readiness(store, provider)
 
@@ -73,7 +76,7 @@ def writing_model_options(env: Mapping[str, str], store, selected: str | None = 
         offered = _offered(entry["provider"], env, store)
         if not offered and entry_id != selected:
             continue
-        ready, detail = _readiness(entry["provider"], store) if offered else (False, "Not configured on this Factory Backend")
+        ready, detail = _readiness(entry, store) if offered else (False, "Not configured on this Factory Backend")
         options.append(WritingModelOption(
             id=entry_id, provider=entry["provider"], model=entry["model"], label=entry["label"],
             is_default=entry_id == document["writing_model"]["selected"], issues_ready=ready, issues_detail=detail,

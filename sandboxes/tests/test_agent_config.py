@@ -43,6 +43,7 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert default["writing_model"]["selected"] == "antigravity-hydrogen-low"
     assert [entry["id"] for entry in default["models"]["writing"]] == [
         "antigravity-hydrogen-low", "codex-luna", "claude-haiku", "opencode-mimo-free",
+        "opencode-go-deepseek",
     ]
     assert len(default["models"]["builder"]) == 6
     assert [(entry["provider"], entry["model"]) for entry in default["models"]["builder"][3:]] == [

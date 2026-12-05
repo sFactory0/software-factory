@@ -63,7 +63,10 @@ def test_gating_and_issue_readiness_from_profile_b_observations(client, monkeypa
     monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "p")
     monkeypatch.setenv("OPENCODE_GO_API_KEY", "k")
     options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
-    assert set(options) == {"antigravity-hydrogen-low", "codex-luna", "claude-haiku", "opencode-mimo-free"}
+    assert set(options) == {
+        "antigravity-hydrogen-low", "codex-luna", "claude-haiku", "opencode-mimo-free",
+        "opencode-go-deepseek",
+    }
     assert options["codex-luna"]["provider"] == "codex" and options["claude-haiku"]["provider"] == "claudeAgent"
     assert options["codex-luna"]["issues_ready"] and "not been checked" in options["codex-luna"]["issues_detail"]
     state = QuotaState(profiles=[
@@ -72,6 +75,9 @@ def test_gating_and_issue_readiness_from_profile_b_observations(client, monkeypa
         options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
     assert options["codex-luna"]["issues_ready"] is False and "unavailable" in options["codex-luna"]["issues_detail"]
     assert options["opencode-mimo-free"]["issues_ready"] is True
+    assert options["opencode-mimo-free"]["issues_detail"] == "Free OpenCode models need no credentials"
+    assert options["opencode-go-deepseek"]["issues_ready"] is True
+    assert "OpenCode Go sign-in" in options["opencode-go-deepseek"]["issues_detail"]
 
 
 def test_save_validates_persists_and_allows_clearing_the_default_repository(client):
