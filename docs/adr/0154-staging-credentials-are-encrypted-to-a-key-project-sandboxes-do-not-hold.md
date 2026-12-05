@@ -1,6 +1,6 @@
 # Staging Credentials Are Encrypted to a Key Project Sandboxes Do Not Hold
 
-**Status**: Accepted; implementation pending (tracking issue #296, design question #302). Extends [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md), whose decision 7 supplies the delivery rule reused here. Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md). Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) and realizes principle 6 and principle 11.
+**Status**: Accepted and implemented; rolled out 2026-12-05 (tracking issue #296, design question #302). Extends [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md), whose decision 7 supplies the delivery rule reused here. Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md). Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) and realizes principle 6 and principle 11.
 
 `staging.env` is encrypted to a second age key, the **Staging Key**, that only the Factory Host and sandboxes launched for the factory's own repository hold. Every other sandbox keeps the one age key it has today, which decrypts `default.env` and nothing else. The rule that [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) states, that Staging Credentials never reach a Development Sandbox, then holds by cryptography and no longer only by what the delivery code leaves out.
 
@@ -34,3 +34,9 @@ Neither credential can be withdrawn. A sandbox needs the GitHub token for `git`,
 - `projects provision`, `deploy-app` and `projects verify` keep working where they run today (the Factory Host and factory-repository sandboxes) and fail in other sandboxes for want of the Staging Key, the same way they fail for want of the admin token.
 - `pull-repo-env --name staging.env` works in a factory-repository sandbox and on the Factory Host, and fails elsewhere.
 - Existing `default.env` files are untouched. The existing key stays in every sandbox, so anything it still decrypts stays readable there.
+
+## Implementation record
+
+Implemented and rolled out on 2026-12-05. All code slices merged, the Staging Key is saved in Host Configuration, and the Factory Host migration's dry run found one existing `staging.env`; `--apply` rewrote and verified it, and a second dry run reported zero files needing migration or undecryptable. `modal-sandbox doctor credential-locations` found no Resource Plane credential locations and no Builder databases outside `staging.env`.
+
+Two throwaway sandboxes checked the boundary from the Factory Host with the live launch path and were terminated immediately after. The project sandbox received no `STAGING_AGE_PRIVATE_KEY` and could not decrypt the file with its default age key; the factory-repository sandbox received the key and decrypted the same file with it. The authoring factory-repository sandbox predates the rollout, so it must be relaunched once from outside itself to receive the key; project sandboxes never receive it. Post-rollout live credential rotation for files committed before the migration remains tracked in #371.

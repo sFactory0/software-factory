@@ -1,6 +1,6 @@
 # Staging Credentials Are Delivered Only to the Staging Environment
 
-**Status**: Accepted design; implementation in progress (completed by [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md), tracking issue #296). Extends [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0016](0016-repository-environment-secrets-and-env-map.md).
+**Status**: Accepted and implemented (completed by [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md) and [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md); tracking issue #296, rolled out 2026-12-05). Extends [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0016](0016-repository-environment-secrets-and-env-map.md).
 
 A Factory Project's Resource Plane credentials, such as its database URL and object-storage keys, are Staging Credentials. They live in a staging-only file in the project's folder in the Central Config Store, named `staging.env`. `deploy-app` reads it on top of the project's default environment. Sandbox launches, environment-map delivery and repository clone helpers do not deliver it. An operator can still pull it explicitly by name. Local Environment values are not secret and are never stored in the Central Config Store.
 
