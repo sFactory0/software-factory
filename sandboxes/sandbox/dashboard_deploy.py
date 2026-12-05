@@ -23,6 +23,7 @@ from sandbox._dashboard_env import (
     DEFAULT_DEPLOYER_UPSTREAM,
     DEFAULT_FACTORY_BACKEND_CONTAINER,
     DEFAULT_INTERNAL_CONTROL_PLANE_URL,
+    DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL,
     DEFAULT_LEGACY_STAGING_APP_SLUG,
     DEFAULT_LEGACY_STAGING_COMPOSE_PROJECT,
     DEFAULT_LEGACY_STAGING_CONTAINER,
@@ -193,11 +194,9 @@ def _deploy_vps_nextjs_stack(
         bff_origin = (control_plane_url or "").strip().rstrip("/") or DEFAULT_INTERNAL_CONTROL_PLANE_URL
         creds = resolve_web_ui_credentials(repo_root=root, env=env_map or None, enforce=True)
         resolved_cf = resolve_cloudflare_dns_token(None, dotenv=env_map)
-        deployment_url = (
-            env_map.get("DEPLOYMENT_BACKEND_URL") or os.environ.get("DEPLOYMENT_BACKEND_URL") or "http://deployment-backend-api:8000"
-        ).strip().rstrip("/")
-        if target == DEPLOYER_TARGET and not deployment_url:
-            raise ValueError("DEPLOYMENT_BACKEND_URL is required; deploy Deployment Backend first.")
+        # The deployed Deployment Dashboard always reaches the private host service. A stale public or retired
+        # Modal URL in .env must not be copied into the container.
+        deployment_url = DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL
         commit_label, full_commit, image_vars = resolve_stack_images(
             stack_key,
             root,

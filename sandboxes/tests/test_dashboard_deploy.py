@@ -138,6 +138,7 @@ class TestDashboardDeploy(unittest.TestCase):
         written_env = mock_write.call_args_list[0].args[2]
         self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-backend:8000", written_env)
         self.assertIn("GH_TOKEN=ghp_runtime", written_env)
+        self.assertIn("FACTORY_AUTOMATION_HOST_STATE_DIR=/opt/sandbox-dashboard/.data", written_env)
         self.assertIn(f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{'a' * 40}", written_env)
         self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'a' * 40}", written_env)
         mock_proxy.assert_called_once()
@@ -195,6 +196,7 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-backend:8000", written_env)
         self.assertIn("DASHBOARD_CONTAINER_NAME=dashboard-deployer-web", written_env)
         self.assertIn("DASHBOARD_COMPOSE_PROJECT=dashboard-deployer", written_env)
+        self.assertIn("DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000", written_env)
         self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'b' * 40}", written_env)
         mock_exec.assert_called_once()
         mock_route.assert_called_once_with(
