@@ -67,6 +67,27 @@ def test_repo_settings_are_explicit_and_issue_reads_are_demanded(tmp_path):
     assert github.reads == 1
 
 
+def test_old_waiting_questions_remain_visible_beyond_recent_history_limit(tmp_path):
+    store, service, github, client = setup(tmp_path)
+    task = save_ready(service)
+    waiting, _, _ = store.claim_issue_run(task, github.issue)
+    store.update_run(waiting.id, status="awaiting_input", pending_inputs=[{
+        "id": "old-request", "question_id": "scope", "question": "Which scope?", "state": "pending"}])
+    for _ in range(101):
+        finished = store.create_run(task, "manual")
+        store.update_run(finished.id, status="no_change")
+
+    response = client.get("/api/automations")
+
+    assert response.status_code == 200
+    rows = response.json()["runs"]
+    assert len({row["id"] for row in rows}) == len(rows)
+    restored = next(row for row in rows if row["id"] == waiting.id)
+    assert restored["status"] == "awaiting_input"
+    assert restored["pending_inputs"][0]["question"] == "Which scope?"
+    assert github.reads == 0
+
+
 def test_changed_and_unready_issue_spec_never_queues(tmp_path):
     store, service, github, client = setup(tmp_path)
     save_ready(service)

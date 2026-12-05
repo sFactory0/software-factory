@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Callable
+from typing import Callable, get_args
 
 from ._models import (
     Readiness,
     Run,
+    RunStatus,
+    TERMINAL,
     Task,
     TaskCreate,
     TaskUpdate,
@@ -164,11 +166,14 @@ class AutomationService:
 
     def list(self) -> dict:
         tasks = self.store.list_tasks()
+        recent = self.store.list_runs()
+        active = self.store.list_runs_by_status(tuple(status for status in get_args(RunStatus) if status not in TERMINAL))
+        runs = {run.id: run for run in [*recent, *active]}
         return {
             "tasks": tasks,
             "runs": [
                 run.model_dump(exclude={"orchestration"})
-                for run in self.store.list_runs()
+                for run in runs.values()
             ],
             "next_runs": {
                 task.id: next_run_at(task, store=self.store) for task in tasks
