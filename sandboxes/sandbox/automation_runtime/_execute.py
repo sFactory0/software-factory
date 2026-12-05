@@ -81,7 +81,7 @@ class RuntimeExecutor:
                 reconciled = self._reconcile_original(run, fence)
                 if reconciled is not None:
                     return reconciled
-            guard = github.open_pr_guard(task)
+            guard = github.open_pr_guard(task, issue=run.issue) if run.issue else github.open_pr_guard(task)
             if guard:
                 status = "needs_verification" if guard == "needs_verification" else "skipped"
                 return self._finish(run, fence, status, pr_url=None if status == "needs_verification" else guard,
@@ -120,7 +120,8 @@ class RuntimeExecutor:
                 base = self._load_meta(container).get("base_commit") or run.base_commit
                 if not base:
                     return self._finish(run, fence, "interrupted", error="Saved workspace has no base commit")
-            eligible = github.eligible_issues(task) if task.issue_labels and not recovering else None
+            eligible = ([run.issue.model_dump()] if run.issue else
+                        github.eligible_issues(task) if task.issue_labels and not recovering else None)
             stage_task_inputs(task, container, eligible_issues=eligible)
             meta = self._load_meta(container)
             meta.update(base_commit=base, branch=self._branch(run))
@@ -362,6 +363,8 @@ class RuntimeExecutor:
             return self._finish(run, fence, "skipped", summary="An automation pull request is already open", pr_url=receipt.get("pr_url"))
         if state == "previously_closed":
             return self._finish(run, fence, "needs_decision", summary="A prior proposal for this change was closed")
+        if state == "needs_decision":
+            return self._finish(run, fence, "needs_decision", summary=receipt.get("detail") or "Selected issue needs operator review")
         if state == "needs_verification":
             return self._finish(run, fence, "needs_verification", error="Publication response is uncertain; reconcile before retrying")
         return self._finish(run, fence, "failed", error="Publication did not produce a verified result")
