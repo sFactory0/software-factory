@@ -302,7 +302,7 @@ export function parseTaskDraftPayload(
 }
 
 export function createAutomations(deps: AutomationDeps = {}, initial: Partial<AutomationState> = {}): Automations {
-  const request = deps.request ?? fetch;
+  const request: typeof fetch = deps.request ?? ((input, init) => fetch(input, init));
   const timer = deps.interval ?? setInterval;
   const clear = deps.clearInterval ?? clearInterval;
   const route = deps.route;

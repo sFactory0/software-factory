@@ -52,6 +52,7 @@ export function DashboardShell(props: DashboardShellProps) {
 
 function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const pathname = usePathname();
+  const isAutomationRoute = pathname.startsWith("/automations");
   const { searchQuery, setSearchQuery } = useSearchQuery();
   const { catalog: scratchpadCatalog } = useScratchpadNotes();
   const { version, dashboardCommit } = useFactoryVersions();
@@ -167,6 +168,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
 
             <div className="flex items-center gap-1.5 md:hidden flex-shrink-0">
               <QuotaIndicator />
+              {!isAutomationRoute && (
               <button
                 type="button"
                 onClick={() => setAutoRefresh(!autoRefresh)}
@@ -185,6 +187,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                 />
                 <span>5s</span>
               </button>
+              )}
             </div>
           </div>
 
@@ -216,7 +219,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               </nav>
             )}
 
-            <ModalProfileScope><div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
+            {!isAutomationRoute && <ModalProfileScope><div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
               <button
                 type="button"
                 aria-haspopup="menu"
@@ -305,7 +308,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                   )}
                 </div>
               )}
-            </div></ModalProfileScope>
+            </div></ModalProfileScope>}
 
             {showServicesDrawer && (
               <div ref={servicesMenuRef} className="relative lg:hidden flex-shrink-0">
@@ -375,7 +378,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               </div>
             )}
 
-            <label className="hidden md:flex items-center gap-2 text-xs text-muted cursor-pointer select-none whitespace-nowrap flex-shrink-0">
+            {!isAutomationRoute && <label className="hidden md:flex items-center gap-2 text-xs text-muted cursor-pointer select-none whitespace-nowrap flex-shrink-0">
               <input
                 type="checkbox"
                 checked={autoRefresh}
@@ -383,7 +386,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                 className="rounded border-hairline text-primary focus:ring-0"
               />
               <span>Auto-refresh (5s)</span>
-            </label>
+            </label>}
           </div>
         </div>
       </header>
@@ -423,7 +426,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
             })}
           </nav>
 
-          {(!pathname.startsWith("/settings") || pathname.startsWith("/sandboxes")) && (
+          {!isAutomationRoute && (!pathname.startsWith("/settings") || pathname.startsWith("/sandboxes")) && (
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full xl:w-auto">
               {!pathname.startsWith("/settings") && (
                 <div className="relative w-full sm:w-64">

@@ -123,9 +123,50 @@ describe("Automation Inbox domain module", () => {
     const inbox = createAutomationInbox({ request: request as typeof fetch, runs }, { repo: "org/repo" });
     await inbox.inspectRun("run-1");
     await inbox.answerRun("run-1", "choice-1", { "choice-1": "Keep" });
-    expect(inbox.snapshot().runs[0]).toMatchObject({ status: "awaiting_input", issue: { number: 12 } });
+    expect(inbox.snapshot().runs[0]).toMatchObject({ status: "queued", issue: { number: 12 } });
     expect(request.mock.calls.find(([url]) => url.endsWith("/answer"))?.[1]?.body).toBe(JSON.stringify({ request_id: "choice-1", answers: { "choice-1": "Keep" } }));
     expect(inbox.snapshot().runDetails["run-1"]?.status).toBe("queued");
+  });
+
+  it("allows an issue whose explicitly recorded blockers are all closed", async () => {
+    const request = vi.fn(async () => response({ status: "queued", issue, run: null, detail: null }));
+    const inbox = createAutomationInbox({ request: request as typeof fetch }, { repo: "org/repo", settings: task });
+    expect(await inbox.runIssue({ ...issue, blocked_by: [{ number: 4, title: "Done", url: "https://example.invalid/4", state: "closed" }] })).toBe("queued");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not apply a run response to a different repository's issue with the same number", async () => {
+    const reply = deferred<Response>();
+    const request = vi.fn(async (url: string) => url === "/api/automation-issues/run" ? reply.promise : response({ repo: "org/other", task: null }));
+    const inbox = createAutomationInbox({ request: request as typeof fetch }, { repo: "org/repo", settings: task, issues: [issue] });
+    const running = inbox.runIssue(issue);
+    inbox.selectRepository("org/other");
+    reply.resolve(response({ status: "review_required", issue: { ...issue, body: "Old repository spec" }, run: null, detail: "Changed" }));
+    await running;
+    expect(inbox.snapshot()).toMatchObject({ repo: "org/other", issues: [], selectedNumber: null, error: "" });
+  });
+
+  it("does not apply a settings save from the previous repository", async () => {
+    const reply = deferred<Response>();
+    const request = vi.fn(async (_url: string, init?: RequestInit) => init?.method === "PUT" ? reply.promise : response({ repo: "org/other", task: null }));
+    const inbox = createAutomationInbox({ request: request as typeof fetch }, { repo: "org/repo", settings: task });
+    const saving = inbox.saveSettings(task as unknown as Record<string, unknown>);
+    inbox.selectRepository("org/other");
+    reply.resolve(response({ repo: "org/repo", task }));
+    await saving;
+    expect(inbox.snapshot()).toMatchObject({ repo: "org/other", settings: null, settingsSaving: false });
+  });
+
+  it("updates a second question round from Factory polling without fetching GitHub", async () => {
+    const first = { id: "run-1", task_id: "task-1", task_revision: 3, source: "manual", status: "awaiting_input", issue: { repo: "org/repo", number: 12 }, pending_inputs: [{ id: "first", question_id: "choice", question: "First?", state: "pending" }] };
+    const runs = createStore<{ runs: AutomationRun[] }>({ runs: [first] });
+    const request = vi.fn(async (url: string) => { expect(url).toBe("/api/automation-runs/run-1"); return response(first); });
+    const inbox = createAutomationInbox({ request: request as typeof fetch, runs }, { repo: "org/repo" });
+    await inbox.inspectRun(first.id);
+    const second = { ...first, pending_inputs: [{ id: "second", question_id: "scope", question: "Second?", state: "pending" }] };
+    runs.set({ runs: [second] });
+    expect(inbox.snapshot().runDetails[first.id]?.pending_inputs?.[0].question).toBe("Second?");
+    expect(request.mock.calls.every(([url]) => !String(url).startsWith("/api/automation-issues"))).toBe(true);
   });
 });
 

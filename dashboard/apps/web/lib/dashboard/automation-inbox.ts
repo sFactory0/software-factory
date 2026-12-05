@@ -10,6 +10,7 @@ export interface AutomationIssue {
   labels: string[];
   fingerprint: string;
   blocked_by: Array<{ number: number; title: string; url: string; state: string }>;
+  blocked_reason?: string | null;
   status: string;
   run_id: string | null;
   pr_url: string | null;
@@ -34,7 +35,10 @@ export interface AutomationTaskSettings {
 
 export interface PendingInput {
   id: string;
+  question_id?: string;
   question: string;
+  state?: string;
+  required?: boolean;
   header?: string;
   options?: Array<{ label: string; description?: string }>;
 }
@@ -88,10 +92,12 @@ export interface AutomationInbox extends Observable<AutomationInboxState> {
 }
 
 const activeStatuses = new Set(["queued", "preparing", "running", "checking", "publishing", "awaiting_input", "cancel_requested"]);
+export const unresolvedBlockers = (issue: AutomationIssue) => issue.blocked_by.filter((blocker) => blocker.state.toLowerCase() !== "closed");
+export const isBlockedIssue = (issue: AutomationIssue) => unresolvedBlockers(issue).length > 0 || ["blocked", "needs_verification"].includes(issue.status);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: Partial<AutomationInboxState> = {}): AutomationInbox {
-  const request = deps.request ?? fetch;
+  const request: typeof fetch = deps.request ?? ((input, init) => fetch(input, init));
   const runsSource = deps.runs;
   const store = createStore<AutomationInboxState>({
     repo: "", issues: [], selectedNumber: null, fetched: false, nextCursor: null, fetchedAt: null,
@@ -100,6 +106,7 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
   });
   let generation = 0;
   let requestSequence = 0;
+  let settingsSequence = 0;
   let defaultSeeded = false;
   const fetchedAt = deps.now ?? (() => new Date());
 
@@ -123,6 +130,7 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
     generation += 1;
     store.set({ repo, issues: [], selectedNumber: null, fetched: false, nextCursor: null, fetchedAt: null,
       loading: false, loadingMore: false, error: "", settings: null, settingsError: "" });
+    store.set({ settingsLoading: false, settingsSaving: false });
     if (repo) void loadSettings();
   }
 
@@ -138,7 +146,7 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
       const data = await json<{ repo: string; issues: AutomationIssue[]; next_cursor: string | null }>(`/api/automation-issues?${params}`);
       if (ownGeneration !== generation || sequence !== requestSequence) return;
       const current = store.snapshot();
-      const issues = append ? [...current.issues, ...data.issues] : data.issues;
+      const issues = [...new Map((append ? [...current.issues, ...data.issues] : data.issues).map((issue) => [issue.number, issue])).values()];
       store.set({ issues, nextCursor: data.next_cursor, fetched: true, fetchedAt: fetchedAt().toISOString(),
         selectedNumber: append ? current.selectedNumber : null, error: "" });
     } catch (error) {
@@ -152,21 +160,23 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
     const { repo } = store.snapshot();
     if (!repo) return;
     const ownGeneration = generation;
+    const sequence = ++settingsSequence;
     store.set({ settingsLoading: true, settingsError: "" });
     try {
       const data = await json<{ repo: string; task: AutomationTaskSettings | null }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`);
-      if (ownGeneration === generation) store.set({ settings: data.task, settingsError: "" });
+      if (ownGeneration === generation && sequence === settingsSequence) store.set({ settings: data.task, settingsError: "" });
     } catch (error) {
-      if (ownGeneration === generation) store.set({ settingsError: message(error) });
+      if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsError: message(error) });
     } finally {
-      if (ownGeneration === generation) store.set({ settingsLoading: false });
+      if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsLoading: false });
     }
   }
 
   async function inspectRun(runId: string) {
     try {
       const detail = await json<AutomationRunDetail>(`/api/automation-runs/${encodeURIComponent(runId)}`);
-      store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: detail } });
+      store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: detail },
+        runs: [detail, ...store.snapshot().runs.filter((run) => run.id !== runId)] });
     } catch (error) {
       store.set({ error: message(error) });
     }
@@ -179,12 +189,16 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
     const refreshedTask = settings && (source.tasks ?? []).find((task) => task.id === settings.id);
     if (refreshedTask) store.set({ settings: refreshedTask as AutomationTaskSettings });
     const repo = store.snapshot().repo;
+    const details = { ...store.snapshot().runDetails };
     for (const run of source.runs) {
       const issue = (run as AutomationRun & { issue?: { repo?: string; number?: number } }).issue;
-      if (issue?.repo === repo && issue.number && run.status === "awaiting_input" && !store.snapshot().runDetails[run.id]) {
-        void inspectRun(run.id);
+      if (details[run.id] || (issue?.repo === repo && run.status === "awaiting_input")) {
+        const rich = run as AutomationRunDetail;
+        if (Array.isArray(rich.pending_inputs) || details[run.id]) details[run.id] = { ...details[run.id], ...rich };
+        else void inspectRun(run.id);
       }
     }
+    store.set({ runDetails: details });
   });
   if (runsSource) {
     for (const run of runsSource.snapshot().runs) {
@@ -204,6 +218,8 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
     async saveSettings(task) {
       const { repo } = store.snapshot();
       if (!repo) return;
+      const ownGeneration = generation;
+      const sequence = ++settingsSequence;
       store.set({ settingsSaving: true, settingsError: "" });
       try {
         const taskCreate = { ...task } as Record<string, unknown>;
@@ -217,21 +233,23 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
         const saved = await json<{ repo: string; task: AutomationTaskSettings }>(`/api/automation-repository-settings?repo=${encodeURIComponent(repo)}`, {
           method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...taskCreate, repo, name: String(task.name ?? `${repo} issue automation`) }),
         });
-        store.set({ settings: saved.task });
-      } catch (error) { store.set({ settingsError: message(error) }); }
-      finally { store.set({ settingsSaving: false }); }
+        if (ownGeneration === generation && sequence === settingsSequence) store.set({ settings: saved.task });
+      } catch (error) { if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsError: message(error) }); }
+      finally { if (ownGeneration === generation && sequence === settingsSequence) store.set({ settingsSaving: false }); }
     },
     async checkSettings() {
       const settings = store.snapshot().settings;
       if (!settings) return;
+      const ownGeneration = generation;
       try {
         await json(`/api/automations/${encodeURIComponent(settings.id)}/check`, { method: "POST" });
-        await loadSettings();
-      } catch (error) { store.set({ settingsError: message(error) }); }
+        if (ownGeneration === generation) await loadSettings();
+      } catch (error) { if (ownGeneration === generation) store.set({ settingsError: message(error) }); }
     },
     async runIssue(issue) {
       const { repo } = store.snapshot();
-      if (issue.blocked_by.length) return "blocked";
+      const ownGeneration = generation;
+      if (isBlockedIssue(issue)) return "blocked";
       if (activeStatuses.has(issue.status) && issue.run_id) return "existing";
       if (issue.pr_url || issue.status === "pr_open") return "existing";
       const settings = store.snapshot().settings;
@@ -245,19 +263,21 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
           body: JSON.stringify({ repo, number: issue.number, fingerprint: issue.fingerprint }),
         });
         const current = store.snapshot();
+        if (ownGeneration !== generation) return result.status;
         const updatedIssue = {
           ...result.issue,
+          ...((result.status === "blocked" || result.issue.status === "needs_verification") && result.detail ? { blocked_reason: result.detail } : {}),
           ...(result.status === "review_required" ? { status: "review_required" } : {}),
           ...(result.status === "blocked" ? { status: "blocked" } : {}),
           ...(result.run && (result.status === "queued" || result.status === "existing") ? {
             status: result.run.status, run_id: result.run.id, pr_url: result.run.pr_url ?? result.issue.pr_url,
           } : {}),
         };
-        const runs = result.run ? [...current.runs.filter((run) => run.id !== result.run!.id), result.run] : current.runs;
+        const runs = result.run ? [result.run, ...current.runs.filter((run) => run.id !== result.run!.id)] : current.runs;
         store.set({ issues: current.issues.map((item) => item.number === issue.number ? updatedIssue : item),
-          selectedNumber: issue.number, runs, error: result.detail ?? "" });
+          selectedNumber: issue.number, runs, error: "" });
         return result.status;
-      } catch (error) { store.set({ error: message(error) }); return "error"; }
+      } catch (error) { if (ownGeneration === generation) store.set({ error: message(error) }); return "error"; }
     },
     inspectRun,
     async answerRun(runId, requestId, answers) {
@@ -266,14 +286,16 @@ export function createAutomationInbox(deps: AutomationInboxDeps = {}, initial: P
         const run = await json<AutomationRunDetail>(`/api/automation-runs/${encodeURIComponent(runId)}/answer`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request_id: requestId, answers }),
         });
-        store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: run } });
+        store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: run },
+          runs: [run, ...store.snapshot().runs.filter((item) => item.id !== runId)] });
       } catch (error) { store.set({ error: message(error) }); }
       finally { store.set({ answerBusy: false }); }
     },
     async cancelRun(runId) {
       try {
         const run = await json<AutomationRunDetail>(`/api/automation-runs/${encodeURIComponent(runId)}/cancel`, { method: "POST" });
-        store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: run } });
+        store.set({ runDetails: { ...store.snapshot().runDetails, [runId]: run },
+          runs: [run, ...store.snapshot().runs.filter((item) => item.id !== runId)] });
       } catch (error) { store.set({ error: message(error) }); }
     },
   };
