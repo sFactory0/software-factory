@@ -35,7 +35,7 @@ def test_dependencies_are_the_release_urls_the_registry_computes(tmp_path):
     dependencies = web_manifest(result.project_dir)["dependencies"]
     for feature_id, alias in (("web", "@repo/web"), ("styling", "@repo/styling"), ("database", "@repo/db"), ("auth", "@repo/auth")):
         assert dependencies[alias] == REGISTRY.tarball_url(feature_id, REGISTRY.features[feature_id].version)
-        assert dependencies[alias].startswith("https://github.com/YoungMahesh/software-factory/releases/download/app-template/")
+        assert dependencies[alias].startswith("https://github.com/sFactory0/software-factory/releases/download/app-template/")
     assert "@repo/storage" not in dependencies, "create-app has no option that adopts object storage"
     # Nothing hard-coded: a version bump in the registry moves the URL.
     assert REGISTRY.features["database"].version in dependencies["@repo/db"]

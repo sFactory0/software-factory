@@ -244,17 +244,17 @@ def test_the_health_request_is_https_only_and_does_not_follow_redirects():
 def test_the_registry_computes_the_release_url_of_each_packaged_feature():
     registry = load_registry(ROOT / "app-template")
     assert registry.tarball_url("web", "1.0.0") == (
-        "https://github.com/YoungMahesh/software-factory/releases/download/app-template/web/v1.0.0/web-1.0.0.tgz")
+        "https://github.com/sFactory0/software-factory/releases/download/app-template/web/v1.0.0/web-1.0.0.tgz")
     assert registry.tarball_url("database", "1.0.0").endswith("/app-template/db/v1.0.0/db-1.0.0.tgz")
     assert registry.tarball_url("mobile", "1.0.0") is None and registry.tarball_url("nope", "1.0.0") is None
 
 
 def test_app_template_repository_overrides_the_distribution_repository(monkeypatch):
-    monkeypatch.setenv("APP_TEMPLATE_REPOSITORY", "sFactory0/software-factory")
+    monkeypatch.setenv("APP_TEMPLATE_REPOSITORY", "example/fork")
     registry = load_registry(ROOT / "app-template")
-    assert registry.distribution.repository == "sFactory0/software-factory"
+    assert registry.distribution.repository == "example/fork"
     assert registry.tarball_url("web", "1.0.0").startswith(
-        "https://github.com/sFactory0/software-factory/releases/download/")
+        "https://github.com/example/fork/releases/download/")
 
 
 def test_the_verify_command_is_wired_into_projects(tmp_path, monkeypatch, capsys):

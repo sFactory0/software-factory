@@ -82,7 +82,7 @@ jobs:
             const fill = (t) => t.replaceAll('{name}', process.env.NAME).replaceAll('{version}', process.env.VERSION);
             if (d.type !== 'github-release') throw new Error('unsupported distribution type ' + d.type);
             const targetRepo = process.env.APP_TEMPLATE_DISTRIBUTION_REPOSITORY;
-            if (targetRepo ? d.repository !== targetRepo : (d.repository !== process.env.REPOSITORY && d.repository !== 'YoungMahesh/software-factory')) throw new Error('distribution.repository ' + d.repository + ' does not match the release repository');
+            if (d.repository !== (targetRepo || process.env.REPOSITORY)) throw new Error('distribution.repository ' + d.repository + ' does not match the release repository');
             process.stdout.write(fill(d.tagTemplate) + ' ' + fill(d.assetTemplate));
           ")"
           expected_tag="${expected% *}"
