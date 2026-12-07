@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 
-from ._models import IssueSnapshot, Run, Task, now_iso
+from ._models import IssueDependencyGraph, IssueSnapshot, Run, Task, now_iso
 
 class AutomationConflict(ValueError): pass
 
@@ -38,6 +38,7 @@ class AutomationStore:
             CREATE TABLE IF NOT EXISTS automation_receipts(run_id TEXT PRIMARY KEY, state TEXT NOT NULL, branch TEXT, commit_sha TEXT, pr_url TEXT, detail TEXT);
             CREATE TABLE IF NOT EXISTS automation_proposals(repo TEXT NOT NULL, fingerprint TEXT NOT NULL, state TEXT NOT NULL, pr_url TEXT, updated_at TEXT NOT NULL, PRIMARY KEY(repo,fingerprint));
             CREATE TABLE IF NOT EXISTS automation_repository_settings(repo TEXT PRIMARY KEY, task_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS automation_issue_graphs(repo TEXT PRIMARY KEY, refreshed_at TEXT NOT NULL, data TEXT NOT NULL);
             """)
 
     @contextmanager
@@ -371,3 +372,13 @@ class AutomationStore:
             row = c.execute("SELECT fingerprint,pr_url,updated_at FROM automation_proposals WHERE repo=? AND state='open' ORDER BY updated_at DESC LIMIT 1", (repo.casefold(),)).fetchone()
         return dict(zip(("fingerprint", "pr_url", "updated_at"), row)) if row else None
 
+    def save_issue_graph(self, graph: IssueDependencyGraph) -> None:
+        """Replace one repository's saved graph only after a complete refresh."""
+        with self._tx() as c:
+            c.execute("INSERT INTO automation_issue_graphs VALUES(?,?,?) ON CONFLICT(repo) DO UPDATE SET refreshed_at=excluded.refreshed_at,data=excluded.data",
+                      (graph.repo.casefold(), graph.refreshed_at, graph.model_dump_json()))
+
+    def get_issue_graph(self, repo: str) -> IssueDependencyGraph | None:
+        with self._lock, sqlite3.connect(self.db_path, timeout=10) as c:
+            row = c.execute("SELECT data FROM automation_issue_graphs WHERE repo=?", (repo.casefold(),)).fetchone()
+        return IssueDependencyGraph.model_validate_json(row[0]) if row else None

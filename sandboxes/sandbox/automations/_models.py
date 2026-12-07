@@ -155,6 +155,36 @@ class Blocker(BaseModel):
     title: str
     url: str
     state: str
+    repo: str | None = None
+
+
+class DependencyNode(BaseModel):
+    key: str
+    repo: str
+    number: int
+    title: str
+    url: str
+    state: str = "unknown"
+    ready: bool = False
+    blocked: bool = False
+    context: bool = False
+    in_cycle: bool = False
+
+
+class DependencyEdge(BaseModel):
+    blocker: str
+    dependent: str
+    in_cycle: bool = False
+
+
+class IssueDependencyGraph(BaseModel):
+    repo: str
+    nodes: list[DependencyNode] = Field(default_factory=list)
+    edges: list[DependencyEdge] = Field(default_factory=list)
+    cycles: list[list[str]] = Field(default_factory=list)
+    mermaid: str = ""
+    open_issues: int = 0
+    refreshed_at: str = Field(default_factory=now_iso)
 
 
 class IssueSnapshot(BaseModel):

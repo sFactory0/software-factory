@@ -15,7 +15,8 @@ from urllib.parse import quote
 
 import httpx
 
-from ._models import Blocker, IssueSnapshot, resolve_catalog_repository
+from ._graph import build_issue_graph, repository_from_url
+from ._models import Blocker, IssueDependencyGraph, IssueSnapshot, now_iso, resolve_catalog_repository
 
 _API = "https://api.github.com"
 _MARKER_PREFIX = "<!-- software-factory-automation:"
@@ -160,8 +161,10 @@ class AutomationGitHub:
             for row in rows:
                 if not isinstance(row, dict) or not isinstance(row.get("number"), int):
                     raise RuntimeError("GitHub returned invalid issue dependency data")
+                link = str(row.get("html_url") or "")
+                blocker_repo = repository_from_url(link) or repository_from_url(str(row.get("repository_url") or "")) or repo
                 result.append(Blocker(number=row["number"], title=str(row.get("title") or ""),
-                                      url=str(row.get("html_url") or ""), state=str(row.get("state") or "unknown")))
+                                      url=link, state=str(row.get("state") or "unknown"), repo=blocker_repo))
             if len(rows) < 100:
                 return result
         raise RuntimeError("Issue dependency list exceeds safe limit")
@@ -240,6 +243,24 @@ class AutomationGitHub:
                         issue.blocked_reason = "Could not verify open automation pull requests. Fetch again before running."
         next_cursor = base64.urlsafe_b64encode(str(page + 1).encode()).decode().rstrip("=") if len(rows) == 50 else None
         return {"repo": repo, "issues": issues, "next_cursor": next_cursor}
+
+    def issue_dependency_graph(self, task) -> IssueDependencyGraph:
+        """Fetch every open issue and its direct blockers, then build one complete graph."""
+        repo, _ = self._repo(task)
+        rows: list[dict[str, Any]] = []
+        for page in range(1, 21):
+            batch = self._api("GET", f"/repos/{self._clean_repo(repo)}/issues", params={
+                "state": "open", "per_page": 100, "page": page})
+            if not isinstance(batch, list):
+                raise RuntimeError("GitHub returned invalid issue data")
+            rows.extend(row for row in batch if isinstance(row, dict) and "pull_request" not in row)
+            if len(batch) < 100:
+                break
+        else:
+            raise RuntimeError("Open issue list exceeds safe limit")
+        blockers = {row["number"]: self._blocked_by(repo, row["number"])
+                    for row in rows if isinstance(row.get("number"), int)}
+        return build_issue_graph(repo, rows, blockers, now_iso())
 
     @staticmethod
     def _marker(task_id: str, run_id: str | None = None, issue=None) -> str:

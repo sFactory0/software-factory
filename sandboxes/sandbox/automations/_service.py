@@ -99,6 +99,23 @@ class AutomationService:
                 )
         return {"repo": repo, **page}
 
+    def issue_dependency_graph(self, raw_repo: str) -> dict:
+        """Read the retained graph; this never contacts GitHub."""
+        repo, _ = self.catalog_repository(raw_repo)
+        return {"repo": repo, "graph": self.store.get_issue_graph(repo)}
+
+    def refresh_issue_dependency_graph(self, raw_repo: str) -> dict:
+        """Fetch a complete graph before replacing the saved snapshot."""
+        repo, branch = self.catalog_repository(raw_repo)
+        if self.github is None:
+            raise ValueError("GitHub issue access is not configured")
+        task = self.store.repository_task(repo) or Task(
+            id="graph-read", name="Issue dependency graph", repo=repo, branch=branch
+        )
+        graph = self.github.issue_dependency_graph(task)
+        self.store.save_issue_graph(graph)
+        return {"repo": repo, "graph": graph}
+
     def run_automation_issue(
         self, raw_repo: str, number: int, fingerprint: str
     ) -> dict:

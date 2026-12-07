@@ -59,6 +59,9 @@ export const useAutomations = () => useModule(useDashboardModules().automations)
 /** Explicitly fetched GitHub issue inbox and per-repository execution settings. */
 export const useAutomationInbox = () => useModule(useDashboardModules().automationInbox);
 
+/** The retained per-repository issue dependency graph and its manual refresh. */
+export const useAutomationGraph = () => useModule(useDashboardModules().automationGraph);
+
 /** Factory Host Codex and Claude sign-ins used by Automation Tasks. */
 export const useHostSignIns = () => useModule(useDashboardModules().hostSignIns);
 

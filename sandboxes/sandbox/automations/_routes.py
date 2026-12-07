@@ -30,6 +30,10 @@ class IssueRunBody(BaseModel):
     fingerprint: str
 
 
+class IssueGraphBody(BaseModel):
+    repo: str
+
+
 def create_router(
     service_getter: Callable[[], AutomationService],
     *,
@@ -97,6 +101,16 @@ def create_router(
     def list_automation_issues(request: Request, repo: str, cursor: str | None = None):
         dashboard(request)
         return invoke(lambda: service().list_automation_issues(repo, cursor))
+
+    @router.get("/api/automation-issue-graph")
+    def get_issue_graph(request: Request, repo: str):
+        dashboard(request)
+        return invoke(lambda: service().issue_dependency_graph(repo))
+
+    @router.post("/api/automation-issue-graph/refresh")
+    def refresh_issue_graph(request: Request, payload: IssueGraphBody):
+        dashboard(request)
+        return invoke(lambda: service().refresh_issue_dependency_graph(payload.repo))
 
     @router.get("/api/automation-repository-settings")
     def get_repository_settings(request: Request, repo: str):

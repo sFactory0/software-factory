@@ -251,6 +251,7 @@ nav:
     - '0161: Sandbox Tooling Follows the Target Repository': adr/0161-sandbox-tooling-follows-the-target-repository.md
     - '0162: The Sandbox Image Is Declared in One Manifest': adr/0162-the-sandbox-image-is-declared-in-one-manifest.md
     - '0163: Device-local Codex Sign-ins Managed Through Factory Dashboard': adr/0163-device-local-codex-sign-ins.md
+    - '0164: Manually Refreshed Issue Dependency Graph': adr/0164-manually-refreshed-issue-dependency-graph.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import AutomationDependencyGraph from "@/components/automation-dependency-graph";
 import AutomationRunDetails from "@/components/automation-run-details";
 import { ArrowUpRight, CircleHelp, LoaderCircle, RefreshCw, Settings2 } from "lucide-react";
 import { useAutomationInbox, useAutomations, useFactorySettings } from "@/hooks/use-dashboard";
@@ -189,6 +190,8 @@ export default function AutomationInboxPage() {
     </section>}
 
     {inbox.error && <p role="alert" className="rounded-xl border border-error/40 bg-error/5 p-3 text-sm text-error">{inbox.error}{/sign-?in|credential|provider/i.test(inbox.error) && <> <Link className="underline" href="/providers">Open Providers</Link></>}</p>}
+
+    <AutomationDependencyGraph repo={inbox.repo} />
 
     <section className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,0.65fr)]">
       <div className="space-y-3">

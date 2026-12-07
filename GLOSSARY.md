@@ -208,6 +208,9 @@ One execution of an Automation Task, with its own progress and outcome. A run ma
 **Automation Inbox**:
 The repository-scoped list of open GitHub Issues labeled `ready-for-agent`, offered to the operator for explicit selection and execution.
 
+**Issue Dependency Graph**:
+The repository-scoped view of all open GitHub Issues and their blocking relationships, regardless of readiness labels. It informs the operator's work selection without authorizing execution.
+
 **Awaiting Input**:
 The state of an Automation Run paused for an operator's answer, after which that run can continue.
 
