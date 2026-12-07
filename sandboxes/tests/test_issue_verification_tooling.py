@@ -231,9 +231,14 @@ def test_the_shipped_runtime_image_runs_bootstrap_and_the_required_tool_prefligh
     from sandbox.automations._models import Task, ToolRequirement
 
     image = _docker_image()
-    repository = tmp_path / "repository"
-    repository.mkdir()
-    (repository / "package.json").write_text('{"name":"fixture","private":true}\n')
+    from sandbox.automation_runtime._docker import RunContainer
+
+    runtime = RunContainer(tmp_path, "1" * 32, host_root=tmp_path)
+    runtime.prepare()
+    repository = runtime.workspace
+    (repository / "package.json").write_text(
+        '{"name":"fixture","private":true,"packageManager":"pnpm@10.31.0"}\n'
+    )
     (repository / "pnpm-lock.yaml").write_text(
         "lockfileVersion: '9.0'\nimporters:\n  .: {}\n"
     )
@@ -246,18 +251,10 @@ def test_the_shipped_runtime_image_runs_bootstrap_and_the_required_tool_prefligh
     assert version.returncode == 0, version.stderr
     assert version.stdout.strip() == f"repo-bootstrap {repo_bootstrap.VERSION}"
 
-    installed = _docker_run(
+    installed = runtime.stage(
         image,
-        [
-            "--directory",
-            "/workspace",
-            "--include",
-            "python",
-        ],
-        entrypoint="repo-bootstrap",
-        workspace=repository,
-        env={"HOME": "/tmp", "UV_CACHE_DIR": "/tmp/uv-cache"},
-        network=None,
+        ["repo-bootstrap", "--directory", "/workspace", "--include", "python"],
+        timeout=900,
     )
     assert installed.returncode == 0, installed.stderr
     assert "pnpm install" in installed.stdout

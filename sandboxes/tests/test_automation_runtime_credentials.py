@@ -156,6 +156,28 @@ def test_runtime_mounts_compiled_files_read_only_at_compiler_paths(tmp_path):
         assert expected in run_args
 
 
+def test_verification_stage_uses_a_disposable_executable_home(tmp_path):
+    from sandbox.automation_runtime._docker import RunContainer
+
+    runtime = RunContainer(tmp_path, "1" * 32, host_root=tmp_path)
+    runtime.prepare()
+    calls = []
+
+    def command(*args, **_kwargs):
+        calls.append(args)
+        return SimpleNamespace(stdout="", stderr="", returncode=0)
+
+    runtime.command = command
+    result = runtime.stage("image", ["true"])
+
+    assert result.returncode == 0
+    stage_args = calls[0]
+    assert "/tmp:rw,noexec,nosuid,nodev,size=256m" in stage_args
+    assert "/home/automation:rw,exec,nosuid,nodev,size=256m,uid=10001,gid=10001" in stage_args
+    second_env = stage_args.index("--env", stage_args.index("--env") + 1)
+    assert stage_args[second_env + 1] == "HOME=/home/automation"
+
+
 def test_save_rejects_missing_malformed_or_symlinked_auth_without_publishing(tmp_path):
     store = HostSignInStore(str(tmp_path / "factory.sqlite"))
     codex = _ready(store, "codex", "A", {"auth.json": b'{"tokens":{"access_token":"a","refresh_token":"r"}}'})
