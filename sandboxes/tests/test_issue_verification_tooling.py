@@ -227,12 +227,11 @@ def test_the_shipped_runtime_image_runs_bootstrap_and_the_required_tool_prefligh
     tmp_path,
 ):
     """Docker-gated: the image actually installs pnpm and the Python venv."""
+    from sandbox.automation_runtime._docker import RunContainer
     from sandbox.automation_runtime._images import ImageChecker
     from sandbox.automations._models import Task, ToolRequirement
 
     image = _docker_image()
-    from sandbox.automation_runtime._docker import RunContainer
-
     runtime = RunContainer(tmp_path, "1" * 32, host_root=tmp_path)
     runtime.prepare()
     repository = runtime.workspace
@@ -258,6 +257,7 @@ def test_the_shipped_runtime_image_runs_bootstrap_and_the_required_tool_prefligh
     )
     assert installed.returncode == 0, installed.stderr
     assert "pnpm install" in installed.stdout
+    assert "pnpm v10.31.0" in installed.stdout
     assert "uv pip install into .venv" in installed.stdout
 
     tools = _docker_run(
