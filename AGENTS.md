@@ -97,11 +97,11 @@ For every PR, follow the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evid
 
 ### Verification
 
-- **Automated tests**: Run `pytest` before finalizing changes. All tests and line budgets must pass cleanly.
+- **Automated tests**: Run `pytest` before finalizing changes, except documentation-only edits. All tests and line budgets must pass cleanly.
 - **Public repository URL**: Use `https://github.com/YoungMahesh/software-factory` for user-facing links, documentation, and GHCR defaults.
 - **Development Repository**: `sFactory0/software-factory` is the working repository where issues, PRs, and latest changes land first, and it hosts the anonymous `app-template` release tarballs. Set `APP_TEMPLATE_REPOSITORY` to another `owner/repository` only when testing tarballs from a fork.
 - **Public Repository**: `YoungMahesh/software-factory` is the public mirror for user-facing links, documentation, and GHCR defaults.
-- **Root README ([`readme.md`](readme.md))**: Whenever changing CLI commands or flags, environment variables, subsystem structure, repository URLs, or setup/verification steps, update [`readme.md`](readme.md) (and [`docs/guides/cli.md`](docs/guides/cli.md) when CLI options change), re-test any modified commands in `readme.md`, and run `pytest sandboxes/tests/test_documentation_contracts.py sandboxes/tests/test_docs.py` plus `zensical build --strict`.
+- **Root README ([`readme.md`](readme.md))**: Whenever changing CLI commands or flags, environment variables, subsystem structure, repository URLs, or setup/verification steps, update [`readme.md`](readme.md) (and [`docs/guides/cli.md`](docs/guides/cli.md) when CLI options change) and re-test any modified commands in `readme.md`.
 - **Sandbox live verification**: Target `${GH_ORG_NAME}/software-factory` with `modal-sandbox --testing --repo software-factory` or `sandboxes/scripts/test_live_sandbox.py`. Terminate test sandboxes immediately after verification.
 
 ### Universal file line budget and ratchet

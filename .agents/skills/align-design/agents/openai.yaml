@@ -1,0 +1,4 @@
+interface:
+  display_name: "Align Design"
+  short_description: "Reach shared understanding with evolving diagrams"
+  default_prompt: "Use $align-design to refine this idea with me until we agree on the design."
