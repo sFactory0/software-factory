@@ -1,6 +1,8 @@
 "use client";
 
 import { CredentialsTransferCard } from "./credentials-transfer-card";
+import { DriveBackupCard } from "./drive-backup-card";
+import { RestoreUsageCard } from "./restore-usage-card";
 import { useRef } from "react";
 import type { SettingsTransferField, SettingsTransferSection, SettingsTransferStatus } from "@dashboard/types";
 import { Download, Loader2, Upload } from "lucide-react";
@@ -118,8 +120,11 @@ export function BackupTransferSection() {
       id={BACKUP_TRANSFER_SECTION_ID}
       title="Backup & Transfer"
       groupLabel="Data"
-      description="Move your configuration to another Factory Dashboard."
+      description="Protect T3 usage off-host in Google Drive, or move your configuration to another Factory Dashboard."
     >
+      <DriveBackupCard />
+      <RestoreUsageCard />
+
       <div id="settings-export" className={card}>
         <div>
           <h4 className="text-base font-semibold text-ink">Settings Export</h4>

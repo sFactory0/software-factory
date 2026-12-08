@@ -294,6 +294,22 @@ The catalog of Filesystem Snapshots and their associated sandbox metadata. Remov
 **T3 Code Persistent Storage Volume** (retired; superseded by the Factory Host `t3-usage/` store in ADR 0169):
 Historical Modal Volume (`t3code-usage-v1`/`v2`) for T3 Code usage records. Replaced by Factory Host-backed HTTPS storage (`<state_root>/t3-usage/`) keeping the `records-1` usage-only layout so sandboxes across Modal profiles share combined history (ADR 0156, ADR 0169).
 
+**T3 Usage Backup**:
+A complete age-encrypted archive of the Factory Host `t3-usage/` store, uploaded to the **Software Factory Backups** Drive folder. The Factory Backend creates one daily at 03:00 UTC, keeps the newest 30 successful snapshots, and never prunes after a failed attempt (ADR 0172).
+_Avoid_: Snapshot (unqualified), usage export
+
+**Recovery Passphrase**:
+The passphrase that opens a **T3 Usage Backup**. The Factory Backend keeps an encrypted copy for unattended backups; the operator keeps an independent copy outside the Factory Host for recovery after host loss (ADR 0172).
+_Avoid_: Backup password, Drive password
+
+**Software Factory Backups Folder**:
+The one Google Drive folder the Factory Backend creates and confines every backup operation to. `drive.file` is a file-grant scope, not a folder boundary, so the folder is enforced by application code (ADR 0172).
+_Avoid_: Backup directory (unqualified)
+
+**T3 Usage Restore Preview**:
+A validated, summarized staging copy of a **T3 Usage Backup** shown before replacement. While it is open, usage writes pause; confirming swaps the staged store in atomically, and cancelling or an invalid archive leaves current usage untouched (ADR 0172).
+_Avoid_: Restore plan, import preview
+
 ### Agents, access, and sign-ins
 
 **T3 Code Server**:

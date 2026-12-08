@@ -24,6 +24,7 @@ from sandbox.apps import (
 )
 from sandbox.codex_login import execute_login, set_login_dispatcher
 from sandbox.deployments._admission import start_background
+from sandbox.drive_backup import start_drive_backup_worker
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher, start_quota_scheduler
 from sandbox.web import create_app
 from sandbox.t3_connect import start_worker as start_t3_connect_worker
@@ -92,10 +93,12 @@ def create_server_app(*, db_path: Path | str | None = None) -> FastAPI:
         stop_connect = start_t3_connect_worker(store)
         stop_device_signins = start_device_signins_worker(store)
         stop_quota_timer = start_quota_scheduler(store, _dispatch_quota_refresh)
+        stop_drive_backup = start_drive_backup_worker(store)
         try:
             yield
         finally:
             import asyncio
+            await asyncio.to_thread(stop_drive_backup)
             await asyncio.to_thread(stop_quota_timer)
             await asyncio.to_thread(stop_device_signins)
             await asyncio.to_thread(stop_connect)

@@ -1,6 +1,6 @@
 # T3 Code Usage Records Are Stored on the Factory Host
 
-**Status**: Accepted; implemented on 2026-12-07. Amends Decision 1 of [ADR 0111](0111-factory-host-backend-and-sqlite-state.md); builds on [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md).
+**Status**: Accepted; implemented on 2026-12-07. Amends Decision 1 of [ADR 0111](0111-factory-host-backend-and-sqlite-state.md); builds on [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md); **extended by** [ADR 0172](0172-off-host-t3-usage-backups-in-google-drive.md) with off-host Google Drive backups and reviewed restores.
 
 We move the authoritative store for T3 Code usage records (`records-1`) from the Modal-scoped `t3code-usage-v2` Volume onto the **Factory Host** under the host state directory (`/opt/sandbox-dashboard/.data/t3-usage` on VPS, `~/.software-factory/t3-usage` on Local Factory), served to sandboxes over writer-scoped HTTPS APIs so sandboxes launched across multiple Modal Profiles share combined usage history.
 

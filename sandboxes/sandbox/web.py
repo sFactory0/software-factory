@@ -29,6 +29,7 @@ from sandbox.billing import billing_router
 from sandbox.deployments._api import router as dashboard_deploy_router
 from sandbox.deployments._admission import MaintenanceMiddleware, enabled as maintenance_tracking, start_background
 from sandbox.docs_deploy import docs_deploy_router
+from sandbox.drive_backup import create_router as create_drive_backup_router
 from sandbox.config import (
     DEFAULT_METRO_PORT,
     DEFAULT_SNAPSHOT_TIMEOUT,
@@ -478,6 +479,8 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     from sandbox.t3_usage import create_router as create_t3_usage_router
 
     app_instance.include_router(create_t3_usage_router(management_permission=check_authentication))
+    # Drive backup and restore: management routes use Basic Auth; Google's callback uses its one-time OAuth state.
+    app_instance.include_router(create_drive_backup_router(management_permission=check_authentication))
     app_instance.include_router(codex_router)
     app_instance.include_router(claude_router)
     app_instance.add_middleware(MaintenanceMiddleware)

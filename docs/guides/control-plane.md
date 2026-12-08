@@ -187,6 +187,19 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/scratchpad/issues/{draft_id}/publish` | Basic | Reserve the reviewed revision and create a GitHub issue; repeated submissions reuse the receipt or pending attempt |
 | `POST` | `/api/scratchpad/issues/{draft_id}/reconcile` | Basic | Check issue bodies for the hidden draft identifier and recover an uncertain creation result |
 | `POST` | `/api/scratchpad/issues/{draft_id}/discard` | Basic | Remove an unpublished draft from the active list; reject reserved or uncertain publications |
+| `GET` | `/api/drive-backup/status` | Basic | Google Drive connection state, account, folder link, last success/failure, next attempt, retention, and whether a backup is running; never returns a token, secret, or passphrase |
+| `PUT` | `/api/drive-backup/client` | Basic | Save the Google Cloud OAuth client ID and (optional replacement) client secret used for the one shared Drive connection |
+| `POST` | `/api/drive-backup/connect` | Basic | Return the Google consent URL for the stored OAuth app; the request asks only for `drive.file` with offline access |
+| `GET` | `/api/drive-backup/callback` | OAuth state | Google's browser redirect; exchange the one-time code and PKCE verifier, store the encrypted refresh token, and create or find **Software Factory Backups** |
+| `POST` | `/api/drive-backup/disconnect` | Basic | Stop future backups and clear the stored Drive connection while keeping existing archives in Drive |
+| `POST` | `/api/drive-backup/backup` | Basic | Start one manual backup of the complete `records-1` usage store; a failure preserves older archives |
+| `GET` | `/api/drive-backup/archives` | Basic | List the usage backup archives in the dedicated Drive folder, newest first |
+| `POST` | `/api/drive-backup/recovery-passphrase` | Basic | Reveal the recovery passphrase so the operator can save it outside the Factory Host |
+| `GET` | `/api/drive-backup/archives/{file_id}/download` | Basic | Download one validated archive from the dedicated Drive folder so it can be uploaded to a replacement host |
+| `POST` | `/api/drive-backup/restore/preview` | Basic | Download one Drive archive, validate it into an isolated staging directory, and return a summary plus a one-time restore token |
+| `POST` | `/api/drive-backup/restore/upload` | Basic | Upload an archive (raw `application/octet-stream` with `X-Backup-Passphrase` and `X-Backup-Filename`), validate it, and return a summary plus a one-time restore token |
+| `POST` | `/api/drive-backup/restore/confirm` | Basic | Replace the live usage store with the staged archive; usage uploads have been paused since the preview opened |
+| `POST` | `/api/drive-backup/restore/cancel` | Basic | Discard the staged archive, release the write hold, and leave current usage untouched |
 | `GET` | `/health` | None | Factory Backend liveness |
 | `GET` | `/api/version` | Basic | Deployed factory provenance |
 | `GET` | `/api/profiles` | Basic | Modal Profiles |

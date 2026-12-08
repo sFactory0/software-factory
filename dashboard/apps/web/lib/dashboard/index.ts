@@ -8,6 +8,7 @@ import { createConnections, type Connections, type ModalProfilesState } from "./
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
 import { createToolsReport, type ToolsReport, type ToolsReportState } from "./tools-report";
 import { createSettingsTransfer, type DownloadPort, type SettingsTransfer, type SettingsTransferState } from "./settings-transfer";
+import { createDriveBackup, type DriveBackup, type DriveBackupState } from "./drive-backup";
 import { createFeedback, type Feedback, type FeedbackState } from "./feedback";
 import { createRoute, type Route } from "./route";
 import { IssueEditor } from "@/lib/issue-editor";
@@ -45,6 +46,8 @@ export interface Dashboard {
   toolsReport: ToolsReport;
   /** Settings Export and import (ADR 0132). */
   settingsTransfer: SettingsTransfer;
+  /** One shared Google Drive connection, usage backups, and reviewed restore (ADR 0172). */
+  driveBackup: DriveBackup;
   scratchpadNotes: ScratchpadNotes;
   openIssues: OpenIssues;
   automations: Automations;
@@ -81,6 +84,7 @@ export interface DashboardOptions {
     connections?: Partial<ModalProfilesState>;
     toolsReport?: Partial<ToolsReportState>;
     settingsTransfer?: Partial<SettingsTransferState>;
+    driveBackup?: Partial<DriveBackupState>;
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
     automations?: Partial<AutomationState>;
@@ -124,6 +128,10 @@ export function createDashboard({
   );
   const toolsReport = createToolsReport(initial.toolsReport);
   const settingsTransfer = createSettingsTransfer({ notify: feedback.notify, download }, initial.settingsTransfer);
+  const driveBackup = createDriveBackup(
+    { notify: feedback.notify, confirm: feedback.confirm },
+    initial.driveBackup,
+  );
   const builder = createBuilder(
     {
       inventory,
@@ -164,6 +172,7 @@ export function createDashboard({
     void connections.load();
     void toolsReport.load();
     void decisions.load(true);
+    void driveBackup.load();
     await Promise.all([
       modalProfile.load(),
       builder.loadModels(),
@@ -190,6 +199,7 @@ export function createDashboard({
     connections,
     toolsReport,
     settingsTransfer,
+    driveBackup,
     scratchpadNotes,
     openIssues,
     automations,

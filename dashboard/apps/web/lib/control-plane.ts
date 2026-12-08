@@ -136,7 +136,12 @@ export async function proxyToControlPlane(
 
   const headers = new Headers();
   headers.set("Authorization", authHeader);
-  for (const name of ["x-automation-credential-id", "x-automation-credential"]) {
+  for (const name of [
+    "x-automation-credential-id",
+    "x-automation-credential",
+    "x-backup-passphrase",
+    "x-backup-filename",
+  ]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
@@ -189,6 +194,10 @@ export async function proxyToControlPlane(
   const responseHeaders = new Headers();
   responseHeaders.set("Content-Type", upstreamType);
   responseHeaders.set("Cache-Control", "no-store");
+  const location = upstream.headers.get("location");
+  if (location) responseHeaders.set("Location", location);
+  const disposition = upstream.headers.get("content-disposition");
+  if (disposition) responseHeaders.set("Content-Disposition", disposition);
   return new Response(upstream.body, {
     status: upstream.status,
     headers: responseHeaders,

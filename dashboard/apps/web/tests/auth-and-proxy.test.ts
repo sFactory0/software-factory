@@ -145,6 +145,59 @@ describe("Control Plane BFF proxy", () => {
     expect(json.detail.code).toBe("sandbox_stopped");
   });
 
+  it("forwards the restore upload passphrase and filename headers", async () => {
+    let captured: Headers | undefined;
+    const env = {
+      SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+      WEB_UI_USERNAME: "operator",
+      WEB_UI_PASSWORD: "secret",
+    } as unknown as NodeJS.ProcessEnv;
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/drive-backup/restore/upload", {
+        method: "POST",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-backup-passphrase": "correct horse battery staple",
+          "x-backup-filename": "backup.tar.gz.age",
+        },
+        body: new Uint8Array([1, 2, 3]),
+      }),
+      ["drive-backup", "restore", "upload"],
+      {
+        env,
+        fetchImpl: async (_input, init) => {
+          captured = new Headers(init?.headers);
+          return Response.json({ token: "preview-token" });
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(captured?.get("x-backup-passphrase")).toBe("correct horse battery staple");
+    expect(captured?.get("x-backup-filename")).toBe("backup.tar.gz.age");
+  });
+
+  it("preserves an upstream redirect for the Google Drive callback", async () => {
+    const env = {
+      SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+      WEB_UI_USERNAME: "operator",
+      WEB_UI_PASSWORD: "secret",
+    } as unknown as NodeJS.ProcessEnv;
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/drive-backup/callback?code=c&state=s"),
+      ["drive-backup", "callback"],
+      {
+        env,
+        fetchImpl: async () =>
+          new Response(null, {
+            status: 303,
+            headers: { Location: "/settings?section=backup-transfer&drive=connected" },
+          }),
+      },
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/settings?section=backup-transfer&drive=connected");
+  });
+
   it("forwards PUT settings updates to the control plane", async () => {
     let capturedMethod = "";
     let capturedBody = "";

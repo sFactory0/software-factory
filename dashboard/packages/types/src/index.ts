@@ -18,6 +18,7 @@ export * from "./opencode-sign-in";
 export * from "./host-config";
 export * from "./modal-profiles";
 export * from "./settings-transfer";
+export * from "./drive-backup";
 export * from "./tools-report";
 export * from "./usage";
 

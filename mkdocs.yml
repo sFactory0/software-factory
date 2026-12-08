@@ -259,6 +259,7 @@ nav:
     - '0169: T3 Code Usage Records Are Stored on the Factory Host': adr/0169-t3-usage-records-stored-on-factory-host.md
     - '0170: Issue Verification Sessions Precede Reviewed GitHub Actions': adr/0170-issue-verification-sessions-precede-reviewed-actions.md
     - '0171: The Factory Dashboard Reports T3 Usage Through T3 Code''s Own Reader': adr/0171-factory-dashboard-reports-t3-usage-through-t3-code.md
+    - '0172: Off-Host T3 Usage Backups in Google Drive': adr/0172-off-host-t3-usage-backups-in-google-drive.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

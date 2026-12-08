@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sandbox.config import resolve_factory_endpoint
 
 from ._report import T3UsageReportService, T3UsageTimeZoneError, normalize_time_zone
-from ._store import PayloadTooLargeError, T3UsageStore
+from ._store import PayloadTooLargeError, T3UsageStore, UsageStoreBusy
 from ._tokens import (
     DEFAULT_USAGE_TTL_SECS,
     decode_usage_token,
@@ -46,7 +46,11 @@ def _request_endpoint(request: Request, explicit: str | None = None) -> str:
     if explicit and explicit.strip():
         return explicit.strip().rstrip("/")
     proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    host = (
+        (request.headers.get("x-forwarded-host") or request.headers.get("host") or "")
+        .split(",")[0]
+        .strip()
+    )
     if proto and host:
         return f"{proto}://{host}".rstrip("/")
     resolved = resolve_factory_endpoint()
@@ -167,6 +171,8 @@ def create_router(
             )
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from None
+        except UsageStoreBusy as exc:
+            raise HTTPException(503, str(exc), headers={"Retry-After": "30"}) from None
         except PayloadTooLargeError as exc:
             raise HTTPException(413, str(exc)) from None
         except ValueError as exc:
@@ -191,7 +197,9 @@ def create_router(
         endpoint = _request_endpoint(request, payload.endpoint)
         creds = usage_token(endpoint, secret, writer_id, ttl=payload.ttl)
         if not creds:
-            raise HTTPException(400, f"Cannot issue T3 usage token for endpoint {endpoint!r}")
+            raise HTTPException(
+                400, f"Cannot issue T3 usage token for endpoint {endpoint!r}"
+            )
         return creds
 
     @router.get("/api/t3-usage/status")

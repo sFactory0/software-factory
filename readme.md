@@ -312,6 +312,14 @@ The [documentation homepage](docs/index.md) links the guides and architecture re
 
 For every PR, follow the [PR evidence policy](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/pr/SKILL.md#pr-evidence-policy) for UI screenshots, Before/After code logic flowcharts, and missing-evidence notes.
 
+### Google Drive usage backups and restore
+
+Factory Settings → Backup & Transfer connects one Google Drive account for the Factory Host. Create a Google Cloud OAuth **Web application** client, add the redirect URI shown in the card, then paste its client ID and secret and press **Connect Google Drive**. Only the `drive.file` scope is requested. The Factory Backend keeps the refresh token, OAuth client secret, and recovery passphrase age-encrypted with `<state_root>/.drive-backup.key`, so a copy of `factory.db` alone cannot reach Drive or open a backup.
+
+The backend writes a complete age-encrypted T3 usage snapshot to the dedicated **Software Factory Backups** folder every day at 03:00 UTC, catches up after downtime, retries temporary failures, and keeps the newest 30 successful snapshots. **Back up now** runs the same path manually. A failed attempt never removes an older snapshot. **Show recovery passphrase** displays the operator copy to save in a password manager; it is the copy that survives losing the host.
+
+**Restore T3 usage** accepts a Drive archive or an uploaded `.tar.gz.age` file and its recovery passphrase. It validates the whole archive, shows a summary, and pauses usage uploads until you confirm or cancel. A cancelled or invalid archive leaves the current usage store untouched. This protects T3 usage records only; full Factory Host recovery still uses `modal-sandbox state backup`/`restore` and the guides linked above. See [ADR 0172](docs/adr/0172-off-host-t3-usage-backups-in-google-drive.md).
+
 ### Credentials Transfer and state backup
 
 Factory Settings → Backup and Transfer offers an encrypted **Credentials Transfer** for Connections and host-held Antigravity and OpenCode Sign-ins. Re-enter the dashboard password and choose a passphrase of at least 12 characters. Import verifies items independently and reports failures without storing those items. Remove successfully moved Antigravity Sign-ins from the source Factory. Modal-backed Codex and Claude Sign-ins stay in their Modal Volumes; Device Sign-in provider credentials stay on their selected T3 hosts. Device management keys/sessions belong to protected Factory state backups, not Credentials Transfer. Generated callback secrets stay with each Factory Backend.

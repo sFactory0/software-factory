@@ -171,6 +171,8 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/t3-usage/manifest",
     "/api/t3-usage/bundle",
     "/api/t3-usage/status",
+    "/api/drive-backup/status",
+    "/api/drive-backup/archives",
 })
 
 _READ_ONLY_SINGLE_SEGMENT_PREFIXES = (

@@ -220,8 +220,20 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "backup-transfer",
     group: "data",
     label: "Backup & Transfer",
-    description: "Move your configuration or encrypted credentials to another Factory Dashboard.",
+    description: "Protect T3 usage in Google Drive, or move your configuration or encrypted credentials to another Factory Dashboard.",
     entries: [
+      {
+        id: "settings-drive-backup",
+        label: "Google Drive backup",
+        description: "Connect Google Drive, run a backup, and check the daily 03:00 UTC snapshot and its failures.",
+        keywords: ["google", "drive", "backup", "usage", "snapshot", "oauth", "daily", "encrypted"],
+      },
+      {
+        id: "settings-drive-restore",
+        label: "Restore T3 usage",
+        description: "Validate a Drive or uploaded archive, review its summary, and replace the T3 usage store.",
+        keywords: ["restore", "usage", "archive", "passphrase", "preview", "replace"],
+      },
       {
         id: "settings-export",
         label: "Settings Export",
@@ -279,6 +291,8 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-model-fallback": "model-fallback",
   "settings-quota-refresher": "quota-refresher",
   "settings-backup-transfer": "backup-transfer",
+  "settings-drive-backup": "backup-transfer",
+  "settings-drive-restore": "backup-transfer",
   "settings-export": "backup-transfer",
   "settings-import": "backup-transfer",
   "settings-credentials-transfer": "backup-transfer",
