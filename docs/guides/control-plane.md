@@ -87,13 +87,13 @@ With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 
-## Monthly free credits
+## Modal Workspace usage
 
-At the top of **Sandboxes**, **Starter credit estimate** shows estimated monthly credits used and remaining for the selected Modal Profile's entire Modal Workspace, including activity outside Software Factory. **All Profiles** shows one card per distinct workspace with its associated Modal Profiles; balances are never summed across workspaces.
+At the top of **Sandboxes**, **Modal Workspace usage** shows recorded usage and applied credits for the selected Modal Profile's entire Modal Workspace, including activity outside Software Factory. **All Profiles** shows one card per distinct workspace with its associated Modal Profiles; figures are never summed across workspaces.
 
-The estimates assume a $30 Starter allowance per month with no promotional credits. Used credits come from the billing summary's `Credits` deduction, and remaining credits are $30 minus that deduction. Separate storage and network allowances are excluded. Modal's public SDK does not expose a verified allowance or remaining-credit balance, so the card labels these figures as estimates and links to Modal billing. Missing, non-finite, positive, or over-$30 deductions show **Unavailable**.
+Recorded usage is the billing summary's pre-adjustment metered cost. Applied credits is the summary's `Credits` adjustment normalized to a positive amount; separate storage and network allowances are excluded. Both figures come directly from Modal's billing API and may be delayed. Modal's API does not expose a remaining credit balance or payment-verification status, so the card says that remaining credits are unavailable and links to Modal billing for verification. There is no assumed allowance. Missing or non-finite values show **Unavailable**.
 
-The card displays the UTC calendar-month dates, **Usage recorded so far**, and last-updated time. It loads once on page entry or Modal Profile change; use **Refresh credits** for subsequent updates. Sandbox auto-refresh does not refresh billing. Failed reads keep last-good values for the same workspace and month marked **Stale**; other workspaces remain usable. These failure fallbacks are in memory and do not survive backend/browser restarts.
+The card displays the UTC calendar-month dates, **Usage recorded so far**, and last-updated time. It loads once on page entry or Modal Profile change; use **Refresh usage** for subsequent updates. Sandbox auto-refresh does not refresh billing. Failed reads keep last-good values for the same workspace and month marked **Stale**; other workspaces remain usable. These failure fallbacks are in memory and do not survive backend/browser restarts.
 
 `GET /api/billing/summary?profile=<name>` uses that profile's backend-held Modal credentials. `profile=all` resolves workspace identities, groups profiles, and queries each workspace once, trying another associated profile if billing access fails. The default is the active profile. Unknown explicit profiles return `400`; individual Modal failures appear in the corresponding entry's `error` field rather than suppressing other workspaces. Each request queries Modal again. The authenticated endpoint bypasses maintenance admission as a read-only operation and does not persist billing data.
 
@@ -272,7 +272,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/sandboxes/launch-profiles` | Basic | Preview Claude/Codex A/C selections and Provider Account metadata for `profile`, without placing claims; responses are not cached |
 | `POST` | `/api/sandboxes` | Basic | Launch with dashboard payload (`mode`, repo/name, options) |
 | `GET` | `/api/sandboxes/costs` | Basic | Query per-sandbox accrued Modal spend with TTL caching |
-| `GET` | `/api/billing/summary` | Basic | Starter credit estimates for a Modal Profile or distinct workspaces with `profile=all` |
+| `GET` | `/api/billing/summary` | Basic | Modal-reported Workspace usage and applied credits for a Modal Profile or distinct workspaces with `profile=all` |
 | `POST` | `/api/sandboxes/stream` | Basic | Launch with SSE progress events (`log`, `done`, or `error`) |
 | `POST` | `/api/sandboxes/{sandbox_id}/terminate` | Basic | Terminate an instance |
 | `POST` | `/api/sandboxes/{sandbox_id}/snapshot` | Basic | Capture snapshot when source sandbox has a recorded launch configuration (409 otherwise), with name, TTL, timeout, and optional termination |

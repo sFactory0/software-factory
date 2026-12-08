@@ -481,16 +481,20 @@ _Avoid_: Modal Profile balance, sandbox account
 The usage credit allowance included in a Modal Workspace's free plan for a monthly credit period.
 
 **Free Credits Used**:
-The portion of a Modal Workspace's Monthly Free Credits consumed during that month.
-_Avoid_: Billed cost, total sandbox cost
+The portion of a Modal Workspace's Monthly Free Credits consumed during that month. The dashboard does not claim this figure, because Modal's billing API exposes a generic Credits adjustment that may include other credit sources.
+_Avoid_: Billed cost, total sandbox cost, recorded usage
 
 **Free Credits Remaining**:
-The unused portion of a Modal Workspace's Monthly Free Credits, as of the last successful lookup.
-_Avoid_: Remaining sandbox budget
+The unused portion of a Modal Workspace's Monthly Free Credits. Modal's billing API does not expose this balance, so the dashboard cannot display it.
+_Avoid_: Remaining sandbox budget, estimated remaining
 
-**Starter Credit Estimate**:
-An estimate of Free Credits Used and Free Credits Remaining that assumes a $30 monthly Starter allowance with no additional promotional credits. It treats the reported credit deduction as consumed allowance and is not a verified credit balance.
-_Avoid_: Actual credit balance, verified remaining credits
+**Recorded Usage**:
+A Modal Workspace's metered cost for a billing cycle, as reported by Modal's billing summary and shown before adjustments.
+_Avoid_: Free credits used, remaining credits
+
+**Applied Credits**:
+The `Credits` adjustment Modal reports against a Workspace's metered cost in a billing cycle, shown as a positive amount. It is not a remaining balance and excludes separate storage and network allowances.
+_Avoid_: Free credits remaining, verified credit balance
 
 ### Configuration and secrets
 

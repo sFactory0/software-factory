@@ -85,11 +85,11 @@ python sandboxes/scripts/verify_automation_runtime.py --build
 
 This verifies the pinned T3 protocol behavior with fixture providers, including typed quota handoff, preserved edits, restart, and cancellation. It does not verify live provider authentication. Host SQLite stores definitions and run records; workspace and runtime state are under `/opt/sandbox-dashboard/.data/automations/`, and the Docker image cache holds pinned runtime images. SQLite-only backup does not capture those workspace directories or images. See [deployment and recovery notes](../docs/guides/deployment-backend.md#automation-runtime-and-recovery).
 
-## Monthly free credits
+## Modal Workspace usage
 
-The Sandboxes page loads **Starter credit estimate** cards from `GET /api/billing/summary?profile=<name|all>` on entry and Modal Profile changes. **Refresh credits** performs another read; dashboard polling does not refresh these cards. **All Profiles** groups aliases into one card per distinct Modal Workspace and keeps workspace balances separate.
+The Sandboxes page loads **Modal Workspace usage** cards from `GET /api/billing/summary?profile=<name|all>` on entry and Modal Profile changes. **Refresh usage** performs another read; dashboard polling does not refresh these cards. **All Profiles** groups aliases into one card per distinct Modal Workspace and keeps workspace figures separate.
 
-Figures assume a $30 Starter monthly allowance with no promotional credits: estimated used is the API's credit deduction, and estimated remaining is $30 minus that deduction. Storage and network allowances are excluded. Missing, non-finite, positive, or over-$30 credit adjustments show unavailable. UTC month dates, usage recorded so far, last-updated time, and a Modal billing verification link accompany each card. Failed reads preserve last-good values only for the same workspace and month, clearly marked stale; fallback caches are in memory and do not survive backend/browser restarts.
+Recorded usage is the billing summary's `metered_cost`, and applied credits is its `Credits` adjustment shown as a positive amount. Both come directly from Modal's API and may be delayed. The API does not expose a remaining credit balance or payment-verification status, so cards say remaining credits are unavailable and link to Modal billing; there is no assumed allowance or $30 fallback. Separate storage and network allowances are excluded. Missing or invalid figures show unavailable. UTC month dates, usage recorded so far, last-updated time, and a stale marker accompany each card. Failed reads preserve last-good values only for the same workspace and month, clearly marked stale; fallback caches are in memory and do not survive backend/browser restarts.
 
 ## Scratchpad Issues
 

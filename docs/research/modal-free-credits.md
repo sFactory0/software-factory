@@ -31,6 +31,10 @@ There is no documented public API in installed SDK 1.6.4 to fetch the current St
 
 Before implementing “remaining” as an authoritative balance, the parent should resolve whether the UI may assume $30 and whether Modal's Credits adjustment has been verified to mean only the monthly included compute consumed (excluding grants/promotional credits). The documented plan amount is current public pricing and may change; avoid embedding it as an unlabelled invariant.
 
+## Superseding outcome (2026-12-08)
+
+The fixed $30 assumption was rejected after an account without a verified payment method, whose free-usage limit is $1, was reported as having $30 remaining. The dashboard now takes option 3: it shows recorded metered usage and the `Credits` adjustment from Modal's billing summary, and states that remaining credits are unavailable because Modal's API does not expose them. No allowance is assumed or cached as a balance.
+
 ## Official primary sources
 
 - [Modal Pricing](https://modal.com/pricing) — Starter $30/month free credits, included compute categories, separate storage and egress allowances, and Model APIs exclusion.

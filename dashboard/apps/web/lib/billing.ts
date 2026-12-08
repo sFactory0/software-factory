@@ -78,7 +78,7 @@ export class BillingSummaryController {
         ...previous,
         workspaces: previous.workspaces.map((workspace) => ({
           ...workspace,
-          stale: workspace.estimated_used_usd !== null,
+          stale: workspace.metered_cost_usd !== null || workspace.credits_applied_usd !== null,
           error: LOAD_ERROR,
         })),
       } : null;

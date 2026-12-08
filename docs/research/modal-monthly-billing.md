@@ -55,3 +55,7 @@ The user confirmed the consolidated shared understanding and authorized implemen
 Implemented in `sandboxes/sandbox/billing.py`, shared dashboard billing schemas, and the isolated monthly-credit cards/controller on the Sandboxes page. Each lookup reads Modal again; in-memory caches retain last-good results only as failure fallbacks. There is no billing polling or persistent credit state.
 
 A read-only call through the new backend module on 2026-11-30 resolved the active Modal Workspace and returned an estimated $14.83 used and $15.17 remaining for November, with no errors. These changing amounts validate the integration under the accepted assumptions; they are not an independently verified remaining-credit balance. No sandbox was created or terminated.
+
+## Superseding decision (2026-12-08)
+
+The $30 Starter assumption was removed after an account without a verified payment method was added to the dashboard. That workspace has a $1 free-usage limit, but the card reported $0 used and $30 remaining because the backend hardcoded the allowance. The card now shows only the billing summary's metered cost and `Credits` adjustment, reports remaining credits as unavailable because Modal's API does not expose the balance or payment-verification status, and keeps no assumed allowance.
