@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 from urllib.request import urlopen as real_urlopen
+import zoneinfo
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -274,6 +275,18 @@ def test_report_service_stages_cached_roots_and_keeps_last_report_on_failure(tmp
     with pytest.raises(RuntimeError, match="T3 binary failed"):
         service.refresh(time_zone="Europe/London")
     assert service.load() == report
+
+
+def test_time_zone_accepts_browser_alias_from_packaged_tzdata():
+    """Slim host images omit legacy aliases; browsers can still report them."""
+    original = zoneinfo.TZPATH
+    zoneinfo.reset_tzpath([])
+    zoneinfo.ZoneInfo.clear_cache()
+    try:
+        assert normalize_time_zone("Asia/Calcutta") == "Asia/Calcutta"
+    finally:
+        zoneinfo.reset_tzpath(original)
+        zoneinfo.ZoneInfo.clear_cache()
 
 
 def test_report_service_empty_store_and_invalid_time_zone(tmp_path):

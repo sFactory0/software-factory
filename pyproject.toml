@@ -30,6 +30,9 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "PyYAML>=6.0.2",
     "pyrage>=1.4.0",
+    # Legacy IANA aliases such as Asia/Calcutta are absent from slim system tzdata;
+    # browsers can still report them, so zoneinfo needs this fallback database.
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
