@@ -44,7 +44,7 @@ The area of the Factory Dashboard for creating and opening Builder Workspaces, w
 The area of the Factory Dashboard for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode) and, for Codex and Claude, their Sandbox Claims.
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
