@@ -133,6 +133,8 @@ Each report keeps its stages, failures with their kind, the tested revision and 
 
 The Testing Worker claims one queued run at a time and runs it in isolated state: a temporary SQLite database, synthetic dashboard login, private workspaces and free ports, with the real automation Docker/T3 runtime. It passes the live suite only the credentials that suite needs, and it never receives the factory login beyond what it uses to reach the backend. Temporary state is removed after the report is written, including after failures.
 
+On a Staging Factory, a Test Run keeps the factory instance role, so its automation runtime containers carry the staging name and label. `modal-sandbox infra dashboard --staging --down` therefore stops them with the rest of the staging stack, and the Live Factory's worker never reclaims them.
+
 | Variable | Purpose |
 | --- | --- |
 | `FACTORY_TESTING_BACKEND_URL` | Factory Backend base URL the worker polls. |

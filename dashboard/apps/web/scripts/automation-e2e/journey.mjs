@@ -209,11 +209,25 @@ export async function runJourney({
     if (!opened) throw new JourneyError("The Issue link was not found after Refresh Issues");
     await waitFor(() => pathIs(issuePath), "navigation to the Issue workspace", 120_000);
     await waitForText("Issue read:", "the Issue workspace to load", 120_000);
-    await waitFor(
-      () => evaluate(`Boolean(document.querySelector('select[aria-label="Review Provider"]'))`),
-      "the Review issue form",
-      120_000,
-    );
+    const reviewForm = () => evaluate(`Boolean(document.querySelector('select[aria-label="Review Provider"]'))`);
+    let issueRetries = 0;
+    await waitFor(async () => {
+      if (await reviewForm()) return true;
+      // GitHub occasionally answers a read with 503; the page keeps a retry button, so use it
+      // instead of failing the live journey on one transient upstream error.
+      if (issueRetries < 2 && (await text("Issue unavailable"))) {
+        issueRetries += 1;
+        log(`The Issue read was unavailable; refreshing (${issueRetries}/2)`);
+        await evaluate(`(() => {
+          const button = [...document.querySelectorAll('button')].find((item) => item.getAttribute('aria-label') === 'Refresh issue' && !item.disabled);
+          if (!button) return false;
+          button.click();
+          return true;
+        })()`);
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      }
+      return false;
+    }, "the Review issue form", 120_000);
 
     const existing = await activeSession().catch(() => null);
     if (existing && existing.run_id) {
