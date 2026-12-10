@@ -10,6 +10,7 @@ export async function startScreencastRecording({session, outputPath, ffmpegPath 
   let frames = 0;
   let stopped = false;
   let failure = null;
+  let stopWarning = null;
   let stderr = "";
   await mkdir(path.dirname(outputPath), {recursive: true});
   try {
@@ -32,7 +33,12 @@ export async function startScreencastRecording({session, outputPath, ffmpegPath 
     if (stopPromise) return stopPromise;
     stopped = true;
     stopPromise = (async () => {
-      try { await session.call("Page.stopScreencast"); } catch (error) { failure ||= error.message; }
+      try { await session.call("Page.stopScreencast"); } catch (error) {
+        // A stop call can time out on a busy page after every frame has already reached ffmpeg.
+        // Keep the finalized video; the stopped flag already prevents new frames from being written.
+        stopWarning = error.message;
+        log(`The screencast stop call failed after recording (${stopWarning}); finalizing the video`);
+      }
       if (!child) return {status: "failed", reason: failure || `Could not start ${ffmpegPath}`};
       if (child.exitCode === null && child.signalCode === null) {
         try { child.stdin.end(); } catch (error) { failure ||= error.message; }
@@ -49,7 +55,7 @@ export async function startScreencastRecording({session, outputPath, ffmpegPath 
         const {stat} = await import("node:fs/promises");
         const bytes = (await stat(outputPath)).size;
         log(`Recorded ${frames} browser frames (${bytes} bytes)`);
-        return {status: "recorded", bytes, frames};
+        return {status: "recorded", bytes, frames, ...(stopWarning ? {warning: stopWarning} : {})};
       } catch (error) { return {status: "failed", reason: error.message}; }
     })().catch((error) => ({status: "failed", reason: error.message}));
     return stopPromise;

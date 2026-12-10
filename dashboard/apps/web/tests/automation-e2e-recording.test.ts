@@ -5,9 +5,9 @@ import path from "node:path";
 import {startScreencastRecording} from "../scripts/automation-e2e/recording.mjs";
 
 type Frame = {sessionId: number; data: string};
-function session() {
+function session({stopError = null}: {stopError?: string | null} = {}) {
   const handlers = new Map<string, (params: Frame) => void>();
-  return {handlers, call: async (method: string) => { if (!method.startsWith("Page.")) throw new Error(method); return {}; }, on: (name: string, handler: (params: Frame) => void) => handlers.set(name, handler), emit(data = "aGVsbG8=") { handlers.get("Page.screencastFrame")?.({sessionId: 1, data}); }};
+  return {handlers, call: async (method: string) => { if (stopError && method === "Page.stopScreencast") throw new Error(stopError); if (!method.startsWith("Page.")) throw new Error(method); return {}; }, on: (name: string, handler: (params: Frame) => void) => handlers.set(name, handler), emit(data = "aGVsbG8=") { handlers.get("Page.screencastFrame")?.({sessionId: 1, data}); }};
 }
 async function fakeFfmpeg(directory: string, exitCode = 0) {
   const script = path.join(directory, `ffmpeg-${exitCode}.mjs`);
@@ -26,6 +26,18 @@ describe("browser screencast recording", () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "e2e-video-"));
     try { const missing = await startScreencastRecording({session: session(), outputPath: path.join(dir, "missing.mp4"), ffmpegPath: path.join(dir, "absent")}); expect((await missing.stop()).reason).toContain(path.join(dir, "absent")); const s = session(); const bad = await startScreencastRecording({session: s, outputPath: path.join(dir, "bad.mp4"), ffmpegPath: await fakeFfmpeg(dir, 2)}); s.emit(); expect((await bad.stop()).status).toBe("failed"); }
     finally { await rm(dir, {recursive: true, force: true}); }
+  });
+  it("keeps a finalized video when Page.stopScreencast times out", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "e2e-video-"));
+    try {
+      const s = session({stopError: "Page.stopScreencast timed out"});
+      const file = path.join(dir, "video.mp4");
+      const recorder = await startScreencastRecording({session: s, outputPath: file, ffmpegPath: await fakeFfmpeg(dir)});
+      s.emit();
+      const result = await recorder.stop();
+      expect(result).toMatchObject({status: "recorded", frames: 1, warning: "Page.stopScreencast timed out"});
+      expect(result.bytes).toBe((await readFile(file)).length);
+    } finally { await rm(dir, {recursive: true, force: true}); }
   });
   it("fails when no frame arrived", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "e2e-video-"));
