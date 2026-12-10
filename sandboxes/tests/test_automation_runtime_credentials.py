@@ -308,3 +308,11 @@ def test_docker_start_passes_the_staged_opencode_env_file(tmp_path):
     assert runtime.start("image-digest") == "container-id"
     run_args = calls[-1]
     assert run_args[run_args.index("--env-file") + 1] == str(runtime.state / "opencode.env")
+    assert "OPENCODE_CONFIG_DIR=/state/agent-defaults/root/.config/opencode" not in run_args
+
+    config_dir = runtime.state / "agent-defaults/root/.config/opencode"
+    config_dir.mkdir(parents=True)
+    (config_dir / "opencode.json").write_text("{}")
+    assert runtime.start("image-digest") == "container-id"
+    run_args = calls[-1]
+    assert run_args[run_args.index("OPENCODE_CONFIG_DIR=/state/agent-defaults/root/.config/opencode") - 1] == "--env"

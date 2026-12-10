@@ -185,6 +185,15 @@ class RunContainer:
         opencode_env = self.state / "opencode.env"
         if opencode_env.is_file():
             args.extend(("--env-file", str(opencode_env)))
+        # The runtime user cannot traverse /root, so the staged OpenCode config is read
+        # from the writable /state mount instead of its compiled image path.
+        if (self.state / "agent-defaults" / "root" / ".config" / "opencode").is_dir():
+            args.extend(
+                (
+                    "--env",
+                    "OPENCODE_CONFIG_DIR=/state/agent-defaults/root/.config/opencode",
+                )
+            )
         args.extend(
             (
                 "--entrypoint",
