@@ -73,6 +73,10 @@ function decodeContent(row) {
   return Buffer.from(String(row.content || "").replace(/\s/g, ""), "base64").toString("utf8");
 }
 
+function encodePath(file) {
+  return String(file).split("/").map((part) => encodeURIComponent(part)).join("/");
+}
+
 export function githubClient(token, {fetchImpl = fetch} = {}) {
   const headers = {
     Authorization: `Bearer ${token}`,
@@ -127,18 +131,37 @@ export function githubClient(token, {fetchImpl = fetch} = {}) {
       }
     },
     async getRef(repo, branch = "main") {
-      return request("GET", `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`, undefined, {allow404: true});
+      try {
+        return await request("GET", `/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`);
+      } catch (error) {
+        if (error.status === 404 || error.status === 409) return null;
+        throw error;
+      }
     },
     async getCommit(repo, sha) {
       return request("GET", `/repos/${repo}/git/commits/${sha}`);
     },
     async getContents(repo, file, ref) {
-      return request("GET", `/repos/${repo}/contents/${encodeURIComponent(file).replaceAll("%2F", "/")}?ref=${encodeURIComponent(ref)}`, undefined, {allow404: true});
+      return request("GET", `/repos/${repo}/contents/${encodePath(file)}?ref=${encodeURIComponent(ref)}`, undefined, {allow404: true});
     },
     async writeFixture(repo, {message = "Seed automation E2E fixture"} = {}) {
       const ref = await this.getRef(repo);
-      const base = ref?.object?.sha ?? null;
-      const baseCommit = base ? await this.getCommit(repo, base) : null;
+      if (!ref) {
+        // Git Data API blob/tree writes require an existing commit. Use the Contents
+        // API for the first files so an empty repository gets its initial commit.
+        let head = null;
+        for (const [file, content] of Object.entries(FIXTURE_FILES)) {
+          const saved = await request("PUT", `/repos/${repo}/contents/${encodePath(file)}`, {
+            message: `${message}: ${file}`,
+            content: Buffer.from(content, "utf8").toString("base64"),
+            branch: "main",
+          });
+          head = saved.commit?.sha ?? head;
+        }
+        return head;
+      }
+      const base = ref.object?.sha ?? null;
+      const baseCommit = await this.getCommit(repo, base);
       const tree = [];
       for (const [file, content] of Object.entries(FIXTURE_FILES)) {
         const blob = await request("POST", `/repos/${repo}/git/blobs`, {
@@ -154,14 +177,9 @@ export function githubClient(token, {fetchImpl = fetch} = {}) {
       const commit = await request("POST", `/repos/${repo}/git/commits`, {
         message,
         tree: createdTree.sha,
-        parents: base ? [base] : [],
+        parents: [base],
       });
-      if (base) {
-        await request("PATCH", `/repos/${repo}/git/refs/heads/main`, {sha: commit.sha, force: true});
-      } else {
-        await request("POST", `/repos/${repo}/git/refs`, {ref: "refs/heads/main", sha: commit.sha});
-        await request("PATCH", `/repos/${repo}`, {default_branch: "main"});
-      }
+      await request("PATCH", `/repos/${repo}/git/refs/heads/main`, {sha: commit.sha, force: true});
       return commit.sha;
     },
     async ensureFixture(repo, {create = false, reset = false} = {}) {
