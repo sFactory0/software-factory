@@ -1,4 +1,10 @@
-import { BillingSummaryResponseSchema, type BillingSummaryResponse } from "@dashboard/types";
+import {
+  BillingSummaryResponseSchema,
+  type BillingSummaryResponse,
+  type WorkspaceBillingUsage,
+} from "@dashboard/types";
+
+export const PROFILE_USAGE_ACCEPTANCE_THRESHOLD_USD = 25;
 
 type BillingState = {
   data: BillingSummaryResponse | null;
@@ -11,6 +17,60 @@ const LOAD_ERROR = "Billing unavailable. Try Refresh or check your Modal billing
 
 function currentMonth(data: BillingSummaryResponse | undefined | null, now: Date) {
   return data?.cycle_start.slice(0, 7) === now.toISOString().slice(0, 7) ? data : null;
+}
+
+/** Pick the least-used configured Modal Profile, keeping workspace boundaries intact. */
+export function lowestUsageProfile(
+  summary: BillingSummaryResponse | null,
+  profiles: string[],
+  activeProfile: string,
+): { profile: string; usage: WorkspaceBillingUsage } | null {
+  if (!summary || profiles.length === 0) return null;
+  const candidates = summary.workspaces.flatMap((usage, workspaceIndex) => {
+    if (typeof usage.metered_cost_usd !== "number") return [];
+    const members = profiles.filter((profile) => usage.profiles.includes(profile));
+    if (members.length === 0) return [];
+    return [{
+      usage,
+      profile: members.includes(activeProfile) ? activeProfile : members[0],
+      hasActive: usage.profiles.includes(activeProfile),
+      profileIndex: Math.min(...members.map((profile) => profiles.indexOf(profile))),
+      workspaceIndex,
+    }];
+  });
+  candidates.sort((left, right) =>
+    left.usage.metered_cost_usd! - right.usage.metered_cost_usd! ||
+    Number(right.hasActive) - Number(left.hasActive) ||
+    left.profileIndex - right.profileIndex ||
+    left.workspaceIndex - right.workspaceIndex,
+  );
+  const winner = candidates[0];
+  return winner ? { profile: winner.profile, usage: winner.usage } : null;
+}
+
+/** Resolve a profile's workspace from All Profiles first, then its own summary. */
+export function recordedUsageForProfile(
+  profile: string,
+  allProfiles: BillingSummaryResponse | null,
+  profileSummary: BillingSummaryResponse | null,
+): WorkspaceBillingUsage | null {
+  return allProfiles?.workspaces.find((workspace) => workspace.profiles.includes(profile)) ??
+    profileSummary?.workspaces.find((workspace) => workspace.profiles.includes(profile)) ?? null;
+}
+
+export function isProfileUsageOverThreshold(usage: WorkspaceBillingUsage | null): boolean {
+  return typeof usage?.metered_cost_usd === "number" &&
+    usage.metered_cost_usd > PROFILE_USAGE_ACCEPTANCE_THRESHOLD_USD;
+}
+
+export function canLaunchWithProfileUsage(
+  overLimit: boolean,
+  accepted: boolean,
+  submitting: boolean,
+  launchBlocked: boolean,
+  reviewedSignIns: boolean,
+): boolean {
+  return !submitting && !launchBlocked && reviewedSignIns && (!overLimit || accepted);
 }
 
 export function billingPeriod(start: string, end: string): string {

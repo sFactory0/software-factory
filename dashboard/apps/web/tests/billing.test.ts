@@ -1,9 +1,16 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BillingSummaryResponse } from "@dashboard/types";
+import type { BillingSummaryResponse, WorkspaceBillingUsage } from "@dashboard/types";
 import { MonthlyCreditsView } from "@/components/monthly-credits";
-import { BillingSummaryController, billingPeriod } from "@/lib/billing";
+import {
+  BillingSummaryController,
+  billingPeriod,
+  canLaunchWithProfileUsage,
+  isProfileUsageOverThreshold,
+  lowestUsageProfile,
+  recordedUsageForProfile,
+} from "@/lib/billing";
 
 const now = () => new Date("2026-11-30T10:00:00Z");
 function payload(credits = 14.8): BillingSummaryResponse {
@@ -17,6 +24,82 @@ function payload(credits = 14.8): BillingSummaryResponse {
     }],
   };
 }
+
+function workspace(profiles: string[], cost: number | null, stale = false): WorkspaceBillingUsage {
+  return {
+    workspace_name: profiles.join("-"), profiles,
+    cycle_start: "2026-11-01T00:00:00+00:00", cycle_end: "2026-12-01T00:00:00+00:00",
+    metered_cost_usd: cost, credits_applied_usd: null, fetched_at: null, stale, error: null,
+  };
+}
+
+function summary(workspaces: WorkspaceBillingUsage[]): BillingSummaryResponse {
+  return { cycle_start: "2026-11-01T00:00:00+00:00", cycle_end: "2026-12-01T00:00:00+00:00", workspaces };
+}
+
+describe("fresh launch billing decisions", () => {
+  it("chooses the lowest usage workspace instead of the first workspace", () => {
+    expect(lowestUsageProfile(summary([workspace(["alpha"], 18), workspace(["beta"], 4)]), ["alpha", "beta"], "alpha")?.profile)
+      .toBe("beta");
+  });
+
+  it("ignores null usage instead of ranking it as zero", () => {
+    expect(lowestUsageProfile(summary([workspace(["alpha"], null), workspace(["beta"], 2)]), ["alpha", "beta"], "alpha")?.profile)
+      .toBe("beta");
+  });
+
+  it("includes same-month stale numeric usage in the ranking", () => {
+    const staleLow = workspace(["beta"], 3, true);
+    expect(lowestUsageProfile(summary([workspace(["alpha"], 8), staleLow]), ["alpha", "beta"], "alpha")?.usage)
+      .toBe(staleLow);
+  });
+
+  it("ignores workspace members absent from the configured profile list", () => {
+    expect(lowestUsageProfile(summary([workspace(["removed"], 0), workspace(["alpha"], 5)]), ["alpha", "beta"], "alpha")?.profile)
+      .toBe("alpha");
+  });
+
+  it("uses the active member or the earliest configured member for shared workspaces", () => {
+    const shared = summary([workspace(["beta", "alpha"], 5)]);
+    expect(lowestUsageProfile(shared, ["alpha", "beta"], "beta")?.profile).toBe("beta");
+    expect(lowestUsageProfile(shared, ["alpha", "beta"], "other")?.profile).toBe("alpha");
+  });
+
+  it("breaks equal usage ties toward the workspace containing the active profile", () => {
+    expect(lowestUsageProfile(
+      summary([workspace(["alpha"], 5), workspace(["beta"], 5)]),
+      ["alpha", "beta"], "beta",
+    )?.profile).toBe("beta");
+  });
+
+  it("returns no selection when no configured workspace has numeric usage", () => {
+    expect(lowestUsageProfile(summary([workspace(["alpha"], null), workspace(["removed"], 1)]), ["alpha", "beta"], "alpha"))
+      .toBeNull();
+  });
+
+  it("uses All Profiles workspace coverage before the selected profile summary", () => {
+    const allWorkspace = workspace(["alpha", "beta"], 29);
+    expect(recordedUsageForProfile("beta", summary([allWorkspace]), summary([workspace(["beta"], 3)])))
+      .toBe(allWorkspace);
+  });
+
+  it.each([
+    [workspace(["alpha"], 25), false],
+    [workspace(["alpha"], 25.01), true],
+    [workspace(["alpha"], null), false],
+    [workspace(["alpha"], 26, true), true],
+  ] as const)("blocks only numeric usage strictly over $25 (%s)", (usage, expected) => {
+    expect(isProfileUsageOverThreshold(usage)).toBe(expected);
+  });
+
+  it("requires acceptance over limit and keeps the existing launch blockers", () => {
+    expect(canLaunchWithProfileUsage(true, false, false, false, true)).toBe(false);
+    expect(canLaunchWithProfileUsage(true, true, false, false, true)).toBe(true);
+    expect(canLaunchWithProfileUsage(false, false, true, false, true)).toBe(false);
+    expect(canLaunchWithProfileUsage(false, false, false, true, true)).toBe(false);
+    expect(canLaunchWithProfileUsage(false, false, false, false, false)).toBe(false);
+  });
+});
 
 afterEach(() => vi.useRealTimers());
 
@@ -124,6 +207,42 @@ describe("modal workspace usage cards", () => {
     expect(html).not.toContain("Assumes $30");
     expect(html).not.toContain("$30.00");
     expect(html).not.toContain("Estimated remaining");
+  });
+
+  it("shows the over-$25 acceptance checkbox and disables launch from cached profile usage", async () => {
+    const profile = "billing-static-gate-profile";
+    const current = new Date();
+    const start = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1)).toISOString();
+    const end = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 1)).toISOString();
+    const data: BillingSummaryResponse = {
+      cycle_start: start, cycle_end: end,
+      workspaces: [{
+        workspace_name: "static-gate-workspace", profiles: [profile],
+        cycle_start: start, cycle_end: end, metered_cost_usd: 25.01,
+        credits_applied_usd: null, fetched_at: current.toISOString(), stale: false, error: null,
+      }],
+    };
+    const controller = new BillingSummaryController(profile, vi.fn<typeof fetch>().mockResolvedValue(Response.json(data)));
+    await controller.refresh();
+
+    const { createElement } = await import("react");
+    const { FreshSandboxModal } = await import("@/components/modals/fresh-sandbox-modal");
+    const { EMPTY_T3_CONNECT } = await import("@/lib/t3-connect");
+    const { renderWithDashboard } = await import("./support/render");
+    const html = renderWithDashboard(createElement(FreshSandboxModal, {
+      open: true,
+      profiles: [{ name: profile, active: true }],
+      selectedProfile: profile,
+      t3Connect: EMPTY_T3_CONNECT,
+      onClose: () => {},
+      onToast: () => {},
+      onLaunched: () => {},
+    }));
+
+    expect(html).toContain("I accept usage over $25 for this profile");
+    // Scope the check to the Launch Sandbox button's own opening tag, not any earlier disabled button.
+    const launchButton = html.split("<button").find((segment) => segment.includes("<span>Launch Sandbox</span>"));
+    expect(launchButton?.slice(0, launchButton.indexOf(">"))).toContain('disabled=""');
   });
 
   it("keeps workspaces separate and marks retained values stale", () => {

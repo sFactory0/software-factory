@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   buildFreshOptionPayload,
   initialFreshOptionValues,
@@ -9,7 +9,14 @@ import {
   type ProfileInfo,
 } from "@dashboard/types";
 import { Box, Code2, Loader2, Plus, X } from "lucide-react";
-import { consumeSseStream, copyToClipboard, extractApiError } from "@/lib/format";
+import { consumeSseStream, copyToClipboard, extractApiError, formatUsdCost } from "@/lib/format";
+import {
+  BillingSummaryController,
+  canLaunchWithProfileUsage,
+  isProfileUsageOverThreshold,
+  lowestUsageProfile,
+  recordedUsageForProfile,
+} from "@/lib/billing";
 import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
 import { createSignInPreviewObserver, emptySignInPreview, reviewedSignInPreview } from "@/lib/launch-sign-in-preview";
 import { BlockedNotice } from "@/components/blocked-notice";
@@ -53,6 +60,61 @@ function FreshSandboxModalContent({
     profile: defaultProfile,
   }));
   const profile = typeof optionValues.profile === "string" ? optionValues.profile : "";
+  const [profileTouched, setProfileTouched] = useState(false);
+  const [acceptedProfile, setAcceptedProfile] = useState<string | null>(null);
+  const allProfilesController = useMemo(() => new BillingSummaryController("all"), []);
+  const allProfilesState = useSyncExternalStore(
+    allProfilesController.subscribe,
+    allProfilesController.getSnapshot,
+    allProfilesController.getSnapshot,
+  );
+  const profileController = useMemo(() => new BillingSummaryController(profile), [profile]);
+  const profileState = useSyncExternalStore(
+    profileController.subscribe,
+    profileController.getSnapshot,
+    profileController.getSnapshot,
+  );
+  const autoSelectionApplies = selectedProfile === "all" && profiles.length >= 2 && !profileTouched;
+  const allProfilesActive = selectedProfile === "all" && profiles.length >= 2;
+  const usageProfileNames = profiles.map((item) => item.name);
+  const automaticSelection = allProfilesActive
+    ? lowestUsageProfile(allProfilesState.data, usageProfileNames, activeProf)
+    : null;
+
+  useEffect(() => {
+    if (!allProfilesActive || allProfilesState.data) return;
+    void allProfilesController.refresh();
+    return () => allProfilesController.dispose();
+  }, [allProfilesActive, allProfilesController, allProfilesState.data]);
+
+  useEffect(() => {
+    const allUsage = recordedUsageForProfile(profile, allProfilesState.data, null);
+    if (!profile || allUsage || profileState.data ||
+      (allProfilesActive && !allProfilesState.data && !allProfilesState.error)) return;
+    void profileController.refresh();
+    return () => profileController.dispose();
+  }, [allProfilesActive, allProfilesState.data, allProfilesState.error, profile, profileController, profileState.data]);
+
+  useEffect(() => {
+    if (!autoSelectionApplies || !automaticSelection || automaticSelection.profile === profile) return;
+    // The controller result is external state; sync the form's selected profile to it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAcceptedProfile(null);
+    setOptionValues((previous) => ({ ...previous, profile: automaticSelection.profile }));
+  }, [autoSelectionApplies, automaticSelection, profile]);
+
+  useEffect(() => () => {
+    allProfilesController.dispose();
+    profileController.dispose();
+  }, [allProfilesController, profileController]);
+
+  const recordedUsage = recordedUsageForProfile(
+    profile,
+    allProfilesState.data,
+    profileState.data,
+  );
+  const usageOverLimit = isProfileUsageOverThreshold(recordedUsage);
+  const acceptedUsage = acceptedProfile === profile;
   const [repo, setRepo] = useState(defaultRepository);
   const [githubBranch, setGithubBranch] = useState("main");
   const [name, setName] = useState("");
@@ -65,6 +127,13 @@ function FreshSandboxModalContent({
   const [signInView, setSignInView] = useState(emptySignInPreview);
   const [signInObserver] = useState(() => createSignInPreviewObserver((...args) => fetch(...args), setSignInView));
   const reviewedSignIns = reviewedSignInPreview(signInView, profile);
+  const canLaunch = canLaunchWithProfileUsage(
+    usageOverLimit,
+    acceptedUsage,
+    submitting,
+    launchBlocked,
+    Boolean(reviewedSignIns),
+  );
 
   useEffect(() => {
     void signInObserver.load(profile);
@@ -80,7 +149,7 @@ function FreshSandboxModalContent({
   }, [logs]);
 
   async function handleLaunch() {
-    if (submitting || !reviewedSignIns) return;
+    if (!canLaunch) return;
     if (mode === "repo" && !repo.trim()) {
       onToast("Target repository is required in repository mode.", "error");
       return;
@@ -204,10 +273,21 @@ function FreshSandboxModalContent({
             <ProfileOptionSelect
               profiles={profiles}
               value={profile}
-              onChange={(nextProfile) =>
-                setOptionValues((prev) => ({ ...prev, profile: nextProfile }))
-              }
+              onChange={(nextProfile) => {
+                setProfileTouched(true);
+                setAcceptedProfile(null);
+                setOptionValues((prev) => ({ ...prev, profile: nextProfile }));
+              }}
             />
+            {autoSelectionApplies && (
+              <p className="-mt-3 text-[11px] text-muted" aria-live="polite">
+                {automaticSelection
+                  ? `Lowest Recorded Usage: ${automaticSelection.profile} · ${formatUsdCost(automaticSelection.usage.metered_cost_usd)} this month`
+                  : allProfilesState.loading || (!allProfilesState.data && !allProfilesState.error)
+                    ? "Recorded Usage loading…"
+                    : `Recorded Usage unavailable; using ${activeProf}`}
+              </p>
+            )}
 
             {mode === "repo" ? (
               <div className="space-y-3">
@@ -354,6 +434,22 @@ function FreshSandboxModalContent({
 
         <BlockedNotice featureId="launch-sandbox" className="pt-2" />
 
+        {usageOverLimit && recordedUsage && (
+          <div className="flex flex-col gap-2 border-t border-hairline pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-warning">Recorded Usage for {profile}: {formatUsdCost(recordedUsage.metered_cost_usd)}</p>
+            <label className="flex items-center gap-2 text-xs text-body cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={acceptedUsage}
+                disabled={submitting}
+                onChange={(event) => setAcceptedProfile(event.currentTarget.checked ? profile : null)}
+                className="rounded border-hairline text-primary focus:ring-0"
+              />
+              <span>I accept usage over $25 for this profile</span>
+            </label>
+          </div>
+        )}
+
         <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-hairline flex-shrink-0">
           <button
             type="button"
@@ -365,7 +461,7 @@ function FreshSandboxModalContent({
           </button>
           <button
             type="button"
-            disabled={submitting || launchBlocked || !reviewedSignIns}
+            disabled={!canLaunch}
             onClick={() => void handleLaunch()}
             className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-medium text-on-primary shadow-sm disabled:opacity-50"
           >
