@@ -79,7 +79,7 @@ services:
       WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:-}
       GH_TOKEN: ${GH_TOKEN:-}
       GH_ORG_NAME: ${GH_ORG_NAME:-}
-      FACTORY_REVISION: ${FACTORY_TESTING_REVISION:-unknown}
+      FACTORY_REVISION: ${SOFTWARE_FACTORY_COMMIT:-unknown}
     volumes:
       - ./.data/testing-reports:/app/.data/testing-reports
       - ${FACTORY_TESTING_HOST_STATE_DIR:-/opt/factory-staging/.testing-state}:${FACTORY_TESTING_HOST_STATE_DIR:-/opt/factory-staging/.testing-state}

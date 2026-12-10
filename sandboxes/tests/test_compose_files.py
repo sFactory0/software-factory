@@ -94,6 +94,8 @@ def test_staging_stack_uses_unique_service_names_and_a_private_network():
     assert services["factory-staging-backend"]["networks"] == ["dbhost-network", "private"]
     assert services["factory-staging-automation-worker"]["networks"] == ["private"]
     assert services["factory-staging-testing-worker"]["networks"] == ["private"]
+    # The runner image's build revision is authoritative; do not overwrite it with an unused unset variable.
+    assert services["factory-staging-testing-worker"]["environment"]["FACTORY_REVISION"] == "${SOFTWARE_FACTORY_COMMIT:-unknown}"
 
 
 def test_production_stack_keeps_internal_traffic_on_its_own_private_network():
@@ -103,5 +105,6 @@ def test_production_stack_keeps_internal_traffic_on_its_own_private_network():
     assert prod["networks"]["private"]["name"] == "${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}-private"
     assert services["automation-worker"]["networks"] == ["private"]
     assert services["testing-worker"]["networks"] == ["private"]
+    assert services["testing-worker"]["environment"]["FACTORY_REVISION"] == "${SOFTWARE_FACTORY_COMMIT:-unknown}"
     assert "private" in services["factory-backend"]["networks"]
     assert "private" in services["web"]["networks"]
