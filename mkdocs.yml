@@ -273,6 +273,7 @@ nav:
     - '0183: Test Runs Execute on a Dedicated Testing Worker': adr/0183-test-runs-execute-on-a-dedicated-testing-worker.md
     - '0184: A Staging Factory Runs Beside the Live Factory on the Factory Host': adr/0184-a-staging-factory-runs-beside-the-live-factory.md
     - '0185: The Factory Host Connection Lives in the Factory Dashboard': adr/0185-factory-host-connection-in-the-factory-dashboard.md
+    - '0186: Trusted Devices Reach the Factory Host and GitHub': adr/0186-trusted-devices-reach-the-factory-host-and-github.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

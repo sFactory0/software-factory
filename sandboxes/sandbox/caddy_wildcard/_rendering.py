@@ -11,13 +11,13 @@ DEFAULT_DASHBOARD_WEB_UPSTREAM = "sandbox-dashboard-web:3000"
 DEFAULT_FACTORY_BACKEND_UPSTREAM = "factory-backend:8000"
 DEFAULT_S3_UPSTREAM = "resources-seaweedfs:8333"
 DEFAULT_RESOURCES_SUBDOMAIN = "resources"
-# Public paths served by the Factory Backend rather than the Next.js dashboard. Sandboxes authenticate with
-# writer-scoped Bearer tokens, so these must bypass the dashboard's Basic Auth gate (ADR 0171).
+# Public paths served by the Factory Backend rather than the Next.js dashboard. Sandboxes and trusted devices
+# authenticate with scoped Bearer tokens, so these must bypass the dashboard's Basic Auth gate (ADR 0171, 0186).
 DASHBOARD_CLI_PATHS = (
     "/launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles "
     "/api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release "
     "/api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release "
-    "/api/t3-usage/* /api/internal/maintenance/*"
+    "/api/t3-usage/* /api/device-access/* /api/internal/maintenance/*"
 )
 
 SITES_IMPORT_PATTERN = re.compile(

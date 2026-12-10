@@ -6,6 +6,7 @@ export type SettingsSectionId =
   | "prompts"
   | "host-defaults"
   | "connections"
+  | "devices"
   | "providers"
   | "model-fallback"
   | "quota-refresher"
@@ -189,6 +190,26 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
   {
+    id: "devices",
+    group: "integrations",
+    label: "Devices",
+    description: "Computers that run T3 Code and have operator-approved Factory Host SSH and GitHub access installed by Factory.",
+    entries: [
+      {
+        id: "settings-trusted-devices-add",
+        label: "Add a device",
+        description: "Connect with a T3 Pairing URL, confirm the device, and install Factory Host and GitHub access.",
+        keywords: ["device", "computer", "t3", "pairing", "url", "ssh", "github", "install"],
+      },
+      {
+        id: "settings-trusted-devices",
+        label: "Trusted Devices",
+        description: "Test, refresh, or remove access installed on a computer.",
+        keywords: ["device", "access", "test", "refresh", "remove", "trusted"],
+      },
+    ],
+  },
+  {
     id: "providers",
     group: "integrations",
     label: "Providers",
@@ -334,6 +355,8 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-issue-improvement": "prompts",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
+  "settings-trusted-devices": "devices",
+  "settings-trusted-devices-add": "devices",
   "settings-providers": "providers",
   "settings-opencode": "connections",
   "settings-opencode-go": "connections",

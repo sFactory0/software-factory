@@ -27,6 +27,11 @@ def create_app(
     )
     app_instance.include_router(web_module.host_router)
     app_instance.include_router(web_module.router)
+    # Trusted-device delivery authenticates with its own short-lived or device-bound Bearer token;
+    # Caddy routes /api/device-access/* straight to this backend, so it must not inherit Basic Auth.
+    from sandbox.trusted_devices import device_router as trusted_device_router
+
+    app_instance.include_router(trusted_device_router)
     # Automation registration owns request-aware dashboard/scoped auth and must
     # not inherit the global dashboard Basic-auth dependency.
     app_instance.include_router(

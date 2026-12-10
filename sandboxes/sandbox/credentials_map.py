@@ -136,6 +136,15 @@ CREDENTIALS: tuple[Credential, ...] = (
     ),
     Credential(
         group=GROUPS[1],
+        names=("FACTORY_PUBLIC_URL",),
+        purpose="Optional public origin another device uses to reach the Factory Backend for Trusted Device access; "
+        "defaults to `https://APPS_BASE_DOMAIN`.",
+        location="Factory-root `.env`; the Staging Factory Compose file sets `https://staging.<APPS_BASE_DOMAIN>`.",
+        holders="Operator machine and Factory Host. Not a secret.",
+        note="optional; Trusted Device delivery override",
+    ),
+    Credential(
+        group=GROUPS[1],
         names=("GH_TOKEN", "GITHUB_TOKEN"),
         purpose="GitHub and Central Config Store access for clones, pushes, issues and deployment workers.",
         location="Factory-root `.env` for the deployment copy; Host Configuration key `gh_token` for the runtime copy.",

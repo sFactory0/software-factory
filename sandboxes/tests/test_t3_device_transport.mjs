@@ -22,6 +22,13 @@ import {
   signer,
   ticketAndSocket,
 } from "../sandbox/t3_device_client/transport.mjs";
+import {
+  pairingTarget,
+  parseProbe,
+  probe,
+  probeCommand,
+  run as runAccess,
+} from "../sandbox/t3_device_client/access.mjs";
 
 const decodeJwt = (proof) => JSON.parse(Buffer.from(proof.split(".")[1], "base64url").toString());
 const NATIVE_T3 = fs.existsSync("/opt/t3/t3") ? "/opt/t3/t3" : null;
@@ -471,8 +478,72 @@ test("isolated native T3 v0.1.11 server handles pairing exchange, minimal scopes
     } finally {
       readRpc.close();
     }
+
+    const accessPairing = JSON.parse(execFileSync(NATIVE_T3, [
+      "auth", "pairing", "create", "--base-dir", baseDir,
+      "--scope", "terminal:read", "--scope", "terminal:operate", "--scope", "orchestration:read", "--json",
+    ], { env, encoding: "utf8" }));
+    const probed = await probe({
+      pairingUrl: `${httpBaseUrl}/pair#token=${encodeURIComponent(accessPairing.credential)}`,
+      allowLoopback: true,
+    });
+    assert.equal(probed.environment.environmentId, environmentId);
+    assert.equal(probed.device.os, "Linux");
+    assert.equal(probed.device.tools.curl, true);
+    const accessRun = await runAccess({
+      origin: probed.session.httpBaseUrl,
+      identity: probed.identity,
+      session: probed.session,
+      command: "printf 'ACCESS-OK\\n'",
+      timeout: 30000,
+      allowLoopback: true,
+    });
+    assert.match(accessRun.output, /ACCESS-OK/);
+    assert.equal(accessRun.exit_code, 0);
   } finally {
     try { process.kill(-server.pid, "SIGTERM"); } catch {}
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+
+test("pairing target accepts direct, query, and hosted pairing URLs", () => {
+  assert.deepEqual(pairingTarget("https://remote.example.com/pair#token=pairing-token"), {
+    origin: "https://remote.example.com", token: "pairing-token", allowLoopback: false,
+  });
+  assert.deepEqual(pairingTarget("https://remote.example.com/pair?token=query-token"), {
+    origin: "https://remote.example.com", token: "query-token", allowLoopback: false,
+  });
+  const hosted = pairingTarget("https://app.t3.codes/pair?host=https%3A%2F%2Fdesktop.example.com&token=hosted-token");
+  assert.equal(hosted.origin, "https://desktop.example.com");
+  assert.equal(hosted.token, "hosted-token");
+  assert.throws(() => pairingTarget("ftp://remote.example.com/pair#token=x"), (error) => error.code === "protocol");
+  assert.throws(() => pairingTarget("https://remote.example.com/pair"), (error) => error.code === "protocol");
+});
+
+test("probe output parses the device details and never uses a literal begin marker in the command", () => {
+  const command = probeCommand();
+  assert.ok(command.includes("'__SF_PROBE_' 'BEGIN__'"));
+  assert.ok(command.includes("'__SF_PROBE_' 'END__'"));
+  assert.ok(!command.includes("__SF_PROBE_BEGIN__"));
+  const output = [
+    "root@box:/# printf '__SF_PROBE_' 'BEGIN__'",
+    "__SF_PROBE_BEGIN__",
+    "os=Linux",
+    "arch=x86_64",
+    "hostname=box",
+    "user=owner",
+    "home=/home/owner",
+    "tool.curl=yes",
+    "tool.openssl=yes",
+    "tool.ssh-keygen=yes",
+    "tool.ssh=yes",
+    "tool.git=no",
+    "__SF_PROBE_END__",
+  ].join("\n");
+  assert.deepEqual(parseProbe(output), {
+    os: "Linux", arch: "x86_64", hostname: "box", user: "owner", home: "/home/owner", t3Version: null,
+    tools: { curl: true, openssl: true, sshKeygen: true, ssh: true, git: false },
+  });
+  assert.throws(() => parseProbe("no markers"), (error) => error.code === "unsupported");
 });

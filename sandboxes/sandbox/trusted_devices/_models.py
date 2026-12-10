@@ -1,0 +1,76 @@
+"""Trusted Device state and the public projection the Dashboard consumes."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+def now_iso() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+class DeviceRecord(BaseModel):
+    """One operator-approved device. The identity, session, and token hashes never leave the store."""
+
+    id: str
+    name: str
+    environment_id: str
+    origin: str
+    platform: dict[str, Any] = Field(default_factory=dict)
+    device: dict[str, Any] = Field(default_factory=dict)
+    identity: dict[str, Any] = Field(default_factory=dict)
+    session: dict[str, Any] | None = None
+    install_token_hash: str | None = None
+    install_token_expires_at: float = 0
+    install_certificate: str | None = None
+    ssh_public_key: str | None = None
+    client_token_hash: str | None = None
+    access_state: str = "pending"
+    status: str = "pending"
+    error: str | None = None
+    access: dict[str, Any] = Field(default_factory=dict)
+    device_cleaned: bool = False
+    host_key_removed: bool = False
+    last_checked_at: str | None = None
+    last_action: dict[str, Any] | None = None
+    created_at: str = Field(default_factory=now_iso)
+    updated_at: str = Field(default_factory=now_iso)
+    generation: int = 0
+
+
+class DeviceState(BaseModel):
+    devices: list[DeviceRecord] = Field(default_factory=list)
+    revision: int = 0
+
+
+def public_device(row: DeviceRecord) -> dict[str, Any]:
+    """Everything the Dashboard may see; no pairing credential, session, certificate, or token hash."""
+    return {
+        "id": row.id,
+        "name": row.name,
+        "environment_id": row.environment_id,
+        "platform": {
+            "os": row.platform.get("os") or row.device.get("os"),
+            "arch": row.platform.get("arch") or row.device.get("arch"),
+            "server_version": row.platform.get("server_version"),
+            "hostname": row.device.get("hostname"),
+        },
+        "status": row.status,
+        "access_state": row.access_state,
+        "error": row.error,
+        "access": {
+            "factory_host": bool(row.access.get("factory_host")),
+            "github": bool(row.access.get("github")),
+            "organization": row.access.get("organization"),
+            "host": row.access.get("host"),
+            "user": row.access.get("user"),
+            "port": row.access.get("port"),
+        },
+        "last_checked_at": row.last_checked_at,
+        "last_action": row.last_action,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }

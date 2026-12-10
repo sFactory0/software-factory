@@ -39,6 +39,7 @@ def include_routers(router) -> None:
     from sandbox.testing import create_router as create_testing_router
     from sandbox.t3_connect import create_router as create_t3_connect_router
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
+    from sandbox.trusted_devices import management_router as trusted_devices_router
     from sandbox.writing_model import settings_router
 
     for feature in (
@@ -71,6 +72,7 @@ def include_routers(router) -> None:
         issue_router,
         t3_pairing_router,
         host_t3_router,
+        trusted_devices_router,
         create_t3_connect_router(),
         create_device_signins_router(),
         dashboard_deploy_router,

@@ -318,6 +318,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       prompts: promptsDirty,
       "host-defaults": hostDefaultsDirty,
       connections: connectionsDirty,
+      devices: false,
       providers: false,
       "model-fallback": modelFallbackDirty,
       "quota-refresher": quotaDirty,

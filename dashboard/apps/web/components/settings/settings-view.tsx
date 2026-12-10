@@ -6,6 +6,7 @@ import { useFactorySettings } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
 import { BackupTransferSection } from "./backup-transfer-section";
 import { ConnectionsSection } from "./connections-section";
+import { DevicesSection } from "./devices-section";
 import { GeneralSettingsSection } from "./general-section";
 import { HostDefaultsSection } from "./host-defaults-section";
 import { ModelFallbackSection } from "./model-fallback-section";
@@ -28,6 +29,7 @@ const SECTION_PANELS: Record<SettingsSectionId, ComponentType> = {
   prompts: PromptsSection,
   "host-defaults": HostDefaultsSection,
   connections: ConnectionsSection,
+  devices: DevicesSection,
   providers: ProvidersSection,
   "model-fallback": ModelFallbackSection,
   "quota-refresher": QuotaRefresherSection,
@@ -89,6 +91,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
     prompts: false,
     "host-defaults": false,
     connections: false,
+    devices: false,
     providers: false,
     "model-fallback": false,
     "quota-refresher": false,

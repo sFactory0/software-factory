@@ -82,7 +82,7 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the nine sections under Workspace, Integrations, and Data", () => {
+  it("defines the ten sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
@@ -90,6 +90,7 @@ describe("Factory Settings section registry, routing, and search", () => {
       ["workspace", "orchestration", "Orchestration"],
       ["workspace", "host-defaults", "Host Defaults"],
       ["integrations", "connections", "Connections"],
+      ["integrations", "devices", "Devices"],
       ["integrations", "providers", "Providers"],
       ["integrations", "model-fallback", "Model Fallback"],
       ["integrations", "quota-refresher", "Quota Refresher"],
@@ -106,6 +107,7 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-writing-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-subagent-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-connections")).toBe("connections");
+    expect(resolveSettingsSection(null, "#settings-trusted-devices")).toBe("devices");
     expect(resolveSettingsSection(null, "#settings-providers")).toBe("providers");
     expect(resolveSettingsSection(null, "#settings-providers-codex")).toBe("providers");
     expect(resolveSettingsSection(null, "#settings-opencode")).toBe("connections");
@@ -127,7 +129,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(9);
+    expect(filterSettingsSections("")).toHaveLength(10);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -154,7 +156,7 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(rawYaml[0].matchingEntries.map((entry) => entry.id)).toContain("settings-orchestration-yaml");
 
     const integrations = filterSettingsSections("integrations");
-    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "providers", "model-fallback", "quota-refresher"]);
+    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "devices", "providers", "model-fallback", "quota-refresher"]);
     expect(integrations.every((r) => r.matchingEntries.length === 0)).toBe(true);
 
     const signIns = filterSettingsSections("device sign-in");
@@ -166,7 +168,7 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(workspace[4].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
 
     const combined = filterSettingsSections("host ssh");
-    expect(combined.map((r) => r.section.id)).toEqual(["host-defaults"]);
+    expect(combined.map((r) => r.section.id)).toEqual(["host-defaults", "devices"]);
     expect(combined[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
 
     expect(filterSettingsSections("nonexistent-xyz")).toEqual([]);
@@ -217,6 +219,7 @@ describe("Factory Settings single-section layout", () => {
       prompts: true,
       "host-defaults": false,
       connections: false,
+      devices: false,
       providers: false,
       "model-fallback": false,
       "quota-refresher": false,
@@ -259,6 +262,7 @@ describe("Factory Settings single-section layout", () => {
         prompts: false,
         "host-defaults": false,
         connections: false,
+        devices: false,
         providers: false,
         "model-fallback": false,
         "quota-refresher": false,

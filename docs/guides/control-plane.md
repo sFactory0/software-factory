@@ -389,6 +389,15 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `PUT` | `/api/host-config/modal-profiles/{name}/token` | Basic | Replace a profile's token ID and secret after Modal confirms them; the name and environment never change. |
 | `PUT` | `/api/host-config/modal-profiles/{name}/default` | Basic | Make one profile the default; exactly one profile is the default. |
 | `DELETE` | `/api/host-config/modal-profiles/{name}` | Basic | Remove a profile unless it is the default of several, or a running sandbox, Builder Workspace, or Sandbox Claim uses it; the error says which. |
+| `GET` | `/api/trusted-devices` | Basic | List Trusted Devices, their installed Factory Host and GitHub access, and what the saved Connections can deliver |
+| `POST` | `/api/trusted-devices/probe` | Basic | Exchange a single-use T3 Pairing URL, check the pinned T3 Code version and required tools, and create a pending Trusted Device |
+| `POST` | `/api/trusted-devices/{device_id}/install` | Basic | Mint a one-time install token and run the device installer through T3 terminal |
+| `POST` | `/api/trusted-devices/{device_id}/test` | Basic | Run the device agent's access check and update the reported Factory Host and GitHub status |
+| `POST` | `/api/trusted-devices/{device_id}/refresh` | Basic | Re-apply the current saved Factory Host and GitHub Connections on the device |
+| `DELETE` | `/api/trusted-devices/{device_id}` | Basic | Dismiss a pending device, or remove its installed files and Factory Host authorized key |
+| `GET` | `/api/device-access/installer.sh` | Install Bearer token | Serve the device installer script for the `device` query parameter; Caddy routes this public path directly to the Factory Backend |
+| `POST` | `/api/device-access/install` | Install Bearer token | Bind the device-generated certificate and SSH key and return the encrypted access bundle |
+| `POST` | `/api/device-access/bundle` | Device Bearer token | Return the current saved Connections encrypted to the certificate bound at install |
 | `GET` | `/api/t3-usage/manifest` | Scoped bearer credential | List authoritative `records-1` usage files (`path`, `size`, `mtime_ns`, `sha256`); allowed read-only during maintenance. |
 | `GET` | `/api/t3-usage/bundle` | Scoped bearer credential | Download a gzip tarball snapshot of requested or all `records-1` usage files; allowed read-only during maintenance. |
 | `GET` | `/api/t3-usage/files/{rel_path}` | Scoped bearer credential | Download one allowed usage artifact (`X-Sha256`, `X-Mtime-Ns`); allowed read-only during maintenance. |

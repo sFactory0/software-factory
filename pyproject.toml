@@ -65,6 +65,7 @@ shared = ["*", "skills/**/*", "startup.d/**/*"]
 "shared.image" = ["*.yaml"]
 "shared.model_fallback" = ["*.mjs"]
 "sandbox.t3_device_client" = ["*.mjs"]
+"sandbox.trusted_devices" = ["*.sh"]
 
 [tool.pytest.ini_options]
 addopts = ["-n", "4", "--dist=worksteal"]

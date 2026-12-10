@@ -45,7 +45,7 @@ The **Factory Settings → Integrations** section for managing the saved Sign-in
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -409,6 +409,10 @@ The OpenCode coding-agent integration available through T3 Code in a Development
 
 **Pairing URL**:
 An access link authorizing a browser or desktop app to connect to a Development Sandbox's or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168).
+
+**Trusted Device**:
+An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added by pasting a Pairing URL in **Factory Settings → Devices**, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard. It is not a Device Sign-in.
+_Avoid_: Paired device, managed device, T3 device
 
 **Factory Host T3 Code Server**:
 The persistent T3 Code Server on the Factory Host, used for host administration and reached at `t3.<APPS_BASE_DOMAIN>`. It is separate from Development Sandboxes and Automation Runs and shares its state directory with the Factory Backend (ADR 0168).

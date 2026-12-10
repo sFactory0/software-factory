@@ -127,4 +127,82 @@ class DeviceClient:
         return result
 
 
-__all__ = ["DeviceClient", "RemoteError"]
+class AccessClient:
+    """Terminal access to a device reached through a one-time T3 Pairing URL.
+
+    The pairing exchange and every command run inside the packaged Node wire client, so the
+    Factory Backend never handles the pairing credential itself.
+    """
+
+    def __init__(self, *, node: str = "node", timeout: float = 280) -> None:
+        self._node = node
+        self._timeout = timeout
+        self._script = str(files(__package__).joinpath("access.mjs"))
+
+    def probe(self, pairing_url: str, *, allow_loopback: bool = False) -> dict[str, Any]:
+        return self._call(
+            {"operation": "probe", "pairingUrl": pairing_url, "allowLoopback": allow_loopback},
+            timeout=120,
+        )
+
+    def run(
+        self,
+        origin: str,
+        identity: dict[str, Any],
+        session: dict[str, Any] | None,
+        command: str,
+        *,
+        timeout: int = 180,
+        allow_loopback: bool = False,
+    ) -> dict[str, Any]:
+        return self._call(
+            {
+                "operation": "run",
+                "origin": origin,
+                "identity": identity,
+                "session": session,
+                "command": command,
+                "timeout": timeout * 1000,
+                "allowLoopback": allow_loopback,
+            },
+            timeout=timeout + 45,
+        )
+
+    def _call(self, request: dict[str, Any], *, timeout: float | None = None) -> dict[str, Any]:
+        try:
+            completed = subprocess.run(
+                [self._node, self._script],
+                input=json.dumps(request),
+                text=True,
+                capture_output=True,
+                check=False,
+                timeout=timeout or self._timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise RemoteError("offline", "Could not reach the T3 device transport.") from None
+        try:
+            response = json.loads(completed.stdout)
+        except (json.JSONDecodeError, TypeError):
+            raise RemoteError("protocol", "T3 device transport returned an invalid response.") from None
+        if completed.returncode or not isinstance(response, dict):
+            raise RemoteError("protocol", "T3 device transport failed safely.")
+        if response.get("error"):
+            error = response["error"]
+            code = error.get("code") if isinstance(error, dict) else None
+            if code not in {"approval_required", "offline", "unauthorized", "unsupported", "protocol"}:
+                code = "protocol"
+            message = {
+                "approval_required": "Approve this device in T3 Code's Sharing & access settings.",
+                "offline": "The device is offline or its Pairing URL is unreachable.",
+                "unauthorized": "Factory's T3 access to the device expired. Add the device again with a new Pairing URL.",
+                "unsupported": "The device does not support T3 terminal access.",
+                "protocol": "T3 returned an unexpected response.",
+            }[code]
+            raise RemoteError(code, message)
+        result = response.get("result")
+        if not isinstance(result, dict):
+            raise RemoteError("protocol", "T3 device transport returned malformed data.")
+        return result
+
+
+__all__ = ["AccessClient", "DeviceClient", "RemoteError"]

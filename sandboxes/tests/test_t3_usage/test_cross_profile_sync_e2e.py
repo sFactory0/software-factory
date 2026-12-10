@@ -246,6 +246,7 @@ def test_caddy_wildcard_routes_t3_usage_directly_to_factory_backend():
     )
     assert "@sandbox_dashboard_cli {" in caddyfile
     assert "/api/t3-usage/*" in caddyfile
+    assert "/api/device-access/*" in caddyfile
 
 
 def test_pull_bundle_chunks_large_manifests(tmp_path, host_client, monkeypatch):

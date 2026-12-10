@@ -18,6 +18,7 @@ services:
       FACTORY_BACKEND_HOST: 0.0.0.0
       FACTORY_BACKEND_PORT: "8000"
       FACTORY_INSTANCE_ROLE: staging
+      FACTORY_PUBLIC_URL: https://staging.${APPS_BASE_DOMAIN}
       T3_HOST_BASE_DIR: /var/lib/t3-host
       T3_HOST_PUBLIC_URL: ${T3_HOST_PUBLIC_URL:-}
     volumes:

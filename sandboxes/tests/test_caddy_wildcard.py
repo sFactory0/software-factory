@@ -126,7 +126,7 @@ class TestCaddyWildcard(unittest.TestCase):
         )
         self.assertIn("reverse_proxy factory-backend:8000 {", rendered)
         self.assertIn(
-            "path /launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles /api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release /api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release /api/t3-usage/* /api/internal/maintenance/*",
+            "path /launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles /api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release /api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release /api/t3-usage/* /api/device-access/* /api/internal/maintenance/*",
             rendered,
         )
         self.assertNotIn("header_up Host {upstream_hostport}", rendered)
@@ -225,7 +225,7 @@ class TestCaddyWildcard(unittest.TestCase):
         )
         self.assertIn("@sandbox_dashboard_cli {", rendered)
         self.assertIn(
-            "path /launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles /api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release /api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release /api/t3-usage/* /api/internal/maintenance/*",
+            "path /launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles /api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release /api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release /api/t3-usage/* /api/device-access/* /api/internal/maintenance/*",
             rendered,
         )
         self.assertIn(f"reverse_proxy {modal_upstream} {{", rendered)

@@ -9,6 +9,7 @@ export * from "./quotas";
 export * from "./provider-sign-ins";
 export * from "./providers";
 export * from "./device-sign-ins";
+export * from "./trusted-devices";
 export * from "./launch-options";
 export * from "./automation-run-lifecycle";
 export * from "./codex-sign-ins";
