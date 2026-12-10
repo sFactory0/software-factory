@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DashboardHost } from "@/components/dashboard-host";
+import { InstanceRoleProvider } from "@/components/instance-role";
 import { QuotaProvider } from "@/components/quota-provider";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { loadWorkspaceEnv } from "@/lib/env";
@@ -27,15 +28,21 @@ export default function RootLayout({
 }) {
   loadWorkspaceEnv();
   const externalLinks = buildFactoryExternalLinks(process.env.APPS_BASE_DOMAIN);
+  const instanceRole =
+    process.env.FACTORY_INSTANCE_ROLE?.trim().toLowerCase() === "staging"
+      ? "staging"
+      : "live";
 
   return (
     <html lang="en" className="h-full bg-canvas text-ink">
       <body className="min-h-full font-sans antialiased bg-canvas text-ink selection:bg-primary selection:text-on-primary">
-        <DashboardHost>
-          <QuotaProvider>
-            <DashboardShell externalLinks={externalLinks}>{children}</DashboardShell>
-          </QuotaProvider>
-        </DashboardHost>
+        <InstanceRoleProvider role={instanceRole}>
+          <DashboardHost>
+            <QuotaProvider>
+              <DashboardShell externalLinks={externalLinks}>{children}</DashboardShell>
+            </QuotaProvider>
+          </DashboardHost>
+        </InstanceRoleProvider>
       </body>
     </html>
   );

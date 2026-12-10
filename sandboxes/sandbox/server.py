@@ -44,6 +44,19 @@ def seed_modal_environment_from_tokens() -> None:
     ModalProfiles().apply_to_environment()
 
 
+def background_workers_enabled() -> bool:
+    """Host-wide reconcilers run in the Live Factory; a Staging Factory must opt in explicitly."""
+    role = (os.environ.get("FACTORY_INSTANCE_ROLE") or "live").strip().lower()
+    if role != "staging":
+        return True
+    return (os.environ.get("FACTORY_STAGING_BACKGROUND_WORKERS") or "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def _run_launch_request(request_id: str) -> dict[str, Any]:
     return LaunchCoordinator(store=get_default_store()).execute_launch_request(request_id).model_dump()
 
@@ -90,10 +103,16 @@ def create_server_app(*, db_path: Path | str | None = None) -> FastAPI:
     @asynccontextmanager
     async def _lifespan(_app: FastAPI):
         store = configure_host_backend(db_path=db_path)
-        stop_connect = start_t3_connect_worker(store)
+        workers = background_workers_enabled()
+        if workers:
+            stop_connect = start_t3_connect_worker(store)
+            stop_quota_timer = start_quota_scheduler(store, _dispatch_quota_refresh)
+            stop_drive_backup = start_drive_backup_worker(store)
+        else:
+            # A Staging Factory owns no host-wide reconciliation: the Live Factory refreshes quotas,
+            # backs up T3 usage, and serves T3 Connect. See ADR 0184.
+            stop_connect = stop_quota_timer = stop_drive_backup = lambda: None
         stop_device_signins = start_device_signins_worker(store)
-        stop_quota_timer = start_quota_scheduler(store, _dispatch_quota_refresh)
-        stop_drive_backup = start_drive_backup_worker(store)
         try:
             yield
         finally:

@@ -193,6 +193,33 @@ For the Issue workspace browser workflow check, run `pnpm --dir dashboard/apps/w
 
 For the live automation E2E check, run `pnpm --dir dashboard/apps/web verify:automation-e2e --browser /path/to/chromium`. It starts an isolated Local Factory (backend, dashboard, and automation worker) in a temporary data directory, uses a dedicated fixture repository, and drives one real Issue through **Refresh Issues**, **Review issue**, any question rounds, and **Implement** in Chromium. It requires `GH_TOKEN` or `GITHUB_TOKEN`, a verified `OPENCODE_GO_API_KEY`, Docker, the factory automation base image, and the fixture repository (default `$GH_ORG_NAME/automation-e2e-fixture`; override with `--repo owner/name`). Passing requires one fixed pull request, one completion comment, the repository-owned check passing, at least one real T3 subagent recorded with OpenCode Go · DeepSeek V4.1 Flash `max`, and the completed publication surviving a reload. On success it closes the test Issue and pull request and deletes the branch; on failure it retains the Issue, PR, data directory, logs, and screenshots. Add `--screenshots /path/to/output` to retain images, `--keep-artifacts` to leave GitHub artifacts, `--create-fixture`/`--reset-fixture` to manage the fixture repository, and `--keep-data` to retain the Local Factory state. This is a manual live check, not a CI job; it spends live inference and GitHub quota.
 
+## Staging Factory
+
+A Factory Host can also serve a second, isolated **Staging Factory** at `https://staging.<APPS_BASE_DOMAIN>` (ADR 0184). It runs `/opt/factory-staging/docker-compose.staging.yml`, which extends the production services under unique `factory-staging-*` service names and a `factory-staging-private` network, so Docker DNS aliases cannot shadow `factory-backend` or `sandbox-dashboard-web` on `dbhost-network`. The staging stack keeps its own `.data/factory.db`, `t3-usage`, `automations`, `testing-reports`, `.testing-state`, and an empty `.t3-host` directory.
+
+```bash
+# Deploy uncommitted working-tree changes, or a specific prebuilt commit
+modal-sandbox infra dashboard --staging --local-build
+modal-sandbox infra dashboard --staging --commit <sha> --with-testing-worker
+
+# Stop containers and remove the staging Caddy route; .data survives
+modal-sandbox infra dashboard --staging --down
+# Also remove staging state
+modal-sandbox infra dashboard --staging --down --purge-data
+```
+
+Staging environment variables that differ from the live stack:
+
+| Variable | Purpose |
+| --- | --- |
+| `FACTORY_INSTANCE_ROLE=staging` | Disables host-wide Quota Refresher, Drive Backup, and T3 Connect workers unless `FACTORY_STAGING_BACKGROUND_WORKERS=1`; `/api/health` reports the role and the UI shows the Staging badge and banner. |
+| `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` | Optional Basic-auth override written into the staging `.env`; falls back to `WEB_UI_*`. |
+| `FACTORY_COMPOSE_FILE` / `FACTORY_COMPOSE_BUILD_FILE` | Select `docker-compose.staging.yml` and its build overlay; live deployments keep the production files. |
+| `FACTORY_ENABLE_TESTING_WORKER=1` | Starts the staging `testing-worker` profile. |
+| `MODAL_SANDBOX_ENDPOINT_URL=https://staging.<APPS_BASE_DOMAIN>` | Sandboxes launched from staging call back to staging. |
+
+Staging never receives `DEPLOYMENT_BACKEND_URL`, the Factory Host T3 state directory, or a copy of the Live `factory.db`. Connections and Sign-ins are entered in the staging dashboard, imported through Settings Export and an explicit Credentials Transfer, or supplied by staging-scoped Modal Profiles.
+
 ## Production Deployment
 
 Deploy the production **Factory Dashboard** and standalone **Deployment Dashboard** from `.env` configuration (`RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, Cloudflare DNS-01 token):

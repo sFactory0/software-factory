@@ -1,0 +1,123 @@
+# Staging Factory: an isolated copy of the control plane on the same Factory Host (ADR 0184).
+#
+# Service names are unique so Docker DNS aliases on dbhost-network never shadow the Live
+# Factory's `factory-backend` or `sandbox-dashboard-web` services. Compose merges `extends`
+# dependencies and sequence fields, so this file mirrors the production services explicitly
+# rather than inheriting their `depends_on` references.
+services:
+  factory-staging-backend:
+    image: ${FACTORY_BACKEND_IMAGE:-ghcr.io/youngmahesh/software-factory-factory-backend:latest}
+    container_name: ${FACTORY_BACKEND_CONTAINER_NAME:-factory-staging-backend}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FACTORY_BACKEND_LOCAL: "1"
+      FACTORY_MAINTENANCE_TRACKING: "1"
+      FACTORY_STATE_DB_PATH: /app/.data/factory.db
+      FACTORY_BACKEND_HOST: 0.0.0.0
+      FACTORY_BACKEND_PORT: "8000"
+      FACTORY_INSTANCE_ROLE: staging
+      T3_HOST_BASE_DIR: /var/lib/t3-host
+      T3_HOST_PUBLIC_URL: ${T3_HOST_PUBLIC_URL:-}
+    volumes:
+      - ./.data:/app/.data
+      - ${T3_HOST_STATE_DIR:-/opt/factory-staging/.t3-host}:/var/lib/t3-host
+    networks:
+      - dbhost-network
+      - private
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  factory-staging-automation-worker:
+    image: ${FACTORY_AUTOMATION_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-worker:latest}
+    container_name: ${FACTORY_AUTOMATION_WORKER_CONTAINER_NAME:-factory-staging-automation-worker}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FACTORY_STATE_DIR: /app/.data
+      FACTORY_STATE_DB_PATH: /app/.data/factory.db
+      FACTORY_AUTOMATION_DOCKER_WORKER: "1"
+      FACTORY_INSTANCE_ROLE: staging
+      FACTORY_AUTOMATION_HOST_STATE_DIR: ${FACTORY_AUTOMATION_HOST_STATE_DIR:?set absolute host path to the Factory state directory}
+      FACTORY_AUTOMATION_BASE_IMAGE: ${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}
+    volumes:
+      - ${FACTORY_AUTOMATION_HOST_STATE_DIR:?set absolute host path to the Factory state directory}:/app/.data
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      factory-staging-backend:
+        condition: service_healthy
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+  factory-staging-testing-worker:
+    image: ${FACTORY_TESTING_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-testing-runner:latest}
+    container_name: ${FACTORY_TESTING_WORKER_CONTAINER_NAME:-factory-staging-testing-worker}
+    restart: unless-stopped
+    profiles: ["testing"]
+    environment:
+      FACTORY_TESTING_BACKEND_URL: http://factory-staging-backend:8000
+      FACTORY_TESTING_RUNNER_IMAGE: ${FACTORY_TESTING_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-testing-runner:latest}
+      FACTORY_TESTING_REPORTS_DIR: /app/.data/testing-reports
+      FACTORY_TESTING_STATE_DIR: ${FACTORY_TESTING_HOST_STATE_DIR:-/opt/factory-staging/.testing-state}
+      FACTORY_TESTING_WORKER_ID: ${FACTORY_TESTING_WORKER_ID:-factory-staging-testing-worker}
+      FACTORY_INSTANCE_ROLE: staging
+      FACTORY_AUTOMATION_BASE_IMAGE: ${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}
+      WEB_UI_USERNAME: ${WEB_UI_USERNAME:-}
+      WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:-}
+      GH_TOKEN: ${GH_TOKEN:-}
+      GH_ORG_NAME: ${GH_ORG_NAME:-}
+      FACTORY_REVISION: ${FACTORY_TESTING_REVISION:-unknown}
+    volumes:
+      - ./.data/testing-reports:/app/.data/testing-reports
+      - ${FACTORY_TESTING_HOST_STATE_DIR:-/opt/factory-staging/.testing-state}:${FACTORY_TESTING_HOST_STATE_DIR:-/opt/factory-staging/.testing-state}
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      factory-staging-backend:
+        condition: service_healthy
+    networks:
+      - private
+
+  factory-staging-web:
+    image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:latest}
+    container_name: ${DASHBOARD_CONTAINER_NAME:-factory-staging-web}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      FACTORY_INSTANCE_ROLE: staging
+      SANDBOX_CONTROL_PLANE_URL: ${SANDBOX_CONTROL_PLANE_URL:-http://factory-staging-backend:8000}
+      NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}
+    depends_on:
+      factory-staging-backend:
+        condition: service_healthy
+    networks:
+      - dbhost-network
+      - private
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+networks:
+  dbhost-network:
+    name: dbhost-network
+    external: true
+  private:
+    name: factory-staging-private

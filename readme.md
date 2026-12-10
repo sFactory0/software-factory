@@ -204,7 +204,15 @@ modal-sandbox deployment refresh-config --env-file .env
 
 # Build and deploy uncommitted local changes on the VPS instead of pulling GHCR images
 modal-sandbox infra dashboard --local-build
+
+# Deploy an isolated Staging Factory to /opt/factory-staging (https://staging.<APPS_BASE_DOMAIN>)
+modal-sandbox infra dashboard --staging --local-build
+
+# Stop it and keep its .data; add --purge-data to remove staging state too
+modal-sandbox infra dashboard --staging --down
 ```
+
+The **Staging Factory** is a second, isolated Factory Backend, dashboard, and worker set on the same Factory Host. It has its own `factory.db`, state directories, Docker labels, and Caddy split route, so a candidate change can be exercised against the real host environment without touching the Live Factory at `https://<APPS_BASE_DOMAIN>`. Pass `--commit <sha>` to test prebuilt images, `--with-testing-worker` to include the dedicated Testing Worker, and `--down` to stop it. See [ADR 0184](docs/adr/0184-a-staging-factory-runs-beside-the-live-factory.md).
 
 `refresh-config` includes the confirmed Factory Host SSH pin from the local `known_hosts` copy or Central Config Store. Run `modal-sandbox host pin` first if it is missing; deployment jobs verify against that snapshot pin and fail without refreshing it if the host key changes.
 

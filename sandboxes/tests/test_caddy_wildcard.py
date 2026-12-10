@@ -20,6 +20,7 @@ from sandbox.caddy_wildcard import (
     normalize_base_domain,
     normalize_dashboard_upstream,
     normalize_dashboard_web_upstream,
+    render_dashboard_split_route,
     render_wildcard_site,
     resolve_apps_base_domain,
     resolve_cloudflare_dns_token,
@@ -259,6 +260,19 @@ class TestCaddyWildcard(unittest.TestCase):
             written = mock_prep.call_args.kwargs["files"]["conf/sites/apps-wildcard.caddy"]
             self.assertIn(modal_upstream, written)
             self.assertIn(web_upstream, written)
+
+
+    def test_staging_split_route_sends_cli_paths_to_its_backend(self):
+        rendered = render_dashboard_split_route(
+            "staging.apps.example.com",
+            "http://factory-staging-backend:8000",
+            "factory-staging-web:3000",
+        )
+        self.assertIn("host staging.apps.example.com", rendered)
+        self.assertIn("/api/t3-usage/*", rendered)
+        self.assertIn("reverse_proxy http://factory-staging-backend:8000", rendered)
+        self.assertIn("reverse_proxy factory-staging-web:3000", rendered)
+        self.assertLess(rendered.index("factory_staging_cli"), rendered.index("factory_staging_web"))
 
 
 if __name__ == "__main__":

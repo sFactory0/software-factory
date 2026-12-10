@@ -11,6 +11,14 @@ DEFAULT_DASHBOARD_WEB_UPSTREAM = "sandbox-dashboard-web:3000"
 DEFAULT_FACTORY_BACKEND_UPSTREAM = "factory-backend:8000"
 DEFAULT_S3_UPSTREAM = "resources-seaweedfs:8333"
 DEFAULT_RESOURCES_SUBDOMAIN = "resources"
+# Public paths served by the Factory Backend rather than the Next.js dashboard. Sandboxes authenticate with
+# writer-scoped Bearer tokens, so these must bypass the dashboard's Basic Auth gate (ADR 0171).
+DASHBOARD_CLI_PATHS = (
+    "/launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles "
+    "/api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release "
+    "/api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release "
+    "/api/t3-usage/* /api/internal/maintenance/*"
+)
 
 SITES_IMPORT_PATTERN = re.compile(
     r"^\s*import\s+(?:/etc/caddy/sites/\*\.caddy|sites/\*\.caddy)\s*$",
@@ -267,12 +275,9 @@ def render_wildcard_site(
     if has_modal and (has_web or apex_cli_only):
         normalized_modal = normalize_dashboard_upstream(dashboard_upstream, base_domain=clean)
         cli_decl = (
-            f"\t@sandbox_dashboard_cli {{\n"
+            "\t@sandbox_dashboard_cli {\n"
             f"\t\thost {clean}\n"
-            "\t\tpath /launch /snapshot /health /api/version /api/codex/profiles /api/claude/profiles "
-            "/api/codex-admin/sandbox/reserve /api/codex-admin/sandbox/bind /api/codex-admin/sandbox/release "
-            "/api/claude-admin/sandbox/reserve /api/claude-admin/sandbox/bind /api/claude-admin/sandbox/release "
-            "/api/t3-usage/* /api/internal/maintenance/*\n"
+            f"\t\tpath {DASHBOARD_CLI_PATHS}\n"
             "\t}\n"
         )
         handles.append(
@@ -312,4 +317,36 @@ def render_wildcard_site(
         '\t\trespond "Not Found" 404\n'
         "\t}\n"
         "}\n"
+    )
+
+
+def render_dashboard_split_route(
+    fqdn: str,
+    backend_upstream: str,
+    web_upstream: str,
+    *,
+    matcher_name: str = "factory_staging",
+) -> str:
+    """Renders a host-matched snippet that splits CLI/API traffic to a second Factory Backend."""
+    clean_host = fqdn.strip().lower()
+    normalized_backend = normalize_dashboard_upstream(backend_upstream)
+    normalized_web = normalize_dashboard_web_upstream(web_upstream)
+    cli_matcher = f"{matcher_name}_cli"
+    web_matcher = f"{matcher_name}_web"
+    cli_decl = (
+        f"\t@{cli_matcher} {{\n"
+        f"\t\thost {clean_host}\n"
+        f"\t\tpath {DASHBOARD_CLI_PATHS}\n"
+        "\t}\n"
+    )
+    web_decl = f"\t@{web_matcher} host {clean_host}\n"
+    return (
+        "# Managed by modal-sandbox infra dashboard --staging (Staging Factory)\n"
+        + _format_proxy_handle(
+            cli_matcher,
+            cli_decl,
+            normalized_backend,
+            preserve_host=normalized_backend.startswith("https://"),
+        )
+        + _format_proxy_handle(web_matcher, web_decl, normalized_web)
     )

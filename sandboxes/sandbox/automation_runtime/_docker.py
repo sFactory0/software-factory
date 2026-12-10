@@ -21,6 +21,13 @@ class DockerTimeout(DockerError):
     pass
 
 
+def _instance_scope() -> str:
+    """The factory instance that owns automation runtime containers (ADR 0184)."""
+    raw = (os.environ.get("FACTORY_INSTANCE_ROLE") or "live").strip().lower()
+    clean = re.sub(r"[^a-z0-9-]+", "-", raw).strip("-")[:24]
+    return clean or "live"
+
+
 class RunContainer:
     def __init__(self, root_dir, run_id, *, runner=subprocess.run, host_root=None):
         if not re.fullmatch(r"[a-f0-9]{32}", run_id):
@@ -46,7 +53,18 @@ class RunContainer:
             self.directory / "workspace",
         )
         self.output = self.directory / "output"
-        self.name = "factory-automation-" + run_id
+        self.instance = _instance_scope()
+        # The canonical key stays on the Live Factory so existing containers remain recoverable.
+        self.label_key = (
+            "software-factory.automation-run"
+            if self.instance == "live"
+            else f"software-factory.automation-run.{self.instance}"
+        )
+        self.name = (
+            "factory-automation-" + run_id
+            if self.instance == "live"
+            else f"factory-{self.instance}-automation-{run_id}"
+        )
 
     def command(self, *args, data=None, timeout=30, check=True):
         try:
@@ -136,7 +154,7 @@ class RunContainer:
         if (
             info.get("Config", {})
             .get("Labels", {})
-            .get("software-factory.automation-run")
+            .get(self.label_key)
             != self.run_id
         ):
             raise DockerError("Container name is already used by a different workload")
@@ -153,7 +171,7 @@ class RunContainer:
         running = self.command(
             "ps",
             "--filter",
-            "label=software-factory.automation-run",
+            f"label={self.label_key}",
             "--format",
             "{{.Names}}",
         )
@@ -168,7 +186,9 @@ class RunContainer:
             "--name",
             self.name,
             "--label",
-            f"software-factory.automation-run={self.run_id}",
+            f"{self.label_key}={self.run_id}",
+            "--label",
+            f"software-factory.instance={self.instance}",
             *self._limits(),
             "--mount",
             self._mount(self.state, "/state"),
@@ -281,6 +301,8 @@ class RunContainer:
             "run",
             "--name",
             name,
+            "--label",
+            f"software-factory.instance={self.instance}",
             *self._limits("3g"),
             "--env",
             "HOME=/home/automation",

@@ -13,6 +13,7 @@ from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
 from sandbox.profiles import get_client_for_profile
 
 from ._rendering import (
+    DASHBOARD_CLI_PATHS,
     DASHBOARD_CLI_PROXY_RE,
     DASHBOARD_PROXY_RE,
     DEFAULT_DASHBOARD_WEB_UPSTREAM,
@@ -32,6 +33,7 @@ from ._rendering import (
     normalize_dashboard_web_upstream,
     parse_caddyfile_domains,
     render_base_caddyfile,
+    render_dashboard_split_route,
     render_resource_plane_site,
     render_wildcard_site,
     resolve_apps_base_domain,
@@ -246,6 +248,7 @@ def ensure_wildcard_caddy(
 
 
 __all__ = [
+    "DASHBOARD_CLI_PATHS",
     "DASHBOARD_CLI_PROXY_RE",
     "DASHBOARD_PROXY_RE",
     "DEFAULT_CADDY_CONTAINER",
@@ -277,6 +280,7 @@ __all__ = [
     "parse_caddyfile_domains",
     "prepare_runtime",
     "render_base_caddyfile",
+    "render_dashboard_split_route",
     "render_resource_plane_site",
     "render_wildcard_site",
     "resolve_apps_base_domain",

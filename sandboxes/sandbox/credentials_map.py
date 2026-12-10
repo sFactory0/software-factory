@@ -111,6 +111,22 @@ CREDENTIALS: tuple[Credential, ...] = (
     ),
     Credential(
         group=GROUPS[1],
+        names=("STAGING_WEB_UI_USERNAME",),
+        purpose="Optional Basic-auth user for the Staging Factory; falls back to `WEB_UI_USERNAME`.",
+        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host.",
+        holders="Operator machine and Factory Host. Never a project's deployed runtime.",
+        note="optional; staging-specific override",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("STAGING_WEB_UI_PASSWORD",),
+        purpose="Optional Basic-auth password for the Staging Factory; falls back to `WEB_UI_PASSWORD`.",
+        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host.",
+        holders="Operator machine and Factory Host. Never a project's deployed runtime.",
+        note="optional; staging-specific override",
+    ),
+    Credential(
+        group=GROUPS[1],
         names=("APPS_BASE_DOMAIN",),
         purpose="Root DNS domain for `https://<domain>` and the `deploy.`, `docs.`, `resources.` and hosted-app "
         "subdomains.",

@@ -635,7 +635,15 @@ modal-sandbox infra dashboard
 
 # Upload local sandboxes/, dashboard/, app-template/ and build on the VPS
 modal-sandbox infra dashboard --local-build
+
+# Deploy the isolated Staging Factory to https://staging.<APPS_BASE_DOMAIN>
+modal-sandbox infra dashboard --staging --local-build
+
+# Stop the Staging Factory, keeping its .data directory
+modal-sandbox infra dashboard --staging --down
 ```
+
+`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--with-testing-worker` starts the opt-in testing worker; `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md).
 
 #### `infra dashboard` Options
 
@@ -643,6 +651,10 @@ modal-sandbox infra dashboard --local-build
 | :--- | :--- | :--- | :--- |
 | `--local-build` | flag | `False` | Upload sources and build Docker images directly on the VPS instead of pulling prebuilt GHCR images. |
 | `--commit` | string | local `HEAD` | Deploy images for a specific Git commit SHA. |
+| `--staging` | flag | `False` | Deploy the isolated Staging Factory to `/opt/factory-staging` instead of the Live Factory. |
+| `--with-testing-worker` | flag | `False` | With `--staging`, also start the dedicated Testing Worker. |
+| `--down` | flag | `False` | With `--staging`, stop the stack and remove its Caddy route. |
+| `--purge-data` | flag | `False` | With `--staging --down`, also remove the staging state directories. |
 
 ### `modal-sandbox infra deployer`
 

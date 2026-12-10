@@ -12,12 +12,13 @@ services:
       FACTORY_BACKEND_HOST: 0.0.0.0
       FACTORY_BACKEND_PORT: "8000"
       T3_HOST_BASE_DIR: /var/lib/t3-host
-      T3_HOST_PUBLIC_URL: https://t3.${APPS_BASE_DOMAIN:?set APPS_BASE_DOMAIN}
+      T3_HOST_PUBLIC_URL: ${T3_HOST_PUBLIC_URL-https://t3.${APPS_BASE_DOMAIN:?set APPS_BASE_DOMAIN}}
     volumes:
       - ./.data:/app/.data
       - ${T3_HOST_STATE_DIR:-/opt/t3-host/state}:/var/lib/t3-host
     networks:
       - dbhost-network
+      - private
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
       interval: 10s
@@ -44,7 +45,7 @@ services:
       factory-backend:
         condition: service_healthy
     networks:
-      - dbhost-network
+      - private
     healthcheck:
       test: ["CMD", "python", "-c", "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"]
       interval: 15s
@@ -62,7 +63,7 @@ services:
     # Opt-in: start with `docker compose --profile testing up -d testing-worker`. Nothing else in this file depends on it.
     profiles: ["testing"]
     environment:
-      FACTORY_TESTING_BACKEND_URL: http://factory-backend:8000
+      FACTORY_TESTING_BACKEND_URL: ${SANDBOX_CONTROL_PLANE_URL:-http://factory-backend:8000}
       FACTORY_TESTING_RUNNER_IMAGE: ${FACTORY_TESTING_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-testing-runner:latest}
       FACTORY_TESTING_REPORTS_DIR: /app/.data/testing-reports
       FACTORY_TESTING_STATE_DIR: ${FACTORY_TESTING_HOST_STATE_DIR:-/var/lib/factory-testing}
@@ -83,7 +84,7 @@ services:
       factory-backend:
         condition: service_healthy
     networks:
-      - dbhost-network
+      - private
 
   web:
     image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:latest}
@@ -102,6 +103,7 @@ services:
         condition: service_healthy
     networks:
       - dbhost-network
+      - private
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
       interval: 10s
@@ -113,3 +115,6 @@ networks:
   dbhost-network:
     name: dbhost-network
     external: true
+  private:
+    # Per-instance network keeps worker and BFF traffic off the shared ingress network (ADR 0184).
+    name: ${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}-private

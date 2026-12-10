@@ -1,4 +1,4 @@
-"""Shared VPS staging, env synchronization, and metadata helpers for dashboard stacks."""
+"""Shared Factory Host stack targets, environment synchronization, and metadata helpers."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import subprocess
 import sys
 from typing import Callable, Mapping
 
-from sandbox.app_deploy._caddy import remove_app_caddy_route
 from sandbox.caddy_wildcard import (
     DEFAULT_DASHBOARD_WEB_UPSTREAM,
     DEFAULT_FACTORY_BACKEND_UPSTREAM,
@@ -32,6 +31,19 @@ DEFAULT_LEGACY_STAGING_REMOTE_DIR = "/opt/sandbox-dashboard-staging"
 DEFAULT_LEGACY_STAGING_CONTAINER = "sandbox-dashboard-staging-web"
 DEFAULT_LEGACY_STAGING_COMPOSE_PROJECT = "sandbox-dashboard-staging"
 DEFAULT_LEGACY_STAGING_APP_SLUG = "sandbox-dashboard"
+
+# Staging Factory: a second, isolated control-plane stack on the same Factory Host.
+DEFAULT_STAGING_REMOTE_DIR = "/opt/factory-staging"
+DEFAULT_STAGING_CONTAINER = "factory-staging-web"
+DEFAULT_STAGING_BACKEND_CONTAINER = "factory-staging-backend"
+DEFAULT_STAGING_AUTOMATION_WORKER_CONTAINER = "factory-staging-automation-worker"
+DEFAULT_STAGING_TESTING_WORKER_CONTAINER = "factory-staging-testing-worker"
+DEFAULT_STAGING_COMPOSE_PROJECT = "factory-staging"
+DEFAULT_STAGING_APP_SLUG = "factory-staging"
+DEFAULT_STAGING_SUBDOMAIN = "staging"
+DEFAULT_STAGING_AUTOMATION_RUNTIME_IMAGE = "factory-staging-automation-runtime:local"
+DEFAULT_STAGING_COMPOSE_FILE = "docker-compose.staging.yml"
+DEFAULT_STAGING_COMPOSE_BUILD_FILE = "docker-compose.staging.build.yml"
 
 DEFAULT_DEPLOYER_REMOTE_DIR = "/opt/dashboard-deployer"
 DEFAULT_DEPLOYER_APP_SLUG = "dashboard-deployer"
@@ -63,6 +75,15 @@ DASHBOARD_TARGET = VpsWebStackTarget(
     container_name=DEFAULT_DASHBOARD_CONTAINER,
     compose_project=DEFAULT_DASHBOARD_COMPOSE_PROJECT,
     upstream=DEFAULT_DASHBOARD_WEB_UPSTREAM,
+)
+
+STAGING_TARGET = VpsWebStackTarget(
+    label="Staging Factory",
+    folder_name="dashboard",
+    remote_dir=DEFAULT_STAGING_REMOTE_DIR,
+    container_name=DEFAULT_STAGING_CONTAINER,
+    compose_project=DEFAULT_STAGING_COMPOSE_PROJECT,
+    upstream=f"{DEFAULT_STAGING_CONTAINER}:3000",
 )
 
 DEPLOYER_TARGET = VpsWebStackTarget(
@@ -216,6 +237,70 @@ def build_factory_backend_remote_env(
             env_vars[key] = val
 
     env_vars.setdefault("MODAL_SANDBOX_ENDPOINT_URL", f"https://{base_domain}")
+    prov = resolve_host_software_factory_provenance(root)
+    resolved_full = (full_commit or prov.get("SOFTWARE_FACTORY_COMMIT") or "").strip()
+    if resolved_full and resolved_full != "unknown":
+        env_vars["SOFTWARE_FACTORY_COMMIT"] = resolved_full
+        env_vars["SOFTWARE_FACTORY_COMMIT_SHORT"] = resolved_full[:7]
+    for prov_key in ("SOFTWARE_FACTORY_REF", "SOFTWARE_FACTORY_DIRTY"):
+        if prov.get(prov_key):
+            env_vars[prov_key] = prov[prov_key]
+    return env_vars
+
+
+def build_staging_remote_env(
+    root: Path,
+    env_map: Mapping[str, str],
+    *,
+    base_domain: str,
+    username: str,
+    password: str,
+    dashboard_commit: str | None,
+    full_commit: str | None = None,
+    image_vars: Mapping[str, str] | None = None,
+    local_build: bool = False,
+    with_testing_worker: bool = False,
+) -> dict[str, str]:
+    """Builds /opt/factory-staging/.env: an isolated Staging Factory stack on the same host."""
+    control_plane_url = f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000"
+    env_vars = build_dashboard_remote_env(
+        control_plane_url=control_plane_url,
+        username=username,
+        password=password,
+        base_domain=base_domain,
+        container_name=DEFAULT_STAGING_CONTAINER,
+        compose_project=DEFAULT_STAGING_COMPOSE_PROJECT,
+        dashboard_commit=dashboard_commit,
+        extra_images=image_vars,
+    )
+    env_vars.update(
+        {
+            "FACTORY_INSTANCE_ROLE": "staging",
+            "FACTORY_BACKEND_CONTAINER_NAME": DEFAULT_STAGING_BACKEND_CONTAINER,
+            "FACTORY_AUTOMATION_WORKER_CONTAINER_NAME": DEFAULT_STAGING_AUTOMATION_WORKER_CONTAINER,
+            "FACTORY_TESTING_WORKER_CONTAINER_NAME": DEFAULT_STAGING_TESTING_WORKER_CONTAINER,
+            "FACTORY_TESTING_WORKER_ID": DEFAULT_STAGING_TESTING_WORKER_CONTAINER,
+            "FACTORY_AUTOMATION_HOST_STATE_DIR": f"{DEFAULT_STAGING_REMOTE_DIR}/.data",
+            "FACTORY_TESTING_HOST_STATE_DIR": f"{DEFAULT_STAGING_REMOTE_DIR}/.testing-state",
+            "FACTORY_COMPOSE_FILE": DEFAULT_STAGING_COMPOSE_FILE,
+            "FACTORY_COMPOSE_BUILD_FILE": DEFAULT_STAGING_COMPOSE_BUILD_FILE,
+            "FACTORY_ENABLE_TESTING_WORKER": "1" if with_testing_worker else "",
+            # The Factory Host's T3 server belongs to the Live Factory; staging keeps an empty local directory.
+            "T3_HOST_STATE_DIR": f"{DEFAULT_STAGING_REMOTE_DIR}/.t3-host",
+            "T3_HOST_PUBLIC_URL": "",
+            "MODAL_SANDBOX_ENDPOINT_URL": f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}",
+        }
+    )
+    if local_build:
+        env_vars["FACTORY_AUTOMATION_BASE_IMAGE"] = DEFAULT_STAGING_AUTOMATION_RUNTIME_IMAGE
+
+    collected = collect_control_plane_secrets_dict(repo_root=root, env=dict(env_map))
+    # Staging must never reach the Live Deployment Backend or inherit its credentials.
+    for key in ("GH_TOKEN", "GH_ORG_NAME"):
+        val = (env_map.get(key) or collected.get(key) or os.environ.get(key) or "").strip()
+        if val:
+            env_vars[key] = val
+
     prov = resolve_host_software_factory_provenance(root)
     resolved_full = (full_commit or prov.get("SOFTWARE_FACTORY_COMMIT") or "").strip()
     if resolved_full and resolved_full != "unknown":

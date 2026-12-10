@@ -7,6 +7,7 @@ export const HealthCheckResponseSchema = z.object({
   environment: z.string(),
   apps_base_domain: z.string().nullable().optional(),
   dashboard_commit: z.string().nullable().optional(),
+  instance_role: z.enum(["live", "staging"]).optional(),
 });
 export type HealthCheckResponse = z.infer<typeof HealthCheckResponseSchema>;
 

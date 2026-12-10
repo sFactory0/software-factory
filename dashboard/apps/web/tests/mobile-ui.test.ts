@@ -27,6 +27,7 @@ vi.mock("@/components/quota-provider", () => ({ useQuotas: () => mocks.quotas })
 import SettingsPage from "@/app/settings/page";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { InstanceRoleProvider } from "@/components/instance-role";
 import { createDashboard } from "@/lib/dashboard";
 import { renderWithDashboard } from "./support/render";
 
@@ -121,8 +122,37 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html.match(/id="nav-tab-/g)).toHaveLength(11);
   });
 
-  it("has no top-level Providers nav item and keeps the retired per-provider routes out of the shell", () => {
-    const html = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
+  it("marks a Staging Factory and fences the Deployment Dashboard link", () => {
+    const Shell = DashboardShell as unknown as ComponentType<{
+      externalLinks?: FactoryExternalLink[];
+      children?: ReactNode;
+    }>;
+    const Provider = InstanceRoleProvider as unknown as ComponentType<{ role: "staging" }>;
+    const html = renderWithDashboard(
+      createElement(
+        Provider,
+        { role: "staging" },
+        createElement(
+          Shell,
+          {
+            externalLinks: [
+              { id: "deployer", label: "Deployer", title: "Deployment Dashboard", href: "https://deploy.example" },
+              { id: "docs", label: "Docs", title: "Factory Docs", href: "https://docs.example" },
+            ],
+          },
+          createElement("div", null, "Page body"),
+        ),
+      ),
+      dashboardWith(true),
+    );
+    expect(html).toContain(">Staging<");
+    expect(html).toContain("Staging Factory notice");
+    expect(html).toContain("disabled in staging");
+    expect(html).not.toContain("Deployer");
+    expect(html).toContain("Docs");
+  });
+
+  it("has no top-level Providers nav item and keeps the retired per-provider routes out of the shell", () => {    const html = renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
     expect(html).not.toContain('id="nav-tab-providers"');
     expect(html).not.toContain('href="/providers"');
     for (const retired of ["Codex Profiles", "Claude Profiles", "Antigravity Profiles", "nav-tab-codex-profiles",

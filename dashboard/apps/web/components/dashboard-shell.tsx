@@ -26,6 +26,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { ModalProfileScope } from "@/components/provider-tabs";
+import { useInstanceRole } from "@/components/instance-role";
 import { QuotaIndicator } from "@/components/quota-indicator";
 import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
 import { useDecisions, useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
@@ -55,6 +56,11 @@ export function DashboardShell(props: DashboardShellProps) {
 function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const pathname = usePathname();
   const isAutomationRoute = pathname.startsWith("/automations");
+  const instanceRole = useInstanceRole();
+  const isStaging = instanceRole === "staging";
+  const visibleExternalLinks = isStaging
+    ? externalLinks.filter((item) => item.id !== "deployer")
+    : externalLinks;
   const { searchQuery, setSearchQuery } = useSearchQuery();
   const { catalog: scratchpadCatalog } = useScratchpadNotes();
   const { version, dashboardCommit } = useFactoryVersions();
@@ -94,7 +100,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
 
   const hasBackendCommit = Boolean(version?.commit_short && version.commit_short !== "unknown");
   const hasDashboardCommit = Boolean(dashboardCommit && dashboardCommit !== "unknown");
-  const showServicesDrawer = externalLinks.length > 0 || hasBackendCommit || hasDashboardCommit;
+  const showServicesDrawer = visibleExternalLinks.length > 0 || hasBackendCommit || hasDashboardCommit;
 
   const runningCount = sandboxes.filter((s) => s.running).length;
   const scratchpadCount =
@@ -148,6 +154,14 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               <div className="min-w-0">
                 <h1 className="text-sm sm:text-lg font-semibold tracking-tight text-ink flex flex-wrap items-center gap-1.5 sm:gap-2 leading-tight">
                   <span className="truncate">Factory Dashboard</span>
+                  {isStaging && (
+                    <span
+                      title="Staging Factory: isolated control plane for pre-production testing"
+                      className="inline-flex text-[11px] px-2 py-0.5 rounded-full bg-warning/20 text-warning font-semibold uppercase tracking-wide"
+                    >
+                      Staging
+                    </span>
+                  )}
                   <span className="hidden lg:inline-flex text-xs px-2 py-0.5 rounded-full bg-primary/15 text-primary-active font-mono">
                     Factory Backend
                   </span>
@@ -202,9 +216,9 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               <QuotaIndicator />
             </div>
 
-            {externalLinks.length > 0 && (
+            {visibleExternalLinks.length > 0 && (
               <nav aria-label="Factory services" className="hidden lg:flex items-center gap-1.5">
-                {externalLinks.map((item) => {
+                {visibleExternalLinks.map((item) => {
                   const Icon = EXTERNAL_LINK_ICONS[item.id];
                   return (
                     <a
@@ -342,12 +356,12 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                     aria-label="Factory services and build versions"
                     className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-xl bg-canvas border border-hairline shadow-xl py-1.5 z-40"
                   >
-                    {externalLinks.length > 0 && (
+                    {visibleExternalLinks.length > 0 && (
                       <>
                         <div className="px-4 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
                           Factory Services
                         </div>
-                        {externalLinks.map((item) => {
+                        {visibleExternalLinks.map((item) => {
                           const Icon = EXTERNAL_LINK_ICONS[item.id];
                           return (
                             <a
@@ -370,7 +384,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                       </>
                     )}
                     {(hasBackendCommit || hasDashboardCommit) && (
-                      <div className={`px-4 py-2 space-y-1 text-[11px] font-mono text-muted md:hidden ${externalLinks.length > 0 ? "border-t border-hairline mt-1 pt-2" : ""}`}>
+                      <div className={`px-4 py-2 space-y-1 text-[11px] font-mono text-muted md:hidden ${visibleExternalLinks.length > 0 ? "border-t border-hairline mt-1 pt-2" : ""}`}>
                         {hasBackendCommit && version && (
                           <div>Backend {version.commit_short}{version.dirty ? "*" : ""}</div>
                         )}
@@ -396,6 +410,21 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
           </div>
         </div>
       </header>
+
+      {isStaging && (
+        <div
+          role="status"
+          aria-label="Staging Factory notice"
+          className="border-b border-warning/30 bg-warning/10 text-ink"
+        >
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 text-xs sm:text-sm">
+            <span className="font-semibold text-warning">Staging Factory.</span>{" "}
+            Changes here never touch the Live Factory. Host-wide background workers (Quota
+            Refresher, Drive Backup, T3 Connect), the Factory Host T3 server, and the Deployment
+            Dashboard are disabled in staging.
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
         <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">

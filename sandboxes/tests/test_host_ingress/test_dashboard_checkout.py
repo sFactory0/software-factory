@@ -4,7 +4,7 @@ import os
 import shutil
 from unittest.mock import patch
 
-from sandbox import dashboard_deploy
+from sandbox import dashboard_deploy, dashboard_stack_deploy
 from sandbox.caddy_deploy import setup_reverse_proxy
 
 
@@ -26,12 +26,12 @@ def test_dashboard_ingress_uses_selected_checkout_outside_worker_source(ingress,
         raise FileNotFoundError("Deployment worker has no resource-plane checkout")
 
     monkeypatch.setattr("sandbox.host_ingress._runtime.find_resource_plane_source_dir", missing_worker_source)
-    monkeypatch.setattr(dashboard_deploy, "check_ssh_connection", lambda _: True)
-    monkeypatch.setattr(dashboard_deploy, "check_remote_docker", lambda _: (True, "ok"))
+    monkeypatch.setattr(dashboard_stack_deploy, "check_ssh_connection", lambda _: True)
+    monkeypatch.setattr(dashboard_stack_deploy, "check_remote_docker", lambda _: (True, "ok"))
     monkeypatch.setattr(dashboard_deploy, "sync_dashboard_to_vps", lambda *_: True)
-    monkeypatch.setattr(dashboard_deploy, "_write_remote_b64", lambda *_, **__: (True, "ok"))
-    monkeypatch.setattr(dashboard_deploy, "execute_remote_dashboard_deploy", lambda *_, **__: (0, ""))
-    monkeypatch.setattr(dashboard_deploy, "cleanup_legacy_staging_dashboard", lambda *_, **__: None)
+    monkeypatch.setattr(dashboard_stack_deploy, "_write_remote_b64", lambda *_, **__: (True, "ok"))
+    monkeypatch.setattr(dashboard_stack_deploy, "execute_remote_dashboard_deploy", lambda *_, **__: (0, ""))
+    monkeypatch.setattr(dashboard_stack_deploy, "cleanup_legacy_staging_dashboard", lambda *_, **__: None)
     monkeypatch.setattr(dashboard_deploy, "setup_reverse_proxy", lambda **kwargs:
         setup_reverse_proxy(caddy_config=ingress.config, **kwargs))
     values = {"APPS_BASE_DOMAIN": "apps.example.com", "CLOUDFLARE_DNS_API_TOKEN": "dns-test-token",

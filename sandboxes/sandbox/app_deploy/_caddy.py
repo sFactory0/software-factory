@@ -97,6 +97,8 @@ def ensure_app_caddy_route(
     container_name: str = DEFAULT_CADDY_CONTAINER,
     network: str = DEFAULT_CADDY_NETWORK,
     ownership: dict | None = None,
+    route_content: str | None = None,
+    bootstrap_wildcard: bool = True,
 ) -> tuple[bool, str]:
     """Adds or updates an app snippet under /opt/caddy/conf/apps/ inside the wildcard block."""
     from sandbox.caddy_deploy import CaddyConfig, check_caddy_running, ensure_caddy_network
@@ -115,7 +117,7 @@ def ensure_app_caddy_route(
     if not ok_wc:
         return False, wc_content
     if not wc_content.strip():
-        if base_domain and cf_dns_token:
+        if bootstrap_wildcard and base_domain and cf_dns_token:
             wc_ok, wc_msg = ensure_wildcard_caddy(
                 vps_config,
                 base_domain,
@@ -141,8 +143,9 @@ def ensure_app_caddy_route(
 
     clean_slug = sanitize_app_slug(app_slug)
     route_path = f"conf/apps/{clean_slug}.caddy"
+    content = route_content or render_app_route(clean_slug, fqdn, upstream, ownership=ownership)
     result = apply_configuration(
-        vps_config, {route_path: render_app_route(clean_slug, fqdn, upstream, ownership=ownership)},
+        vps_config, {route_path: content},
         route=(route_path, fqdn), caddy_dir=caddy_dir,
         container_name=container_name, network=network,
     )

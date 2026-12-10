@@ -271,6 +271,7 @@ nav:
     - '0181: Project Adoption and Project Absorption Replace Connection and Absorption': adr/0181-project-adoption-and-project-absorption-replace-connection-and-absorption.md
     - '0182: Project Environments Live in the Project Store': adr/0182-project-environments-live-in-the-project-store.md
     - '0183: Test Runs Execute on a Dedicated Testing Worker': adr/0183-test-runs-execute-on-a-dedicated-testing-worker.md
+    - '0184: A Staging Factory Runs Beside the Live Factory on the Factory Host': adr/0184-a-staging-factory-runs-beside-the-live-factory.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

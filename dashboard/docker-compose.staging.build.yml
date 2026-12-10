@@ -1,0 +1,20 @@
+services:
+  factory-staging-backend:
+    build:
+      context: ./.backend-src
+      dockerfile: sandboxes/Dockerfile
+      target: api
+
+  factory-staging-automation-worker:
+    build:
+      context: ./.backend-src
+      dockerfile: sandboxes/Dockerfile
+      target: automation-worker
+
+  factory-staging-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}

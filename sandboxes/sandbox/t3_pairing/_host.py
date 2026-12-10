@@ -50,6 +50,13 @@ def host_public_url() -> str | None:
     return None
 
 
+def _host_t3_disabled() -> str | None:
+    """The Factory Host T3 server belongs to the Live Factory, not a Staging Factory (ADR 0184)."""
+    if (os.environ.get("FACTORY_INSTANCE_ROLE") or "").strip().lower() == "staging":
+        return "Factory Host T3 is disabled in the Staging Factory."
+    return None
+
+
 def _database_path(base_dir: Path) -> Path:
     return base_dir / "userdata" / "statev2.sqlite"
 
@@ -106,6 +113,9 @@ def _entry_from_row(
 
 def list_host_t3_links() -> HostT3LinksResponse:
     """Lists Pairing URLs recorded by the Factory Host's T3 Code Server."""
+    disabled = _host_t3_disabled()
+    if disabled:
+        return HostT3LinksResponse(available=False, reason=disabled, links=[])
     base_dir = host_base_dir()
     t3_url = host_public_url()
     if t3_url is None:
@@ -174,6 +184,9 @@ def _run_pairing_create(base_dir: Path, t3_url: str) -> dict[str, object]:
 
 def generate_host_t3_link() -> T3PairingLinkEntry:
     """Mints a fresh single-use 24h Pairing URL for the Factory Host's T3 Code Server."""
+    disabled = _host_t3_disabled()
+    if disabled:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=disabled)
     base_dir = host_base_dir()
     t3_url = host_public_url()
     if t3_url is None:

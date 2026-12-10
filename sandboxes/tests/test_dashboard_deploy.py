@@ -13,15 +13,20 @@ from sandbox.dashboard_deploy import (
     DASHBOARD_TARGET,
     DEFAULT_DEPLOYER_APP_SLUG,
     DEPLOYER_TARGET,
+    STAGING_TARGET,
     build_dashboard_deploy_parser,
     build_dashboard_remote_env,
     build_deployer_deploy_parser,
+    build_staging_remote_env,
     cleanup_legacy_staging_dashboard,
     deploy_dashboard,
     deploy_deployer,
+    deploy_staging,
     find_dashboard_source_dir,
     find_deployer_source_dir,
+    teardown_staging,
 )
+from sandbox.caddy_wildcard import render_dashboard_split_route
 from sandbox.infra_deploy import VpsSshConfig
 from sandbox.main import main as sandbox_main
 
@@ -83,8 +88,8 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertEqual(DEPLOYER_TARGET.compose_project, "dashboard-deployer")
         self.assertEqual(DEPLOYER_TARGET.upstream, "dashboard-deployer-web:3000")
 
-    @patch("sandbox.dashboard_deploy.subprocess.run")
-    @patch("sandbox.dashboard_deploy.remove_app_caddy_route", return_value=(True, "Removed"))
+    @patch("sandbox.dashboard_stack_deploy.subprocess.run")
+    @patch("sandbox.dashboard_stack_deploy.remove_app_caddy_route", return_value=(True, "Removed"))
     def test_cleanup_legacy_staging_dashboard(self, mock_remove_route, mock_run):
         mock_run.return_value = type("CP", (), {"returncode": 0, "stdout": "REMOVED_STAGING\n", "stderr": ""})()
         logs: list[str] = []
@@ -95,13 +100,157 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertIn("/opt/sandbox-dashboard-staging", " ".join(ssh_args))
         self.assertEqual(len(logs), 2)
 
-    @patch("sandbox.dashboard_deploy.cleanup_legacy_staging_dashboard")
+    @patch("sandbox.dashboard_stack_deploy.cleanup_legacy_staging_dashboard")
+    @patch("sandbox.staging_deploy.verify_staging_public")
+    @patch("sandbox.staging_deploy.ensure_app_caddy_route", return_value=(True, "Routed"))
+    @patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy", return_value=(0, ""))
+    @patch("sandbox.dashboard_stack_deploy._write_remote_b64", return_value=(True, "ok"))
+    @patch("sandbox.staging_deploy.sync_dashboard_to_vps", return_value=True)
+    @patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok"))
+    @patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True)
+    def test_deploy_staging_is_isolated(
+        self,
+        _mock_ssh,
+        _mock_docker,
+        mock_sync,
+        mock_write,
+        mock_exec,
+        mock_route,
+        mock_verify,
+        mock_cleanup,
+    ):
+        dotenv = {
+            "APPS_BASE_DOMAIN": "apps.example.com",
+            "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run",
+            "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
+            "STAGING_WEB_UI_USERNAME": "staging-user",
+            "STAGING_WEB_UI_PASSWORD": "staging-secret",
+            "WEB_UI_USERNAME": "live-user",
+            "WEB_UI_PASSWORD": "live-secret",
+        }
+        with patch.dict(os.environ, dotenv, clear=True):
+            code = deploy_staging(
+                self.vps_config,
+                factory_root=self.tmp_path,
+                dotenv=dotenv,
+                dashboard_commit="c" * 40,
+                with_testing_worker=True,
+                ensure_images_fn=lambda *_a, **_kw: {},
+                stream=False,
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(mock_sync.call_args.args[0].remote_dir, "/opt/factory-staging")
+        self.assertEqual(mock_write.call_args.args[1], "/opt/factory-staging/.env")
+        written_env = mock_write.call_args.args[2]
+        self.assertIn("DASHBOARD_CONTAINER_NAME=factory-staging-web", written_env)
+        self.assertIn("DASHBOARD_COMPOSE_PROJECT=factory-staging", written_env)
+        self.assertIn("FACTORY_BACKEND_CONTAINER_NAME=factory-staging-backend", written_env)
+        self.assertIn("FACTORY_INSTANCE_ROLE=staging", written_env)
+        self.assertIn("FACTORY_COMPOSE_FILE=docker-compose.staging.yml", written_env)
+        self.assertIn("FACTORY_ENABLE_TESTING_WORKER=1", written_env)
+        self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-staging-backend:8000", written_env)
+        self.assertIn("MODAL_SANDBOX_ENDPOINT_URL=https://staging.apps.example.com", written_env)
+        self.assertIn("T3_HOST_STATE_DIR=/opt/factory-staging/.t3-host", written_env)
+        self.assertIn("WEB_UI_USERNAME=staging-user", written_env)
+        self.assertIn("WEB_UI_PASSWORD=staging-secret", written_env)
+        self.assertNotIn("STAGING_WEB_UI_USERNAME", written_env)
+        self.assertNotIn("DEPLOYMENT_BACKEND_URL", written_env)
+        self.assertEqual(mock_exec.call_args.kwargs["with_testing_worker"], True)
+        route_kwargs = mock_route.call_args.kwargs
+        self.assertEqual(route_kwargs["route_content"], render_dashboard_split_route(
+            "staging.apps.example.com",
+            "http://factory-staging-backend:8000",
+            "factory-staging-web:3000",
+        ))
+        self.assertFalse(route_kwargs["bootstrap_wildcard"])
+        mock_verify.assert_called_once()
+        mock_cleanup.assert_not_called()
+
+    def test_staging_credentials_fall_back_to_the_live_pair(self):
+        from sandbox.dashboard_stack_deploy import resolve_deploy_credentials
+
+        creds = resolve_deploy_credentials(
+            self.tmp_path,
+            {"WEB_UI_USERNAME": "live-user", "WEB_UI_PASSWORD": "live-secret"},
+            staging=True,
+        )
+        self.assertEqual(creds, {"WEB_UI_USERNAME": "live-user", "WEB_UI_PASSWORD": "live-secret"})
+        creds = resolve_deploy_credentials(
+            self.tmp_path,
+            {
+                "WEB_UI_USERNAME": "live-user",
+                "WEB_UI_PASSWORD": "live-secret",
+                "STAGING_WEB_UI_USERNAME": "staging-user",
+                "STAGING_WEB_UI_PASSWORD": "staging-secret",
+            },
+            staging=True,
+        )
+        self.assertEqual(creds, {"WEB_UI_USERNAME": "staging-user", "WEB_UI_PASSWORD": "staging-secret"})
+
+    def test_staging_env_excludes_live_only_settings(self):
+        env = build_staging_remote_env(
+            self.tmp_path,
+            {"APPS_BASE_DOMAIN": "apps.example.com", "GH_TOKEN": "gh", "GH_ORG_NAME": "org",
+             "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run"},
+            base_domain="apps.example.com",
+            username="staging-user",
+            password="staging-secret",
+            dashboard_commit="d" * 40,
+            local_build=True,
+            with_testing_worker=False,
+        )
+        self.assertEqual(env["FACTORY_AUTOMATION_BASE_IMAGE"], "factory-staging-automation-runtime:local")
+        self.assertEqual(env["FACTORY_TESTING_HOST_STATE_DIR"], "/opt/factory-staging/.testing-state")
+        self.assertEqual(env["T3_HOST_PUBLIC_URL"], "")
+        self.assertNotIn("DEPLOYMENT_BACKEND_URL", env)
+        self.assertEqual(env["GH_TOKEN"], "gh")
+        self.assertEqual(env["GH_ORG_NAME"], "org")
+
+    @patch("sandbox.staging_deploy.remove_app_caddy_route", return_value=(True, "Removed"))
+    @patch("sandbox.staging_deploy.subprocess.run")
+    def test_teardown_staging_preserves_data_unless_purged(self, mock_run, _mock_remove):
+        mock_run.return_value = type("CP", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+        self.assertEqual(teardown_staging(self.vps_config, stream=False), 0)
+        script = mock_run.call_args.args[0][-1]
+        self.assertIn("/opt/factory-staging", script)
+        self.assertIn("docker-compose.staging.yml", script)
+        self.assertNotIn("rm -rf", script)
+
+        self.assertEqual(teardown_staging(self.vps_config, purge_data=True, stream=False), 0)
+        script = mock_run.call_args.args[0][-1]
+        self.assertIn("rm -rf /opt/factory-staging/.data", script)
+        self.assertIn("/opt/factory-staging/.testing-state", script)
+        _mock_remove.assert_called_with(self.vps_config, "factory-staging")
+
+    @patch("sandbox.dashboard_deploy.teardown_staging", return_value=0)
+    @patch("sandbox.dashboard_deploy.resolve_vps_ssh_config")
+    def test_modal_sandbox_infra_dashboard_staging_down(self, mock_cfg, mock_teardown):
+        mock_cfg.return_value = self.vps_config
+        with (
+            patch.object(sys, "argv", [
+                "modal-sandbox", "infra", "dashboard", "--staging", "--down", "--purge-data",
+            ]),
+            self.assertRaises(SystemExit) as ctx,
+        ):
+            sandbox_main()
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertEqual(mock_cfg.call_args.kwargs["remote_dir"], "/opt/factory-staging")
+        mock_teardown.assert_called_once_with(self.vps_config, purge_data=True)
+
+    def test_staging_flags_require_staging(self):
+        from sandbox.dashboard_deploy import main as dashboard_main
+        for bad in (["--down"], ["--purge-data"], ["--with-testing-worker"]):
+            with self.assertRaises(SystemExit) as ctx:
+                dashboard_main(bad)
+            self.assertEqual(ctx.exception.code, 2)
+
+    @patch("sandbox.dashboard_stack_deploy.cleanup_legacy_staging_dashboard")
     @patch("sandbox.dashboard_deploy.setup_reverse_proxy", return_value=(True, "Apex ok"))
-    @patch("sandbox.dashboard_deploy.execute_remote_dashboard_deploy", return_value=(0, ""))
-    @patch("sandbox.dashboard_deploy._write_remote_b64", return_value=(True, "ok"))
+    @patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy", return_value=(0, ""))
+    @patch("sandbox.dashboard_stack_deploy._write_remote_b64", return_value=(True, "ok"))
     @patch("sandbox.dashboard_deploy.sync_dashboard_to_vps", return_value=True)
-    @patch("sandbox.dashboard_deploy.check_remote_docker", return_value=(True, "Docker ok"))
-    @patch("sandbox.dashboard_deploy.check_ssh_connection", return_value=True)
+    @patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok"))
+    @patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True)
     def test_deploy_dashboard_apex(
         self,
         _mock_ssh,
@@ -151,13 +300,13 @@ class TestDashboardDeploy(unittest.TestCase):
         )
         mock_cleanup.assert_called_once()
 
-    @patch("sandbox.dashboard_deploy.cleanup_legacy_staging_dashboard")
+    @patch("sandbox.dashboard_stack_deploy.cleanup_legacy_staging_dashboard")
     @patch("sandbox.dashboard_deploy.ensure_app_caddy_route", return_value=(True, "Routed"))
-    @patch("sandbox.dashboard_deploy.execute_remote_dashboard_deploy", return_value=(0, ""))
-    @patch("sandbox.dashboard_deploy._write_remote_b64", return_value=(True, "ok"))
+    @patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy", return_value=(0, ""))
+    @patch("sandbox.dashboard_stack_deploy._write_remote_b64", return_value=(True, "ok"))
     @patch("sandbox.dashboard_deploy.sync_deployer_to_vps", return_value=True)
-    @patch("sandbox.dashboard_deploy.check_remote_docker", return_value=(True, "Docker ok"))
-    @patch("sandbox.dashboard_deploy.check_ssh_connection", return_value=True)
+    @patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok"))
+    @patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True)
     def test_deploy_deployer_subdomain(
         self,
         _mock_ssh,

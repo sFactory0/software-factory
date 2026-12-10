@@ -64,13 +64,13 @@ elif sys.argv[1] == "inspect":
     config = VpsSshConfig(host="example.test", key_path=tmp_path / "key")
     with (
         patch.dict(os.environ, {**values, "PATH": os.environ["PATH"]}, clear=True),
-        patch("sandbox.dashboard_deploy.check_ssh_connection", return_value=True),
-        patch("sandbox.dashboard_deploy.check_remote_docker", return_value=(True, "ok")),
+        patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True),
+        patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "ok")),
         patch("sandbox.dashboard_deploy.sync_dashboard_to_vps", return_value=True),
-        patch("sandbox.dashboard_deploy._write_remote_b64", side_effect=write_remote),
-        patch("sandbox.dashboard_deploy.execute_remote_dashboard_deploy", side_effect=run_deploy),
+        patch("sandbox.dashboard_stack_deploy._write_remote_b64", side_effect=write_remote),
+        patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy", side_effect=run_deploy),
         patch("sandbox.dashboard_deploy.setup_reverse_proxy", return_value=(True, "ok")),
-        patch("sandbox.dashboard_deploy.cleanup_legacy_staging_dashboard"),
+        patch("sandbox.dashboard_stack_deploy.cleanup_legacy_staging_dashboard"),
     ):
         code = deploy_dashboard(
             config, factory_root=tmp_path, dotenv=values, dashboard_commit="a" * 40,
@@ -120,3 +120,56 @@ if sys.argv[1] == "inspect":
     assert "build --force-rm -f .backend-src/sandboxes/automation-runtime/Dockerfile" in calls
     assert "-t factory-automation-runtime:local .backend-src" in calls
     assert "compose -p sandbox-dashboard -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build" in calls
+
+
+def test_staging_deploy_uses_its_compose_files_profile_and_container_names(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    dashboard = tmp_path / "dashboard"
+    dashboard.mkdir()
+    shutil.copy(root / "dashboard/deploy.sh", dashboard / "deploy.sh")
+    (dashboard / "docker-compose.staging.yml").touch()
+    (dashboard / "docker-compose.staging.build.yml").touch()
+    runtime = dashboard / ".backend-src/sandboxes/automation-runtime"
+    runtime.mkdir(parents=True)
+    (runtime / "Dockerfile").touch()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text('''#!/usr/bin/env python3
+import sys
+from pathlib import Path
+with open("docker-calls.log", "a", encoding="utf-8") as calls:
+    calls.write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1] == "inspect":
+    print("healthy")
+''')
+    docker.chmod(0o755)
+    (dashboard / ".env").write_text(
+        "WEB_UI_USERNAME=admin\nWEB_UI_PASSWORD=secret\n"
+        "DASHBOARD_CONTAINER_NAME=factory-staging-web\n"
+        "DASHBOARD_COMPOSE_PROJECT=factory-staging\n"
+        "FACTORY_BACKEND_CONTAINER_NAME=factory-staging-backend\n"
+        "FACTORY_AUTOMATION_WORKER_CONTAINER_NAME=factory-staging-automation-worker\n"
+        "FACTORY_TESTING_WORKER_CONTAINER_NAME=factory-staging-testing-worker\n"
+        "FACTORY_COMPOSE_FILE=docker-compose.staging.yml\n"
+        "FACTORY_COMPOSE_BUILD_FILE=docker-compose.staging.build.yml\n"
+        "FACTORY_AUTOMATION_BASE_IMAGE=factory-staging-automation-runtime:local\n"
+        "FACTORY_ENABLE_TESTING_WORKER=1\n",
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        ["bash", str(dashboard / "deploy.sh"), "--local-build", "--with-testing-worker"],
+        cwd=dashboard, env={"PATH": f"{bin_dir}:{os.environ['PATH']}"}, text=True,
+        capture_output=True, timeout=10,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = (dashboard / "docker-calls.log").read_text()
+    assert "-t factory-staging-automation-runtime:local .backend-src" in calls
+    assert (
+        "compose -p factory-staging -f docker-compose.staging.yml -f docker-compose.staging.build.yml "
+        "--profile testing up -d --build --remove-orphans"
+    ) in calls
+    assert "inspect -f" in calls
+    assert "factory-staging-testing-worker" in calls

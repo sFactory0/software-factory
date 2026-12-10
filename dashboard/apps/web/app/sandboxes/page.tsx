@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { SandboxCost } from "@dashboard/types";
 import { Camera, Copy, Link2, Power, RefreshCw } from "lucide-react";
 import { useDialogs } from "@/hooks/use-dialogs";
+import { useInstanceRole } from "@/components/instance-role";
 import { useSearchQuery } from "@/components/search-query";
 import { useInventory, useModalProfile, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
@@ -86,6 +87,7 @@ function SandboxCostDisplay({
 
 export default function SandboxesPage() {
   const { openSnapshot, openT3Links, openHostT3Links } = useDialogs();
+  const instanceRole = useInstanceRole();
   const { selected: selectedProfile, loaded: profilesLoaded } = useModalProfile();
   const {
     sandboxes,
@@ -506,18 +508,27 @@ export default function SandboxesPage() {
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-ink">Factory Host</h2>
           <p className="mt-0.5 text-xs text-muted">
-            T3 Code Server for host administration. View or generate its pairing links.
+            {instanceRole === "staging"
+              ? "Factory Host T3 is managed by the Live Factory and is disabled in the Staging Factory."
+              : "T3 Code Server for host administration. View or generate its pairing links."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openHostT3Links}
-          title="View or generate Factory Host T3 Code pairing links"
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors"
-        >
-          <Link2 className="w-3.5 h-3.5" />
-          <span>T3Code</span>
-        </button>
+        {instanceRole === "staging" ? (
+          <span className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-surface-card border border-hairline text-xs font-medium text-muted cursor-not-allowed">
+            <Link2 className="w-3.5 h-3.5" />
+            <span>Disabled in staging</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={openHostT3Links}
+            title="View or generate Factory Host T3 Code pairing links"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            <span>T3Code</span>
+          </button>
+        )}
       </div>
     </div>
   );

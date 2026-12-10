@@ -69,3 +69,39 @@ def test_dashboard_stack_services_keep_their_own_health_checks():
     worker_check = " ".join(services["automation-worker"]["healthcheck"]["test"])
     assert "automation-worker.heartbeat" in worker_check
     assert "automation-worker.heartbeat" not in " ".join(services["web"]["healthcheck"]["test"])
+
+
+def test_staging_stack_uses_unique_service_names_and_a_private_network():
+    staging = _load_strict(ROOT / "dashboard/docker-compose.staging.yml")
+    services = staging["services"]
+
+    # Docker adds service names as network aliases; reusing factory-backend would shadow the Live Factory.
+    assert set(services) == {
+        "factory-staging-backend",
+        "factory-staging-automation-worker",
+        "factory-staging-testing-worker",
+        "factory-staging-web",
+    }
+    assert "factory-backend" not in services
+    assert "sandbox-dashboard-web" not in services
+    assert staging["networks"]["private"]["name"] == "factory-staging-private"
+    assert staging["networks"]["dbhost-network"]["external"] is True
+    assert "factory-staging-web" in services["factory-staging-web"]["container_name"]
+    assert "factory-staging-backend" in services["factory-staging-backend"]["container_name"]
+    assert "factory-staging-automation-worker" in services["factory-staging-automation-worker"]["container_name"]
+    assert "factory-staging-testing-worker" in services["factory-staging-testing-worker"]["container_name"]
+    assert services["factory-staging-web"]["networks"] == ["dbhost-network", "private"]
+    assert services["factory-staging-backend"]["networks"] == ["dbhost-network", "private"]
+    assert services["factory-staging-automation-worker"]["networks"] == ["private"]
+    assert services["factory-staging-testing-worker"]["networks"] == ["private"]
+
+
+def test_production_stack_keeps_internal_traffic_on_its_own_private_network():
+    prod = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")
+    services = prod["services"]
+
+    assert prod["networks"]["private"]["name"] == "${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}-private"
+    assert services["automation-worker"]["networks"] == ["private"]
+    assert services["testing-worker"]["networks"] == ["private"]
+    assert "private" in services["factory-backend"]["networks"]
+    assert "private" in services["web"]["networks"]

@@ -88,8 +88,16 @@ The saved result of an operator-requested GitHub lookup, covering each Deploy Ki
 _Avoid_: Commit cache, Version check
 
 **Factory Host**:
-The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Factory Dashboard, Factory Backend, Deployment Backend, Deployment Dashboard, and Hosted Apps.
+The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Live Factory, Staging Factory, Deployment Backend, Deployment Dashboard, and Hosted Apps.
 _Avoid_: resources VPS server, db-host, Resource Plane VPS
+
+**Live Factory**:
+The Factory Dashboard and Factory Backend that serve the bare App Base Domain on the Factory Host. It owns host-wide background work (Quota Refresher, Google Drive backup, T3 Connect, the Factory Host T3 server) and the Deployment Backend it drives.
+_Avoid_: production factory, main factory, primary instance
+
+**Staging Factory**:
+An isolated copy of the Factory Dashboard, Factory Backend, and workers at `staging.<APPS_BASE_DOMAIN>` on the same Factory Host, with its own `factory.db`, state directories, Docker labels, and Caddy route. It exists to test a candidate change against the real host environment without touching the Live Factory. A Staging Factory is not a Factory Project's **Staging Environment**.
+_Avoid_: staging dashboard, preview factory, staging environment (for this host-level stack)
 
 **Local Factory**:
 The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, or Hosted Apps.
