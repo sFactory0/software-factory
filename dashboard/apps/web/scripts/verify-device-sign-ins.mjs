@@ -7,7 +7,7 @@ import {readFile,mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {browser,until} from './device-sign-in-browser.mjs';
+import {browser,until} from './cdp-browser.mjs';
 
 const option=(name)=>{const i=process.argv.indexOf(name);if(i<0)return null;if(!process.argv[i+1]||process.argv[i+1].startsWith('--'))throw new Error('Missing '+name+' value');return process.argv[i+1];};
 const repo=fileURLToPath(new URL('../../../../',import.meta.url)).replace(/\/$/,'');
