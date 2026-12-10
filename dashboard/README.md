@@ -195,7 +195,7 @@ For the live automation E2E check, run `pnpm --dir dashboard/apps/web verify:aut
 
 ## Staging Factory
 
-A Factory Host can also serve a second, isolated **Staging Factory** at `https://staging.<APPS_BASE_DOMAIN>` (ADR 0184). It runs `/opt/factory-staging/docker-compose.staging.yml`, which extends the production services under unique `factory-staging-*` service names and a `factory-staging-private` network, so Docker DNS aliases cannot shadow `factory-backend` or `sandbox-dashboard-web` on `dbhost-network`. The staging stack keeps its own `.data/factory.db`, `t3-usage`, `automations`, `testing-reports`, `.testing-state`, and an empty `.t3-host` directory.
+A Factory Host can also serve a second, isolated **Staging Factory** at `https://staging.<APPS_BASE_DOMAIN>` (ADR 0184). It runs `/opt/factory-staging/docker-compose.staging.yml`, which mirrors the production services under unique `factory-staging-*` service names and a `factory-staging-private` network, so Docker DNS aliases cannot shadow `factory-backend` or `sandbox-dashboard-web` on `dbhost-network`. The staging stack keeps its own `.data/factory.db`, `t3-usage`, `automations`, `testing-reports`, `.testing-state`, and an empty `.t3-host` directory.
 
 ```bash
 # Deploy uncommitted working-tree changes, or a specific prebuilt commit
