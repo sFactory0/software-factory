@@ -58,15 +58,7 @@ The T3 version and SHA-256 are pinned in `sandboxes/shared/image/manifest.yaml` 
 
 ### Codex subagent configuration
 
-Every Factory launch compiles the effective Orchestration Spec into factory-managed `/etc/codex/config.toml` before sandbox services start, including launches from older Filesystem Snapshots. The spec's `subagents` section is the source of native Codex subagent defaults and delegation policy. The compiler maps the `default` role's `native.codex` and `delegate.effort` fields to Codex's `default_subagent_model` and `default_subagent_reasoning_effort` keys. This schematic example uses placeholders resolved by the compiler:
-
-```toml
-[agents]
-default_subagent_model = "<subagents.roles.default.native.codex>"
-default_subagent_reasoning_effort = "<subagents.roles.default.delegate.effort>"
-```
-
-The compiled `[agents]` values set sandbox-wide defaults for native Codex subagents and do not change the main conversation model. Codex user and trusted project configuration, custom agent files, and explicit spawn settings can override them. See [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) and [subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents). The file's `developer_instructions` cover T3 delegated tasks, described in [Delegated tasks](#delegated-tasks-in-t3-code).
+Every Factory launch compiles the effective Orchestration Spec into factory-managed `/etc/codex/config.toml` before sandbox services start, including launches from older Filesystem Snapshots. The Orchestration Spec declares no factory-wide Subagent Model: the compiled file has no `[agents]` table and no delegation instruction for an ordinary launch, so native Codex subagents and T3 `delegate_task` children inherit the caller's model. An explicit task or Automation Run selection still compiles its own run-scoped `[agents]` values and instruction. See [Codex configuration precedence](https://learn.chatgpt.com/docs/config-file/config-basic#configuration-precedence) and [subagent settings](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 
 Factory owns this system configuration file and replaces it on each launch. Codex Sign-in volumes and their credentials are not modified. Changes to the spec reach new Factory Dashboard launches after saving; reconnecting to an already running sandbox does not rerun provisioning. Use **Apply to running sandboxes** to write the compiled files to running sandboxes, then start a new Codex session for session-scoped changes.
 
@@ -79,19 +71,6 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 <!-- generated:orchestration-sections - edit the registry, then run python -m sandbox.docgen -->
 | Section | Field | Description |
 | --- | --- | --- |
-| **Subagents** (`subagents`) | `roles` | Named Subagent Roles. |
-| **Subagents** (`subagents`) | `roles.*.delegate` | Cross-provider delegation target. |
-| **Subagents** (`subagents`) | `roles.*.delegate.provider` | Registered Provider used for delegation. |
-| **Subagents** (`subagents`) | `roles.*.delegate.model` | Provider model identifier. |
-| **Subagents** (`subagents`) | `roles.*.delegate.effort` | Provider-specific effort setting. |
-| **Subagents** (`subagents`) | `roles.*.native` | In-harness model for native subagents. |
-| **Subagents** (`subagents`) | `roles.*.native.claude` | Configured claude value. |
-| **Subagents** (`subagents`) | `roles.*.native.codex` | Configured codex value. |
-| **Subagents** (`subagents`) | `roles.*.fallback` | Ordered alternate delegation targets. |
-| **Subagents** (`subagents`) | `roles.*.fallback.*.provider` | Registered Provider used for delegation. |
-| **Subagents** (`subagents`) | `roles.*.fallback.*.model` | Provider model identifier. |
-| **Subagents** (`subagents`) | `roles.*.fallback.*.effort` | Provider-specific effort setting. |
-| **Subagents** (`subagents`) | `force_subagent_model` | Claude Code global subagent model override, or off. |
 | **T3** (`t3`) | `default_thread_env_mode` | Default environment mode for new T3 threads. |
 | **T3** (`t3`) | `driver_order` | Ordered T3 provider drivers. |
 | **T3** (`t3`) | `models` | Curated Automation model choices and effort defaults. |
@@ -144,18 +123,11 @@ The Built-in Default disables the `ruff` and `uv` formatters, so an OpenCode wri
 
 ### Delegated tasks in T3 Code
 
-Native subagents (Codex `spawn_agent`, Claude Code `Agent`) follow the compiled settings above. T3's `delegate_task` is a separate path that starts a new T3 thread. Its provider, model, effort, fallback and native-role policy comes from the Orchestration Spec's `subagents` section; it does not inherit a native subagent default merely because the caller uses that provider.
+Native subagents (Codex `spawn_agent`, Claude Code `Agent`) are left to their harness defaults. T3's `delegate_task` is a separate path that starts a new T3 thread; without an explicit `target` the child inherits the caller's model. A model or provider the user names always wins.
 
-Factory therefore installs one short instruction per provider, before services start and on snapshot restores. Each tells the agent to pass an explicit `target` when the user has not named a model or provider:
+Factory installs no per-provider delegation instruction for the no-selection case: `/etc/codex/config.toml` has no `[agents]` table, and `/etc/claude-code/CLAUDE.md` records only that children inherit the caller's model. An Automation Run that selects a Subagent Model compiles a run-scoped instruction and exact `target`, and that selection remains authoritative for every direct child. Nothing is written to Codex or Claude Sign-in volumes, and T3 itself is unchanged. Start a new session after applying changed files in a running sandbox.
 
-| Parent | Compiled instruction file | Policy source |
-| --- | --- | --- |
-| Codex | `developer_instructions` in `/etc/codex/config.toml` | The Orchestration Spec `subagents.roles` registry |
-| Claude Code | `/etc/claude-code/CLAUDE.md` | The Orchestration Spec `subagents.roles` registry |
-
-A model or provider you name always wins. The compiled instruction values follow the current spec, rather than a copied table in this guide. The instruction is advisory: the agent must follow it, so it is not enforced the way native subagent settings are. Nothing is written to Codex or Claude Sign-in volumes, and T3 itself is unchanged. Start a new session after applying changed files in a running sandbox.
-
-Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL` value is supplied through `/etc/claude-code/managed-settings.json` using Claude Code's managed `env` settings. Managed settings take precedence over the container's process environment, so exporting `CLAUDE_CODE_SUBAGENT_MODEL` in a sandbox shell does not override the Factory value. Configure the policy in the Orchestration Spec's `subagents.force_subagent_model` field (`off` disables the forced model).
+Claude Code's `CLAUDE_CODE_SUBAGENT_MODEL` value is supplied through `/etc/claude-code/managed-settings.json` using Claude Code's managed `env` settings. Managed settings take precedence over the container's process environment. Ordinary launches compile an empty `env`; only an Automation Run that selects a Claude Subagent Model writes that exact model into the managed file for its own lifetime.
 
 Automation Runs receive the compiled agent files at run start through read-only mounts. If the Factory Backend cannot supply the effective Orchestration Spec, the run fails rather than falling back to a baked copy.
 

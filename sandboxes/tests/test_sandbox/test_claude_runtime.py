@@ -19,12 +19,13 @@ from startup_support import inlined_startup
 SANDBOXES = Path(__file__).resolve().parents[2]
 
 
-def test_claude_managed_memory_documents_luna_default_and_haiku_fallback():
+def test_claude_managed_memory_states_that_subagents_inherit_the_caller_model():
     instruction = sandbox_defaults()[CLAUDE_MANAGED_MEMORY]
-    assert '{"providerInstanceId":"codex","model":"gpt-6-luna"' in instruction
-    assert '"claudeAgent","model":"claude-haiku-5-5"' in instruction
-    assert '"medium" for read-only lookups' in instruction
-    assert "Needs decision" in instruction
+    assert "No factory-wide Subagent Model default" in instruction
+    assert "inherits your model" in instruction
+    assert "gpt-6-luna" not in instruction
+    assert "claude-haiku-5-5" not in instruction
+    assert "providerInstanceId" not in instruction
 
 
 @pytest.mark.parametrize("script", ["shared/startup.sh", "scripts/setup.sh"])
@@ -143,7 +144,7 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
 
 
 @pytest.mark.parametrize("from_snapshot", [None, "im-snapshot"])
-def test_launcher_defaults_claude_subagents_to_haiku_for_fresh_and_restored_sandboxes(
+def test_launcher_leaves_claude_subagent_model_unforced_for_fresh_and_restored_sandboxes(
     tmp_path, monkeypatch, from_snapshot,
 ):
     sandbox = MagicMock(object_id="sb-subagent")
@@ -173,4 +174,4 @@ def test_launcher_defaults_claude_subagents_to_haiku_for_fresh_and_restored_sand
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     launcher.launch(LaunchRequest(name="subagent-test",
                                   from_snapshot=from_snapshot))
-    assert create.call_args.kwargs["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "claude-haiku-5-5"
+    assert "CLAUDE_CODE_SUBAGENT_MODEL" not in create.call_args.kwargs["env"]

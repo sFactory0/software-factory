@@ -111,14 +111,14 @@ def test_apply_failures_are_isolated_and_timeout_is_reported():
 
 def test_customized_default_changed_content_is_applied_without_mutation():
     spec = load_default()
-    spec["subagents"]["roles"]["default"]["delegate"]["model"] = "custom-model"
-    before = spec["subagents"]["roles"]["default"]["delegate"]["model"]
+    spec["t3"]["default_thread_env_mode"] = "local"
     sandbox = _sandbox_with_result('{"ok": true, "changed": false, "message": "already selected", "applied": []}')
     with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
         _apply._apply_one({"id": "sb", "running": True}, spec)
-    assert spec["subagents"]["roles"]["default"]["delegate"]["model"] == before
+    assert spec["t3"]["default_thread_env_mode"] == "local"
     args = sandbox.exec.call_args.args
-    assert 'custom-model' in args[3]
+    files = json.loads(args[3])
+    assert json.loads(files["/run/factory/t3-defaults.json"])["defaultThreadEnvMode"] == "local"
 
 
 def _run_driver(files: dict[str, str], entry: dict, settings_path: Path) -> dict:

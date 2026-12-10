@@ -146,12 +146,8 @@ describe("Factory Settings section registry, routing, and search", () => {
 
     const fallback = filterSettingsSections("fallback");
     expect(fallback.map((r) => r.section.id)).toEqual(["orchestration", "model-fallback", "backup-transfer"]);
-    expect(fallback[0].matchingEntries.map((e) => e.id)).toContain("settings-orchestration-schema-subagents");
+    expect(fallback[0].matchingEntries.map((e) => e.id)).toContain("settings-orchestration-schema-fallback");
     expect(fallback[1].matchingEntries.map((e) => e.id)).toEqual(["settings-model-fallback"]);
-
-    const delegatedModel = filterSettingsSections("native force_subagent_model");
-    expect(delegatedModel.map((r) => r.section.id)).toEqual(["orchestration"]);
-    expect(delegatedModel[0].matchingEntries.map((entry) => entry.id)).toContain("settings-orchestration-schema-subagents");
 
     const rawYaml = filterSettingsSections("raw yaml");
     expect(rawYaml.map((r) => r.section.id)).toEqual(["orchestration"]);

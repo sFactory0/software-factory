@@ -16,16 +16,6 @@ export type WritingModelOption = z.infer<typeof WritingModelOptionSchema>;
 export const FactorySettingsViewSchema = z.object({
   writing_model: z.string(),
   writing_effort: z.string().nullable().optional(),
-  subagent_model: z.string().nullable().optional(),
-  subagent_effort: z.string().nullable().optional(),
-  subagent_custom: z
-    .object({
-      provider: z.string(),
-      model: z.string(),
-      effort: z.string(),
-    })
-    .nullable()
-    .optional(),
   default_repository: z.string().nullable().optional(),
   org: z.string().nullable().optional(),
   /** The saved Work on Issues Template, or the built-in default (ADR 0123). */
@@ -38,7 +28,6 @@ export const FactorySettingsViewSchema = z.object({
   issue_improvement_default: z.string().optional().default(""),
   updated_at: z.string().nullable().optional(),
   options: z.array(WritingModelOptionSchema).optional().default([]),
-  subagent_options: z.array(WritingModelOptionSchema).optional(),
 });
 export type FactorySettingsView = z.infer<typeof FactorySettingsViewSchema>;
 

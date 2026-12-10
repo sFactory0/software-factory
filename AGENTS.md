@@ -81,7 +81,7 @@ Never copy a Factory Host credential into a project's sandbox, repository or dep
 
 ## Delegation
 
-All work on this repository runs in T3 Code threads. Delegated children use the factory delegation default, GPT-6 Luna.
+All work on this repository runs in T3 Code threads. Delegated children inherit the caller's model unless the operator or task names one; there is no factory-wide subagent model default.
 
 - **Coordinate, delegate the legwork.** Fan independent work out as parallel children (`isolation:"worktree"` when they write). Each brief names its ADRs and its exit criterion. Do a trivial one-step task yourself.
 - **Review before merge.** Check each child's result against the code and its ADR. The coordinator owns `VISION.md`, `GLOSSARY.md`, ADR numbers and merges.

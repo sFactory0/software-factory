@@ -274,7 +274,7 @@ def test_selecting_nothing_or_an_absent_section_is_refused(target, make_transfer
 
 def test_a_newer_schema_version_is_refused_with_a_clear_message(target, make_transfer):
     file = {**document(), "schema_version": 99}
-    with pytest.raises(InvalidFile, match="schema version 99.*up to version 2.*Update this Factory"):
+    with pytest.raises(InvalidFile, match="schema version 99.*up to version 3.*Update this Factory"):
         make_transfer(target).preview(file)
     with pytest.raises(InvalidFile):
         make_transfer(target).apply(file, [HOST])

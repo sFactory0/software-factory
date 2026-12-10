@@ -34,6 +34,24 @@ def test_different_content_for_an_already_customized_section_is_previewed_and_ap
     assert _section(make_transfer(target).preview(incoming), ORCHESTRATION)["status"] == "unchanged"
 
 
+def test_a_version_2_file_with_the_retired_subagents_section_is_migrated(target, make_transfer):
+    names = list(load_default())
+    legacy = {"kind": KIND, "schema_version": 2, "sections": {ORCHESTRATION: {
+        "customized": {
+            "subagents": {"roles": {}, "force_subagent_model": "claude-haiku-5-5"},
+            "writing_model": {"selected": "codex-luna"},
+        },
+        "following": [name for name in names if name not in {"subagents", "writing_model"}],
+    }}}
+
+    result = make_transfer(target).apply(legacy, [ORCHESTRATION])
+
+    assert result["sections"][0]["outcome"] == "applied"
+    effective = target.get_agent_config()[0]
+    assert "subagents" not in effective
+    assert effective["writing_model"]["selected"] == "codex-luna"
+
+
 def test_an_older_file_without_the_moved_sections_gains_no_spec_or_factory_section(target, make_transfer):
     # Importing a trimmed version 1 file must not reset every section to its default.
     older = {"kind": KIND, "schema_version": 1, "sections": {"host_settings": {"git_name": "Ada"}}}

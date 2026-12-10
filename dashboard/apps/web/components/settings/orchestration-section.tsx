@@ -277,19 +277,6 @@ export function OrchestrationSection() {
       if (typeof writingSelected === "string") drafts.setSpecWritingModel(writingSelected);
       const writingEffort = body.document.writing_model?.effort;
       if (typeof writingEffort === "string") drafts.setSpecWritingEffort(writingEffort);
-      const roles = body.document.subagents?.roles as Record<string, Record<string, unknown>> | undefined;
-      const defaultDelegate = roles?.default?.delegate as Record<string, unknown> | undefined;
-      const catalog = body.document.models?.writing as Array<Record<string, unknown>> | undefined;
-      if (defaultDelegate && Array.isArray(catalog)) {
-        const provider = defaultDelegate.provider === "claude" ? "claudeAgent" : defaultDelegate.provider;
-        const match = catalog.find(
-          (item) => item.provider === provider && item.model === defaultDelegate.model,
-        );
-        drafts.setSpecSubagentModel(typeof match?.id === "string" ? match.id : "");
-        drafts.setSpecSubagentEffort(
-          typeof defaultDelegate.effort === "string" ? defaultDelegate.effort : "",
-        );
-      }
       const prompts = body.document.prompts;
       const defaultPrompts = body.default_document.prompts;
       if (prompts && defaultPrompts) {

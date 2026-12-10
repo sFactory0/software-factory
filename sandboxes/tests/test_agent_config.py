@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from sandbox.agent_config._core import load_default, section_hash, validate_document
 from sandbox.apps._store import FactoryStateStore
 from sandbox.model_fallback._models import Policy
-from sandbox.agent_config._compiler import compile_claude_subagent_model
 from sandbox.writing_model._settings import DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE
 from sandbox.agent_config._routes import get_schema, validate_agent_config, YamlDocument
 from sandbox.agent_config._core import yaml_text
@@ -18,8 +17,7 @@ from pathlib import Path
 
 def test_registry_and_builtin_default_validate():
     default = load_default()
-    assert set(default) == {"subagents", "t3", "models", "writing_model", "fallback", "prompts", "opencode"}
-    assert default["subagents"]["force_subagent_model"] == "claude-haiku-5-5"
+    assert set(default) == {"t3", "models", "writing_model", "fallback", "prompts", "opencode"}
     assert default["t3"]["default_thread_env_mode"] == "worktree"
     assert default["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
     assert all(isinstance(section_hash(value), str) for value in default.values())
@@ -27,14 +25,6 @@ def test_registry_and_builtin_default_validate():
 
 def test_builtin_default_characterizes_every_migrated_source():
     default = load_default()
-    assert compile_claude_subagent_model(default) == default["subagents"]["force_subagent_model"]
-    assert default["subagents"]["roles"]["default"]["delegate"] == {
-        "provider": "codex", "model": "gpt-6-luna", "effort": "xhigh"
-    }
-    assert default["subagents"]["roles"]["lookup"]["delegate"]["effort"] == "medium"
-    assert default["subagents"]["roles"]["default"]["fallback"] == [
-        {"provider": "claude", "model": "claude-haiku-5-5", "effort": "medium"}
-    ]
     assert default["t3"]["default_thread_env_mode"] == "worktree"
     assert default["t3"]["favorites"] == [
         {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
@@ -93,9 +83,10 @@ def test_builtin_t3_defaults_match_the_repository_file_and_agent_compilers():
     assert json.loads(t3)["defaultThreadEnvMode"] == compile_t3_defaults(default)["defaultThreadEnvMode"]
     codex = compile_codex(default)
     claude = compile_claude(default)
-    for source in (codex, claude):
-        assert '"providerInstanceId":"codex","model":"gpt-6-luna","options":{"reasoningEffort":"xhigh"}' in source
-        assert '"providerInstanceId":"claudeAgent","model":"claude-haiku-5-5"' in source
+    assert "gpt-6-luna" not in codex and "gpt-6-luna" not in claude
+    assert "claude-haiku-5-5" not in codex and "claude-haiku-5-5" not in claude
+    assert "[agents]" not in codex
+    assert "providerInstanceId" not in claude
 
 
 def test_unknown_section_and_literal_opencode_secret_are_refused():
@@ -132,6 +123,31 @@ def test_legacy_values_equal_to_builtin_remain_following(tmp_path):
     assert states["writing_model"]["state"] == "following"
     assert states["prompts"]["state"] == "following"
     assert states["fallback"]["state"] == "following"
+
+
+def test_saved_subagents_section_is_dropped_on_read_and_cannot_be_saved_again(tmp_path):
+    from sandbox.agent_config._models import AgentConfigRecord, CustomizedSection
+
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    retired = {
+        "roles": {"default": {"delegate": {
+            "provider": "codex", "model": "gpt-6-luna", "effort": "xhigh",
+        }}},
+        "force_subagent_model": "claude-haiku-5-5",
+    }
+    record = AgentConfigRecord(migrated=True, sections={
+        "subagents": CustomizedSection(
+            content=retired, default_hash="old", saved_at="2026-01-01T00:00:00Z",
+        ),
+    })
+    with store._tx() as conn:
+        store._db_put_singleton(conn, "agent_config", record)
+
+    effective, states = store.get_agent_config()
+    assert "subagents" not in effective and "subagents" not in states
+    assert "subagents" not in _stored_record(store).sections
+    with pytest.raises(ValueError, match="Unknown section 'subagents'"):
+        store.save_agent_config({"subagents": retired})
 
 
 def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_sections(tmp_path):
@@ -175,20 +191,11 @@ def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_se
         store.save_agent_config({"writing_model": {"selected": "opencode-mimo-free"}})
     with pytest.raises(ValueError, match="writing_model.effort"):
         store.save_agent_config({"writing_model": {"selected": "opencode-go-deepseek", "effort": "medium"}})
-    # Updating subagents stays unblocked while the retired Writing Model awaits replacement.
-    updated_subagents = {
-        **effective["subagents"],
-        "roles": {
-            **effective["subagents"]["roles"],
-            "default": {
-                **effective["subagents"]["roles"]["default"],
-                "delegate": {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash", "effort": "high"},
-            },
-        },
-    }
-    after, _ = store.save_agent_config({"subagents": updated_subagents})
+    # Updating another section stays unblocked while the retired Writing Model awaits replacement.
+    updated_t3 = {**effective["t3"], "default_thread_env_mode": "local"}
+    after, _ = store.save_agent_config({"t3": updated_t3})
     assert after["writing_model"]["selected"] == "opencode-mimo-free"
-    assert after["subagents"]["roles"]["default"]["delegate"]["provider"] == "opencode"
+    assert after["t3"]["default_thread_env_mode"] == "local"
 
 
 def test_legacy_writing_model_prompts_and_fallback_saves_update_the_spec(tmp_path):
@@ -221,10 +228,10 @@ def test_noop_save_follows_default_and_hash_drift_is_reported(tmp_path, monkeypa
 
 
 def test_schema_and_validate_routes_are_registry_derived():
-    schema = get_schema()
-    assert [section["name"] for section in schema["sections"]] == list(load_default())
-    assert "selected" in schema["sections"][3]["schema"]["properties"]
-    assert "description" in schema["sections"][3]["schema"]["properties"]["selected"]
+    schema = {section["name"]: section for section in get_schema()["sections"]}
+    assert list(schema) == list(load_default())
+    assert "selected" in schema["writing_model"]["schema"]["properties"]
+    assert "description" in schema["writing_model"]["schema"]["properties"]["selected"]
     assert validate_agent_config(YamlDocument(yaml=yaml_text(load_default()))) == {"valid": True, "errors": []}
 
 
@@ -234,10 +241,11 @@ def test_invalid_multi_section_save_leaves_all_sections_unchanged(tmp_path):
     with pytest.raises(ValueError, match="unknown provider"):
         store.save_agent_config({
             "writing_model": {"selected": "codex-luna"},
-            "subagents": {"roles": {"default": {
-                "delegate": {"provider": "missing", "model": "x", "effort": "low"},
-                "fallback": [],
-            }}, "force_subagent_model": "off"},
+            "fallback": {"enabled": True, "rules": [
+                {"provider": "missing", "model": "x", "sequence": [
+                    {"provider": "codex", "instance_id": "codex", "model": "secondary"},
+                ]},
+            ]},
         })
     after, _ = store.get_agent_config()
     assert after == before
@@ -253,21 +261,22 @@ def test_http_routes_read_validate_save_atomically_and_reset(tmp_path, monkeypat
     assert read.status_code == 200
     read_body = read.json()
     assert read_body["yaml"] and read_body["sections"]
-    assert read_body["document"]["subagents"]
-    assert read_body["default_document"]["subagents"]
-    assert "subagents:" in read_body["default_yaml"]
-    assert "subagents:" in read_body["section_yaml"]["subagents"]
+    assert "subagents" not in read_body["document"]
+    assert "subagents" not in read_body["default_document"]
+    assert "subagents:" not in read_body["default_yaml"]
     payload = {
         "sections": {
             "writing_model": {"selected": "codex-luna"},
-            "subagents": {"roles": {"default": {
-                "delegate": {"provider": "missing", "model": "x", "effort": "low"},
-            }}, "force_subagent_model": "off"},
+            "fallback": {"enabled": True, "rules": [
+                {"provider": "missing", "model": "x", "sequence": [
+                    {"provider": "codex", "instance_id": "codex", "model": "secondary"},
+                ]},
+            ]},
         }
     }
     failed = client.put("/api/agent-config", json=payload)
     assert failed.status_code == 400
-    assert failed.json()["detail"]["errors"][0]["section"] == "subagents"
+    assert failed.json()["detail"]["errors"][0]["section"] == "fallback"
     assert client.get("/api/agent-config").json()["sections"]["writing_model"]["state"] == "following"
     valid = client.put("/api/agent-config", json={"sections": {"writing_model": {"selected": "codex-luna"}}})
     assert valid.status_code == 200
@@ -280,7 +289,7 @@ def test_http_routes_read_validate_save_atomically_and_reset(tmp_path, monkeypat
     from sandbox.agent_config import _apply
     results = [{
         "sandbox": {"id": "sbx-1", "name": "builder"}, "ok": True, "applied": ["writing_model"],
-        "needs_new_session": ["subagents"], "needs_relaunch": ["opencode"], "needs_new_sandbox": ["t3"],
+        "needs_new_session": ["/etc/codex/config.toml"], "needs_relaunch": ["opencode"], "needs_new_sandbox": ["t3"],
     }]
     monkeypatch.setattr(_apply, "apply_to_running", lambda document: results)
     assert client.post("/api/agent-config/apply").json() == {"results": results}

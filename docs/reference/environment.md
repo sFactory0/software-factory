@@ -167,7 +167,7 @@ Lookup rules differ between loading factory credentials and sending values to a 
 
 The Factory Backend's host fallback list also includes Codex/Claude Sign-in and status settings and the remote endpoint URL. The child launcher has a separate fallback list, so these lists must not be treated as interchangeable. An explicit allowlist restricts ambient host fallbacks; it does not restrict all keys in a factory `.env`.
 
-`CLAUDE_CODE_SUBAGENT_MODEL` is not resolved from the child sandbox environment. The Factory Backend compiles the effective Orchestration Spec's `subagents.force_subagent_model` into `/etc/claude-code/managed-settings.json`; Claude Code managed `env` settings take precedence over the container process environment. See [AI tooling](../guides/ai-tooling.md#orchestration-spec).
+`CLAUDE_CODE_SUBAGENT_MODEL` is not resolved from the child sandbox environment. The Factory Backend sets no factory-wide value: `/etc/claude-code/managed-settings.json` compiles to an empty `env` for ordinary launches, and only an Automation Run that selects a Claude Subagent Model writes that model there. Claude Code managed `env` settings take precedence over the container process environment. See [AI tooling](../guides/ai-tooling.md#orchestration-spec).
 
 GitHub helpers may additionally resolve `GITHUB_TOKEN` or authenticated `gh` access; Modal Profile management may read `~/.modal.toml`. Scope credentials in the factory `.env` for the sandboxes it will launch. See [credential lifecycle](../architecture/secrets.md) for files created after injection and snapshot implications.
 

@@ -482,15 +482,12 @@ A successful Quota Ping for which the provider has not yet reported the five-hou
 Editor and agent settings supplied to Development Sandboxes, compiled from the Orchestration Spec.
 
 **Orchestration Spec**:
-The single operator-editable document, kept in Factory Settings, that declares how agents and subagents are chosen and instructed in Development Sandboxes and Automation Runs, together with the model catalogs, prompts, Writing Model, and Model Fallback defaults. It never holds a credential.
+The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, model catalogs, prompts, Writing Model, and Model Fallback defaults. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
 _Avoid_: Agent config file, Orchestration config
 
-**Subagent Role**:
-A named, provider-neutral entry in the Orchestration Spec that says which model and effort a delegated or in-harness subagent uses for one kind of work, and which alternatives follow when it is unavailable.
-_Avoid_: Agent profile, Agent type
-
-**Delegation Policy**:
-The rules in the Orchestration Spec for how a parent agent selects Subagent Roles (`default` vs. `lookup`) and applies `force_subagent_model`; `concurrency` and `isolation` fields are deferred until a runtime consumer reads them, while per-repo isolation rules stay in repository instructions such as `AGENTS.md`.
+**Subagent Model**:
+The model an Automation Run selects for its direct T3 children, alongside its Orchestrator Model. It governs that run only; Development Sandboxes and runs without an explicit selection let T3 children inherit the caller's model. It is not a factory-wide default.
+_Avoid_: Default subagent model, delegation default
 
 **Built-in Default**:
 The version-controlled starting content of the Orchestration Spec that ships with the factory. A section the operator has not saved follows it.

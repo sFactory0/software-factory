@@ -31,7 +31,7 @@ def test_export_contains_no_credential_however_the_store_is_filled(store, make_t
 def test_export_lists_exactly_the_stored_non_secret_settings(store, make_transfer):
     fill_everything(store)
     exported = make_transfer(store).export()
-    assert exported["kind"] == "software-factory-settings-export" and exported["schema_version"] == 2
+    assert exported["kind"] == "software-factory-settings-export" and exported["schema_version"] == 3
     assert set(exported["sections"]) == {"host_settings", "factory_settings", "orchestration_spec", "quota_refresher"}
     assert exported["sections"]["host_settings"] == {"git_name": "Ada Lovelace", "timezone": "Europe/Berlin"}
     assert exported["sections"]["orchestration_spec"]["customized"] == {"writing_model": {"selected": "codex-luna"}}
@@ -46,7 +46,7 @@ def test_defaults_that_were_never_stored_are_not_exported(store, make_transfer):
 def test_spec_sections_never_saved_are_explicitly_marked_following(store, make_transfer):
     spec = make_transfer(store).export()["sections"]["orchestration_spec"]
     assert spec["customized"] == {}
-    assert spec["following"] == ["subagents", "t3", "models", "writing_model", "fallback", "prompts", "opencode"]
+    assert spec["following"] == ["t3", "models", "writing_model", "fallback", "prompts", "opencode"]
 
 
 def test_a_key_added_by_a_later_slice_is_exported_without_any_change_here(tmp_path, monkeypatch, make_transfer):

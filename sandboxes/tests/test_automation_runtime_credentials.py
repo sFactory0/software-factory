@@ -53,10 +53,8 @@ def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_pat
 
     factory = FactoryStateStore(root_dir=tmp_path / "factory")
     spec, _ = factory.get_agent_config()
-    spec["subagents"]["roles"]["default"]["delegate"]["model"] = "stored-custom-model"
-    spec["subagents"]["force_subagent_model"] = "off"
     spec["t3"]["default_thread_env_mode"] = "local"
-    factory.save_agent_config({"subagents": spec["subagents"], "t3": spec["t3"]})
+    factory.save_agent_config({"t3": spec["t3"]})
     effective, _ = factory.get_agent_config()
     expected = compile_files(effective)
     state = tmp_path / "run-state"
@@ -73,7 +71,7 @@ def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_pat
         assert (state / "agent-defaults/etc/claude-code/CLAUDE.md").read_text() == expected[CLAUDE_PATH]
         assert (state / "agent-defaults/etc/claude-code/managed-settings.json").read_text() == expected[CLAUDE_SETTINGS_PATH]
         assert json.loads((state / "agent-defaults/etc/claude-code/managed-settings.json").read_text()) == {"env": {}}
-        assert "stored-custom-model" in expected[CLAUDE_PATH]
+        assert "providerInstanceId" not in expected[CLAUDE_PATH]
         settings = json.loads((state / "t3/userdata/settings.json").read_text())
         assert settings["defaultThreadEnvMode"] == "local"
         assert settings["favorites"] == [
@@ -92,7 +90,7 @@ def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_pat
     assert len(replace_calls) == 5
 
 
-def test_run_scoped_roles_override_staged_delegation_defaults_and_lease_both_signins(tmp_path):
+def test_run_scoped_roles_override_the_shared_spec_and_lease_both_signins(tmp_path):
     from types import SimpleNamespace
 
     from sandbox.agent_config._core import load_default
@@ -103,8 +101,6 @@ def test_run_scoped_roles_override_staged_delegation_defaults_and_lease_both_sig
     claude = _ready(store, "claude", "B", {".credentials.json": b'{"accessToken":"a","refreshToken":"r"}',
                                            ".claude.json": b"{}"})
     spec = load_default()
-    # A later shared-settings change is only a default; the saved run keeps its choice.
-    spec["subagents"]["roles"]["default"]["delegate"]["model"] = "changed-after-run"
     factory = SimpleNamespace(db_path=store.path, get_agent_config=lambda: (spec, []))
     orchestrator = ModelSelection(provider="codex", sign_in_id=codex, model="gpt-orchestrator",
                                   options={"reasoningEffort": "high"})
@@ -124,14 +120,12 @@ def test_run_scoped_roles_override_staged_delegation_defaults_and_lease_both_sig
         assert "claude-subagent" in codex_defaults
         assert f'"providerInstanceId":"host-{claude}"' in codex_defaults
         assert "gpt-6-luna" not in codex_defaults
-        assert "changed-after-run" not in codex_defaults
         assert "gpt-6-luna" not in claude_defaults
-        assert "changed-after-run" not in claude_defaults
         assert "claude-haiku-5-5" not in claude_defaults
         assert "claude-subagent" in claude_defaults
-
-    # The shared spec object stays the default authority; the run only compiled a copy.
-    assert spec["subagents"]["roles"]["default"]["delegate"]["model"] == "changed-after-run"
+        assert json.loads(
+            (state / "agent-defaults/etc/claude-code/managed-settings.json").read_text()
+        ) == {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-subagent"}}
 
 
 def test_runtime_mounts_compiled_files_read_only_at_compiler_paths(tmp_path):

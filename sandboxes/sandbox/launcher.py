@@ -33,7 +33,7 @@ from sandbox.t3_usage._tokens import mint_launch_usage_env
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.launch_options import apply_launch_options, launch_values, resolve_snapshot_launch_request
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
-from sandbox.agent_config._compiler import compile_claude_subagent_model, compile_files, resolve_effective_spec
+from sandbox.agent_config._compiler import compile_files, resolve_effective_spec
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import configure_t3 as _configure_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
@@ -265,9 +265,6 @@ class SandboxLauncher:
             "TZ": target_tz, "DEFAULT_TIMEZONE": target_tz,
             "OPENCODE_ENV_PATH": "/root/.config/opencode/opencode.env",
         }
-        subagent_model = compile_claude_subagent_model(effective_spec)
-        if subagent_model is not None:
-            env["CLAUDE_CODE_SUBAGENT_MODEL"] = subagent_model
         env.update(self.resolve_git_identity_fn())
         provenance = self.resolve_provenance_fn(repo_root)
         env.update(provenance)

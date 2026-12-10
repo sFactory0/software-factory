@@ -15,8 +15,6 @@ import { renderWithDashboard } from "./support/render";
 const settings: FactorySettingsView = {
   writing_model: "codex-luna",
   writing_effort: "low",
-  subagent_model: "codex-luna",
-  subagent_effort: "xhigh",
   default_repository: "sFactory0/software-factory",
   org: "sFactory0",
   updated_at: "2026-11-30T10:00:00Z",
@@ -100,11 +98,10 @@ describe("Factory Settings General section", () => {
       { full_name: "sFactory0/app" },
     ]);
     expect(html).toContain("Writing Model");
-    expect(html).toContain("Default Subagent Model");
+    expect(html).not.toContain("Default Subagent Model");
     expect(html).toContain('id="settings-writing-model-select"');
     expect(html).toContain('id="settings-writing-effort-select"');
-    expect(html).toContain('id="settings-subagent-model-select"');
-    expect(html).toContain('id="settings-subagent-effort-select"');
+    expect(html).not.toContain('id="settings-subagent-model-select"');
     expect(html).toContain("Thinking Effort");
     expect(html).toContain("One model, no fallback");
     expect(html).toContain("Needs attention");
@@ -124,17 +121,6 @@ describe("Factory Settings General section", () => {
     expect(html).toContain("opencode-mimo-free");
     expect(html).toContain("choose a replacement");
     expect(html).toContain("Choose a replacement model above and save");
-  });
-
-  it("shows custom Orchestration Spec note when subagent delegate is outside the shared catalog", () => {
-    const html = render({
-      ...settings,
-      subagent_model: null,
-      subagent_effort: "high",
-      subagent_custom: { provider: "codex", model: "gpt-6.2-sol", effort: "high" },
-    });
-    expect(html).toContain("Custom (codex · gpt-6.2-sol)");
-    expect(html).toContain("codex/gpt-6.2-sol (high)");
   });
 
   it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {

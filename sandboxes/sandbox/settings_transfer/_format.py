@@ -6,7 +6,7 @@ from typing import Any
 
 from ._plan import InvalidFile
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 KIND = "software-factory-settings-export"
 MAX_DOCUMENT_BYTES = 1_000_000
 
@@ -53,8 +53,24 @@ def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
     return {**document, "schema_version": 2, "sections": sections}
 
 
+def _migrate_v2(document: dict[str, Any]) -> dict[str, Any]:
+    """Drop the retired subagents section, which held the removed factory subagent defaults."""
+    sections = dict(document["sections"])
+    spec = sections.get("orchestration_spec")
+    if isinstance(spec, dict):
+        updated = dict(spec)
+        if isinstance(updated.get("customized"), dict):
+            updated["customized"] = {
+                name: value for name, value in updated["customized"].items() if name != "subagents"
+            }
+        if isinstance(updated.get("following"), list):
+            updated["following"] = [name for name in updated["following"] if name != "subagents"]
+        sections["orchestration_spec"] = updated
+    return {**document, "schema_version": 3, "sections": sections}
+
+
 # MIGRATIONS[n] turns a version-n document into version n+1.
-MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _migrate_v1}
+MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _migrate_v1, 2: _migrate_v2}
 
 
 def build(sections: dict[str, dict]) -> dict:

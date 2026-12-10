@@ -195,9 +195,8 @@ def test_orchestration_catalog_covers_registry_sections_and_fields():
         assert f"**{section.title}** (`{section.name}`)" in rendered
         for field_name in section.model.model_fields:
             assert f"`{field_name}`" in rendered
-    assert "`roles.*.delegate.provider`" in rendered
-    assert "`roles.*.native.claude`" in rendered
-    assert "`roles.*.fallback.*.provider`" in rendered
-    assert "`roles.*.delegate.*`" not in rendered
-    assert "`roles.*.native.*`" not in rendered
-    assert "Claude Code global subagent model override, or off." in rendered
+    assert "`default_thread_env_mode`" in rendered
+    assert "`driver_order`" in rendered
+    assert "`favorites.*.provider`" in rendered
+    assert "**Subagents**" not in rendered
+    assert "force_subagent_model" not in rendered

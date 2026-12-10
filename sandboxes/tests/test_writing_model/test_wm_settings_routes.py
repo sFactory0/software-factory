@@ -54,8 +54,7 @@ def test_defaults_seed_the_repository_and_offer_only_configured_providers(client
     view = client.get("/api/settings").json()
     assert view["writing_model"] == "antigravity-hydrogen"
     assert view["writing_effort"] == "low"
-    assert view["subagent_model"] == "codex-luna"
-    assert view["subagent_effort"] == "xhigh"
+    assert "subagent_model" not in view and "subagent_options" not in view
     assert view["default_repository"] == "owner/software-factory"
     assert view["updated_at"] is None and view["org"] == "owner"
     assert [o["id"] for o in view["options"]] == ["antigravity-hydrogen"]
@@ -66,7 +65,6 @@ def test_defaults_seed_the_repository_and_offer_only_configured_providers(client
         {"id": "xhigh", "label": "Extra High"},
     ]
     assert view["options"][0]["default_thought_level"] == "xhigh"
-    assert [o["id"] for o in view["subagent_options"]] == ["antigravity-hydrogen", "codex-luna"]
 
 
 def test_gating_and_issue_readiness_from_profile_b_observations(client, monkeypatch):

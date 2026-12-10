@@ -6,21 +6,13 @@ from typing import Any
 
 from sandbox.providers._registry import get as get_provider
 
-from ._core import resolve_writing_entry, subagent_provider_id
+from ._core import resolve_writing_entry
 
 CODEX_PATH = "/etc/codex/config.toml"
 CLAUDE_PATH = "/etc/claude-code/CLAUDE.md"
 CLAUDE_SETTINGS_PATH = "/etc/claude-code/managed-settings.json"
 T3_DEFAULTS_PATH = "/run/factory/t3-defaults.json"
 OPENCODE_PATH = "/root/.config/opencode/opencode.json"
-
-_EFFORT_OPTION_KEY = {
-    "codex": "reasoningEffort",
-    "claude": "effort",
-    "claudeAgent": "effort",
-    "antigravity": "thought_level",
-    "opencode": "variant",
-}
 
 
 def _value(entry: Any, name: str, default: Any = None) -> Any:
@@ -34,56 +26,6 @@ def _driver(provider: str) -> str:
     if row.id == "opencode":
         return "opencode"
     raise ValueError(f"Provider {provider!r} has no T3 driver")
-
-
-def _option_key(entry: dict[str, Any], spec: dict[str, Any] | None = None) -> str | None:
-    if spec:
-        for row in spec.get("models", {}).get("writing", []):
-            if subagent_provider_id(row["provider"]) == entry["provider"] and row["model"] == entry["model"] and row.get("option_key"):
-                return row["option_key"]
-        for row in spec.get("t3", {}).get("models", []):
-            if row["provider"] == entry["provider"] and row["model"] == entry["model"] and row.get("option_key"):
-                return row["option_key"]
-    return _EFFORT_OPTION_KEY.get(entry["provider"])
-
-
-def _target(entry: dict[str, Any], spec: dict[str, Any] | None = None) -> dict[str, Any]:
-    target: dict[str, Any] = {"providerInstanceId": _driver(entry["provider"]), "model": entry["model"]}
-    option_key = _option_key(entry, spec)
-    if option_key and entry.get("effort"):
-        target["options"] = {option_key: entry["effort"]}
-    return target
-
-
-def _delegation_sentence(spec: dict[str, Any]) -> str:
-    roles = spec["subagents"]["roles"]
-    primary = roles["default"]["delegate"]
-    lookup_delegate = roles.get("lookup", {}).get("delegate")
-    fallback = roles["default"].get("fallback", [])
-    fallback_entry = next(
-        (item for item in fallback if (item.get("provider"), item.get("model")) != (primary["provider"], primary["model"])),
-        None,
-    )
-    alternative = _target(fallback_entry, spec) if fallback_entry else None
-    if alternative and alternative["providerInstanceId"] == "claudeAgent":
-        alternative.pop("options", None)
-    if lookup_delegate and (lookup_delegate["provider"], lookup_delegate["model"]) != (primary["provider"], primary["model"]):
-        lookup_clause = f', or {json.dumps(_target(lookup_delegate, spec), separators=(",", ":"))} for read-only lookups.'
-    else:
-        lookup_effort = (lookup_delegate or {}).get("effort", "medium")
-        lookup_clause = f', or "{lookup_effort}" for read-only lookups.'
-    parts = [
-        "Factory delegation default: when you call the T3 `delegate_task` tool and the user has not named a model or provider for the child, always pass `target` explicitly instead of inheriting your own model: ",
-        json.dumps(_target(primary, spec), separators=(",", ":")),
-        lookup_clause,
-    ]
-    if alternative:
-        parts.append(
-            f" If `{_driver(primary['provider'])}` lists no `{primary['model']}` in `orchestrator_capabilities`, use "
-            f"`{json.dumps(alternative, separators=(',', ':'))}` and say so."
-        )
-    parts.append(" If the user names a model or provider, use theirs. With neither available, stop and report to the operator (an unattended run reports `Needs decision`). Never omit `target` for delegated work.")
-    return "".join(parts)
 
 
 def _run_target(selection: Any, instance_id: str | None = None) -> dict[str, Any]:
@@ -132,22 +74,9 @@ def compile_codex(
             "# This run selected one Subagent Model; delegate only through T3 `delegate_task`.\n"
             "developer_instructions = \'\'\'\n" + instruction + "\n\'\'\'\n" + ("\n[agents]\n" + agents if agents else "")
         )
-    role = spec["subagents"]["roles"]["default"]
-    delegate = role["delegate"]
-    # A Codex subagent cannot leave Codex, so [agents] takes the role's native Codex model, or the
-    # delegate target when that is itself a Codex one. A delegate on another provider sets neither.
-    on_codex = delegate["provider"] == "codex"
-    model = (role.get("native") or {}).get("codex") or (delegate["model"] if on_codex else None)
-    agents = ""
-    if model:
-        agents += f"default_subagent_model = {json.dumps(model)}\n"
-        if on_codex:
-            agents += f"default_subagent_reasoning_effort = {json.dumps(delegate['effort'])}\n"
-    instruction = _delegation_sentence(spec)
     return (
         "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
-        "# `delegate_task` inherits the caller's model unless `target` is passed, so the instruction asks for it.\n"
-        "developer_instructions = '''\n" + instruction + "\n'''\n" + ("\n[agents]\n" + agents if agents else "")
+        "# No factory-wide Subagent Model default: `delegate_task` inherits the caller's model unless `target` is passed.\n"
     )
 
 
@@ -160,12 +89,11 @@ def compile_claude(
             + _run_delegation_sentence(run_selection, run_instance_id)
             + "\n"
         )
-    instruction = _delegation_sentence(spec).removeprefix("Factory delegation default: ")
-    instruction = instruction[0].upper() + instruction[1:]
-    entry = spec["subagents"]["roles"]["default"]["delegate"]
-    rendered = json.dumps(_target(entry, spec), separators=(",", ":"))
-    instruction = instruction.replace(rendered, f"`{rendered}`", 1)
-    return "# Factory delegation default\n\n" + instruction + "\n"
+    return (
+        "# Factory delegation policy\n\n"
+        "No factory-wide Subagent Model default is configured. When you call the T3 `delegate_task` tool "
+        "without a `target`, the child inherits your model. If the user names a model or provider, use theirs.\n"
+    )
 
 
 def compile_t3_defaults(spec: dict[str, Any]) -> dict[str, Any]:
@@ -199,20 +127,14 @@ def compile_opencode(spec: dict[str, Any]) -> str:
     return json.dumps(unwrap(spec["opencode"]["settings"]), indent=2, ensure_ascii=False) + "\n"
 
 
-def compile_claude_subagent_model(spec: dict[str, Any]) -> str | None:
-    model = spec["subagents"]["force_subagent_model"]
-    return None if model == "off" else model
-
-
 def compile_files(
     spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
 ) -> dict[str, str]:
-    if run_selection is None:
-        model = compile_claude_subagent_model(spec)
-    else:
-        # A run-scoped Claude choice becomes the managed native default; another provider
-        # leaves no forced Claude model behind and the instruction forbids native children.
-        model = _value(run_selection, "model") if _value(run_selection, "provider") == "claude" else None
+    # A run-scoped Claude choice becomes the managed native default; another provider
+    # leaves no forced Claude model behind and the instruction forbids native children.
+    model = None
+    if run_selection is not None and _value(run_selection, "provider") == "claude":
+        model = _value(run_selection, "model")
     files = {
         CODEX_PATH: compile_codex(
             spec, run_selection=run_selection, run_instance_id=run_instance_id

@@ -20,11 +20,6 @@ _LEGACY_HYDROGEN_ID = "antigravity-hydrogen-low"
 _NORMALIZED_HYDROGEN_ID = "antigravity-hydrogen"
 
 
-def subagent_provider_id(provider: str) -> str:
-    """Map a catalog/T3 provider name to the Provider Registry ID used by subagents."""
-    return "claude" if provider == "claudeAgent" else provider
-
-
 def normalize_legacy_writing_model(writing_cfg: dict[str, Any], entries: list[dict[str, Any]]) -> dict[str, Any]:
     """Normalize retired ``antigravity-hydrogen-low`` selections to normalized Hydrogen + low effort."""
     selected = writing_cfg.get("selected")
@@ -60,20 +55,6 @@ def resolve_writing_entry(spec: dict[str, Any]) -> dict[str, Any] | None:
     return resolved
 
 
-def resolve_subagent_selection(spec: dict[str, Any]) -> dict[str, Any]:
-    """Resolve the current default subagent delegate against the shared catalog."""
-    delegate = (spec.get("subagents") or {}).get("roles", {}).get("default", {}).get("delegate") or {}
-    provider = delegate.get("provider", "")
-    model = delegate.get("model", "")
-    effort = delegate.get("effort", "")
-    entries = (spec.get("models") or {}).get("writing", [])
-    match = next(
-        (row for row in entries if subagent_provider_id(row["provider"]) == provider and row["model"] == model),
-        None,
-    )
-    return {"id": match["id"] if match else None, "provider": provider, "model": model, "effort": effort}
-
-
 def canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
@@ -94,12 +75,6 @@ def _validate_providers(data: dict[str, Any]) -> None:
     from sandbox.providers import ids
 
     known = set(ids())
-    subagents = data.get("subagents", {})
-    for role_name, role in subagents.get("roles", {}).items():
-        entries = [role.get("delegate", {})] + role.get("fallback", [])
-        for entry in entries:
-            if entry.get("provider") not in known:
-                raise ValueError(f"subagents.roles.{role_name}: unknown provider {entry.get('provider')!r}")
     for index, rule in enumerate(data.get("fallback", {}).get("rules", [])):
         if rule.get("provider") not in known:
             raise ValueError(f"fallback.rules.{index}: unknown provider {rule.get('provider')!r}")

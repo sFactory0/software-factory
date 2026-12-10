@@ -229,36 +229,6 @@ export function nextEffortForModel(
   return supported[0] ?? "";
 }
 
-export function writingToSubagentProvider(provider: string): string {
-  return provider === "claudeAgent" ? "claude" : provider;
-}
-
-export function subagentToWritingProvider(provider: string): string {
-  return provider === "claude" ? "claudeAgent" : provider;
-}
-
-/** Update both `default` and `lookup` delegation targets while preserving native/fallback settings. */
-export function buildSubagentsWithDefaultModel(
-  currentSubagents: Record<string, unknown>,
-  chosen: Pick<WritingModelOption, "provider" | "model">,
-  effort: string,
-): Record<string, unknown> {
-  const roles = (currentSubagents.roles as Record<string, Record<string, unknown>> | undefined) ?? {};
-  const delegate = {
-    provider: writingToSubagentProvider(chosen.provider),
-    model: chosen.model,
-    effort,
-  };
-  return {
-    ...currentSubagents,
-    roles: {
-      ...roles,
-      default: { ...(roles.default ?? {}), delegate },
-      lookup: { ...(roles.lookup ?? {}), delegate },
-    },
-  };
-}
-
 /** Save Writing Model directly into the Orchestration Spec and refresh Factory Settings state. */
 export async function saveWritingModelViaSpec({
   writingModel,
@@ -284,53 +254,6 @@ export async function saveWritingModelViaSpec({
       : "Writing Model saved.",
     option && !option.issues_ready ? "info" : "success",
   );
-  return saved;
-}
-
-/** Save Writing Model and/or Default Subagent Model into the Orchestration Spec and refresh Factory Settings. */
-export async function saveGeneralSpecViaSpec({
-  writingModel,
-  writingEffort,
-  writingDirty,
-  subagentSection,
-  subagentDirty,
-  options,
-  reloadSettings,
-  notify,
-}: {
-  writingModel: string;
-  writingEffort?: string;
-  writingDirty: boolean;
-  subagentSection?: Record<string, unknown>;
-  subagentDirty: boolean;
-  options: WritingModelOption[];
-  reloadSettings: () => Promise<void>;
-  notify: Notify;
-}): Promise<AgentConfigResponse> {
-  const sections: Record<string, unknown> = {};
-  if (writingDirty) {
-    const section: Record<string, string> = { selected: writingModel };
-    if (writingEffort) section.effort = writingEffort;
-    sections.writing_model = section;
-  }
-  if (subagentDirty && subagentSection) {
-    sections.subagents = subagentSection;
-  }
-  const saved = await saveAgentConfigSections(sections);
-  await reloadSettings();
-  if (writingDirty) {
-    const option = options.find((item) => item.id === saved.document.writing_model?.selected);
-    notify(
-      option && !option.issues_ready
-        ? `Saved. Scratchpad Issues cannot use ${option.label} yet: ${option.issues_detail}`
-        : subagentDirty
-          ? "Writing Model and Default Subagent Model saved."
-          : "Writing Model saved.",
-      option && !option.issues_ready ? "info" : "success",
-    );
-  } else if (subagentDirty) {
-    notify("Default Subagent Model saved.", "success");
-  }
   return saved;
 }
 

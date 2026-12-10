@@ -10,8 +10,6 @@ import type { SettingsSectionId } from "./sections";
 export interface GeneralDraft {
   writingModel?: string;
   writingEffort?: string;
-  subagentModel?: string;
-  subagentEffort?: string;
   defaultRepo?: string;
 }
 
@@ -65,10 +63,6 @@ export interface SettingsDraftsValue {
   setSpecWritingModel: (writingModel: string | null) => void;
   specWritingEffort: string | null;
   setSpecWritingEffort: (writingEffort: string | null) => void;
-  specSubagentModel: string | null;
-  setSpecSubagentModel: (subagentModel: string | null) => void;
-  specSubagentEffort: string | null;
-  setSpecSubagentEffort: (subagentEffort: string | null) => void;
   specPrompts: PromptsSpecBaseline | null;
   setSpecPrompts: (baseline: PromptsSpecBaseline | null) => void;
   general: GeneralDraft;
@@ -123,8 +117,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   }>({ draft: null, baseline: null });
   const [specWritingModel, setSpecWritingModel] = useState<string | null>(null);
   const [specWritingEffort, setSpecWritingEffort] = useState<string | null>(null);
-  const [specSubagentModel, setSpecSubagentModel] = useState<string | null>(null);
-  const [specSubagentEffort, setSpecSubagentEffort] = useState<string | null>(null);
   const [specPrompts, setSpecPrompts] = useState<PromptsSpecBaseline | null>(null);
   const [applyResults, setApplyResults] = useState<AgentConfigApplyResult[] | null>(null);
   const [prompts, setPromptsState] = useState<PromptsDraft>({});
@@ -228,14 +220,10 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
 
   const baselineWritingModel = specWritingModel ?? settings?.writing_model ?? "";
   const baselineWritingEffort = specWritingEffort ?? settings?.writing_effort ?? "";
-  const baselineSubagentModel = specSubagentModel ?? settings?.subagent_model ?? "";
-  const baselineSubagentEffort = specSubagentEffort ?? settings?.subagent_effort ?? "";
   const generalDirty =
     (!!specWritingModel || !!settings) &&
     ((general.writingModel !== undefined && general.writingModel !== baselineWritingModel) ||
       (general.writingEffort !== undefined && general.writingEffort !== baselineWritingEffort) ||
-      (general.subagentModel !== undefined && general.subagentModel !== baselineSubagentModel) ||
-      (general.subagentEffort !== undefined && general.subagentEffort !== baselineSubagentEffort) ||
       (!!settings &&
         general.defaultRepo !== undefined &&
         general.defaultRepo !== (settings.default_repository ?? "")));
@@ -289,10 +277,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     setSpecWritingModel,
     specWritingEffort,
     setSpecWritingEffort,
-    specSubagentModel,
-    setSpecSubagentModel,
-    specSubagentEffort,
-    setSpecSubagentEffort,
     specPrompts,
     setSpecPrompts,
     general,

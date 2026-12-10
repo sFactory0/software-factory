@@ -18,11 +18,6 @@ from sandbox.launcher import SandboxLauncher
 from shared.image import REMOTE_STARTUP_SCRIPT, restore_refresh_files
 
 
-def _delegate_target(text: str) -> dict:
-    """The `target` object a delegation instruction tells the agent to pass."""
-    return json.JSONDecoder().raw_decode(text[text.index('{"providerInstanceId"'):])[0]
-
-
 @pytest.mark.parametrize("from_snapshot", [False, True])
 def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(tmp_path, from_snapshot):
     system_config = tmp_path / "etc/codex/config.toml"
@@ -62,15 +57,11 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
     for _ in range(2):
         result = subprocess.run(args, env=env, cwd=tmp_path, capture_output=True, text=True, check=True)
         assert f"branch={branch}" in result.stdout
-        assert 'default_subagent_model = "gpt-6-luna"' in result.stdout
+        assert "default_subagent_model" not in result.stdout
         config = tomllib.loads(system_config.read_text())
-        assert config["agents"] == {
-            "default_subagent_model": "gpt-6-luna",
-            "default_subagent_reasoning_effort": "xhigh",
-        }
-        assert "`delegate_task`" in config["developer_instructions"]
+        assert "agents" not in config and "developer_instructions" not in config
         assert managed_memory.read_text() == defaults[CLAUDE_MANAGED_MEMORY]
-        assert "`delegate_task`" in managed_memory.read_text()
+        assert "inherits your model" in managed_memory.read_text()
     assert system_config.stat().st_mode & 0o777 == 0o644
     assert managed_memory.stat().st_mode & 0o777 == 0o644
     assert (profile / "config.toml").read_text() == 'model = "gpt-6.1-sol"\n'
@@ -81,27 +72,15 @@ def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(t
     assert not (tmp_path / "should-not-run").exists()
 
 
-def test_delegation_defaults_pick_the_same_models_as_native_subagents():
+def test_no_factory_subagent_model_or_forced_claude_setting_is_installed():
     defaults = sandbox_defaults()
     codex = tomllib.loads(defaults[CODEX_SYSTEM_CONFIG])
-    codex_target = _delegate_target(codex["developer_instructions"])
-    assert codex_target == {
-        "providerInstanceId": "codex",
-        "model": codex["agents"]["default_subagent_model"],
-        "options": {"reasoningEffort": codex["agents"]["default_subagent_reasoning_effort"]},
-    }
-    assert _delegate_target(defaults[CLAUDE_MANAGED_MEMORY]) == {
-        "providerInstanceId": "codex", "model": "gpt-6-luna",
-        "options": {"reasoningEffort": "xhigh"},
-    }
-    for text in (codex["developer_instructions"], defaults[CLAUDE_MANAGED_MEMORY]):
-        assert "has not named a model or provider" in text
-        assert "use theirs" in text
-        assert '"medium" for read-only lookups' in text
-        assert "orchestrator_capabilities" in text
-        assert "Needs decision" in text
+    assert "agents" not in codex and "developer_instructions" not in codex
     claude_text = defaults[CLAUDE_MANAGED_MEMORY]
-    assert '"claudeAgent","model":"claude-haiku-5-5"' in claude_text
+    assert "No factory-wide Subagent Model default" in claude_text
+    for removed in ("gpt-6-luna", "claude-haiku-5-5", "providerInstanceId"):
+        assert removed not in claude_text
+    assert json.loads(defaults["/etc/claude-code/managed-settings.json"]) == {"env": {}}
 
 
 def test_automation_runtime_receives_managed_delegation_files_from_run_state():
@@ -181,4 +160,4 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
         expected |= set(restore_refresh_files())
     assert set(json.loads(args[3])) == expected
     assert "CODEX_HOME" not in create.call_args.kwargs["env"]
-    assert create.call_args.kwargs["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "claude-haiku-5-5"
+    assert "CLAUDE_CODE_SUBAGENT_MODEL" not in create.call_args.kwargs["env"]

@@ -1,41 +1,13 @@
 """Typed section models for the Orchestration Spec."""
 from __future__ import annotations
 
-from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Any
+from pydantic import BaseModel, ConfigDict, Field
 from sandbox.model_fallback._models import Policy as FallbackPolicy
 
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
-
-class Delegate(StrictModel):
-    provider: str = Field(description="Registered Provider used for delegation.")
-    model: str = Field(description="Provider model identifier.")
-    effort: str = Field(description="Provider-specific effort setting.")
-
-
-class Native(StrictModel):
-    claude: str | None = None
-    codex: str | None = None
-
-
-class Role(StrictModel):
-    delegate: Delegate = Field(description="Cross-provider delegation target.")
-    native: Native | None = Field(default=None, description="In-harness model for native subagents.")
-    fallback: list[Delegate] = Field(default_factory=list, description="Ordered alternate delegation targets.")
-
-
-class Subagents(StrictModel):
-    roles: dict[str, Role] = Field(description="Named Subagent Roles.")
-    force_subagent_model: str | Literal["off"] = Field(description="Claude Code global subagent model override, or off.")
-
-    @model_validator(mode="after")
-    def role_names_unique(self):
-        if len(self.roles) != len(set(self.roles)):
-            raise ValueError("Role names must be unique")
-        return self
 
 
 class T3Model(StrictModel):
@@ -132,7 +104,6 @@ class Section:
 
 
 SECTIONS = (
-    Section("subagents", Subagents, "Subagents", "Subagent roles and delegation behavior."),
     Section("t3", T3, "T3", "T3 thread defaults and curated automation model choices."),
     Section("models", Models, "Models", "Builder and Writing Model catalogs."),
     Section("writing_model", WritingModel, "Writing Model", "Selected Writing Model catalog entry."),

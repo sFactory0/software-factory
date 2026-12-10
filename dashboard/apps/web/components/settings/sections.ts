@@ -41,19 +41,13 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "general",
     group: "workspace",
     label: "General",
-    description: "Writing Model, Default Subagent Model, and Default Repository used for new sandboxes and Scratchpad Issues.",
+    description: "Writing Model and Default Repository used for new sandboxes and Scratchpad Issues.",
     entries: [
       {
         id: "settings-writing-model",
         label: "Writing Model",
         description: "Model and thinking effort for Scratchpad Issues and T3 Code text generation in new sandboxes.",
         keywords: ["model", "writing", "effort", "thinking", "t3", "antigravity", "codex", "claude", "opencode"],
-      },
-      {
-        id: "settings-subagent-model",
-        label: "Default Subagent Model",
-        description: "Default model and thinking effort for T3 delegated subagents in new sandboxes.",
-        keywords: ["subagent", "delegate", "model", "effort", "thinking", "luna", "haiku", "hydrogen", "deepseek"],
       },
       {
         id: "settings-default-repository",
@@ -95,8 +89,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     label: "Orchestration",
     description: "Agent roles, model catalogs, prompts, and runtime defaults for new sandboxes.",
     entries: [
-      { id: "settings-orchestration-structured", label: "Structured controls", description: "Schema-driven controls for every Orchestration Spec section.", keywords: ["agents", "subagents", "roles", "delegate", "models", "t3", "opencode"] },
-      { id: "settings-orchestration-schema-subagents", label: "Subagents", description: "Agent roles, delegate provider/model/effort, native models, ordered fallbacks, and model enforcement.", keywords: ["roles", "default", "lookup", "add", "edit", "remove", "provider", "model", "effort", "native", "fallback", "force_subagent_model", "off"] },
+      { id: "settings-orchestration-structured", label: "Structured controls", description: "Schema-driven controls for every Orchestration Spec section.", keywords: ["agents", "models", "t3", "opencode"] },
       { id: "settings-orchestration-schema-t3", label: "T3 defaults", description: "Default T3 Code thread and runtime settings.", keywords: ["thread", "environment", "mode", "sandbox", "default", "worktree"] },
       { id: "settings-orchestration-schema-models", label: "Model catalogs", description: "Writing and provider model catalog entries.", keywords: ["catalog", "writing", "provider", "model", "effort", "antigravity", "codex", "claude", "opencode"] },
       { id: "settings-orchestration-schema-writing_model", label: "Writing Model spec", description: "Selected Writing Model catalog entry.", keywords: ["writing", "selected", "model", "scratchpad", "builder"] },

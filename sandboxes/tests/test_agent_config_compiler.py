@@ -5,27 +5,20 @@ from pathlib import Path
 
 from sandbox.agent_config._compiler import (
     CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, compile_claude,
-    compile_claude_subagent_model, compile_codex, compile_files, compile_opencode,
+    compile_codex, compile_files, compile_opencode,
     compile_t3_defaults,
 )
 from sandbox.agent_config._core import load_default, resolve_writing_entry
 
 
 CODEX_GOLDEN = """# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.
-# `delegate_task` inherits the caller's model unless `target` is passed, so the instruction asks for it.
-developer_instructions = '''
-Factory delegation default: when you call the T3 `delegate_task` tool and the user has not named a model or provider for the child, always pass `target` explicitly instead of inheriting your own model: {"providerInstanceId":"codex","model":"gpt-6-luna","options":{"reasoningEffort":"xhigh"}}, or "medium" for read-only lookups. If `codex` lists no `gpt-6-luna` in `orchestrator_capabilities`, use `{"providerInstanceId":"claudeAgent","model":"claude-haiku-5-5"}` and say so. If the user names a model or provider, use theirs. With neither available, stop and report to the operator (an unattended run reports `Needs decision`). Never omit `target` for delegated work.
-'''
-
-[agents]
-default_subagent_model = "gpt-6-luna"
-default_subagent_reasoning_effort = "xhigh"
+# No factory-wide Subagent Model default: `delegate_task` inherits the caller's model unless `target` is passed.
 """
 
 
-CLAUDE_GOLDEN = '''# Factory delegation default
+CLAUDE_GOLDEN = '''# Factory delegation policy
 
-When you call the T3 `delegate_task` tool and the user has not named a model or provider for the child, always pass `target` explicitly instead of inheriting your own model: `{"providerInstanceId":"codex","model":"gpt-6-luna","options":{"reasoningEffort":"xhigh"}}`, or "medium" for read-only lookups. If `codex` lists no `gpt-6-luna` in `orchestrator_capabilities`, use `{"providerInstanceId":"claudeAgent","model":"claude-haiku-5-5"}` and say so. If the user names a model or provider, use theirs. With neither available, stop and report to the operator (an unattended run reports `Needs decision`). Never omit `target` for delegated work.
+No factory-wide Subagent Model default is configured. When you call the T3 `delegate_task` tool without a `target`, the child inherits your model. If the user names a model or provider, use theirs.
 '''
 
 
@@ -85,9 +78,10 @@ def _parse_jsonc(text: str) -> dict:
 
 def test_characterizes_current_outputs_before_compiler_replacement():
     root = Path(__file__).resolve().parents[2]
-    assert compile_claude_subagent_model(load_default()) == "claude-haiku-5-5"
+    default = load_default()
+    assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {"env": {}}
     t3_config = json.loads((root / "t3.json").read_text())
-    assert t3_config["defaultThreadEnvMode"] == load_default()["t3"]["default_thread_env_mode"]
+    assert t3_config["defaultThreadEnvMode"] == default["t3"]["default_thread_env_mode"]
 
 
 def test_builtin_default_compiles_to_characterized_artifacts():
@@ -103,12 +97,10 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     assert selected["model"] == "gemini-4-hydrogen"
     assert selected["options"] == [{"id": "thought_level", "value": "low"}]
     assert _parse_jsonc(compile_opencode(default)) == OPENCODE_GOLDEN
-    assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {
-        "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-haiku-5-5"}
-    }
-    default["subagents"]["force_subagent_model"] = "off"
-    assert compile_claude_subagent_model(default) is None
     assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {"env": {}}
+    assert "[agents]" not in compile_codex(default)
+    assert "developer_instructions" not in compile_codex(default)
+    assert "providerInstanceId" not in compile_claude(default)
     default["t3"]["favorites"] = []
     assert "favorites" not in compile_t3_defaults(default)
 
@@ -120,33 +112,7 @@ def test_native_websearch_is_the_only_exa_surface():
     assert "exa" not in config["mcp"]
 
 
-def test_provider_registry_maps_claude_spec_id_to_t3_driver():
-    document = load_default()
-    document["subagents"]["roles"]["default"]["delegate"] = {
-        "provider": "claude", "model": "claude-sonnet-5-5", "effort": "high",
-    }
-    assert '"providerInstanceId":"claudeAgent","model":"claude-sonnet-5-5"' in compile_claude(document)
-
-
-def test_a_delegate_on_another_provider_never_becomes_the_codex_subagent_model():
-    from copy import deepcopy
-
-    document = deepcopy(load_default())
-    role = document["subagents"]["roles"]["default"]
-    role["delegate"] = {"provider": "claude", "model": "claude-sonnet-5-5", "effort": "high"}
-    codex = compile_codex(document)
-    # Codex subagents cannot leave Codex: [agents] keeps the role's native Codex model and drops the effort.
-    assert 'default_subagent_model = "gpt-6-luna"' in codex
-    assert "claude-sonnet-5-5" not in codex.split("[agents]")[1]
-    assert "default_subagent_reasoning_effort" not in codex
-    # The capability name is the T3 driver id, not the registry id.
-    assert "If `claudeAgent` lists no `claude-sonnet-5-5`" in codex
-
-    role["native"] = None
-    assert "[agents]" not in compile_codex(document)
-
-
-def test_run_selected_subagent_overrides_the_delegation_default_without_a_fallback():
+def test_run_selected_subagent_is_the_only_compiled_delegation_target():
     from types import SimpleNamespace
 
     selection = SimpleNamespace(provider="claude", sign_in_id="reviewer", model="claude-sonnet-5",
@@ -195,25 +161,17 @@ def test_every_provider_env_list_is_unwrapped_not_only_opencode_go():
     assert provider["opencode-go"]["env"] == ["OPENCODE_GO_API_KEY"]
 
 
-def test_subagent_compiler_supports_hydrogen_and_deepseek_with_provider_options():
-    from copy import deepcopy
+def test_run_selection_keeps_each_provider_option_key():
+    from types import SimpleNamespace
 
     for provider, model, option_key, effort in [
         ("antigravity", "gemini-4-hydrogen", "thought_level", "high"),
         ("opencode", "opencode-go/deepseek-v4.1-flash", "variant", "max"),
         ("claude", "claude-haiku-5-5", "effort", "ultrathink"),
     ]:
-        document = deepcopy(load_default())
-        document["subagents"]["roles"]["default"]["delegate"] = {
-            "provider": provider, "model": model, "effort": effort,
-        }
-        document["subagents"]["roles"]["lookup"]["delegate"] = {
-            "provider": provider, "model": model, "effort": effort,
-        }
-        compiled = compile_claude(document)
+        selection = SimpleNamespace(
+            provider=provider, sign_in_id="reviewer", model=model, options={option_key: effort}
+        )
+        compiled = compile_claude(load_default(), run_selection=selection)
         assert f'"model":"{model}"' in compiled
         assert f'"options":{{"{option_key}":"{effort}"}}' in compiled
-        assert f', or "{effort}" for read-only lookups.' in compiled
-        if provider == "claude":
-            # Same provider/model as fallback[0]: never tell the agent to fall back to itself.
-            assert "lists no `claude-haiku-5-5`" not in compiled

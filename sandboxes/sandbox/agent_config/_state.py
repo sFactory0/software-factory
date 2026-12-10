@@ -13,6 +13,10 @@ class AgentConfigStateMixin:
     def _ensure_agent_config(self, conn) -> AgentConfigRecord:
         current = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
         if current is not None:
+            if "subagents" in current.sections:
+                # The subagents section is retired: no factory-wide Subagent Model default remains.
+                current.sections.pop("subagents")
+                self._db_put_singleton(conn, _KEY, current)
             return current
         defaults = load_default()
         sections: dict[str, Any] = {}
@@ -92,10 +96,10 @@ class AgentConfigStateMixin:
         defaults = load_default()
         with self._tx(read_only=True) as conn:
             state = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
-        if state is None:
+        if state is None or "subagents" in state.sections:
             with self._tx() as conn:
                 state = self._ensure_agent_config(conn)
-        elif "t3" in state.sections:
+        if "t3" in state.sections:
             with self._tx() as conn:
                 state = self._amend_opencode_catalog(conn, state)
         effective, statuses = resolve(defaults, state.model_dump(mode="json")["sections"])

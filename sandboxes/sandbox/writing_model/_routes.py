@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 
-from sandbox.agent_config._core import resolve_subagent_selection, resolve_writing_entry
+from sandbox.agent_config._core import resolve_writing_entry
 
 from ._settings import (
     DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH,
@@ -46,17 +46,9 @@ def _view(store) -> dict:
     org = _org(store)
     selected_writing = document["writing_model"]["selected"]
     writing_entry = resolve_writing_entry(document)
-    subagent = resolve_subagent_selection(document)
     return {
         "writing_model": selected_writing,
         "writing_effort": (writing_entry or {}).get("effort") or document["writing_model"].get("effort"),
-        "subagent_model": subagent["id"],
-        "subagent_effort": subagent["effort"],
-        "subagent_custom": None if subagent["id"] else {
-            "provider": subagent["provider"],
-            "model": subagent["model"],
-            "effort": subagent["effort"],
-        },
         "default_repository": effective_default_repository(saved, org),
         "org": org or None,
         "work_on_issues_template": document["prompts"]["work_on_issues_template"],
@@ -65,7 +57,6 @@ def _view(store) -> dict:
         "issue_improvement_default": DEFAULT_ISSUE_IMPROVEMENT_PROMPT,
         "updated_at": saved.updated_at,
         "options": [o.model_dump() for o in writing_model_options(os.environ, store, selected_writing)],
-        "subagent_options": [o.model_dump() for o in writing_model_options(os.environ, store, subagent["id"])],
     }
 
 

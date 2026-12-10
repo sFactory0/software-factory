@@ -1,16 +1,3 @@
-subagents:
-  roles:
-    default:
-      delegate: {provider: codex, model: gpt-6-luna, effort: xhigh}
-      native: {claude: claude-haiku-5-5, codex: gpt-6-luna}
-      fallback:
-        - {provider: claude, model: claude-haiku-5-5, effort: medium}
-    lookup:
-      delegate: {provider: codex, model: gpt-6-luna, effort: medium}
-      native: {claude: claude-haiku-5-5, codex: gpt-6-luna}
-      fallback:
-        - {provider: claude, model: claude-haiku-5-5, effort: medium}
-  force_subagent_model: claude-haiku-5-5
 t3:
   default_thread_env_mode: worktree
   driver_order: [antigravity, opencode, claudeAgent, codex]

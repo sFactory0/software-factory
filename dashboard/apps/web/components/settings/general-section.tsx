@@ -7,11 +7,9 @@ import { BlockedNotice } from "@/components/blocked-notice";
 import { DashboardContext, useFactorySettings } from "@/hooks/use-dashboard";
 import {
   applyAgentConfig,
-  buildSubagentsWithDefaultModel,
   fetchAgentConfig,
   nextEffortForModel,
-  saveGeneralSpecViaSpec,
-  subagentToWritingProvider,
+  saveWritingModelViaSpec,
   type AgentConfigApplyResult,
 } from "@/lib/agent-config";
 import { ApplyResultsList } from "./orchestration-section";
@@ -23,30 +21,6 @@ const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
 const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
-
-function resolveSpecSubagent(doc: Record<string, Record<string, unknown>>): {
-  modelId: string;
-  effort: string;
-  custom: { provider: string; model: string; effort: string } | null;
-} {
-  const roles = doc.subagents?.roles as Record<string, Record<string, unknown>> | undefined;
-  const delegate = roles?.default?.delegate as Record<string, unknown> | undefined;
-  const catalog = (doc.models?.writing as Array<Record<string, unknown>> | undefined) ?? [];
-  const provider = String(delegate?.provider ?? "");
-  const model = String(delegate?.model ?? "");
-  const effort = String(delegate?.effort ?? "");
-  const match = catalog.find(
-    (item) => item.provider === subagentToWritingProvider(provider) && item.model === model,
-  );
-  if (match && typeof match.id === "string") {
-    return { modelId: match.id, effort, custom: null };
-  }
-  return {
-    modelId: "",
-    effort,
-    custom: provider || model ? { provider, model, effort } : null,
-  };
-}
 
 function ModelAndEffortPair({
   modelIdPrefix,
@@ -121,7 +95,7 @@ function ModelAndEffortPair({
   );
 }
 
-/** General Factory Settings: Writing Model, Default Subagent Model, Default Repository, and live apply (ADR 0145, ADR 0155). */
+/** General Factory Settings: Writing Model, Default Repository, and live apply (ADR 0145, ADR 0155). */
 export function GeneralSettingsSection() {
   const dashboard = useContext(DashboardContext);
   const settings = useFactorySettings();
@@ -130,16 +104,8 @@ export function GeneralSettingsSection() {
   const repoCatalog = settings.catalog;
 
   const [localDraft, setLocalDraft] = useState<GeneralDraft>({});
-  const [localSpecDoc, setLocalSpecDoc] = useState<Record<string, Record<string, unknown>> | null>(null);
   const [localSpecWritingModel, setLocalSpecWritingModel] = useState<string | null>(null);
   const [localSpecWritingEffort, setLocalSpecWritingEffort] = useState<string | null>(null);
-  const [localSpecSubagentModel, setLocalSpecSubagentModel] = useState<string | null>(null);
-  const [localSpecSubagentEffort, setLocalSpecSubagentEffort] = useState<string | null>(null);
-  const [localSubagentCustom, setLocalSubagentCustom] = useState<{
-    provider: string;
-    model: string;
-    effort: string;
-  } | null>(null);
   const [localResults, setLocalResults] = useState<AgentConfigApplyResult[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -151,7 +117,6 @@ export function GeneralSettingsSection() {
       void fetchAgentConfig()
         .then((spec) => {
           if (!active) return;
-          setLocalSpecDoc(spec.document);
           const selected = spec.document.writing_model?.selected;
           if (typeof selected === "string") {
             setLocalSpecWritingModel(selected);
@@ -162,12 +127,6 @@ export function GeneralSettingsSection() {
             setLocalSpecWritingEffort(writingEffortVal);
             drafts?.setSpecWritingEffort(writingEffortVal);
           }
-          const subagent = resolveSpecSubagent(spec.document);
-          setLocalSpecSubagentModel(subagent.modelId);
-          setLocalSpecSubagentEffort(subagent.effort);
-          setLocalSubagentCustom(subagent.custom);
-          drafts?.setSpecSubagentModel(subagent.modelId);
-          drafts?.setSpecSubagentEffort(subagent.effort);
           drafts?.syncOrchestrationServer(spec.document);
           drafts?.syncOrchestrationYamlServer(spec.yaml);
         })
@@ -190,7 +149,6 @@ export function GeneralSettingsSection() {
     drafts ? drafts.setApplyResults(next) : setLocalResults(next);
 
   const options = saved?.options ?? [];
-  const subagentOptions = saved?.subagent_options ?? options;
 
   const savedWritingModel = localSpecWritingModel ?? drafts?.specWritingModel ?? saved?.writing_model ?? "";
   const writingModel = draft.writingModel ?? savedWritingModel;
@@ -204,26 +162,11 @@ export function GeneralSettingsSection() {
     draft.writingEffort ?? (selected ? (savedWritingEffort || nextEffortForModel(selected, "")) : "");
   const writingModelRetired = !!writingModel && !selected;
 
-  const savedSubagentModel = localSpecSubagentModel ?? drafts?.specSubagentModel ?? saved?.subagent_model ?? "";
-  const subagentModel = draft.subagentModel ?? savedSubagentModel;
-  const selectedSubagent = subagentOptions.find((o) => o.id === subagentModel);
-  const savedSubagentEffort =
-    localSpecSubagentEffort ??
-    drafts?.specSubagentEffort ??
-    saved?.subagent_effort ??
-    nextEffortForModel(subagentOptions.find((o) => o.id === savedSubagentModel), "");
-  const subagentEffort =
-    draft.subagentEffort ??
-    (selectedSubagent ? (savedSubagentEffort || nextEffortForModel(selectedSubagent, "")) : savedSubagentEffort);
-  const subagentCustom = !selectedSubagent ? (localSubagentCustom ?? saved?.subagent_custom ?? null) : null;
-
   const defaultRepo = draft.defaultRepo ?? saved?.default_repository ?? "";
   const writingDirty =
     !!saved && (writingModel !== savedWritingModel || writingEffort !== savedWritingEffort);
-  const subagentDirty =
-    !!saved && (subagentModel !== savedSubagentModel || subagentEffort !== savedSubagentEffort);
   const defaultRepoDirty = !!saved && defaultRepo !== (saved.default_repository ?? "");
-  const dirty = writingDirty || subagentDirty || defaultRepoDirty;
+  const dirty = writingDirty || defaultRepoDirty;
 
   const repoChoices = useMemo(() => {
     const names = repoCatalog.repos.map((r) => r.full_name);
@@ -239,14 +182,6 @@ export function GeneralSettingsSection() {
     });
   }
 
-  function handleSubagentModelChange(nextId: string) {
-    const nextOption = subagentOptions.find((o) => o.id === nextId);
-    setDraft({
-      subagentModel: nextId,
-      subagentEffort: nextEffortForModel(nextOption, subagentEffort),
-    });
-  }
-
   async function save() {
     if (!saved || saving || !dirty) return;
     if (writingModelRetired) {
@@ -258,32 +193,14 @@ export function GeneralSettingsSection() {
     setSaving(true);
     setError("");
     try {
-      if (writingDirty || subagentDirty) {
-        let subagentSection: Record<string, unknown> | undefined;
-        if (subagentDirty) {
-          if (!selectedSubagent) {
-            setError("Choose a Default Subagent Model from the catalog before saving.");
-            setSaving(false);
-            return;
-          }
-          const baseDoc = localSpecDoc ?? drafts?.orchestrationBaseline ?? (await fetchAgentConfig()).document;
-          subagentSection = buildSubagentsWithDefaultModel(
-            baseDoc.subagents ?? {},
-            selectedSubagent,
-            subagentEffort,
-          );
-        }
-        const nextSpec = await saveGeneralSpecViaSpec({
+      if (writingDirty) {
+        const nextSpec = await saveWritingModelViaSpec({
           writingModel,
           writingEffort,
-          writingDirty,
-          subagentSection,
-          subagentDirty,
           options,
           reloadSettings: settings.load,
           notify: dashboard?.feedback.notify ?? (() => undefined),
         });
-        setLocalSpecDoc(nextSpec.document);
         const nextWriting = nextSpec.document.writing_model?.selected;
         if (typeof nextWriting === "string") {
           setLocalSpecWritingModel(nextWriting);
@@ -294,16 +211,7 @@ export function GeneralSettingsSection() {
           setLocalSpecWritingEffort(nextWritingEffort);
           drafts?.setSpecWritingEffort(nextWritingEffort);
         }
-        const nextSubagent = resolveSpecSubagent(nextSpec.document);
-        setLocalSpecSubagentModel(nextSubagent.modelId);
-        setLocalSpecSubagentEffort(nextSubagent.effort);
-        setLocalSubagentCustom(nextSubagent.custom);
-        drafts?.setSpecSubagentModel(nextSubagent.modelId);
-        drafts?.setSpecSubagentEffort(nextSubagent.effort);
-        drafts?.syncOrchestrationServer(nextSpec.document, [
-          ...(writingDirty ? ["writing_model"] : []),
-          ...(subagentDirty ? ["subagents"] : []),
-        ]);
+        drafts?.syncOrchestrationServer(nextSpec.document, ["writing_model"]);
         drafts?.syncOrchestrationYamlServer(nextSpec.yaml);
       }
       if (defaultRepoDirty) {
@@ -422,52 +330,6 @@ export function GeneralSettingsSection() {
               Saving affects Scratchpad Issues immediately and every sandbox launched afterwards,
               including snapshot resumes. Running sandboxes keep their current T3 settings until you
               apply it below.
-            </p>
-          </section>
-
-          <section
-            id="settings-subagent-model"
-            className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 scroll-mt-4"
-          >
-            <div>
-              <h4 className="text-base font-semibold text-ink">Default Subagent Model</h4>
-              <p className="text-xs sm:text-sm text-muted">
-                Default model and thinking effort for ordinary and read-only lookup T3 delegated
-                subagents inside sandboxes. Provider-native subagent overrides stay in{" "}
-                <span className="font-medium text-ink">Orchestration</span>.
-              </p>
-            </div>
-            <ModelAndEffortPair
-              modelIdPrefix="settings-subagent"
-              modelLabel="Default Subagent Model"
-              effortLabel="Default Subagent Thinking Effort"
-              modelValue={subagentModel}
-              effortValue={subagentEffort}
-              options={subagentOptions}
-              selectedOption={selectedSubagent}
-              unlistedModelLabel={
-                subagentCustom
-                  ? {
-                      value: "",
-                      text: `Custom (${subagentCustom.provider} · ${subagentCustom.model})`,
-                    }
-                  : null
-              }
-              onModelChange={handleSubagentModelChange}
-              onEffortChange={(nextEffort) => setDraft({ subagentEffort: nextEffort })}
-            />
-            {subagentCustom && (
-              <p className="text-xs text-muted">
-                Currently set in the Orchestration Spec to{" "}
-                <span className="font-mono text-ink">
-                  {subagentCustom.provider}/{subagentCustom.model} ({subagentCustom.effort})
-                </span>
-                . Choose a model above to switch to one of the standard choices.
-              </p>
-            )}
-            <p className="text-xs text-muted">
-              Saving applies to future sandbox launches and snapshot resumes. Use Apply below to update
-              running sandboxes and see which files require a new agent session.
             </p>
           </section>
 
