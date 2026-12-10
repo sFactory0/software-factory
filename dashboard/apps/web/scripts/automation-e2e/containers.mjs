@@ -3,8 +3,17 @@ import {spawnSync} from "node:child_process";
 import path from "node:path";
 
 function automationContainerIds() {
-  const listed = spawnSync("docker", ["ps", "-aq", "--filter", "label=software-factory.automation-run"], {encoding: "utf8", timeout: 30_000});
-  return String(listed.stdout || "").split("\n").map((line) => line.trim()).filter(Boolean);
+  // Staging labels runtime containers with `software-factory.automation-run.staging` instead of the
+  // canonical live key. List by the instance label too, then keep only containers whose /state
+  // mount is inside this run's data directory.
+  const ids = new Set();
+  for (const filter of ["label=software-factory.automation-run", "label=software-factory.instance"]) {
+    const listed = spawnSync("docker", ["ps", "-aq", "--filter", filter], {encoding: "utf8", timeout: 30_000});
+    for (const id of String(listed.stdout || "").split("\n")) {
+      if (id.trim()) ids.add(id.trim());
+    }
+  }
+  return [...ids];
 }
 
 function stateSources(ids) {
