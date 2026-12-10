@@ -39,6 +39,7 @@ export async function runJourney({
   log = () => {},
 }) {
   let b = null;
+  let browserRecording = null;
   const screenshots = [];
   const reviewSelection = {};
   const implementationSelection = {};
@@ -158,7 +159,7 @@ export async function runJourney({
   try {
     await mkdir(screenshotsDir, {recursive: true, mode: 0o700});
     b = await browser(browserPath);
-    await onBrowser(b);
+    browserRecording = await onBrowser(b);
     await b.call("Network.enable");
     await b.call(
       "Network.setExtraHTTPHeaders",
@@ -440,6 +441,15 @@ export async function runJourney({
       reload,
     };
   } finally {
+    // Finalize the screencast while the CDP page still exists; stopping after b.close() fails
+    // with "Browser closed" and loses a recording that has every frame.
+    if (browserRecording && typeof browserRecording.stop === "function") {
+      try {
+        await browserRecording.stop();
+      } catch (error) {
+        log(`Could not finalize the browser recording: ${error.message}`);
+      }
+    }
     if (b) await b.close();
   }
 }
