@@ -11,6 +11,9 @@ export interface TestReport {
   revision?: string | null; runtime?: { mode?: string | null; automation_base_image_id?: string | null; testing_runner_image_id?: string | null; [key: string]: unknown };
   stages?: TestStage[]; failures?: TestFailure[]; fixture?: Record<string, unknown>;
   model?: unknown; delegated_children?: unknown; delegated_child?: unknown; independent_verification?: unknown; reload?: unknown;
+  selection?: TestingSelection | null;
+  issue?: { url?: string | null; [key: string]: unknown } | null;
+  implementation?: { pr_url?: string | null; comment_url?: string | null; subagent_threads?: Array<{ thread_id?: string; provider?: string; model?: string }>; [key: string]: unknown } | null;
   recording?: { status?: string; reason?: string | null; [key: string]: unknown }; artifacts?: string[];
   cleanup?: { status?: string; [key: string]: unknown }; service_logs?: unknown;
 }
