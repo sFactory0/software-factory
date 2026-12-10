@@ -4,6 +4,35 @@ import { execFileSync } from "node:child_process";
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 const rpcTransport = Boolean(input.rpc) || input.action === "threads";
 const tokenPath = rpcTransport ? "/state/rpc-client-token" : "/state/mcp-client-token";
+
+// The `t3 auth` CLI runs locally (and takes the server ownership lock) when no live server is
+// published. Calling it while `t3 serve` is still starting makes the two race: the CLI can hold
+// the lock when the server asks for it, and the server exits 78 with ServerAlreadyRunningError.
+// Wait for the server to publish its runtime state and answer before issuing a token.
+function serverPublished() {
+  try {
+    const state = JSON.parse(fs.readFileSync("/state/t3/userdata/server-runtime.json", "utf8"));
+    return Number.isInteger(state.pid) && state.pid > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForServer() {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (serverPublished()) {
+      try {
+        const response = await fetch("http://127.0.0.1:3775/", {signal: AbortSignal.timeout(1_000)});
+        if (response.ok) return;
+      } catch {}
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("The T3 server did not publish a ready runtime state");
+}
+
+await waitForServer();
 // MCP request idempotency is scoped to its session, so reuse that token. RPC and
 // the shell snapshot use a short-lived session token and never the MCP subject.
 const token = input.action === "threads"

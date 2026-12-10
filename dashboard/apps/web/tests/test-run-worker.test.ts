@@ -80,6 +80,12 @@ describe("Testing Worker configuration", () => {
     expect(suiteEnv).not.toHaveProperty("FACTORY_TESTING_BACKEND_URL");
     expect(suiteEnv).not.toHaveProperty("UNRELATED");
   });
+
+  it("keeps the factory instance role so a staging run's runtime containers stay staging-scoped", () => {
+    const suiteEnv = suiteEnvironment({...baseEnv(), FACTORY_INSTANCE_ROLE: "staging"});
+    expect(suiteEnv).toHaveProperty("FACTORY_INSTANCE_ROLE", "staging");
+    expect(suiteEnvironment(baseEnv())).not.toHaveProperty("FACTORY_INSTANCE_ROLE");
+  });
 });
 
 describe("Testing Worker backend client", () => {

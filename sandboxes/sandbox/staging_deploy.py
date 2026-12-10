@@ -168,6 +168,8 @@ def teardown_staging(
             f"rm -rf {remote}/.data {remote}/.testing-state {remote}/.t3-host {remote}/.backend-src; "
         )
     script += (
+        "ids=$(docker ps -aq --filter label=software-factory.instance=staging); "
+        "[ -z \"$ids\" ] || docker rm -f $ids >/dev/null 2>&1 || true; "
         "docker network rm factory-staging-private >/dev/null 2>&1 || true; "
         "echo STAGING_DOWN"
     )

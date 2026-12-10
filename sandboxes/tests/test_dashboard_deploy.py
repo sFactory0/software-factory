@@ -214,6 +214,7 @@ class TestDashboardDeploy(unittest.TestCase):
         script = mock_run.call_args.args[0][-1]
         self.assertIn("/opt/factory-staging", script)
         self.assertIn("docker-compose.staging.yml", script)
+        self.assertIn("label=software-factory.instance=staging", script)
         self.assertNotIn("rm -rf", script)
 
         self.assertEqual(teardown_staging(self.vps_config, purge_data=True, stream=False), 0)
