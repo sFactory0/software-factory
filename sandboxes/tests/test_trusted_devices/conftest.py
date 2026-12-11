@@ -53,12 +53,16 @@ class FakeClient:
             "environment": self.probe_result["environment"],
         }
         self.commands: list[str] = []
+        self.probed: list[tuple[str, str | None]] = []
+        self.run_origins: list[tuple[str, str | None]] = []
 
-    def probe(self, pairing_url):
+    def probe(self, pairing_url, *, tailnet_origin=None):
+        self.probed.append((pairing_url, tailnet_origin))
         return self.probe_result
 
-    def run(self, origin, identity, session, command, timeout=180):
+    def run(self, origin, identity, session, command, timeout=180, *, tailnet_origin=None):
         self.commands.append(command)
+        self.run_origins.append((origin, tailnet_origin))
         return self.run_result
 
 

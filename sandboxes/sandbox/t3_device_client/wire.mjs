@@ -17,6 +17,25 @@ export const b64 = (value) => Buffer.from(value).toString("base64url");
 export const json = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 export const hash = (value) => createHash("sha256").update(value).digest("base64url");
 export const isLoopback = (url) => LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
+
+// Tailscale assigns IPv4 addresses from 100.64.0.0/10, a range other networks use too, so this alone never proves a Tailscale path.
+const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+export const isTailnetIPv4 = (hostname) => {
+  const match = IPV4.exec(hostname);
+  if (!match) return false;
+  const octets = match.slice(1).map(Number);
+  return octets.every((octet) => octet <= 255) && octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127;
+};
+
+// Plain HTTP and WebSocket are trusted only for a loopback test target or the exact Tailscale origin the Factory Host verified (ADR 0186, amendment).
+export const plainAllowed = (value, { allowLoopback = false, tailnetOrigin = null } = {}) => {
+  if (allowLoopback) return true;
+  let url;
+  try { url = new URL(String(value).replace(/^ws:/, "http:")); } catch { return false; }
+  return Boolean(tailnetOrigin) && url.origin === tailnetOrigin && isTailnetIPv4(url.hostname);
+};
+export const httpSchemes = (value, transport) => (plainAllowed(value, transport) ? ["https:", "http:"] : ["https:"]);
+export const wsSchemes = (value, transport) => (plainAllowed(value, transport) ? ["wss:", "ws:"] : ["wss:"]);
 export const sameScopeSet = (granted, expected) => {
   if (typeof granted !== "string" || !granted) return false;
   const left = new Set(granted.split(/\s+/).filter(Boolean));
@@ -226,7 +245,9 @@ export async function rpcSession(socketUrl) {
   };
 }
 
-export async function ticketAndSocket(session, token, proofKey, allowLoopback = false) {
+export async function ticketAndSocket(session, token, proofKey, allowLoopback = false, tailnetOrigin = null) {
+  const transport = { allowLoopback, tailnetOrigin };
+  trustedUrl(session.httpBaseUrl, httpSchemes(session.httpBaseUrl, transport));
   const ticketUrl = new URL("/api/auth/websocket-ticket/rpc", session.httpBaseUrl).toString();
   let response = await request(ticketUrl, { method: "POST", headers: { authorization: `DPoP ${token}` } }, (nonce) => proofKey.proof("POST", ticketUrl, token, nonce));
   if (response.status === 404) {
@@ -235,7 +256,7 @@ export async function ticketAndSocket(session, token, proofKey, allowLoopback = 
   }
   const ticket = await responseBody(response, proofKey.thumbprint);
   if (typeof ticket.ticket !== "string") throw new TransportError("protocol", "T3 host returned an invalid WebSocket ticket.");
-  const ws = trustedUrl(session.wsBaseUrl, allowLoopback ? ["ws:", "wss:"] : ["wss:"]);
+  const ws = trustedUrl(session.wsBaseUrl, wsSchemes(session.wsBaseUrl, transport));
   if (allowLoopback && !isLoopback(ws)) throw new TransportError("protocol", "Test WebSocket endpoint must be loopback.");
   if (!ws.pathname || ws.pathname === "/") ws.pathname = "/ws";
   const upgradeUrl = `${ws.protocol === "ws:" ? "http:" : "https:"}//${ws.host}${ws.pathname}`;

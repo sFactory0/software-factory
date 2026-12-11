@@ -521,6 +521,63 @@ test("pairing target accepts direct, query, and hosted pairing URLs", () => {
   assert.throws(() => pairingTarget("https://remote.example.com/pair"), (error) => error.code === "protocol");
 });
 
+test("plain HTTP pairing needs the exact verified Tailscale IPv4 origin", () => {
+  const tailnet = "http://100.100.100.100:3773";
+  assert.deepEqual(pairingTarget(`${tailnet}/pair#token=tailnet-token`, { tailnetOrigin: tailnet }), {
+    origin: tailnet, token: "tailnet-token", allowLoopback: false,
+  });
+  const hosted = pairingTarget("https://app.t3.codes/pair?host=http%3A%2F%2F100.100.100.100%3A3773&token=hosted-token", { tailnetOrigin: tailnet });
+  assert.equal(hosted.origin, tailnet);
+  assert.equal(hosted.token, "hosted-token");
+  // Without a verified origin the URL is refused before any request, as before this policy existed.
+  assert.throws(() => pairingTarget(`${tailnet}/pair#token=t`), (error) => error.code === "protocol");
+  // A different verified origin does not transfer trust to this one.
+  assert.throws(() => pairingTarget(`${tailnet}/pair#token=t`, { tailnetOrigin: "http://100.100.100.101:3773" }), (error) => error.code === "protocol");
+});
+
+test("plain HTTP is refused outside the Tailscale range and for domain names, even when verified", () => {
+  // The Tailscale range is 100.64.0.0/10, so its edges are the first and last accepted octets.
+  const cases = [
+    ["100.64.0.1", true],
+    ["100.127.255.254", true],
+    ["100.63.255.255", false],
+    ["100.128.0.1", false],
+    ["192.168.1.20", false],
+    ["device.example.com", false],
+  ];
+  for (const [host, accepted] of cases) {
+    const origin = `http://${host}:3773`;
+    const attempt = () => pairingTarget(`${origin}/pair#token=t`, { tailnetOrigin: origin });
+    if (accepted) assert.equal(attempt().origin, origin, host);
+    else assert.throws(attempt, (error) => error.code === "protocol", host);
+  }
+});
+
+test("plain HTTP session sockets refuse an unverified origin before any request", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ ticket: "ws-ticket-1" }), { status: 200 });
+  };
+  try {
+    const key = signer(identity());
+    const session = { httpBaseUrl: "http://100.100.100.100:3773", wsBaseUrl: "ws://100.100.100.100:3773" };
+    const socket = new URL(await ticketAndSocket(session, "access-1", key, false, "http://100.100.100.100:3773"));
+    assert.equal(socket.protocol, "ws:");
+    assert.equal(socket.host, "100.100.100.100:3773");
+    assert.equal(calls.length, 1);
+    await assert.rejects(() => ticketAndSocket(session, "access-1", key), (error) => error.code === "protocol");
+    await assert.rejects(
+      () => ticketAndSocket(session, "access-1", key, false, "http://100.100.100.101:3773"),
+      (error) => error.code === "protocol",
+    );
+    assert.equal(calls.length, 1, "an unverified plain origin must not receive a ticket request");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("probe output parses the device details and never uses a literal begin marker in the command", () => {
   const command = probeCommand();
   assert.ok(command.includes("'__SF_PROBE_' 'BEGIN__'"));

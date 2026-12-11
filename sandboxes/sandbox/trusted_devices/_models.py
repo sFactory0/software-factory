@@ -12,6 +12,13 @@ def now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+class TrustedDeviceError(RuntimeError):
+    def __init__(self, message: str, status_code: int = 409, code: str | None = None) -> None:
+        self.status_code = status_code
+        self.code = code
+        super().__init__(message)
+
+
 class DeviceRecord(BaseModel):
     """One operator-approved device. The identity, session, and token hashes never leave the store."""
 

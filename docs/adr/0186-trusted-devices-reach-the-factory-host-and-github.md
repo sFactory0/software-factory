@@ -53,3 +53,16 @@ A computer that runs its own T3 Code Server, such as a spare machine at home, co
 ## Verification
 
 Unit tests cover probing and compatibility, pending/install/test/refresh/remove transitions (including host-key-first removal for an offline device), secret-free views, the token-bound form routes, oversized-body refusal, certificate encryption round-trips, and the installer's full install/status/refresh/remove cycle against a local HTTP double. Dashboard tests cover the Devices section, the confirmation step, and the incomplete-access warnings. Live verification remains operator-run: paste a Pairing URL from a second computer, confirm the two access rows, install, run a fresh conversation that uses `git` and `ssh factory-host`, refresh after changing GitHub access, and remove.
+
+## Amendment: Plain HTTP over a Verified Tailscale Path
+
+A computer on the operator's tailnet often has no public HTTPS name, so its T3 Pairing URL names a Tailscale IPv4 address such as `http://100.x.y.z:3773`. Factory accepts that origin, and only that origin, under this policy. Decisions 1 through 9 otherwise stand.
+
+1. **Plain HTTP needs a Tailscale IPv4 address and a verified route.** The address must be an IP literal in `100.64.0.0/10`; domain names are refused over HTTP. Before the device is contacted, the Factory Host reports its kernel route to the address over the saved Factory Host connection (`ip -o route get`). The route must leave through `tailscale0`. Otherwise the operation is refused, names the interface the route uses, and sends no request to the device.
+2. **Every device action repeats the check.** Pairing, session renewal, installation, Test access, Refresh access, and removal each verify the route at the time, because a route can change after pairing. A failed check on Test or Refresh records the device as offline with that message. Removal still revokes the Factory Host key first, as decision 5 requires, and leaves the device visible for retry.
+3. **HTTPS remains the rule for every other origin.** HTTPS origins take the existing path and make no route check. Installation still delivers the encrypted bundle over the Factory's public HTTPS origin (decisions 4 and 9), so `APPS_BASE_DOMAIN` is still required.
+4. **Python and Node agree on one origin.** The Factory Backend verifies the origin it reads from the Pairing URL, and passes it to the Node transport. The transport sends requests only to that exact origin, and only when it is a Tailscale IPv4 address. A mismatch, a domain name, or an address outside the range is refused before any request.
+
+**Consequences.** The Pairing URL token, the device's DPoP session, and the install-time requests travel as plain HTTP inside Tailscale's WireGuard tunnel. This is an accepted trade-off of this amendment, limited to addresses that pass the route check. A plain-HTTP device also needs a verified Factory Host connection, because the route check runs over SSH; the probe reports that requirement instead of contacting the device.
+
+**Verification.** Node transport tests cover the edges of the Tailscale range, domain refusal, exact-origin matching, hosted `host=` pairing, and WebSocket setup with no request before refusal. Python tests cover origin parsing, the route check and its failures, refusal before device contact, and the route re-check on Test, install, and removal.

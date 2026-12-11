@@ -4,15 +4,18 @@ import { pathToFileURL } from "node:url";
 import {
   TransportError,
   hash,
+  httpSchemes,
   identity,
   isLoopback,
   jsonRequest,
+  plainAllowed,
   request,
   responseBody,
   rpcSession,
   signer,
   ticketAndSocket,
   trustedUrl,
+  wsSchemes,
 } from "./wire.mjs";
 
 const ACCESS_SCOPE = "terminal:read terminal:operate orchestration:read";
@@ -29,28 +32,28 @@ const cleanText = (value) =>
     .replace(/\r/g, "")
     .replace(/[^\x09\x0a\x20-\x7e]/g, "");
 
-const baseUrl = (value, protocols = ["https:"], allowLoopback = false) => {
-  const parsed = trustedUrl(value, protocols);
-  if (protocols.includes("http:") && !allowLoopback && !isLoopback(parsed)) {
-    throw new TransportError("protocol", "The T3 host must use HTTPS.");
+const baseUrl = (value, transport = {}) => {
+  const parsed = trustedUrl(value, ["https:", "http:"]);
+  if (parsed.protocol === "http:" && !plainAllowed(value, transport)) {
+    throw new TransportError("protocol", "The T3 host must use HTTPS, or a Tailscale address that Factory has verified.");
   }
   return parsed.origin;
 };
 
-export function pairingTarget(pairingUrl, testHooks = {}) {
+export function pairingTarget(pairingUrl, options = {}) {
   let url;
   try {
     url = new URL(String(pairingUrl ?? "").trim());
   } catch {
     throw new TransportError("protocol", "Enter the Pairing URL shown by T3 Code on the device.");
   }
-  const allowLoopback = Boolean(testHooks.allowLoopback);
+  const allowLoopback = Boolean(options.allowLoopback);
+  const transport = { allowLoopback, tailnetOrigin: options.tailnetOrigin ?? null };
   if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
     throw new TransportError("protocol", "Enter the Pairing URL shown by T3 Code on the device.");
   }
   const hostedHost = url.searchParams.get("host")?.trim() ?? "";
-  const target = hostedHost ? baseUrl(hostedHost, allowLoopback ? ["http:", "https:"] : ["https:"], allowLoopback)
-    : baseUrl(url.origin, allowLoopback ? ["http:", "https:"] : ["https:"], allowLoopback);
+  const target = baseUrl(hostedHost || url.origin, transport);
   if (allowLoopback && !isLoopback(new URL(target))) {
     throw new TransportError("protocol", "A loopback test target may not name another host.");
   }
@@ -114,12 +117,12 @@ async function requestAccess(origin, credential, credentialType, proofKey, allow
   };
 }
 
-async function sessionFor(input, proofKey, origin, description, testHooks) {
+async function sessionFor(input, proofKey, origin, description, transport) {
   const saved = input.session;
-  const allowLoopback = Boolean(testHooks?.allowLoopback);
+  const allowLoopback = transport.allowLoopback;
   if (saved?.environmentId === description.environmentId && saved.httpBaseUrl && saved.wsBaseUrl) {
-    trustedUrl(saved.httpBaseUrl, allowLoopback ? ["http:", "https:"] : ["https:"]);
-    trustedUrl(saved.wsBaseUrl, allowLoopback ? ["ws:", "wss:"] : ["wss:"]);
+    trustedUrl(saved.httpBaseUrl, httpSchemes(saved.httpBaseUrl, transport));
+    trustedUrl(saved.wsBaseUrl, wsSchemes(saved.wsBaseUrl, transport));
     if (saved.accessToken && saved.expiresAt > Date.now() + 30000) {
       return { session: saved, token: saved.accessToken };
     }
@@ -147,8 +150,9 @@ async function withTerminal(input, operation) {
   const proofKey = signer(input.identity);
   if (!input.identity) throw new TransportError("unauthorized", "The device identity is missing. Add the device again.");
   const description = await descriptor(input.origin, input.allowLoopback);
-  const { session, token } = await sessionFor(input, proofKey, input.origin, description, { allowLoopback: input.allowLoopback });
-  const socketUrl = await ticketAndSocket(session, token, proofKey, input.allowLoopback);
+  const transport = { allowLoopback: Boolean(input.allowLoopback), tailnetOrigin: input.tailnetOrigin ?? null };
+  const { session, token } = await sessionFor(input, proofKey, input.origin, description, transport);
+  const socketUrl = await ticketAndSocket(session, token, proofKey, transport.allowLoopback, transport.tailnetOrigin);
   const client = await rpcSession(socketUrl);
   const threadId = `software-factory-${randomUUID()}`;
   const terminalId = "software-factory-device";
@@ -235,8 +239,9 @@ function parseProbe(output) {
   };
 }
 
-async function probe(input, testHooks) {
-  const target = pairingTarget(input.pairingUrl, testHooks ?? { allowLoopback: Boolean(input.allowLoopback) });
+async function probe(input) {
+  const tailnetOrigin = input.tailnetOrigin ?? null;
+  const target = pairingTarget(input.pairingUrl, { allowLoopback: Boolean(input.allowLoopback), tailnetOrigin });
   const proofIdentity = input.identity ?? identity();
   const result = await withTerminal(
     {
@@ -244,6 +249,7 @@ async function probe(input, testHooks) {
       pairingToken: target.token,
       identity: proofIdentity,
       allowLoopback: target.allowLoopback,
+      tailnetOrigin,
     },
     { command: probeCommand(), timeout: 60000 },
   );
@@ -255,16 +261,18 @@ async function probe(input, testHooks) {
   };
 }
 
-async function run(input, testHooks) {
+async function run(input) {
   if (!input.origin || !input.identity || !input.command) throw new TransportError("protocol", "A device session and command are required.");
-  const allowLoopback = Boolean(testHooks?.allowLoopback || input.allowLoopback);
-  const target = baseUrl(input.origin, allowLoopback ? ["http:", "https:"] : ["https:"], allowLoopback);
+  const allowLoopback = Boolean(input.allowLoopback);
+  const tailnetOrigin = input.tailnetOrigin ?? null;
+  const target = baseUrl(input.origin, { allowLoopback, tailnetOrigin });
   const result = await withTerminal(
     {
       origin: target,
       session: input.session ?? null,
       identity: input.identity,
       allowLoopback,
+      tailnetOrigin,
     },
     { command: input.command, timeout: input.timeout ?? 120000 },
   );

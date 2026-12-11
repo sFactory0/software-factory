@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -84,6 +86,22 @@ def add_key(device_id: str, public_key: str) -> None:
         "mv \"$tmp\" \"$HOME/.ssh/authorized_keys\""
     )
     _run(connection, command)
+
+
+def route_interface(address: str) -> str | None:
+    """The interface the Factory Host's kernel uses to reach one IPv4 address, or None when it has no route."""
+    connection = _factory_host.load()
+    if connection is None:
+        raise Rejected("Save and verify the Factory Host connection before reaching a device over Tailscale.")
+    target = str(ipaddress.IPv4Address(address))
+    output = _run(connection, f"ip -o route get {target} 2>/dev/null || true")
+    return parse_route_interface(output)
+
+
+def parse_route_interface(output: str) -> str | None:
+    """Read the `dev` field of `ip -o route get` output, such as `100.64.0.9 dev tailscale0 table 52 src ...`."""
+    match = re.search(r"\bdev (\S+)", output)
+    return match.group(1) if match else None
 
 
 def remove_key(device_id: str) -> None:

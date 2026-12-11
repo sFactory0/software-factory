@@ -139,9 +139,21 @@ class AccessClient:
         self._timeout = timeout
         self._script = str(files(__package__).joinpath("access.mjs"))
 
-    def probe(self, pairing_url: str, *, allow_loopback: bool = False) -> dict[str, Any]:
+    def probe(
+        self,
+        pairing_url: str,
+        *,
+        allow_loopback: bool = False,
+        tailnet_origin: str | None = None,
+    ) -> dict[str, Any]:
+        """`tailnet_origin` is the plain-HTTP origin the Factory Host has verified; HTTPS needs none."""
         return self._call(
-            {"operation": "probe", "pairingUrl": pairing_url, "allowLoopback": allow_loopback},
+            {
+                "operation": "probe",
+                "pairingUrl": pairing_url,
+                "allowLoopback": allow_loopback,
+                "tailnetOrigin": tailnet_origin,
+            },
             timeout=120,
         )
 
@@ -154,6 +166,7 @@ class AccessClient:
         *,
         timeout: int = 180,
         allow_loopback: bool = False,
+        tailnet_origin: str | None = None,
     ) -> dict[str, Any]:
         return self._call(
             {
@@ -164,6 +177,7 @@ class AccessClient:
                 "command": command,
                 "timeout": timeout * 1000,
                 "allowLoopback": allow_loopback,
+                "tailnetOrigin": tailnet_origin,
             },
             timeout=timeout + 45,
         )

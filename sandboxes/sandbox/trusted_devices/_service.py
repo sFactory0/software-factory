@@ -9,8 +9,8 @@ from uuid import uuid4
 
 from shared.image import T3_VERSION
 
-from . import _bundle, _commands, _host_access, _state
-from ._models import DeviceRecord, DeviceState, now_iso, public_device
+from . import _bundle, _commands, _host_access, _state, _tailnet
+from ._models import DeviceRecord, DeviceState, TrustedDeviceError, now_iso, public_device
 
 _INSTALL_TTL_SECONDS = 15 * 60
 _REQUIRED_TOOLS = ("curl", "openssl", "sshKeygen", "ssh", "git")
@@ -19,13 +19,6 @@ _SAFE_ORIGIN = re.compile(r"^https?://[A-Za-z0-9][A-Za-z0-9.:-]*$")
 
 _locks_guard = threading.Lock()
 _locks: dict[tuple[str, str], threading.RLock] = {}
-
-
-class TrustedDeviceError(RuntimeError):
-    def __init__(self, message: str, status_code: int = 409, code: str | None = None) -> None:
-        self.status_code = status_code
-        self.code = code
-        super().__init__(message)
 
 
 def _lock(store, device_id: str = "state", *, kind: str = "action") -> threading.RLock:
@@ -109,7 +102,7 @@ def _raise_remote(store, device_id: str, action: str, exc: Exception) -> None:
         "protocol": "T3 could not complete the device operation.",
     }
     status = "offline" if code == "offline" else "error"
-    message = messages.get(code, "The device operation failed.")
+    message = str(exc) if isinstance(exc, TrustedDeviceError) else messages.get(code, "The device operation failed.")
 
     def update(target: DeviceRecord) -> None:
         target.status = status
@@ -135,12 +128,13 @@ def list_devices(store) -> dict:
 def probe(store, pairing_url: str, *, client=None) -> dict:
     if not isinstance(pairing_url, str) or len(pairing_url.strip()) > 4096:
         raise TrustedDeviceError("Paste the Pairing URL shown by T3 Code on the device.", 422)
+    tailnet = _tailnet.verified_origin(_tailnet.pairing_origin(pairing_url))
     try:
-        result = (client or _client()).probe(pairing_url.strip())
+        result = (client or _client()).probe(pairing_url.strip(), tailnet_origin=tailnet)
     except Exception as exc:  # noqa: BLE001
         code = getattr(exc, "code", "protocol")
         messages = {
-            "offline": "The device could not be reached. Check that T3 Code is running and the Pairing URL is public.",
+            "offline": "The device could not be reached. Check that T3 Code is running and the Pairing URL's address is reachable from the Factory.",
             "unauthorized": "The Pairing URL is invalid, expired, or already used. Create a new one on the device.",
             "approval_required": "Approve Factory in T3 Code's Sharing & access settings on the device, then create a new Pairing URL and connect again.",
             "unsupported": "This device does not support the T3 terminal access this feature needs.",
@@ -226,10 +220,11 @@ def install(store, device_id: str, *, client=None) -> dict:
             )
         token = _bundle.new_token()
         command = _commands.install_command(origin, device_id, token)
+        tailnet = _tailnet.verified_origin(row.origin)
         _save(store, device_id, lambda target: _installing(target, token))
         try:
             result = (client or _client()).run(
-                row.origin, row.identity, row.session, command, timeout=240,
+                row.origin, row.identity, row.session, command, timeout=240, tailnet_origin=tailnet,
             )
         except Exception as exc:  # noqa: BLE001
             _raise_remote(store, device_id, "install", exc)
@@ -294,7 +289,8 @@ def _agent_run(store, device_id: str, action: str, command: str, *, client=None,
     with _lock(store, device_id):
         row = _record(_state.read(store), device_id)
         try:
-            result = (client or _client()).run(row.origin, row.identity, row.session, command, timeout=timeout)
+            tailnet = _tailnet.verified_origin(row.origin)
+            result = (client or _client()).run(row.origin, row.identity, row.session, command, timeout=timeout, tailnet_origin=tailnet)
         except Exception as exc:  # noqa: BLE001
             _raise_remote(store, device_id, action, exc)
         return result
@@ -367,12 +363,13 @@ def remove(store, device_id: str, *, client=None) -> dict:
             row = _save(store, device_id, lambda target: _host_key_removed(target))
         if not row.device_cleaned:
             try:
+                tailnet = _tailnet.verified_origin(row.origin)
                 result = (client or _client()).run(
-                    row.origin, row.identity, row.session, _commands.agent_remove_command(), timeout=120,
+                    row.origin, row.identity, row.session, _commands.agent_remove_command(), timeout=120, tailnet_origin=tailnet,
                 )
             except Exception as exc:  # noqa: BLE001
                 code = getattr(exc, "code", "")
-                message = {
+                message = f"Factory Host access was revoked, but the device was not reached. {exc}" if isinstance(exc, TrustedDeviceError) else {
                     "offline": "Factory Host access was revoked, but the device is offline. Bring it online, then retry removal.",
                     "unauthorized": "Factory Host access was revoked, but Factory's T3 access expired so the device's installed files "
                                     "could not be removed. Remove them on the device or reconnect it with a new Pairing URL.",
