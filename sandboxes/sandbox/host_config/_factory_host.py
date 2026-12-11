@@ -3,7 +3,9 @@
 One record holds the address, SSH user and port, the private key, and the public host keys the operator confirmed in
 the Dashboard. It is stored as a secret Host Configuration value, launched only into factory-repository sandboxes,
 and pushed to the Deployment Backend's active snapshot when it is activated. The bootstrap environment remains the
-source for first installation and explicit recovery, and a saved record always wins over it.
+source for first installation and explicit recovery, and a saved record always wins over it. A candidate may also be
+loaded from the Project Store on explicit operator action; it is not stored until the operator confirms a fingerprint
+and the SSH test passes.
 """
 
 from __future__ import annotations
@@ -103,6 +105,12 @@ def _bootstrap_environment() -> dict[str, str | None]:
     return {"host": host or None, "user": user or ("root" if host else None), "port": port or ("22" if host else None)}
 
 
+def _private_key_hint(value: str) -> str:
+    """A hint from the key body, not its footer, so it identifies the key without revealing it."""
+    body = "".join(line.strip() for line in value.splitlines() if line.strip() and not line.startswith("-----"))
+    return mask_hint(body)
+
+
 def view(config: HostConfig | None = None) -> dict:
     """The non-secret Dashboard view; the private key is never returned."""
     config = config or HostConfig()
@@ -116,10 +124,78 @@ def view(config: HostConfig | None = None) -> dict:
         }
     return {
         "configured": True, "source": "saved", "host": connection.host, "user": connection.user,
-        "port": str(connection.port), "private_key_hint": mask_hint(connection.private_key),
+        "port": str(connection.port), "private_key_hint": _private_key_hint(connection.private_key),
         "keys": [{"key_type": key.key_type, "fingerprint": key.fingerprint} for key in connection.keys],
         "activated_at": connection.activated_at, "verified_at": connection.verified_at,
     }
+
+
+def _project_store_bundle() -> dict | None:
+    """Read the software-factory environment bundle from the Project Store (ADR 0182)."""
+    from ..env_store import fetch_vault_env_bundle
+    from ..provenance import FACTORY_REPOSITORY_NAME
+
+    return fetch_vault_env_bundle(repo_name=FACTORY_REPOSITORY_NAME)
+
+
+def _project_store_key(env: dict[str, str], files: dict[str, str], mappings: list) -> str | None:
+    direct = (env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY") or "").strip()
+    if direct:
+        return direct
+    wanted = (env.get("RESOURCE_PLANE_SSH_KEY") or "").strip()
+    if not wanted:
+        return None
+    for source, destination in mappings:
+        if str(destination).strip() == wanted:
+            value = files.get(str(source))
+            return value.strip() if isinstance(value, str) and value.strip() else None
+    value = files.get(wanted)
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _candidate_values(*, load_bundle: Callable | None = None) -> tuple[dict, str | None]:
+    """The non-secret candidate view and, internally only, the private key loaded from the Project Store."""
+    from ..env_store import parse_env_text
+
+    try:
+        bundle = (load_bundle or _project_store_bundle)()
+    except Exception:  # noqa: BLE001 - store and decryption errors may carry secret material
+        raise Unavailable("The Project Store environment could not be read.") from None
+    files = (bundle or {}).get("files") or {}
+    env_text = files.get("default.env")
+    if not env_text:
+        raise Rejected(
+            "The Project Store has no software-factory environment. Import the project records or enter the connection manually."
+        )
+    env = parse_env_text(env_text)
+    host = (env.get("RESOURCE_PLANE_SSH_HOST") or env.get("DEPLOYMENT_HOST_SSH_HOST") or "").strip()
+    if not host:
+        raise Rejected("The Project Store environment has no SSH host. Enter the connection manually.")
+    user = (env.get("RESOURCE_PLANE_SSH_USER") or env.get("DEPLOYMENT_HOST_SSH_USER") or "root").strip()
+    port = (env.get("RESOURCE_PLANE_SSH_PORT") or env.get("DEPLOYMENT_HOST_SSH_PORT") or "22").strip()
+    host, user, port = validators.ssh_host(host), validators.ssh_user(user), validators.ssh_port(port)
+    key_value = _project_store_key(env, files, (bundle or {}).get("mappings") or [])
+    if key_value:
+        try:
+            key_value = validators.ssh_private_key(key_value)
+        except Rejected:
+            key_value = None
+    warning = None if key_value else "The Project Store has no readable private key. Paste a key to activate."
+    return {
+        "source": "project-store",
+        "host": host,
+        "user": user,
+        "port": port,
+        "private_key_hint": _private_key_hint(key_value) if key_value else None,
+        "key_available": bool(key_value),
+        "detail": "Loaded from the Project Store environment for software-factory.",
+        "warning": warning,
+    }, key_value
+
+
+def candidate(*, load_bundle: Callable | None = None) -> dict:
+    """Load candidate connection values on explicit operator action; the private key never leaves the backend."""
+    return _candidate_values(load_bundle=load_bundle)[0]
 
 
 def probe(host: str, port: int | str, *, scan: Callable | None = None) -> dict:
@@ -232,6 +308,7 @@ def activate(
     host: str, user: str, port: int | str, fingerprints: list[str], private_key: str | None = None,
     *, config: HostConfig | None = None, scan: Callable | None = None,
     verify: Callable | None = None, sync: Callable | None = None,
+    use_project_store_key: bool = False, load_bundle: Callable | None = None,
 ) -> dict:
     """Verify a replacement in full, then store and deliver it. A failure leaves the working connection untouched."""
     from ..host_key._scan import ScanError, scan_host_keys
@@ -241,12 +318,21 @@ def activate(
     confirmed = [validators.ssh_fingerprint(str(value)) for value in (fingerprints or [])]
     if not confirmed:
         raise Rejected("Confirm at least one host key fingerprint before activating the connection.")
+    if use_project_store_key and private_key and private_key.strip():
+        raise Rejected("Choose either the loaded Project Store key or a pasted private key.")
     existing = load(config)
-    key_value = validators.ssh_private_key(private_key) if private_key and private_key.strip() else (
-        existing.private_key if existing else None
-    )
-    if not key_value:
-        raise Rejected("Paste the SSH private key for the Factory Host connection.")
+    if use_project_store_key:
+        loaded, key_value = _candidate_values(load_bundle=load_bundle)
+        if not key_value:
+            raise Rejected("The Project Store has no readable private key. Paste one to activate.")
+        if (host, user, port) != (loaded["host"], loaded["user"], int(loaded["port"])):
+            raise Rejected("The loaded key belongs to the Project Store host. Paste a key to use a different host.")
+    else:
+        key_value = validators.ssh_private_key(private_key) if private_key and private_key.strip() else (
+            existing.private_key if existing else None
+        )
+        if not key_value:
+            raise Rejected("Paste the SSH private key for the Factory Host connection.")
     try:
         scanned = (scan or scan_host_keys)(host, port)
     except ScanError as exc:

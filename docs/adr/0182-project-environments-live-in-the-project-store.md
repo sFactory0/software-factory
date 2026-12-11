@@ -1,6 +1,6 @@
 # Project Environments Live in the Project Store
 
-**Status**: Accepted; implemented on 2026-12-10. Supersedes decision 2 of [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md), amends principle 1 of `VISION.md` and reconciles the "one home" rule of [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md). Builds on [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md).
+**Status**: Accepted; implemented on 2026-12-10, with the Factory Host candidate amendment on 2026-12-11. Supersedes decision 2 of [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md), amends principle 1 of `VISION.md` and reconciles the "one home" rule of [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md). Builds on [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md).
 
 ADR 0180 moved a Factory Project's manifest, Comparison Reports and Pending Decisions from the Central Config Store into `factory.db`, but left `env/<repo>/default.env`, `staging.env`, `env.map` and mapped files on GitHub. Every dashboard load, launch and environment read still needed GitHub, and the Projects page could not show a project's environment at all. The Project Store is now the durable private state for the rest of the project, so the environments move with it.
 
@@ -32,3 +32,7 @@ ADR 0180 moved a Factory Project's manifest, Comparison Reports and Pending Deci
 ## Verification
 
 `sandboxes/tests/test_projects/test_record_store.py` covers the `env/` path allowlist, create/compare-and-swap writes, and the idempotent import with conflicts. `sandboxes/tests/test_projects/test_environment_display.py` checks that the detail route returns names and a fixed mask and no value. `sandboxes/tests/test_sandbox/test_env_store.py`, `sandboxes/tests/test_pull_repo_env.py`, the staging tests, `sandboxes/tests/test_push_repo_env`, and `sandboxes/tests/test_host_key` cover the store-backed reads and writes. The dashboard tests cover the read-only environments panel and the detail schema.
+
+## Amendment (2026-12-11): the Factory Host candidate route
+
+The Factory Host card may load a candidate connection from `env/software-factory/` on explicit operator action (ADR 0185 amendment). That route is a separate server-side consumer: it decrypts `default.env` and the mapped `resource_plane_ssh` only to return the allowlisted SSH host, user, port, source, a masked key hint, and key availability. The private key stays server-side. Decision 5 still governs the Projects page, which returns only variable names and fixed masks and no value; this amendment does not add a browser reveal surface.

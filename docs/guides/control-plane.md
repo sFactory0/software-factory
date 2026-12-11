@@ -378,8 +378,9 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `DELETE` | `/api/host-config/{key}` | Basic | Remove one stored value; a restart does not re-import its environment variable. |
 | `GET` | `/api/host-config/tools` | Basic | The tool report the Local Factory runner saved at startup (`available` is false on a Factory Host); the Setup Checklist lists the missing provider CLIs from it. |
 | `GET` | `/api/factory-host` | Basic | The saved or bootstrap Factory Host address, SSH user, port, key hint, confirmed fingerprint list, and timestamps; never the private key. |
+| `GET` | `/api/factory-host/candidate` | Basic | Load an explicit candidate from the Project Store; returns host, SSH user, port, source, a masked key hint, and key availability, never the key. |
 | `POST` | `/api/factory-host/probe` | Basic | Fetch the host's public keys and SHA256 fingerprints with `ssh-keyscan` without trusting or storing them. |
-| `POST` | `/api/factory-host/activate` | Basic | Rescan and require the confirmed fingerprints, test one strict SSH command with the candidate key, then store the connection and merge it into the Deployment Backend's active snapshot. A failure keeps the previous connection. |
+| `POST` | `/api/factory-host/activate` | Basic | Rescan and require the confirmed fingerprints, test one strict SSH command with the candidate key or the explicit Project Store candidate key, then store the connection and merge it into the Deployment Backend's active snapshot. A failure keeps the previous connection. |
 | `POST` | `/api/factory-host/test` | Basic | Test the saved connection without changing it. |
 | `GET` | `/api/host-config/modal-profiles` | Basic | List the stored Modal Profiles and the default one, with masked token hints only; the token secret is never returned. |
 | `POST` | `/api/host-config/modal-profiles` | Basic | Add a Modal Profile from a name, token ID, token secret, and optional environment, after Modal confirms the token without spend; nothing is stored when it does not. |

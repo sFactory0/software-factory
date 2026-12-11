@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import {
   FactoryHostActivateSchema,
+  FactoryHostCandidateSchema,
   FactoryHostProbeSchema,
   FactoryHostTestSchema,
   FactoryHostViewSchema,
+  type FactoryHostCandidate,
   type FactoryHostDeployment,
   type FactoryHostProbe,
   type FactoryHostView,
@@ -34,9 +36,10 @@ export function FactoryHostCard() {
   const [user, setUser] = useState("root");
   const [port, setPort] = useState("22");
   const [privateKey, setPrivateKey] = useState("");
+  const [candidate, setCandidate] = useState<FactoryHostCandidate | null>(null);
   const [probe, setProbe] = useState<FactoryHostProbe | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const [busy, setBusy] = useState<"probe" | "activate" | "test" | null>(null);
+  const [busy, setBusy] = useState<"load" | "probe" | "activate" | "test" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [deployment, setDeployment] = useState<FactoryHostDeployment | null>(null);
@@ -62,6 +65,48 @@ export function FactoryHostCard() {
     };
   }, []);
 
+  async function runLoadCandidate() {
+    setBusy("load");
+    setError("");
+    setNotice("");
+    setProbe(null);
+    setConfirmed(false);
+    setDeployment(null);
+    try {
+      const next = await request(
+        "/api/factory-host/candidate",
+        {},
+        (body) => FactoryHostCandidateSchema.parse(body),
+      );
+      setCandidate(next);
+      setHost(next.host);
+      setUser(next.user);
+      setPort(next.port);
+      setPrivateKey("");
+    } catch (err) {
+      setCandidate(null);
+      setError(err instanceof Error ? err.message : "The Project Store environment could not be loaded.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function clearCandidate() {
+    setCandidate(null);
+    setProbe(null);
+    setConfirmed(false);
+    setPrivateKey("");
+    setNotice("");
+    setError("");
+    if (view) {
+      adopt(view);
+    } else {
+      setHost("");
+      setUser("root");
+      setPort("22");
+    }
+  }
+
   async function runProbe() {
     setBusy("probe");
     setError("");
@@ -86,6 +131,13 @@ export function FactoryHostCard() {
 
   async function runActivate() {
     if (!probe) return;
+    const useLoadedKey =
+      !!candidate &&
+      candidate.key_available &&
+      candidate.host === host.trim() &&
+      candidate.user === user.trim() &&
+      candidate.port === port.trim() &&
+      privateKey.trim().length === 0;
     setBusy("activate");
     setError("");
     setNotice("");
@@ -100,14 +152,16 @@ export function FactoryHostCard() {
             host: probe.host,
             user,
             port: probe.port,
-            private_key: privateKey.trim() || undefined,
+            private_key: useLoadedKey ? undefined : privateKey.trim() || undefined,
             fingerprints: probe.keys.map((key) => key.fingerprint),
+            use_project_store_key: useLoadedKey,
           }),
         },
         (body) => FactoryHostActivateSchema.parse(body),
       );
       adopt(result.item);
       setPrivateKey("");
+      setCandidate(null);
       setProbe(null);
       setConfirmed(false);
       setDeployment(result.deployment);
@@ -151,17 +205,25 @@ export function FactoryHostCard() {
     }
   }
 
+  const candidateMatches =
+    !!candidate && candidate.host === host.trim() && candidate.user === user.trim() && candidate.port === port.trim();
+  const useCandidateKey = !!candidate && candidate.key_available && candidateMatches && privateKey.trim().length === 0;
   const canProbe = host.trim().length > 0 && port.trim().length > 0 && busy === null;
-  const canActivate = !!probe && confirmed && busy === null && (view?.configured || privateKey.trim().length > 0);
+  const canActivate =
+    !!probe &&
+    confirmed &&
+    busy === null &&
+    (privateKey.trim().length > 0 || useCandidateKey || (!!view?.configured && !candidate));
 
   return (
     <section id="settings-factory-host" className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 scroll-mt-4">
       <div>
         <h4 className="text-base font-semibold text-ink">Factory Host</h4>
         <p className="text-xs sm:text-sm text-muted">
-          The address, SSH user, port, and private key this Factory uses for its host. The private key is write-only and
-          is delivered only to sandboxes launched for the software-factory repository. Deployment workers receive their
-          own protected snapshot, so they keep working while the Factory Backend is unavailable.
+          The address, SSH user, port, and private key this Factory uses for its host. You can load the values from the
+          Project Store; the private key stays on the backend and is write-only. It is delivered only to sandboxes
+          launched for the software-factory repository. Deployment workers receive their own protected snapshot, so
+          they keep working while the Factory Backend is unavailable.
         </p>
       </div>
 
@@ -181,6 +243,55 @@ export function FactoryHostCard() {
           </>
         )}
       </p>
+
+      <div className="rounded-lg border border-hairline bg-surface-card p-3 sm:p-4 space-y-2" data-factory-host-candidate={candidate ? "loaded" : "idle"}>
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+          <div className="space-y-1">
+            <p className="text-xs sm:text-sm font-semibold text-ink">Load from the Project Store</p>
+            <p className="text-xs text-muted">
+              Fill the host, SSH user, and port from the software-factory environment. The private key stays on the
+              backend; nothing is saved until you confirm a fingerprint and activate.
+            </p>
+          </div>
+          <button
+            type="button"
+            id="settings-factory-host-load"
+            className={quietButton}
+            disabled={busy !== null || !view}
+            onClick={() => void runLoadCandidate()}
+          >
+            {busy === "load" && <Loader2 className="w-4 h-4 animate-spin" />}
+            {busy === "load" ? "Loading…" : "Load from Project Store"}
+          </button>
+        </div>
+        {candidate && (
+          <div className="space-y-1 text-xs text-muted">
+            <p>{candidate.detail}</p>
+            {candidate.key_available ? (
+              <p>
+                Private key loaded:{" "}
+                <span className="font-mono text-ink">{candidate.private_key_hint || "hidden"}</span>
+              </p>
+            ) : (
+              <p className="text-error">{candidate.warning}</p>
+            )}
+            {!candidateMatches && (
+              <p className="text-error">
+                The loaded key is bound to <span className="font-mono">{candidate.host}</span>. Paste a key to use the
+                edited values, or clear the loaded values.
+              </p>
+            )}
+            <button
+              type="button"
+              id="settings-factory-host-clear-candidate"
+              className={quietButton}
+              onClick={clearCandidate}
+            >
+              Clear loaded values
+            </button>
+          </div>
+        )}
+      </div>
 
       {view?.configured && (
         <div className="space-y-1 text-xs text-muted">

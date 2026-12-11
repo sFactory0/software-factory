@@ -24,6 +24,19 @@ export const FactoryHostViewSchema = z.object({
 });
 export type FactoryHostView = z.infer<typeof FactoryHostViewSchema>;
 
+/** An on-demand candidate loaded from the Project Store; the private key never appears, only a masked hint. */
+export const FactoryHostCandidateSchema = z.object({
+  source: z.literal("project-store"),
+  host: z.string(),
+  user: z.string(),
+  port: z.string(),
+  private_key_hint: z.string().nullable(),
+  key_available: z.boolean(),
+  detail: z.string(),
+  warning: z.string().nullable(),
+});
+export type FactoryHostCandidate = z.infer<typeof FactoryHostCandidateSchema>;
+
 export const FactoryHostProbeSchema = z.object({
   host: z.string(),
   port: z.string(),

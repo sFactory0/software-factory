@@ -1,4 +1,4 @@
-"""The Dashboard's Factory Host connection routes (ADR 0185): probe, verify, activate, and test."""
+"""The Dashboard's Factory Host connection routes (ADR 0185): candidate load, probe, verify, activate, and test."""
 
 from typing import Any
 
@@ -46,11 +46,17 @@ class ActivateBody(BaseModel):
     port: Any = None
     private_key: Any = None
     fingerprints: Any = None
+    use_project_store_key: Any = None
 
 
 @router.get("")
 def connection_view():
     return _call(_factory_host.view, HostConfig())
+
+
+@router.get("/candidate")
+def connection_candidate():
+    return _call(_factory_host.candidate)
 
 
 @router.post("/probe")
@@ -67,9 +73,10 @@ def activate_connection(body: ActivateBody):
         raise _fail(422, "Enter the host name, SSH user, and port.")
     fingerprints = body.fingerprints if isinstance(body.fingerprints, list) else []
     private_key = body.private_key if isinstance(body.private_key, str) else None
+    use_project_store_key = body.use_project_store_key is True
     return _call(
         _factory_host.activate, body.host, body.user, body.port, fingerprints, private_key,
-        config=HostConfig(),
+        config=HostConfig(), use_project_store_key=use_project_store_key,
     )
 
 

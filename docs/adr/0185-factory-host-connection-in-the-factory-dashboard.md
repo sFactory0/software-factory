@@ -1,6 +1,6 @@
 # The Factory Host Connection Lives in the Factory Dashboard
 
-**Status**: Accepted; implementation present. Amends [ADR 0112](0112-factory-host-deployment-backend.md) (the Factory Backend may hold the Factory Host SSH connection), [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (one more Connection, managed by a dedicated panel), and [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) (a connection activated in the Dashboard owns its pin). Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0175](0175-factory-db-has-one-owner.md).
+**Status**: Accepted; implementation present, with the explicit Project Store candidate added on 2026-12-11. Amends [ADR 0112](0112-factory-host-deployment-backend.md) (the Factory Backend may hold the Factory Host SSH connection), [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (one more Connection, managed by a dedicated panel), and [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) (a connection activated in the Dashboard owns its pin). Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0175](0175-factory-db-has-one-owner.md).
 
 The Factory Host's SSH address, user, port, private key, and pinned host keys were Bootstrap Configuration: changing them meant editing `.env` and redeploying. The operator asked for the Factory Dashboard to manage the complete connection, including host-key confirmation and an SSH test, so that factory-repository sandboxes and new deployment jobs use it without a manual `.env` edit. ADR 0112 deliberately kept host-administration credentials out of the Factory Backend and gave them only to Deployment Backend workers and recovery tooling. This decision reopens that boundary in one narrow place.
 
@@ -20,6 +20,7 @@ The Factory Host's SSH address, user, port, private key, and pinned host keys we
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/api/factory-host` | The saved or bootstrap address, user, port, key hint, fingerprints, and timestamps; never the key |
+| GET | `/api/factory-host/candidate` | Load an explicit candidate from the Project Store; returns only host, user, port, source, a masked key hint, and key availability |
 | POST | `/api/factory-host/probe` | Scan and return untrusted host keys and fingerprints; writes nothing |
 | POST | `/api/factory-host/activate` | Rescan, require the confirmed fingerprints to match, test SSH, store, and update the deployment snapshot |
 | POST | `/api/factory-host/test` | Test the saved connection without changing it |
@@ -44,3 +45,11 @@ All routes use the Factory Backend's Basic authentication and `Cache-Control: no
 ## Verification
 
 Backend tests cover probe without storage, fingerprint mismatch refusal, failed SSH verification preserving the previous record, atomic storage, scoped delivery, saved-over-environment resolution, saved-pin materialization, and the deployment snapshot merge keeping unrelated values and old job identities. Dashboard tests cover the write-only card and the render of its states. Live verification remains operator-run: save a replacement key in Settings and confirm a new factory-repository sandbox connects and a new deployment job uses the new snapshot.
+
+## Amendment (2026-12-11): an explicit Project Store candidate
+
+The operator can load candidate connection values from the Project Store instead of copying them from the archive. `GET /api/factory-host/candidate` reads `env/software-factory/default.env`, `env.map`, and the mapped `resource_plane_ssh` through the existing environment bundle; it decrypts server-side and returns only the host, SSH user, port, source, a masked key hint, and whether a key is available. The private key never returns. It is an explicit action: page load keeps using the saved connection or bootstrap `.env`.
+
+Loading is not activation. The probe, fingerprint confirmation, and strict SSH test are unchanged. `POST /api/factory-host/activate` accepts `use_project_store_key`; it uses the stored key only when the requested host, user, and port equal the loaded candidate, and refuses a pasted key and the stored key together. A pasted key remains the path for a different host or a rotation. The saved connection stays authoritative. Manual entry remains the fallback when the Project Store has no environment or no readable key.
+
+This is a separate typed consumer from the Projects page: decision 5 of [ADR 0182](0182-project-environments-live-in-the-project-store.md) still returns only names and masks there. Tests cover the allowlist, the masked hint, a missing environment, a missing key, a mismatched host, the route's no-key response, and activation with the stored key.

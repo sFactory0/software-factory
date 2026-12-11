@@ -35,7 +35,7 @@ def config(tmp_path, monkeypatch):
     set_default_store(None)
 
 
-def activate(config, *, host=HOST, user="root", port=22, keys=None, verify=None, sync=None, private_key=PRIVATE_KEY):
+def activate(config, *, host=HOST, user="root", port=22, keys=None, verify=None, sync=None, private_key=PRIVATE_KEY, use_project_store_key=False, load_bundle=None):
     keys = keys or KEYS
     calls = []
     result = _factory_host.activate(
@@ -44,8 +44,23 @@ def activate(config, *, host=HOST, user="root", port=22, keys=None, verify=None,
         scan=lambda _host, _port: keys,
         verify=verify or (lambda *args: calls.append(args)),
         sync=sync or (lambda connection: {"synced": True, "state": "synced", "detail": "ok"}),
+        use_project_store_key=use_project_store_key,
+        load_bundle=load_bundle,
     )
     return result, calls
+
+
+def bundle(*, host=HOST, user=None, port=None, key=PRIVATE_KEY, extra=""):
+    lines = [f"RESOURCE_PLANE_SSH_HOST={host}", "RESOURCE_PLANE_SSH_KEY=.secrets/resource_plane_ssh"]
+    if user is not None:
+        lines.append(f"RESOURCE_PLANE_SSH_USER={user}")
+    if port is not None:
+        lines.append(f"RESOURCE_PLANE_SSH_PORT={port}")
+    return {
+        "env_map_content": "default.env=.env\nresource_plane_ssh=.secrets/resource_plane_ssh\n",
+        "mappings": [("default.env", ".env"), ("resource_plane_ssh", ".secrets/resource_plane_ssh")],
+        "files": {"default.env": "\n".join(lines) + "\n" + extra, "resource_plane_ssh": key},
+    }
 
 
 def test_activation_stores_only_the_confirmed_keys_and_never_returns_the_key(config):
@@ -131,6 +146,57 @@ def test_the_dashboard_view_hides_the_key_and_shows_the_bootstrap_until_one_is_s
     assert PRIVATE_KEY.strip() not in json.dumps(after)
 
 
+def test_the_candidate_loads_host_user_port_and_masks_the_key():
+    result = _factory_host.candidate(load_bundle=lambda: bundle(
+        host="candidate.example.com", user="deploy", port="2222",
+        extra="UNRELATED_SECRET=do-not-return\n",
+    ))
+    assert result["source"] == "project-store"
+    assert result["host"] == "candidate.example.com" and result["user"] == "deploy" and result["port"] == "2222"
+    assert result["key_available"] is True and result["private_key_hint"].startswith("…")
+    assert not result["private_key_hint"].endswith("---") and "BEGIN" not in result["private_key_hint"]
+    assert result["warning"] is None
+    assert PRIVATE_KEY.strip() not in json.dumps(result)
+    assert "do-not-return" not in json.dumps(result)
+
+
+def test_the_candidate_defaults_to_root_and_port_22_and_reports_a_missing_key():
+    result = _factory_host.candidate(load_bundle=lambda: bundle(key=""))
+    assert result["user"] == "root" and result["port"] == "22"
+    assert result["key_available"] is False and result["private_key_hint"] is None
+    assert "Paste a key" in result["warning"]
+
+
+def test_the_candidate_refuses_a_missing_project_environment():
+    with pytest.raises(host_config.Rejected, match="no software-factory environment"):
+        _factory_host.candidate(load_bundle=lambda: None)
+
+
+def test_activation_uses_the_project_store_key_only_for_the_loaded_host(config):
+    result, calls = activate(config, private_key="", use_project_store_key=True, load_bundle=lambda: bundle())
+    assert result["item"]["configured"] is True
+    assert calls and calls[0][3] == PRIVATE_KEY.strip() + "\n"
+    assert PRIVATE_KEY.strip() not in json.dumps(result)
+
+
+def test_activation_refuses_the_project_store_key_for_a_different_host(config):
+    with pytest.raises(host_config.Rejected, match="Paste a key"):
+        activate(
+            config, host="other.example.com", private_key="", use_project_store_key=True,
+            load_bundle=lambda: bundle(host=HOST),
+        )
+
+
+def test_activation_refuses_a_missing_project_store_key(config):
+    with pytest.raises(host_config.Rejected, match="no readable private key"):
+        activate(config, private_key="", use_project_store_key=True, load_bundle=lambda: bundle(key=""))
+
+
+def test_activation_refuses_a_pasted_key_and_the_project_store_key_together(config):
+    with pytest.raises(host_config.Rejected, match="either"):
+        activate(config, private_key=PRIVATE_KEY, use_project_store_key=True, load_bundle=lambda: bundle())
+
+
 @pytest.fixture
 def client(config, monkeypatch):
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
@@ -158,6 +224,30 @@ def test_the_routes_require_auth_and_never_echo_the_private_key(client, monkeypa
     assert "ZmFrZQ" not in saved.text
     listing = client.get("/api/factory-host")
     assert listing.json()["configured"] is True and "ZmFrZQ" not in listing.text
+
+
+def test_the_candidate_route_returns_no_key(client, monkeypatch):
+    client.auth = None
+    assert client.get("/api/factory-host/candidate").status_code == 401
+    client.auth = ("operator", "private-password")
+    monkeypatch.setattr(_factory_host, "_project_store_bundle", lambda: bundle())
+    candidate = client.get("/api/factory-host/candidate")
+    assert candidate.status_code == 200
+    assert candidate.json()["host"] == HOST and candidate.json()["key_available"] is True
+    assert PRIVATE_KEY.strip() not in candidate.text and "ZmFrZQ" not in candidate.text
+
+
+def test_activation_can_use_the_candidate_key(client, monkeypatch):
+    monkeypatch.setattr(_factory_host, "_project_store_bundle", lambda: bundle())
+    monkeypatch.setattr("sandbox.host_key._scan.scan_host_keys", lambda *args, **kwargs: KEYS)
+    monkeypatch.setattr(_factory_host, "verify_ssh", lambda *args: None)
+    monkeypatch.setattr(_factory_host, "sync_deployment", lambda connection: {"synced": True, "state": "synced", "detail": "ok"})
+    saved = client.post("/api/factory-host/activate", json={
+        "host": HOST, "user": "root", "port": 22,
+        "fingerprints": [KEYS[0].fingerprint], "use_project_store_key": True,
+    })
+    assert saved.status_code == 200 and saved.json()["item"]["configured"] is True
+    assert PRIVATE_KEY.strip() not in saved.text and "ZmFrZQ" not in saved.text
 
 
 def test_the_routes_report_a_refusal_and_keep_the_connection(client, monkeypatch):
