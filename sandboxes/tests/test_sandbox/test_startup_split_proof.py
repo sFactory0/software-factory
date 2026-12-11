@@ -4,7 +4,10 @@
 `fixtures/startup/startup_monolithic.sh.txt` is the monolithic startup baseline from before the split, with the S6
 Staging Key addition applied to its SOPS block. Historical Filesystem Snapshots still run a script like it. The split
 is mechanical: every moved block sits verbatim in exactly one stage file, and the main script is the baseline minus
-those blocks, plus the dispatch header and one `run_startup_phase` line per phase."""
+those blocks, plus the dispatch header and one `run_startup_phase` line per phase.
+
+Changes made after the split are recorded in POST_SPLIT_DELTAS, and CURRENT is the baseline with those deltas applied.
+OLD stays frozen as the historical record; the split-shape checks compare against CURRENT (ADR 0150, post-split amendment)."""
 
 from pathlib import Path
 
@@ -15,21 +18,38 @@ from sandbox.launch_options import STARTUP_PHASES, startup_stage_files, startup_
 SANDBOXES = Path(__file__).resolve().parents[2]
 OLD = (SANDBOXES / "tests" / "fixtures" / "startup" / "startup_monolithic.sh.txt").read_text(encoding="utf-8")
 MAIN = (SANDBOXES / "shared" / "startup.sh").read_text(encoding="utf-8")
+USAGE_GRANT = (
+    "# T3 Code 0.1.15 scans provider transcripts only once the instance has usage access. The Factory collects this\n"
+    "# usage (ADR 0156), so grant it unless the operator has already denied it in T3 Code.\n"
+    "for _usage_instance in (\"claudeAgent\", \"codex\"):\n"
+    "    _entry = settings[\"providerInstances\"].get(_usage_instance)\n"
+    "    if isinstance(_entry, dict) and _entry.get(\"usageAccess\") != \"denied\":\n"
+    "        _entry[\"usageAccess\"] = \"allowed\"\n"
+    "\n"
+)
+POST_SPLIT_DELTAS = [
+    ('factory_defaults_path = "/run/factory/t3-defaults.json"\n',
+     USAGE_GRANT + 'factory_defaults_path = "/run/factory/t3-defaults.json"\n'),
+]
+CURRENT = OLD
+for _before, _after in POST_SPLIT_DELTAS:
+    assert CURRENT.count(_before) == 1, _before
+    CURRENT = CURRENT.replace(_before, _after, 1)
 
 
 def test_inlining_the_stage_files_reproduces_the_monolithic_script():
-    assert inlined_startup_text() == OLD
+    assert inlined_startup_text() == CURRENT
 
 
 def test_every_moved_block_is_verbatim_in_exactly_one_stage_file():
     for path in startup_stage_files():
         block = path.read_text(encoding="utf-8")
-        assert block and OLD.count(block) == 1, path.name
+        assert block and CURRENT.count(block) == 1, path.name
         assert MAIN.count(block) == 0, f"{path.name} is also still in startup.sh"
 
 
 def test_the_main_script_is_the_old_script_minus_the_blocks_plus_the_dispatch():
-    remaining = OLD
+    remaining = CURRENT
     for path in startup_stage_files():
         remaining = remaining.replace(path.read_text(encoding="utf-8"), "", 1)
     lines = MAIN.splitlines(keepends=True)
@@ -42,11 +62,11 @@ def test_the_main_script_is_the_old_script_minus_the_blocks_plus_the_dispatch():
 def test_the_main_script_runs_every_phase_once_in_declared_order():
     phases = [match["phase"] for line in MAIN.splitlines(keepends=True) if (match := DISPATCH_LINE.fullmatch(line))]
     assert phases == [phase.name for phase in STARTUP_PHASES]
-    assert inline_stages(MAIN) == OLD
+    assert inline_stages(MAIN) == CURRENT
 
 
 def test_the_registry_order_is_the_order_the_blocks_had_in_the_old_script():
-    positions = [OLD.index(path.read_text(encoding="utf-8")) for path in startup_stage_files()]
+    positions = [CURRENT.index(path.read_text(encoding="utf-8")) for path in startup_stage_files()]
     assert positions == sorted(positions)
     assert len(startup_stages()) == len(positions) == 12
 

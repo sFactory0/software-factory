@@ -297,6 +297,13 @@ if "codex" not in settings["providerInstances"]:
 if bool(os.environ.get("CODEX_RUNTIME_INSTALLED")):
     settings["providerInstances"]["codex"]["enabled"] = True
 
+# T3 Code 0.1.15 scans provider transcripts only once the instance has usage access. The Factory collects this
+# usage (ADR 0156), so grant it unless the operator has already denied it in T3 Code.
+for _usage_instance in ("claudeAgent", "codex"):
+    _entry = settings["providerInstances"].get(_usage_instance)
+    if isinstance(_entry, dict) and _entry.get("usageAccess") != "denied":
+        _entry["usageAccess"] = "allowed"
+
 factory_defaults_path = "/run/factory/t3-defaults.json"
 try:
     with open(factory_defaults_path, encoding="utf-8") as defaults_file:
