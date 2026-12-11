@@ -176,7 +176,8 @@ async function withTerminal(input, operation) {
     await client.call("terminal.write", {
       threadId,
       terminalId,
-      data: `${operation.command}\nprintf '\\n%s%s:%s\\n' '${DONE_PREFIX}' '${nonce}__' "$?"\n`,
+      // The command reads no terminal input: a child that reads stdin (such as ssh) would otherwise consume the done marker line.
+      data: `( ${operation.command} ) </dev/null\nprintf '\\n%s%s:%s\\n' '${DONE_PREFIX}' '${nonce}__' "$?"\n`,
     });
     await stream;
     const index = output.lastIndexOf(done);
