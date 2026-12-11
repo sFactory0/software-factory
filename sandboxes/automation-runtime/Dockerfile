@@ -4,8 +4,8 @@ FROM node:${NODE_MAJOR}-bookworm-slim AS node
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS base
 
-ARG T3_VERSION=0.1.11
-ARG T3_SHA256=2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1
+ARG T3_VERSION=0.1.14
+ARG T3_SHA256=fa7dac81fc43fe23a0fca9aff1dfbbd3aee1c34de8081a5c3055246153ced0d2
 ARG PNPM_VERSION=12.25.1
 ENV HOME=/home/automation \
     T3CODE_HOME=/state/t3 \

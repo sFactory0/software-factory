@@ -1,7 +1,7 @@
 # The pinned T3 Code release, shared by the Factory Backend and the Factory Host server.
 FROM debian:bookworm-slim AS t3-runtime
-ARG T3_VERSION=0.1.11
-ARG T3_SHA256=2b691c07f5bcb5adea4a863d5324aae7db21bd6d82280cec7787836dcaa013e1
+ARG T3_VERSION=0.1.14
+ARG T3_SHA256=fa7dac81fc43fe23a0fca9aff1dfbbd3aee1c34de8081a5c3055246153ced0d2
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && curl -fsSL "https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}/t3-${T3_VERSION}-linux-x64.tar.gz" -o /tmp/t3.tar.gz \
     && echo "${T3_SHA256}  /tmp/t3.tar.gz" | sha256sum -c - \
