@@ -11,7 +11,7 @@ Software Factory combines development environments, persistent application resou
 
 ## Choose a workflow
 
-- [Choose a Factory Project workflow](guides/project-workflows.md): select a skill to create, adopt, run, modify, or deploy a project and understand where it runs and what happens next.
+- [Choose a Factory Project workflow](guides/project-workflows.md): start from `projects status`, then select a skill to create, adopt, run, modify, maintain, or deploy a project and understand where it runs and what happens next.
 - [Prerequisites and setup](getting-started/prerequisites.md): install the CLI and prepare Modal authentication and SSH access.
 - [First sandbox](getting-started/quickstart.md): launch a standalone workspace and use its printed connection details.
 - [Application creation and deployment](guides/applications.md): scaffold locally, wire cloud resources, and deploy to wildcard HTTPS.
@@ -25,7 +25,7 @@ Software Factory combines development environments, persistent application resou
 
 ## Shared Agent Skills
 
-The [Factory Project workflow guide](guides/project-workflows.md) maps user goals to the right skill, explains where it runs, and describes its completion handoff. The lifecycle skills are `create-project`, `adopt-project`, `run-app`, `run-project`, `modify-project`, and `deploy-project`. Cross-workflow skills include [`report-bug`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/report-bug/SKILL.md) for reporting a failed step and its owner, and [`create-pr`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-pr/SKILL.md) for preparing and opening a pull request.
+The [Factory Project workflow guide](guides/project-workflows.md) maps user goals to the right skill, explains where it runs, and describes its completion handoff. The lifecycle skills are `create-project`, `adopt-project`, `run-app`, `run-project`, `modify-project`, `maintain-project`, and `deploy-project`. `maintain-project` upgrades Factory Features and repairs payload drift against the installed version's contract. Cross-workflow skills include [`report-bug`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/report-bug/SKILL.md) for reporting a failed step and its owner, and [`create-pr`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-pr/SKILL.md) for preparing and opening a pull request.
 
 ## Reference
 

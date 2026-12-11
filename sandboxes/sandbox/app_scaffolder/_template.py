@@ -16,6 +16,7 @@ from sandbox.app_scaffolder._features import (
     write_local_payload,
 )
 from sandbox.app_scaffolder._install import InstallOutcome, install_and_sync
+from sandbox.app_scaffolder._project_agents import write_project_agents
 from sandbox.app_scaffolder._project_readme import write_project_readme
 from sandbox.app_scaffolder._release import inspect_template_release
 from sandbox.app_scaffolder._web import (
@@ -225,6 +226,15 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
 
     if req.skills and skills_source_dir is not None:
         _apply_skills_bundle(template_dir, project_dir, skills_source_dir)
+
+    write_project_agents(
+        project_dir,
+        registry,
+        adopted,
+        database=req.db,
+        auth=req.auth,
+        mobile=req.mobile_app,
+    )
 
     outcome = InstallOutcome()
     if req.install:

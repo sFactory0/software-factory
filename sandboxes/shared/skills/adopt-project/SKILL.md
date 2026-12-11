@@ -5,6 +5,8 @@ description: Adopt an existing repository into Software Factory when the operato
 
 # Adopt a Factory Project
 
+**Instruction contract: 1.** Run `modal-sandbox projects status <repo>` before starting. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
+
 Use this skill when the operator wants to adopt an existing repository. It is the guided, in-sandbox
 equivalent of the Factory Dashboard's **Projects** page: the same seven steps, the same Project API, the same
 exact-text approval, and the same Project Store.
@@ -179,6 +181,11 @@ tests and seed scripts that sign up users, set `SIGNUP_OPEN=false` and start the
 may sign up and the allowlist is ignored. If the project has a local database, have the operator dump and restore
 its data when aligning its major version with the Resource Plane (PostgreSQL 16). A Docker-backed Local
 Environment needs a VM Sandbox: Standard Sandboxes cannot run Docker.
+
+Add or update the `Factory Project` section of the project's `AGENTS.md`: the adopted feature versions, the
+Factory-Owned payload files (`payloadIntroducedIn` decides what the installed version ships), the project-owned
+glue, the starting `projects status` command, and the credential boundary. Use the same section shape `create-app`
+generates, between its `factory-project` markers.
 
 Run the project's own tests, typecheck, and production build. Review the diff for retained domain logic, only
 approved features, expected package URLs and lockfile integrity, synced payload files, and absence of credentials

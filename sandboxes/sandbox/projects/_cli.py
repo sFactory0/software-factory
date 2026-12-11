@@ -14,6 +14,7 @@ from sandbox.projects._checkout import fetch_default_branch_checkout
 from sandbox.projects._compare_cli import add_compare_parser, run_compare
 from sandbox.projects._commands import run_detect, run_migrate
 from sandbox.projects._github import ProjectGitHubError, get_default_branch_revision
+from sandbox.projects._instructions import instruction_notice
 from sandbox.projects._manifest import (
     ProjectManifestError,
     ProjectManifestStore,
@@ -23,6 +24,7 @@ from sandbox.projects._provision_cli import add_provision_parser, run_provision
 from sandbox.projects._receipts import InventoryReceipt, InventoryReceiptStore
 from sandbox.projects._registry import load_registry
 from sandbox.projects._remote_store import open_project_record_store
+from sandbox.projects._status_cli import add_status_parser, run_status
 from sandbox.projects._sync_cli import add_sync_parser, run_sync
 from sandbox.projects._verify_cli import add_verify_parser, run_verify
 
@@ -52,6 +54,7 @@ def create_parser() -> argparse.ArgumentParser:
     migrate.add_argument("--org", default=None, help="GitHub organization hosting the config store.")
     migrate.add_argument("--token", default=None, help="GitHub token (defaults to GH_TOKEN).")
     add_provision_parser(commands)
+    add_status_parser(commands)
     add_sync_parser(commands)
     add_verify_parser(commands)
     add_compare_parser(commands)
@@ -137,6 +140,9 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
     if not args.command:
         parser.print_help(sys.stderr)
         return 2
+    notice = instruction_notice()
+    if notice:
+        print(notice, file=sys.stderr)
     receipts = receipt_store or InventoryReceiptStore()
     try:
         if args.command == "connect":
@@ -145,6 +151,8 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
             if not args.features and not getattr(args, "decision", None):
                 args.provision_parser.error("provide at least one feature or --decision <id>.")
             return run_provision(args, *_credentials(args.token, args.org))
+        if args.command == "status":
+            return run_status(args)
         if args.command == "sync":
             return run_sync(args)
         if args.command == "verify":

@@ -2,9 +2,10 @@
 
 A payload file ships in the owning package's `payload/` folder and lands at the same relative path in the
 project. The files come from the package installed in `node_modules`, so a project is synced to the version
-it has installed. An existing file that differs and is not the factory's (no "Factory-owned" header, not a released
-headerless version) is the project's own: sync stops before writing anything unless `overwrite` names it (ADR 0144
-decision 4). Nothing here touches the network, GitHub or the Project Store.
+it has installed, using that version's payload contract from the registry. An existing file that differs and is
+not the factory's (no "Factory-owned" header, not a released headerless version) is the project's own: sync stops
+before writing anything unless `overwrite` names it (ADR 0144 decision 4). Nothing here touches the network,
+GitHub or the Project Store.
 """
 
 from __future__ import annotations
@@ -182,9 +183,9 @@ def _resolve_installs(feature: RegisteredFeature, alias: str, roots: dict[Path, 
 
 
 def payload_files(package: InstalledPackage, feature: RegisteredFeature) -> tuple[list[PayloadFile], list[str]]:
-    """The registry's payload files read from the installed package, and shipped files the registry does not list."""
+    """The installed version's payload files read from the package, and shipped files the registry does not list."""
     folder = package.root / PAYLOAD_FOLDER
-    wanted = [_safe_relative(path).as_posix() for path in feature.payload]
+    wanted = [_safe_relative(path).as_posix() for path in feature.payload_for(package.version)]
     if wanted and not folder.is_dir():
         raise SyncError(f"Installed {package.alias} {package.version} ships no {PAYLOAD_FOLDER}/ folder; upgrade it.")
     files: list[PayloadFile] = []

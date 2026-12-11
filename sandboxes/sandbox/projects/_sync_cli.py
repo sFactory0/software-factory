@@ -56,7 +56,7 @@ def render_report(report: SyncReport, *, repo: str, check: bool) -> list[str]:
         f"{p.feature_id} {p.version}" + (f" (registry {p.registry_version})" if p.version != p.registry_version else "")
         for p in report.packages)]
     lines += [f"Note: {note}" for note in report.skipped]
-    lines += [f"Note: payload file not in the registry's list, not copied: {name}" for name in report.ignored]
+    lines += [f"Note: payload file not in the installed version's list, not copied: {name}" for name in report.ignored]
     for change in report.differing:
         lines.append(f"  {change.status:<11} {change.path} ({change.feature_id})")
     total, differing = len(report.changes), len(report.differing)

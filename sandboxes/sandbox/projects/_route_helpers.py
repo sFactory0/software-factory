@@ -139,6 +139,22 @@ class ProjectDetailView(BaseModel):
     environments: list[ProjectEnvironmentView] = Field(default_factory=list)
 
 
+class ProjectStatusSectionView(BaseModel):
+    key: str
+    title: str
+    source: str
+    state: str
+    lines: list[str] = Field(default_factory=list)
+    error: str | None = None
+    facts: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProjectStatusView(BaseModel):
+    repo: str
+    sections: list[ProjectStatusSectionView] = Field(default_factory=list)
+    next_action: str
+
+
 class ConnectProjectPayload(BaseModel):
     repo: str
 

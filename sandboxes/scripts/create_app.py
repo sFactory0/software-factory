@@ -272,6 +272,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = create_parser()
     args = parser.parse_args(raw_argv)
 
+    from sandbox.projects._instructions import instruction_notice
+
+    notice = instruction_notice()
+    if notice:
+        print(notice, file=sys.stderr)
+
     try:
         scaffold_req, cloud_opts = _resolve_options(args, raw_argv)
 

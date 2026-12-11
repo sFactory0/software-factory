@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
 
+from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.apps import _routes as apps_routes
 from sandbox.apps._hosting import SandboxChoiceError
 from sandbox.apps._models import CreateAppPayload
@@ -26,6 +28,7 @@ from sandbox.projects._record_store import default_project_record_store
 from sandbox.projects._comparison_store import ComparisonStore
 from sandbox.projects._comparison import ComparisonError
 from sandbox.projects._registry import load_registry
+from sandbox.projects._status import host_status
 from sandbox.projects._route_helpers import (
     ComparisonAreaView,
     ComparisonProposalView,
@@ -41,6 +44,8 @@ from sandbox.projects._route_helpers import (
     ProjectProvisionPayload,
     ProjectProvisionView,
     ProjectResourceOutcomeView,
+    ProjectStatusSectionView,
+    ProjectStatusView,
     ProjectView,
     UnrecognizedLibraryView,
     adoption_evidence_from_detection,
@@ -138,6 +143,38 @@ def connect_project(payload: ConnectProjectPayload) -> ProjectView:
 @router.get("/api/projects/{repo}", response_model=ProjectView)
 def get_project(repo: str) -> ProjectView:
     return build_project_view(_clean_repo(repo), _store())
+
+
+@router.get("/api/projects/{repo}/status", response_model=ProjectStatusView)
+def get_project_status(repo: str) -> ProjectStatusView:
+    """The host-visible half of `projects status`: instructions, records, GitHub head and deployment health."""
+    clean = _clean_repo(repo)
+    manifests = _store()
+    owner = token = ""
+    try:
+        owner, token, _ = resolve_github_context()
+    except HTTPException:
+        pass
+    base_domain = os.environ.get("APPS_BASE_DOMAIN")
+    if not base_domain:
+        env_file = resolve_factory_root() / ".env"
+        if env_file.is_file():
+            try:
+                base_domain = parse_env_file(env_file).get("APPS_BASE_DOMAIN")
+            except OSError:
+                base_domain = None
+    report = host_status(clean, manifests, owner=owner, token=token, base_domain=base_domain)
+    return ProjectStatusView(
+        repo=clean,
+        sections=[
+            ProjectStatusSectionView(
+                key=section.key, title=section.title, source=section.source, state=section.state,
+                lines=list(section.lines), error=section.error, facts=section.facts,
+            )
+            for section in report.sections
+        ],
+        next_action=report.next_action,
+    )
 
 
 @router.get("/api/projects/{repo}/detail", response_model=ProjectDetailView)

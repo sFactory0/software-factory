@@ -12,6 +12,7 @@ import type {
   ProjectDetail,
   ProjectDetection,
   ProjectProvisionResult,
+  ProjectStatus,
   ProjectWorkflow,
   SandboxSummary,
 } from "@dashboard/types";
@@ -23,6 +24,7 @@ import { ProjectDetectionPanel } from "@/components/projects/project-detection-p
 import { ProjectEnvironmentsPanel } from "@/components/projects/project-environments-panel";
 import { ProjectIntegrationPanel } from "@/components/projects/project-integration-panel";
 import { ProjectMethodPanel } from "@/components/projects/project-method-panel";
+import { ProjectStatusPanel } from "@/components/projects/project-status-panel";
 import { useSearchQuery } from "@/components/search-query";
 import { DashboardContext } from "@/hooks/use-dashboard";
 import { useModule } from "@/hooks/use-module";
@@ -34,6 +36,7 @@ import {
   createProjectDecision,
   detectProjectFeatures,
   fetchProjectDetail,
+  fetchProjectStatus,
   importProjectRecords,
   launchProjectIntegration,
   previewProjectAdoption,
@@ -131,6 +134,9 @@ function ProjectsWorkspace({
   const [connecting, setConnecting] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [detection, setDetection] = useState<ProjectDetection | null>(initialDetection);
+  const [status, setStatus] = useState<ProjectStatus | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [preview, setPreview] = useState<AdoptionPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [savingDecision, setSavingDecision] = useState(false);
@@ -165,6 +171,8 @@ function ProjectsWorkspace({
     setDetection(null);
     setPreview(null);
     setProvisionResult(null);
+    setStatus(null);
+    setStatusError(null);
     setActionError(null);
   }, []);
 
@@ -273,6 +281,21 @@ function ProjectsWorkspace({
       onNotify?.(`Import failed: ${msg}`, "error");
     } finally {
       setImportingRecords(false);
+    }
+  }
+
+  async function handleStatus() {
+    if (!activeRepo) return;
+    setStatusLoading(true);
+    setStatusError(null);
+    try {
+      setStatus(await fetchProjectStatus(activeRepo));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatusError(msg);
+      onNotify?.(`Status failed: ${msg}`, "error");
+    } finally {
+      setStatusLoading(false);
     }
   }
 
@@ -608,6 +631,15 @@ function ProjectsWorkspace({
                   Project details could not be loaded: {activeDetailError}
                 </div>
               )}
+
+              <ProjectStatusPanel
+                key={`status-${activeProject.repo}`}
+                repo={activeProject.repo}
+                status={status}
+                loading={statusLoading}
+                error={statusError}
+                onCheck={() => void handleStatus()}
+              />
 
               <ProjectDetectionPanel
                 key={activeProject.repo}

@@ -5,6 +5,8 @@ description: Report a failure in a factory workflow without leaking a project or
 
 # Report a Bug
 
+**Instruction contract: 1.** If the failure came from a project workflow, run `modal-sandbox projects status <repo> --dir .` and include the source and `unknown` facts in the report. If it reports incompatible instructions, use the refresh action it prints.
+
 Use this at the end of `create-project`, `run-project`, or `deploy-project`, or whenever a factory command fails where it should have worked. It produces a short, safe report for the operator. It never files an issue on its own.
 
 ## What counts

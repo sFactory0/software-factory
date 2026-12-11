@@ -177,6 +177,18 @@ def test_shared_agent_skills_listing_matches_skill_files():
     assert not missing, f"Shared Agent Skills missing from docs/index.md: {missing}"
 
 
+def test_shared_skills_declare_the_instruction_contract():
+    contract = json.loads((ROOT / "sandboxes/shared/skills/contract.json").read_text())
+    skill_names = {path.parent.name for path in (ROOT / "sandboxes/shared/skills").glob("*/SKILL.md")}
+    assert contract["contract"] == 1
+    assert set(contract["skills"]) == skill_names, "contract.json and the skill folders disagree"
+    missing = [
+        name for name in sorted(skill_names)
+        if "**Instruction contract: 1.**" not in (ROOT / "sandboxes/shared/skills" / name / "SKILL.md").read_text()
+    ]
+    assert not missing, f"shared skills do not name instruction contract 1: {missing}"
+
+
 
 def test_current_docs_and_skills_use_the_project_adoption_names():
     current = [

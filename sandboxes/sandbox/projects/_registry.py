@@ -5,13 +5,19 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from sandbox.config import resolve_factory_root
 
 REGISTRY_FILE = "features.json"
 DEFAULT_SANDBOX_TEMPLATE_DIR = Path("/opt/app-template")
+_VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+
+
+def _version_tuple(version: str) -> tuple[int, int, int] | None:
+    match = _VERSION.fullmatch(version.strip())
+    return tuple(int(part) for part in match.groups()) if match else None
 
 
 class FeatureRegistryError(ValueError):
@@ -26,7 +32,25 @@ class RegisteredFeature:
     requires: tuple[str, ...]
     libraries: tuple[str, ...]
     payload: tuple[str, ...] = ()
+    payload_introduced_in: dict[str, str] = field(default_factory=dict)
     source: str | None = None
+
+    def payload_for(self, version: str) -> tuple[str, ...]:
+        """The payload files the feature shipped at `version`, not the latest registry list.
+
+        `payload` names the files of the registry version. A file listed in `payloadIntroducedIn` is absent from
+        older package versions, so a project on an older release is checked against what that release shipped.
+        """
+        installed = _version_tuple(version)
+        if installed is None or not self.payload_introduced_in:
+            return self.payload
+        chosen = []
+        for path in self.payload:
+            since = self.payload_introduced_in.get(path)
+            since_version = _version_tuple(since) if since else None
+            if since_version is None or installed >= since_version:
+                chosen.append(path)
+        return tuple(chosen)
 
     @property
     def alias(self) -> str | None:
@@ -80,13 +104,31 @@ def parse_registry(content: str) -> FeatureRegistry:
                 requires=tuple(entry.get("requires") or ()),
                 libraries=tuple(entry.get("libraries") or ()),
                 payload=tuple(entry.get("payload") or ()),
+                payload_introduced_in={
+                    str(path): str(version)
+                    for path, version in dict(entry.get("payloadIntroducedIn") or {}).items()
+                },
                 source=entry.get("source"),
             )
+        for feature in features.values():
+            unknown = set(feature.payload_introduced_in) - set(feature.payload)
+            if unknown:
+                raise FeatureRegistryError(
+                    f"Feature '{feature.feature_id}' lists payloadIntroducedIn for files it does not ship: "
+                    f"{', '.join(sorted(unknown))}."
+                )
+            invalid = [path for path, version in feature.payload_introduced_in.items()
+                       if _version_tuple(str(version)) is None]
+            if invalid:
+                raise FeatureRegistryError(
+                    f"Feature '{feature.feature_id}' has a non-semver payloadIntroducedIn version for "
+                    f"{', '.join(sorted(invalid))}."
+                )
         block = raw.get("distribution")
         distribution = Distribution(
             str(block["repository"]), str(block["tagTemplate"]), str(block["assetTemplate"]),
         ) if isinstance(block, dict) else None
-    except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
+    except (json.JSONDecodeError, KeyError, TypeError, AttributeError, ValueError) as exc:
         raise FeatureRegistryError(f"Feature registry {REGISTRY_FILE} is malformed: {exc}") from exc
     if not features:
         raise FeatureRegistryError(f"Feature registry {REGISTRY_FILE} lists no features.")

@@ -8,6 +8,7 @@ import {
   ProjectProvisionResultSchema,
   ProjectSchema,
   ProjectsSchema,
+  ProjectStatusSchema,
   ProjectWorkflowSchema,
   type AdoptionPreview,
   type AdoptProjectSkill,
@@ -17,6 +18,7 @@ import {
   type ProjectDetail,
   type ProjectDetection,
   type ProjectProvisionResult,
+  type ProjectStatus,
   type ProjectWorkflow,
 } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
@@ -123,6 +125,15 @@ export async function fetchProjectDetail(repo: string, signal?: AbortSignal): Pr
   });
   if (!response.ok) throw new Error((await extractApiError(response)).message);
   return ProjectDetailSchema.parse(await response.json());
+}
+
+export async function fetchProjectStatus(repo: string, signal?: AbortSignal): Promise<ProjectStatus> {
+  const response = await fetch(`/api/projects/${encodeURIComponent(repo)}/status`, {
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) throw new Error((await extractApiError(response)).message);
+  return ProjectStatusSchema.parse(await response.json());
 }
 
 export async function detectProjectFeatures(repo: string): Promise<ProjectDetection> {

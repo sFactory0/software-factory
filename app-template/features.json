@@ -1,5 +1,5 @@
 {
-  "$comment": "Registry of Factory Features (ADR 0135, ADR 0137, ADR 0141). Field meanings are in app-template/README.md. In distribution.tagTemplate and assetTemplate, {name} is the package directory under packages/ (web, db, auth, etc.), not the feature id: the database feature uses db.",
+  "$comment": "Registry of Factory Features (ADR 0135, ADR 0137, ADR 0141). Field meanings are in app-template/README.md. payloadIntroducedIn maps a payload path to the first feature version that ships it, so sync uses the installed version's contract. In distribution.tagTemplate and assetTemplate, {name} is the package directory under packages/ (web, db, auth, etc.), not the feature id: the database feature uses db.",
   "schemaVersion": 1,
   "distribution": {
     "type": "github-release",
@@ -20,6 +20,9 @@
         "pnpm-workspace.yaml",
         ".github/workflows/factory-image.yml"
       ],
+      "payloadIntroducedIn": {
+        ".github/workflows/factory-image.yml": "1.3.0"
+      },
       "libraries": []
     },
     "styling": {

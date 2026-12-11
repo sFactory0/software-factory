@@ -122,6 +122,29 @@ def test_only_the_packages_the_project_declares_are_synced(tmp_path):
     assert not (project / "apps").exists()
 
 
+def test_an_older_installed_version_uses_its_own_payload_contract(tmp_path):
+    registry = parse_registry(json.dumps({
+        "schemaVersion": 1,
+        "features": {"web": {
+            "package": "@software-factory/web", "source": "packages/web", "version": "1.3.0",
+            "requires": [], "libraries": [],
+            "payload": ["Dockerfile", ".github/workflows/factory-image.yml"],
+            "payloadIntroducedIn": {".github/workflows/factory-image.yml": "1.3.0"},
+        }},
+    }))
+    project = tmp_path / "old-app"
+    install(project, "web", {"Dockerfile": PAYLOADS["web"]["Dockerfile"]}, version="1.2.0")
+    write_tree(project, {
+        "package.json": json.dumps({"name": "old-app", "dependencies": {
+            "@repo/web": "https://example.invalid/web-1.2.0.tgz"}}),
+    })
+
+    report = sync_project(project, registry)
+
+    assert [(change.path, change.status) for change in report.changes] == [("Dockerfile", "added")]
+    assert report.ignored == (), "the newer workflow file is not part of the installed 1.2.0 contract"
+
+
 def test_a_dependency_declared_in_a_workspace_is_found_through_a_pnpm_symlink(tmp_path):
     project = tmp_path / "my-app"
     store = install(project, "web", PAYLOADS["web"], at="node_modules/.pnpm/web@1.0.0/node_modules/@software-factory")

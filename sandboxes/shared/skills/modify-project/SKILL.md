@@ -5,6 +5,8 @@ description: Make a requested change to an existing Factory Project using its pr
 
 # Modify a Factory Project
 
+**Instruction contract: 1.** Run `modal-sandbox projects status <repo> --dir .` before starting. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
+
 Use this skill when the operator asks to change an existing Factory Project. For new applications use `create-project`; for adopting an existing repository use `adopt-project`; for a deploy use `deploy-project`. See the [Factory Project workflow guide](../../../../docs/guides/project-workflows.md).
 
 ## Prepare the project
@@ -21,6 +23,10 @@ Use this skill when the operator asks to change an existing Factory Project. For
 2. Review the diff for scope, generated files, secrets, and Factory-Owned files. Do not claim the change is complete while a relevant check fails.
 3. Summarize what changed and the check results. Use `create-pr` to open a pull request and report its URL. If the operator asked for local changes only or no GitHub remote is available, leave the branch ready for review and give the exact remaining command.
 4. When the operator asks to put the change online, continue with `deploy-project <repo>` after the change is pushed and merged. Do not deploy from this skill.
+
+## Report the result
+
+Report the change, the checks that ran and their results, skipped checks with reasons, the pull request URL, and the exact next command if a merge or deploy remains. Read recorded or deployed state back with `modal-sandbox projects status <repo> --dir .`; do not infer it from a successful local run.
 
 ## Boundaries
 

@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Run a Factory Project
 
+**Instruction contract: 1.** Run `modal-sandbox projects status <repo>` before preparing the checkout. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
+
 Run a **Factory Project** from the configured GitHub organization in a checkout outside `software-factory` and start its development server inside the sandbox where this skill is invoked. Use port 3000 by default, or pass `--port <port>` when the workspace has an allocated preview port.
 
 When the project has the factory `auth` feature and the login variables below are present, also create or sign in the configured local development user and leave the T3 preview signed in. Pass `--no-login` after the repository name to skip both (for example, `run-project loan-tracker --no-login`).

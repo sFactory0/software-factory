@@ -5,6 +5,8 @@ description: Create a new Software Factory application as a registered GitHub Fa
 
 # Create a Factory Project
 
+**Instruction contract: 1.** Run `modal-sandbox projects status` before starting. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
+
 Use this skill when the operator asks to create an application. By default, create and register a private GitHub repository, then run the Local Environment and open its preview. If the operator explicitly wants files only, scaffold locally without `--github`. This skill uses the current environment and never launches a Development Sandbox. See the [Factory Project workflow guide](../../../../docs/guides/project-workflows.md) for the lifecycle map.
 
 The CLI is authoritative for flags; run `create-app --help` when you need them. Do not use its `--deploy` shortcut here: the guided hosting path is `deploy-project`, which includes `projects verify`.
@@ -27,6 +29,16 @@ The CLI is authoritative for flags; run `create-app --help` when you need them. 
 5. **Start the Local Environment and preview.** Invoke `run-app` from the generated checkout. It follows the feature-aware `README.md`, starts local PostgreSQL and migrations when selected, respects the allocated port, and opens the T3 Code preview. If that skill is unavailable, follow the README commands in order. When Docker is unavailable or startup fails, report the exact missing service or command and the remaining step; do not claim the preview works.
 6. **Provision confirmed staging resources.** Only after the operator confirms staging resources, run `modal-sandbox projects provision <repo> <features...>` or the exact command returned by the Factory Project workflow. Staging auth requires its database resource, so confirm the database before provisioning it. The Local Environment can use its local database without staging resources. Provisioning uses the Project API; the Resource Plane admin token remains on the Factory Host. Staging sign-up is open by default (`SIGNUP_OPEN=true`) under ADR 0178. Offer closed sign-up using `--no-signup-open` and an allowlist, then follow the operator's choice.
 7. **Report the result.** Give the repository URL (or mark it scaffold-only), selected Factory Features, preview URL and health, resources actually provisioned, and exact remaining commands. If staging verification or hosting was requested, continue with `deploy-project`; do not mark features verified because scaffolding or provisioning succeeded.
+
+## Report the result
+
+Report these separately, never as one success claim:
+
+- **Local checks:** the exact commands and results, including skipped checks and why.
+- **Provisioning:** resources created or already existing, and the `staging.env` key names written.
+- **Deployment health:** the URL and `/api/health` result, or `not deployed`.
+- **Recorded features:** read them back with `modal-sandbox projects status <repo>`; scaffolding or provisioning alone records nothing.
+- **Remaining work:** the exact next command and where it runs. Include any retry receipt printed.
 
 ## Boundaries
 

@@ -5,6 +5,8 @@ description: Deploy a Factory Project to the Factory Host (live on a subdomain) 
 
 # Deploy a Factory Project to the Factory Host
 
+**Instruction contract: 1.** Run `modal-sandbox projects status <repo> --dir .` before starting. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
+
 The deploy is `modal-sandbox projects verify <repo> [feature...]`. It installs, typechecks and builds the pushed default branch, deploys it from GitHub to its subdomain, reads `/api/health`, and records the verified features. For the options and what each stage does, read `docs/guides/connecting-projects.md` (verify section) and `docs/guides/applications.md` (deploying); this skill holds the order and the gotchas.
 
 ## Where you run it
@@ -21,6 +23,10 @@ The deploy is `modal-sandbox projects verify <repo> [feature...]`. It installs, 
 4. **Confirm staging sign-up.** With auth, new staging configuration opens sign-up to any email by default (ADR 0178). Confirm whether the operator wants to keep it open or close it with `--no-signup-open` and an allowlist. If auth is absent, the application has no sign-up gate; explain its public access before deployment and get explicit agreement.
 5. **Verify and deploy.** Run `modal-sandbox projects verify <repo> <feature...>`. The deploy pulls the image CI built for the commit and waits for it (up to about 15 minutes). `projects verify` has no `--build-on-host` option. If CI cannot produce an image, report the failing workflow and stop; after it is fixed, rerun verification. Do not claim features are recorded until the gate succeeds. Done when every requested feature shows `recorded` and the report prints the live URL.
 6. **Report** the URL, recorded features, staging sign-up policy, and anything you did not verify.
+
+## Report the result
+
+Report local gate results, deployment health, the features actually recorded in the Project Store (read them back with `modal-sandbox projects status <repo>`), skipped stages, any retry receipt, and the next command with where it runs. A live URL without a recorded feature is not a finished deployment.
 
 ## When it fails
 

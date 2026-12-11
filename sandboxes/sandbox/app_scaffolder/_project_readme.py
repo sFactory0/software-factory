@@ -5,6 +5,19 @@ from __future__ import annotations
 from pathlib import Path
 
 
+# The Local Environment commands a fresh checkout runs, in order (used by README.md and AGENTS.md).
+def local_setup_commands(*, database: bool, auth: bool, mobile: bool) -> list[str]:
+    """The ordinary local run commands for the features create-app materialized."""
+    commands = ["cp .env.example .env", "pnpm install"]
+    if database:
+        commands.extend([
+            "docker compose -f docker-compose.db.yml up -d --wait",
+            "pnpm --filter ./apps/web db:migrate",
+        ])
+    commands.append("pnpm dev")
+    return commands
+
+
 def write_project_readme(
     project_dir: Path,
     project_name: str,
@@ -14,19 +27,7 @@ def write_project_readme(
     mobile: bool,
 ) -> None:
     """Write ordinary local run instructions for the features materialized by create-app."""
-    setup = [
-        "```bash",
-        "pnpm install",
-    ]
-    if database:
-        setup.extend(
-            [
-                "docker compose -f docker-compose.db.yml up -d --wait",
-                "pnpm --filter ./apps/web db:migrate",
-            ]
-        )
-    setup.extend(["pnpm dev", "```"])
-    setup_commands = "\n".join(setup)
+    setup_commands = "\n".join(["```bash", *local_setup_commands(database=database, auth=auth, mobile=mobile), "```"])
 
     services = (
         "This project uses a local PostgreSQL 16 database. Docker must be running before the database command. "
@@ -35,11 +36,13 @@ def write_project_readme(
         else "This scaffold does not start a database."
     )
     auth_note = (
-        "Local sign-up is open by default (`SIGNUP_OPEN=true`). Staging sign-up is also open by default; "
-        "choose a closed allowlist before using it with real users. When running the web app on another local port, "
-        "set `NEXT_PUBLIC_APP_URL` in `.env` to the same localhost URL."
+        "A fresh checkout has no `.env`: copy `.env.example` on the first run. The example contains the placeholder "
+        "`BETTER_AUTH_SECRET`; replace it with a local secret before using authentication. Local sign-up is open by "
+        "default (`SIGNUP_OPEN=true`). Staging sign-up is also open by default; choose a closed allowlist before "
+        "using it with real users. When running the web app on another local port, set `NEXT_PUBLIC_APP_URL` in "
+        "`.env` to the same localhost URL."
         if auth
-        else "This scaffold does not include authentication."
+        else "A fresh checkout has no `.env`: copy `.env.example` on the first run. This scaffold does not include authentication."
     )
     mobile_note = (
         "For the Expo client, open another terminal and run `pnpm mobile`. Set `EXPO_PUBLIC_API_URL` in `.env` "
@@ -67,7 +70,7 @@ Requirements: Node.js 20.9+ and pnpm 12.25.1. {services}
 
 {setup_commands}
 
-The web app is available at <http://localhost:3000>. For a Development Sandbox preview using another port, run `PORT=<port> pnpm dev` and open that port in the T3 Code browser.
+The web app is available at <http://localhost:3000> and its health route at <http://localhost:3000/api/health>. For a Development Sandbox preview using another port, run `PORT=<port> pnpm dev` and open that port in the T3 Code browser.
 
 {auth_note}
 

@@ -139,6 +139,12 @@ modal-sandbox projects retry a1b2c3d4e5f6
 modal-sandbox projects detect my-app
 modal-sandbox projects detect my-app --json
 
+# Read-only: instructions, recorded features, GitHub head, local checkout, installed packages, payload, deployment
+modal-sandbox projects status my-app --dir ./my-app
+modal-sandbox projects status my-app --json
+# Without a repository: report the installed instruction contract only
+modal-sandbox projects status
+
 # One-time: rewrite legacy `app-template` entries into feature entries (all connected projects, or the named ones)
 modal-sandbox projects migrate-manifests --dry-run
 modal-sandbox projects migrate-manifests
@@ -191,9 +197,9 @@ modal-sandbox projects import
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
-| `--org` | `connect`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | Organization containing the selected repository (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry`, `detect`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | GitHub token (defaults to `GH_TOKEN`). |
-| `--json` | `detect`, `compare areas`, `compare show`, `preview`, `approve` | Print the report as JSON. |
+| `--org` | `connect`, `detect`, `status`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | Organization containing the selected repository (defaults to `GH_ORG_NAME`). |
+| `--token` | `connect`, `retry`, `detect`, `status`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | GitHub token (defaults to `GH_TOKEN`). |
+| `--json` | `detect`, `status`, `compare areas`, `compare show`, `preview`, `approve` | Print the report as JSON. |
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
 | `--feature <id>` | `preview`, `approve` | A Factory Feature to include; repeatable. Required dependencies are added automatically. |
 | `--signup-email` | `provision`, `preview`, `approve` | Email allowed to sign up when sign-up is closed; repeatable and written to `SIGNUP_ALLOWLIST`. |
@@ -203,7 +209,8 @@ modal-sandbox projects import
 | `--decision <id>` | `provision`, `compare file` | Approved Decision ID from the Factory Dashboard, read through the Factory Backend API, authorizing provisioning or filing after exact-text SHA-256 verification. |
 | `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
 | `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
-| `--dir` | `sync` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
+| `--dir` | `sync`, `status` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
+| `--offline` | `status` | Skip the GitHub and Hosted App reads; report both as `unknown`. |
 | `--check` | `sync` | Change nothing; list every payload file that differs from its package version or is missing, and exit non-zero if there is any. |
 | `[feature...]` | `verify` | Features to verify and record. Default: every factory package the project has installed. |
 | `<report-file>` | `compare save` | The Comparison Report, as YAML or JSON. |
@@ -211,6 +218,12 @@ modal-sandbox projects import
 | `<proposal-id>` | `compare check`, `compare file` | The proposal in the latest saved report whose public text is checked or filed. |
 | `--confirm <sha256>` | `provision`, `compare file` | The sha256 digest matching the exact confirmation text (required alone for `compare file` without `--decision`; optional digest cross-check with `--decision`). |
 | `--record-filed <issue-url>` | `compare file` | Only record an issue that was already created, when a run filed it but could not record it. Checks nothing and calls no GitHub API. |
+
+#### `projects status`
+
+`status [repo] [--dir <path>] [--json] [--offline]` prints one read-only report for a new agent or operator. Each section names its source: the installed instruction contract (`contract.json` in the shared skill bundle), the Project Store records, the GitHub default branch, the local checkout's branch/head/working tree, the factory packages installed in `node_modules`, the payload check, and the Hosted App's `/api/health`. A fact that cannot be read is printed as `unknown` with a value-free reason; the report never guesses and never prints a secret. It writes nothing.
+
+With no repository, it reports only the instruction contract. An instruction bundle that declares no contract is `undeclared` and remains usable; one that declares a contract this CLI does not support is incompatible and prints the refresh action. `--offline` skips GitHub and the health request. `--json` returns the same sections and `next_action`.
 
 #### `projects provision`
 
@@ -228,7 +241,7 @@ It is idempotent. A second run reports the existing resources and writes nothing
 
 `sync <repo> [--dir <path>] [--check] [--overwrite <path>]...` copies the payload files of the factory packages a project has installed into its checkout ([ADR 0137](../adr/0137-factory-services-are-delivered-as-prebuilt-packages.md) decision 3, [ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 4). It is a local command: it reads no credentials, calls neither GitHub nor the Central Config Store, and never runs on install. Install the project's dependencies first.
 
-A package's `payload/<path>` file is copied to `<path>` in the project. The packages and their files are the `payload` lists of `app-template/features.json`:
+A package's `payload/<path>` file is copied to `<path>` in the project. The packages and their files are the `payload` lists of `app-template/features.json`; `payloadIntroducedIn` names a file that an older installed version does not ship, so the check uses the installed version's contract (`web`'s `.github/workflows/factory-image.yml` starts at `1.3.0`):
 
 | Feature | Files |
 | :--- | :--- |
@@ -236,7 +249,7 @@ A package's `payload/<path>` file is copied to `<path>` in the project. The pack
 | `database` | `apps/web/drizzle.config.ts`, `docker-compose.db.yml` (local PostgreSQL 16, the Resource Plane's major version) |
 | `object-storage` | `docker-compose.storage.yml` (local SeaweedFS) |
 
-The packages are found by reading every `package.json` in the checkout (skipping `node_modules`): a dependency named `@repo/<service>` that is not a `workspace:` link and resolves, from the declaring `package.json` upward, to an installed package with the registry's name (`@software-factory/<service>`). The payload comes from that installed package, so a project is synced to the version it has installed, and the output shows when it is older or newer than the registry's. Only the files the registry lists are copied; other files in a package's `payload/` are reported and left alone. Files are written atomically and only below the checkout, a symlink in `node_modules` or the project is never followed outside it, and every file is read before the first write, so an error such as a declared package that is not installed, a package that lacks a listed file, or two versions of one package in a workspace leaves the project unchanged.
+The packages are found by reading every `package.json` in the checkout (skipping `node_modules`): a dependency named `@repo/<service>` that is not a `workspace:` link and resolves, from the declaring `package.json` upward, to an installed package with the registry's name (`@software-factory/<service>`). The payload comes from that installed package, so a project is synced to the version it has installed, and the output shows when it is older or newer than the registry's. Only the files that installed version's contract lists are required and copied; other files in a package's `payload/` are reported and left alone, and a file added in a later registry version is not demanded from an older package. Files are written atomically and only below the checkout, a symlink in `node_modules` or the project is never followed outside it, and every file is read before the first write, so an error such as a declared package that is not installed, a package that lacks a listed file, or two versions of one package in a workspace leaves the project unchanged.
 
 ```text
 $ modal-sandbox projects sync my-app --dir ./my-app

@@ -152,6 +152,22 @@ export const ProjectEnvironmentSchema = z.object({
   error: z.string().nullable().optional(),
 });
 
+export const ProjectStatusSectionSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  source: z.string(),
+  state: z.string(),
+  lines: z.array(z.string()).optional().default([]),
+  error: z.string().nullable().optional(),
+  facts: z.record(z.string(), z.unknown()).optional().default({}),
+});
+
+export const ProjectStatusSchema = z.object({
+  repo: z.string(),
+  sections: z.array(ProjectStatusSectionSchema).optional().default([]),
+  next_action: z.string(),
+});
+
 export const ProjectDetailSchema = z.object({
   repo: z.string(),
   features: z.array(ProjectFeatureSchema),
@@ -203,4 +219,6 @@ export type ComparisonProposal = z.infer<typeof ComparisonProposalSchema>;
 export type ProjectComparison = z.infer<typeof ProjectComparisonSchema>;
 export type ProjectEnvironmentVariable = z.infer<typeof ProjectEnvironmentVariableSchema>;
 export type ProjectEnvironment = z.infer<typeof ProjectEnvironmentSchema>;
+export type ProjectStatusSection = z.infer<typeof ProjectStatusSectionSchema>;
+export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
 export type ProjectDetail = z.infer<typeof ProjectDetailSchema>;

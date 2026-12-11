@@ -106,6 +106,22 @@ def test_a_bad_manifest_is_reported_without_its_detail(monkeypatch, client):
     assert "traceback" not in response.text.lower()
 
 
+def test_project_status_reports_host_visible_facts_and_explicit_unknowns(client, monkeypatch):
+    monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
+    response = client.get("/api/projects/loan-tracker/status")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["repo"] == "loan-tracker"
+    keys = [section["key"] for section in data["sections"]]
+    assert keys == ["instructions", "recorded", "remote", "deployment"]
+    assert "checkout" not in keys and "payload" not in keys
+    deployment = next(section for section in data["sections"] if section["key"] == "deployment")
+    assert deployment["state"] == "unknown"
+    assert "APPS_BASE_DOMAIN" in (deployment["error"] or "")
+    assert data["next_action"]
+
+
 def test_project_reads_stay_available_during_maintenance():
     assert _admission.is_read_only_http_request("GET", "/api/projects")
     assert _admission.is_read_only_http_request("GET", "/api/projects/loan-tracker")
+    assert _admission.is_read_only_http_request("GET", "/api/projects/loan-tracker/status")

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "contract": 1,
+  "refresh": "Relaunch the sandbox from the current Factory image, or use the skills in the current software-factory checkout.",
+  "skills": [
+    "adopt-project",
+    "create-pr",
+    "create-project",
+    "deploy-project",
+    "maintain-project",
+    "modify-project",
+    "report-bug",
+    "run-app",
+    "run-project"
+  ]
+}

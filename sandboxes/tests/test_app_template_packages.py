@@ -24,6 +24,7 @@ FEATURE_IDS = {"web", "styling", "auth", "database", "mobile", "agent-skills", "
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 PACKAGE_NAME = re.compile(r"^@[a-z0-9][a-z0-9-]*/[a-z][a-z0-9-]*$")
 ENTRY_KEYS = {"package", "source", "version", "requires", "payload", "libraries"}
+OPTIONAL_ENTRY_KEYS = {"payloadIntroducedIn"}
 
 
 def test_registry_lists_exactly_the_feature_ids_of_adr_0135():
@@ -35,7 +36,7 @@ def test_registry_lists_exactly_the_feature_ids_of_adr_0135():
 @pytest.mark.parametrize("feature_id", sorted(FEATURES))
 def test_entry_schema(feature_id):
     entry = FEATURES[feature_id]
-    assert set(entry) == ENTRY_KEYS
+    assert set(entry) == ENTRY_KEYS | (OPTIONAL_ENTRY_KEYS & set(entry))
     assert SEMVER.match(entry["version"])
     # Every feature started at 1.0.0 (ADR 0139). `db` is at 1.2.0: 1.1.0 added the migration check (#246) and 1.2.0 derives the local compose name (#266); `object-storage` is at 1.1.0 for the same fix.
     # `web` is at 1.1.0: its compose file is portable and the Host Overlay carries what only the Factory Host needs (ADR 0144).
@@ -53,6 +54,15 @@ def test_entry_schema(feature_id):
         assert isinstance(entry[key], list)
         assert all(isinstance(item, str) and item for item in entry[key])
         assert len(entry[key]) == len(set(entry[key])), f"{key} has duplicates"
+
+    introduced = entry.get("payloadIntroducedIn", {})
+    assert isinstance(introduced, dict)
+    assert set(introduced) <= set(entry["payload"]), "payloadIntroducedIn names a file the feature does not ship"
+    for path, version in introduced.items():
+        assert SEMVER.match(version), f"{path} has a non-semver introduced version"
+        assert tuple(int(part) for part in version.split(".")) <= tuple(int(part) for part in entry["version"].split(".")), (
+            f"{path} claims to appear after the registry version"
+        )
 
     for path in entry["payload"]:
         parts = Path(path).parts

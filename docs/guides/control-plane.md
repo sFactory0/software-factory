@@ -207,6 +207,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/projects/connect` | Basic | Register an existing organization repository as a Factory Project in the host Project Store after verifying its default branch on GitHub |
 | `GET` | `/api/projects/{repo}` | Basic | One connected Factory Project by bare repository name |
 | `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, project-scoped Decisions, the latest Implementation Comparison, Step-6 integration apps, Factory Host provisioning readiness, and environment variable names with masked values |
+| `GET` | `/api/projects/{repo}/status` | Basic | Read-only host-visible status: instruction contract, recorded features, GitHub default branch, and Hosted App health; each section names its source or says `unknown` |
 | `POST` | `/api/projects/{repo}/detect` | Basic | Read-only default-branch scan returning evidenced client libraries, importing file paths, unrecognized libraries, and feature catalog |
 | `POST` | `/api/projects/{repo}/decisions/preview` | Basic | Compute transitive feature dependencies, planned Resource Plane names/keys, exact confirmation text, and its SHA-256 digest without writing |
 | `POST` | `/api/projects/{repo}/decisions` | Basic | Persist a pending `project-feature-adoption` Decision record in the Factory State Store (`factory.db`, table `decisions`) |

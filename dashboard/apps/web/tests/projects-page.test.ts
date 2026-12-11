@@ -7,6 +7,7 @@ import {
   ProjectDetectionSchema,
   ProjectProvisionResultSchema,
   ProjectsSchema,
+  ProjectStatusSchema,
 } from "@dashboard/types";
 import { ProjectsPage } from "@/components/projects-page";
 
@@ -73,6 +74,28 @@ describe("Projects page", () => {
       wrote_staging_env: true,
     });
     expect(provision.wrote_staging_env).toBe(true);
+
+    const status = ProjectStatusSchema.parse({
+      repo: "example-service",
+      sections: [
+        {
+          key: "recorded",
+          title: "Recorded features",
+          source: "Project Store",
+          state: "known",
+          lines: ["web 2.0.0 verified at cccccccccccc"],
+        },
+        {
+          key: "deployment",
+          title: "Deployed app",
+          source: "Hosted App /api/health",
+          state: "unknown",
+          error: "APPS_BASE_DOMAIN is not set",
+        },
+      ],
+      next_action: "Deployment is not confirmed.",
+    });
+    expect(status.sections[1].state).toBe("unknown");
   });
 
   it("lists each connected project and its recorded features", () => {
