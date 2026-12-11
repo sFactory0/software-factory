@@ -176,7 +176,10 @@ async function withTerminal(input, operation) {
     await client.call("terminal.write", {
       threadId,
       terminalId,
-      data: `${operation.command}\nprintf '\\n%s%s:%s\\n' '${DONE_PREFIX}' '${nonce}__' "$?"\n`,
+      // The command runs with no terminal input and its output captured to a file that is printed once it finishes. Streaming
+      // the device agent's output straight to the terminal left the done marker unread (its status run never completed), while
+      // the captured form finishes in seconds; a child that reads stdin (such as ssh) would also consume the marker line.
+      data: `SF_OUT="$(mktemp)"; ( ${operation.command} ) </dev/null >"$SF_OUT" 2>&1; SF_RC=$?; cat "$SF_OUT"; rm -f "$SF_OUT"\nprintf '\\n%s%s:%s\\n' '${DONE_PREFIX}' '${nonce}__' "$SF_RC"\n`,
     });
     await stream;
     const index = output.lastIndexOf(done);

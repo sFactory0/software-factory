@@ -500,6 +500,17 @@ test("isolated native T3 v0.1.11 server handles pairing exchange, minimal scopes
     });
     assert.match(accessRun.output, /ACCESS-OK/);
     assert.equal(accessRun.exit_code, 0);
+    // A command that reads stdin, as the device's ssh-based status check does, must not swallow the done marker.
+    const stdinRun = await runAccess({
+      origin: probed.session.httpBaseUrl,
+      identity: probed.identity,
+      session: probed.session,
+      command: "cat; printf 'STDIN-OK\\n'",
+      timeout: 30000,
+      allowLoopback: true,
+    });
+    assert.match(stdinRun.output, /STDIN-OK/);
+    assert.equal(stdinRun.exit_code, 0);
   } finally {
     try { process.kill(-server.pid, "SIGTERM"); } catch {}
     fs.rmSync(tmpDir, { recursive: true, force: true });
