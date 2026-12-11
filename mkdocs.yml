@@ -74,6 +74,7 @@ nav:
   - Filesystem Snapshots: architecture/snapshots.md
   - Secrets & Security: architecture/secrets.md
 - User Guides:
+  - Factory Project Workflows: guides/project-workflows.md
   - CLI Reference: guides/cli.md
   - Application Creation & Deployment: guides/applications.md
   - Adopting Existing Projects: guides/connecting-projects.md

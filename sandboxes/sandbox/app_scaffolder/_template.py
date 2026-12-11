@@ -16,6 +16,7 @@ from sandbox.app_scaffolder._features import (
     write_local_payload,
 )
 from sandbox.app_scaffolder._install import InstallOutcome, install_and_sync
+from sandbox.app_scaffolder._project_readme import write_project_readme
 from sandbox.app_scaffolder._release import inspect_template_release
 from sandbox.app_scaffolder._web import (
     apply_mobile_packages,
@@ -213,6 +214,14 @@ def scaffold_app(req: AppScaffoldRequest) -> AppScaffoldResult:
             auth=req.auth,
             packages=packages,
         )
+
+    write_project_readme(
+        project_dir,
+        req.project_name,
+        database=req.db,
+        auth=req.auth,
+        mobile=req.mobile_app,
+    )
 
     if req.skills and skills_source_dir is not None:
         _apply_skills_bundle(template_dir, project_dir, skills_source_dir)

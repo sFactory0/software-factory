@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -151,6 +152,23 @@ def _prompt_bool(prompt: str, default: bool) -> bool:
     return answer in ("y", "yes")
 
 
+def _has_git_authorship(project_dir: Path) -> bool:
+    """Checks the identity create-app will use for its initial commit before writing files."""
+    if os.environ.get("GIT_AUTHOR_NAME") and os.environ.get("GIT_AUTHOR_EMAIL"):
+        return True
+    config_dir = project_dir if (project_dir / ".git").exists() else Path.cwd()
+    values = []
+    for key in ("user.name", "user.email"):
+        result = subprocess.run(
+            ["git", "-C", str(config_dir), "config", "--get", key],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        values.append(result.stdout.strip() if result.returncode == 0 else "")
+    return all(values)
+
+
 def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaffoldRequest, CloudWiringOptions]:
     has_explicit_flags = any(arg.startswith("-") for arg in argv)
     is_interactive = bool(sys.stdin.isatty() and not args.default and not has_explicit_flags)
@@ -211,8 +229,28 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
     github = bool(args.github)
     provision_db = bool(args.provision_db)
     provision_s3 = bool(args.provision_s3)
+    if args.deploy and not github:
+        raise ValueError("--deploy requires --github so the repository is pushed before deployment.")
     if (provision_db or provision_s3) and not github:
         raise ValueError("--provision-db and --provision-s3 require --github to connect the project first.")
+    if github:
+        if not git:
+            raise ValueError("--github requires Git initialization so the generated project can be committed and pushed.")
+        from sandbox.config import resolve_factory_credentials, resolve_factory_root
+        from sandbox.env_store import resolve_gh_token
+
+        credentials = resolve_factory_credentials(
+            repo_root=resolve_factory_root(),
+            mutate_environ=False,
+        )
+        if not (os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or credentials.gh_token or resolve_gh_token()):
+            raise ValueError("GitHub token is required for --github. Configure GH_TOKEN or authenticate with `gh auth login`.")
+        repository = (args.repo_name or project_name).strip().rstrip("/")
+        if "/" not in repository:
+            if not (os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or credentials.gh_org_name):
+                raise ValueError("GitHub repository owner is required. Set GH_ORG_NAME or pass --repo-name <owner>/<repo>.")
+        if not _has_git_authorship(scaffold_req.project_dir):
+            raise ValueError("Git author name and email are required for --github. Configure `git config user.name` and `git config user.email` first.")
 
     cloud_opts = CloudWiringOptions(
         github=github,
@@ -310,13 +348,6 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"⚠ Project inventory: {cloud_res.inventory_message}")
             if cloud_res.inventory_notice:
                 print(f"⚠ Project inventory: {cloud_res.inventory_notice}")
-            if cloud_res.pending_features:
-                repo = cloud_res.github_repo.rsplit("/", 1)[-1]
-                print("⚠ Features awaiting staging verification: " + ", ".join(cloud_res.pending_features))
-                print(
-                    "  From the operator's machine or Factory Host with deploy credentials, run: "
-                    f"modal-sandbox projects verify {repo} {' '.join(cloud_res.pending_features)}"
-                )
             if cloud_res.provision_report:
                 from sandbox.projects._provision_cli import format_report
 
@@ -325,6 +356,14 @@ def main(argv: list[str] | None = None) -> int:
                 if scaffold_req.auth and cloud_opts.provision_db and cloud_res.github_repo:
                     repo = cloud_res.github_repo.rsplit("/", 1)[-1]
                     print(f"  To provision auth, run: modal-sandbox projects provision {repo} auth")
+            if cloud_res.pending_features:
+                repo = cloud_res.github_repo.rsplit("/", 1)[-1]
+                print("Features awaiting staging verification: " + ", ".join(cloud_res.pending_features))
+                print(
+                    "  After provisioning every selected feature and pushing any changes, run from the operator's "
+                    "machine, Factory Host, or factory-repository sandbox: "
+                    f"modal-sandbox projects verify {repo} {' '.join(cloud_res.pending_features)}"
+                )
             if cloud_res.deploy_result is not None:
                 print(f"✓ Deployed Hosted App: {cloud_res.deploy_result.url} ({cloud_res.deploy_result.remote_dir})")
     except Exception as exc:
@@ -335,6 +374,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  cd {res.project_dir}")
     if not res.installed_deps:
         print("  pnpm install")
+    if res.db:
+        print("  docker compose -f docker-compose.db.yml up -d --wait")
+        print("  pnpm --filter ./apps/web db:migrate")
     print("  pnpm dev")
     if res.mobile_app:
         print("  pnpm mobile")

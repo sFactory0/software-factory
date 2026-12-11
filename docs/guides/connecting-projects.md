@@ -59,10 +59,10 @@ modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-ch
 
 Show the detection report, the Implementation Comparison's verdicts, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. An adoption request alone does not approve features.
 
-After approval, hand the operator the exact command with the repository, confirmed resource-backed features, and any auth email substituted. Ask them to run it on the Factory Host or in a sandbox launched for the `software-factory` repository; a project sandbox does not receive the Resource Plane admin token. If you are already working in a `software-factory` sandbox, run it only at the operator's request. `auth` needs at least one allowed sign-up email and also requires `database`:
+After approval, use the exact command with the repository, confirmed resource-backed features, and any chosen auth allowlist substituted. The guided skill may request provisioning from its sandbox; the CLI sends it to the Factory Backend, which keeps the Resource Plane admin token on the Factory Host. `auth` requires `database`; sign-up is open by default and needs no email. To close sign-up, use `--no-signup-open` with at least one `--signup-email`:
 
 ```bash
-# Run on the Factory Host or in a software-factory sandbox.
+# The guided skill routes this request to the Factory Host.
 modal-sandbox projects provision my-app database object-storage
 modal-sandbox projects provision my-app database auth --signup-email owner@example.com
 ```

@@ -90,8 +90,8 @@ Present the detected and operator-selected features, their dependencies, and the
 operator choice. Do not infer approval from the adoption request.
 
 Ask the operator which features to adopt. Seed the list with the detected, unadopted services; include required
-dependencies automatically and say which feature pulled each one in. If `auth` is selected, ask for the sign-up
-mode: **open to any email** (the default, ADR 0178) or **closed to an allowlist** (then ask for the addresses).
+dependencies automatically and say which feature pulled each one in. If `auth` is selected, sign-up is **open to
+any email** by default (ADR 0178); offer **closed to an allowlist** and ask for addresses only if that mode is chosen.
 If no `auth` is selected, say the Staging Environment will be publicly reachable and get explicit agreement.
 
 Show the exact adoption text and sha256 with:
@@ -123,8 +123,8 @@ modal-sandbox projects provision <repo> --decision <decision-id> --confirm <sha2
 The Factory Host performs the work; the Resource Plane admin token never enters the sandbox. Report the created
 or already-existing resources and which `staging.env` keys changed, never a value. Provisioning creates empty
 resources and moves no data. The operator plans and performs data movement outside the sandbox, using explicitly
-pulled credentials only when needed. Staging Credentials remain in the Central Config Store and never enter the
-sandbox; never ask for them or pull them for the agent. Local services use local values.
+pulled credentials only when needed. Staging Credentials remain encrypted in the Factory Host Project Store and
+never enter the sandbox; never ask for them or pull them for the agent. Local services use local values.
 
 ## 6. Integrate
 
@@ -235,6 +235,5 @@ them as completed. Preserve any existing manifest entries.
 - A Standard Sandbox cannot run Docker. Run a Docker-backed Local Environment in a VM Sandbox.
 - The Staging Environment may contain real data. The operator owns data movement and explicit staging credential
   pulls; keep both outside the sandbox.
-- Project records live in the Factory Host's Project Store (`factory.db`); project environments stay in the
-  Central Config Store. The project repository contains application code and factory-owned payload, not a
-  connection marker or feature manifest.
+- Project records and project environments live in the Factory Host's Project Store (`factory.db`). The project
+  repository contains application code and factory-owned payload, not a connection marker or feature manifest.

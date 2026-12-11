@@ -56,4 +56,4 @@ Use its dashboard termination action, or run the management utility from the fac
 python sandboxes/scripts/manage_sandboxes.py --all-apps --terminate <sandbox-id>
 ```
 
-Continue with [runtimes](../architecture/runtimes.md), [snapshots](../architecture/snapshots.md), [application scaffolding](../guides/applications.md), or the [CLI reference](../guides/cli.md).
+Continue with [runtimes](../architecture/runtimes.md), [snapshots](../architecture/snapshots.md), the [Factory Project workflow guide](../guides/project-workflows.md), or the [CLI reference](../guides/cli.md).

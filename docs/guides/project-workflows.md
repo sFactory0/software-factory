@@ -1,0 +1,34 @@
+# Choose a Factory Project workflow
+
+Use the skill that matches the work you want to do. Skills guide an agent through a task; the CLI and the Project Store remain the tools that perform and record factory operations.
+
+| Goal | Skill | Start with | Completion and next step |
+| --- | --- | --- | --- |
+| Create an application | [`create-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-project/SKILL.md) | `$create-project` and describe the application | A registered repository runs in its Local Environment and opens in preview. Use `modify-project` for changes or `deploy-project` when hosting is requested. Choose scaffold-only when you want files without a GitHub repository. |
+| Adopt an existing repository | [`adopt-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/adopt-project/SKILL.md) | `$adopt-project` and name the repository | Approved Factory Features are integrated through a pull request. Verify after merge; then use `modify-project` for ongoing work. |
+| Run the current checkout | [`run-app`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/run-app/SKILL.md) | `$run-app` from the application's workspace | The Local Environment is ready and the preview is open on its selected port. |
+| Open a registered project in a Development Sandbox | [`run-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/run-project/SKILL.md) | `$run-project <repo>` in a running standalone Development Sandbox | A clean checkout is prepared, local services and migrations are started when available, and the app opens in preview. Continue with `modify-project`. |
+| Change a Factory Project | [`modify-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/modify-project/SKILL.md) | `$modify-project <repo>` and describe the outcome | The requested change is implemented and checked in a pull request. Use `deploy-project` when it should be hosted. |
+| Deploy or update its Hosted App | [`deploy-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/deploy-project/SKILL.md) | `$deploy-project <repo>` | Approved resources are provisioned, the merged default branch is deployed and health-checked, and verified features are recorded. |
+
+`create-project` works in the current environment and uses `create-app`; it does not launch a Development Sandbox. A database-backed Local Environment needs Docker, so use a VM Sandbox or a machine with Docker. Provisioning requests use the Project API and keep the Resource Plane admin token on the Factory Host. Deployment verification runs on the operator's machine, the Factory Host, or a sandbox launched for the factory repository; a project sandbox receives an exact command handoff.
+
+The App Scaffolder's `--deploy` flag is a direct low-level deploy. For the guided Factory Project lifecycle, use `deploy-project`, which includes approval, `projects verify`, deployment, and health checks.
+
+```mermaid
+flowchart TD
+    GUIDE["Choose a task"] --> CREATE["create-project"]
+    GUIDE --> ADOPT["adopt-project"]
+    GUIDE --> RUN["run-project / run-app"]
+    GUIDE --> MODIFY["modify-project"]
+    GUIDE --> DEPLOY["deploy-project"]
+    CREATE --> READY["Registered repository + working Local Environment"]
+    ADOPT --> RUN
+    RUN --> READY
+    READY --> MODIFY
+    MODIFY --> CHECK["Change, check, and review"]
+    CHECK -->|"Hosting requested"| DEPLOY
+    CREATE -->|"Hosting requested"| DEPLOY
+    DEPLOY --> HOST["Provision, deploy, and verify"]
+    HOST --> STAGING["Healthy Staging Environment"]
+```

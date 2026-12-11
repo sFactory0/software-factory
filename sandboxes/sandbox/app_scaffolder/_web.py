@@ -101,7 +101,7 @@ def apply_web_app(
         auth_secret = secrets.token_urlsafe(32)
         allowlist = (
             "# Open sign-up for any email in local development. Before exposing this app publicly,\n"
-            "# set SIGNUP_OPEN=false and list the allowed emails in SIGNUP_ALLOWLIST (ADR 0139).\n"
+            "# For closed sign-up, set SIGNUP_OPEN=false and list allowed emails in SIGNUP_ALLOWLIST (ADR 0178).\n"
             "SIGNUP_OPEN=true\n"
             "SIGNUP_ALLOWLIST=\n"
         )

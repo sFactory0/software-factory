@@ -11,6 +11,7 @@ Software Factory combines development environments, persistent application resou
 
 ## Choose a workflow
 
+- [Choose a Factory Project workflow](guides/project-workflows.md): select a skill to create, adopt, run, modify, or deploy a project and understand where it runs and what happens next.
 - [Prerequisites and setup](getting-started/prerequisites.md): install the CLI and prepare Modal authentication and SSH access.
 - [First sandbox](getting-started/quickstart.md): launch a standalone workspace and use its printed connection details.
 - [Application creation and deployment](guides/applications.md): scaffold locally, wire cloud resources, and deploy to wildcard HTTPS.
@@ -24,15 +25,7 @@ Software Factory combines development environments, persistent application resou
 
 ## Shared Agent Skills
 
-These skills guide common operator and development workflows:
-
-- [`create-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-project/SKILL.md): create a greenfield application, confirm its features and resources from the project description, then scaffold, push, provision and verify.
-- [`adopt-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/adopt-project/SKILL.md): adopt an existing repository into the factory, run the Implementation Comparison, and integrate confirmed Factory Features.
-- [`run-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/run-project/SKILL.md): run a Factory Project's Local Environment inside a running sandbox and start it on `localhost:3000`.
-- [`deploy-project`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/deploy-project/SKILL.md): put a Factory Project live on the Factory Host, from the push to `projects verify`, with the operator's approvals and the known failures.
-- [`run-app`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/run-app/SKILL.md): run and preview a project locally.
-- [`report-bug`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/report-bug/SKILL.md): report a failed step safely, name the owner of the fix, and propose a codebase change only when the problem is likely to recur.
-- [`create-pr`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-pr/SKILL.md): prepare and open a pull request.
+The [Factory Project workflow guide](guides/project-workflows.md) maps user goals to the right skill, explains where it runs, and describes its completion handoff. The lifecycle skills are `create-project`, `adopt-project`, `run-app`, `run-project`, `modify-project`, and `deploy-project`. Cross-workflow skills include [`report-bug`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/report-bug/SKILL.md) for reporting a failed step and its owner, and [`create-pr`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/create-pr/SKILL.md) for preparing and opening a pull request.
 
 ## Reference
 

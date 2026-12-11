@@ -1,12 +1,12 @@
 ---
 name: run-project
-description: Run a connected Factory Project's Local Environment inside a running sandbox and start it on localhost:3000, with an optional local auth login.
+description: Run a connected Factory Project's Local Environment inside a running sandbox on port 3000 or an allocated preview port, with an optional local auth login.
 disable-model-invocation: true
 ---
 
 # Run a Factory Project
 
-Run a **Factory Project** from the configured GitHub organization in a checkout outside `software-factory` and start its development server on `http://localhost:3000`, inside the sandbox where this skill is invoked.
+Run a **Factory Project** from the configured GitHub organization in a checkout outside `software-factory` and start its development server inside the sandbox where this skill is invoked. Use port 3000 by default, or pass `--port <port>` when the workspace has an allocated preview port.
 
 When the project has the factory `auth` feature and the login variables below are present, also create or sign in the configured local development user and leave the T3 preview signed in. Pass `--no-login` after the repository name to skip both (for example, `run-project loan-tracker --no-login`).
 
@@ -30,7 +30,7 @@ The checkout's `.env` is the only local file this skill may write. Keep it untra
 
 ## 1. Resolve Target, Options and Credentials
 
-Accept `<target-repo>` (bare repository name or `<owner>/<repo>`), an optional branch/ref, an optional destination directory (default `~/<repo>`), and `--no-login` after the repository name. Split `<owner>/<repo>` into `<owner>` and bare `<repo>`; never hardcode an organization or repository name.
+Accept `<target-repo>` (bare repository name or `<owner>/<repo>`), an optional branch/ref, an optional destination directory (default `~/<repo>`), `--port <port>` (default `3000`), and `--no-login` after the repository name. Split `<owner>/<repo>` into `<owner>` and bare `<repo>`; never hardcode an organization or repository name.
 
 1. Resolve `<owner>` from the explicit prefix or `GH_ORG_NAME` (`GH_ORG` is a retired alias).
 2. Resolve a GitHub token from `GH_TOKEN`/`GITHUB_TOKEN` or `gh auth token`.
@@ -104,7 +104,8 @@ If `<target>/.env` still does not exist afterward (for example when no environme
 Then reconcile local-only defaults without overwriting the pulled values:
 
 1. Append a key from `<target>/.env.example` only when it is absent from `.env`, its example value is non-empty, and its name is not secret-like (`SECRET`, `TOKEN`, `PASSWORD`, `PRIVATE`, `CREDENTIAL`, `SALT`, `API_KEY`, `ACCESS_KEY`, or a standalone `KEY`). This fills `NEXT_PUBLIC_APP_URL`, `SIGNUP_ALLOWLIST`, ports and similar local defaults; it never copies a placeholder secret. Do this with Python, preserve existing lines exactly, and keep the file mode `0600`.
-2. If the project has auth and `--no-login` was not passed:
+2. If the selected port differs from `3000` and `NEXT_PUBLIC_APP_URL` is the generated `http://localhost:3000`, update only that local URL in `.env` to `http://localhost:<port>`. Preserve non-local URLs and every other value.
+3. If the project has auth and `--no-login` was not passed:
    - Read `RUN_ORG_APP_LOGIN_EMAIL`. If it is unset, skip section 7 and record that local login was not configured.
    - Append that email to `SIGNUP_ALLOWLIST` in `.env` when absent (case-insensitive), preserving every existing entry. If the key is absent, add `SIGNUP_ALLOWLIST=<email>`.
    - Do this before starting the server: the auth package reads the allowlist on each sign-up, but the app process reads `.env` only at startup.
@@ -127,19 +128,19 @@ Then reconcile local-only defaults without overwriting the pulled values:
 
 **Done when**: Dependencies are installed and any available local backing services and migrations have finished (or been warned and skipped due to missing Docker).
 
-## 6. Check Port `3000` and Start the Dev Server
+## 6. Check the Preview Port and Start the Dev Server
 
-1. **Port `3000` check**: Inspect listeners on TCP port `3000` (`ss -ltnp 'sport = :3000'` or `lsof -nP -iTCP:3000 -sTCP:LISTEN`).
-   - If this `<repo>`'s own dev server is already listening and responding cleanly on `http://localhost:3000`, reuse it (restart only if unhealthy or stale, and restart when section 4 changed `.env` in a way the running process needs).
-   - If an unrelated process holds port `3000`, **stop and ask the user** whether to terminate that listener or run on another port; leave unrelated listeners running and keep port `3000` unless the user agrees otherwise.
-2. **Start in development mode on port `3000`**:
-   - Inspect `package.json` (`scripts.dev`, `apps/web/package.json`) or Python/web entrypoints and start the dev server pinned to port `3000` via environment (`PORT=3000 HOSTNAME=0.0.0.0`) or CLI flags (`--port 3000` / `-p 3000`), without editing tracked repository files. For `app-template` repositories, run `pnpm run dev`.
+1. **Port check**: Inspect listeners on the selected TCP port (`ss -ltnp 'sport = :<port>'` or the equivalent `lsof` query).
+   - If this `<repo>`'s own dev server is already listening and responding cleanly on `http://localhost:<port>`, reuse it (restart only if unhealthy or stale, and restart when section 4 changed `.env` in a way the running process needs).
+   - If an unrelated process holds the selected port, **stop and ask the user** whether to terminate that listener or use another port; leave unrelated listeners running.
+2. **Start in development mode on the selected port**:
+   - Inspect `package.json` (`scripts.dev`, `apps/web/package.json`) or Python/web entrypoints and start the dev server on `<port>` via environment (`PORT=<port> HOSTNAME=0.0.0.0`) or CLI flags (`--port <port>` / `-p <port>`), without editing tracked repository files. For `app-template` repositories, run `PORT=<port> pnpm run dev`.
    - Launch in the background, capture output in `/tmp/run-project-<repo>.log`, and record its PID.
 3. **Verify readiness**:
-   - Poll `http://localhost:3000` until it returns an HTTP response (and probe `http://localhost:3000/api/health` when present, reporting degraded status transparently if Docker DB was skipped). If startup fails or exits early, inspect `/tmp/run-project-<repo>.log` and report the error.
+   - Poll `http://localhost:<port>` until it returns an HTTP response (and probe `http://localhost:<port>/api/health` when present, reporting degraded status transparently if Docker DB was skipped). If startup fails or exits early, inspect `/tmp/run-project-<repo>.log` and report the error.
 4. Record the elapsed seconds for install, Compose start, migrations, server ready and first HTTP response. These feed section 8.
 
-**Done when**: The dev server answers on `http://localhost:3000`, or the failure is reported with its log tail.
+**Done when**: The dev server answers on `http://localhost:<port>`, or the failure is reported with its log tail.
 
 ## 7. Local Auth Login (Skip With `--no-login`)
 
@@ -148,13 +149,13 @@ Run this only when the project has auth, `--no-login` was not passed, the app is
 1. Ensure the user exists and the session works through the app's own Better Auth API. Run the installed helper, passing the password through the environment rather than `argv`:
 
    ```bash
-   local-dev-login --url "http://localhost:3000" \
+   local-dev-login --url "http://localhost:<port>" \
      --email "$RUN_ORG_APP_LOGIN_EMAIL" --name "${RUN_ORG_APP_LOGIN_NAME:-Local User}"
    ```
 
    It prints no password, signs in first, creates the user only when missing, verifies `/api/auth/get-session`, and refuses non-localhost origins. Exit `2` means sign-up is closed or configuration is missing; exit `3` means the user exists with a different password. If the command is absent, report that local login was not possible in this sandbox and do not install it.
 
-2. If T3 `preview_*` tools are available, open `http://localhost:3000` with `preview_open` (`target: {kind: "environment-port", port: 3000}`), then sign the preview browser in with the same credentials:
+2. If T3 `preview_*` tools are available, open `http://localhost:<port>` with `preview_open` (`target: {kind: "environment-port", port: <port>}`), then sign the preview browser in with the same credentials:
    - Use `preview_evaluate` to `POST` JSON to `/api/auth/sign-in/email` with `credentials: "include"`; the browser stores the `Set-Cookie` session.
    - Reload or navigate the tab to `/` so the app's session hook sees the cookie. Verify the page shows the signed-in app (or `GET /api/auth/get-session` returns a user).
    - If the preview tools are unavailable, report that the user is ready and the operator can sign in with the configured credentials. Do not write the password into the report or a tracked file.

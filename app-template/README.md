@@ -55,7 +55,7 @@ The URL is computed from the `distribution` block of `features.json` (see [Regis
 4. `pnpm install` downloads the packages from GitHub Releases and writes `pnpm-lock.yaml`, then the payload sync (`modal-sandbox projects sync`) runs against the installed packages and replaces any file that differs. If github.com cannot be reached, the scaffold stays complete without a lockfile and says so.
 5. With `--github`, after the verification gate and the push, it records every adopted feature with the registry's `version` and the pushed commit in one write of the Project Feature Manifest, replacing the single `app-template` entry. A legacy entry in an existing manifest is left for `migrate-manifests`.
 
-The scaffolded app builds, migrates, answers `/api/health` and is clean for `projects detect` and `projects sync --check`; `integration/tests/create-app.test.ts` checks all of that against the packed tarballs.
+`create-app` also writes a project `README.md` from the selected features, with local service, migration, preview, modification and deployment instructions. The scaffolded app builds, migrates, answers `/api/health` and is clean for `projects detect` and `projects sync --check`; `integration/tests/create-app.test.ts` checks all of that against the packed tarballs.
 
 ### Health and database contracts
 
