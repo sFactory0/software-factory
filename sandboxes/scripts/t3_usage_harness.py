@@ -212,9 +212,15 @@ def usage_totals(
         env.update(
             {key: value.replace("${HOME}", str(home)) for key, value in (env_overrides or {}).items()}
         )
+        userdata = base / "userdata"
+        userdata.mkdir(parents=True, exist_ok=True)
+        # T3 Code 0.1.15 scans a provider only after its instance has usage access, so grant it explicitly.
+        (userdata / "settings.json").write_text(json.dumps({"providerInstances": {
+            "claudeAgent": {"driver": "claudeAgent", "enabled": True, "usageAccess": "allowed"},
+            "codex": {"driver": "codex", "enabled": True, "usageAccess": "allowed"},
+        }}), encoding="utf-8")
         if cache_source and cache_source.is_dir():
-            destination = base / "userdata"
-            destination.mkdir(parents=True)
+            destination = userdata
             for item in cache_source.iterdir():
                 if not item.is_file():
                     continue
@@ -276,6 +282,13 @@ def usage_totals(
                     shutil.rmtree(home / relative, ignore_errors=True)
                 ticket = _http_json(ticket_url, token=token, body={})["ticket"]
                 without_transcripts = _totals(_rpc(port, ticket, time_zone=time_zone))
+                # T3 Code writes its scan cache when it stops, so stop it before reading the cache evidence.
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
                 codex_prefix = str(home / ".codex-profile/sessions") + "/"
                 codex_entries = [
                     key for cached in (base / "userdata").glob("usage-scan-cache-*.json")

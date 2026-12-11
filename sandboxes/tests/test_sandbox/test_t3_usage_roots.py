@@ -205,8 +205,9 @@ class TestRealT3WithAResolvedSignInRoot(unittest.TestCase):
 
             storage = scratch / "volume"
             (storage / "cache").mkdir(parents=True)
-            (storage / "cache/usage-scan-cache-v17.json").write_text(
-                (exported / "usage-scan-cache-v17.json").read_text())
+            # Follow the scan-cache version the binary exported (v17 in 0.1.11, v18 in 0.1.15).
+            exported_cache = next(exported.glob("usage-scan-cache-v*.json"))
+            (storage / "cache" / exported_cache.name).write_text(exported_cache.read_text())
             (storage / t3_usage_layout.MARKER).write_text("records-1\n")
             volume = scratch / "vo-resolved"
             (volume / "sessions").mkdir(parents=True)
