@@ -14,10 +14,10 @@ BACKEND_DOCKERFILE = ROOT / "sandboxes/Dockerfile"
 
 
 def test_current_t3_version_is_exported_by_the_sandbox_image():
-    assert T3_VERSION == "0.1.11"
+    assert T3_VERSION == "0.1.15"
     assert T3_TAR_URL == (
-        "https://github.com/pingdotgg/t3code/releases/download/v0.1.11/"
-        "t3-0.1.11-linux-x64.tar.gz"
+        "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/"
+        "t3-0.1.15-linux-x64.tar.gz"
     )
     assert {"T3_VERSION", "T3_TAR_URL", "T3_SHA256"}.issubset(image_pkg.__all__)
 

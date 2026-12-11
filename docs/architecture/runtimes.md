@@ -30,7 +30,7 @@ The Shared Base Image and its optional layers are declared in [`sandboxes/shared
 | SOPS | `v3.13.3` | GitHub release |
 | cloudflared | `latest` | GitHub release |
 | yq | `v4.54.3` | GitHub release |
-| T3 Code | `0.1.11` | GitHub release |
+| T3 Code | `0.1.15` | GitHub release |
 | Codex CLI | `0.171.0` | npm |
 | Claude Code | `2.1.332` | npm |
 | Antigravity | `1.5.15` | Google release |
