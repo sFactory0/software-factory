@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import sqlite3
+import tempfile
 import threading
 from typing import TYPE_CHECKING, TypeVar
 
@@ -241,8 +242,35 @@ def backup_database(db_path: Path, dest_path: Path | str) -> Path:
     return target
 
 
+def _serialize_snapshot(conn: sqlite3.Connection, db_path: Path) -> bytes:
+    """Return the in-memory snapshot as SQLite file bytes.
+
+    SQLite builds with ``Connection.serialize()`` (Python 3.11+ with the serialization
+    extension) keep the snapshot entirely in memory. A build without it writes the
+    snapshot to a private 0600 file (RAM-backed via /dev/shm when present), reads it,
+    and unlinks it immediately.
+    """
+    if hasattr(conn, "serialize"):
+        return bytes(conn.serialize())
+    directory = "/dev/shm" if os.access("/dev/shm", os.W_OK) else None
+    with tempfile.NamedTemporaryFile(
+        prefix="factory-state-snapshot-", suffix=".db", dir=directory, delete=False
+    ) as handle:
+        path = Path(handle.name)
+    try:
+        dst = sqlite3.connect(path)
+        try:
+            conn.backup(dst)
+            _verify_sqlite_integrity(dst, db_path)
+        finally:
+            dst.close()
+        return path.read_bytes()
+    finally:
+        path.unlink(missing_ok=True)
+
+
 def backup_database_encrypted(db_path: Path, dest_path: Path | str, passphrase: str) -> Path:
-    """The same backup as an age file for ``passphrase``. The plaintext database stays in memory, never on disk."""
+    """The same backup as an age file for ``passphrase``. The plaintext snapshot is in memory where supported."""
     from sandbox.age_passphrase import check_passphrase, encrypt
 
     check_passphrase(passphrase)
@@ -255,7 +283,7 @@ def backup_database_encrypted(db_path: Path, dest_path: Path | str, passphrase: 
         try:
             src.backup(snapshot)
             _verify_sqlite_integrity(snapshot, Path(db_path))
-            plain = snapshot.serialize()
+            plain = _serialize_snapshot(snapshot, Path(db_path))
             # SQLite's backup preserves the source WAL header even in :memory:. A deserialized in-memory
             # database cannot open WAL sidecars, so mark this complete snapshot as rollback-journal format.
             # Bytes 18 and 19 are SQLite's file-format read/write versions (1 = rollback, 2 = WAL).
@@ -279,6 +307,29 @@ def is_encrypted_backup(path: Path | str) -> bool:
         return looks_encrypted(handle.read(64))
 
 
+def _open_plain_snapshot(plain: bytes) -> sqlite3.Connection:
+    """Open decrypted SQLite bytes from a private 0600 file that is unlinked immediately.
+
+    Used where the SQLite build lacks ``Connection.deserialize()``. The file is
+    RAM-backed via /dev/shm when present, so the plaintext snapshot is not left on disk.
+    """
+    directory = "/dev/shm" if os.access("/dev/shm", os.W_OK) else None
+    fd, name = tempfile.mkstemp(prefix="factory-state-restore-", suffix=".db", dir=directory)
+    path = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(plain)
+        conn = sqlite3.connect(path, timeout=10.0)
+        try:
+            _verify_sqlite_integrity(conn, path)
+        except Exception:
+            conn.close()
+            raise
+    finally:
+        path.unlink(missing_ok=True)
+    return conn
+
+
 def _open_backup(source: Path, passphrase: str | None) -> sqlite3.Connection:
     """A connection to the backup: the file itself, or an in-memory copy of an encrypted file after decrypting it."""
     if not is_encrypted_backup(source):
@@ -288,13 +339,18 @@ def _open_backup(source: Path, passphrase: str | None) -> sqlite3.Connection:
     if not passphrase:
         raise NotDecryptable("This backup is encrypted. Provide its passphrase.")
     plain = decrypt(source.read_bytes(), passphrase)
-    conn = sqlite3.connect(":memory:")
     try:
-        conn.deserialize(plain)
-    except sqlite3.Error:
-        conn.close()
+        if hasattr(sqlite3.Connection, "deserialize"):
+            conn = sqlite3.connect(":memory:")
+            try:
+                conn.deserialize(plain)
+            except sqlite3.Error:
+                conn.close()
+                raise
+            return conn
+        return _open_plain_snapshot(plain)
+    except (sqlite3.Error, RuntimeError):
         raise NotDecryptable("The file could not be decrypted. Check the passphrase and that the file is intact.") from None
-    return conn
 
 
 def restore_database(store: SqlStateMixin, src_path: Path | str, passphrase: str | None = None) -> None:

@@ -106,8 +106,9 @@ def test_a_bad_manifest_is_reported_without_its_detail(monkeypatch, client):
     assert "traceback" not in response.text.lower()
 
 
-def test_project_status_reports_host_visible_facts_and_explicit_unknowns(client, monkeypatch):
+def test_project_status_reports_host_visible_facts_and_explicit_unknowns(client, monkeypatch, tmp_path):
     monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
+    monkeypatch.setattr(_routes, "resolve_factory_root", lambda: tmp_path)
     response = client.get("/api/projects/loan-tracker/status")
     assert response.status_code == 200
     data = response.json()

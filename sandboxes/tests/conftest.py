@@ -17,6 +17,7 @@ def isolate_factory_state_db(tmp_path, monkeypatch):
     monkeypatch.setenv("FACTORY_STATE_DB_PATH", str(tmp_path / "factory.db"))
     for key in (
         "MODAL_SANDBOX_ENDPOINT_URL",
+        "MODAL_PROFILE",
         "APPS_BASE_DOMAIN",
         "WEB_UI_USERNAME",
         "WEB_UI_PASSWORD",
