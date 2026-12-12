@@ -46,7 +46,7 @@ describe("the dashboard's Launch Options manifest", () => {
         devices: [{
           id: "device-1", name: "operator-laptop", environment_id: "env-1",
           platform: { os: "linux", arch: "x86_64", server_version: "0.1.15", hostname: "laptop" },
-          workstation: { kind: "trusted-device", openshell: { ready: true, docker: true, docker_running: true, cli: true, landlock: true, reason: null } },
+          workstation: { kind: "trusted-device", openshell: { ready: true, docker: true, docker_running: true, cli: true, landlock: true, tailscale_ssh: true, reason: null } },
           status: "ready", access_state: "installed", error: null, tailscale: null, connection: null,
           access: { factory_host: true, github: true, organization: "acme", host: "factory.example.com", user: "root", port: 22 },
           last_checked_at: null, last_action: null, created_at: "2026-12-12T00:00:00Z", updated_at: "2026-12-12T00:00:00Z",
