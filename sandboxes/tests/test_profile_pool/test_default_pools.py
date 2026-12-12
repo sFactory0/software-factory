@@ -52,6 +52,7 @@ def test_the_status_endpoint_verifies_tokens_with_the_stored_secret(host, monkey
     adapter = codex_profiles.ADAPTER
     token = adapter.status_access("https://factory.example.com", HostConfig().resolve("codex_status_secret"), "one", 60)["CODEX_STATUS_TOKEN"]
     monkeypatch.setattr(codex_profiles, "list_profiles", lambda prefix, client=None, **kw: [])
+    monkeypatch.setattr("sandbox.web.get_client_for_profile", lambda profile: None)
     with TestClient(create_app()) as client:
         ok = client.get("/api/codex/profiles", headers={"Authorization": f"Bearer {token}"})
         assert ok.status_code == 200

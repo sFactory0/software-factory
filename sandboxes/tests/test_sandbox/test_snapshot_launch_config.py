@@ -149,6 +149,7 @@ class TestRetainedLaunchConfiguration(unittest.TestCase):
             patch("sandbox.snapshots.get_snapshot", side_effect=lambda iid, **_kw: recorded_snaps.get(iid)),
             patch("sandbox.web.list_snapshots", side_effect=lambda **_kw: list(recorded_snaps.values())),
             patch("sandbox.launch_options.factory_tooling_defaults", return_value={"modal": False, "sops": False}),
+            patch("sandbox.profiles.get_client_for_profile", return_value=MagicMock()),
             patch("sandbox.launcher.launch_sandbox", return_value=(MagicMock(), _mock_response("sb-2"))) as mock_launch,
         ):
             snaps_list = client.get("/api/snapshots").json()

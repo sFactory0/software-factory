@@ -103,8 +103,9 @@ class TestInfraDeploy(unittest.TestCase):
     def test_resolve_vps_ssh_config_nonexistent_key_raises(self):
         """Raises FileNotFoundError when configured SSH key file does not exist."""
         nonexistent = Path(self.temp_dir.name) / "does_not_exist"
-        with self.assertRaises(FileNotFoundError) as ctx:
-            resolve_vps_ssh_config(host="test.host", key_path=nonexistent)
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(FileNotFoundError) as ctx:
+                resolve_vps_ssh_config(host="test.host", key_path=nonexistent)
         self.assertIn("SSH private key file not found", str(ctx.exception))
 
     def test_resolve_vps_ssh_config_permission_hardening(self):
