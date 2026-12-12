@@ -1,6 +1,8 @@
 # Tailscale Scans and Connect for Trusted Devices
 
-**Status**: Accepted; implementation present; live tailnet verification pending. Extends [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md) and builds on [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) and [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md).
+**Status**: Accepted; implementation present; decisions 2 and 3 amended by [ADR 0193](0193-tailscale-browser-sign-in-and-host-netmap-scans.md); live tailnet verification pending. Extends [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md) and builds on [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) and [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md).
+
+> **Amendment (ADR 0193, 2026-12-12):** The Factory Host now joins through its own browser sign-in and the scan reads the host's Tailscale netmap, so Factory stores no auth key or OAuth client. Decisions 2 and 3 below remain as the original record; see ADR 0193 for the current contract, the tag guidance, and the security boundary.
 
 Finding a computer for **Factory Settings → Devices** currently starts on that computer: the operator opens T3 Code, creates a Pairing URL, and pastes it into the Dashboard. The Factory Host may already share a Tailscale tailnet with the computer, but the Dashboard does not know which devices exist or whether the Factory Host can reach them. The operator asked for one place to join the Factory Host to Tailscale, scan the tailnet, and start a device's connection.
 

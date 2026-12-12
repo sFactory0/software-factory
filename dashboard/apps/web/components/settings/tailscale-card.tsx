@@ -1,27 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Loader2, Network, RefreshCw, ScanLine, ShieldCheck, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  Network,
+  RefreshCw,
+  ScanLine,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
 import type { TailscaleDevice, TrustedDevice } from "@dashboard/types";
 import { formatDate } from "@/lib/format";
 import type { TailscaleState } from "@/hooks/use-tailscale";
 import { primaryButton, quietButton } from "./connection-fields";
+import { TailscalePolicyExample } from "./tailscale-policy-example";
 
 const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
 const TAILSCALE_KEYS = "https://console.tailscale.com/admin/settings/keys";
-const TAILSCALE_CREDENTIALS = "https://console.tailscale.com/admin/settings/trust-credentials";
 
 const STATUS_LABEL: Record<TailscaleDevice["status"], string> = {
   connected: "Connected",
-  ready: "Ready to connect",
-  needs_approval: "Needs approval",
-  unreachable: "Unreachable",
+  ready: "Online",
   offline: "Offline",
 };
 
 function StatusDot({ status }: { status: TailscaleDevice["status"] }) {
-  const tone = status === "connected" || status === "ready" ? "bg-success" : status === "offline" ? "bg-muted-soft" : "bg-warning";
+  const tone = status === "connected" || status === "ready" ? "bg-success" : "bg-muted-soft";
   return <span aria-hidden className={`inline-block h-2 w-2 rounded-full ${tone}`} />;
 }
 
@@ -60,10 +68,41 @@ function Field({
   );
 }
 
+function SignInLink({ url }: { url: string }) {
+  return (
+    <a
+      id="settings-tailscale-sign-in"
+      className={primaryButton}
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+    >
+      <ExternalLink className="h-4 w-4" /> Sign in to Tailscale
+    </a>
+  );
+}
+
+function UntaggedWarning() {
+  return (
+    <div role="alert" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs text-warning">
+      <p className="font-semibold">This Factory Host is signed in as your user.</p>
+      <p className="mt-1">
+        Tailscale treats it as one of your personal devices and your tailnet&apos;s default policy allows it to reach
+        them. Tag the device in the{" "}
+        <a className="underline" href="https://console.tailscale.com/admin/machines" target="_blank" rel="noreferrer">
+          Tailscale admin console
+        </a>{" "}
+        and apply a scoped policy so it cannot reach personal devices such as phones. See the recommended policy below.
+      </p>
+    </div>
+  );
+}
+
 function HostStep({ state }: { state: TailscaleState }) {
   const host = state.status?.host;
-  const [authKey, setAuthKey] = useState("");
   const [hostname, setHostname] = useState("software-factory");
+  const [tag, setTag] = useState("");
+  const [authKey, setAuthKey] = useState("");
   const busy = state.busy;
 
   if (!host) return null;
@@ -72,7 +111,7 @@ function HostStep({ state }: { state: TailscaleState }) {
       <div className="space-y-2 rounded-lg border border-hairline bg-canvas p-3" data-tailscale-host="unchecked">
         <p className="text-sm font-semibold text-ink">Join the Factory Host</p>
         <p className="text-xs text-muted">
-          Factory has not checked the Factory Host&apos;s Tailscale state yet. Check it before installing or joining.
+          Factory has not checked the Factory Host&apos;s Tailscale state yet. Check it before installing or signing in.
         </p>
         <button type="button" id="settings-tailscale-check" className={primaryButton} disabled={busy !== null} onClick={() => void state.checkHost()}>
           {busy === "checking" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
@@ -83,7 +122,7 @@ function HostStep({ state }: { state: TailscaleState }) {
   }
   if (host.connected) {
     return (
-      <div className="rounded-lg border border-success/30 bg-success/5 p-3" data-tailscale-host="connected">
+      <div className="space-y-2 rounded-lg border border-success/30 bg-success/5 p-3" data-tailscale-host="connected">
         <p className="flex items-center gap-2 text-sm font-semibold text-ink">
           <Check className="h-4 w-4 text-success" /> Factory Host is on your tailnet
         </p>
@@ -92,6 +131,15 @@ function HostStep({ state }: { state: TailscaleState }) {
           {host.tailnet ? ` · ${host.tailnet}` : ""}
           {host.version ? ` · Tailscale ${host.version}` : ""}
         </p>
+        <p className="text-xs text-muted break-all">
+          {host.tags.length ? `Tags: ${host.tags.join(", ")}` : "No tailnet tag"}
+          {host.key_expiry ? ` · key expires ${formatDate(host.key_expiry)}` : ""}
+        </p>
+        {!host.tags.length && <UntaggedWarning />}
+        <button type="button" id="settings-tailscale-check" className={quietButton} disabled={busy !== null} onClick={() => void state.checkHost()}>
+          {busy === "checking" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+          Check Factory Host
+        </button>
       </div>
     );
   }
@@ -101,7 +149,7 @@ function HostStep({ state }: { state: TailscaleState }) {
         <h5 className="text-sm font-semibold text-ink">Join the Factory Host</h5>
         <p className="text-xs text-muted">
           {host.installed
-            ? "Create a one-off auth key in Tailscale, then join the Factory Host to the same tailnet as your devices."
+            ? "Sign in with your browser. Tailscale adds the Factory Host to your tailnet; Factory stores no auth key or API client."
             : "Tailscale is not installed on the Factory Host yet. Install it with Tailscale's official install script."}
         </p>
       </div>
@@ -113,41 +161,97 @@ function HostStep({ state }: { state: TailscaleState }) {
         </button>
       ) : (
         <>
-          <Field
-            id="settings-tailscale-auth-key"
-            label="Auth key"
-            help={`Generate one at ${TAILSCALE_KEYS}. It is used once and never stored.`}
-            type="password"
-            value={authKey}
-            placeholder="tskey-auth-…"
-            onChange={setAuthKey}
-          />
-          <Field
-            id="settings-tailscale-hostname"
-            label="Tailnet hostname"
-            help="The name the Factory Host uses on your tailnet."
-            value={hostname}
-            onChange={setHostname}
-          />
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              id="settings-tailscale-join"
-              className={primaryButton}
-              disabled={busy !== null || !authKey.trim()}
-              onClick={async () => {
-                const result = await state.joinHost(authKey, hostname);
-                if (result) setAuthKey("");
-              }}
-            >
-              {busy === "joining" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Network className="h-4 w-4" />}
-              {busy === "joining" ? "Joining…" : "Join tailnet"}
-            </button>
-            <button type="button" className={quietButton} disabled={busy !== null} onClick={() => void state.checkHost()}>
-              {busy === "checking" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              Check host
-            </button>
-          </div>
+          {host.backend_state === "NeedsMachineAuth" ? (
+            <div role="alert" className="space-y-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs text-warning">
+              <p>
+                Tailscale is waiting for device approval.{" "}
+                <a className="underline" href="https://console.tailscale.com/admin/machines" target="_blank" rel="noreferrer">
+                  Approve the Factory Host
+                </a>{" "}
+                in the admin console, then check again.
+              </p>
+              <button type="button" className={quietButton} disabled={busy !== null} onClick={() => void state.checkHost()}>
+                {busy === "checking" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                Check host
+              </button>
+            </div>
+          ) : host.auth_url ? (
+            <div className="space-y-2">
+              <SignInLink url={host.auth_url} />
+              <p className="text-xs text-muted">
+                Finish signing in on Tailscale&apos;s page. Then return here and check the Factory Host.
+              </p>
+              <button type="button" className={quietButton} disabled={busy !== null} onClick={() => void state.checkHost()}>
+                {busy === "checking" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                Check host
+              </button>
+            </div>
+          ) : (
+            <>
+              <Field
+                id="settings-tailscale-hostname"
+                label="Tailnet hostname"
+                help="The name the Factory Host uses on your tailnet."
+                value={hostname}
+                onChange={setHostname}
+              />
+              <Field
+                id="settings-tailscale-tag"
+                label="Tailnet tag (recommended)"
+                help="Already defined in tagOwners, for example tag:factory-host. A tagged host does not expire and is kept out of your personal devices."
+                value={tag}
+                placeholder="tag:factory-host"
+                onChange={setTag}
+              />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  id="settings-tailscale-login"
+                  className={primaryButton}
+                  disabled={busy !== null}
+                  onClick={() => void state.loginHost(hostname, tag)}
+                >
+                  {busy === "login" ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                  {busy === "login" ? "Starting sign-in…" : "Sign in with Tailscale"}
+                </button>
+                <button type="button" className={quietButton} disabled={busy !== null} onClick={() => void state.checkHost()}>
+                  {busy === "checking" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                  Check host
+                </button>
+              </div>
+            </>
+          )}
+          <details className="rounded-lg border border-hairline bg-surface-soft p-3">
+            <summary className="cursor-pointer text-xs font-semibold text-ink">Advanced: use an auth key instead</summary>
+            <p className="mt-2 text-xs text-muted">
+              Auth keys carry their own tags. Create one at{" "}
+              <a className="text-primary hover:underline" href={TAILSCALE_KEYS} target="_blank" rel="noreferrer">Tailscale → Keys</a>.
+              It is used once and never stored.
+            </p>
+            <div className="mt-2 space-y-2">
+              <Field
+                id="settings-tailscale-auth-key"
+                label="Auth key"
+                type="password"
+                value={authKey}
+                placeholder="tskey-auth-…"
+                onChange={setAuthKey}
+              />
+              <button
+                type="button"
+                id="settings-tailscale-join"
+                className={quietButton}
+                disabled={busy !== null || !authKey.trim()}
+                onClick={async () => {
+                  const result = await state.joinHost(authKey, hostname);
+                  if (result) setAuthKey("");
+                }}
+              >
+                {busy === "joining" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Network className="h-4 w-4" />}
+                {busy === "joining" ? "Joining…" : "Join tailnet"}
+              </button>
+            </div>
+          </details>
         </>
       )}
     </div>
@@ -155,13 +259,15 @@ function HostStep({ state }: { state: TailscaleState }) {
 }
 
 function ScanStep({ state }: { state: TailscaleState }) {
-  if (!state.status?.configured) return null;
+  if (!state.status?.host.connected) return null;
   return (
     <div className="space-y-2">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h5 className="text-sm font-semibold text-ink">Scan your tailnet</h5>
-          <p className="text-xs text-muted">Factory reads device names, addresses, and last-seen times. Listing a device grants no access.</p>
+          <p className="text-xs text-muted">
+            Factory reads the Factory Host&apos;s own netmap. Only devices your policy lets the host see are listed; listing one grants no access.
+          </p>
         </div>
         <button type="button" id="settings-tailscale-scan" className={primaryButton} disabled={state.busy !== null} onClick={() => void state.scan()}>
           {state.busy === "scanning" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />}
@@ -233,7 +339,7 @@ function ScanResults({
 }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!state.scanResult) return null;
-  if (!state.scanResult.devices.length) return <p className="text-sm text-muted">No devices are registered in this tailnet yet.</p>;
+  if (!state.scanResult.devices.length) return <p className="text-sm text-muted">No devices are visible to the Factory Host yet.</p>;
   return (
     <ul className="space-y-2" aria-label="Tailscale devices">
       {state.scanResult.devices.map((device) => {
@@ -267,6 +373,8 @@ function ScanResults({
                 <p className="text-xs text-muted">
                   {record ? (waiting ? "Waiting for confirmation" : "Connected") : STATUS_LABEL[device.status]}
                   {device.last_seen ? ` · last seen ${formatDate(device.last_seen)}` : ""}
+                  {device.expired ? " · key expired" : device.key_expiry ? ` · key expires ${formatDate(device.key_expiry)}` : ""}
+                  {device.user ? ` · ${device.user}` : ""}
                   {waiting ? " · confirm it below" : ""}
                 </p>
               </div>
@@ -291,7 +399,7 @@ function ScanResults({
   );
 }
 
-/** Factory Settings → Devices → Tailscale: join the Factory Host, scan devices, and start a scanned device's Connect. */
+/** Factory Settings → Devices → Tailscale: sign the Factory Host in, scan its netmap, and start a scanned device's Connect. */
 export function TailscaleCard({
   state,
   devices,
@@ -304,26 +412,6 @@ export function TailscaleCard({
   onProbe: (url: string, deviceId: string) => Promise<boolean>;
 }) {
   const current = state.status;
-  const [editing, setEditing] = useState(false);
-  const [clientId, setClientId] = useState<string | null>(null);
-  const [clientSecret, setClientSecret] = useState("");
-  const [tailnet, setTailnet] = useState<string | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const busy = state.busy;
-
-  const clientIdValue = clientId ?? current?.client_id ?? "";
-  const tailnetValue = tailnet ?? current?.tailnet ?? "-";
-
-  const saveAndScan = async () => {
-    const saved = await state.save(clientIdValue, clientSecret, tailnetValue);
-    if (!saved) return;
-    setClientSecret("");
-    setClientId(null);
-    setTailnet(null);
-    setEditing(false);
-    await state.scan();
-  };
-
   return (
     <section id="settings-tailscale" className="rounded-xl border border-hairline bg-surface-soft p-4 sm:p-5 space-y-4 scroll-mt-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -336,9 +424,9 @@ export function TailscaleCard({
             confirm the T3 authorization and installed access for each device.
           </p>
         </div>
-        {current?.configured && !editing && (
+        {current && !state.loading && (
           <span className={`inline-flex items-center gap-1.5 self-start rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${current.host.connected ? "border-success/30 bg-success/5 text-success" : "border-hairline bg-canvas text-muted"}`}>
-            <ShieldCheck className="h-3.5 w-3.5" /> {current.host.connected ? "Connected" : "Credentials saved"}
+            <ShieldCheck className="h-3.5 w-3.5" /> {current.host.connected ? "Connected" : "Not connected"}
           </span>
         )}
       </div>
@@ -348,93 +436,16 @@ export function TailscaleCard({
       {!state.loading && (
         <>
           <HostStep state={state} />
+          <TailscalePolicyExample />
 
-          {(!current?.configured || editing) && (
-            <div className="space-y-3 rounded-lg border border-hairline bg-canvas p-3">
-              <div>
-                <h5 className="text-sm font-semibold text-ink">Allow device scanning</h5>
-                <p className="text-xs text-muted">
-                  Create a Tailscale OAuth client with read-only <span className="font-mono">devices:core:read</span> at{" "}
-                  <a className="text-primary hover:underline" href={TAILSCALE_CREDENTIALS} target="_blank" rel="noreferrer">Trust credentials</a>.
-                  Factory uses it only to list devices and never asks it to change your tailnet.
-                </p>
-              </div>
-              <Field id="settings-tailscale-client-id" label="OAuth client ID" value={clientIdValue} onChange={setClientId} placeholder="k…" />
-              <Field
-                id="settings-tailscale-client-secret"
-                label="OAuth client secret"
-                help={current?.client_secret_set ? `Saved ${current.client_secret_hint ?? "secret"}. Leave blank to keep it.` : undefined}
-                type="password"
-                value={clientSecret}
-                onChange={setClientSecret}
-                placeholder={current?.client_secret_set ? "Leave blank to keep the saved secret" : "tskey-client-…"}
-              />
-              <Field id="settings-tailscale-tailnet" label="Tailnet" help="Use - for the credential's own tailnet." value={tailnetValue} onChange={setTailnet} placeholder="-" />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  id="settings-tailscale-save"
-                  className={primaryButton}
-                  disabled={busy !== null || !clientIdValue.trim() || (!clientSecret.trim() && !current?.client_secret_set)}
-                  onClick={() => void saveAndScan()}
-                >
-                  {busy === "saving" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanLine className="h-4 w-4" />}
-                  {busy === "saving" ? "Verifying…" : "Save and scan"}
-                </button>
-                {editing && (
-                  <button type="button" className={quietButton} disabled={busy !== null} onClick={() => { setEditing(false); setClientId(null); setTailnet(null); setClientSecret(""); }}>
-                    Cancel
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {current?.configured && !editing && <ScanStep state={state} />}
-
-          {current?.configured && !editing && (
-            <div className="flex flex-wrap gap-2">
-              <button type="button" id="settings-tailscale-check" className={quietButton} disabled={busy !== null} onClick={() => void state.checkHost()}>
-                {busy === "checking" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                Check Factory Host
-              </button>
-              <button type="button" id="settings-tailscale-edit" className={quietButton} disabled={busy !== null} onClick={() => { setClientId(current.client_id); setTailnet(current.tailnet); setEditing(true); }}>
-                Edit credentials
-              </button>
-              <button type="button" id="settings-tailscale-remove" className={quietButton} disabled={busy !== null} onClick={() => setConfirmRemove(true)}>
-                Remove connection
-              </button>
-            </div>
-          )}
-
-          {confirmRemove && (
-            <div role="alertdialog" aria-labelledby="tailscale-remove-title" className="rounded-lg border border-warning/40 bg-warning/5 p-3 space-y-2">
-              <h5 id="tailscale-remove-title" className="font-medium text-ink">Remove the Tailscale connection?</h5>
-              <p className="text-sm text-muted">
-                Factory stops scanning your tailnet and forgets the OAuth client. The Factory Host stays joined and
-                existing Trusted Devices keep their installed access.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={primaryButton}
-                  disabled={busy !== null}
-                  onClick={async () => {
-                    setConfirmRemove(false);
-                    await state.remove();
-                  }}
-                >
-                  Confirm removal
-                </button>
-                <button type="button" className={quietButton} onClick={() => setConfirmRemove(false)}>Keep connection</button>
-              </div>
-            </div>
-          )}
-
-          {state.scanResult && current?.scanned_at && (
+          {current?.host.connected && <ScanStep state={state} />}
+          {current?.host.connected && current.scanned_at && (
             <p className="text-xs text-muted">Last scan {formatDate(current.scanned_at)}</p>
           )}
-          {current?.configured && (
+          {current?.host.connected && !state.scanResult && (
+            <p className="text-sm text-muted">Scan devices to list the peers the Factory Host can see.</p>
+          )}
+          {current?.host.connected && (
             <ScanResults state={state} devices={devices} probing={probing} onProbe={onProbe} />
           )}
         </>

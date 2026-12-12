@@ -132,9 +132,14 @@ export const TailscaleHostSchema = z
     id: z.string().nullable(),
     hostname: z.string().nullable(),
     dns_name: z.string().nullable(),
+    os: z.string().nullable(),
     addresses: z.array(z.string()),
     version: z.string().nullable(),
     tailnet: z.string().nullable(),
+    tags: z.array(z.string()),
+    key_expiry: z.string().nullable(),
+    auth_url: z.string().nullable(),
+    backend_state: z.string().nullable(),
     error: z.string().nullable(),
     checked_at: z.string().nullable(),
   })
@@ -142,18 +147,12 @@ export const TailscaleHostSchema = z
 
 export const TailscaleStatusSchema = z
   .object({
-    configured: z.boolean(),
-    client_id: z.string(),
-    tailnet: z.string(),
-    client_secret_set: z.boolean(),
-    client_secret_hint: z.string().nullable(),
-    verified_at: z.string().nullable(),
-    scanned_at: z.string().nullable(),
     host: TailscaleHostSchema,
+    scanned_at: z.string().nullable(),
   })
   .strict();
 
-export const TailscaleDeviceStatusSchema = z.enum(["connected", "ready", "needs_approval", "unreachable", "offline"]);
+export const TailscaleDeviceStatusSchema = z.enum(["connected", "ready", "offline"]);
 
 export const TailscaleDeviceSchema = z
   .object({
@@ -166,11 +165,10 @@ export const TailscaleDeviceSchema = z
     addresses: z.array(z.string()),
     tags: z.array(z.string()),
     user: z.string().nullable(),
-    authorized: z.boolean(),
     last_seen: z.string().nullable(),
-    client_version: z.string().nullable(),
+    expired: z.boolean(),
+    key_expiry: z.string().nullable(),
     online: z.boolean(),
-    reachable: z.boolean(),
     route: z.enum(["direct", "relay", "unknown"]),
     relay: z.string().nullable(),
     is_factory_host: z.boolean(),

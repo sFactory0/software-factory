@@ -8,20 +8,18 @@ import type { TailscaleState } from "@/hooks/use-tailscale";
 
 const host = {
   installed: true, connected: true, id: "n-host", hostname: "factory", dns_name: "factory.tail.ts.net",
-  addresses: ["100.64.0.5"], version: "1.80.0", tailnet: "tail.ts.net", error: null,
-  checked_at: "2026-12-12T10:00:00Z",
+  os: "linux", addresses: ["100.64.0.5"], version: "1.80.0", tailnet: "tail.ts.net",
+  tags: ["tag:factory-host"], key_expiry: "2027-06-10T00:00:00Z", auth_url: null,
+  backend_state: "Running", error: null, checked_at: "2026-12-12T10:00:00Z",
 };
 
-const status = {
-  configured: true, client_id: "kClientId123", tailnet: "tail.ts.net", client_secret_set: true,
-  client_secret_hint: "…alue", verified_at: "2026-12-12T10:00:00Z", scanned_at: "2026-12-12T10:00:00Z", host,
-};
+const status = { host, scanned_at: "2026-12-12T10:00:00Z" };
 
 const device = {
   id: "n123", node_id: "n123", name: "studio", hostname: "studio", dns_name: "studio.tail.ts.net",
   os: "linux", addresses: ["100.64.0.9"], tags: ["tag:laptop"], user: "owner@example.com",
-  authorized: true, last_seen: "2026-12-12T10:00:00Z", client_version: "1.80.0", online: true,
-  reachable: true, route: "direct", relay: null, is_factory_host: false, trusted_device_id: null, status: "ready",
+  last_seen: "2026-12-12T10:00:00Z", expired: false, key_expiry: "2027-06-10T00:00:00Z",
+  online: true, route: "direct", relay: null, is_factory_host: false, trusted_device_id: null, status: "ready",
 };
 
 function state(overrides: Partial<TailscaleState> = {}): TailscaleState {
@@ -31,10 +29,9 @@ function state(overrides: Partial<TailscaleState> = {}): TailscaleState {
     loading: false,
     busy: null,
     error: null,
-    save: vi.fn(),
-    remove: vi.fn(),
     checkHost: vi.fn(),
     installHost: vi.fn(),
+    loginHost: vi.fn(),
     joinHost: vi.fn(),
     scan: vi.fn(),
     ...overrides,
@@ -53,7 +50,7 @@ function render(value: TailscaleState, devices: Parameters<typeof TailscaleCard>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Tailscale API contract", () => {
-  it("accepts the status and scan shapes and rejects a returned secret", () => {
+  it("accepts the host and scan shapes and rejects a returned secret", () => {
     expect(TailscaleStatusSchema.parse(status).host.connected).toBe(true);
     expect(() => TailscaleStatusSchema.parse({ ...status, client_secret: "must-not-appear" })).toThrow();
     const scan = TailscaleScanSchema.parse({ host, devices: [device], scanned_at: status.scanned_at });
@@ -61,13 +58,13 @@ describe("Tailscale API contract", () => {
     expect(() => TailscaleDeviceSchema.parse({ ...device, machine_key: "secret" })).toThrow();
   });
 
-  it("sends only the operator's fields for save, join, and scan", async () => {
+  it("sends only the operator's fields for sign-in, join, and scan", async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(Response.json(status)));
     vi.stubGlobal("fetch", fetchMock);
-    await tailscaleApi.save("kClientId123", "tskey-client-secret", "tail.ts.net");
-    expect(fetchMock).toHaveBeenCalledWith("/api/trusted-devices/tailscale", expect.objectContaining({
+    await tailscaleApi.loginHost("factory", "tag:factory-host");
+    expect(fetchMock).toHaveBeenCalledWith("/api/trusted-devices/tailscale/host/login", expect.objectContaining({
       method: "POST",
-      body: JSON.stringify({ client_id: "kClientId123", client_secret: "tskey-client-secret", tailnet: "tail.ts.net" }),
+      body: JSON.stringify({ hostname: "factory", tag: "tag:factory-host" }),
     }));
 
     fetchMock.mockImplementation(() => Promise.resolve(Response.json(status)));
@@ -83,28 +80,54 @@ describe("Tailscale API contract", () => {
 });
 
 describe("Tailscale setup card", () => {
-  it("shows the guided host and scoped-scan steps before any connection", () => {
-    const html = render(state({ status: TailscaleStatusSchema.parse({ ...status, configured: false, client_id: "", client_secret_set: false, client_secret_hint: null, host: { ...host, installed: false, connected: false, addresses: [] } }) }));
+  it("shows browser sign-in and no OAuth client fields", () => {
+    const signInHost = { ...host, connected: false, tags: [], backend_state: "NeedsLogin", checked_at: "2026-12-12T10:00:00Z" };
+    const html = render(state({ status: TailscaleStatusSchema.parse({ host: signInHost, scanned_at: null }) }));
     expect(html).toContain("Tailscale network");
     expect(html).toContain("Join the Factory Host");
-    expect(html).toContain("Install Tailscale on Factory Host");
-    expect(html).toContain("Allow device scanning");
-    expect(html).toContain("devices:core:read");
+    expect(html).toContain("Sign in with Tailscale");
+    expect(html).toContain("Tailnet tag (recommended)");
+    expect(html).toContain("Recommended tailnet policy");
+    expect(html).toContain("tag:trusted-device");
+    expect(html).toContain('id="settings-tailscale-copy-policy"');
+    expect(html).not.toContain("OAuth client");
+    expect(html).not.toContain("devices:core:read");
   });
 
-  it("renders scanned devices with Connect only for a ready, unconnected device", () => {
+  it("links to the Tailscale sign-in URL once the host has started sign-in", () => {
+    const pending = { ...host, connected: false, tags: [], backend_state: "NeedsLogin", auth_url: "https://login.tailscale.com/a/abc123" };
+    const html = render(state({ status: TailscaleStatusSchema.parse({ host: pending, scanned_at: null }) }));
+    expect(html).toContain('id="settings-tailscale-sign-in"');
+    expect(html).toContain("https://login.tailscale.com/a/abc123");
+    expect(html).toContain("Advanced: use an auth key instead");
+  });
+
+  it("warns when a connected host has no tailnet tag and stays quiet when it is tagged", () => {
+    const untagged = { ...host, tags: [] };
+    const warning = render(state({ status: TailscaleStatusSchema.parse({ host: untagged, scanned_at: null }) }));
+    expect(warning).toContain("This Factory Host is signed in as your user.");
+
+    const tagged = render(state({ status: TailscaleStatusSchema.parse({ host, scanned_at: null }) }));
+    expect(tagged).not.toContain("This Factory Host is signed in as your user.");
+    expect(tagged).toContain("Tags: tag:factory-host");
+  });
+
+  it("renders scanned devices with Connect only for an online, unconnected device", () => {
     const connected = { ...device, id: "n456", node_id: "n456", name: "desk", hostname: "desk", addresses: ["100.64.0.10"], trusted_device_id: "record-1", status: "connected" };
     const factory = { ...device, id: "n-host", node_id: "n-host", name: "factory", hostname: "factory", is_factory_host: true, status: "connected" };
+    const offline = { ...device, id: "n789", node_id: "n789", name: "old", hostname: "old", online: false, status: "offline" };
     const html = render(
-      state({ scanResult: TailscaleScanSchema.parse({ host, devices: [device, connected, factory], scanned_at: status.scanned_at }) }),
+      state({ scanResult: TailscaleScanSchema.parse({ host, devices: [device, connected, factory, offline], scanned_at: status.scanned_at }) }),
       [{ id: "record-1", name: "desk", tailscale: { device_id: "n456", name: "desk", addresses: ["100.64.0.10"] } } as Parameters<typeof TailscaleCard>[0]["devices"][number]],
     );
     expect(html).toContain("Factory Host is on your tailnet");
     expect(html).toContain("studio");
-    expect(html).toContain("Ready to connect");
+    expect(html).toContain("Online");
+    expect(html).toContain("Offline");
     expect(html).toContain('id="settings-tailscale-connect-n123"');
     expect(html).not.toContain('id="settings-tailscale-connect-n456"');
     expect(html).not.toContain('id="settings-tailscale-connect-n-host"');
+    expect(html).not.toContain('id="settings-tailscale-connect-n789"');
     expect(html).toContain("This Factory Host");
   });
 

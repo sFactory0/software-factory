@@ -21,11 +21,10 @@ function json(method: string, body: object): RequestInit {
 export const tailscaleApi = {
   get: (signal?: AbortSignal): Promise<TailscaleStatus> =>
     request("", TailscaleStatusSchema, { signal }),
-  save: (clientId: string, clientSecret: string, tailnet: string): Promise<TailscaleStatus> =>
-    request("", TailscaleStatusSchema, json("POST", { client_id: clientId, client_secret: clientSecret, tailnet })),
-  remove: (): Promise<TailscaleStatus> => request("", TailscaleStatusSchema, { method: "DELETE" }),
   checkHost: (): Promise<TailscaleStatus> => request("/host/check", TailscaleStatusSchema, { method: "POST" }),
   installHost: (): Promise<TailscaleStatus> => request("/host/install", TailscaleStatusSchema, { method: "POST" }),
+  loginHost: (hostname: string, tag: string): Promise<TailscaleStatus> =>
+    request("/host/login", TailscaleStatusSchema, json("POST", { hostname, tag })),
   joinHost: (authKey: string, hostname: string): Promise<TailscaleStatus> =>
     request("/host/join", TailscaleStatusSchema, json("POST", { auth_key: authKey, hostname })),
   scan: (): Promise<TailscaleScan> => request("/scan", TailscaleScanSchema, { method: "POST" }),

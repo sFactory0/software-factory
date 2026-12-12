@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TailscaleScan, TailscaleStatus } from "@dashboard/types";
 import { tailscaleApi, type TailscaleApi } from "@/lib/tailscale-api";
 
-type Action = "saving" | "removing" | "joining" | "installing" | "checking" | "scanning";
+type Action = "login" | "joining" | "installing" | "checking" | "scanning";
 
 /** The Tailscale account connection, Factory Host enrollment, and device scan. */
 export function useTailscale(api: TailscaleApi = tailscaleApi) {
@@ -52,12 +52,10 @@ export function useTailscale(api: TailscaleApi = tailscaleApi) {
     }
   }, [busy]);
 
-  const save = useCallback((clientId: string, clientSecret: string, tailnet: string) =>
-    act("saving", () => api.save(clientId.trim(), clientSecret.trim(), tailnet.trim() || "-")), [act, api]);
-
-  const remove = useCallback(() => act("removing", () => api.remove()), [act, api]);
   const checkHost = useCallback(() => act("checking", () => api.checkHost()), [act, api]);
   const installHost = useCallback(() => act("installing", () => api.installHost()), [act, api]);
+  const loginHost = useCallback((hostname: string, tag: string) =>
+    act("login", () => api.loginHost(hostname.trim() || "software-factory", tag.trim())), [act, api]);
   const joinHost = useCallback((authKey: string, hostname: string) =>
     act("joining", () => api.joinHost(authKey.trim(), hostname.trim() || "software-factory")), [act, api]);
 
@@ -86,10 +84,9 @@ export function useTailscale(api: TailscaleApi = tailscaleApi) {
     loading,
     busy,
     error,
-    save,
-    remove,
     checkHost,
     installHost,
+    loginHost,
     joinHost,
     scan: runScan,
   };

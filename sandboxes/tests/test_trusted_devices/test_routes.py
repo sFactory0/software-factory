@@ -45,12 +45,19 @@ def test_tailscale_routes_are_authenticated_and_return_no_secret(app):
         assert http.get("/api/trusted-devices/tailscale").status_code == 401
         response = http.get("/api/trusted-devices/tailscale", auth=BASIC)
         assert response.status_code == 200
-        assert response.json()["configured"] is False
-        assert response.json()["client_secret_hint"] is None
+        assert response.json()["host"]["connected"] is False
+        assert "auth_url" in response.json()["host"]
         assert "tskey-" not in response.text
         refused = http.post("/api/trusted-devices/tailscale/scan", auth=BASIC)
         assert refused.status_code == 409
-        assert "Connect Tailscale" in refused.text
+        assert "Join the Factory Host" in refused.text
+        login = http.post(
+            "/api/trusted-devices/tailscale/host/login",
+            json={"hostname": "factory", "tag": "tag:factory-host"},
+            auth=BASIC,
+        )
+        assert login.status_code == 409
+        assert "Factory Host connection" in login.text
 
 
 def test_probe_route_returns_a_pending_device(app, client, factory, monkeypatch):

@@ -281,6 +281,7 @@ nav:
     - '0190: Sandbox Context Is Read Once From Local Evidence': adr/0190-sandbox-context-is-read-once-from-local-evidence.md
     - '0191: Tailscale Scans and Connect for Trusted Devices': adr/0191-tailscale-device-scans-and-connect.md
     - '0192: OpenShell Environment Images Are Published Ahead of Use and Pulled by Digest': adr/0192-openshell-environment-images-are-published-and-pulled-by-digest.md
+    - '0193: Tailscale Browser Sign-In and Host Netmap Scans': adr/0193-tailscale-browser-sign-in-and-host-netmap-scans.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

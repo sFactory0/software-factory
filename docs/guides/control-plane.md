@@ -393,13 +393,12 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `DELETE` | `/api/host-config/modal-profiles/{name}` | Basic | Remove a profile unless it is the default of several, or a running sandbox, Builder Workspace, or Sandbox Claim uses it; the error says which. |
 | `GET` | `/api/trusted-devices` | Basic | List Trusted Devices, their installed Factory Host and GitHub access, and what the saved Connections can deliver |
 | `POST` | `/api/trusted-devices/probe` | Basic | Exchange a single-use T3 Pairing URL, check the pinned T3 Code version and required tools, and create a pending Trusted Device; an optional Tailscale device ID first checks that the URL names that device |
-| `GET` | `/api/trusted-devices/tailscale` | Basic | Return the saved Tailscale OAuth client view, the Factory Host's node state, and the last scan time without the client secret |
-| `POST` | `/api/trusted-devices/tailscale` | Basic | Verify and save a read-only Tailscale OAuth client for device inventory |
-| `DELETE` | `/api/trusted-devices/tailscale` | Basic | Forget the Tailscale OAuth client and stop scans while leaving the Factory Host joined |
+| `GET` | `/api/trusted-devices/tailscale` | Basic | Return the Factory Host's Tailscale node state and the last host-netmap scan time; no stored API client or auth key |
+| `POST` | `/api/trusted-devices/tailscale/host/login` | Basic | Start the Factory Host's own `tailscale up` browser sign-in and return its `AuthURL` and state |
 | `POST` | `/api/trusted-devices/tailscale/host/check` | Basic | Read the Factory Host's Tailscale node and peers over its saved SSH connection |
 | `POST` | `/api/trusted-devices/tailscale/host/install` | Basic | Install Tailscale on the Factory Host with the official install script |
-| `POST` | `/api/trusted-devices/tailscale/host/join` | Basic | Join the Factory Host to the tailnet with a one-off auth key sent over SSH standard input |
-| `POST` | `/api/trusted-devices/tailscale/scan` | Basic | List tailnet devices with direct or relayed reachability and their Trusted Device linkage |
+| `POST` | `/api/trusted-devices/tailscale/host/join` | Basic | Advanced fallback: join the Factory Host with a one-off auth key sent over SSH standard input |
+| `POST` | `/api/trusted-devices/tailscale/scan` | Basic | List the host's visible netmap peers with direct or relayed reachability and their Trusted Device linkage |
 | `POST` | `/api/trusted-devices/{device_id}/install` | Basic | Mint a one-time install token and run the device installer through T3 terminal |
 | `POST` | `/api/trusted-devices/{device_id}/test` | Basic | Run the device agent's access check and update the reported Factory Host and GitHub status |
 | `POST` | `/api/trusted-devices/{device_id}/refresh` | Basic | Re-apply the current saved Factory Host and GitHub Connections on the device |

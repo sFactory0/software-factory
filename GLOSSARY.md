@@ -447,10 +447,10 @@ An operator-approved computer running its own T3 Code Server that has Factory-in
 _Avoid_: Paired device, managed device, T3 device
 
 **Tailscale Connection**:
-The saved read-only Tailscale OAuth client (`devices:core:read`) and the Factory Host's own Tailscale node state, shown in **Factory Settings → Devices**. The OAuth secret is write-only in the Dashboard; removing the connection stops scans but leaves the Factory Host joined to its tailnet (ADR 0191).
+The Factory Host's own Tailscale node state and its most recent netmap scan, shown in **Factory Settings → Devices**. The host joins through its own browser sign-in; Factory stores no auth key or Tailscale API client. A tailnet tag is optional but recommended, and an untagged host is warned that it inherits the operator's user identity (ADR 0193, amending ADR 0191).
 
 **Tailnet Scan**:
-A read-only listing of the operator's Tailscale devices in **Factory Settings → Devices**, with each device's address, last-seen time, and whether the Factory Host sees a direct or relayed path. Listing or selecting a device grants no access; Connect still requires that device's T3 Pairing URL and an explicit install confirmation (ADR 0191).
+The Factory Host's read-only view of its Tailscale netmap in **Factory Settings → Devices**, with each visible peer's owner, tags, address, last-seen time, direct or relayed path, and key expiry. A scoped tailnet policy intentionally limits the scan to devices the host may use; listing or selecting a device grants no access, and Connect still requires that device's T3 Pairing URL and an explicit install confirmation (ADR 0193, amending ADR 0191).
 
 **Factory Host T3 Code Server**:
 The persistent T3 Code Server on the Factory Host, used for host administration and reached at `t3.<APPS_BASE_DOMAIN>`. It is separate from Development Sandboxes and Automation Runs and shares its state directory with the Factory Backend (ADR 0168).

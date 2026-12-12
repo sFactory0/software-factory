@@ -1,4 +1,4 @@
-"""The Tailscale connection, Factory Host enrollment, and tailnet device scanning."""
+"""The Factory Host's Tailscale sign-in, netmap scan, and Trusted Device link checks."""
 
 from __future__ import annotations
 
@@ -10,99 +10,46 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .._masking import mask_hint
 from ..host_config import _factory_host
 from ..host_config._errors import Rejected, Unavailable
-from . import _state, _tailnet, _tailscale_api, _tailscale_host, _tailscale_state
+from . import _state, _tailnet, _tailscale_host, _tailscale_state
 from ._models import DeviceRecord, TrustedDeviceError, now_iso
-from ._tailscale_models import (
-    TailscaleCredentials,
-    TailscaleHost,
-    TailscalePeer,
-    TailscaleState,
-)
+from ._tailscale_models import TailscaleHost, TailscalePeer, TailscaleState
 
 _HOSTNAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+_TAG = re.compile(r"^tag:[A-Za-z][A-Za-z0-9-]{0,62}$")
+_DEVICE_ID = re.compile(r"^[A-Za-z0-9]{1,200}$")
 _AUTH_KEY = re.compile(r"^tskey-[A-Za-z0-9_-]{6,500}$")
-_ONLINE_SECONDS = 300
+_STATUS_ORDER = {"connected": 0, "ready": 1, "offline": 2}
 
 
 def _error(message: str, status_code: int = 409, code: str = "tailscale") -> TrustedDeviceError:
     return TrustedDeviceError(message, status_code, code)
 
 
-def _clean(value: Any, label: str, limit: int) -> str:
-    text = value.strip() if isinstance(value, str) else ""
-    if not text:
-        raise _error(f"Enter the Tailscale {label}.", 422)
-    if len(text) > limit or any(character.isspace() for character in text):
-        raise _error(f"The Tailscale {label} is invalid.", 422)
-    return text
+def _hostname(value: Any) -> str:
+    name = value.strip() if isinstance(value, str) and value.strip() else "software-factory"
+    if not _HOSTNAME.match(name):
+        raise _error("Use a Tailscale hostname with letters, digits, and hyphens.", 422)
+    return name
 
 
-def _configured(state: TailscaleState) -> bool:
-    return bool(state.credentials.client_id and state.credentials.client_secret)
-
-
-def _api(state: TailscaleState) -> _tailscale_api.TailscaleAPI:
-    return _tailscale_api.TailscaleAPI(state.credentials)
+def _tag(value: Any) -> str | None:
+    name = value.strip() if isinstance(value, str) else ""
+    if not name:
+        return None
+    if not _TAG.match(name):
+        raise _error("Use a tailnet tag such as tag:factory-host, or leave it blank.", 422)
+    return name
 
 
 def view(store) -> dict[str, Any]:
+    _tailscale_state.migrate(store)
     state = _tailscale_state.read(store)
-    credentials = state.credentials
     return {
-        "configured": _configured(state),
-        "client_id": credentials.client_id,
-        "tailnet": credentials.tailnet or "-",
-        "client_secret_set": bool(credentials.client_secret),
-        "client_secret_hint": mask_hint(credentials.client_secret) if credentials.client_secret else None,
-        "verified_at": credentials.verified_at,
-        "scanned_at": state.scanned_at,
         "host": state.host.model_dump(),
+        "scanned_at": state.scanned_at,
     }
-
-
-def save(store, client_id: Any, client_secret: Any, tailnet: Any = "-", *, api=None) -> dict[str, Any]:
-    """Verify and store one read-only OAuth client; an unchanged secret may be left blank."""
-    current = _tailscale_state.read(store)
-    identifier = _clean(client_id, "OAuth client ID", 200)
-    name = _clean(tailnet or "-", "tailnet name", 253)
-    if not _tailscale_api.valid_client_id(identifier):
-        raise _error("The Tailscale OAuth client ID is invalid.", 422)
-    if not _tailscale_api.valid_tailnet(name):
-        raise _error("Use a tailnet name such as example.com, or - for the credential's own tailnet.", 422)
-    secret = client_secret.strip() if isinstance(client_secret, str) else ""
-    secret = secret or current.credentials.client_secret
-    if not secret:
-        raise _error("Enter the Tailscale OAuth client secret.", 422)
-    if not _tailscale_api.valid_client_secret(secret):
-        raise _error("The Tailscale OAuth client secret is invalid.", 422)
-    credentials = TailscaleCredentials(client_id=identifier, client_secret=secret, tailnet=name)
-    (api or _tailscale_api.TailscaleAPI(credentials)).list_devices()
-    credentials.verified_at = now_iso()
-    credentials.updated_at = credentials.verified_at
-
-    def store_credentials(state: TailscaleState) -> TailscaleState:
-        state.credentials = credentials
-        state.peers = []
-        state.scanned_at = None
-        return state
-
-    _tailscale_state.modify(store, store_credentials)
-    return view(store)
-
-
-def remove(store) -> dict[str, Any]:
-    """Stop using the Tailscale API; the Factory Host stays joined to its tailnet."""
-    def clear(state: TailscaleState) -> TailscaleState:
-        state.credentials = TailscaleCredentials()
-        state.peers = []
-        state.scanned_at = None
-        return state
-
-    _tailscale_state.modify(store, clear)
-    return view(store)
 
 
 def _refresh_host(store) -> TailscaleState:
@@ -142,15 +89,46 @@ def install_host(store) -> dict[str, Any]:
     return view(store)
 
 
+def login_host(store, hostname: Any = "", tag: Any = "") -> dict[str, Any]:
+    """Start the Factory Host's browser sign-in; the auth URL is shown, never the node key."""
+    if _factory_host.load() is None:
+        raise _error("Save and verify the Factory Host connection before signing the Factory Host in.", 409)
+    name = _hostname(hostname)
+    tag_name = _tag(tag)
+    current = _refresh_host(store).host
+    if current.connected:
+        return view(store)
+    if not current.installed:
+        raise _error("Install Tailscale on the Factory Host before signing in.", 409)
+    try:
+        host, peers = _tailscale_host.login(name, tag_name)
+    except (Rejected, Unavailable) as exc:
+        _refresh_host(store)
+        raise _error(f"The Factory Host did not start Tailscale sign-in: {_detail(exc)}", 502, "offline") from None
+
+    def store_host(state: TailscaleState) -> TailscaleState:
+        state.host = host
+        state.peers = peers
+        return state
+
+    state = _tailscale_state.modify(store, store_host)
+    if state.host.connected or state.host.auth_url or state.host.backend_state == "NeedsMachineAuth":
+        return view(store)
+    raise _error(
+        state.host.error or "Tailscale did not return a sign-in link. Check the Factory Host and try again.",
+        502,
+        "offline",
+    )
+
+
 def join_host(store, auth_key: Any, hostname: Any = "") -> dict[str, Any]:
+    """Join with an auth key when an operator needs a tagged or automated enrollment."""
     if _factory_host.load() is None:
         raise _error("Save and verify the Factory Host connection before joining Tailscale.", 409)
     key = auth_key.strip() if isinstance(auth_key, str) else ""
     if not _AUTH_KEY.match(key):
         raise _error("Paste a Tailscale auth key that starts with tskey-.", 422)
-    name = hostname.strip() if isinstance(hostname, str) and hostname.strip() else "software-factory"
-    if not _HOSTNAME.match(name):
-        raise _error("Use a Tailscale hostname with letters, digits, and hyphens.", 422)
+    name = _hostname(hostname)
     current = _refresh_host(store).host
     if current.connected:
         return view(store)
@@ -165,18 +143,16 @@ def join_host(store, auth_key: Any, hostname: Any = "") -> dict[str, Any]:
     return view(store)
 
 
-def scan(store, *, api=None) -> dict[str, Any]:
-    state = _tailscale_state.read(store)
-    if not _configured(state):
-        raise _error("Connect Tailscale in Factory Settings before scanning devices.", 409)
-    devices = (api or _api(state)).list_devices()
+def scan(store) -> dict[str, Any]:
     state = _refresh_host(store)
+    if not state.host.connected:
+        raise _error("Join the Factory Host to the tailnet before scanning devices.", 409)
     records = [row for row in _state.read(store).devices if row.access_state != "removed"]
-    rows = [_scan_row(item, state, records) for item in devices]
+    rows = [_host_row(state, records)]
+    rows.extend(_scan_row(peer, state, records) for peer in state.peers)
     rows.sort(key=lambda row: (_STATUS_ORDER.get(row["status"], 9), row["name"].casefold()))
 
     def mark_scanned(value: TailscaleState) -> TailscaleState:
-        value.credentials.verified_at = now_iso()
         value.scanned_at = now_iso()
         return value
 
@@ -184,48 +160,56 @@ def scan(store, *, api=None) -> dict[str, Any]:
     return {"host": state.host.model_dump(), "devices": rows, "scanned_at": state.scanned_at}
 
 
-_STATUS_ORDER = {"connected": 0, "ready": 1, "needs_approval": 2, "unreachable": 3, "offline": 4}
-
-
-def _scan_row(device: dict[str, Any], state: TailscaleState, records: list[DeviceRecord]) -> dict[str, Any]:
-    node_id = _text(device.get("nodeId")) or _text(device.get("id")) or ""
-    device_id = _text(device.get("id")) or node_id
-    dns_name = _text(device.get("name"))
-    hostname = _text(device.get("hostname")) or (dns_name or "").split(".")[0] or "Tailscale device"
-    addresses = _addresses(device.get("addresses"))
-    peer = _peer_for_addresses(state.peers, addresses)
-    authorized = device.get("authorized") is not False
-    last_seen = _text(device.get("lastSeen"))
-    online = peer.online if peer else _recent(last_seen)
-    reachable = bool(peer and peer.online)
-    record = _linked_record(records, device_id, hostname, dns_name, addresses)
-    status = (
-        "connected" if record is not None
-        else "needs_approval" if not authorized
-        else "ready" if online and reachable
-        else "unreachable" if online
-        else "offline"
-    )
+def _scan_row(peer: TailscalePeer, state: TailscaleState, records: list[DeviceRecord]) -> dict[str, Any]:
+    name = peer.hostname or (peer.dns_name or "").split(".")[0] or "Tailscale device"
+    record = _linked_record(records, peer.id, name, peer.dns_name, peer.addresses)
+    status = "connected" if record is not None else "offline" if not peer.online or peer.expired else "ready"
     return {
-        "id": device_id,
-        "node_id": node_id,
-        "name": hostname[:120],
-        "hostname": hostname[:120],
-        "dns_name": dns_name,
-        "os": _text(device.get("os")),
-        "addresses": addresses,
-        "tags": _texts(device.get("tags")),
-        "user": _text(device.get("user")),
-        "authorized": authorized,
-        "last_seen": last_seen,
-        "client_version": _text(device.get("clientVersion")),
-        "online": online,
-        "reachable": reachable,
-        "route": "direct" if peer and peer.direct else "relay" if peer and peer.relay else "unknown",
-        "relay": peer.relay if peer else None,
-        "is_factory_host": _is_factory_host(state.host, node_id, dns_name, addresses),
+        "id": peer.id,
+        "node_id": peer.id,
+        "name": name[:120],
+        "hostname": name[:120],
+        "dns_name": peer.dns_name,
+        "os": peer.os,
+        "addresses": list(peer.addresses),
+        "tags": list(peer.tags),
+        "user": peer.user,
+        "last_seen": peer.last_seen,
+        "expired": peer.expired,
+        "key_expiry": peer.key_expiry,
+        "online": peer.online,
+        "route": "direct" if peer.direct else "relay" if peer.relay else "unknown",
+        "relay": peer.relay,
+        "is_factory_host": _is_factory_host(state.host, peer.id, peer.dns_name, peer.addresses),
         "trusted_device_id": record.id if record else None,
         "status": status,
+    }
+
+
+def _host_row(state: TailscaleState, records: list[DeviceRecord]) -> dict[str, Any]:
+    host = state.host
+    node_id = host.id or ""
+    name = host.hostname or "Factory Host"
+    record = _linked_record(records, node_id, name, host.dns_name, host.addresses) if node_id else None
+    return {
+        "id": node_id or host.dns_name or (host.addresses[0] if host.addresses else "factory-host"),
+        "node_id": node_id or host.dns_name or "",
+        "name": name[:120],
+        "hostname": name[:120],
+        "dns_name": host.dns_name,
+        "os": host.os,
+        "addresses": list(host.addresses),
+        "tags": list(host.tags),
+        "user": None,
+        "last_seen": None,
+        "expired": False,
+        "key_expiry": host.key_expiry,
+        "online": True,
+        "route": "unknown",
+        "relay": None,
+        "is_factory_host": True,
+        "trusted_device_id": record.id if record else None,
+        "status": "connected" if record else "ready",
     }
 
 
@@ -239,35 +223,46 @@ def link_probe(store, pairing_url: str, device_id: str) -> dict[str, Any]:
     return linked
 
 
-def verify_pairing_device(store, device_id: str, pairing_url: str, *, api=None) -> dict[str, Any]:
-    """Prove a Pairing URL names the scanned Tailscale device before contacting it."""
-    state = _tailscale_state.read(store)
-    if not _configured(state):
-        raise _error("Connect Tailscale in Factory Settings before connecting a scanned device.", 409)
-    if not _tailscale_api.valid_device_id(device_id or ""):
+def verify_pairing_device(store, device_id: str, pairing_url: str) -> dict[str, Any]:
+    """Prove a Pairing URL names the Factory Host's scanned device before contacting it."""
+    state = _refresh_host(store)
+    if not state.host.connected:
+        raise _error("Join the Factory Host to the tailnet before connecting a scanned device.", 409)
+    if state.host.id and device_id == state.host.id:
+        raise _error("This is the Factory Host. Choose the computer you want it to reach.", 422)
+    if not _DEVICE_ID.match(device_id or ""):
         raise _error("Choose a Tailscale device to connect.", 422)
-    device = (api or _api(state)).get_device(device_id)
+    peer = next((item for item in state.peers if item.id == device_id), None)
+    if peer is None:
+        raise _error(
+            "That Tailscale device is not visible to the Factory Host. Bring it online and check that your "
+            "tailnet policy lets the host see it, then scan again.",
+            404,
+        )
     origin = _tailnet.pairing_origin(pairing_url)
     if origin is None:
         raise _error("Enter the Pairing URL shown by T3 Code on the device.", 422)
     hostname = urlsplit(origin).hostname or ""
-    addresses = _addresses(device.get("addresses"))
-    dns_name = _text(device.get("name"))
-    plain = _text(device.get("hostname")) or (dns_name or "").split(".")[0]
-    if _is_factory_host(state.host, _text(device.get("nodeId")) or "", dns_name, addresses):
+    plain = peer.hostname or (peer.dns_name or "").split(".")[0]
+    if _is_factory_host(state.host, peer.id, peer.dns_name, peer.addresses):
         raise _error("This is the Factory Host. Choose the computer you want it to reach.", 422)
-    if not _names_device(hostname, addresses, dns_name, plain):
-        expected = ", ".join(addresses) or dns_name or plain or "its Tailscale address"
+    if peer.expired:
+        raise _error(
+            f"Tailscale reports that {plain or device_id}'s key expired. Sign in on that device, then scan again.",
+            422,
+        )
+    if not _names_device(hostname, peer.addresses, peer.dns_name, plain):
+        expected = ", ".join(peer.addresses) or peer.dns_name or plain or "its Tailscale address"
         raise _error(
             f"The Pairing URL names {hostname}, but Tailscale device {plain or device_id} is {expected}. "
             "Open T3 Code on that device and copy its Pairing URL.",
             422,
         )
     return {
-        "device_id": _text(device.get("id")) or device_id,
-        "name": (plain or dns_name or "Tailscale device")[:120],
-        "addresses": addresses,
-        "dns_name": dns_name,
+        "device_id": peer.id or device_id,
+        "name": (plain or peer.dns_name or "Tailscale device")[:120],
+        "addresses": list(peer.addresses),
+        "dns_name": peer.dns_name,
     }
 
 
@@ -320,6 +315,8 @@ def _linked_record(
         link = row.tailscale if isinstance(row.tailscale, dict) else {}
         if link.get("device_id") == device_id:
             return row
+        if link and hostname and str(link.get("name") or "").casefold() == hostname.casefold():
+            return row
         host = (urlsplit(row.origin).hostname or "").casefold().rstrip(".")
         if host and (host in {item.casefold() for item in addresses} or host in names):
             return row
@@ -349,11 +346,6 @@ def _normalized_address(value: str) -> str | None:
         return None
 
 
-def _peer_for_addresses(peers: list[TailscalePeer], addresses: list[str]) -> TailscalePeer | None:
-    wanted = set(addresses)
-    return next((peer for peer in peers if wanted.intersection(peer.addresses)), None)
-
-
 def _peer_for_origin(peers: list[TailscalePeer], origin: str) -> TailscalePeer | None:
     host = (urlsplit(origin).hostname or "").casefold().rstrip(".")
     return next(
@@ -376,32 +368,6 @@ def _is_factory_host(host: TailscaleHost, node_id: str, dns_name: str | None, ad
     return bool(set(host.addresses).intersection(addresses))
 
 
-def _recent(value: str | None) -> bool:
-    if not value:
-        return False
-    from datetime import UTC, datetime
-
-    try:
-        seen = datetime.fromisoformat(value)
-    except ValueError:
-        return False
-    if seen.tzinfo is None:
-        seen = seen.replace(tzinfo=UTC)
-    return (datetime.now(UTC) - seen).total_seconds() <= _ONLINE_SECONDS
-
-
-def _addresses(value: Any) -> list[str]:
-    if not isinstance(value, list):
-        return []
-    return [str(item) for item in value if isinstance(item, str) and _normalized_address(item)][:10]
-
-
-def _texts(value: Any) -> list[str]:
-    if not isinstance(value, list):
-        return []
-    return [str(item)[:120] for item in value if isinstance(item, str) and item][:20]
-
-
 def _text(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
@@ -412,4 +378,6 @@ def _text(value: Any) -> str | None:
 def _detail(exc: Exception) -> str:
     text = str(exc).strip().splitlines()
     line = text[0] if text else "the command failed."
-    return re.sub(r"tskey-[A-Za-z0-9_-]+", "tskey-…", line)[:300]
+    line = re.sub(r"tskey-[A-Za-z0-9_-]+", "tskey-…", line)
+    line = re.sub(r"https://login\.tailscale\.com/a/[A-Za-z0-9]+", "https://login.tailscale.com/a/…", line)
+    return line[:300]

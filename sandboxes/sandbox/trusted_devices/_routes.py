@@ -28,10 +28,9 @@ class ProbeBody(BaseModel):
     tailscale_device_id: str | None = None
 
 
-class TailscaleBody(BaseModel):
-    client_id: str = ""
-    client_secret: str = ""
-    tailnet: str = "-"
+class TailscaleLoginBody(BaseModel):
+    hostname: str = ""
+    tag: str = ""
 
 
 class TailscaleHostBody(BaseModel):
@@ -75,14 +74,9 @@ def tailscale_connection():
     return _call(_tailscale_service.view, _store())
 
 
-@management_router.post("/tailscale")
-def save_tailscale_connection(body: TailscaleBody):
-    return _call(_tailscale_service.save, _store(), body.client_id, body.client_secret, body.tailnet)
-
-
-@management_router.delete("/tailscale")
-def remove_tailscale_connection():
-    return _call(_tailscale_service.remove, _store())
+@management_router.post("/tailscale/host/login")
+def login_tailscale_host(body: TailscaleLoginBody):
+    return _call(_tailscale_service.login_host, _store(), body.hostname, body.tag)
 
 
 @management_router.post("/tailscale/host/check")
