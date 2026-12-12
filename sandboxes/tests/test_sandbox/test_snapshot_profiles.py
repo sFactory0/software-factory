@@ -53,7 +53,7 @@ def launch_profiles(tmp_path, monkeypatch):
     for transport in transports.values():
         transport.pool.status({})
     launcher = SandboxLauncher(
-        repo_root=tmp_path, build_image_fn=MagicMock(), load_pubkey_fn=lambda: "test-key",
+        client=MagicMock(), repo_root=tmp_path, build_image_fn=MagicMock(), load_pubkey_fn=lambda: "test-key",
         resolve_provenance_fn=lambda _: {},
         sandbox_claims_fn=lambda *args, **kw: sandbox_claims(
             *args, backend=backend, transport_for=lambda adapter, config: transports[adapter.name], **kw),

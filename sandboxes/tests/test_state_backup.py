@@ -2,11 +2,13 @@
 
 import os
 import stat
+import sqlite3
 
 import pytest
 
 from sandbox import age_passphrase as age
 from sandbox.apps import FactoryAppRecord, FactoryStateStore
+from sandbox.apps._sqlite_io import _open_plain_snapshot, _serialize_snapshot
 from sandbox.state_cli import PLAIN_BACKUP_WARNING, PASSPHRASE_ENV, main
 from test_credentials_transfer.ct_support import AGE_AVAILABLE, age_decrypt
 
@@ -129,3 +131,26 @@ def test_the_encrypted_backup_opens_with_the_age_command_as_a_database(db, tmp_p
     main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--encrypt"])
     assert age_decrypt(out, PASSPHRASE, tmp_path / "x.db") == 0
     assert (tmp_path / "x.db").read_bytes().startswith(b"SQLite format 3")
+
+
+def test_the_sqlite_fallback_helpers_round_trip_without_native_serialization(tmp_path):
+    source = sqlite3.connect(":memory:")
+    try:
+        source.execute("CREATE TABLE sample (value INTEGER)")
+        source.execute("INSERT INTO sample VALUES (7)")
+        source.commit()
+
+        class _NoSerialize:
+            def backup(self, target):
+                source.backup(target)
+
+        plain = _serialize_snapshot(_NoSerialize(), tmp_path / "source.db")
+    finally:
+        source.close()
+
+    assert plain.startswith(b"SQLite format 3")
+    restored = _open_plain_snapshot(plain)
+    try:
+        assert restored.execute("SELECT value FROM sample").fetchall() == [(7,)]
+    finally:
+        restored.close()

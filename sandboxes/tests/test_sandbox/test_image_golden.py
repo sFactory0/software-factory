@@ -104,6 +104,7 @@ GOLDEN_BASE_IMAGE_APT_PACKAGES = (
     "libxrandr2",
     "libxkbcommon0",
     "libgbm1",
+    "libatomic1",
     "libasound2t64",
     "libexpat1",
     "fontconfig",
