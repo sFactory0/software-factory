@@ -211,7 +211,9 @@ function probeCommand() {
     "printf 'hostname=%s\\n' \"$(hostname 2>/dev/null || uname -n 2>/dev/null || echo unknown)\"",
     "printf 'user=%s\\n' \"$(id -un 2>/dev/null || echo unknown)\"",
     "printf 'home=%s\\n' \"$HOME\"",
-    "for tool in curl openssl ssh-keygen ssh git; do if command -v \"$tool\" >/dev/null 2>&1; then printf 'tool.%s=yes\\n' \"$tool\"; else printf 'tool.%s=no\\n' \"$tool\"; fi; done",
+    "for tool in curl openssl ssh-keygen ssh git docker openshell; do if command -v \"$tool\" >/dev/null 2>&1; then printf 'tool.%s=yes\\n' \"$tool\"; else printf 'tool.%s=no\\n' \"$tool\"; fi; done",
+    "if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then printf 'tool.docker_running=yes\\n'; else printf 'tool.docker_running=no\\n'; fi",
+    "if [ -r /sys/kernel/security/lsm ] && grep -qw landlock /sys/kernel/security/lsm 2>/dev/null; then printf 'tool.landlock=yes\\n'; else printf 'tool.landlock=no\\n'; fi",
     "printf '%s%s\\n' '__SF_PROBE_' 'END__'",
   ].join("; ");
 }
@@ -238,6 +240,10 @@ function parseProbe(output) {
       sshKeygen: values["tool.ssh-keygen"] === "yes",
       ssh: values["tool.ssh"] === "yes",
       git: values["tool.git"] === "yes",
+      docker: values["tool.docker"] === "yes",
+      dockerRunning: values["tool.docker_running"] === "yes",
+      openshell: values["tool.openshell"] === "yes",
+      landlock: values["tool.landlock"] === "yes",
     },
   };
 }

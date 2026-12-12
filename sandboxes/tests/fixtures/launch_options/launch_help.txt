@@ -1,10 +1,10 @@
 usage: modal-sandbox [-h] [--remote] [--endpoint-url URL] [--snapshot SANDBOX_ID]
                      [--from-snapshot IMAGE_ID] [--snapshot-ttl DAYS] [--snapshot-timeout SECONDS]
-                     [--terminate] [-n NAME] [-b GITHUB_BRANCH] [--full-clone] [-r REPO]
-                     [--testing] [--react-native] [--modal] [--profile PROFILE]
-                     [--metro-port METRO_PORT] [--vm] [--memory GB] [--no-cloudflare]
-                     [--no-ssh-config] [--sops] [--xfce] [--xfce-port XFCE_PORT]
-                     [--xfce-password XFCE_PASSWORD]
+                     [--terminate] [-n NAME] [-b GITHUB_BRANCH] [--backend BACKEND]
+                     [--backend-device BACKEND_DEVICE] [--full-clone] [-r REPO] [--testing]
+                     [--react-native] [--modal] [--profile PROFILE] [--metro-port METRO_PORT]
+                     [--vm] [--memory GB] [--no-cloudflare] [--no-ssh-config] [--sops] [--xfce]
+                     [--xfce-port XFCE_PORT] [--xfce-password XFCE_PASSWORD]
 
 Launch a repository in a Modal Sandbox (Standard Container or Linux VM) with SSH & Cloudflare Ingress
 
@@ -26,6 +26,10 @@ options:
   -b GITHUB_BRANCH, --github-branch GITHUB_BRANCH
                         Git branch to checkout. Only branches are supported (not tags or commits).
                         Default: main
+  --backend BACKEND     Sandbox Backend to launch in: modal (default) or openshell on a qualified
+                        Trusted Device.
+  --backend-device BACKEND_DEVICE
+                        Trusted Device id (or exact name) for --backend openshell.
   --full-clone          Clone complete Git commit history instead of default shallow clone
                         (--depth 50).
   -r REPO, --repo REPO  Target GitHub repository name (e.g. owner/repo or shorthand repo). When
@@ -65,6 +69,8 @@ Subcommands:
   modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)
   modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)
   modal-sandbox state <migrate|import-decisions|backup|restore>   Migrate state, import Decisions, and backup/restore SQLite
+  modal-sandbox workstation [--json]             Show this workstation's identity and capabilities
+  modal-sandbox openshell <dockerfile|context>   Render the OpenShell image from the shared Image Manifest
   modal-sandbox t3-usage <import|verify|status|compact|prune|backup|restore>   Manage Factory Host T3 usage store
   modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features
   modal-sandbox automations <register|check>     Register or check a Factory Automation Task

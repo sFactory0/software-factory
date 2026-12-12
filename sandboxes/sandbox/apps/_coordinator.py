@@ -412,7 +412,7 @@ class LaunchCoordinator:
         snapshotable = {
             rec.sandbox_id
             for rec in self.store.list_sandbox_features()
-            if parse_launch_configuration(rec.launch_config) is not None
+            if rec.backend == "modal" and parse_launch_configuration(rec.launch_config) is not None
         }
         return [
             self._to_app_view(app, snapshots, liveness_cache=liveness_cache, snapshotable_sandboxes=snapshotable)

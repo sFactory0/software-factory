@@ -43,6 +43,8 @@ export function requirementsFor(body: ReturnType<typeof launchRequestBody>): Fea
 export function isEligible(sandbox: SandboxSummary, required: FeatureRequirements): boolean {
   const features = sandbox.features;
   if (!features || !features.t3) return false;
+  // The Builder's launch, snapshot, and workspace flow is Modal-only in the initial OpenShell scope.
+  if (sandbox.backend === "openshell" || features.backend === "openshell") return false;
   if (!(sandbox.running || sandbox.booting)) return false;
   if ((features.profile ?? null) !== required.profile || Boolean(features.testing) !== required.testing) return false;
   const recorded = features as Record<string, unknown>;

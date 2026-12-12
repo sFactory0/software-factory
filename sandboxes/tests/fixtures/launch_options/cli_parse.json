@@ -1,5 +1,7 @@
 {
   "--name box": {
+    "backend": "modal",
+    "backend_device": null,
     "endpoint_url": null,
     "from_snapshot": null,
     "full_clone": false,
@@ -26,6 +28,8 @@
     "xfce_port": 3000
   },
   "--name box --from-snapshot im-1": {
+    "backend": "modal",
+    "backend_device": null,
     "endpoint_url": null,
     "from_snapshot": "im-1",
     "full_clone": false,
@@ -52,6 +56,8 @@
     "xfce_port": 3000
   },
   "--name box --react-native --metro-port 9000": {
+    "backend": "modal",
+    "backend_device": null,
     "endpoint_url": null,
     "from_snapshot": null,
     "full_clone": false,
@@ -78,6 +84,8 @@
     "xfce_port": 3000
   },
   "--name box --testing": {
+    "backend": "modal",
+    "backend_device": null,
     "endpoint_url": null,
     "from_snapshot": null,
     "full_clone": false,
@@ -104,6 +112,8 @@
     "xfce_port": 3000
   },
   "--name box --vm --memory 3 --no-cloudflare --sops --modal --profile p": {
+    "backend": "modal",
+    "backend_device": null,
     "endpoint_url": null,
     "from_snapshot": null,
     "full_clone": false,
@@ -130,6 +140,8 @@
     "xfce_port": 3000
   },
   "--name box --xfce --xfce-port 6080 --xfce-password pw --no-ssh-config": {
+    "backend": "modal",
+    "backend_device": null,
     "endpoint_url": null,
     "from_snapshot": null,
     "full_clone": false,
@@ -158,6 +170,8 @@
   "--snapshot sb-1 --terminate --snapshot-ttl 7 --snapshot-timeout 9": {
     "_snapshot_timeout_specified": true,
     "_snapshot_ttl_specified": true,
+    "backend": "modal",
+    "backend_device": null,
     "endpoint_url": null,
     "from_snapshot": null,
     "full_clone": false,
@@ -184,6 +198,8 @@
     "xfce_port": 3000
   },
   "-r o/r -b dev --full-clone --test --remote --endpoint-url https://x": {
+    "backend": "modal",
+    "backend_device": null,
     "endpoint_url": "https://x",
     "from_snapshot": null,
     "full_clone": true,

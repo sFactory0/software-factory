@@ -7,6 +7,7 @@ import {
   type LaunchOptionValues,
   type LaunchResponse,
   type ProfileInfo,
+  type TrustedDevice,
 } from "@dashboard/types";
 import { Box, Code2, Loader2, Plus, X } from "lucide-react";
 import { consumeSseStream, copyToClipboard, extractApiError, formatUsdCost } from "@/lib/format";
@@ -22,7 +23,8 @@ import { createSignInPreviewObserver, emptySignInPreview, reviewedSignInPreview 
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
-import { FreshDialogLaunchOptions, ProfileOptionSelect } from "./launch-option-controls";
+import { FreshDialogLaunchOptions, ProfileOptionSelect, SandboxBackendSelect } from "./launch-option-controls";
+import { trustedDevicesApi } from "@/lib/trusted-devices-api";
 
 export interface FreshSandboxModalProps {
   open: boolean;
@@ -50,15 +52,21 @@ function FreshSandboxModalContent({
   t3Connect,
   defaultRepository = "",
 }: FreshSandboxModalProps) {
-  const launchBlocked = useBlockedReason("launch-sandbox") !== null;
+  const modalLaunchBlocked = useBlockedReason("launch-sandbox") !== null;
   const activeProf = profiles.find((p) => p.active)?.name || profiles[0]?.name || "";
   const defaultProfile = selectedProfile !== "all" ? selectedProfile : activeProf;
-
   const [mode, setMode] = useState<"repo" | "standalone">("repo");
   const [optionValues, setOptionValues] = useState<LaunchOptionValues>(() => ({
     ...initialFreshOptionValues(),
     profile: defaultProfile,
   }));
+  const backend = typeof optionValues.backend === "string" ? optionValues.backend : "modal";
+  const backendDevice = typeof optionValues.backend_device === "string" ? optionValues.backend_device : "";
+  const openShell = backend === "openshell";
+  const launchBlocked = !openShell && modalLaunchBlocked;
+  const [devices, setDevices] = useState<TrustedDevice[]>([]);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
+  const [devicesLoading, setDevicesLoading] = useState(false);
   const profile = typeof optionValues.profile === "string" ? optionValues.profile : "";
   const [profileTouched, setProfileTouched] = useState(false);
   const [acceptedProfile, setAcceptedProfile] = useState<string | null>(null);
@@ -108,12 +116,28 @@ function FreshSandboxModalContent({
     profileController.dispose();
   }, [allProfilesController, profileController]);
 
+  useEffect(() => {
+    if (!openShell) return;
+    const controller = new AbortController();
+    setDevicesLoading(true);
+    setDevicesError(null);
+    trustedDevicesApi
+      .list(controller.signal)
+      .then((response) => setDevices(response.devices))
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setDevicesError(error instanceof Error ? error.message : "Trusted Devices could not be loaded.");
+      })
+      .finally(() => setDevicesLoading(false));
+    return () => controller.abort();
+  }, [openShell]);
+
   const recordedUsage = recordedUsageForProfile(
     profile,
     allProfilesState.data,
     profileState.data,
   );
-  const usageOverLimit = isProfileUsageOverThreshold(recordedUsage);
+  const usageOverLimit = !openShell && isProfileUsageOverThreshold(recordedUsage);
   const acceptedUsage = acceptedProfile === profile;
   const [repo, setRepo] = useState(defaultRepository);
   const [githubBranch, setGithubBranch] = useState("main");
@@ -132,13 +156,14 @@ function FreshSandboxModalContent({
     acceptedUsage,
     submitting,
     launchBlocked,
-    Boolean(reviewedSignIns),
+    openShell || Boolean(reviewedSignIns),
   );
 
   useEffect(() => {
+    if (openShell) return;
     void signInObserver.load(profile);
     return () => signInObserver.cancel();
-  }, [signInObserver, profile]);
+  }, [signInObserver, profile, openShell]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -158,10 +183,22 @@ function FreshSandboxModalContent({
       onToast("Sandbox App Name is required in standalone mode.", "error");
       return;
     }
+    if (openShell && !backendDevice) {
+      onToast("Select a qualified Trusted Device for the OpenShell sandbox.", "error");
+      return;
+    }
 
     setSubmitting(true);
     const streamLogs: string[] = ["Initiating sandbox launch pipeline..."];
     setLogs(streamLogs);
+    const optionPayload = buildFreshOptionPayload(optionValues, mode);
+    if (openShell) {
+      optionPayload.vm = false;
+      optionPayload.memory = null;
+      optionPayload.profile = null;
+      optionPayload.backend = "openshell";
+      optionPayload.backend_device = backendDevice;
+    }
 
     try {
       const res = await fetch("/api/sandboxes/stream", {
@@ -175,7 +212,7 @@ function FreshSandboxModalContent({
           testing,
           name: name.trim() || null,
           t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3ConnectRequested),
-          ...buildFreshOptionPayload(optionValues, mode),
+          ...optionPayload,
         }),
       });
 
@@ -270,23 +307,47 @@ function FreshSandboxModalContent({
               </button>
             </div>
 
-            <ProfileOptionSelect
-              profiles={profiles}
-              value={profile}
-              onChange={(nextProfile) => {
-                setProfileTouched(true);
-                setAcceptedProfile(null);
-                setOptionValues((prev) => ({ ...prev, profile: nextProfile }));
+            <SandboxBackendSelect
+              backend={backend}
+              device={backendDevice}
+              devices={devices}
+              onBackendChange={(next) => {
+                setOptionValues((previous) => ({
+                  ...previous,
+                  backend: next,
+                  backend_device: next === "openshell" ? previous.backend_device : null,
+                }));
               }}
+              onDeviceChange={(next) => setOptionValues((previous) => ({ ...previous, backend_device: next }))}
             />
-            {autoSelectionApplies && (
-              <p className="-mt-3 text-[11px] text-muted" aria-live="polite">
-                {automaticSelection
-                  ? `Lowest Recorded Usage: ${automaticSelection.profile} · ${formatUsdCost(automaticSelection.usage.metered_cost_usd)} this month`
-                  : allProfilesState.loading || (!allProfilesState.data && !allProfilesState.error)
-                    ? "Recorded Usage loading…"
-                    : `Recorded Usage unavailable; using ${activeProf}`}
-              </p>
+            {openShell && devicesLoading && (
+              <p className="-mt-2 text-[11px] text-muted" aria-live="polite">Loading Trusted Devices…</p>
+            )}
+            {openShell && devicesError && (
+              <p className="-mt-2 text-[11px] text-error" role="alert">{devicesError}</p>
+            )}
+
+            {!openShell && (
+              <>
+                <ProfileOptionSelect
+                  profiles={profiles}
+                  value={profile}
+                  onChange={(nextProfile) => {
+                    setProfileTouched(true);
+                    setAcceptedProfile(null);
+                    setOptionValues((prev) => ({ ...prev, profile: nextProfile }));
+                  }}
+                />
+                {autoSelectionApplies && (
+                  <p className="-mt-3 text-[11px] text-muted" aria-live="polite">
+                    {automaticSelection
+                      ? `Lowest Recorded Usage: ${automaticSelection.profile} · ${formatUsdCost(automaticSelection.usage.metered_cost_usd)} this month`
+                      : allProfilesState.loading || (!allProfilesState.data && !allProfilesState.error)
+                        ? "Recorded Usage loading…"
+                        : `Recorded Usage unavailable; using ${activeProf}`}
+                  </p>
+                )}
+              </>
             )}
 
             {mode === "repo" ? (
@@ -342,6 +403,7 @@ function FreshSandboxModalContent({
                   <FreshDialogLaunchOptions
                     scope="repo"
                     values={optionValues}
+                    backend={backend}
                     onChange={setOptionValues}
                   />
                 </div>
@@ -367,10 +429,11 @@ function FreshSandboxModalContent({
             <FreshDialogLaunchOptions
               scope="all"
               values={optionValues}
+              backend={backend}
               onChange={setOptionValues}
             />
 
-            {t3Connect.status === "signed_in" && (
+            {!openShell && t3Connect.status === "signed_in" && (
               <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">
                 <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => setT3ConnectChoice(event.currentTarget.checked)} />
                 <span><span className="font-medium text-ink">Link to T3 Connect</span><span className="block text-muted">Request an account link when this sandbox starts.</span></span>
@@ -379,8 +442,10 @@ function FreshSandboxModalContent({
 
             <BlockedNotice featureId="central-config-store" />
 
-            <LaunchSignInPreview view={signInView} profile={profile}
-              disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />
+            {!openShell && (
+              <LaunchSignInPreview view={signInView} profile={profile}
+                disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />
+            )}
 
             {(logs.length > 0 || submitting) && (
               <div className="space-y-1.5 pt-1">

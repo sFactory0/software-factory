@@ -33,7 +33,7 @@ from sandbox.t3_usage._tokens import mint_launch_usage_env
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.launch_options import apply_launch_options, launch_values, resolve_snapshot_launch_request
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
-from sandbox.agent_config._compiler import compile_files, resolve_effective_spec
+from sandbox.agent_config._compiler import install_modal_context, resolve_effective_spec
 from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.t3 import configure_t3 as _configure_t3
 from shared.image import REMOTE_STARTUP_SCRIPT, build_sandbox_image, load_ssh_pub_key
@@ -158,7 +158,6 @@ class SandboxLauncher:
         effective_spec, spec_note = resolve_effective_spec({**os.environ, **creds.extra_env})
         if spec_note:
             self._emit_log(f"ℹ️ {spec_note}")
-        compiled_defaults = compile_files(effective_spec)
         on_host = host_config.on_factory_host()
         has_gh_token = bool(host_config.github_token()) if on_host else bool(creds.gh_token or os.environ.get("GH_TOKEN"))
 
@@ -322,6 +321,11 @@ class SandboxLauncher:
         if target_repo: env["GH_REPO"] = target_repo
         if org_name: env["GH_ORG"] = org_name
         env.update(effects.env)  # Launch Options: variables, tunnel ports and volumes come from the registry
+        compiled_defaults = install_modal_context(
+            env, effective_spec, request=req, sandbox_name=sandbox_name,
+            repository=target_repo_name, has_github=has_gh_token,
+            effects_env=effects.env, has_t3=snapshot_t3 is not False,
+        )
         if "MODAL_PROFILE" not in env and os.environ.get("MODAL_PROFILE"): env["MODAL_PROFILE"] = os.environ["MODAL_PROFILE"]
         encrypted_ports, volumes, memory_gb = effects.encrypted_ports, effects.volumes, effects.memory_gb
         # A snapshot without T3 is launched as testing, but it has no T3 usage to sync, so persistence stays off.
@@ -479,8 +483,13 @@ def launch_sandbox(
     repo_root: Path | None = None,
     register_ssh_config: bool = False,
     **kwargs: Any,
-) -> RunningSandbox:
-    """Convenience functional seam delegating to SandboxLauncher."""
+) -> Any:
+    """Convenience functional seam dispatching to the selected Sandbox Backend."""
+    if req.backend == "openshell":
+        from sandbox.apps._store import get_default_store
+        from sandbox.openshell._launch import launch as launch_openshell
+
+        return launch_openshell(req, store=get_default_store(), log_cb=kwargs.get("log_cb"))
     return SandboxLauncher.run(
         req=req,
         repo_root=repo_root,

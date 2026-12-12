@@ -16,6 +16,36 @@ MEMORY_ERROR = "--memory must be positive GB and can only be used with --vm."
 
 LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
     LaunchOption(
+        "backend", "--backend", "value", "modal",
+        "Sandbox Backend to launch in: modal (default) or openshell on a qualified Trusted Device.",
+        doc='Choose the Sandbox Backend: `modal` or `openshell`. OpenShell uses the same Image Manifest on a Trusted Device.',
+        dashboard=DashboardControl(
+            label="Sandbox Backend",
+            description="Modal runs in the cloud. OpenShell runs on a qualified Trusted Device.",
+            order=0,
+            fresh="editable",
+            snapshot="omitted",
+            fresh_default="modal",
+            retained=False,
+        ),
+    ),
+    LaunchOption(
+        "backend_device", "--backend-device", "value", None,
+        "Trusted Device id (or exact name) for --backend openshell.",
+        requires=("backend",),
+        requires_error="--backend-device can only be used with --backend openshell.",
+        doc='Target Trusted Device for an `openshell` launch.',
+        dashboard=DashboardControl(
+            label="Trusted Device",
+            description="The Linux x86_64 Trusted Device that runs the OpenShell sandbox.",
+            order=1,
+            fresh="editable",
+            snapshot="omitted",
+            fresh_default=None,
+            retained=False,
+        ),
+    ),
+    LaunchOption(
         "full_clone", "--full-clone", "switch", False,
         "Clone complete Git commit history instead of default shallow clone (--depth 50).",
         env=(EnvVar("FULL_CLONE", _ON),),

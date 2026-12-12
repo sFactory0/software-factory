@@ -1,6 +1,6 @@
 # Software Factory
 
-Provision Modal development sandboxes, manage persistent PostgreSQL and S3 resources, and scaffold applications from a shared starter template.
+Provision development sandboxes on Modal or NVIDIA OpenShell, manage persistent PostgreSQL and S3 resources, and scaffold applications from a shared starter template.
 
 | Subsystem | Purpose |
 | :--- | :--- |
@@ -23,6 +23,7 @@ flowchart LR
     DeploymentBackend --> Resources
     ControlPlane --> Launcher
     Launcher --> Sandbox["Modal container or VM<br/>SSH, T3 Code, optional Cloudflare ingress"]
+    Launcher --> OpenShell["OpenShell sandbox<br/>on a Trusted Device"]
     Template["app-template/"] --> Scaffold["create-app"]
     Scaffold --> App["Application repository"]
     App --> Deploy["deploy-app over SSH"]
@@ -55,7 +56,7 @@ pnpm install
 
 ## Local development
 
-Run the whole factory on your own machine as a **Local Factory**: the Factory Dashboard, the Factory Backend, and a local SQLite database. Development Sandboxes still launch on Modal, and the VPS **Factory Host** stays the way to run the factory always-on. You need **Python 3.11+**, **Node.js 20+**, **pnpm 10.31.0**, and **Git**; no `.env` is needed.
+Run the whole factory on your own machine as a **Local Factory**: the Factory Dashboard, the Factory Backend, and a local SQLite database. Development Sandboxes still launch on Modal by default; a Trusted Device registered to the Local Factory can also host an OpenShell sandbox, and the VPS **Factory Host** stays the way to run the factory always-on. You need **Python 3.11+**, **Node.js 20+**, **pnpm 10.31.0**, and **Git**; no `.env` is needed.
 
 ```bash
 git clone https://github.com/YoungMahesh/software-factory.git
@@ -97,7 +98,11 @@ modal-sandbox --repo my-org/my-repo
 # VM with Docker, or an interactive XFCE desktop
 modal-sandbox --name vm-box --vm --no-cloudflare
 modal-sandbox --name desktop-box --xfce
+modal-sandbox --remote --backend openshell --backend-device <trusted-device> --repo my-org/my-repo
+modal-sandbox workstation --json
 ```
+
+`--backend modal` is the default. `--backend openshell` builds the same Image Manifest with Docker on a qualified Linux x86_64 Trusted Device and starts T3 Code inside the sandbox; the Factory Dashboard's Fresh Launch dialog offers the same backend and device choice. OpenShell is initially limited to the repository, browser, T3, and Modal tooling layers: VM, XFCE, React Native, SOPS, snapshots, and Modal Profiles remain Modal-only and are refused with a clear message. Readiness (Linux x86_64, running Docker, OpenShell CLI) appears under **Factory Settings → Devices**. `modal-sandbox workstation` prints the Workstation Context (`--json` for the machine-readable document) that every agent receives: kind, backend, isolation, parent device, repository, Image Manifest revision, capabilities, and access.
 
 With `--vm`, `--memory N` sizes the swapfile to 2 x N GB (2 GB by default); VM RAM is burstable up to 16 GB.
 

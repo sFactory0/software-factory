@@ -41,6 +41,23 @@ def access_from(values: dict[str, str], available: dict) -> dict:
     }
 
 
+def device_with_openshell(device: dict, values: dict[str, str]) -> dict:
+    """Fold the installer's capability lines back into the device record, preserving probe data."""
+    result = dict(device)
+    tools = dict(result.get("tools") or {})
+    if "docker" in values:
+        tools["docker"] = values.get("docker") in {"ready", "not-running"}
+        tools["dockerRunning"] = values.get("docker") == "ready"
+    if "openshell" in values:
+        tools["openshell"] = values.get("openshell") == "ready"
+    if "landlock" in values:
+        tools["landlock"] = values.get("landlock") == "yes"
+    result["tools"] = tools
+    if values.get("arch"):
+        result["arch"] = values["arch"]
+    return result
+
+
 def install_command(origin: str, device_id: str, token: str) -> str:
     base = origin.rstrip("/")
     return (

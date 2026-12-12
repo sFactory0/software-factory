@@ -76,6 +76,29 @@ def test_installer_route_requires_the_bound_token(app, store, probe_device):
         assert response.headers["cache-control"] == "no-store"
 
 
+def test_openshell_image_route_serves_one_short_lived_build_context(app):
+    from sandbox.openshell import _tokens
+
+    token = _tokens.issue(b"gzip-context")
+    with TestClient(app) as http:
+        assert http.get(f"/api/device-access/openshell-image?id={token}").status_code == 401
+        assert http.get(
+            f"/api/device-access/openshell-image?id={token}",
+            headers={"Authorization": "Bearer wrong"},
+        ).status_code == 401
+        response = http.get(
+            f"/api/device-access/openshell-image?id={token}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 200
+        assert response.content == b"gzip-context"
+        assert response.headers["cache-control"] == "no-store"
+        assert http.get(
+            f"/api/device-access/openshell-image?id={token}",
+            headers={"Authorization": f"Bearer {token}"},
+        ).status_code == 401
+
+
 def test_install_and_bundle_routes_parse_form_fields_and_return_ciphertext(app, monkeypatch):
     captured: dict[str, tuple] = {}
 

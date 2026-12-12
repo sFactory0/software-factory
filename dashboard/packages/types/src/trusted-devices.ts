@@ -23,6 +23,24 @@ export const TrustedDeviceLastActionSchema = z
   })
   .strict();
 
+export const TrustedDeviceOpenShellSchema = z
+  .object({
+    ready: z.boolean(),
+    docker: z.boolean(),
+    docker_running: z.boolean(),
+    cli: z.boolean(),
+    landlock: z.boolean().optional().default(true),
+    reason: z.string().nullable(),
+  })
+  .strict();
+
+export const TrustedDeviceWorkstationSchema = z
+  .object({
+    kind: z.literal("trusted-device"),
+    openshell: TrustedDeviceOpenShellSchema,
+  })
+  .strict();
+
 export const TrustedDeviceSchema = z
   .object({
     id: z.string(),
@@ -36,6 +54,10 @@ export const TrustedDeviceSchema = z
         hostname: z.string().nullable(),
       })
       .strict(),
+    workstation: TrustedDeviceWorkstationSchema.optional().default({
+      kind: "trusted-device",
+      openshell: { ready: false, docker: false, docker_running: false, cli: false, landlock: false, reason: "OpenShell readiness is not reported." },
+    }),
     status: TrustedDeviceStatusSchema,
     access_state: TrustedDeviceAccessStateSchema,
     error: z.string().nullable(),
@@ -84,6 +106,8 @@ export type TrustedDeviceStatus = z.infer<typeof TrustedDeviceStatusSchema>;
 export type TrustedDeviceAccessState = z.infer<typeof TrustedDeviceAccessStateSchema>;
 export type TrustedDeviceAccess = z.infer<typeof TrustedDeviceAccessSchema>;
 export type TrustedDeviceLastAction = z.infer<typeof TrustedDeviceLastActionSchema>;
+export type TrustedDeviceOpenShell = z.infer<typeof TrustedDeviceOpenShellSchema>;
+export type TrustedDeviceWorkstation = z.infer<typeof TrustedDeviceWorkstationSchema>;
 export type TrustedDevice = z.infer<typeof TrustedDeviceSchema>;
 export type TrustedDeviceAvailable = z.infer<typeof TrustedDeviceAvailableSchema>;
 export type TrustedDevicesResponse = z.infer<typeof TrustedDevicesResponseSchema>;

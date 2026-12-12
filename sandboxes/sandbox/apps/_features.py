@@ -40,8 +40,13 @@ class SandboxFeatures(BaseModel):
     testing: bool = False
     origin: FeaturesOrigin = "sandboxes"
     status: FeaturesStatus = "ready"
+    backend: Literal["modal", "openshell"] = "modal"
+    device_id: str | None = None
+    device_name: str | None = None
     t3: bool = False
     t3_url: str | None = None
+    t3_pair_url: str | None = None
+    device_port: int | None = None
     vm: bool = False
     memory: int | None = None
     react_native: bool = False
@@ -129,8 +134,13 @@ def features_from_launch(
         profile=(profile or req.profile) or None,
         testing=bool(req.testing),
         origin=origin,
+        backend=response.backend,
+        device_id=response.device_id,
+        device_name=response.device_name,
         t3=t3,
         t3_url=response.t3_url,
+        t3_pair_url=response.t3_pair_url,
+        device_port=response.device_port,
         vm="vm" in active,
         memory=req.memory if "vm" in active else None,
         react_native=bool(req.react_native),

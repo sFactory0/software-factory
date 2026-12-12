@@ -1,6 +1,6 @@
-# Execution Runtimes: Standard Sandboxes and VM Sandboxes
+# Execution Runtimes: Modal Sandboxes and OpenShell
 
-Development Sandboxes support two runtimes: Standard Sandbox and VM Sandbox. Every new launch includes T3 Code; a restore from an older snapshot without T3 preserves that image and reports T3 as absent in the launch log. Standalone Sandbox describes the initial repository setup and is independent of the runtime choice. A Standalone Sandbox starts without a selected Target Repository and can host Builder Workspaces. Any running Development Sandbox with a T3 Code Server can host several Builder Workspaces, which share its resources and lifetime. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md).
+Development Sandboxes support two Modal runtimes — Standard Sandbox and VM Sandbox — and the OpenShell Sandbox Backend on a qualified Trusted Device. Every new launch includes T3 Code; a restore from an older snapshot without T3 preserves that image and reports T3 as absent in the launch log. Standalone Sandbox describes the initial repository setup and is independent of the runtime choice. A Standalone Sandbox starts without a selected Target Repository and can host Builder Workspaces. Any running Development Sandbox with a T3 Code Server can host several Builder Workspaces, which share its resources and lifetime. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md) and [ADR 0189](../adr/0189-workstation-context-and-openshell-sandboxes.md).
 
 ## Runtime Comparison
 
@@ -15,6 +15,10 @@ Development Sandboxes support two runtimes: Standard Sandbox and VM Sandbox. Eve
 | **Desktop / Browser** | Headless Playwright Chromium and browser tooling (always present) | Headless Playwright Chromium and browser tooling (always present) | **XFCE 4 Desktop + Google Chrome** |
 | **Swapfile Support** | Disabled | Automatically allocated | Automatically allocated |
 | **Best For** | Python apps, web APIs, scripts, AI agents | Docker compose, integration tests, custom daemons | Visual E2E testing, browser UI debugging, web desktop |
+
+### OpenShell on a Trusted Device
+
+`--backend openshell --backend-device <id-or-name>` runs an OpenShell Development Sandbox with its Docker driver on a Linux x86_64 Trusted Device. It builds the same [`manifest.yaml`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/image/manifest.yaml) toolset into a non-root OCI image, starts T3 Code as the sandbox user, and reports the parent device in the Workstation Context. The initial policy in [`openshell-policy.yaml`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/openshell-policy.yaml) allows GitHub, package registries, and the model/tool endpoints the manifest CLIs use; general browsing stays denied until the policy is extended. Docker-in-sandbox, VM, XFCE, React Native, SOPS, snapshots, ARM64, and MicroVMs are outside its initial scope and are refused rather than silently dropped. Factory Settings → Devices shows whether a device is ready: Linux x86_64, a running Docker daemon, the OpenShell CLI, and Landlock.
 
 ## Preinstalled tooling
 

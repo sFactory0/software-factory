@@ -77,9 +77,31 @@ describe("the dashboard's Launch Options manifest", () => {
     expect(freshHtml).toContain("Linux VM Sandbox Mode");
     expect(freshHtml).toContain("Swap base (GB)");
     expect(freshHtml).toContain("Full Git clone (bypass depth 50 limit)");
+    expect(freshHtml).toContain("Sandbox Backend");
+    expect(freshHtml).toContain("Modal (cloud)");
     expect(freshHtml).not.toContain("Integrated Tooling");
     expect(freshHtml).not.toContain("Modal SDK");
     expect(freshHtml).not.toContain("SOPS");
+
+    const { SandboxBackendSelect } = await import("@/components/modals/launch-option-controls");
+    const openShellHtml = renderWithDashboard(
+      createElement(SandboxBackendSelect, {
+        backend: "openshell",
+        device: "device-1",
+        devices: [{
+          id: "device-1", name: "operator-laptop", environment_id: "env-1",
+          platform: { os: "linux", arch: "x86_64", server_version: "0.1.15", hostname: "laptop" },
+          workstation: { kind: "trusted-device", openshell: { ready: true, docker: true, docker_running: true, cli: true, landlock: true, reason: null } },
+          status: "ready", access_state: "installed", error: null,
+          access: { factory_host: true, github: true, organization: "acme", host: "factory.example.com", user: "root", port: 22 },
+          last_checked_at: null, last_action: null, created_at: "2026-12-12T00:00:00Z", updated_at: "2026-12-12T00:00:00Z",
+        }],
+        onBackendChange: () => {},
+        onDeviceChange: () => {},
+      }),
+    );
+    expect(openShellHtml).toContain("OpenShell (Trusted Device)");
+    expect(openShellHtml).toContain("operator-laptop");
 
     const warnHtml = renderWithDashboard(
       createElement(LaunchResultModal, {

@@ -326,8 +326,20 @@ _Avoid_: CI job, test script
 ### Development sandboxes
 
 **Development Sandbox**:
-An isolated cloud execution environment for working on source code and running development tools. Several Builder Workspaces can share one, and then share its resources and lifetime.
+An isolated execution environment for working on source code and running development tools. It runs in the cloud on Modal (`modal` Sandbox Backend) or locally on a qualified Trusted Device (`openshell` Sandbox Backend). Several Builder Workspaces can share one, and then share its resources and lifetime.
 _Avoid_: Prime Sandbox, Persistent container
+
+**Sandbox Backend**:
+The system that executes a Development Sandbox: Modal (gVisor or VM) or OpenShell on a Trusted Device. The choice is a Launch Option; the Image Manifest is shared, but access, isolation, and supported runtime features differ.
+_Avoid_: Sandbox provider, runtime
+
+**OpenShell Sandbox**:
+A Development Sandbox created by OpenShell's Docker driver on a Linux x86_64 Trusted Device. It runs the same Image Manifest toolset as a Modal sandbox, starts T3 Code as its non-root user, and reports the parent Trusted Device in its Workstation Context. ARM64, MicroVMs, snapshots, Docker-in-sandbox, XFCE, and React Native are outside its initial scope.
+_Avoid_: Local sandbox, device sandbox
+
+**Workstation Context**:
+The identity an agent session receives describing where it runs: workstation kind, Sandbox Backend, isolation, parent Trusted Device where applicable, repository, Image Manifest revision and digest, capabilities, access, and explicit unknowns. It is written as `workstation.json` and `workstation.md`, exported as `WORKSTATION_*`, and compiled into managed agent instructions; a sandbox's access is separate from its parent device's access.
+_Avoid_: Environment info, context prompt
 
 **Standard Sandbox**:
 A Development Sandbox with a lightweight container runtime for workloads that do not require a virtual machine.
@@ -340,11 +352,11 @@ A Development Sandbox launched without a selected Target Repository. It can use 
 _Avoid_: Empty sandbox, blank runner
 
 **Sandbox Features**:
-The runtime and tooling a Development Sandbox was launched with, recorded at launch alongside its Modal Profile and testing mode. The Builder offers a running Development Sandbox only when its Sandbox Features include everything the operator selected. They are the Launch Options marked as matched.
+The runtime and tooling a Development Sandbox was launched with, recorded at launch alongside its Sandbox Backend, Modal Profile where applicable, and testing mode. The Builder offers a running Development Sandbox only when its Sandbox Features include everything the operator selected. They are the Launch Options marked as matched.
 _Avoid_: Capabilities, Compatibility key
 
 **Launch Option**:
-One entry of the table of things a Development Sandbox can be launched with (the VM runtime, XFCE, React Native, and so on). It declares the option's command-line flag, its effect on the launch environment, ports and startup stage once, and the command line, the launcher, the recorded Sandbox Features and the CLI reference derive from it (ADR 0150).
+One entry of the table of things a Development Sandbox can be launched with (the Sandbox Backend, the VM runtime, XFCE, React Native, and so on). It declares the option's command-line flag, its effect on the launch environment, ports and startup stage once, and the command line, the launcher, the recorded Sandbox Features and the CLI reference derive from it (ADR 0150).
 _Avoid_: Launch flag, Sandbox switch
 
 **Sandbox Launch Configuration**:
@@ -357,7 +369,7 @@ A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
 The factory-maintained starting filesystem shared by Standard Sandboxes and VM Sandboxes.
 
 **Image Manifest**:
-The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and small interpreters compile it into the Modal image calls (ADR 0162).
+The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and small interpreters compile it into the Modal image calls and the OpenShell OCI build (ADR 0162, ADR 0189).
 _Avoid_: Dockerfile, image config
 
 **Sandbox Virtualenv**:
@@ -427,7 +439,7 @@ The OpenCode coding-agent integration available through T3 Code in a Development
 An access link authorizing a browser or desktop app to connect to a Development Sandbox's or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168).
 
 **Trusted Device**:
-An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added by pasting a Pairing URL in **Factory Settings → Devices**, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard. It is not a Device Sign-in.
+An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added by pasting a Pairing URL in **Factory Settings → Devices**, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard. A Linux x86_64 Trusted Device with Docker and the OpenShell CLI can host OpenShell Sandboxes. It is not a Device Sign-in.
 _Avoid_: Paired device, managed device, T3 device
 
 **Factory Host T3 Code Server**:

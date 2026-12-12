@@ -122,12 +122,13 @@ export default function SandboxesPage() {
         s.id.toLowerCase().includes(q) ||
         (s.name?.toLowerCase().includes(q) ?? false) ||
         (s.app_name?.toLowerCase().includes(q) ?? false) ||
-        (s.profile?.toLowerCase().includes(q) ?? false),
+        (s.profile?.toLowerCase().includes(q) ?? false) ||
+        (s.device_name?.toLowerCase().includes(q) ?? false),
     );
   }, [sandboxes, searchQuery]);
 
   const costSummary = useMemo(
-    () => summarizeSandboxCosts(filteredSandboxes, sandboxCosts),
+    () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => sandbox.backend !== "openshell"), sandboxCosts),
     [filteredSandboxes, sandboxCosts],
   );
 
@@ -224,7 +225,7 @@ export default function SandboxesPage() {
                 </span>
               )}
               <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary-active border border-primary/25 font-mono truncate max-w-[50%]">
-                {sb.profile || "default"}
+                {sb.backend === "openshell" ? (sb.device_name || "Trusted Device") : (sb.profile || "default")}
               </span>
             </div>
 
@@ -270,12 +271,16 @@ export default function SandboxesPage() {
               </div>
               <div className="flex items-start justify-between gap-2 text-body">
                 <span className="text-muted flex-shrink-0">Cost</span>
-                <SandboxCostDisplay cost={sandboxCosts[sb.id]} loading={costsLoading} />
+                {sb.backend === "openshell" ? (
+                  <span className="font-mono text-xs text-muted">Local device</span>
+                ) : (
+                  <SandboxCostDisplay cost={sandboxCosts[sb.id]} loading={costsLoading} />
+                )}
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
-              {(() => {
+              {sb.backend !== "openshell" && (() => {
                 const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
                 const desired = link?.desired ?? false;
                 const connectBlocked = t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!desired && t3Connect.status !== "signed_in");
@@ -283,14 +288,16 @@ export default function SandboxesPage() {
               })()}
               <button
                 type="button"
-                disabled={!sb.running || !sb.features?.launch_config}
+                disabled={!sb.running || !sb.features?.launch_config || sb.backend === "openshell"}
                 onClick={() => openSnapshot(sb)}
                 title={
-                  !sb.running
-                    ? "Sandbox is not running"
-                    : !sb.features?.launch_config
-                      ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
-                      : "Capture a filesystem snapshot"
+                  sb.backend === "openshell"
+                    ? "OpenShell does not support filesystem snapshots in the initial scope"
+                    : !sb.running
+                      ? "Sandbox is not running"
+                      : !sb.features?.launch_config
+                        ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
+                        : "Capture a filesystem snapshot"
                 }
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
               >
@@ -300,23 +307,36 @@ export default function SandboxesPage() {
 
               <button
                 type="button"
-                disabled={!sb.running}
+                disabled={!sb.running || sb.backend === "openshell"}
                 onClick={() => void handleCopySsh(sb)}
+                title={sb.backend === "openshell" ? "OpenShell sandboxes are reached through their T3 Pairing URL" : undefined}
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-40"
               >
                 Copy SSH
               </button>
 
-              <button
-                type="button"
-                disabled={!sb.running}
-                onClick={() => openT3Links(sb)}
-                title="View or generate T3 Code pairing links"
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
-              >
-                <Link2 className="w-3.5 h-3.5" />
-                <span>T3Code</span>
-              </button>
+              {sb.backend === "openshell" ? (
+                <a
+                  href={sb.t3_pair_url || sb.t3_url || "#"}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>T3Code</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!sb.running}
+                  onClick={() => openT3Links(sb)}
+                  title="View or generate T3 Code pairing links"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>T3Code</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -387,7 +407,7 @@ export default function SandboxesPage() {
 
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary-active border border-primary/25">
-                      {sb.profile || "default"}
+                      {sb.backend === "openshell" ? (sb.device_name || "Trusted Device") : (sb.profile || "default")}
                     </span>
                   </td>
 
@@ -427,25 +447,31 @@ export default function SandboxesPage() {
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right">
-                    <SandboxCostDisplay cost={sandboxCosts[sb.id]} loading={costsLoading} />
+                    {sb.backend === "openshell" ? (
+                      <span className="font-mono text-xs text-muted">Local device</span>
+                    ) : (
+                      <SandboxCostDisplay cost={sandboxCosts[sb.id]} loading={costsLoading} />
+                    )}
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right font-sans space-x-2">
-                    {(() => {
+                    {sb.backend !== "openshell" && (() => {
                       const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
                       const disabled = !sb.running || t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!(link?.desired ?? false) && t3Connect.status !== "signed_in");
                       return <div className="inline-flex items-center gap-1.5"><T3ConnectSandboxControl sandboxId={sb.id} status={link?.status ?? "unlinked"} desired={link?.desired ?? false} disabled={disabled} message={link?.status === "capacity" || link?.status === "error" ? link.error || (link.status === "capacity" ? "Account machine limit reached. Remove an unused host or check account eligibility." : "Connect link failed.") : null} onChange={(enabled) => void setSandboxLink(sb.id, enabled, sb.profile)} />{(link?.status === "capacity" || link?.status === "error") && <button type="button" disabled={disabled || t3Connect.status !== "signed_in"} onClick={() => void setSandboxLink(sb.id, true, sb.profile)} className="text-xs text-warning underline disabled:opacity-50">Retry</button>}</div>;
                     })()}
                     <button
                       type="button"
-                      disabled={!sb.running || !sb.features?.launch_config}
+                      disabled={!sb.running || !sb.features?.launch_config || sb.backend === "openshell"}
                       onClick={() => openSnapshot(sb)}
                       title={
-                        !sb.running
-                          ? "Sandbox is not running"
-                          : !sb.features?.launch_config
-                            ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
-                            : "Capture a filesystem snapshot"
+                        sb.backend === "openshell"
+                          ? "OpenShell does not support filesystem snapshots in the initial scope"
+                          : !sb.running
+                            ? "Sandbox is not running"
+                            : !sb.features?.launch_config
+                              ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
+                              : "Capture a filesystem snapshot"
                       }
                       className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                     >
@@ -455,27 +481,40 @@ export default function SandboxesPage() {
 
                     <button
                       type="button"
-                      disabled={!sb.running}
+                      disabled={!sb.running || sb.backend === "openshell"}
                       onClick={() => void handleCopySsh(sb)}
                       title={
-                        sb.ssh_config
-                          ? "Copy ~/.ssh/config snippet"
-                          : "Copy SSH command"
+                        sb.backend === "openshell"
+                          ? "OpenShell sandboxes are reached through their T3 Pairing URL"
+                          : sb.ssh_config
+                            ? "Copy ~/.ssh/config snippet"
+                            : "Copy SSH command"
                       }
                       className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-surface-soft hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-40"
                     >
                       SSH
                     </button>
 
-                    <button
-                      type="button"
-                      disabled={!sb.running}
-                      onClick={() => openT3Links(sb)}
-                      title="View or generate T3 Code pairing links"
-                      className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
-                    >
-                      T3Code
-                    </button>
+                    {sb.backend === "openshell" ? (
+                      <a
+                        href={sb.t3_pair_url || sb.t3_url || "#"}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
+                      >
+                        T3Code
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!sb.running}
+                        onClick={() => openT3Links(sb)}
+                        title="View or generate T3 Code pairing links"
+                        className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
+                      >
+                        T3Code
+                      </button>
+                    )}
 
                     <button
                       type="button"

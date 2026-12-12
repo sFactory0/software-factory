@@ -1,0 +1,64 @@
+# Initial network and filesystem policy for an OpenShell Development Sandbox.
+#
+# The toolset is the same Image Manifest as a Modal sandbox. This policy keeps the
+# sandbox at its non-root user, gives it the writable workspace and temporary storage
+# it needs, and allows only the development destinations the manifest tooling uses.
+version: 1
+
+filesystem_policy:
+  include_workdir: true
+  read_only: [/usr, /lib, /bin, /etc, /opt, /var/log, /proc]
+  read_write: [/tmp, /dev/shm]
+
+process:
+  run_as_user: "1000"
+  run_as_group: "1000"
+
+network_policies:
+  github:
+    endpoints:
+      - {host: github.com, port: 443, protocol: rest, enforcement: enforce, access: read-write}
+      - {host: api.github.com, port: 443, protocol: rest, enforcement: enforce, access: read-write}
+      - {host: codeload.github.com, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+      - {host: raw.githubusercontent.com, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+      - {host: objects.githubusercontent.com, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+    binaries:
+      - {path: /usr/bin/git}
+      - {path: /usr/bin/gh}
+      - {path: /usr/bin/curl}
+  package_registries:
+    endpoints:
+      - {host: registry.npmjs.org, port: 443, protocol: rest, enforcement: enforce, access: read-only, allow_encoded_slash: true}
+      - {host: nodejs.org, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+      - {host: deb.nodesource.com, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+      - {host: pypi.org, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+      - {host: files.pythonhosted.org, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+      - {host: astral.sh, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+    binaries:
+      - {path: /usr/bin/node}
+      - {path: /usr/bin/python3}
+      - {path: /usr/bin/python3.12}
+      - {path: /usr/local/bin/uv}
+      - {path: /usr/bin/curl}
+  model_providers:
+    endpoints:
+      - {host: api.openai.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: chatgpt.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: auth.openai.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: api.anthropic.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: claude.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: openrouter.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: generativelanguage.googleapis.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: storage.googleapis.com, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+      - {host: opencode.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: api.opencode.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: api.exa.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: mcp.context7.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: api.modal.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: modal.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: '*.modal.run', port: 443, protocol: rest, enforcement: enforce, access: full}
+    binaries:
+      - {path: /usr/bin/node}
+      - {path: /sandbox/.opencode/bin/opencode}
+      - {path: /usr/bin/curl}
+      - {path: /usr/bin/python3.12}

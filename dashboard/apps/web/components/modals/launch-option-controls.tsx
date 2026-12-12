@@ -9,8 +9,85 @@ import {
   type LaunchOptionValues,
   type ProfileInfo,
   type SandboxLaunchConfig,
+  type TrustedDevice,
 } from "@dashboard/types";
 import { Lock } from "lucide-react";
+
+const MODAL_ONLY_OPTIONS = new Set([
+  "vm", "memory", "xfce", "xfce_port", "xfce_password", "react_native", "metro_port",
+  "modal", "sops", "profile", "no_cloudflare",
+]);
+
+export function SandboxBackendSelect({
+  backend,
+  device,
+  devices,
+  onBackendChange,
+  onDeviceChange,
+}: {
+  backend: string;
+  device: string;
+  devices: TrustedDevice[];
+  onBackendChange: (backend: string) => void;
+  onDeviceChange: (device: string) => void;
+}) {
+  const ready = devices.filter((item) => item.workstation.openshell.ready);
+  return (
+    <div className="space-y-3">
+      <div>
+        <label className="block text-xs font-medium text-muted mb-1" htmlFor="sandbox-backend">
+          Sandbox Backend
+        </label>
+        <select
+          id="sandbox-backend"
+          value={backend}
+          onChange={(event) => onBackendChange(event.target.value)}
+          className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
+        >
+          <option value="modal">Modal (cloud)</option>
+          <option value="openshell">OpenShell (Trusted Device)</option>
+        </select>
+        <p className="text-[11px] text-muted mt-1">
+          {backend === "openshell"
+            ? "Runs the same Image Manifest on a Linux x86_64 Trusted Device using Docker."
+            : "Runs in a Modal gVisor or VM sandbox in the cloud."}
+        </p>
+      </div>
+      {backend === "openshell" && (
+        <div>
+          <label className="block text-xs font-medium text-muted mb-1" htmlFor="openshell-device">
+            Trusted Device <span className="text-error">*</span>
+          </label>
+          <select
+            id="openshell-device"
+            value={device}
+            onChange={(event) => onDeviceChange(event.target.value)}
+            className="w-full bg-surface-soft border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
+          >
+            <option value="">{devices.length === 0 ? "No Trusted Devices registered" : "Select a Trusted Device"}</option>
+            {devices.map((item) => (
+              <option
+                key={item.id}
+                value={item.id}
+                disabled={!item.workstation.openshell.ready || item.access_state !== "installed"}
+              >
+                {item.name}
+                {item.workstation.openshell.ready && item.access_state === "installed"
+                  ? ""
+                  : ` — ${item.workstation.openshell.reason ?? "OpenShell is not ready"}`}
+              </option>
+            ))}
+          </select>
+          {ready.length === 0 && (
+            <p className="text-[11px] text-muted mt-1">
+              Bring a Linux x86_64 Trusted Device online with Docker, the OpenShell CLI, and Landlock, then Test it in Factory Settings → Devices.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function ProfileOptionSelect({
   profiles,
@@ -46,15 +123,20 @@ export function ProfileOptionSelect({
 export function FreshDialogLaunchOptions({
   values,
   scope,
+  backend = "modal",
   onChange,
 }: {
   values: LaunchOptionValues;
   scope: "repo" | "all";
+  backend?: string;
   onChange: (next: LaunchOptionValues) => void;
 }) {
   const topLevel = FRESH_DIALOG_OPTIONS.filter(
     (option) =>
       option.name !== "profile" &&
+      option.name !== "backend" &&
+      option.name !== "backend_device" &&
+      (backend !== "openshell" || !MODAL_ONLY_OPTIONS.has(option.name)) &&
       option.dashboard.fresh_scope === scope &&
       !option.dashboard.applies_when,
   );

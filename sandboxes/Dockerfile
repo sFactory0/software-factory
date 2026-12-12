@@ -63,6 +63,7 @@ RUN pip install --no-cache-dir \
 
 COPY pyproject.toml GLOSSARY.md /app/
 COPY sandboxes /app/sandboxes
+COPY scripts /app/scripts
 COPY app-template /app/app-template
 RUN pip install --no-cache-dir --no-deps /app
 
@@ -86,5 +87,13 @@ FROM backend-base AS t3-host
 RUN apt-get update && apt-get install -y --no-install-recommends docker.io \
     && rm -rf /var/lib/apt/lists/*
 ENV HOME=/host/root \
-    T3CODE_HOME=/state
-ENTRYPOINT ["t3", "serve", "--base-dir", "/state", "--host", "0.0.0.0", "--port", "3775", "--mode", "web", "/host/root"]
+    T3CODE_HOME=/state \
+    WORKSTATION_KIND=factory-host \
+    WORKSTATION_BACKEND=host \
+    WORKSTATION_ISOLATION=none \
+    WORKSTATION_CONTEXT_FILE=/etc/factory/workstation.json \
+    WORKSTATION_CONTEXT_MARKDOWN=/etc/factory/workstation.md \
+    WORKSTATION_CAPABILITIES=docker,factory-host,t3
+COPY sandboxes/t3-host/entrypoint.sh /usr/local/bin/factory-t3-host-entrypoint
+RUN chmod 0755 /usr/local/bin/factory-t3-host-entrypoint
+ENTRYPOINT ["/usr/local/bin/factory-t3-host-entrypoint"]

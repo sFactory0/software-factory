@@ -62,6 +62,26 @@ class TestLaunchRoutesRecordSandboxFeatures(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(self._recorded().profile, "alpha")
 
+    @patch("sandbox.web.auto_link_launch", side_effect=lambda response, **_kwargs: response)
+    @patch(LAUNCH)
+    def test_an_openshell_launch_forwards_the_backend_and_device_without_a_modal_profile(self, mock_launch, _link):
+        response = _response()
+        response.backend, response.device_id, response.device_name = "openshell", "device-1", "laptop"
+        mock_launch.return_value = (MagicMock(), response)
+
+        res = self.client.post("/api/sandboxes", json={
+            "mode": "repo", "repo": "software-factory", "backend": "openshell",
+            "backend_device": "device-1", "profile": "alpha",
+        })
+
+        self.assertEqual(res.status_code, 200, res.text)
+        request = mock_launch.call_args.args[0]
+        self.assertEqual((request.backend, request.backend_device), ("openshell", "device-1"))
+        self.assertFalse(request.sops)
+        self.assertIsNone(mock_launch.call_args.kwargs["client"])
+        record = self._recorded()
+        self.assertEqual((record.backend, record.device_id, record.device_name), ("openshell", "device-1", "laptop"))
+
     @patch(LAUNCH)
     def test_streaming_launch_records_features(self, mock_launch):
         mock_launch.return_value = (MagicMock(), _response("sb-stream"))

@@ -56,7 +56,7 @@ def launch(
     profile or launch options, 404 for a missing file, 409 for an existing
     sandbox, or 500 for missing Factory Backend credentials and other failures.
     """
-    client = _resolve_client(profile)
+    client = None if req.backend == "openshell" else _resolve_client(profile)
     source_config: SandboxLaunchConfiguration | None = None
     if req.from_snapshot:
         try:
@@ -67,7 +67,10 @@ def launch(
         _, response = launcher.launch_sandbox(req, client=client, log_cb=log_cb)
     except Exception as exc:
         raise _launch_failure(exc) from exc
-    _record_features(req, response, profile=profile, origin=origin, source_config=source_config, log_cb=log_cb)
+    _record_features(
+        req, response, profile=None if req.backend == "openshell" else profile,
+        origin=origin, source_config=source_config, log_cb=log_cb,
+    )
     return response
 
 

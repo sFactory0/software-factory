@@ -22,6 +22,17 @@
       "SWAP_GB": "4",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,docker,modal,react-native,sops,t3,xfce",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "vm",
+      "WORKSTATION_KIND": "modal-vm-sandbox",
+      "WORKSTATION_LABEL": "Modal VM Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000",
       "XFCE_PORT": "6080"
     },
     "image_args": {
@@ -30,9 +41,13 @@
       "xfce": true
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": false,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": true,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -71,7 +86,18 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,modal,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": true,
@@ -79,9 +105,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -118,7 +148,18 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,modal,sops,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": true,
@@ -126,9 +167,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -164,7 +209,18 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -172,9 +228,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": false,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -209,7 +269,18 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -217,9 +288,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -255,7 +330,18 @@
       "MODAL_PROFILE": "work",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -263,9 +349,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -303,7 +393,18 @@
       "METRO_PORT": "8081",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,react-native,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -311,9 +412,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -354,7 +459,18 @@
       "METRO_PORT": "9000",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,react-native,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -362,9 +478,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -404,7 +524,19 @@
       "GH_ORG": "owner",
       "GH_REPO": "owner/repo",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "repo-00000000"
+      "T3_SSH_HOST": "repo-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_REPOSITORY": "repo",
+      "WORKSTATION_SANDBOX_ID": "repo-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -412,9 +544,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -450,13 +586,27 @@
       "NO_REPO": "1",
       "RESUME_SNAPSHOT": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_SANDBOX_ID": "box-00000000",
+      "WORKSTATION_UNKNOWN": "image manifest (snapshot)"
     },
     "image_args": null,
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -492,7 +642,18 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,sops,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -500,9 +661,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -526,49 +691,64 @@
     "volumes": {}
   },
   "testing": {
-    "env": {
-      "NO_REPO": "1",
-      "ENABLE_BROWSER": "1",
-      "ENABLE_T3": "1",
-      "T3_PORT": "3775",
-      "FLAGS_enforce_kernel_ipv6_support": "false",
-      "T3_SSH_HOST": "box-00000000",
-      "ENABLE_T3_PERSISTENCE": "1",
-      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations"
-    },
     "encrypted_ports": [
       3775
     ],
-    "unencrypted_ports": [
-      22
-    ],
-    "volumes": {},
-    "runtime": "gvisor",
+    "env": {
+      "ANTIGRAVITY_DATA_DIR": "/root/.t3-storage/conversations",
+      "ENABLE_BROWSER": "1",
+      "ENABLE_T3": "1",
+      "ENABLE_T3_PERSISTENCE": "1",
+      "FLAGS_enforce_kernel_ipv6_support": "false",
+      "NO_REPO": "1",
+      "T3_PORT": "3775",
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "gvisor",
+      "WORKSTATION_KIND": "modal-sandbox",
+      "WORKSTATION_LABEL": "Modal gVisor Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
+    },
     "image_args": {
       "modal_tooling": false,
       "react_native": false,
       "xfce": false
     },
     "response": {
-      "ssh_info": null,
-      "ssh_command": null,
-      "metro_url": null,
-      "metro_port": null,
-      "t3_port": 3775,
-      "t3_pair_url": null,
-      "codex_profile": null,
+      "backend": "modal",
       "claude_profile": null,
-      "t3_persist": true,
-      "t3_connect": null,
-      "xfce_port": null,
-      "xfce_password": null,
-      "memory_gb": null,
       "cloudflare_enabled": true,
-      "sops_enabled": false,
+      "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": false,
       "launch_config_recorded": true,
-      "launch_config_warning": null
-    }
+      "launch_config_warning": null,
+      "memory_gb": null,
+      "metro_port": null,
+      "metro_url": null,
+      "sops_enabled": false,
+      "ssh_command": null,
+      "ssh_info": null,
+      "t3_connect": null,
+      "t3_pair_url": null,
+      "t3_persist": true,
+      "t3_port": 3775,
+      "xfce_password": null,
+      "xfce_port": null
+    },
+    "runtime": "gvisor",
+    "unencrypted_ports": [
+      22
+    ],
+    "volumes": {}
   },
   "vm": {
     "encrypted_ports": [
@@ -584,7 +764,18 @@
       "NO_REPO": "1",
       "SWAP_GB": "2",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "vm",
+      "WORKSTATION_KIND": "modal-vm-sandbox",
+      "WORKSTATION_LABEL": "Modal VM Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -592,9 +783,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": true,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -631,7 +826,18 @@
       "NO_REPO": "1",
       "SWAP_GB": "8",
       "T3_PORT": "3775",
-      "T3_SSH_HOST": "box-00000000"
+      "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "vm",
+      "WORKSTATION_KIND": "modal-vm-sandbox",
+      "WORKSTATION_LABEL": "Modal VM Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000"
     },
     "image_args": {
       "modal_tooling": false,
@@ -639,9 +845,13 @@
       "xfce": false
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": true,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -680,6 +890,17 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3,xfce",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "vm",
+      "WORKSTATION_KIND": "modal-vm-sandbox",
+      "WORKSTATION_LABEL": "Modal VM Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000",
       "XFCE_PORT": "3000"
     },
     "image_args": {
@@ -688,9 +909,13 @@
       "xfce": true
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": true,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -730,6 +955,17 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3,xfce",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "vm",
+      "WORKSTATION_KIND": "modal-vm-sandbox",
+      "WORKSTATION_LABEL": "Modal VM Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000",
       "XFCE_PASSWORD": "pw",
       "XFCE_PORT": "6080"
     },
@@ -739,9 +975,13 @@
       "xfce": true
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": true,
       "launch_config_recorded": true,
       "launch_config_warning": null,
@@ -780,6 +1020,17 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_GITHUB": "available",
+      "WORKSTATION_BACKEND": "modal",
+      "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3,xfce",
+      "WORKSTATION_CONTEXT_FILE": "/etc/factory/workstation.json",
+      "WORKSTATION_CONTEXT_MARKDOWN": "/etc/factory/workstation.md",
+      "WORKSTATION_ISOLATION": "vm",
+      "WORKSTATION_KIND": "modal-vm-sandbox",
+      "WORKSTATION_LABEL": "Modal VM Sandbox",
+      "WORKSTATION_MANIFEST_DIGEST": "7b24dca7cec4b2d9",
+      "WORKSTATION_MANIFEST_VERSION": "1",
+      "WORKSTATION_SANDBOX_ID": "box-00000000",
       "XFCE_PASSWORD": "pw",
       "XFCE_PORT": "3000"
     },
@@ -789,9 +1040,13 @@
       "xfce": true
     },
     "response": {
+      "backend": "modal",
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
+      "device_id": null,
+      "device_name": null,
+      "device_port": null,
       "is_vm": true,
       "launch_config_recorded": true,
       "launch_config_warning": null,

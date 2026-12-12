@@ -132,6 +132,8 @@ class FreshSandboxLaunchPayload(BaseModel):
     full_clone: bool = False
     name: str | None = None
     profile: str | None = None
+    backend: str = "modal"
+    backend_device: str | None = None
     vm: bool = True
     memory: int | None = 1
     no_cloudflare: bool = False
@@ -240,7 +242,7 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
     values = launch_values(payload)
     repository = payload.repo if payload.mode == "repo" else None
     for name, default in factory_tooling_defaults(repository).items():
-        if name not in payload.model_fields_set:
+        if name not in payload.model_fields_set and not (payload.backend == "openshell" and name == "sops"):
             values[name] = default
     return LaunchRequest(
         **{**values, "memory": resolved_memory},
@@ -263,7 +265,7 @@ def api_launch_fresh_sandbox(payload: FreshSandboxLaunchPayload) -> LaunchRespon
     """
     req = _build_fresh_launch_request(payload)
     response = _outcomes.launch(req, profile=payload.profile, origin="sandboxes")
-    return auto_link_launch(response, enabled=payload.t3_connect, profile=payload.profile)
+    return auto_link_launch(response, enabled=payload.t3_connect and req.backend == "modal", profile=payload.profile)
 
 
 @router.post("/api/sandboxes/stream")
@@ -289,7 +291,7 @@ def api_launch_fresh_sandbox_stream(
                 response = _outcomes.launch(req, profile=payload.profile, log_cb=log_cb, origin="sandboxes")
                 response = auto_link_launch(
                     response,
-                    enabled=payload.t3_connect,
+                    enabled=payload.t3_connect and req.backend == "modal",
                     profile=payload.profile,
                     log_cb=log_cb,
                 )
@@ -324,8 +326,21 @@ def api_terminate_sandbox(
     sandbox_id: str,
     profile: str | None = Query(None, description="Owning profile name"),
 ) -> dict[str, Any]:
-    """Terminates an active Modal sandbox by ID under its owning profile."""
-    result = terminate_sandbox(sandbox_id, profile=profile)
+    """Terminates an active Development Sandbox by ID under its owning backend."""
+    record = None
+    if sandbox_id.startswith("openshell-"):
+        from sandbox.openshell._launch import terminate as terminate_openshell
+
+        record = get_default_store().get_sandbox_features(sandbox_id)
+        if record is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OpenShell sandbox not found.")
+        try:
+            result = terminate_openshell(record, store=get_default_store())
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        get_default_store().delete_sandbox_features(sandbox_id)
+    else:
+        result = terminate_sandbox(sandbox_id, profile=profile)
     if result.get("status") == "error":
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -344,6 +359,11 @@ def api_create_snapshot(sandbox_id: str, payload: SnapshotCreatePayload) -> Snap
 
     Raises HTTPException with status 500 when capture fails.
     """
+    if sandbox_id.startswith("openshell-"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="OpenShell sandboxes do not support filesystem snapshots in the initial scope.",
+        )
     return _outcomes.capture_snapshot(
         sandbox_id,
         ttl_days=payload.ttl_days,

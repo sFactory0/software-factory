@@ -83,6 +83,15 @@ function DeviceCard({
           detail={device.access.organization ? `Organization ${device.access.organization}` : "Personal access"}
           granted={device.access.github}
         />
+        <AccessLine
+          label="OpenShell sandboxes"
+          detail={
+            device.workstation?.openshell?.ready
+              ? `Linux ${device.platform.arch ?? ""} · Docker ready · OpenShell CLI ready · Landlock ready`
+              : device.workstation?.openshell?.reason ?? "Not ready"
+          }
+          granted={Boolean(device.workstation?.openshell?.ready)}
+        />
       </ul>
 
       {device.error && (

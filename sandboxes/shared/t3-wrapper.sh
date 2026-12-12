@@ -5,9 +5,10 @@ REAL_T3="/opt/t3/t3"
 unset GH_REPO
 
 if [ "${1:-}" = "pair" ]; then
+    T3_HOME="${HOME:-/root}/.t3"
     PUBLIC_URL="${T3_PUBLIC_URL:-}"
-    if [ -z "$PUBLIC_URL" ] && [ -f "/root/.t3/public_url" ]; then
-        PUBLIC_URL=$(cat /root/.t3/public_url 2>/dev/null | tr -d '\r\n')
+    if [ -z "$PUBLIC_URL" ] && [ -f "$T3_HOME/public_url" ]; then
+        PUBLIC_URL=$(cat "$T3_HOME/public_url" 2>/dev/null | tr -d '\r\n')
     fi
 
     if [ -n "$PUBLIC_URL" ]; then
@@ -16,9 +17,10 @@ if [ "${1:-}" = "pair" ]; then
 import json, os, sys
 
 url = sys.argv[1]
+home = os.environ.get('HOME') or '/root'
 candidates = [
-    '/root/.t3/userdata/server-runtime.json',
-    '/root/.t3/dev/server-runtime.json',
+    home + '/.t3/userdata/server-runtime.json',
+    home + '/.t3/dev/server-runtime.json',
 ]
 
 for p in candidates:
@@ -46,8 +48,9 @@ for p in candidates:
     done
 
     if [ "$has_base_dir" -eq 0 ]; then
-        if [ ! -f ".t3/userdata/server-runtime.json" ] && [ -f "/root/.t3/userdata/server-runtime.json" ]; then
-            set -- "$@" --base-dir /root/.t3
+        T3_HOME="${HOME:-/root}/.t3"
+        if [ ! -f ".t3/userdata/server-runtime.json" ] && [ -f "$T3_HOME/userdata/server-runtime.json" ]; then
+            set -- "$@" --base-dir "$T3_HOME"
         fi
     fi
 fi

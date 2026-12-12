@@ -301,6 +301,14 @@ def main():
         from sandbox.state_cli import main as state_main
         sys.exit(state_main(sys.argv[2:]))
 
+    if len(sys.argv) > 1 and sys.argv[1] == "workstation":
+        from sandbox.workstation._cli import main as workstation_main
+        sys.exit(workstation_main(sys.argv[2:]))
+
+    if len(sys.argv) > 1 and sys.argv[1] == "openshell":
+        from sandbox.openshell._cli import main as openshell_main
+        sys.exit(openshell_main(sys.argv[2:]))
+
     if len(sys.argv) > 1 and sys.argv[1] == "t3-usage":
         from sandbox.t3_usage._cli import main as t3_usage_main
         sys.exit(t3_usage_main(sys.argv[2:]))

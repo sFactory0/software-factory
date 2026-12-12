@@ -5,6 +5,8 @@ import json
 from typing import Any
 
 from sandbox.providers._registry import get as get_provider
+from sandbox.workstation._context import WorkstationContext
+from sandbox.workstation._inject import context_files, context_markdown, opencode_settings
 
 from ._core import resolve_writing_entry
 
@@ -64,15 +66,28 @@ def _run_codex_agents(selection: Any) -> str:
 
 
 def compile_codex(
-    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+    spec: dict[str, Any],
+    *,
+    run_selection: Any = None,
+    run_instance_id: str | None = None,
+    workstation: WorkstationContext | None = None,
 ) -> str:
+    context = context_markdown(workstation) if workstation is not None else ""
     if run_selection is not None:
         instruction = _run_delegation_sentence(run_selection, run_instance_id)
+        if context:
+            instruction += "\n" + context
         agents = _run_codex_agents(run_selection)
         return (
             "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
             "# This run selected one Subagent Model; delegate only through T3 `delegate_task`.\n"
             "developer_instructions = \'\'\'\n" + instruction + "\n\'\'\'\n" + ("\n[agents]\n" + agents if agents else "")
+        )
+    if context:
+        return (
+            "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
+            "# No factory-wide Subagent Model default: `delegate_task` inherits the caller's model unless `target` is passed.\n"
+            "developer_instructions = \'\'\'\n" + context + "\'\'\'\n"
         )
     return (
         "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
@@ -81,18 +96,25 @@ def compile_codex(
 
 
 def compile_claude(
-    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+    spec: dict[str, Any],
+    *,
+    run_selection: Any = None,
+    run_instance_id: str | None = None,
+    workstation: WorkstationContext | None = None,
 ) -> str:
+    context = context_markdown(workstation) if workstation is not None else ""
     if run_selection is not None:
         return (
             "# Factory run delegation policy\n\n"
             + _run_delegation_sentence(run_selection, run_instance_id)
             + "\n"
+            + (context if context else "")
         )
     return (
         "# Factory delegation policy\n\n"
         "No factory-wide Subagent Model default is configured. When you call the T3 `delegate_task` tool "
         "without a `target`, the child inherits your model. If the user names a model or provider, use theirs.\n"
+        + (context if context else "")
     )
 
 
@@ -111,7 +133,9 @@ def compile_t3_defaults(spec: dict[str, Any]) -> dict[str, Any]:
     return defaults
 
 
-def compile_opencode(spec: dict[str, Any]) -> str:
+def compile_opencode(
+    spec: dict[str, Any], *, workstation: WorkstationContext | None = None
+) -> str:
     def unwrap(value: Any, path: tuple[str, ...] = ()) -> Any:
         if isinstance(value, dict):
             return {key: unwrap(child, (*path, key)) for key, child in value.items()}
@@ -124,11 +148,64 @@ def compile_opencode(spec: dict[str, Any]) -> str:
             return [unwrap(child, path) for child in value]
         return value
 
-    return json.dumps(unwrap(spec["opencode"]["settings"]), indent=2, ensure_ascii=False) + "\n"
+    settings = spec["opencode"]["settings"]
+    if workstation is not None:
+        settings = opencode_settings(settings, workstation)
+    return json.dumps(unwrap(settings), indent=2, ensure_ascii=False) + "\n"
+
+
+def install_modal_context(
+    env: dict[str, str],
+    spec: dict[str, Any],
+    *,
+    request: Any,
+    sandbox_name: str,
+    repository: str | None,
+    has_github: bool,
+    effects_env: dict[str, str],
+    has_t3: bool,
+) -> dict[str, str]:
+    """Set a Modal sandbox's Workstation Context and compile the files its agents read."""
+    from shared.image._manifest import manifest_digest
+
+    vm = bool(getattr(request, "vm", False))
+    from_snapshot = bool(getattr(request, "from_snapshot", None))
+    capabilities = {"browser"}
+    if has_t3 and effects_env.get("ENABLE_T3") == "1":
+        capabilities.add("t3")
+    if not getattr(request, "no_cloudflare", False):
+        capabilities.add("cloudflare")
+    for name, enabled in (
+        ("docker", vm), ("modal", bool(getattr(request, "modal", False))),
+        ("react-native", bool(getattr(request, "react_native", False))),
+        ("sops", bool(getattr(request, "sops", False))), ("xfce", bool(getattr(request, "xfce", False))),
+    ):
+        if enabled:
+            capabilities.add(name)
+    context = WorkstationContext(
+        kind="modal-vm-sandbox" if vm else "modal-sandbox",
+        backend="modal",
+        isolation="vm" if vm else "gvisor",
+        sandbox_id=sandbox_name,
+        repository=repository,
+        manifest_version=None if from_snapshot else 1,
+        manifest_digest=None if from_snapshot else manifest_digest(),
+        capabilities=tuple(sorted(capabilities)),
+        access={"github": "available" if has_github else "unavailable"},
+        unknown=("image manifest (snapshot)",) if from_snapshot else (),
+    )
+    env.update(context.environment())
+    env["WORKSTATION_CONTEXT_FILE"] = "/etc/factory/workstation.json"
+    env["WORKSTATION_CONTEXT_MARKDOWN"] = "/etc/factory/workstation.md"
+    return compile_files(spec, workstation=context)
 
 
 def compile_files(
-    spec: dict[str, Any], *, run_selection: Any = None, run_instance_id: str | None = None
+    spec: dict[str, Any],
+    *,
+    run_selection: Any = None,
+    run_instance_id: str | None = None,
+    workstation: WorkstationContext | None = None,
 ) -> dict[str, str]:
     # A run-scoped Claude choice becomes the managed native default; another provider
     # leaves no forced Claude model behind and the instruction forbids native children.
@@ -137,14 +214,16 @@ def compile_files(
         model = _value(run_selection, "model")
     files = {
         CODEX_PATH: compile_codex(
-            spec, run_selection=run_selection, run_instance_id=run_instance_id
+            spec, run_selection=run_selection, run_instance_id=run_instance_id, workstation=workstation
         ),
         CLAUDE_PATH: compile_claude(
-            spec, run_selection=run_selection, run_instance_id=run_instance_id
+            spec, run_selection=run_selection, run_instance_id=run_instance_id, workstation=workstation
         ),
         T3_DEFAULTS_PATH: json.dumps(compile_t3_defaults(spec), separators=(",", ":")),
-        OPENCODE_PATH: compile_opencode(spec),
+        OPENCODE_PATH: compile_opencode(spec, workstation=workstation),
     }
+    if workstation is not None:
+        files.update(context_files(workstation))
     files[CLAUDE_SETTINGS_PATH] = json.dumps(
         {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": model} if model is not None else {}}, separators=(",", ":")
     )

@@ -55,15 +55,36 @@ class DeviceState(BaseModel):
 
 def public_device(row: DeviceRecord) -> dict[str, Any]:
     """Everything the Dashboard may see; no pairing credential, session, certificate, or token hash."""
+    tools = row.device.get("tools") if isinstance(row.device.get("tools"), dict) else {}
+    arch = row.platform.get("arch") or row.device.get("arch")
+    os_name = row.platform.get("os") or row.device.get("os")
+    openshell_ready = bool(
+        str(os_name or "").casefold() == "linux"
+        and str(arch or "").casefold() == "x86_64"
+        and tools.get("dockerRunning")
+        and tools.get("openshell")
+        and tools.get("landlock", True)
+    )
     return {
         "id": row.id,
         "name": row.name,
         "environment_id": row.environment_id,
         "platform": {
             "os": row.platform.get("os") or row.device.get("os"),
-            "arch": row.platform.get("arch") or row.device.get("arch"),
+            "arch": arch,
             "server_version": row.platform.get("server_version"),
             "hostname": row.device.get("hostname"),
+        },
+        "workstation": {
+            "kind": "trusted-device",
+            "openshell": {
+                "ready": openshell_ready,
+                "docker": bool(tools.get("docker")),
+                "docker_running": bool(tools.get("dockerRunning")),
+                "cli": bool(tools.get("openshell")),
+                "landlock": bool(tools.get("landlock", True)),
+                "reason": None if openshell_ready else _openshell_reason(row, arch, tools),
+            },
         },
         "status": row.status,
         "access_state": row.access_state,
@@ -81,3 +102,20 @@ def public_device(row: DeviceRecord) -> dict[str, Any]:
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
+
+
+def _openshell_reason(row: DeviceRecord, arch: str | None, tools: dict) -> str:
+    os_name = row.platform.get("os") or row.device.get("os")
+    if str(os_name or "").casefold() != "linux":
+        return "OpenShell requires a Linux Trusted Device."
+    if str(arch or "").casefold() != "x86_64":
+        return "OpenShell requires a Linux x86_64 Trusted Device."
+    if not tools.get("docker"):
+        return "Install Docker on the Trusted Device."
+    if not tools.get("dockerRunning"):
+        return "Start Docker on the Trusted Device."
+    if not tools.get("openshell"):
+        return "Install the OpenShell CLI on the Trusted Device."
+    if not tools.get("landlock", True):
+        return "OpenShell requires a Linux kernel with Landlock enabled."
+    return "OpenShell is not ready on this Trusted Device."

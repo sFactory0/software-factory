@@ -150,14 +150,20 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
     launcher.launch(LaunchRequest(name="codex-defaults",
                                   from_snapshot=from_snapshot))
     args = create.call_args.args
-    assert args == sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=bool(from_snapshot))
+    base_args = sandbox_startup_args("main", REMOTE_STARTUP_SCRIPT, from_snapshot=bool(from_snapshot))
+    assert args[:3] == base_args[:3]
+    assert args[4:] == base_args[4:]
     expected = {
         "/etc/codex/config.toml", "/etc/claude-code/CLAUDE.md",
         "/etc/claude-code/managed-settings.json", "/run/factory/t3-defaults.json",
-        "/root/.config/opencode/opencode.json",
+        "/root/.config/opencode/opencode.json", "/etc/factory/workstation.json",
+        "/etc/factory/workstation.md",
     }
     if from_snapshot:
         expected |= set(restore_refresh_files())
-    assert set(json.loads(args[3])) == expected
+    files = json.loads(args[3])
+    assert set(files) == expected
+    assert "Modal gVisor Sandbox" in files["/etc/claude-code/CLAUDE.md"]
+    assert "Modal gVisor Sandbox" in files["/etc/factory/workstation.md"]
     assert "CODEX_HOME" not in create.call_args.kwargs["env"]
     assert "CLAUDE_CODE_SUBAGENT_MODEL" not in create.call_args.kwargs["env"]

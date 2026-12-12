@@ -400,6 +400,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/device-access/installer.sh` | Install Bearer token | Serve the device installer script for the `device` query parameter; Caddy routes this public path directly to the Factory Backend |
 | `POST` | `/api/device-access/install` | Install Bearer token | Bind the device-generated certificate and SSH key and return the encrypted access bundle |
 | `POST` | `/api/device-access/bundle` | Device Bearer token | Return the current saved Connections encrypted to the certificate bound at install |
+| `GET` | `/api/device-access/openshell-image` | Build Bearer token | Serve the short-lived OpenShell build context to the Trusted Device that requested it |
 | `GET` | `/api/t3-usage/manifest` | Scoped bearer credential | List authoritative `records-1` usage files (`path`, `size`, `mtime_ns`, `sha256`); allowed read-only during maintenance. |
 | `GET` | `/api/t3-usage/bundle` | Scoped bearer credential | Download a gzip tarball snapshot of requested or all `records-1` usage files; allowed read-only during maintenance. |
 | `GET` | `/api/t3-usage/files/{rel_path}` | Scoped bearer credential | Download one allowed usage artifact (`X-Sha256`, `X-Mtime-Ns`); allowed read-only during maintenance. |

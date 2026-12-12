@@ -46,8 +46,8 @@ def _find(state: DeviceState, device_id: str) -> DeviceRecord:
 def _safe_platform(environment: dict, device: dict) -> dict:
     platform = environment.get("platform") if isinstance(environment.get("platform"), dict) else {}
     return {
-        "os": platform.get("os") or device.get("os"),
-        "arch": platform.get("arch") or device.get("arch"),
+        "os": device.get("os") or platform.get("os"),
+        "arch": device.get("arch") or platform.get("arch"),
         "server_version": environment.get("serverVersion"),
     }
 
@@ -314,6 +314,7 @@ def test(store, device_id: str, *, client=None) -> dict:
         for key in ("host", "user", "port"):
             if installed.get(key) is not None:
                 target.access[key] = installed[key]
+        target.device = _commands.device_with_openshell(target.device, values)
         target.last_checked_at = now_iso()
         target.status = "error" if failed else "ready"
         target.error = None if not failed else detail
@@ -337,6 +338,7 @@ def refresh(store, device_id: str, *, client=None) -> dict:
 
     def update(target: DeviceRecord) -> None:
         target.access = _commands.access_from(values, access)
+        target.device = _commands.device_with_openshell(target.device, values)
         target.last_checked_at = now_iso()
         target.status = "ready" if verified else "error"
         target.error = None if verified else detail

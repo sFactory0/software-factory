@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -146,3 +147,17 @@ async def device_bundle(request: Request):
         token,
     )
     return Response(ciphertext, media_type="application/x-pem-file", headers=_NO_STORE)
+
+
+@device_router.get("/openshell-image")
+def openshell_image(request: Request, id: str = ""):
+    """Deliver one short-lived OpenShell build context to the device that requested it."""
+    token = _bearer(request)
+    if not secrets.compare_digest(token, id or ""):
+        raise HTTPException(401, "The OpenShell build token is invalid.", headers=_NO_STORE)
+    from sandbox.openshell import _tokens
+
+    payload = _tokens.take(token)
+    if payload is None:
+        raise HTTPException(401, "The OpenShell build token expired.", headers=_NO_STORE)
+    return Response(payload, media_type="application/gzip", headers=_NO_STORE)

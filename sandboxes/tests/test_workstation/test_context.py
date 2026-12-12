@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from sandbox.workstation import WorkstationContext, detect
+
+
+def test_explicit_openshell_identity_is_read_from_the_launcher_environment():
+    context = detect({
+        "WORKSTATION_KIND": "openshell-sandbox",
+        "WORKSTATION_BACKEND": "openshell",
+        "WORKSTATION_ISOLATION": "docker",
+        "WORKSTATION_PARENT_DEVICE": "operator-laptop",
+        "WORKSTATION_SANDBOX_ID": "sandbox-1",
+        "WORKSTATION_MANIFEST_VERSION": "1",
+        "WORKSTATION_MANIFEST_DIGEST": "abc123",
+        "WORKSTATION_CAPABILITIES": "t3,docker,openshell",
+        "WORKSTATION_REPOSITORY": "sFactory0/software-factory",
+    }, home=Path("/tmp/nonexistent-home"))
+    assert context.kind == "openshell-sandbox"
+    assert context.backend == "openshell"
+    assert context.parent_device == "operator-laptop"
+    assert context.capabilities == ("docker", "openshell", "t3")
+    assert context.document()["manifest"] == {"version": 1, "digest": "abc123"}
+
+
+def test_modal_container_detects_gvisor_and_vm_from_the_runtime_environment():
+    gvisor = detect({"SANDBOX_NAME": "box-1", "ENABLE_T3": "1"}, home=Path("/tmp/nonexistent-home"))
+    vm = detect({"SANDBOX_NAME": "box-1", "ENABLE_DOCKER": "1", "ENABLE_T3": "1"}, home=Path("/tmp/nonexistent-home"))
+    assert (gvisor.kind, gvisor.isolation) == ("modal-sandbox", "gvisor")
+    assert (vm.kind, vm.isolation) == ("modal-vm-sandbox", "vm")
+    assert "t3" in gvisor.capabilities
+
+
+def test_trusted_device_identity_comes_from_the_installed_device_file(tmp_path):
+    config = tmp_path / ".config" / "software-factory"
+    config.mkdir(parents=True)
+    (config / "device.env").write_text("DEVICE_ID=device-1\nBACKEND=https://factory.example\n", encoding="utf-8")
+    context = detect({}, home=tmp_path)
+    assert context.kind == "trusted-device"
+    assert context.device_id == "device-1"
+    assert context.environment()["WORKSTATION_KIND"] == "trusted-device"
+
+
+def test_factory_host_is_detected_from_its_local_backend_marker():
+    context = detect({"FACTORY_BACKEND_LOCAL": "1"}, home=Path("/tmp/nonexistent-home"))
+    assert context.kind == "factory-host"
+    assert context.access == {"factory_host": "admin"}
+
+
+def test_markdown_names_the_stable_facts_and_explicit_unknowns():
+    context = WorkstationContext(
+        kind="openshell-sandbox",
+        backend="openshell",
+        isolation="docker",
+        parent_device="operator-laptop",
+        sandbox_id="sandbox-1",
+        repository="sFactory0/software-factory",
+        manifest_version=1,
+        manifest_digest="abc123",
+        capabilities=("docker", "openshell"),
+        unknown=("gpu",),
+    )
+    text = context.markdown()
+    assert "**OpenShell Development Sandbox**" in text
+    assert "Parent device: `operator-laptop`" in text
+    assert "Image Manifest: revision 1 (`abc123`)" in text
+    assert "Unknown here: gpu" in text
+
+
+def test_document_is_json_serializable_and_environment_drops_empty_values():
+    context = WorkstationContext(kind="unknown", unknown=("workstation kind",))
+    assert json.loads(json.dumps(context.document()))["kind"] == "unknown"
+    assert context.environment() == {
+        "WORKSTATION_KIND": "unknown",
+        "WORKSTATION_LABEL": "Unknown workstation",
+        "WORKSTATION_UNKNOWN": "workstation kind",
+    }
+
+
+def test_access_survives_the_environment_contract():
+    context = WorkstationContext(
+        kind="modal-sandbox", backend="modal", isolation="gvisor",
+        access={"github": "available", "factory_host": "none"},
+    )
+    restored = detect(context.environment(), home=Path("/tmp/nonexistent-home"))
+    assert restored.access == {"github": "available", "factory_host": "none"}

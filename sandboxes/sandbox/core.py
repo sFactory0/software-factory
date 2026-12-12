@@ -26,6 +26,8 @@ class LaunchRequest(BaseModel):
     name: str | None = None
     from_snapshot: str | None = None
     snapshot_has_t3: bool | None = None
+    backend: str = "modal"
+    backend_device: str | None = None
     vm: bool = False
     memory: int | None = None
     no_cloudflare: bool = False
@@ -43,6 +45,9 @@ class LaunchResponse(BaseModel):
     sandbox_id: str
     app_name: str
     sandbox_name: str
+    backend: str = "modal"
+    device_id: str | None = None
+    device_name: str | None = None
     ssh_info: tuple[str, int] | None = None
     ssh_command: str | None = None
     ssh_config: str | None = None
@@ -51,6 +56,7 @@ class LaunchResponse(BaseModel):
     t3_url: str | None = None
     t3_port: int | None = None
     t3_pair_url: str | None = None
+    device_port: int | None = None
     t3_qr_code: str | None = None
     codex_profile: str | None = None
     claude_profile: str | None = None
@@ -95,6 +101,26 @@ def validate_launch_request(req: LaunchRequest) -> None:
     if "vm" in active_options(values):  # --xfce implies --vm
         req.vm = True
         values["vm"] = True
+    if req.backend not in {"modal", "openshell"}:
+        raise ValueError("--backend must be 'modal' or 'openshell'.")
+    if req.backend == "openshell":
+        if not (req.backend_device or "").strip():
+            raise ValueError("--backend openshell requires --backend-device naming a qualified Trusted Device.")
+        unsupported = [
+            flag for flag, enabled in (
+                ("--from-snapshot", bool(req.from_snapshot)), ("--vm", bool(req.vm)),
+                ("--xfce", bool(req.xfce)), ("--memory", req.memory is not None),
+                ("--react-native", bool(req.react_native)), ("--sops", bool(req.sops)),
+                ("--profile", bool(req.profile)),
+            ) if enabled
+        ]
+        if unsupported:
+            raise ValueError(
+                f"--backend openshell does not support {', '.join(unsupported)}. "
+                "These features remain Modal-only in the initial OpenShell scope."
+            )
+    elif req.backend_device:
+        raise ValueError("--backend-device can only be used with --backend openshell.")
     if req.memory is not None and req.memory < 1:
         raise ValueError(MEMORY_ERROR)
     message = option_error(values)

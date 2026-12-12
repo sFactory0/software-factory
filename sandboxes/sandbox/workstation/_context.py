@@ -1,0 +1,264 @@
+"""The Workstation Context: which kind of workstation an agent is running in.
+
+One model describes where the agent runs, how it is isolated, which Trusted Device
+or repository it belongs to, and what it can actually do. Detection prefers the
+environment a launcher set; every other path is a documented fallback, so an
+unknown fact stays explicit rather than being guessed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Mapping
+
+KINDS = (
+    "modal-sandbox",
+    "modal-vm-sandbox",
+    "trusted-device",
+    "openshell-sandbox",
+    "factory-host",
+    "unknown",
+)
+
+KIND_LABELS = {
+    "modal-sandbox": "Modal gVisor Sandbox",
+    "modal-vm-sandbox": "Modal VM Sandbox",
+    "trusted-device": "Trusted Device",
+    "openshell-sandbox": "OpenShell Development Sandbox",
+    "factory-host": "Factory Host",
+    "unknown": "Unknown workstation",
+}
+
+BACKENDS = ("modal", "native", "openshell", "host")
+ISOLATIONS = ("gvisor", "vm", "none", "docker")
+
+DEVICE_CONFIG = Path(".config/software-factory/device.env")
+DEFAULT_CONTEXT_PATH = Path("/etc/factory/workstation.json")
+DEFAULT_MARKDOWN_PATH = Path("/etc/factory/workstation.md")
+DEVICE_CONTEXT_PATH = Path(".config/software-factory/workstation.json")
+
+
+@dataclass(frozen=True)
+class WorkstationContext:
+    """The identity of the workstation an agent session runs in."""
+
+    kind: str
+    backend: str | None = None
+    isolation: str | None = None
+    parent_device: str | None = None
+    device_id: str | None = None
+    sandbox_id: str | None = None
+    hostname: str | None = None
+    repository: str | None = None
+    manifest_version: int | None = None
+    manifest_digest: str | None = None
+    capabilities: tuple[str, ...] = field(default_factory=tuple)
+    access: dict[str, str] = field(default_factory=dict)
+    unknown: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def label(self) -> str:
+        return KIND_LABELS.get(self.kind, KIND_LABELS["unknown"])
+
+    def environment(self) -> dict[str, str]:
+        """The environment a child process and an agent read as the same identity."""
+        values = {
+            "WORKSTATION_KIND": self.kind,
+            "WORKSTATION_LABEL": self.label,
+            "WORKSTATION_BACKEND": self.backend or "",
+            "WORKSTATION_ISOLATION": self.isolation or "",
+            "WORKSTATION_PARENT_DEVICE": self.parent_device or "",
+            "WORKSTATION_DEVICE_ID": self.device_id or "",
+            "WORKSTATION_SANDBOX_ID": self.sandbox_id or "",
+            "WORKSTATION_HOSTNAME": self.hostname or "",
+            "WORKSTATION_REPOSITORY": self.repository or "",
+            "WORKSTATION_MANIFEST_VERSION": "" if self.manifest_version is None else str(self.manifest_version),
+            "WORKSTATION_MANIFEST_DIGEST": self.manifest_digest or "",
+            "WORKSTATION_CAPABILITIES": ",".join(self.capabilities),
+            "WORKSTATION_UNKNOWN": ",".join(self.unknown),
+        }
+        for name, value in self.access.items():
+            values[f"WORKSTATION_ACCESS_{name.upper()}"] = value
+        return {name: value for name, value in values.items() if value}
+
+    def document(self) -> dict[str, object]:
+        return {
+            "kind": self.kind,
+            "label": self.label,
+            "backend": self.backend,
+            "isolation": self.isolation,
+            "parent_device": self.parent_device,
+            "device_id": self.device_id,
+            "sandbox_id": self.sandbox_id,
+            "hostname": self.hostname,
+            "repository": self.repository,
+            "manifest": {"version": self.manifest_version, "digest": self.manifest_digest},
+            "capabilities": list(self.capabilities),
+            "access": dict(self.access),
+            "unknown": list(self.unknown),
+        }
+
+    def markdown(self) -> str:
+        """A stable instruction block for a provider's managed instruction file."""
+        lines = [
+            "## Workstation Context",
+            "",
+            f"You are on a **{self.label}**.",
+            "",
+            f"- Kind: `{self.kind}`",
+            f"- Backend: `{self.backend or 'unknown'}`",
+            f"- Isolation: `{self.isolation or 'unknown'}`",
+        ]
+        if self.parent_device:
+            lines.append(f"- Parent device: `{self.parent_device}`")
+        if self.sandbox_id:
+            lines.append(f"- Sandbox: `{self.sandbox_id}`")
+        if self.repository:
+            lines.append(f"- Repository: `{self.repository}`")
+        if self.manifest_version is not None:
+            manifest = f"- Image Manifest: revision {self.manifest_version}"
+            if self.manifest_digest:
+                manifest += f" (`{self.manifest_digest}`)"
+            lines.append(manifest)
+        if self.capabilities:
+            lines.append(f"- Capabilities: {', '.join(f'`{item}`' for item in self.capabilities)}")
+        if self.access:
+            readable = ", ".join(f"{name}={value}" for name, value in sorted(self.access.items()))
+            lines.append(f"- Access: {readable}")
+        if self.unknown:
+            lines.append(f"- Unknown here: {', '.join(self.unknown)}")
+        lines += [
+            "",
+            "This identity describes where you run, not what you may access: a sandbox's "
+            "access is separate from its parent device's access.",
+        ]
+        return "\n".join(lines) + "\n"
+
+
+def _clean(value: object) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _capabilities(raw: str | None) -> tuple[str, ...]:
+    if not raw:
+        return ()
+    return tuple(sorted({part.strip() for part in raw.split(",") if part.strip()}))
+
+
+def _read_device_identity(path: Path) -> dict[str, str]:
+    """Read the installer's line-oriented device.env without importing a shell parser."""
+    try:
+        lines = path.expanduser().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for line in lines:
+        key, separator, value = line.partition("=")
+        if separator and key.isidentifier():
+            values[key.strip()] = value.strip()
+    return values
+
+
+def _from_environment(env: Mapping[str, str], home: Path) -> WorkstationContext | None:
+    kind = _clean(env.get("WORKSTATION_KIND"))
+    if kind not in KINDS:
+        return None
+    access = {
+        name.removeprefix("WORKSTATION_ACCESS_").lower(): env[name]
+        for name in ("WORKSTATION_ACCESS_FACTORY_HOST", "WORKSTATION_ACCESS_GITHUB", "WORKSTATION_ACCESS_ORGANIZATION")
+        if _clean(env.get(name))
+    }
+    return WorkstationContext(
+        kind=kind,
+        backend=_clean(env.get("WORKSTATION_BACKEND")),
+        isolation=_clean(env.get("WORKSTATION_ISOLATION")),
+        parent_device=_clean(env.get("WORKSTATION_PARENT_DEVICE")),
+        device_id=_clean(env.get("WORKSTATION_DEVICE_ID")),
+        sandbox_id=_clean(env.get("WORKSTATION_SANDBOX_ID")),
+        hostname=_clean(env.get("WORKSTATION_HOSTNAME")),
+        repository=_clean(env.get("WORKSTATION_REPOSITORY")),
+        manifest_version=_int(env.get("WORKSTATION_MANIFEST_VERSION")),
+        manifest_digest=_clean(env.get("WORKSTATION_MANIFEST_DIGEST")),
+        capabilities=_capabilities(env.get("WORKSTATION_CAPABILITIES")),
+        access=access,
+        unknown=tuple(part for part in (env.get("WORKSTATION_UNKNOWN") or "").split(",") if part),
+    )
+
+
+def _int(value: str | None) -> int | None:
+    try:
+        return int(value) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def detect(env: Mapping[str, str] | None = None, *, home: Path | None = None) -> WorkstationContext:
+    """Detect the current workstation, preferring an explicit launcher identity."""
+    import os
+
+    values = dict(os.environ if env is None else env)
+    home_dir = Path(values.get("HOME") or Path.home()) if home is None else home
+    explicit = _from_environment(values, home_dir)
+    if explicit is not None:
+        return explicit
+
+    sandbox_name = _clean(values.get("SANDBOX_NAME")) or _clean(values.get("MODAL_SANDBOX_ID"))
+    if _clean(values.get("OPENSHELL_SANDBOX_ID")) or values.get("OPENSHELL_SANDBOX_NAME"):
+        device = _read_device_identity(home_dir / DEVICE_CONFIG)
+        return WorkstationContext(
+            kind="openshell-sandbox",
+            backend="openshell",
+            isolation="docker",
+            parent_device=_clean(values.get("OPENSHELL_DEVICE_NAME")) or _clean(device.get("DEVICE_NAME")),
+            device_id=_clean(device.get("DEVICE_ID")),
+            sandbox_id=_clean(values.get("OPENSHELL_SANDBOX_NAME")) or _clean(values.get("OPENSHELL_SANDBOX_ID")),
+            repository=_clean(values.get("GH_REPO")),
+            manifest_version=1,
+            capabilities=_capabilities(values.get("WORKSTATION_CAPABILITIES")),
+        )
+
+    if sandbox_name or _clean(values.get("MODAL_TASK_ID")) or _clean(values.get("MODAL_APP_NAME")):
+        vm = _clean(values.get("WORKSTATION_ISOLATION")) == "vm" or values.get("ENABLE_DOCKER") == "1"
+        capabilities = ["t3"] if values.get("ENABLE_T3") == "1" else []
+        capabilities += ["docker"] if values.get("ENABLE_DOCKER") == "1" else []
+        capabilities += ["browser"] if values.get("ENABLE_BROWSER") == "1" else []
+        capabilities += ["cloudflare"] if values.get("ENABLE_CLOUDFLARE") != "0" else []
+        capabilities += ["modal"] if values.get("ENABLE_MODAL") == "1" else []
+        capabilities += ["xfce"] if values.get("ENABLE_XFCE") == "1" else []
+        return WorkstationContext(
+            kind="modal-vm-sandbox" if vm else "modal-sandbox",
+            backend="modal",
+            isolation="vm" if vm else "gvisor",
+            sandbox_id=sandbox_name,
+            repository=_clean(values.get("GH_REPO")),
+            capabilities=tuple(sorted(set(capabilities))),
+        )
+
+    if values.get("FACTORY_BACKEND_LOCAL") == "1" or _clean(values.get("FACTORY_INSTANCE_ROLE")):
+        return WorkstationContext(
+            kind="factory-host",
+            backend="host",
+            isolation="none",
+            hostname=_clean(values.get("HOSTNAME")),
+            capabilities=("docker", "factory-host", "t3"),
+            access={"factory_host": "admin"},
+        )
+
+    device = _read_device_identity(home_dir / DEVICE_CONFIG)
+    if device.get("DEVICE_ID"):
+        return WorkstationContext(
+            kind="trusted-device",
+            backend="native",
+            isolation="none",
+            device_id=_clean(device.get("DEVICE_ID")),
+            hostname=_clean(values.get("HOSTNAME")),
+            access={"factory_host": "device", "github": "device"},
+            capabilities=tuple(
+                item for item in ("docker", "openshell") if device.get(f"OPENSHELL_{item.upper()}") == "1"
+            ),
+        )
+
+    return WorkstationContext(kind="unknown", unknown=("workstation kind",))

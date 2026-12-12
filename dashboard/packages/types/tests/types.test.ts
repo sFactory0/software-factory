@@ -327,7 +327,7 @@ describe("@dashboard/types Zod contracts", () => {
   });
 
   it("derives fresh and snapshot dialog options and validates SnapshotLaunchConfig restorability", () => {
-    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["profile", "full_clone", "vm", "memory"]);
+    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["backend", "backend_device", "profile", "full_clone", "vm", "memory"]);
     expect(SNAPSHOT_EDITABLE_OPTIONS.map((o) => o.name)).toEqual(["profile"]);
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toEqual(RETAINED_LAUNCH_OPTION_NAMES);
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toContain("modal");
@@ -340,6 +340,8 @@ describe("@dashboard/types Zod contracts", () => {
     expect(repoPayload.vm).toBe(true);
     expect(repoPayload.memory).toBe(1);
     expect(repoPayload.full_clone).toBe(true);
+    expect(repoPayload.backend).toBe("modal");
+    expect(repoPayload.backend_device).toBeNull();
 
     const standalonePayload = buildFreshOptionPayload({ ...init, vm: false, full_clone: true }, "standalone");
     expect(standalonePayload.full_clone).toBe(false);

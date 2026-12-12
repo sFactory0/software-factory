@@ -41,6 +41,20 @@ def test_probe_refuses_missing_tools(store, client):
     assert "curl" in str(error.value)
 
 
+def test_probe_reports_openshell_readiness_from_platform_and_tools(store, client, factory):
+    client.probe_result["environment"]["platform"]["arch"] = "x86_64"
+    client.probe_result["device"]["tools"].update({"docker": True, "dockerRunning": True, "openshell": True})
+    result = _service.probe(store, "https://studio.example.com/pair#token=once", client=client)
+    readiness = result["device"]["workstation"]["openshell"]
+    assert readiness == {"ready": True, "docker": True, "docker_running": True, "cli": True, "landlock": True, "reason": None}
+
+    client.probe_result["device"]["tools"]["dockerRunning"] = False
+    result = _service.probe(store, "https://studio.example.com/pair#token=once", client=client)
+    readiness = result["device"]["workstation"]["openshell"]
+    assert readiness["ready"] is False
+    assert "Start Docker" in readiness["reason"]
+
+
 def test_install_binds_device_keys_and_records_verified_access(store, client, factory):
     device_id = _probed(store, client)
     installed = _service.install(store, device_id, client=client)

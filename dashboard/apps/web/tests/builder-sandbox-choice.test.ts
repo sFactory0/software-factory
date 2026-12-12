@@ -108,6 +108,14 @@ describe("which sandboxes the Builder offers", () => {
     expect(eligibleSandboxes([booting], required()).map((s) => s.id)).toEqual(["booting-req_1"]);
   });
 
+  it("never offers an OpenShell sandbox to the Builder's Modal launch flow", () => {
+    const list = [
+      sandbox("openshell:device:one", { backend: "openshell", features: { backend: "openshell" } }),
+      sandbox("sb-modal"),
+    ];
+    expect(eligibleSandboxes(list, required()).map((s) => s.id)).toEqual(["sb-modal"]);
+  });
+
   it("ignores settings: memory, ports and the like never filter", () => {
     const list = [sandbox("sb-1", { features: { memory: 1 } })];
     expect(eligibleSandboxes(list, required({ memory: 8, full_clone: true }))).toHaveLength(1);

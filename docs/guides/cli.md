@@ -1,6 +1,6 @@
 # CLI Reference (`modal-sandbox`)
 
-The `modal-sandbox` CLI is the primary developer interface for provisioning, managing, and snapshotting cloud sandboxes.
+The `modal-sandbox` CLI is the primary developer interface for provisioning, managing, and snapshotting Development Sandboxes.
 
 ## Command Syntax
 
@@ -34,6 +34,8 @@ These flags choose the target, the run mode and snapshots. The launch options th
 <!-- generated:launch-options - edit the registry, then run python -m sandbox.docgen -->
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
+| `--backend` | string | `modal` | Choose the Sandbox Backend: `modal` or `openshell`. OpenShell uses the same Image Manifest on a Trusted Device. |
+| `--backend-device` | string | `None` | Target Trusted Device for an `openshell` launch. |
 | `--full-clone` | flag | `False` | Perform a full Git clone (default is shallow clone with depth 50). |
 | `--react-native` | flag | `False` | Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel. |
 | `--modal` | flag | `False` | Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`. |
@@ -51,6 +53,8 @@ These flags choose the target, the run mode and snapshots. The launch options th
 `--modal` is the gate for repository Python dependency installation in a Development Sandbox. Startup always installs Node pnpm/npm dependencies through the shared `repo-bootstrap` declaration, but installs the `.venv` from `requirements.txt` only when `ENABLE_MODAL=1`, and a gated install failure aborts startup. Host verification runs the same declaration and explicitly requests Python with `repo-bootstrap --directory /workspace --include python`.
 
 `--testing` also accepts `--test`. Every new launch includes T3 Code and headless browser tooling. T3 uses port `3775`, the sandbox instance name as its SSH alias, and Factory Host `t3-usage/` persistence for usage records; synchronization is on except that `--testing` launches receive no usage credentials. These settings are fixed rather than launch options. A snapshot without T3 restores as saved, without migration, and the launch log reports T3 as absent. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md), [setup](../getting-started/prerequisites.md) for SSH keys, and [ingress](../architecture/ingress.md) for tunnel prerequisites.
+
+`--backend openshell --backend-device <id-or-name>` launches on a qualified Trusted Device instead of Modal. OpenShell uses the same Image Manifest toolset and starts T3 Code as the non-root sandbox user; snapshots, VM, XFCE, React Native, SOPS, and Modal Profiles remain Modal-only and are refused. Settings → Devices shows whether a device is Linux x86_64 with Docker and the OpenShell CLI ready. The session receives a Workstation Context describing the sandbox, its parent device, the manifest revision, and its actual access; `modal-sandbox workstation` prints the same context on demand. See [ADR 0189](../adr/0189-workstation-context-and-openshell-sandboxes.md).
 
 
 ---
@@ -79,6 +83,12 @@ modal-sandbox --name desktop-box --xfce
 
 # Optional: specify a password to protect the remote VNC session
 modal-sandbox --name secure-desktop --xfce --xfce-password "my-secret-pass"
+```
+
+### 5. Launch an OpenShell Sandbox on a Trusted Device
+```bash
+modal-sandbox --remote --backend openshell --backend-device operator-laptop --repo my-app
+modal-sandbox workstation --json
 ```
 
 ### 5. Capture a Snapshot and Terminate

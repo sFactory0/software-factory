@@ -270,3 +270,10 @@ def _require_unique(values: list[str | int], what: str) -> None:
 
 
 manifest = Manifest.model_validate(load_yaml_file(MANIFEST_PATH))
+
+
+def manifest_digest() -> str:
+    """A short content digest so a workstation can name the exact manifest it was built from."""
+    import hashlib
+
+    return hashlib.sha256(MANIFEST_PATH.read_bytes()).hexdigest()[:16]

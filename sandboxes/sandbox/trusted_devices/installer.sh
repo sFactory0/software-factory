@@ -7,6 +7,7 @@
 # Installed as ~/.local/bin/software-factory-device, which supports:
 #   software-factory-device status
 #   software-factory-device refresh
+#   software-factory-device context [--json]
 #   software-factory-device remove
 #
 # The bundle is encrypted to a key generated here. The private key never leaves this computer.
@@ -26,6 +27,9 @@ SSH_CONFIG="$SSH_DIR/config"
 DEVICE_ENV="$CONFIG_DIR/device.env"
 ENCRYPTION_KEY="$CONFIG_DIR/enc.key"
 ENCRYPTION_CERT="$CONFIG_DIR/enc.crt"
+WORKSTATION_JSON="$CONFIG_DIR/workstation.json"
+WORKSTATION_MARKDOWN="$CONFIG_DIR/workstation.md"
+DEVICE_NAME_FILE="$CONFIG_DIR/device_name"
 GITHUB_TOKEN_FILE="$CONFIG_DIR/github_token"
 GITHUB_ORG_FILE="$CONFIG_DIR/github_org"
 GIT_CREDENTIALS="$CONFIG_DIR/git-credentials"
@@ -33,6 +37,8 @@ GIT_HELPER="store --file='$GIT_CREDENTIALS'"
 
 BLOCK_BEGIN="# BEGIN software-factory trusted device"
 BLOCK_END="# END software-factory trusted device"
+WS_BEGIN="# BEGIN software-factory workstation context"
+WS_END="# END software-factory workstation context"
 SSH_BEGIN="# BEGIN software-factory trusted device"
 SSH_END="# END software-factory trusted device"
 HOST_ALIAS="${SOFTWARE_FACTORY_HOST_ALIAS:-factory-host}"
@@ -52,6 +58,91 @@ ok() {
 
 status_line() {
 	printf '__SF_DEVICE_STATUS__%s=%s\n' "$1" "$2"
+}
+
+openshell_state() {
+	arch="$(uname -m 2>/dev/null || printf 'unknown')"
+	docker_state="missing"
+	if command -v docker >/dev/null 2>&1; then
+		if docker info >/dev/null 2>&1; then
+			docker_state="ready"
+		else
+			docker_state="not-running"
+		fi
+	fi
+	openshell_cli="missing"
+	if command -v openshell >/dev/null 2>&1; then
+		openshell_cli="ready"
+	fi
+	landlock="no"
+	if [ -r /sys/kernel/security/lsm ] && grep -qw landlock /sys/kernel/security/lsm 2>/dev/null; then
+		landlock="yes"
+	fi
+	ready="no"
+	if [ "$arch" = "x86_64" ] && [ "$docker_state" = "ready" ] && [ "$openshell_cli" = "ready" ] && [ "$landlock" = "yes" ]; then
+		ready="yes"
+	fi
+	printf 'arch=%s docker=%s openshell=%s landlock=%s ready=%s\n' "$arch" "$docker_state" "$openshell_cli" "$landlock" "$ready"
+}
+
+write_workstation_context() {
+	device_id="$1"
+	hostname="$(hostname_value)"
+	state="$(openshell_state)"
+	arch="$(printf '%s\n' "$state" | sed -n 's/.*arch=\([^ ]*\).*/\1/p')"
+	docker_state="$(printf '%s\n' "$state" | sed -n 's/.*docker=\([^ ]*\).*/\1/p')"
+	openshell_cli="$(printf '%s\n' "$state" | sed -n 's/.*openshell=\([^ ]*\).*/\1/p')"
+	landlock="$(printf '%s\n' "$state" | sed -n 's/.*landlock=\([^ ]*\).*/\1/p')"
+	ready="$(printf '%s\n' "$state" | sed -n 's/.*ready=\([^ ]*\).*/\1/p')"
+	capabilities="docker"
+	if [ "$openshell_cli" = "ready" ] && [ "$docker_state" = "ready" ]; then
+		capabilities="docker,openshell"
+	fi
+	[ -n "$ready" ] || ready="no"
+	case "$capabilities" in
+	*docker,openshell*) capabilities_json='["docker","openshell"]' ;;
+	*) capabilities_json='["docker"]' ;;
+	esac
+	mkdir -p "$CONFIG_DIR"
+	cat >"$WORKSTATION_JSON" <<EOF
+{
+  "kind": "trusted-device",
+  "label": "Trusted Device",
+  "backend": "native",
+  "isolation": "none",
+  "device_id": "$device_id",
+  "hostname": "$hostname",
+  "platform": {"os": "Linux", "arch": "$arch"},
+  "openshell": {"ready": "$ready", "docker": "$docker_state", "cli": "$openshell_cli", "landlock": "$landlock"},
+  "capabilities": $capabilities_json
+}
+EOF
+	cat >"$WORKSTATION_MARKDOWN" <<EOF
+## Workstation Context
+
+You are on a **Trusted Device**.
+
+- Kind: \`trusted-device\`
+- Backend: \`native\`
+- Isolation: \`none\`
+- Device id: \`$device_id\`
+- Hostname: \`$hostname\`
+- Platform: Linux $arch
+- OpenShell: $ready (Docker $docker_state, CLI $openshell_cli)
+
+This identity describes where you run, not what you may access: a sandbox's access is separate from this device's access. Factory Host and GitHub access belong to this Trusted Device.
+EOF
+	chmod 600 "$WORKSTATION_JSON" "$WORKSTATION_MARKDOWN"
+	for target in "$HOME/.config/opencode/AGENTS.md" "$HOME/.codex/AGENTS.md" "$HOME/.claude/CLAUDE.md"; do
+		mkdir -p "$(dirname "$target")"
+		touch "$target"
+		remove_block "$target" "$WS_BEGIN" "$WS_END" 2>/dev/null || true
+		{
+			printf '%s\n' "$WS_BEGIN"
+			cat "$WORKSTATION_MARKDOWN"
+			printf '%s\n' "$WS_END"
+		} >>"$target"
+	done
 }
 
 b64d() {
@@ -94,6 +185,15 @@ append_env_block() {
 		printf '%s\n' "$BLOCK_BEGIN"
 		printf 'if [ -r "%s" ]; then GH_TOKEN="$(cat "%s")"; export GH_TOKEN; fi\n' "$GITHUB_TOKEN_FILE" "$GITHUB_TOKEN_FILE"
 		printf 'if [ -r "%s" ]; then GH_ORG_NAME="$(cat "%s")"; export GH_ORG_NAME; fi\n' "$GITHUB_ORG_FILE" "$GITHUB_ORG_FILE"
+		printf 'export WORKSTATION_KIND=trusted-device\n'
+		printf 'export WORKSTATION_LABEL="Trusted Device"\n'
+		printf 'export WORKSTATION_BACKEND=native\n'
+		printf 'export WORKSTATION_ISOLATION=none\n'
+		printf 'export WORKSTATION_CONTEXT_FILE="%s"\n' "$WORKSTATION_JSON"
+		printf 'export WORKSTATION_CONTEXT_MARKDOWN="%s"\n' "$WORKSTATION_MARKDOWN"
+		printf 'export WORKSTATION_ACCESS_GITHUB=device\n'
+		printf 'export WORKSTATION_ACCESS_FACTORY_HOST=device\n'
+		printf 'if [ -r "%s" ]; then . "%s"; export WORKSTATION_DEVICE_ID="$DEVICE_ID"; fi\n' "$DEVICE_ENV" "$DEVICE_ENV"
 		printf '%s\n' "$BLOCK_END"
 	} >>"$file"
 }
@@ -186,6 +286,7 @@ apply_bundle() {
 	apply_github_config "$github_token_value" "$org"
 	apply_ssh_config "$host" "$user" "$port"
 	apply_shell_environment
+	write_workstation_context "$device"
 	status_line factory_host configured
 	status_line github configured
 }
@@ -234,7 +335,30 @@ run_status() {
 	else
 		status_line git missing
 	fi
+	state="$(openshell_state)"
+	arch="$(printf '%s\n' "$state" | sed -n 's/.*arch=\([^ ]*\).*/\1/p')"
+	docker_state="$(printf '%s\n' "$state" | sed -n 's/.*docker=\([^ ]*\).*/\1/p')"
+	openshell_cli="$(printf '%s\n' "$state" | sed -n 's/.*openshell=\([^ ]*\).*/\1/p')"
+	landlock="$(printf '%s\n' "$state" | sed -n 's/.*landlock=\([^ ]*\).*/\1/p')"
+	ready="$(printf '%s\n' "$state" | sed -n 's/.*ready=\([^ ]*\).*/\1/p')"
+	status_line arch "$arch"
+	status_line docker "$docker_state"
+	status_line openshell "$openshell_cli"
+	status_line landlock "$landlock"
+	status_line openshell_ready "$ready"
+	write_workstation_context "$DEVICE_ID"
 	printf '__SF_DEVICE_OK__ status\n'
+}
+
+context_mode() {
+	load_identity >/dev/null 2>&1 || fail "Factory access is not installed on this computer."
+	. "$CONFIG_DIR/device.env"
+	write_workstation_context "$DEVICE_ID"
+	if [ "${1:-}" = "--json" ] && [ -f "$WORKSTATION_JSON" ]; then
+		cat "$WORKSTATION_JSON"
+	else
+		cat "$WORKSTATION_MARKDOWN"
+	fi
 }
 
 install_mode() {
@@ -331,12 +455,16 @@ remove_mode() {
 	for file in "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.zprofile"; do
 		remove_block "$file" "$BLOCK_BEGIN" "$BLOCK_END" 2>/dev/null || true
 	done
+	for file in "$HOME/.config/opencode/AGENTS.md" "$HOME/.codex/AGENTS.md" "$HOME/.claude/CLAUDE.md"; do
+		remove_block "$file" "$WS_BEGIN" "$WS_END" 2>/dev/null || true
+	done
 	if command -v git >/dev/null 2>&1; then
 		git config --global --unset credential.https://github.com.helper \
 			"store --file=$GIT_CREDENTIALS" >/dev/null 2>&1 || true
 	fi
 	rm -f "$SSH_KEY" "$SSH_KEY.pub" "$SSH_KNOWN_HOSTS"
 	rm -f "$GITHUB_TOKEN_FILE" "$GITHUB_ORG_FILE" "$GIT_CREDENTIALS" "$ENCRYPTION_KEY" "$ENCRYPTION_CERT" "$DEVICE_ENV"
+	rm -f "$WORKSTATION_JSON" "$WORKSTATION_MARKDOWN" "$DEVICE_NAME_FILE"
 	rm -rf "$CONFIG_DIR"
 	rm -f "$AGENT"
 	printf '__SF_DEVICE_REMOVED__ removed\n'
@@ -349,9 +477,13 @@ install)
 	;;
 refresh) refresh_mode ;;
 status) run_status ;;
+context)
+	shift
+	context_mode "$@"
+	;;
 remove) remove_mode ;;
 *)
-	printf 'Usage: %s <install|status|refresh|remove>\n' "$0"
+	printf 'Usage: %s <install|status|refresh|context|remove>\n' "$0"
 	exit 2
 	;;
 esac

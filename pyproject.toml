@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "modal-sandboxes"
 version = "0.1.0"
-description = "Toolkit for provisioning, managing, and snapshotting isolated cloud execution environments on Modal"
+description = "Toolkit for provisioning, managing, and snapshotting Development Sandboxes on Modal or OpenShell"
 readme = "readme.md"
 requires-python = ">=3.11"
 authors = [

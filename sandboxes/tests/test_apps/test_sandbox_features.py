@@ -70,6 +70,20 @@ class TestSandboxFeatureRecords(unittest.TestCase):
 
         self.assertEqual(self.store.list_sandbox_features(), [])
 
+    def test_an_openshell_record_appears_as_a_running_sandbox_with_its_device(self):
+        from sandbox.apps._sandbox_listing import enrich_sandbox_listing
+
+        self.store.record_sandbox_features(_features(
+            "openshell-device-1-box-1", backend="openshell", device_id="device-1", device_name="laptop",
+            t3_url="https://sandbox.example", t3_pair_url="https://sandbox.example/pair#token=x",
+        ))
+        listed = enrich_sandbox_listing(self.store, [])
+        self.assertEqual(len(listed), 1)
+        row = listed[0]
+        self.assertEqual((row["id"], row["backend"], row["device_name"], row["running"]),
+                         ("openshell-device-1-box-1", "openshell", "laptop", True))
+        self.assertEqual(row["t3_pair_url"], "https://sandbox.example/pair#token=x")
+
     def test_deleting_apps_for_a_terminated_sandbox_also_drops_its_record(self):
         self.store.record_sandbox_features(_features("sb-1"))
         self.store.record_sandbox_features(_features("sb-2"))

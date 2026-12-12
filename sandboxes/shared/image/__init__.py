@@ -30,6 +30,7 @@ from ._base import (
     load_ssh_pub_key,
     stage_app_template_into_image,
 )
+from ._manifest import manifest, manifest_digest
 from ._paths import (
     LOCAL_SCRIPTS_DIR,
     REMOTE_SANDBOX_RUNTIME_DIR,
@@ -247,5 +248,7 @@ __all__ = [
     "get_t3_usage_volume",
     "get_t3_usage_volumes",
     "load_ssh_pub_key",
+    "manifest",
+    "manifest_digest",
     "stage_app_template_into_image",
 ]
