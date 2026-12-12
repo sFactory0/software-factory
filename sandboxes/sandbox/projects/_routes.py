@@ -216,7 +216,24 @@ def get_project_detail(repo: str) -> ProjectDetailView:
         provision_readiness=probe_provision_readiness(),
         comparison=comparison,
         environments=project_environments(clean, manifests.store),
+        vercel=_vercel_hosting(clean),
     )
+
+
+def _vercel_hosting(repo: str) -> dict[str, Any] | None:
+    """The stored Vercel link and its latest deployment; never calls Vercel while the page loads."""
+    try:
+        from sandbox.apps._store import get_default_store
+        from sandbox.projects._record_store import default_project_record_store
+        from sandbox.vercel import VercelHostingStore, VercelService, VercelStore
+
+        service = VercelService(
+            VercelStore(get_default_store().database),
+            VercelHostingStore(default_project_record_store()),
+        )
+        return service.hosting_view(repo)
+    except Exception:  # noqa: BLE001 - a hosting record problem must not hide the rest of the project
+        return None
 
 
 @router.post("/api/projects/{repo}/detect", response_model=ProjectDetectionView)

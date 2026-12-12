@@ -137,6 +137,7 @@ class ProjectDetailView(BaseModel):
     provision_readiness: ProvisionReadinessView
     comparison: ComparisonView | None = None
     environments: list[ProjectEnvironmentView] = Field(default_factory=list)
+    vercel: dict[str, Any] | None = None
 
 
 class ProjectStatusSectionView(BaseModel):

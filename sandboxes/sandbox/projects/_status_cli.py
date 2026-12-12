@@ -27,6 +27,7 @@ from sandbox.projects._status import (
     remote_section,
     render_status,
     status_as_dict,
+    vercel_deployment_section,
 )
 
 
@@ -107,9 +108,16 @@ def run_status(args: argparse.Namespace) -> int:
     checkout_path = _checkout(repo, args.dir)
     checkout = checkout_section(checkout_path)
     recorded = recorded_section(store, repo)
+    vercel_deployment = vercel_deployment_section(store, repo)
     if args.offline:
         remote = _skipped("remote", "Default branch", "GitHub")
-        deployment = _skipped("deployment", "Deployed app", "Hosted App /api/health")
+        deployment = vercel_deployment or _skipped("deployment", "Deployed app", "Hosted App /api/health")
+    elif vercel_deployment is not None:
+        remote = remote_section(
+            (lambda: get_default_branch_revision(owner, repo, token)) if owner and token else None,
+            token=token,
+        )
+        deployment = vercel_deployment
     else:
         remote = remote_section(
             (lambda: get_default_branch_revision(owner, repo, token)) if owner and token else None,
@@ -131,7 +139,8 @@ def run_status(args: argparse.Namespace) -> int:
         remote,
         checkout,
         installed_section(registry, checkout_path if checkout.state == "known" else None),
-        payload_section(registry, checkout_path if checkout.state == "known" else None),
+        payload_section(registry, checkout_path if checkout.state == "known" else None,
+                        optional=_optional_payload(store, repo)),
         deployment,
     ]
     status = build_status(repo, sections)
