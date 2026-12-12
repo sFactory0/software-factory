@@ -127,7 +127,12 @@ printf '%s\\n' {PAIR_END!r}
 
 
 def cleanup(*, name: str, port: int | None = None) -> str:
-    """Stop the forward, remove the PID file, and delete the sandbox. Safe to repeat."""
+    """Stop the create/forward, delete the sandbox, and retry until it is really gone.
+
+    Killing the SSH channel does not guarantee that the remote `openshell sandbox
+    create` has stopped. Kill that process by name, then delete and re-check; a
+    sandbox that appears after the first delete is removed by a later pass.
+    """
     forward = ""
     if port:
         forward = f"openshell forward stop {int(port)} {shlex.quote(name)} 2>&1 || true; "
@@ -142,7 +147,22 @@ def cleanup(*, name: str, port: int | None = None) -> str:
         'rm -f "$pid_file"; '
         'fi; '
     )
+    kill_create = (
+        'if command -v pkill >/dev/null 2>&1; then '
+        f'pkill -f "[o]penshell sandbox create --name {shlex.quote(name)}" 2>/dev/null || true; '
+        "fi; "
+    )
     return f"""set -uo pipefail
 {_PATH}
-{forward}{stop_pid}openshell sandbox delete {shlex.quote(name)} 2>&1 || true
+{kill_create}for _ in $(seq 1 15); do
+  {forward}{stop_pid}openshell sandbox delete {shlex.quote(name)} >/dev/null 2>&1 || true
+  if ! openshell sandbox list 2>/dev/null | grep -Fq {shlex.quote(name)}; then
+    printf 'factory: sandbox {name} removed\\n'
+    exit 0
+  fi
+  sleep 2
+done
+printf 'factory: sandbox {name} is still present after cleanup\\n' >&2
+openshell sandbox list 2>&1 | grep -F {shlex.quote(name)} || true
+exit 1
 """
