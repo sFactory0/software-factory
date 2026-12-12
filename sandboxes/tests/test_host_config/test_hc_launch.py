@@ -48,7 +48,7 @@ def test_host_launch_secrets_use_store_values_over_dotenv_and_environment(host, 
     data = secrets(dotenv, host_config=True)
     assert data["DEFAULT_GIT_NAME"] == "Ada" and data["DEFAULT_TIMEZONE"] == "Europe/Berlin"
     assert data["MODAL_SANDBOX_TUNNEL_DOMAIN"] == "new.example.com" and data["SSH_AUTHORIZED_KEY"] == ED25519
-    assert data["TEST_TOKEN"] == SECRET and data["UNRELATED_SETTING"] == "kept"  # unrelated keys pass through
+    assert data["TEST_TOKEN"] == SECRET and "UNRELATED_SETTING" not in data  # only declared names pass
     missing = dotenv.with_name("absent.env")  # no dotenv: the process-environment passthrough is overridden too
     assert secrets(missing, host_config=True)["DEFAULT_GIT_NAME"] == "Ada"
 
@@ -167,7 +167,7 @@ def test_testing_launch_for_factory_baseline_keeps_factory_repository_scope(monk
         monkeypatch, tmp_path, on_host=False, repo="example-org/software-factory", testing=True,
     )
 
-    assert options["target_repository_name"] == "software-factory"
+    assert options["target_repository_name"] == "example-org/software-factory"
 
 
 def test_snapshot_launch_without_a_repository_fails_closed(monkeypatch, tmp_path):
@@ -176,29 +176,30 @@ def test_snapshot_launch_without_a_repository_fails_closed(monkeypatch, tmp_path
     assert options["target_repository_name"] is None
 
 
-@pytest.mark.parametrize("repository, expected", [
-    ("software-factory", "software-factory"),
-    ("another-project", "another-project"),
-    (None, None),
+@pytest.mark.parametrize("identity, expected_repository, expected_owner", [
+    ("example-org/software-factory", "software-factory", "example-org"),
+    ("example-org/another-project", "another-project", "example-org"),
+    (None, None, None),
 ])
 def test_snapshot_launch_scope_uses_saved_repository_or_fails_closed(
-    monkeypatch, tmp_path, repository, expected,
+    monkeypatch, tmp_path, identity, expected_repository, expected_owner,
 ):
-    monkeypatch.setattr("sandbox.launcher._snapshot_repository", lambda _: repository)
+    monkeypatch.setattr("sandbox.launcher._snapshot_repository_identity", lambda _: identity)
     captured_tags = []
 
     options = launch_options(
         monkeypatch, tmp_path, on_host=True, captured_tags=captured_tags, from_snapshot="im-snapshot",
     )
 
-    assert options["target_repository_name"] == expected
-    assert captured_tags[0].get("repository") == expected
+    assert options["target_repository_name"] == identity
+    assert captured_tags[0].get("repository") == expected_repository
+    assert captured_tags[0].get("repository_owner") == expected_owner
 
 
 def test_factory_repository_launch_gets_the_saved_resource_plane_token(host, dotenv):
     host.save("resource_plane_admin_token", SECRET)
 
-    data = secrets(dotenv, host_config=True, target_repository_name="software-factory")
+    data = secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")
 
     assert data["RESOURCE_PLANE_ADMIN_TOKEN"] == SECRET
 
@@ -209,13 +210,13 @@ def test_factory_repository_launch_gets_both_saved_age_keys(host, dotenv):
     host.save("age_private_key", age_key(5))
     host.save("staging_age_private_key", age_key(11))
 
-    data = secrets(dotenv, host_config=True, target_repository_name="software-factory")
+    data = secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")
 
     assert data["AGE_PRIVATE_KEY"] == age_key(5)
     assert data["STAGING_AGE_PRIVATE_KEY"] == age_key(11)
 
 
-@pytest.mark.parametrize("target_repository_name", ["my-project", None])
+@pytest.mark.parametrize("target_repository_name", ["example-org/my-project", None])
 def test_project_and_standalone_launches_drop_staging_age_key(host, dotenv, target_repository_name):
     from connection_support import age_key
 
@@ -231,7 +232,7 @@ def test_missing_staging_age_key_is_simply_absent(host, dotenv):
     from connection_support import age_key
 
     dotenv.write_text(dotenv.read_text() + f"STAGING_AGE_PRIVATE_KEY={age_key(11)}\n")
-    data = secrets(dotenv, host_config=True, target_repository_name="software-factory")
+    data = secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")
 
     assert "STAGING_AGE_PRIVATE_KEY" not in data
 
@@ -251,7 +252,7 @@ def test_saved_exa_and_context7_keys_replace_captured_values_and_removal_clears_
     assert "EXA_API_KEY" not in data and "CONTEXT7_API_KEY" not in data
 
 
-@pytest.mark.parametrize("target_repository_name", ["my-project", None])
+@pytest.mark.parametrize("target_repository_name", ["example-org/my-project", None])
 def test_project_and_standalone_launches_drop_resource_plane_token(host, dotenv, target_repository_name):
     host.save("resource_plane_admin_token", SECRET)
 
@@ -272,7 +273,61 @@ def test_local_project_launch_filters_scoped_values_without_host_config(tmp_path
     dotenv = tmp_path / ".env"
     dotenv.write_text(f"RESOURCE_PLANE_ADMIN_TOKEN={SECRET}\n")
 
-    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv, target_repository_name="my-project")
+    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in secrets(dotenv, target_repository_name="example-org/my-project")
+
+
+def test_the_dashboard_login_is_never_delivered_to_a_sandbox(dotenv, tmp_path, monkeypatch):
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(
+        "WEB_UI_USERNAME=operator\nWEB_UI_PASSWORD=private-password\n"
+        "STAGING_WEB_UI_USERNAME=staging\nSTAGING_WEB_UI_PASSWORD=staging-password\n"
+        "GH_TOKEN=token\n"
+    )
+
+    data = secrets(
+        dotenv,
+        target_repository_name="example-org/software-factory",
+        factory_repository="example-org/software-factory",
+    )
+
+    assert "GH_TOKEN" in data
+    assert not set(data) & {
+        "WEB_UI_USERNAME", "WEB_UI_PASSWORD",
+        "STAGING_WEB_UI_USERNAME", "STAGING_WEB_UI_PASSWORD",
+    }
+
+
+def test_a_repository_environment_cannot_smuggle_operator_credentials(dotenv):
+    from sandbox._launcher_secrets import filter_repository_env
+
+    filtered = filter_repository_env(
+        {
+            "APP_SETTING": "kept",
+            "WEB_UI_PASSWORD": "operator",
+            "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key",
+            "FACTORY_API_TOKEN": "stale",
+        }
+    )
+
+    assert filtered == {"APP_SETTING": "kept"}
+
+
+def test_a_lookalike_owner_never_receives_the_factory_scoped_credentials(host, dotenv):
+    from connection_support import age_key
+
+    host.save("resource_plane_admin_token", SECRET)
+    host.save("staging_age_private_key", age_key(11))
+
+    data = secrets(
+        dotenv,
+        host_config=True,
+        target_repository_name="other-org/software-factory",
+        factory_repository="example-org/software-factory",
+    )
+
+    assert "RESOURCE_PLANE_ADMIN_TOKEN" not in data
+    assert "STAGING_AGE_PRIVATE_KEY" not in data
 
 
 def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_host_credentials(tmp_path, monkeypatch):
@@ -284,12 +339,26 @@ def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_hos
         "RESOURCE_PLANE_SSH_PRIVATE_KEY=key-material\nFACTORY_HOST_KNOWN_HOSTS=pin\n"
         "DEPLOYMENT_HOST_SSH_KEY=also-key-material\n"
     )
-    for target in ("my-project", None):
-        data = secrets(dotenv, target_repository_name=target)
+    for target in ("example-org/my-project", None):
+        data = secrets(
+            dotenv,
+            target_repository_name=target,
+            factory_repository="example-org/software-factory",
+        )
         assert not set(data) & {
             "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
             "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
             "DEPLOYMENT_HOST_SSH_KEY",
         }
-    factory = secrets(dotenv, target_repository_name="software-factory")
+    factory = secrets(
+        dotenv,
+        target_repository_name="example-org/software-factory",
+        factory_repository="example-org/software-factory",
+    )
     assert factory["RESOURCE_PLANE_SSH_HOST"] == "factory.example.com"
+    lookalike = secrets(
+        dotenv,
+        target_repository_name="other-org/software-factory",
+        factory_repository="example-org/software-factory",
+    )
+    assert "RESOURCE_PLANE_SSH_HOST" not in lookalike

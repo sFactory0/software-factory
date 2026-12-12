@@ -18,6 +18,13 @@ from typing import Any
 import modal
 
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
+from sandbox.snapshot_provenance import (
+    _normalize_repository_name,
+    _source_repository,
+    _source_repository_owner,
+    snapshot_repository,
+    snapshot_repository_identity,
+)
 from sandbox._sandbox_startup import _sandbox_has_t3
 from sandbox.launch_options import (
     SandboxLaunchConfiguration,
@@ -110,6 +117,7 @@ def record_snapshot(
     source_sandbox_name: str | None = None,
     has_t3: bool | None = None,
     repository: str | None = None,
+    repository_owner: str | None = None,
     launch_config: SandboxLaunchConfiguration | dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Records metadata for a captured snapshot in the registry."""
@@ -135,6 +143,7 @@ def record_snapshot(
         "sandbox_id": sandbox_id,
         "source_sandbox_name": source_sandbox_name,
         **({"repository": repository} if repository else {}),
+        **({"repository_owner": repository_owner} if repository_owner else {}),
         "name": name.strip() if name else f"snapshot-{image_id[:10]}",
         "created_at": now_iso,
         "ttl_days": ttl_days,
@@ -214,26 +223,6 @@ def snapshot_has_t3(image_id: str) -> bool | None:
     return record["has_t3"]
 
 
-def _normalize_repository_name(value: Any) -> str | None:
-    """Returns the stripped bare repository name from an owner/repo or bare string."""
-    if not isinstance(value, str):
-        return None
-    normalized = value.strip().rstrip("/").rsplit("/", 1)[-1]
-    return normalized or None
-
-
-def snapshot_repository(image_id: str) -> str | None:
-    """Returns the source repository recorded for a snapshot, or None for legacy records."""
-    record = get_snapshot(image_id)
-    if not record:
-        return None
-    direct = _normalize_repository_name(record.get("repository"))
-    if direct:
-        return direct
-    config = parse_launch_configuration(record.get("launch_config"))
-    return _normalize_repository_name(config.repo if config else None)
-
-
 def snapshot_summary_view(record: dict[str, Any]) -> dict[str, Any]:
     """Returns a dashboard-safe projection of a snapshot record with restorability and redacted VNC secret."""
     config = parse_launch_configuration(record.get("launch_config"))
@@ -249,25 +238,6 @@ def snapshot_summary_view(record: dict[str, Any]) -> dict[str, Any]:
     out["launch_config"] = dumped
     out["restorable"] = True
     return out
-
-
-def _source_repository(sandbox: modal.Sandbox) -> str | None:
-    """Reads the launch repository from sandbox tags first, then GH_REPO."""
-    try:
-        tags = sandbox.get_tags() if hasattr(sandbox, "get_tags") else {}
-        if isinstance(tags, dict):
-            tagged = _normalize_repository_name(tags.get("repository"))
-            if tagged:
-                return tagged
-    except Exception:
-        logger.debug("Could not resolve source repository from sandbox tags")
-    try:
-        proc = sandbox.exec("printenv", "GH_REPO")
-        if proc.wait() == 0:
-            return _normalize_repository_name(proc.stdout.read())
-    except Exception:
-        logger.debug("Could not resolve source repository from sandbox environment")
-    return None
 
 
 def delete_snapshot(image_id: str, store_name: str = SNAPSHOT_DICT_NAME) -> bool:
@@ -399,6 +369,7 @@ def capture_sandbox_snapshot(
     except Exception as exc:
         logger.warning("Failed to resolve source sandbox name for %s: %s", sandbox_id, exc)
     repository = _source_repository(sandbox) or _normalize_repository_name(resolved_config.repo)
+    repository_owner = _source_repository_owner(sandbox)
 
     sync_proc = sandbox.exec("sync")
     sync_proc.wait()
@@ -434,6 +405,7 @@ def capture_sandbox_snapshot(
             "sandbox_id": sandbox_id,
             "source_sandbox_name": source_sandbox_name,
             "repository": repository,
+            "repository_owner": repository_owner,
             "name": name,
             "ttl_days": ttl_days,
             "is_vm": is_vm,

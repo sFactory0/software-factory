@@ -10,6 +10,37 @@ import subprocess
 FACTORY_REPOSITORY_NAME = "software-factory"
 
 
+def normalize_repository_identity(value: str | None) -> str | None:
+    """Return a case-folded ``owner/name`` identity, or ``None`` when the value is not fully qualified."""
+    text = (value or "").strip().strip("/")
+    if text.count("/") != 1:
+        return None
+    owner, name = text.split("/", 1)
+    if not owner or not name or "/" in name:
+        return None
+    return f"{owner.casefold()}/{name.casefold()}"
+
+
+def qualify_repository(owner: str | None, name: str | None) -> str | None:
+    """Build a fully qualified repository identity; a missing owner or name fails closed."""
+    return normalize_repository_identity(f"{owner or ''}/{name or ''}")
+
+
+def is_factory_repository(
+    target_repository: str | None, factory_repository: str | None = None
+) -> bool:
+    """Whether a target is exactly the configured Factory repository, never only the same bare name."""
+    target = normalize_repository_identity(target_repository)
+    factory = normalize_repository_identity(factory_repository) or factory_repository_identity()
+    return bool(target and factory and target == factory)
+
+
+def factory_repository_identity(owner: str | None = None) -> str | None:
+    """The configured Factory repository identity; no owner means no Factory privileges."""
+    configured = (owner or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or "").strip()
+    return qualify_repository(configured, FACTORY_REPOSITORY_NAME)
+
+
 def resolve_host_git_identity(repo_root: Path | None = None) -> dict[str, str]:
     """Dynamically resolves host Git identity from environment, .env file, or git configuration."""
     git_env: dict[str, str] = {}

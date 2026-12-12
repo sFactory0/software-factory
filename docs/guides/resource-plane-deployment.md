@@ -98,7 +98,7 @@ The pipeline executes the following stages automatically:
    ✓ Synchronized RESOURCE_PLANE_DOMAIN, RESOURCE_PLANE_ADMIN_TOKEN to .env
 ```
 
-Fresh production setup generates `.env` with PostgreSQL port **5432**, web port 3000, and S3 port 8333. Existing installations may use 54320 or other ports. The deployment CLI banner has a legacy 54320 label; read the remote `.env`, Compose bindings, and issued connection details for the actual port.
+Fresh production setup generates `.env` with PostgreSQL port **5432**, web port 3000, and S3 port 8333. Existing installations may use 54320 or other ports. The deployment CLI banner has a legacy 54320 label; read the remote `.env`, Compose bindings, and issued connection details for the actual port. In the production Compose stack, port 8333 is the `resources-s3-proxy`; the SeaweedFS filer, master, and volume APIs stay on the internal `resource-plane-storage` network and are not reachable from `dbhost-network`. Recreating `resources-seaweedfs` without its old host port is expected on upgrade.
 
 Before distributing database credentials, set `PUBLIC_POSTGRES_HOST` in the remote `/opt/resource-plane/.env` to the hostname or IP used by clients, then rerun deployment so certificate SANs and connection details match. Its generated default is `localhost`. Preserve the generated passwords and tokens when editing this file.
 

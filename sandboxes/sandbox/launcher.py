@@ -7,7 +7,6 @@ compilation, tunnel negotiation, lifecycle registration, and SSH configuration.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import os
 from pathlib import Path
 import json
@@ -23,7 +22,11 @@ from sandbox.env_store import (
 )
 from sandbox import host_config
 from sandbox.host_config._registry import factory_repository_launch_signal
-from sandbox.provenance import resolve_host_git_identity, resolve_host_software_factory_provenance
+from sandbox.provenance import (
+    factory_repository_identity,
+    resolve_host_git_identity,
+    resolve_host_software_factory_provenance,
+)
 from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
@@ -31,6 +34,7 @@ from sandbox.config import (
 from sandbox.profile_pool import sandbox_claims
 from sandbox.t3_usage._tokens import mint_launch_usage_env
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
+from sandbox.running_sandbox import RunningSandbox
 from sandbox.launch_options import apply_launch_options, launch_values, resolve_snapshot_launch_request
 from sandbox._sandbox_startup import STARTUP_READY_CHECK, _sandbox_has_t3, sandbox_startup_args, wait_for_startup
 from sandbox.agent_config._compiler import install_modal_context, resolve_effective_spec
@@ -46,40 +50,11 @@ def _snapshot_repository(image_id: str) -> str | None:
     return snapshot_repository(image_id)
 
 
-@dataclass
-class RunningSandbox:
-    """Encapsulated running Modal sandbox instance and its connection metadata."""
+def _snapshot_repository_identity(image_id: str) -> str | None:
+    """Returns the fully qualified source repository, or None when its owner was not recorded."""
+    from sandbox.snapshots import snapshot_repository_identity
 
-    sandbox: modal.Sandbox
-    response: LaunchResponse
-
-    @property
-    def sandbox_id(self) -> str: return self.response.sandbox_id
-    @property
-    def app_name(self) -> str: return self.response.app_name
-    @property
-    def sandbox_name(self) -> str: return self.response.sandbox_name
-    @property
-    def ssh_info(self) -> tuple[str, int] | None: return self.response.ssh_info
-    @property
-    def ssh_command(self) -> str | None: return self.response.ssh_command
-    @property
-    def stdout(self) -> Any: return self.sandbox.stdout
-    @property
-    def stderr(self) -> Any: return self.sandbox.stderr
-    @property
-    def stdin(self) -> Any: return self.sandbox.stdin
-    @property
-    def returncode(self) -> int | None: return self.sandbox.returncode
-
-    def to_response(self) -> LaunchResponse: return self.response
-    def poll(self) -> int | None: return self.sandbox.poll()
-    def wait(self, raise_on_error: bool = True) -> int: return self.sandbox.wait(raise_on_error=raise_on_error)
-    def terminate(self) -> None: self.sandbox.terminate()
-    def exec(self, *cmd: str, **kwargs: Any) -> Any: return self.sandbox.exec(*cmd, **kwargs)
-    def tunnels(self) -> dict[int, Any]: return self.sandbox.tunnels()
-    def __iter__(self): return iter((self.sandbox, self.response))
-    def __getattr__(self, name: str) -> Any: return getattr(self.response, name)
+    return snapshot_repository_identity(image_id)
 
 
 class SandboxLauncher:
@@ -159,6 +134,8 @@ class SandboxLauncher:
         if spec_note:
             self._emit_log(f"ℹ️ {spec_note}")
         on_host = host_config.on_factory_host()
+        default_org = (host_config.github_org() if on_host else os.environ.get("GH_ORG_NAME")) or ""
+        factory_repository = factory_repository_identity(default_org)
         has_gh_token = bool(host_config.github_token()) if on_host else bool(creds.gh_token or os.environ.get("GH_TOKEN"))
 
         if req.modal:
@@ -175,7 +152,6 @@ class SandboxLauncher:
                     "GitHub is not connected: add a GitHub token in Factory Settings > Connections." if on_host
                     else f"GitHub credentials (GH_TOKEN) not found in environment or {repo_root / '.env'}."
                 )
-            default_org = (host_config.github_org() if on_host else os.environ.get("GH_ORG_NAME")) or ""
             if "/" in clean_repo:
                 org_name, raw_repo = clean_repo.split("/", 1)
             else:
@@ -248,11 +224,28 @@ class SandboxLauncher:
             secret_options["host_opencode"] = True
             if not req.from_snapshot:
                 secret_options["host_antigravity"] = True
-        target_repo_name = bare_repo or (
+        snapshot_identity = (
+            _snapshot_repository_identity(req.from_snapshot) if req.from_snapshot else None
+        )
+        if snapshot_identity and not target_repo:
+            target_repo = snapshot_identity
+            org_name, bare_repo = snapshot_identity.split("/", 1)
+        target_repo_name = target_repo or (
             _snapshot_repository(req.from_snapshot) if req.from_snapshot else None
         )
+        from sandbox.sandbox_credentials import mint_launch_credential
+
+        launch_api_env = mint_launch_credential(
+            target_repo, {**os.environ, **creds.extra_env}
+        )
         sandbox_secrets = build_sandbox_secrets(
-            dotenv_file, target_repository_name=target_repo_name, **secret_options,
+            dotenv_file,
+            target_repository_name=target_repo_name,
+            factory_repository=factory_repository or factory_repository_identity(
+                creds.gh_org_name
+            ),
+            launch_api_env=launch_api_env,
+            **secret_options,
         )
 
         target_tz = host_config.timezone(lambda: resolve_timezone(repo_root))
@@ -260,7 +253,7 @@ class SandboxLauncher:
             "SSH_AUTHORIZED_KEY": pubkey_content, "PORT": str(DEFAULT_WEB_PORT),
             "HOSTNAME": "0.0.0.0", "APP_NAME": sandbox_name,
             "MODAL_APP_NAME": app_name, "SANDBOX_NAME": sandbox_name,
-            **factory_repository_launch_signal(target_repo_name),
+            **factory_repository_launch_signal(target_repo_name, factory_repository),
             "TZ": target_tz, "DEFAULT_TIMEZONE": target_tz,
             "OPENCODE_ENV_PATH": "/root/.config/opencode/opencode.env",
         }
@@ -309,8 +302,12 @@ class SandboxLauncher:
                         self._emit_log(f"👤 Resolved repo-specific Git identity from Central Config Store (config) for {bare_repo}...")
                     if vault_bundle.tz: env["TZ"] = vault_bundle.tz
                     if vault_bundle.env_dict:
-                        sandbox_secrets.append(modal.Secret.from_dict(vault_bundle.env_dict))
-                        self._emit_log(f"🔐 Injected {len(vault_bundle.env_dict)} secrets from Central Config Store (config) into {bare_repo}...")
+                        from sandbox._launcher_secrets import filter_repository_env
+
+                        repository_env = filter_repository_env(vault_bundle.env_dict)
+                        if repository_env:
+                            sandbox_secrets.append(modal.Secret.from_dict(repository_env))
+                        self._emit_log(f"🔐 Injected {len(repository_env)} secrets from Central Config Store (config) into {bare_repo}...")
                     else:
                         self._emit_log(f"ℹ️ No secrets found for {bare_repo} in Central Config Store (config).")
             except Exception as e:
@@ -323,7 +320,7 @@ class SandboxLauncher:
         env.update(effects.env)  # Launch Options: variables, tunnel ports and volumes come from the registry
         compiled_defaults = install_modal_context(
             env, effective_spec, request=req, sandbox_name=sandbox_name,
-            repository=target_repo_name, has_github=has_gh_token,
+            repository=bare_repo, has_github=has_gh_token,
             effects_env=effects.env, has_t3=snapshot_t3 is not False,
         )
         if "MODAL_PROFILE" not in env and os.environ.get("MODAL_PROFILE"): env["MODAL_PROFILE"] = os.environ["MODAL_PROFILE"]
@@ -346,7 +343,8 @@ class SandboxLauncher:
         created_at_iso = datetime.now(timezone.utc).isoformat()
         tags: dict[str, str] = {
             "instance_name": sandbox_name, "app_name": app_name,
-            **({"repository": target_repo_name} if target_repo_name else {}),
+            **({"repository": bare_repo} if bare_repo else {}),
+            **({"repository_owner": org_name} if bare_repo and org_name else {}),
             "software_factory_commit": provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT", "unknown"),
             "software_factory_dirty": provenance.get("SOFTWARE_FACTORY_DIRTY", "0"),
             "created_at": created_at_iso, "timeout_secs": str(TIMEOUT_SECS),

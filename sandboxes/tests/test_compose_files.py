@@ -71,6 +71,21 @@ def test_dashboard_stack_services_keep_their_own_health_checks():
     assert "automation-worker.heartbeat" not in " ".join(services["web"]["healthcheck"]["test"])
 
 
+def test_resource_plane_storage_keeps_raw_apis_off_the_hosted_app_network():
+    compose = _load_strict(ROOT / "resource-plane/docker-compose.prod.yml")
+    services = compose["services"]
+
+    assert "ports" not in services["seaweedfs"]
+    assert services["seaweedfs"]["networks"] == ["storage-network"]
+    assert compose["networks"]["storage-network"]["internal"] is True
+
+    proxy = services["s3-proxy"]
+    assert proxy["ports"] == ["${HOST_BIND_IP:-0.0.0.0}:${S3_PORT:-8333}:8333"]
+    assert set(proxy["networks"]) == {"dbhost-network", "storage-network"}
+    assert "resources-seaweedfs" in proxy["networks"]["dbhost-network"]["aliases"]
+    assert set(services["web"]["networks"]) == {"dbhost-network", "storage-network"}
+
+
 def test_staging_stack_uses_unique_service_names_and_a_private_network():
     staging = _load_strict(ROOT / "dashboard/docker-compose.staging.yml")
     services = staging["services"]
