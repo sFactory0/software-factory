@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Check, Loader2, MonitorSmartphone, RefreshCw, ShieldAlert, ShieldCheck, X } from "lucide-react";
+import { Check, Link2, Loader2, MonitorSmartphone, RefreshCw, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { TrustedDevice } from "@dashboard/types";
 import { useTailscale } from "@/hooks/use-tailscale";
 import { useTrustedDevices } from "@/hooks/use-trusted-devices";
 import { formatDate } from "@/lib/format";
+import { TrustedDeviceT3LinksModal } from "@/components/modals/trusted-device-t3-links-modal";
 import { primaryButton, quietButton } from "./connection-fields";
 import { SettingsSection } from "./section-nav";
 import { TailscaleCard } from "./tailscale-card";
@@ -40,12 +41,14 @@ function DeviceCard({
   confirmRemove,
   onConfirmRemove,
   onAction,
+  onT3Links,
 }: {
   device: TrustedDevice;
   busy: string | undefined;
   confirmRemove: boolean;
   onConfirmRemove: (value: boolean) => void;
   onAction: (action: "test" | "refresh" | "remove") => void;
+  onT3Links: () => void;
 }) {
   const host = device.access.host && device.access.user
     ? `${device.access.user}@${device.access.host}:${device.access.port ?? 22}`
@@ -150,6 +153,15 @@ function DeviceCard({
         <button
           type="button"
           className={quietButton}
+          disabled={pending || device.access_state !== "installed"}
+          onClick={onT3Links}
+        >
+          <Link2 className="h-4 w-4" />
+          T3Code
+        </button>
+        <button
+          type="button"
+          className={quietButton}
           disabled={pending}
           onClick={() => onConfirmRemove(true)}
         >
@@ -192,6 +204,7 @@ export function DevicesSection() {
   const state = useTrustedDevices();
   const [pairingUrl, setPairingUrl] = useState("");
   const [removal, setRemoval] = useState<string | null>(null);
+  const [t3Device, setT3Device] = useState<TrustedDevice | null>(null);
   const tailscale = useTailscale();
   const available = state.available;
   const blocked = !available?.factory_host || !available?.github || !available?.public_origin;
@@ -208,22 +221,23 @@ export function DevicesSection() {
       id="settings-trusted-devices"
       title="Devices"
       groupLabel="Integrations"
-      description="Give a computer that runs T3 Code the same Factory Host SSH and GitHub access as a software-factory Development Sandbox. Factory installs only what you confirm, and removal deletes that installed configuration."
+      description="Give a computer that runs T3 Code the same Factory Host SSH and GitHub access as a software-factory Development Sandbox. Connect a scanned Tailscale device without a Pairing URL, install only the access you confirm, and mint a T3Code link for your own client."
     >
       <TailscaleCard
         state={tailscale}
         devices={allDevices}
-        probing={state.probing}
-        onProbe={(url, deviceId) => state.probe(url, deviceId)}
+        connecting={state.connecting}
+        onConnect={(deviceId, user) => state.connect(deviceId, user)}
       />
 
       <section id="settings-trusted-devices-add" className="rounded-xl border border-hairline bg-surface-soft p-4 sm:p-5 space-y-4 scroll-mt-4">
         <div>
           <h4 className="text-base font-semibold text-ink">Add a device manually</h4>
           <p className="text-xs sm:text-sm text-muted">
-            On the device, open T3 Code and create a Pairing URL (24-hour, single use). Paste it here. Factory connects
-            through T3, identifies the device, and checks its tools and T3 Code version before anything is installed.
-            When you choose a scanned Tailscale device above, Factory first checks that this URL names that device.
+            Prefer Connect on a scanned Tailscale device above; Factory creates the Pairing URL for you. This manual
+            form is the fallback: on the device, open T3 Code and create a Pairing URL (24-hour, single use), then paste
+            it here. Factory connects through T3, identifies the device, and checks its tools and T3 Code version
+            before anything is installed.
           </p>
         </div>
 
@@ -355,9 +369,17 @@ export function DevicesSection() {
               if (removal === device.id && action !== "remove") setRemoval(null);
               void (action === "remove" ? state.remove(device.id) : action === "test" ? state.test(device.id) : state.refresh(device.id));
             }}
+            onT3Links={() => setT3Device(device)}
           />
         ))}
       </div>
+
+      <TrustedDeviceT3LinksModal
+        key={t3Device?.id ?? "closed"}
+        device={t3Device}
+        onClose={() => setT3Device(null)}
+        onToast={() => undefined}
+      />
     </SettingsSection>
   );
 }

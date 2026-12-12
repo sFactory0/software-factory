@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ vi.mock("@/hooks/use-tailscale", () => ({
 }));
 
 import SettingsPage from "@/app/settings/page";
+import { TrustedDeviceT3LinksModal } from "@/components/modals/trusted-device-t3-links-modal";
 import { createDashboard } from "@/lib/dashboard";
 import { renderWithDashboard } from "./support/render";
 
@@ -55,11 +57,13 @@ function state(overrides: Record<string, unknown> = {}) {
     available,
     loading: false,
     probing: false,
+    connecting: false,
     busy: {},
     confirmRemove: null,
     error: null,
     setConfirmRemove: vi.fn(),
     probe: vi.fn(),
+    connect: vi.fn(),
     dismiss: vi.fn(),
     install: vi.fn(),
     test: vi.fn(),
@@ -114,6 +118,7 @@ describe("Trusted Devices section", () => {
     expect(html).toContain("root@factory.example.com:22");
     expect(html).toContain("Test access");
     expect(html).toContain("Refresh access");
+    expect(html).toContain("T3Code");
     expect(html).toContain("Remove installed access");
   });
 
@@ -127,6 +132,17 @@ describe("Trusted Devices section", () => {
     expect(html).toContain("Install access");
     expect(html).toContain("Organization acme");
     expect(html).toContain("encrypted to that device");
+  });
+
+  it("opens a T3Code link generator for an installed device", () => {
+    const html = renderToStaticMarkup(createElement(TrustedDeviceT3LinksModal, {
+      device: device as never,
+      onClose: vi.fn(),
+      onToast: vi.fn(),
+    }));
+    expect(html).toContain("Studio T3Code Links");
+    expect(html).toContain("Generate");
+    expect(html).toContain("expires after 24 hours");
   });
 
   it("shows an incomplete access warning and the backend error", () => {

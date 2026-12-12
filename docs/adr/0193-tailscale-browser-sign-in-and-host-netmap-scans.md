@@ -1,6 +1,8 @@
 # ADR 0193: Tailscale Browser Sign-In and Host Netmap Scans
 
-**Status**: Accepted; implemented 2026-12-12 (amends [ADR 0191](0191-tailscale-device-scans-and-connect.md) decisions 2 and 3; builds on [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) and [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md)).
+**Status**: Accepted; implemented 2026-12-12; decision 4 amended by [ADR 0194](0194-tailscale-ssh-connect-and-device-t3code-links.md) (amends [ADR 0191](0191-tailscale-device-scans-and-connect.md) decisions 2 and 3; builds on [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) and [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md)).
+
+> **Amendment (ADR 0194, 2026-12-12):** The recommended policy now grants `tag:factory-host` Tailscale SSH to `tag:trusted-device` as the T3 user, because Connect mints the enrollment Pairing URL on the device, and grants tailnet members the device's T3 origin port so the operator's own client can open a generated T3Code link. Scanning and listing still grant no access; see ADR 0194 for the current boundary.
 
 ADR 0191 joined the Factory Host with a one-off auth key and listed devices with a read-only `devices:core:read` OAuth client. Both are operator-created Tailscale artifacts, so the guided setup asked for two credentials before it could list a device. Its live tailnet verification also remained operator-run.
 

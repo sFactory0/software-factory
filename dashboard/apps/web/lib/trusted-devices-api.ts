@@ -1,8 +1,10 @@
 import {
+  T3PairingLinkEntrySchema,
   TrustedDeviceProbeSchema,
   TrustedDeviceRemovalSchema,
   TrustedDeviceSchema,
   TrustedDevicesResponseSchema,
+  type T3PairingLinkEntry,
   type TrustedDevice,
   type TrustedDeviceProbe,
   type TrustedDeviceRemoval,
@@ -25,7 +27,14 @@ export const trustedDevicesApi = {
       pairing_url: pairingUrl,
       ...(tailscaleDeviceId ? { tailscale_device_id: tailscaleDeviceId } : {}),
     })),
+  connect: (deviceId: string, user: string): Promise<TrustedDeviceProbe> =>
+    request("/tailscale/connect", TrustedDeviceProbeSchema, json("POST", {
+      device_id: deviceId,
+      ...(user ? { user } : {}),
+    })),
   install: (id: string): Promise<TrustedDevice> => request(`/${encodeURIComponent(id)}/install`, TrustedDeviceSchema, { method: "POST" }),
+  t3Link: (id: string): Promise<T3PairingLinkEntry> =>
+    request(`/${encodeURIComponent(id)}/t3-links`, T3PairingLinkEntrySchema, { method: "POST" }),
   test: (id: string): Promise<TrustedDevice> => request(`/${encodeURIComponent(id)}/test`, TrustedDeviceSchema, { method: "POST" }),
   refresh: (id: string): Promise<TrustedDevice> => request(`/${encodeURIComponent(id)}/refresh`, TrustedDeviceSchema, { method: "POST" }),
   remove: (id: string): Promise<TrustedDeviceRemoval> =>
