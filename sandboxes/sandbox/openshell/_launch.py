@@ -278,6 +278,12 @@ def launch(
         _control.unregister(launch_id)
 
 
+def _label_value(value: str, *, fallback: str = "unknown") -> str:
+    """A label value OpenShell accepts: no path separators or other punctuation."""
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "-", (value or "").strip()).strip("-._")
+    return cleaned[:63] or fallback
+
+
 def _create_arguments(
     context: WorkstationContext,
     req: LaunchRequest,
@@ -306,9 +312,9 @@ def _create_arguments(
     env_args = " ".join(
         f"--env {shlex.quote(f'{key}={value}')}" for key, value in sorted(env.items()) if value
     )
-    labels = f"--label factory=software-factory --label device={device_id}"
+    labels = f"--label factory=software-factory --label device={_label_value(device_id)}"
     if repository:
-        labels += f" --label repository={shlex.quote(repository)}"
+        labels += f" --label repository={_label_value(repository)}"
     return env_args, labels
 
 
