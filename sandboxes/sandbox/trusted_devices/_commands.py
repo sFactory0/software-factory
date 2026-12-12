@@ -50,6 +50,8 @@ def device_with_openshell(device: dict, values: dict[str, str]) -> dict:
         tools["dockerRunning"] = values.get("docker") == "ready"
     if "openshell" in values:
         tools["openshell"] = values.get("openshell") == "ready"
+    if "tailscale_ssh" in values:
+        tools["tailscaleSsh"] = values.get("tailscale_ssh") == "ready"
     if "landlock" in values:
         tools["landlock"] = values.get("landlock") == "yes"
     result["tools"] = tools

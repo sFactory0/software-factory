@@ -229,8 +229,11 @@ export const LaunchResponseSchema = z.object({
 export type LaunchResponse = z.infer<typeof LaunchResponseSchema>;
 
 export const FreshLaunchStreamEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("started"), launch_id: z.string() }),
   z.object({ type: z.literal("log"), message: z.string() }),
   z.object({ type: z.literal("done"), response: LaunchResponseSchema }),
   z.object({ type: z.literal("error"), detail: z.string() }),
+  z.object({ type: z.literal("cancelled"), detail: z.string().optional() }),
+  z.object({ type: z.literal("cleanup_pending"), detail: z.string().optional() }),
 ]);
 export type FreshLaunchStreamEvent = z.infer<typeof FreshLaunchStreamEventSchema>;

@@ -69,6 +69,7 @@ def public_device(row: DeviceRecord) -> dict[str, Any]:
         and tools.get("dockerRunning")
         and tools.get("openshell")
         and tools.get("landlock", True)
+        and tools.get("tailscaleSsh")
     )
     return {
         "id": row.id,
@@ -88,6 +89,7 @@ def public_device(row: DeviceRecord) -> dict[str, Any]:
                 "docker_running": bool(tools.get("dockerRunning")),
                 "cli": bool(tools.get("openshell")),
                 "landlock": bool(tools.get("landlock", True)),
+                "tailscale_ssh": bool(tools.get("tailscaleSsh")),
                 "reason": None if openshell_ready else _openshell_reason(row, arch, tools),
             },
         },
@@ -129,4 +131,6 @@ def _openshell_reason(row: DeviceRecord, arch: str | None, tools: dict) -> str:
         return "Install the OpenShell CLI on the Trusted Device."
     if not tools.get("landlock", True):
         return "OpenShell requires a Linux kernel with Landlock enabled."
+    if not tools.get("tailscaleSsh"):
+        return "Enable Tailscale SSH on the Trusted Device (`sudo tailscale set --ssh`), then Test access."
     return "OpenShell is not ready on this Trusted Device."

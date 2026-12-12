@@ -285,6 +285,7 @@ nav:
     - '0194: Sandbox Access Is Repository-Scoped, and Raw Storage Stays Private': adr/0194-sandbox-access-is-repository-scoped.md
     - '0195: Tailscale SSH Connect and Trusted Device T3Code Links': adr/0195-tailscale-ssh-connect-and-device-t3code-links.md
     - '0196: Vercel Hosting Deploys Only When Requested': adr/0196-vercel-hosting-deploys-only-when-requested.md
+    - '0197: Trusted Device Commands Use Tailscale SSH, and OpenShell Launches Are Tracked': adr/0197-trusted-device-commands-use-tailscale-ssh.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

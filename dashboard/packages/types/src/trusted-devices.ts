@@ -51,6 +51,7 @@ export const TrustedDeviceOpenShellSchema = z
     docker_running: z.boolean(),
     cli: z.boolean(),
     landlock: z.boolean().optional().default(true),
+    tailscale_ssh: z.boolean().optional().default(false),
     reason: z.string().nullable(),
   })
   .strict();
@@ -77,7 +78,7 @@ export const TrustedDeviceSchema = z
       .strict(),
     workstation: TrustedDeviceWorkstationSchema.optional().default({
       kind: "trusted-device",
-      openshell: { ready: false, docker: false, docker_running: false, cli: false, landlock: false, reason: "OpenShell readiness is not reported." },
+      openshell: { ready: false, docker: false, docker_running: false, cli: false, landlock: false, tailscale_ssh: false, reason: "OpenShell readiness is not reported." },
     }),
     status: TrustedDeviceStatusSchema,
     access_state: TrustedDeviceAccessStateSchema,

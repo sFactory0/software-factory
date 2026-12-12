@@ -7,6 +7,8 @@ import ipaddress
 import re
 import subprocess
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 from ..host_config import _factory_host
@@ -25,6 +27,125 @@ def run(command: str, *, timeout: int = _KEY_TIMEOUT, stdin: str | None = None) 
     return _run(connection, command, timeout=timeout, stdin=stdin)
 
 
+class HostStream:
+    """One long-running command on the Factory Host, with output as it arrives."""
+
+    def __init__(self, connection: _factory_host.Connection, command: str, *, timeout: int) -> None:
+        self._connection = connection
+        self._timeout = timeout
+        self._timed_out = False
+        self._closed = False
+        self._directory = tempfile.TemporaryDirectory(prefix="factory-device-stream-")
+        argv = _argv(connection, command, Path(self._directory.name), timeout=timeout)
+        try:
+            self._process = subprocess.Popen(
+                argv,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+        except FileNotFoundError:
+            self._directory.cleanup()
+            raise Unavailable("The SSH client is not installed on the Factory Host.") from None
+        except OSError as exc:
+            self._directory.cleanup()
+            raise Unavailable(f"Cannot run SSH: {type(exc).__name__}.") from None
+        self._timer = threading.Timer(timeout, self._expire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def _expire(self) -> None:
+        self._timed_out = True
+        self.terminate()
+
+    def __iter__(self):
+        """Yield merged stdout and stderr lines until the command exits."""
+        if self._process.stdout is None:
+            return
+        for line in self._process.stdout:
+            yield line.rstrip("\n")
+        self._process.stdout.close()
+
+    def wait(self) -> int:
+        """Wait for the command and release its temporary credentials."""
+        try:
+            code = self._process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            self.terminate()
+            raise Unavailable(
+                f"No SSH answer from {self._connection.host}:{self._connection.port} within {self._timeout}s."
+            ) from None
+        finally:
+            self.close()
+        if self._timed_out:
+            raise Unavailable(
+                f"No SSH answer from {self._connection.host}:{self._connection.port} within {self._timeout}s."
+            )
+        return code
+
+    def terminate(self) -> None:
+        """Stop the local ssh process; closing the channel ends the remote command."""
+        if self._process.poll() is None:
+            try:
+                self._process.terminate()
+            except OSError:
+                pass
+            try:
+                self._process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    self._process.kill()
+                except OSError:
+                    pass
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self.terminate()
+        if self._timer.is_alive():
+            self._timer.cancel()
+        self._directory.cleanup()
+
+
+def open_stream(command: str, *, timeout: int = 900) -> HostStream:
+    """Start one command on the Factory Host and return its live output stream."""
+    connection = _factory_host.load()
+    if connection is None:
+        raise Rejected("Save and verify the Factory Host connection in Connections before using the Factory Host.")
+    return HostStream(connection, command, timeout=timeout)
+
+
+def _argv(connection: _factory_host.Connection, command: str, directory: Path, *, timeout: int) -> list[str]:
+    from .._infra_helpers import VpsSshConfig, build_ssh_cmd
+
+    directory.mkdir(parents=True, exist_ok=True)
+    key_path = directory / "id_ed25519"
+    key_path.write_text(connection.private_key, encoding="utf-8")
+    key_path.chmod(0o600)
+    known_hosts = directory / "known_hosts"
+    known_hosts.write_text(_factory_host.known_hosts_text(connection), encoding="utf-8")
+    known_hosts.chmod(0o600)
+    return build_ssh_cmd(
+        VpsSshConfig(
+            host=connection.host,
+            user=connection.user,
+            port=connection.port,
+            key_path=key_path,
+        ),
+        command,
+        known_hosts=known_hosts,
+        extra_options=(
+            "BatchMode=yes",
+            "IdentitiesOnly=yes",
+            "PasswordAuthentication=no",
+            f"ConnectTimeout={min(timeout, 20)}",
+        ),
+    )
+
+
 def _run(
     connection: _factory_host.Connection,
     command: str,
@@ -33,31 +154,8 @@ def _run(
     stdin: str | None = None,
 ) -> str:
     """Run one strict SSH command with the saved connection and its confirmed host keys."""
-    from .._infra_helpers import VpsSshConfig, build_ssh_cmd
-
     with tempfile.TemporaryDirectory(prefix="factory-device-key-") as directory:
-        key_path = Path(directory) / "id_ed25519"
-        key_path.write_text(connection.private_key, encoding="utf-8")
-        key_path.chmod(0o600)
-        known_hosts = Path(directory) / "known_hosts"
-        known_hosts.write_text(_factory_host.known_hosts_text(connection), encoding="utf-8")
-        known_hosts.chmod(0o600)
-        argv = build_ssh_cmd(
-            VpsSshConfig(
-                host=connection.host,
-                user=connection.user,
-                port=connection.port,
-                key_path=key_path,
-            ),
-            command,
-            known_hosts=known_hosts,
-            extra_options=(
-                "BatchMode=yes",
-                "IdentitiesOnly=yes",
-                "PasswordAuthentication=no",
-                f"ConnectTimeout={min(timeout, 20)}",
-            ),
-        )
+        argv = _argv(connection, command, Path(directory), timeout=timeout)
         try:
             result = subprocess.run(
                 argv, capture_output=True, text=True, timeout=timeout + 10, check=False, input=stdin,

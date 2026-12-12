@@ -72,7 +72,7 @@ def _device() -> DeviceRecord:
         environment_id="env-1",
         origin="https://device.example",
         platform={"os": "Linux", "arch": "x86_64"},
-        device={"hostname": "laptop", "tools": {"docker": True, "dockerRunning": True, "openshell": True}},
+        device={"hostname": "laptop", "tools": {"docker": True, "dockerRunning": True, "openshell": True, "tailscaleSsh": True}},
         identity={"publicKey": "pk"},
         session={"httpBaseUrl": "https://device.example"},
         access_state="installed",
@@ -124,7 +124,6 @@ class _Harness:
             patch.dict(os.environ, {"GHCR_OWNER": "Example-Owner"}),
             patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[device])),
             patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
-            patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
         ):
             return launch(
                 LaunchRequest(backend="openshell", backend_device="device-1", name="box", repo="sFactory0/software-factory"),

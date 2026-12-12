@@ -43,10 +43,10 @@ def test_probe_refuses_missing_tools(store, client):
 
 def test_probe_reports_openshell_readiness_from_platform_and_tools(store, client, factory):
     client.probe_result["environment"]["platform"]["arch"] = "x86_64"
-    client.probe_result["device"]["tools"].update({"docker": True, "dockerRunning": True, "openshell": True})
+    client.probe_result["device"]["tools"].update({"docker": True, "dockerRunning": True, "openshell": True, "tailscaleSsh": True})
     result = _service.probe(store, "https://studio.example.com/pair#token=once", client=client)
     readiness = result["device"]["workstation"]["openshell"]
-    assert readiness == {"ready": True, "docker": True, "docker_running": True, "cli": True, "landlock": True, "reason": None}
+    assert readiness == {"ready": True, "docker": True, "docker_running": True, "cli": True, "landlock": True, "tailscale_ssh": True, "reason": None}
 
     client.probe_result["environment"]["platform"]["arch"] = "x64"
     client.probe_result["device"].pop("arch", None)
