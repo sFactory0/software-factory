@@ -109,11 +109,11 @@ def test_launch_secrets_use_the_store_and_derive_the_domain_only_when_a_token_is
     monkeypatch.setenv("APPS_BASE_DOMAIN", "apps.example.com")
     nothing = build_sandbox_secrets(dotenv, host_config=True)[0]
     # A store without these Connections removes their .env copies and any dead alias.
-    assert nothing["KEPT"] == "yes" and not set(nothing) & {"CLOUDFLARE_TUNNEL_TOKEN", "SOPS_AGE_KEY", "AGE_PRIVATE_KEY", "DB_HOST_DOMAIN", "RESOURCE_PLANE_DOMAIN"}
+    assert "KEPT" not in nothing and not set(nothing) & {"CLOUDFLARE_TUNNEL_TOKEN", "SOPS_AGE_KEY", "AGE_PRIVATE_KEY", "DB_HOST_DOMAIN", "RESOURCE_PLANE_DOMAIN"}
     host.save("tunnel_token", TUNNEL_TOKEN)
     host.save("age_private_key", AGE_KEY)
     host.save("resource_plane_admin_token", ADMIN_TOKEN)
-    data = build_sandbox_secrets(dotenv, host_config=True, target_repository_name="software-factory")[0]
+    data = build_sandbox_secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")[0]
     assert data["CLOUDFLARE_TUNNEL_TOKEN"] == TUNNEL_TOKEN and data["AGE_PRIVATE_KEY"] == AGE_KEY
     assert data["RESOURCE_PLANE_ADMIN_TOKEN"] == ADMIN_TOKEN and data["RESOURCE_PLANE_DOMAIN"] == "resources.apps.example.com"
     sources = json.loads(data["FACTORY_CREDENTIAL_SOURCES"])
@@ -121,7 +121,7 @@ def test_launch_secrets_use_the_store_and_derive_the_domain_only_when_a_token_is
     assert sources["AGE_PRIVATE_KEY"] == "dashboard"
     assert ADMIN_TOKEN not in data["FACTORY_CREDENTIAL_SOURCES"]
     host.save("resource_plane_domain", "rp.example.com")
-    assert build_sandbox_secrets(dotenv, host_config=True, target_repository_name="software-factory")[0]["RESOURCE_PLANE_DOMAIN"] == "rp.example.com"
+    assert build_sandbox_secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")[0]["RESOURCE_PLANE_DOMAIN"] == "rp.example.com"
     assert "SOPS_AGE_KEY" not in data and "DB_HOST_DOMAIN" not in data
 
 

@@ -210,7 +210,7 @@ else
   if [ -n "${REGISTRY_TOKEN}" ]; then
     printf '%s' "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${INCOMING_GHCR_USER:-${GHCR_USERNAME:-x-access-token}}" --password-stdin >/dev/null
   fi
-  docker compose -f docker-compose.prod.yml pull web
+  docker compose -f docker-compose.prod.yml pull web s3-proxy
   docker compose -f docker-compose.prod.yml up -d
 fi
 

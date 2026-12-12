@@ -440,7 +440,7 @@ The Google Gemini coding-agent integration available through T3 Code in a Develo
 The OpenCode coding-agent integration available through T3 Code in a Development Sandbox.
 
 **Pairing URL**:
-An access link authorizing a browser or desktop app to connect to a Development Sandbox's, a Trusted Device's, or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168, ADR 0194).
+An access link authorizing a browser or desktop app to connect to a Development Sandbox's, a Trusted Device's, or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168, ADR 0195).
 
 **Trusted Device**:
 An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added in **Factory Settings → Devices**, either by scanning the operator's tailnet and connecting a device (Factory mints the enrollment Pairing URL over Tailscale SSH) or by pasting a Pairing URL, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard. An installed device also offers **T3Code**, which mints a separate single-use 24-hour Pairing URL for the operator's own T3 client from the saved session. A Linux x86_64 Trusted Device with Docker and the OpenShell CLI can host OpenShell Sandboxes. It is not a Device Sign-in.
@@ -450,7 +450,7 @@ _Avoid_: Paired device, managed device, T3 device
 The Factory Host's own Tailscale node state and its most recent netmap scan, shown in **Factory Settings → Devices**. The host joins through its own browser sign-in; Factory stores no auth key or Tailscale API client. A tailnet tag is optional but recommended, and an untagged host is warned that it inherits the operator's user identity (ADR 0193, amending ADR 0191).
 
 **Tailnet Scan**:
-The Factory Host's view of its Tailscale netmap in **Factory Settings → Devices**, with each visible peer's owner, tags, address, last-seen time, direct or relayed path, and key expiry. A scoped tailnet policy intentionally limits the scan to devices the host may use; scanning or listing grants no access. Selected **Connect** and the operator's confirmation of the device's T3 user are the access decision, followed by the explicit install confirmation; a device may still be added manually with a Pairing URL (ADR 0193 and ADR 0194, amending ADR 0191).
+The Factory Host's view of its Tailscale netmap in **Factory Settings → Devices**, with each visible peer's owner, tags, address, last-seen time, direct or relayed path, and key expiry. A scoped tailnet policy intentionally limits the scan to devices the host may use; scanning or listing grants no access. Selected **Connect** and the operator's confirmation of the device's T3 user are the access decision, followed by the explicit install confirmation; a device may still be added manually with a Pairing URL (ADR 0193 and ADR 0195, amending ADR 0191).
 
 **Factory Host T3 Code Server**:
 The persistent T3 Code Server on the Factory Host, used for host administration and reached at `t3.<APPS_BASE_DOMAIN>`. It is separate from Development Sandboxes and Automation Runs and shares its state directory with the Factory Backend (ADR 0168).

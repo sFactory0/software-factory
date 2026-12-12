@@ -1,4 +1,4 @@
-"""Mint a scanned Tailscale device's enrollment Pairing URL over Tailscale SSH (ADR 0194)."""
+"""Mint a scanned Tailscale device's enrollment Pairing URL over Tailscale SSH (ADR 0195)."""
 
 from __future__ import annotations
 

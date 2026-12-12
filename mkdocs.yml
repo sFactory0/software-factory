@@ -282,7 +282,8 @@ nav:
     - '0191: Tailscale Scans and Connect for Trusted Devices': adr/0191-tailscale-device-scans-and-connect.md
     - '0192: OpenShell Environment Images Are Published Ahead of Use and Pulled by Digest': adr/0192-openshell-environment-images-are-published-and-pulled-by-digest.md
     - '0193: Tailscale Browser Sign-In and Host Netmap Scans': adr/0193-tailscale-browser-sign-in-and-host-netmap-scans.md
-    - '0194: Tailscale SSH Connect and Trusted Device T3Code Links': adr/0194-tailscale-ssh-connect-and-device-t3code-links.md
+    - '0194: Sandbox Access Is Repository-Scoped, and Raw Storage Stays Private': adr/0194-sandbox-access-is-repository-scoped.md
+    - '0195: Tailscale SSH Connect and Trusted Device T3Code Links': adr/0195-tailscale-ssh-connect-and-device-t3code-links.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

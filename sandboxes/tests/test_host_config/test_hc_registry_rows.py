@@ -25,9 +25,11 @@ def _pool_keys():
 
 
 def test_factory_repository_launch_signal_uses_declared_factory_scope():
-    assert factory_repository_launch_signal("software-factory") == {"FACTORY_REPOSITORY_SANDBOX": "1"}
-    assert factory_repository_launch_signal("my-app") == {}
-    assert factory_repository_launch_signal(None) == {}
+    factory = "example-org/software-factory"
+    assert factory_repository_launch_signal(factory, factory) == {"FACTORY_REPOSITORY_SANDBOX": "1"}
+    assert factory_repository_launch_signal("other-org/software-factory", factory) == {}
+    assert factory_repository_launch_signal("example-org/my-app", factory) == {}
+    assert factory_repository_launch_signal(None, factory) == {}
 
 
 def test_a_registry_with_a_repeated_key_name_is_refused():
@@ -118,8 +120,10 @@ def test_launch_scope_is_interpreted_from_any_registry_key_declaration(config):
     scoped = Key("scoped_value", "Scoped value", launch_env="SCOPED_VALUE", default="present", launch_scope="factory-repository")
     host = HostConfig(store=config.store, registry=Registry((scoped,)))
 
-    assert host.launch_env("software-factory") == {"SCOPED_VALUE": "present"}
-    assert host.launch_env("some-project") == {"SCOPED_VALUE": None}
+    factory = "example-org/software-factory"
+    assert host.launch_env(factory, factory) == {"SCOPED_VALUE": "present"}
+    assert host.launch_env("other-org/software-factory", factory) == {"SCOPED_VALUE": None}
+    assert host.launch_env("example-org/some-project", factory) == {"SCOPED_VALUE": None}
 
 
 def test_secret_composition_honors_a_scope_on_an_unrelated_registry_key(tmp_path, monkeypatch):
@@ -131,5 +135,6 @@ def test_secret_composition_honors_a_scope_on_an_unrelated_registry_key(tmp_path
     dotenv = tmp_path / ".env"
     dotenv.write_text("UNRELATED_SCOPED_VALUE=present\n")
 
-    assert build_sandbox_secrets(dotenv, target_repository_name="some-project") == []
-    assert build_sandbox_secrets(dotenv, target_repository_name="software-factory")[0] == {"UNRELATED_SCOPED_VALUE": "present"}
+    factory = "example-org/software-factory"
+    assert build_sandbox_secrets(dotenv, target_repository_name="example-org/some-project", factory_repository=factory) == []
+    assert build_sandbox_secrets(dotenv, target_repository_name=factory, factory_repository=factory)[0] == {"UNRELATED_SCOPED_VALUE": "present"}

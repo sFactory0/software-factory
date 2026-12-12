@@ -1,4 +1,4 @@
-"""Automatic Connect over Tailscale SSH and Trusted Device T3Code links (ADR 0194)."""
+"""Automatic Connect over Tailscale SSH and Trusted Device T3Code links (ADR 0195)."""
 
 from __future__ import annotations
 

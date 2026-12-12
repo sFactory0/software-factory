@@ -1,4 +1,4 @@
-# ADR 0194: Tailscale SSH Connect and Trusted Device T3Code Links
+# ADR 0195: Tailscale SSH Connect and Trusted Device T3Code Links
 
 **Status**: Accepted; implementation present; live tailnet verification pending (amends decision 5 and the Tailscale SSH rejection of [ADR 0191](0191-tailscale-device-scans-and-connect.md), and decision 4 of [ADR 0193](0193-tailscale-browser-sign-in-and-host-netmap-scans.md); builds on [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md) and [ADR 0168](0168-the-factory-host-runs-its-own-t3-code-server.md)).
 

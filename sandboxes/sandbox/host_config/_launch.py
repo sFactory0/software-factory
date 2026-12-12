@@ -69,8 +69,9 @@ def modal_tokens() -> str | None:
 
 def apply_to_secrets(
     filtered: dict[str, str],
-    target_repository_name: str | None = None,
+    target_repository: str | None = None,
     sources: dict[str, str] | None = None,
+    factory_repository: str | None = None,
 ) -> None:
     """Override the environment-derived launch secrets with the store, even when a value is unset.
 
@@ -86,7 +87,9 @@ def apply_to_secrets(
         filtered.pop("MODAL_TOKENS", None)
         if sources is not None:
             sources.pop("MODAL_TOKENS", None)
-    for variable, value in HostConfig().launch_env(target_repository_name).items():
+    for variable, value in HostConfig().launch_env(
+        target_repository, factory_repository
+    ).items():
         if value:
             filtered[variable] = value
             if sources is not None:
@@ -102,5 +105,5 @@ def apply_to_secrets(
             filtered["RESOURCE_PLANE_DOMAIN"] = domain
     from ._factory_host import apply_launch_secrets
 
-    apply_launch_secrets(filtered, target_repository_name)
+    apply_launch_secrets(filtered, target_repository, factory_repository)
     drop_stale_aliases(filtered)
