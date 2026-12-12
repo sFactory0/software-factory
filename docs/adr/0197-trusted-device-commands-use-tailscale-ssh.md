@@ -1,6 +1,6 @@
 # ADR 0197: Trusted Device Commands Use Tailscale SSH, and OpenShell Launches Are Tracked
 
-**Status**: Accepted; implementation present; live verification pending (amends decision 2 of [ADR 0195](0195-tailscale-ssh-connect-and-device-t3code-links.md); extends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) and [ADR 0192](0192-openshell-environment-images-are-published-and-pulled-by-digest.md); builds on [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md)).
+**Status**: Accepted; implemented; live verified 2026-12-12 (amends decision 2 of [ADR 0195](0195-tailscale-ssh-connect-and-device-t3code-links.md); extends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) and [ADR 0192](0192-openshell-environment-images-are-published-and-pulled-by-digest.md); builds on [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md)).
 
 An OpenShell launch on a Trusted Device showed only a few backend messages in the Factory Dashboard: image-pull progress was discarded, device output arrived only when the whole command finished, and T3 startup logs stayed inside the sandbox. The launch had no durable identity, so a refresh lost the transcript, and **Cancel** closed the dialog but could not stop the work. ADR 0195 also made later device management depend on the parent device's T3 terminal session, which is the wrong transport for a long-running local operation: T3 exposes no cancellation signal, and the operation must still work while the parent's T3 server is stopped.
 
@@ -52,4 +52,11 @@ All remain behind the Dashboard Basic gate and return `Cache-Control: no-store`.
 - `test_openshell/test_launch_store.py` covers record persistence, redaction, replay, terminal-state protection, and pruning.
 - `test_openshell/test_launch_api.py` covers SSE replay for success, failure, cancellation, and a missing launch.
 - `test_openshell/test_cancel.py` covers the cancellation transition, cleanup, cleanup-pending, and a finished launch.
-- Live verification is operator-run: enable Tailscale SSH on a qualified device, stop the parent T3 server, launch a repository-backed OpenShell sandbox, follow the pull, creation, T3 readiness, and Pairing URL logs, open the Pairing URL, confirm the Workstation Context, cancel a second launch during its pull and during startup, and confirm the sandbox, forward, and PID file are gone. A Dashboard refresh during the launch must retain the transcript and the cancel control.
+- `test_openshell/test_cleanup.py` covers a sandbox that disappears on the second check, one that survives every cleanup attempt, and the create/forward kill path.
+- Live verification passed on 2026-12-12 on the registered Dell Trusted Device:
+  - Tailscale SSH was enabled and the check approved. The reduced default environment image (1517.2 MB compressed, tag `env-c341bae…`, index digest `sha256:243f4f…`) pulled cold in 172s.
+  - T3 Code `0.1.15` started inside the sandbox. The repository checkout reached `2e4b18d` at `/sandbox/software-factory`; the Workstation Context reported `openshell-sandbox`, the parent device, and the correct device id; the startup log showed the clone and T3 readiness. Termination removed the sandbox, forward, and PID file.
+  - A warm launch reused the cached image and finished in 21.1s.
+  - Cancellation during the image pull settled `cancelled` in 8.9s, and cancellation during sandbox creation settled in 8.0s; both left no sandbox, container, forward, or PID file.
+  - A warm launch finished in 10.6s while the parent device's T3 server was paused. The server resumed and answered on port 3773 afterwards.
+  - The durable record and SSE replay were exercised through the API. The Dashboard controls are covered by the dashboard test suite; they were not opened in a live browser.
