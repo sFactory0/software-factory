@@ -94,6 +94,7 @@ def resume_scaffold(
             committed=True,
             expected_commit=commit,
             registry=registry,
+            require_registry_versions=False,
         )
 
     adopted = {feature.feature_id for feature in features}

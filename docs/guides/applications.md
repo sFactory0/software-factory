@@ -102,7 +102,7 @@ Deploys use GitHub only. The repo owner defaults to `GH_ORG_NAME`; `--repo` acce
 
 GitHub mode overlays resolved vault values onto the existing remote environment. Review credentials before deployment: example placeholders are not production configuration. Every skipped migration step prints one line saying why. `--skip-migrate` skips the migration step; it does not make source or database changes reversible.
 
-Use the same command to redeploy. To roll back the app image, deploy an earlier GitHub ref whose image is still retained; the compose source is checked out from that ref too. Database schema/data rollback must be handled separately. CI cleanup keeps the newest 10 image versions, and the host keeps the running image plus the image from immediately before the last successful deploy. An older image may need to be rebuilt before rollback.
+Use the same command to redeploy. To roll back the app image, deploy an earlier GitHub ref whose image is still retained; `deploy-app --commit <40-character-sha>` pins the deployment to that exact commit. The compose source is checked out from that ref too. Database schema/data rollback must be handled separately. CI cleanup keeps the newest 10 image versions, and the host keeps the running image plus the image from immediately before the last successful deploy. An older image may need to be rebuilt before rollback.
 
 ## Vercel hosting
 

@@ -322,7 +322,7 @@ Verification of example-org/my-app @ 3f9c1e0a7b2d (main)
   typecheck  PASSED   pnpm run typecheck
   build      PASSED   pnpm run build
   clean-room SKIPPED  frozen (ADR 0144 amendment)
-  deploy     PASSED   https://my-app.apps.example.com
+  deploy     PASSED   https://my-app.apps.example.com (3f9c1e0a7b2d)
   health     PASSED   checks.database
 Staging Environment: https://my-app.apps.example.com
 Per-feature result:

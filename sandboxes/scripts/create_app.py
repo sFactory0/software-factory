@@ -240,7 +240,7 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
     if (provision_db or provision_s3) and not github:
         raise ValueError("--provision-db and --provision-s3 require --github to connect the project first.")
     if github:
-        if not git:
+        if not args.resume and not git:
             raise ValueError("--github requires Git initialization so the generated project can be committed and pushed.")
         from sandbox.config import resolve_factory_credentials, resolve_factory_root
         from sandbox.env_store import resolve_gh_token
@@ -255,7 +255,7 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
         if "/" not in repository:
             if not (os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or credentials.gh_org_name):
                 raise ValueError("GitHub repository owner is required. Set GH_ORG_NAME or pass --repo-name <owner>/<repo>.")
-        if not _has_git_authorship(scaffold_req.project_dir):
+        if not args.resume and not _has_git_authorship(scaffold_req.project_dir):
             raise ValueError("Git author name and email are required for --github. Configure `git config user.name` and `git config user.email` first.")
 
     cloud_opts = CloudWiringOptions(
