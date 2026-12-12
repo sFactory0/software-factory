@@ -2,6 +2,8 @@
 
 **Status**: Accepted (Amends [ADR 0110](0110-scratchpad-issue-drafts-and-github-publication.md) and [ADR 0115](0115-unified-writing-model-and-default-repository.md)).
 
+**Amended by [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)**: decision 2's live, unsaved list is replaced by a retained snapshot refreshed only through an explicit operator Refresh. Existing on-load GitHub reads remain an implementation gap; issue selection and Builder handoff are unchanged.
+
 Operators choose published GitHub issues of one repository in the Scratchpad and hand them to the Builder as a reviewable prompt built from the **Work on Issues Template** in Factory Settings. The operator reviews the prompt and the sandbox configuration in the Builder and launches one Builder Workspace for all selected issues. No new launch path, tracked record, or sandbox-installed skill is introduced.
 
 ## Context
