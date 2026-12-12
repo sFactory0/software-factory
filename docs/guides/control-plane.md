@@ -402,6 +402,8 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/trusted-devices/tailscale/host/install` | Basic | Install Tailscale on the Factory Host with the official install script |
 | `POST` | `/api/trusted-devices/tailscale/host/join` | Basic | Advanced fallback: join the Factory Host with a one-off auth key sent over SSH standard input |
 | `POST` | `/api/trusted-devices/tailscale/scan` | Basic | List the host's visible netmap peers with direct or relayed reachability and their Trusted Device linkage |
+| `POST` | `/api/trusted-devices/tailscale/connect` | Basic | Mint the scanned device's enrollment Pairing URL over Tailscale SSH as the confirmed T3 user, then probe it |
+| `POST` | `/api/trusted-devices/{device_id}/t3-links` | Basic | Mint a single-use 24-hour T3Code link for the operator's own client from the device's saved session; the link is not stored |
 | `POST` | `/api/trusted-devices/{device_id}/install` | Basic | Mint a one-time install token and run the device installer through T3 terminal |
 | `POST` | `/api/trusted-devices/{device_id}/test` | Basic | Run the device agent's access check and update the reported Factory Host and GitHub status |
 | `POST` | `/api/trusted-devices/{device_id}/refresh` | Basic | Re-apply the current saved Factory Host and GitHub Connections on the device |

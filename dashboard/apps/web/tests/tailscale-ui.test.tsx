@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TailscaleDeviceSchema, TailscaleScanSchema, TailscaleStatusSchema } from "@dashboard/types";
 import { tailscaleApi } from "@/lib/tailscale-api";
-import { TailscaleCard } from "@/components/settings/tailscale-card";
+import { trustedDevicesApi } from "@/lib/trusted-devices-api";
+import { TailscaleCard, TailscaleConnectForm } from "@/components/settings/tailscale-card";
 import type { TailscaleState } from "@/hooks/use-tailscale";
 
 const host = {
@@ -42,8 +43,8 @@ function render(value: TailscaleState, devices: Parameters<typeof TailscaleCard>
   return renderToStaticMarkup(createElement(TailscaleCard, {
     state: value,
     devices,
-    probing: false,
-    onProbe: vi.fn(async () => true),
+    connecting: false,
+    onConnect: vi.fn(async () => true),
   } as Parameters<typeof TailscaleCard>[0]));
 }
 
@@ -77,6 +78,34 @@ describe("Tailscale API contract", () => {
     await tailscaleApi.scan();
     expect(fetchMock.mock.calls[2][0]).toBe("/api/trusted-devices/tailscale/scan");
   });
+
+  it("connects a scanned device by its T3 user and asks the device for a T3Code link", async () => {
+    const trusted = {
+      id: "device-1", name: "Studio", environment_id: "env-1",
+      platform: { os: "linux", arch: "x64", server_version: "0.1.15", hostname: "studio" },
+      status: "pending", access_state: "pending", error: null, tailscale: null, connection: null,
+      access: { factory_host: false, github: false, organization: null, host: null, user: null, port: null },
+      last_checked_at: null, last_action: null,
+      created_at: "2026-12-12T10:00:00Z", updated_at: "2026-12-12T10:00:00Z",
+    };
+    const available = {
+      factory_host: true, github: true, organization: null, host: null, user: null, port: null,
+      public_origin: "https://factory.example.com",
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ device: trusted, available }))
+      .mockResolvedValueOnce(Response.json({
+        id: "link-1", url: "https://studio.example.com/pair#token=once", status: "active",
+        label: "Trusted Device Pairing", created_at: "2026-12-12T10:00:00Z", expires_at: "2026-12-13T10:00:00Z",
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    await trustedDevicesApi.connect("n123", "owner");
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/trusted-devices/tailscale/connect");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ device_id: "n123", user: "owner" });
+    const created = await trustedDevicesApi.t3Link("device-1");
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/trusted-devices/device-1/t3-links");
+    expect(created.status).toBe("active");
+  });
 });
 
 describe("Tailscale setup card", () => {
@@ -89,6 +118,8 @@ describe("Tailscale setup card", () => {
     expect(html).toContain("Tailnet tag (recommended)");
     expect(html).toContain("Recommended tailnet policy");
     expect(html).toContain("tag:trusted-device");
+    expect(html).toContain("autogroup:member");
+    expect(html).toContain("tcp:3775");
     expect(html).toContain('id="settings-tailscale-copy-policy"');
     expect(html).not.toContain("OAuth client");
     expect(html).not.toContain("devices:core:read");
@@ -138,5 +169,20 @@ describe("Tailscale setup card", () => {
     }));
     expect(html).toContain("The Pairing URL names");
     expect(html).toContain("studio");
+  });
+
+  it("connects a scanned device by its T3 user without a pasted Pairing URL", () => {
+    const html = renderToStaticMarkup(createElement(TailscaleConnectForm, {
+      device: TailscaleDeviceSchema.parse(device),
+      connecting: false,
+      onConnect: vi.fn(async () => true),
+    }));
+    expect(html).toContain("T3 Code user on studio");
+    expect(html).toContain('value="owner"');
+    expect(html).toContain("Connect device");
+    expect(html).toContain("Device setup");
+    expect(html).toContain("tag:trusted-device");
+    expect(html).toContain("t3 up --lan");
+    expect(html).not.toContain("Pairing URL from");
   });
 });

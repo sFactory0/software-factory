@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from . import _bundle, _service, _state, _tailscale_service
+from . import _bundle, _client_links, _service, _state, _tailscale_service
 
 _NO_STORE = {"Cache-Control": "no-store"}
 
@@ -36,6 +36,11 @@ class TailscaleLoginBody(BaseModel):
 class TailscaleHostBody(BaseModel):
     auth_key: str = ""
     hostname: str = ""
+
+
+class TailscaleConnectBody(BaseModel):
+    device_id: str = ""
+    user: str = ""
 
 
 def _fail(exc: _service.TrustedDeviceError) -> HTTPException:
@@ -97,6 +102,16 @@ def join_tailscale_host(body: TailscaleHostBody):
 @management_router.post("/tailscale/scan")
 def scan_tailscale_devices():
     return _call(_tailscale_service.scan, _store())
+
+
+@management_router.post("/tailscale/connect")
+def connect_tailscale_device(body: TailscaleConnectBody):
+    return _call(_client_links.connect, _store(), body.device_id, body.user)
+
+
+@management_router.post("/{device_id}/t3-links")
+def generate_trusted_device_t3_link(device_id: str):
+    return _call(_client_links.t3_link, _store(), device_id)
 
 
 @management_router.post("/{device_id}/install")
