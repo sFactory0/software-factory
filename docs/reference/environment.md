@@ -86,6 +86,17 @@ Pool-wide Codex and Claude status also require an HTTPS `MODAL_SANDBOX_ENDPOINT_
 
 Runtime entries in this table are for contributor direct launches and import-once migration of an existing Factory. They are not required in the Bootstrap Configuration. New Factory Hosts configure them in the dashboard.
 
+## Development Sandbox Project Record access
+
+A Development Sandbox never receives `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`. At launch the launcher issues one revocable credential limited to the target repository and the `project-records` action:
+
+| Variable | Purpose |
+| :--- | :--- |
+| `FACTORY_API_URL` | Factory Backend origin used for Project Record reads and writes |
+| `FACTORY_API_TOKEN` | `<id>.<secret>` credential; authorizes only `projects/<repository>/` and `env/<repository>/` under `/api/project-records` |
+
+The operator issues or revokes these credentials with `POST /api/sandbox-credentials` and `DELETE /api/sandbox-credentials/{credential_id}` using the Dashboard login. A missing or revoked credential leaves the Project Record CLI unavailable; it never falls back to the Dashboard password.
+
 ## Automation registration environment
 
 The Factory Dashboard issues a repository-scoped credential for authoring Automation Tasks from a Development Sandbox. It is not part of the root deployment `.env`; set the values in the authoring sandbox and do not commit the secret:

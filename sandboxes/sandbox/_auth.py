@@ -1,4 +1,4 @@
-"""HTTP Basic authentication dependency shared between Factory Backend and Deployment Backend."""
+"""HTTP authentication for the Factory Backend and Deployment Backend."""
 
 from __future__ import annotations
 
@@ -8,15 +8,53 @@ import secrets
 
 from fastapi import HTTPException, Request, status
 
+# A repository-scoped sandbox credential may reach only the Project Record API. Every other path keeps the
+# Dashboard login, so a compromised project sandbox cannot approve Decisions or manage the Factory.
+_SCOPED_PATHS = ("/api/project-records",)
+
+
+def _scoped_path(path: str) -> bool:
+    return any(path == prefix or path.startswith(f"{prefix}/") for prefix in _SCOPED_PATHS)
+
+
+def _sandbox_scope(token: str):
+    from sandbox.sandbox_credentials._store import default_sandbox_credential_store
+
+    try:
+        return default_sandbox_credential_store().verify(token)
+    except Exception:  # noqa: BLE001 - an unavailable store is an authentication failure, never a pass
+        return None
+
+
+def sandbox_scope(request: Request):
+    """The repository scope attached by a successful sandbox-credential authentication, if any."""
+    return getattr(request.state, "sandbox_scope", None)
+
 
 def check_authentication(request: Request) -> None:
-    """Enforces HTTP Basic authentication against WEB_UI_USERNAME and WEB_UI_PASSWORD.
+    """Enforce Dashboard Basic authentication, or a repository-scoped sandbox credential on its narrow paths.
 
     The favicon and health paths bypass authentication. Raises HTTPException
     with status 500 if credentials are not configured, or 401 for missing,
     malformed, or rejected authentication.
     """
     if request.url.path in ("/favicon.ico", "/health"):
+        return
+
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        scope = _sandbox_scope(auth_header[7:].strip())
+        if scope is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid sandbox credential",
+            )
+        if not _scoped_path(request.url.path):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This sandbox credential is limited to Project Records",
+            )
+        request.state.sandbox_scope = scope
         return
 
     expected_user = os.environ.get("WEB_UI_USERNAME")
@@ -28,7 +66,6 @@ def check_authentication(request: Request) -> None:
             detail="Server authentication misconfigured: WEB_UI_USERNAME and WEB_UI_PASSWORD must be set",
         )
 
-    auth_header = request.headers.get("Authorization")
     if not auth_header:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

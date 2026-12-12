@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import base64
 import binascii
+from pathlib import PurePosixPath
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
+from sandbox._auth import sandbox_scope
 from sandbox.apps._store import get_default_store
 from sandbox.config_store import (
     CentralConfigStore,
@@ -34,6 +36,59 @@ def _store():
     return default_project_record_store()
 
 
+def _deny() -> None:
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="This sandbox credential cannot access that Project record.",
+    )
+
+
+def _scope_parts(request: Request) -> tuple[object, tuple[str, ...]] | None:
+    scope = sandbox_scope(request)
+    if scope is None:
+        return None
+    if not scope.allows("project-records"):
+        _deny()
+    return scope, ()
+
+
+def _record_parts(request: Request, path: str) -> tuple[object, tuple[str, ...]] | None:
+    resolved = _scope_parts(request)
+    if resolved is None:
+        return None
+    scope = resolved[0]
+    parts = PurePosixPath(path).parts
+    if len(parts) < 3 or parts[0] not in ("projects", "env") or parts[1] != scope.repository_name:
+        _deny()
+    return scope, parts
+
+
+def _directory_parts(request: Request, directory: str) -> tuple[object, tuple[str, ...]] | None:
+    resolved = _scope_parts(request)
+    if resolved is None:
+        return None
+    scope = resolved[0]
+    parts = PurePosixPath(directory).parts
+    if not parts or parts[0] not in ("projects", "env"):
+        _deny()
+    if len(parts) >= 2 and parts[1] != scope.repository_name:
+        _deny()
+    return scope, parts
+
+
+def _visible(scope, path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    return len(parts) >= 2 and parts[0] in ("projects", "env") and parts[1] == scope.repository_name
+
+
+def _operator_only(request: Request) -> None:
+    if sandbox_scope(request) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Dashboard authentication required",
+        )
+
+
 def _error(exc: Exception) -> HTTPException:
     if isinstance(exc, ConfigStoreHTTPError):
         return HTTPException(
@@ -48,23 +103,40 @@ def _error(exc: Exception) -> HTTPException:
 
 
 @router.get("/api/project-records")
-def list_records(directory: str = Query(...)) -> dict:
+def list_records(request: Request, directory: str = Query(...)) -> dict:
+    resolved = _directory_parts(request, directory)
     try:
-        return {"entries": _store().list_directory(directory)}
+        entries = _store().list_directory(directory)
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
         raise _error(exc) from None
+    if resolved is not None:
+        scope, parts = resolved
+        if len(parts) == 1:
+            entries = [
+                entry
+                for entry in entries
+                if entry.get("type") == "dir" and entry.get("name") == scope.repository_name
+            ]
+    return {"entries": entries}
 
 
 @router.get("/api/project-records/tree")
-def list_record_tree() -> dict:
+def list_record_tree(request: Request) -> dict:
     try:
-        return {"entries": _store().list_tree()}
+        entries = _store().list_tree()
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
         raise _error(exc) from None
+    scope = sandbox_scope(request)
+    if scope is not None:
+        if not scope.allows("project-records"):
+            _deny()
+        entries = [entry for entry in entries if _visible(scope, str(entry.get("path") or ""))]
+    return {"entries": entries}
 
 
 @router.get("/api/project-records/{path:path}")
-def read_record(path: str) -> dict:
+def read_record(request: Request, path: str) -> dict:
+    _record_parts(request, path)
     try:
         stored = _store().read(path)
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
@@ -82,7 +154,8 @@ def read_record(path: str) -> dict:
 
 
 @router.put("/api/project-records/{path:path}", status_code=status.HTTP_200_OK)
-def write_record(path: str, payload: RecordWritePayload) -> dict:
+def write_record(request: Request, path: str, payload: RecordWritePayload) -> dict:
+    _record_parts(request, path)
     try:
         content = base64.b64decode(payload.content.encode("ascii"), validate=True)
     except (ValueError, binascii.Error):
@@ -102,7 +175,8 @@ def write_record(path: str, payload: RecordWritePayload) -> dict:
 @router.delete(
     "/api/project-records/{path:path}", status_code=status.HTTP_204_NO_CONTENT
 )
-def delete_record(path: str, payload: RecordDeletePayload) -> None:
+def delete_record(request: Request, path: str, payload: RecordDeletePayload) -> None:
+    _record_parts(request, path)
     try:
         _store().delete(path, payload.expected_sha, "Delete Project record")
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
@@ -110,7 +184,8 @@ def delete_record(path: str, payload: RecordDeletePayload) -> None:
 
 
 @router.post("/api/project-records/import")
-def import_records() -> dict:
+def import_records(request: Request) -> dict:
+    _operator_only(request)
     owner, token = resolve_gh_org(), resolve_gh_token()
     if not owner or not token:
         raise HTTPException(

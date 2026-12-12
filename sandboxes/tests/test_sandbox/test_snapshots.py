@@ -294,6 +294,7 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             sandbox_id="sb-999",
             source_sandbox_name="resumed-original-deadbeef",
             repository="software-factory",
+            repository_owner="sfactory0",
             name="custom-name",
             ttl_days=15,
             is_vm=False,

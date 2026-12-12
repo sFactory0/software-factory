@@ -54,9 +54,9 @@ Alternatively, from the `resource-plane/` directory in a full checkout on the VP
 ./deploy.sh
 ```
 
-`deploy.sh` generates production `.env` credentials on first run, prepares TLS/S3 configuration and `dbhost-network`, pulls the prebuilt `RESOURCES_WEB_IMAGE` (or builds locally with `--local-build` / direct `./deploy.sh`), and launches all three services with `docker-compose.prod.yml`. Existing `.env` and `.data/` are reused. Do not overwrite an existing credential file when upgrading.
+`deploy.sh` generates production `.env` credentials on first run, prepares TLS/S3 configuration and `dbhost-network`, pulls the prebuilt `RESOURCES_WEB_IMAGE` (or builds locally with `--local-build` / direct `./deploy.sh`), and launches PostgreSQL, SeaweedFS, the S3 proxy, and the Resources Dashboard with `docker-compose.prod.yml`. The SeaweedFS server has no host port and sits on the internal `resource-plane-storage` network; only `resources-s3-proxy` joins `dbhost-network` and publishes 8333. Existing `.env` and `.data/` are reused. Do not overwrite an existing credential file when upgrading.
 
-Fresh production setup writes host ports 5432 (PostgreSQL), 3000 (web), and 8333 (S3). Existing deployments may use 54320 or other configured ports. Set `PUBLIC_POSTGRES_HOST` in the generated `.env` to the hostname/IP used by clients, then rerun deployment before distributing database connections; its initial value is `localhost`.
+Fresh production setup writes host ports 5432 (PostgreSQL), 3000 (web), and 8333 (the S3 proxy; the SeaweedFS filer and master APIs stay private). Existing deployments may use 54320 or other configured ports. Set `PUBLIC_POSTGRES_HOST` in the generated `.env` to the hostname/IP used by clients, then rerun deployment before distributing database connections; its initial value is `localhost`.
 
 Public HTTPS uses the sibling Caddy stack at `/opt/caddy` at `https://resources.<APPS_BASE_DOMAIN>`. See [VPS and ingress setup](../docs/guides/resource-plane-deployment.md) for proxy routes, firewall boundaries, backups, and restore. Configure factory clients with the resulting `RESOURCE_PLANE_DOMAIN` and `RESOURCE_PLANE_ADMIN_TOKEN`.
 

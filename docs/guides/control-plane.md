@@ -83,7 +83,7 @@ modal-sandbox --remote --endpoint-url https://<factory-backend-url> \
   --name dev-box --no-cloudflare
 ```
 
-With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://<APPS_BASE_DOMAIN>`. Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard.
+With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://<APPS_BASE_DOMAIN>`. Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI run by the operator authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard. A Development Sandbox never receives that login; Project Record commands use the launch-minted, repository-scoped `FACTORY_API_TOKEN` instead.
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 
@@ -217,12 +217,15 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/projects/{repo}/comparison/{proposal_id}/file` | Basic | Compose the public text, run the leak guard, require the reviewed sha256 or an approved decision, file at most once, and record `filed` |
 | `GET` | `/api/projects/workflow` | Basic | The declared seven-step Project Adoption Workflow and its Mermaid diagram |
 | `GET` | `/api/projects/skill` | Basic | The packaged `adopt-project` skill Markdown, its sha256, and its public source URL |
-| `GET` | `/api/project-records/{path}` | Basic | Read an allowlisted Project Store record under `projects/` |
-| `PUT` | `/api/project-records/{path}` | Basic | Write a Project Store record with compare-and-swap `expected_sha` |
-| `DELETE` | `/api/project-records/{path}` | Basic | Delete a Project Store record with its expected sha |
-| `GET` | `/api/project-records` | Basic | List a Project Store directory |
-| `GET` | `/api/project-records/tree` | Basic | List the full Project Store record tree |
+| `GET` | `/api/project-records/{path}` | Basic or scoped | Read an allowlisted Project Store record under `projects/`; a sandbox credential sees only its own repository |
+| `PUT` | `/api/project-records/{path}` | Basic or scoped | Write a Project Store record with compare-and-swap `expected_sha`; a sandbox credential sees only its own repository |
+| `DELETE` | `/api/project-records/{path}` | Basic or scoped | Delete a Project Store record with its expected sha; a sandbox credential sees only its own repository |
+| `GET` | `/api/project-records` | Basic or scoped | List a Project Store directory; a sandbox credential sees only its own repository |
+| `GET` | `/api/project-records/tree` | Basic or scoped | List the Project Store record tree; a sandbox credential sees only its own repository |
 | `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/`, `env/`, and `decisions/` files from the Central Config Store; conflicts are reported, never overwritten |
+| `POST` | `/api/sandbox-credentials` | Basic | Issue one revocable `<id>.<secret>` credential scoped to a repository and the `project-records` action |
+| `GET` | `/api/sandbox-credentials` | Basic | List issued sandbox credentials without their digests or secrets |
+| `DELETE` | `/api/sandbox-credentials/{credential_id}` | Basic | Revoke one sandbox credential immediately |
 | `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require an approved `project-feature-adoption` Decision and launch the Step-6 `$adopt-project` sandbox via the Launch Coordinator |
 | `GET` | `/api/decisions` | Basic | List durable Decision records (`pending` first, filterable by `state`, `repo`, and `kind`) from the `decisions` table in `factory.db` |
 | `POST` | `/api/decisions` | Basic | Create a pending Decision record (`project-feature-adoption`, `absorption-proposal` with leak check, or other decision kinds) |

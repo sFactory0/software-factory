@@ -100,7 +100,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Shared Basic-auth user for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
         "Resources Dashboard.",
         location="Factory-root `.env`; `/opt/*/.env` on the Factory Host.",
-        holders="Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime.",
+        holders="Operator machine and Factory Host. Never a Development Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
     ),
     Credential(
         group=GROUPS[1],
@@ -108,7 +108,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Shared Basic-auth password for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
         "Resources Dashboard.",
         location="Factory-root `.env`; `/opt/*/.env` on the Factory Host.",
-        holders="Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime.",
+        holders="Operator machine and Factory Host. Never a Development Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
     ),
     Credential(
         group=GROUPS[1],

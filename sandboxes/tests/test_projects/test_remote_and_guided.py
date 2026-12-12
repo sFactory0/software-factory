@@ -42,6 +42,24 @@ def test_remote_record_store_round_trips_through_json(tmp_path):
     assert calls[-1][0] == "GET"
 
 
+def test_the_remote_store_prefers_the_launch_scoped_token(monkeypatch):
+    from sandbox.projects import _remote_store
+
+    monkeypatch.setattr(
+        _remote_store,
+        "_environment",
+        lambda: {
+            "MODAL_SANDBOX_ENDPOINT_URL": "https://factory.example",
+            "FACTORY_API_TOKEN": "abc.def",
+            "WEB_UI_USERNAME": "operator",
+            "WEB_UI_PASSWORD": "private-password",
+        },
+    )
+    store = _remote_store.open_project_record_store()
+    assert store.token == "abc.def"
+    assert store.username == "" and store.password == ""
+
+
 def test_preview_and_approve_record_the_same_exact_text(tmp_path, monkeypatch):
     records = ProjectRecordStore(FactoryDatabase(tmp_path / "factory.db"))
     ProjectManifestStore(records).register("my-app")

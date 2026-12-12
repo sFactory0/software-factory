@@ -34,6 +34,7 @@ def include_routers(router) -> None:
     from sandbox.projects._routes import router as projects_router
     from sandbox.providers import router as providers_router
     from sandbox.quotas import quota_router
+    from sandbox.sandbox_credentials import router as sandbox_credentials_router
     from sandbox.scratchpad import scratchpad_router
     from sandbox.settings_transfer import router as settings_transfer_router
     from sandbox.testing import create_router as create_testing_router
@@ -57,6 +58,7 @@ def include_routers(router) -> None:
         project_provision_router,
         project_comparison_router,
         projects_router,
+        sandbox_credentials_router,
         settings_router,
         login_router,
         claude_login_router,
