@@ -42,37 +42,14 @@ class TestT3CodeStartup(unittest.TestCase):
             "SOFTWARE_FACTORY_REF",
             "SOFTWARE_FACTORY_DIRTY",
             "/etc/software-factory-version.json",
-            "check-software-factory",
-            "check-sf",
+            "target_dir",
             "origin_commit",
             "resumed_commit",
-            "https://github.com/${ORG}/${REPO}/compare/",
+            "Warning: Failed to write",
+            '"${RESUME_SNAPSHOT:-0}" "$TARGET_DIR" || true',
         ]:
             self.assertIn(token, content)
-
-    def test_check_software_factory_comparison_url_requires_org(self):
-        content = self.startup_sh.read_text()
-        start_marker = "cat << 'EOF' > /usr/local/bin/check-software-factory\n"
-        start = content.index(start_marker) + len(start_marker)
-        end = content.index("\nEOF\n", start)
-        snippet = content[start:end]
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            script = Path(tmpdir) / "check-software-factory"
-            script.write_text(snippet)
-            base_env = {"PATH": os.environ.get("PATH", "/bin:/usr/bin"), "SOFTWARE_FACTORY_COMMIT": "abc123"}
-
-            unset_env = dict(base_env)
-            unset_env.pop("GH_ORG_NAME", None)
-            unavailable = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=unset_env)
-            self.assertEqual(unavailable.returncode, 0, unavailable.stderr)
-            self.assertIn("Comparison URL unavailable (GH_ORG_NAME is not set).", unavailable.stdout)
-            self.assertNotIn("https://github.com//software-factory/compare/", unavailable.stdout)
-
-            set_env = {**base_env, "GH_ORG_NAME": "example-org"}
-            available = subprocess.run(["bash", str(script)], capture_output=True, text=True, env=set_env)
-            self.assertEqual(available.returncode, 0, available.stderr)
-            self.assertIn("https://github.com/example-org/software-factory/compare/abc123...main", available.stdout)
+        self.assertNotIn('"${RESUME_SNAPSHOT:-0}" "$TARGET_DIR" 2>/dev/null || true', content)
 
     def test_startup_script_contains_t3_daemon_and_check_script(self):
         content = self.startup_sh.read_text()

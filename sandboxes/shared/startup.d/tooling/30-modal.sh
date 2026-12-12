@@ -46,15 +46,14 @@ EOF
     echo "   • Pip: $PIP_VER"
     echo "   • Modal SDK: $MODAL_VER"
 
-    # Install on-demand inspection utility
-    cat << EOF > /usr/local/bin/check-modal
+    # Inspect the environment the current worktree selects, not the main checkout's venv.
+    cat << 'EOF' > /usr/local/bin/check-modal
 #!/usr/bin/env bash
-echo "=== Python ===" && "$VENV_DIR/bin/python3" --version
-echo "=== Pip ===" && "$VENV_DIR/bin/pip" --version
-echo "=== Virtual Environment ===" && echo "VIRTUAL_ENV: \${VIRTUAL_ENV:-$VENV_DIR}"
-echo "=== Modal CLI ===" && "$VENV_DIR/bin/modal" --version
-echo "=== Modal Profile ===" && ("$VENV_DIR/bin/modal" profile current 2>/dev/null || echo "Configured at ~/.modal.toml")
-echo "=== Installed Packages in .venv ===" && "$VENV_DIR/bin/pip" list
+if [ -x /usr/local/bin/check-software-factory ]; then
+    exec /usr/local/bin/check-software-factory --python
+fi
+echo "check-modal: /usr/local/bin/check-software-factory is missing; relaunch from an image that includes the context report." >&2
+exit 1
 EOF
     chmod +x /usr/local/bin/check-modal 2>/dev/null || true
     ln -sf /usr/local/bin/check-modal /usr/local/bin/check-python

@@ -260,6 +260,14 @@ base:
       source: shared/worktree_venv.py
       install: /usr/local/bin/sf-worktree-venv
       chmod: group
+    - name: check-software-factory
+      source: shared/sandbox_context.py
+      install: /usr/local/bin/check-software-factory
+      chmod: group
+      bin_aliases: [check-sf]
+    - name: sandbox-context-format
+      source: shared/sandbox_context_format.py
+      install: /usr/local/bin/sandbox_context_format.py
 
   startup_stages:
     source: shared/startup.d

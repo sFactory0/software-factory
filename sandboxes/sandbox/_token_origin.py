@@ -9,6 +9,8 @@ Resource Plane answers ``401``. The value itself is never part of a message.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+import os
 
 PRIMARY_SETTING = "RESOURCE_PLANE_ADMIN_TOKEN"
 LIVE_VALUE_HINT = (
@@ -40,6 +42,20 @@ def origin_of(token: str) -> TokenOrigin | None:
     return getattr(token, "origin", None)
 
 
+def credential_sources(environ: dict[str, str] | None = None) -> dict[str, str]:
+    """The non-secret ``FACTORY_CREDENTIAL_SOURCES`` map delivered to a Dashboard-launched sandbox."""
+    raw = (os.environ if environ is None else environ).get("FACTORY_CREDENTIAL_SOURCES", "")
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(name): str(source) for name, source in data.items() if isinstance(source, str)}
+
+
 def rejected_token_message(origin: TokenOrigin | None, url: str) -> str:
     """Explains a 401: which setting, where it was read, how to refresh it. No secret value."""
     if origin is None:
@@ -60,6 +76,13 @@ def rejected_token_message(origin: TokenOrigin | None, url: str) -> str:
         where = (
             f"The value was passed on the command line (--token), not read from {PRIMARY_SETTING}."
         )
+    elif origin.source == "dashboard-launch":
+        setting = origin.setting
+        where = (
+            f"This sandbox started with a copy of the Resource Plane admin token saved under "
+            f"Factory Settings > Connections (exported as {setting})."
+        )
+        return _compose(url, setting, where, saved=True, launch_copy=True)
     else:
         setting = origin.setting
         where = (
@@ -69,23 +92,29 @@ def rejected_token_message(origin: TokenOrigin | None, url: str) -> str:
     return _compose(url, setting, where, saved=False)
 
 
-def _compose(url: str, setting: str, where: str, *, saved: bool) -> str:
+def _compose(url: str, setting: str, where: str, *, saved: bool, launch_copy: bool = False) -> str:
     fallback = (
         f" ({setting} is a fallback name; {PRIMARY_SETTING} is preferred.)"
         if setting != PRIMARY_SETTING and not saved
         else ""
     )
-    refresh = (
-        "Refresh it: copy the live value from the Factory Host and save it again under "
-        "Resource Plane in Factory Settings > Connections."
-        if saved
-        else (
+    if launch_copy:
+        refresh = (
+            "Refresh it: save the live value again under Resource Plane in Factory Settings > Connections, "
+            "then relaunch this sandbox. A running sandbox keeps the copy it started with."
+        )
+    elif saved:
+        refresh = (
+            "Refresh it: copy the live value from the Factory Host and save it again under "
+            "Resource Plane in Factory Settings > Connections."
+        )
+    else:
+        refresh = (
             f"Refresh it: copy the live value into {setting} (factory-root .env or your environment). "
             f"`modal-sandbox infra deploy` also syncs it into the factory-root .env, but only when "
             f"{PRIMARY_SETTING} is missing or empty there; it keeps an existing value, so a stale "
             f"one must be replaced by hand."
         )
-    )
     return (
         f"The Resource Plane rejected the admin token (401 Unauthorized from {url}). "
         f"{where}{fallback} It is stale or wrong. {LIVE_VALUE_HINT} {refresh} "

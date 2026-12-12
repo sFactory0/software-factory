@@ -1,5 +1,6 @@
 """Startup script snapshot-resume tests for Modal Sandboxes."""
 
+import json
 from pathlib import Path
 import subprocess
 import unittest
@@ -73,6 +74,10 @@ class TestStartupScriptResume(unittest.TestCase):
             self.assertNotIn("PNPM CALLED", res.stderr)
             self.assertNotIn("GIT CALLED", res.stderr)
             self.assertIn(f"Workspace resolved to {fake_repo}", res.stdout)
+            record = json.loads((fake_root / "etc-software-factory-version.json").read_text())
+            self.assertEqual(record["target_dir"], str(fake_repo))
+            self.assertIn("resumed_commit", record)
+            self.assertNotIn("Warning: Failed to write", res.stderr)
 
     def test_startup_script_prefers_saved_target_dir_on_resume(self):
         import tempfile

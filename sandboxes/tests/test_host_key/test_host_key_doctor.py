@@ -120,6 +120,20 @@ def test_a_rejected_token_is_named_and_explained_without_its_value(configured, c
     assert_no_secret(text)
 
 
+def test_a_dashboard_launch_copy_is_not_described_as_a_manual_environment_value(
+    configured, monkeypatch, capsys
+):
+    monkeypatch.setenv(
+        "FACTORY_CREDENTIAL_SOURCES",
+        json.dumps({"RESOURCE_PLANE_ADMIN_TOKEN": "dashboard"}),
+    )
+    code, text = run(capsys, client=plane(401))
+    assert code == 1
+    assert "delivered by the Factory Dashboard from the saved Resource Plane connection" in text
+    assert "relaunch this sandbox" in text
+    assert_no_secret(text)
+
+
 def test_an_unreachable_resource_plane_is_reported_as_unreachable(configured, capsys):
     code, text = run(
         capsys, client=plane(boom=httpx.ConnectError(f"cannot connect with {TOKEN}"))

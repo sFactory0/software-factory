@@ -487,8 +487,6 @@ dirty = sys.argv[5]
 now = sys.argv[6]
 is_snapshot = (sys.argv[7] == "1")
 target_dir = sys.argv[8] if len(sys.argv) > 8 else ""
-if target_dir:
-    data["target_dir"] = target_dir
 
 data = {}
 if os.path.exists(vfile):
@@ -497,6 +495,9 @@ if os.path.exists(vfile):
             data = json.load(f)
     except Exception:
         data = {}
+
+if target_dir:
+    data["target_dir"] = target_dir
 
 if is_snapshot or data.get("commit"):
     origin = data.get("origin_commit") or data.get("commit") or "unknown"
@@ -519,44 +520,7 @@ try:
     os.chmod(vfile, 0o644)
 except Exception as e:
     print(f"Warning: Failed to write {vfile}: {e}", file=sys.stderr)
-' "$VERSION_FILE" "$SF_COMMIT" "$SF_COMMIT_SHORT" "$SF_REF" "$SF_DIRTY" "$NOW_ISO" "${RESUME_SNAPSHOT:-0}" "$TARGET_DIR" 2>/dev/null || true
-
-cat << 'EOF' > /usr/local/bin/check-software-factory
-#!/usr/bin/env bash
-ORG="${GH_ORG_NAME:-}"
-REPO="software-factory"
-VFILE="/etc/software-factory-version.json"
-
-echo "=== Software-Factory Provenance ==="
-if [ -f "$VFILE" ]; then
-    cat "$VFILE"
-else
-    echo "Commit:       ${SOFTWARE_FACTORY_COMMIT:-unknown}"
-    echo "Short SHA:    ${SOFTWARE_FACTORY_COMMIT_SHORT:-unknown}"
-    echo "Ref:          ${SOFTWARE_FACTORY_REF:-unknown}"
-    echo "Dirty State:  ${SOFTWARE_FACTORY_DIRTY:-0}"
-fi
-
-COMMIT="${SOFTWARE_FACTORY_COMMIT:-}"
-if [ -z "$COMMIT" ] || [ "$COMMIT" = "unknown" ]; then
-    if [ -f "$VFILE" ]; then
-        COMMIT=$(python3 -c "import json; d=json.load(open('$VFILE')); print(d.get('resumed_commit') or d.get('commit') or '')" 2>/dev/null || true)
-    fi
-fi
-
-echo ""
-echo "=== GitHub Comparison URL ==="
-if [ -z "$ORG" ]; then
-    echo "Comparison URL unavailable (GH_ORG_NAME is not set)."
-elif [ -n "$COMMIT" ] && [ "$COMMIT" != "unknown" ]; then
-    echo "Diff against main:"
-    echo "https://github.com/${ORG}/${REPO}/compare/${COMMIT}...main"
-else
-    echo "Commit SHA unknown; comparison URL unavailable."
-fi
-EOF
-chmod +x /usr/local/bin/check-software-factory 2>/dev/null || true
-ln -sf /usr/local/bin/check-software-factory /usr/local/bin/check-sf 2>/dev/null || true
+' "$VERSION_FILE" "$SF_COMMIT" "$SF_COMMIT_SHORT" "$SF_REF" "$SF_DIRTY" "$NOW_ISO" "${RESUME_SNAPSHOT:-0}" "$TARGET_DIR" || true
 
 if [ "${setup_status:-0}" -ne 0 ]; then
     echo "ERROR: ${SETUP_SCRIPT:-/root/.scripts/setup.sh} failed to execute (exit code: $setup_status)." >&2

@@ -18,7 +18,13 @@ import urllib.request
 import httpx
 
 from sandbox import host_config
-from sandbox._token_origin import AdminToken, TokenOrigin, origin_of, rejected_token_message
+from sandbox._token_origin import (
+    AdminToken,
+    TokenOrigin,
+    credential_sources,
+    origin_of,
+    rejected_token_message,
+)
 from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_domain
 from sandbox.env_store import detect_repo_name
 
@@ -83,9 +89,11 @@ def resolve_db_host_config(
         found: list[TokenOrigin] = []
 
         def _from_environment() -> str | None:
+            sources = credential_sources()
             for name in ("RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_TOKEN", "DB_HOST_TOKEN"):
                 if os.environ.get(name):
-                    found.append(TokenOrigin(name, "environment"))
+                    source = "dashboard-launch" if sources.get(name) == "dashboard" else "environment"
+                    found.append(TokenOrigin(name, source))
                     return os.environ[name]
             return None
 

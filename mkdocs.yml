@@ -278,6 +278,7 @@ nav:
     - '0187: Developer Checks and Prepared Test Run Builds': adr/0187-developer-checks-and-prepared-test-run-builds.md
     - '0188: Factory Reservations Serialize Live, Staging, and Factory Host Work': adr/0188-factory-reservations-serialize-live-staging-and-host-work.md
     - '0189: Workstation Context and OpenShell Sandboxes on Trusted Devices': adr/0189-workstation-context-and-openshell-sandboxes.md
+    - '0190: Sandbox Context Is Read Once From Local Evidence': adr/0190-sandbox-context-is-read-once-from-local-evidence.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

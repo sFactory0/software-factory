@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 
+from sandbox._token_origin import credential_sources
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.credentials_map import CREDENTIALS, Credential, credential_names
 
@@ -164,6 +165,8 @@ def _presence(
     found = _find(credential.names, dotenv) if credential.names else None
     if found:
         name, where = found
+        if where == "environment" and credential_sources().get(name) == "dashboard":
+            return "set", "delivered by the Factory Dashboard from saved settings", True
         note = (
             f"read from {name}, a fallback name, in the {where}"
             if name != credential.names[0]
@@ -210,11 +213,14 @@ def _token_line(
     name, where = found
     with _dotenv_visible(dotenv):
         state, detail = _token_state(timeout, client, call)
-    origin = (
-        f"read from {name}, a fallback name, in the {where}"
-        if name != TOKEN_NAMES[0]
-        else f"read from the {where}"
-    )
+    if where == "environment" and credential_sources().get(name) == "dashboard":
+        origin = "delivered by the Factory Dashboard from the saved Resource Plane connection"
+    else:
+        origin = (
+            f"read from {name}, a fallback name, in the {where}"
+            if name != TOKEN_NAMES[0]
+            else f"read from the {where}"
+        )
     return f"set, {state}", origin, state == "accepted", detail
 
 

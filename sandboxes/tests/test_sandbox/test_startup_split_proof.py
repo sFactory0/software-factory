@@ -27,11 +27,111 @@ USAGE_GRANT = (
     "        _entry[\"usageAccess\"] = \"allowed\"\n"
     "\n"
 )
+PROVENANCE_TARGET_DIR = (
+    'is_snapshot = (sys.argv[7] == "1")\n'
+    'target_dir = sys.argv[8] if len(sys.argv) > 8 else ""\n'
+    'if target_dir:\n'
+    '    data["target_dir"] = target_dir\n'
+    '\n'
+    'data = {}\n'
+    'if os.path.exists(vfile):\n'
+    '    try:\n'
+    '        with open(vfile, "r") as f:\n'
+    '            data = json.load(f)\n'
+    '    except Exception:\n'
+    '        data = {}\n',
+    'is_snapshot = (sys.argv[7] == "1")\n'
+    'target_dir = sys.argv[8] if len(sys.argv) > 8 else ""\n'
+    '\n'
+    'data = {}\n'
+    'if os.path.exists(vfile):\n'
+    '    try:\n'
+    '        with open(vfile, "r") as f:\n'
+    '            data = json.load(f)\n'
+    '    except Exception:\n'
+    '        data = {}\n'
+    '\n'
+    'if target_dir:\n'
+    '    data["target_dir"] = target_dir\n',
+)
+PROVENANCE_WRITER_CALL = (
+    '    print(f"Warning: Failed to write {vfile}: {e}", file=sys.stderr)\n'
+    '\' "$VERSION_FILE" "$SF_COMMIT" "$SF_COMMIT_SHORT" "$SF_REF" "$SF_DIRTY" "$NOW_ISO" "${RESUME_SNAPSHOT:-0}" "$TARGET_DIR" 2>/dev/null || true\n'
+    '\n'
+    'cat << \'EOF\' > /usr/local/bin/check-software-factory\n'
+    '#!/usr/bin/env bash\n'
+    'ORG="${GH_ORG_NAME:-}"\n'
+    'REPO="software-factory"\n'
+    'VFILE="/etc/software-factory-version.json"\n'
+    '\n'
+    'echo "=== Software-Factory Provenance ==="\n'
+    'if [ -f "$VFILE" ]; then\n'
+    '    cat "$VFILE"\n'
+    'else\n'
+    '    echo "Commit:       ${SOFTWARE_FACTORY_COMMIT:-unknown}"\n'
+    '    echo "Short SHA:    ${SOFTWARE_FACTORY_COMMIT_SHORT:-unknown}"\n'
+    '    echo "Ref:          ${SOFTWARE_FACTORY_REF:-unknown}"\n'
+    '    echo "Dirty State:  ${SOFTWARE_FACTORY_DIRTY:-0}"\n'
+    'fi\n'
+    '\n'
+    'COMMIT="${SOFTWARE_FACTORY_COMMIT:-}"\n'
+    'if [ -z "$COMMIT" ] || [ "$COMMIT" = "unknown" ]; then\n'
+    '    if [ -f "$VFILE" ]; then\n'
+    '        COMMIT=$(python3 -c "import json; d=json.load(open(\'$VFILE\')); print(d.get(\'resumed_commit\') or d.get(\'commit\') or \'\')" 2>/dev/null || true)\n'
+    '    fi\n'
+    'fi\n'
+    '\n'
+    'echo ""\n'
+    'echo "=== GitHub Comparison URL ==="\n'
+    'if [ -z "$ORG" ]; then\n'
+    '    echo "Comparison URL unavailable (GH_ORG_NAME is not set)."\n'
+    'elif [ -n "$COMMIT" ] && [ "$COMMIT" != "unknown" ]; then\n'
+    '    echo "Diff against main:"\n'
+    '    echo "https://github.com/${ORG}/${REPO}/compare/${COMMIT}...main"\n'
+    'else\n'
+    '    echo "Commit SHA unknown; comparison URL unavailable."\n'
+    'fi\n'
+    'EOF\n'
+    'chmod +x /usr/local/bin/check-software-factory 2>/dev/null || true\n'
+    'ln -sf /usr/local/bin/check-software-factory /usr/local/bin/check-sf 2>/dev/null || true\n'
+    '\n',
+    '    print(f"Warning: Failed to write {vfile}: {e}", file=sys.stderr)\n'
+    '\' "$VERSION_FILE" "$SF_COMMIT" "$SF_COMMIT_SHORT" "$SF_REF" "$SF_DIRTY" "$NOW_ISO" "${RESUME_SNAPSHOT:-0}" "$TARGET_DIR" || true\n'
+    '\n',
+)
+CHECK_MODAL = (
+    '    # Install on-demand inspection utility\n'
+    '    cat << EOF > /usr/local/bin/check-modal\n'
+    '#!/usr/bin/env bash\n'
+    'echo "=== Python ===" && "$VENV_DIR/bin/python3" --version\n'
+    'echo "=== Pip ===" && "$VENV_DIR/bin/pip" --version\n'
+    'echo "=== Virtual Environment ===" && echo "VIRTUAL_ENV: \\${VIRTUAL_ENV:-$VENV_DIR}"\n'
+    'echo "=== Modal CLI ===" && "$VENV_DIR/bin/modal" --version\n'
+    'echo "=== Modal Profile ===" && ("$VENV_DIR/bin/modal" profile current 2>/dev/null || echo "Configured at ~/.modal.toml")\n'
+    'echo "=== Installed Packages in .venv ===" && "$VENV_DIR/bin/pip" list\n'
+    'EOF\n'
+    '    chmod +x /usr/local/bin/check-modal 2>/dev/null || true\n'
+    '    ln -sf /usr/local/bin/check-modal /usr/local/bin/check-python\n',
+    '    # Inspect the environment the current worktree selects, not the main checkout\'s venv.\n'
+    '    cat << \'EOF\' > /usr/local/bin/check-modal\n'
+    '#!/usr/bin/env bash\n'
+    'if [ -x /usr/local/bin/check-software-factory ]; then\n'
+    '    exec /usr/local/bin/check-software-factory --python\n'
+    'fi\n'
+    'echo "check-modal: /usr/local/bin/check-software-factory is missing; relaunch from an image that includes the context report." >&2\n'
+    'exit 1\n'
+    'EOF\n'
+    '    chmod +x /usr/local/bin/check-modal 2>/dev/null || true\n'
+    '    ln -sf /usr/local/bin/check-modal /usr/local/bin/check-python\n',
+)
 POST_SPLIT_DELTAS = [
     # The Antigravity CLI pin moved to 1.5.29 after the split; the stage file reports the version.
     ('"version": "1.5.15",', '"version": "1.5.29",'),
     ('factory_defaults_path = "/run/factory/t3-defaults.json"\n',
      USAGE_GRANT + 'factory_defaults_path = "/run/factory/t3-defaults.json"\n'),
+    PROVENANCE_TARGET_DIR,
+    PROVENANCE_WRITER_CALL,
+    CHECK_MODAL,
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

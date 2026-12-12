@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -96,13 +97,15 @@ def build_sandbox_secrets(
         # sandbox never inherits host-administration credentials from a stale .env (ADR 0185).
         for variable in _FACTORY_HOST_ONLY_KEYS:
             filtered.pop(variable, None)
+    credential_sources: dict[str, str] = {}
     if host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         from sandbox.host_config import apply_to_secrets
 
         # The store beats dotenv and process environment; an unset value removes a stale one.
-        apply_to_secrets(filtered, target_repository_name)
+        apply_to_secrets(filtered, target_repository_name, credential_sources)
+        if credential_sources:
+            filtered["FACTORY_CREDENTIAL_SOURCES"] = json.dumps(credential_sources, sort_keys=True)
     if host_antigravity and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        import json
         from sandbox.antigravity import AccountService
 
         # Override dotenv as well as process environment, even when the store is empty.

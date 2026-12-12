@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +53,20 @@ class RejectedTokenTests(unittest.TestCase):
         with self.assertRaises(ResourcePlaneAuthError) as ctx:
             self.call(cfg)
         self.assertIn("read from RESOURCE_PLANE_ADMIN_TOKEN", str(ctx.exception))
+
+    def test_a_dashboard_launch_copy_points_back_to_factory_settings(self):
+        cfg = self.resolve({
+            "RESOURCE_PLANE_ADMIN_TOKEN": SECRET,
+            "FACTORY_CREDENTIAL_SOURCES": json.dumps({"RESOURCE_PLANE_ADMIN_TOKEN": "dashboard"}),
+        })
+        with self.assertRaises(ResourcePlaneAuthError) as ctx:
+            self.call(cfg)
+        msg = str(ctx.exception)
+        self.assertIn("started with a copy of the Resource Plane admin token", msg)
+        self.assertIn("Factory Settings > Connections", msg)
+        self.assertIn("relaunch this sandbox", msg)
+        self.assertNotIn("process environment", msg)
+        self.assertNotIn(SECRET, msg)
 
     def test_saved_settings_on_a_factory_host(self):
         with patch.object(dh.host_config, "on_factory_host", return_value=True), \

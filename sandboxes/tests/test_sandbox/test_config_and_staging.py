@@ -172,6 +172,10 @@ class TestSandboxImageStaging(unittest.TestCase):
             REMOTE_REPO_BOOTSTRAP,
             LOCAL_WORKTREE_VENV,
             REMOTE_WORKTREE_VENV,
+            LOCAL_CHECK_SOFTWARE_FACTORY,
+            REMOTE_CHECK_SOFTWARE_FACTORY,
+            LOCAL_SANDBOX_CONTEXT_FORMAT,
+            REMOTE_SANDBOX_CONTEXT_FORMAT,
         )
 
         expected = [
@@ -198,6 +202,8 @@ class TestSandboxImageStaging(unittest.TestCase):
             (LOCAL_DESKTOP_SERVICE, REMOTE_DESKTOP_SERVICE),
             (LOCAL_REPO_BOOTSTRAP, REMOTE_REPO_BOOTSTRAP),
             (LOCAL_WORKTREE_VENV, REMOTE_WORKTREE_VENV),
+            (LOCAL_CHECK_SOFTWARE_FACTORY, REMOTE_CHECK_SOFTWARE_FACTORY),
+            (LOCAL_SANDBOX_CONTEXT_FORMAT, REMOTE_SANDBOX_CONTEXT_FORMAT),
         ]
         self.assertEqual(BASE_IMAGE_FILES, expected)
         self.assertEqual(REMOTE_SETUP_SCRIPT, "/root/.scripts/setup.sh")

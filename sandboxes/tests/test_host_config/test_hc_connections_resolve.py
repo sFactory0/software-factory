@@ -1,5 +1,7 @@
 """Launch, Central Config Store, and Resource Plane readers use the store on a Factory Host and the environment elsewhere."""
 
+import json
+
 import pytest
 
 from connection_support import ADMIN_TOKEN, AGE_KEY, OTHER_ADMIN_TOKEN, OTHER_AGE_KEY, OTHER_TUNNEL_TOKEN, TUNNEL_TOKEN
@@ -114,6 +116,10 @@ def test_launch_secrets_use_the_store_and_derive_the_domain_only_when_a_token_is
     data = build_sandbox_secrets(dotenv, host_config=True, target_repository_name="software-factory")[0]
     assert data["CLOUDFLARE_TUNNEL_TOKEN"] == TUNNEL_TOKEN and data["AGE_PRIVATE_KEY"] == AGE_KEY
     assert data["RESOURCE_PLANE_ADMIN_TOKEN"] == ADMIN_TOKEN and data["RESOURCE_PLANE_DOMAIN"] == "resources.apps.example.com"
+    sources = json.loads(data["FACTORY_CREDENTIAL_SOURCES"])
+    assert sources["RESOURCE_PLANE_ADMIN_TOKEN"] == "dashboard"
+    assert sources["AGE_PRIVATE_KEY"] == "dashboard"
+    assert ADMIN_TOKEN not in data["FACTORY_CREDENTIAL_SOURCES"]
     host.save("resource_plane_domain", "rp.example.com")
     assert build_sandbox_secrets(dotenv, host_config=True, target_repository_name="software-factory")[0]["RESOURCE_PLANE_DOMAIN"] == "rp.example.com"
     assert "SOPS_AGE_KEY" not in data and "DB_HOST_DOMAIN" not in data

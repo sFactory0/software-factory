@@ -11,6 +11,23 @@ Modal Sandboxes provide pre-configured integrations for autonomous coding agent 
 
 ---
 
+## Sandbox Orientation Report
+
+Every Development Sandbox built from the current image installs `check-software-factory`, linked as `check-sf` ([ADR 0190](../adr/0190-sandbox-context-is-read-once-from-local-evidence.md)). It answers "where am I, which code am I running, and what belongs to this environment?" without changing anything:
+
+```bash
+check-sf              # provenance summary and the GitHub comparison URL (unchanged)
+check-sf --context    # launch, repository, Python, preview, credentials, and persistence
+check-sf --json       # the same report as machine-readable JSON
+check-modal           # the Python environment the current worktree selects
+```
+
+The report starts from the **Workstation Context** (`/etc/factory/workstation.json`, or `WORKSTATION_CONTEXT_FILE`) so its kind, isolation, capabilities, and access come from [ADR 0189](../adr/0189-workstation-context-and-openshell-sandboxes.md). It distinguishes the **Sandbox Virtualenv** at the main checkout from the **Worktree Virtualenv** the current T3 conversation edits, and shows both Git revisions. It reads the launch record at `/etc/software-factory-version.json`, the nearest `.venv` above the working directory (stopping at the repository boundary), the preview port, and the T3 Usage Persistence boundary. It never runs `repo-bootstrap`, never creates a virtualenv, and makes no external request; only a loopback connection checks whether the preview port is listening.
+
+Credential entries show names, `set`/`unset`, and the owning surface, never values. When a launch receives a value from **Factory Settings → Connections**, the launcher adds the non-secret `FACTORY_CREDENTIAL_SOURCES` map; a rejected Resource Plane token then points back to the saved connection and says to relaunch, instead of suggesting a manual `.env` edit. Plain `modal-sandbox doctor credentials` uses the same distinction when it can see it.
+
+Unknown facts are printed under **Unknowns** rather than guessed. A missing launch record, a checkout outside Git, or an old record without `target_dir` appears there. A Filesystem Snapshot captured before this tool was staged keeps its older `check-sf`; the new report is available in shells from images built after the change.
+
 ## 1. T3 Code Server
 
 Every new Development Sandbox includes the T3 Code server:

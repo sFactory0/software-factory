@@ -28,6 +28,10 @@ Canonical five-role triage vocabulary. See [`docs/agents/triage-labels.md`](docs
 
 Single-context layout (`GLOSSARY.md` and `docs/adr/` at repo root). See [`docs/agents/domain.md`](docs/agents/domain.md).
 
+## Sandbox orientation
+
+A Development Sandbox has four contexts that must not be conflated: the Sandbox Virtualenv and main checkout (`/root/software-factory`), the T3 Worktree a conversation edits, the image it was launched from, and the Factory Host. The **Workstation Context** (`/etc/factory/workstation.json`, or `WORKSTATION_CONTEXT_FILE`) names the workstation kind, isolation, capabilities, and access. Run `check-sf --context` (or `check-sf --json`) before relying on environment facts; plain `check-sf` remains the provenance summary. The report is read-only: it never installs dependencies, creates a virtualenv, or contacts an external service. It adds the launch flags and recorded commit, the current and main Git revisions, the Python environment the current worktree selects, the preview port, credential names and their owning surface, and what a snapshot or T3 Usage Persistence keeps. Missing facts are labelled unknown; investigate them instead of inferring them. On a snapshot, compare the recorded origin and resumed commits before assuming a worktree reflects the launch revision. A credential delivered by the Dashboard is a launch-time copy: refresh it in Factory Settings > Connections and relaunch; `modal-sandbox doctor credentials` shows names and states, never values.
+
 ## Factory Host credentials
 
 The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: they are the host's deploy credentials, not a database host. Read the map below before guessing a name, then run `modal-sandbox doctor credentials` to see each name and its `set`/`unset` state (never a value). Credentials whose location says Host Configuration live in the Factory Host's `factory.db`; on an operator machine the process environment and factory-root `.env` are the fallback.

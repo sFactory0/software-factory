@@ -107,6 +107,12 @@ def _paths(name: str) -> tuple[Path, str]:
 (LOCAL_DESKTOP_SERVICE, REMOTE_DESKTOP_SERVICE) = _paths("desktop-service")
 (LOCAL_REPO_BOOTSTRAP, REMOTE_REPO_BOOTSTRAP) = _paths("repo-bootstrap")
 (LOCAL_WORKTREE_VENV, REMOTE_WORKTREE_VENV) = _paths("worktree-venv")
+(LOCAL_CHECK_SOFTWARE_FACTORY, REMOTE_CHECK_SOFTWARE_FACTORY) = _paths(
+    "check-software-factory"
+)
+(LOCAL_SANDBOX_CONTEXT_FORMAT, REMOTE_SANDBOX_CONTEXT_FORMAT) = _paths(
+    "sandbox-context-format"
+)
 
 
 def validate_tools(tools: tuple[Tool, ...] = TOOLS) -> None:

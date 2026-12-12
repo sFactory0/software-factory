@@ -67,17 +67,34 @@ def modal_tokens() -> str | None:
     ])
 
 
-def apply_to_secrets(filtered: dict[str, str], target_repository_name: str | None = None) -> None:
-    """Override the environment-derived launch secrets with the store, even when a value is unset."""
+def apply_to_secrets(
+    filtered: dict[str, str],
+    target_repository_name: str | None = None,
+    sources: dict[str, str] | None = None,
+) -> None:
+    """Override the environment-derived launch secrets with the store, even when a value is unset.
+
+    ``sources`` records which launch variables came from Factory-managed settings so a
+    sandbox can explain where a copy of a credential came from (ADR 0190). Values are
+    never included: only the variable name and the owning surface.
+    """
     if tokens := modal_tokens():
         filtered["MODAL_TOKENS"] = tokens
+        if sources is not None:
+            sources["MODAL_TOKENS"] = "dashboard"
     else:
         filtered.pop("MODAL_TOKENS", None)
+        if sources is not None:
+            sources.pop("MODAL_TOKENS", None)
     for variable, value in HostConfig().launch_env(target_repository_name).items():
         if value:
             filtered[variable] = value
+            if sources is not None:
+                sources[variable] = "dashboard"
         else:
             filtered.pop(variable, None)
+            if sources is not None:
+                sources.pop(variable, None)
     # A host that has a Resource Plane token reaches the Resource Plane at its derived domain unless one is saved.
     if filtered.get("RESOURCE_PLANE_ADMIN_TOKEN") and not filtered.get("RESOURCE_PLANE_DOMAIN"):
         derived = HostConfig().registry.get("resource_plane_domain").derived
