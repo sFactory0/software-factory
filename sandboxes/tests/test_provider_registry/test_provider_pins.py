@@ -1,4 +1,4 @@
-"""Characterization: the Provider facts as the factory holds them today, before they move into one registry (ADR 0149)."""
+"""Provider behavior the registry does not derive: credential files, host sign-ins, drivers, and images."""
 
 from types import SimpleNamespace
 from typing import get_args
@@ -6,25 +6,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from sandbox import claude_profiles, codex_profiles
 from sandbox.apps._sqlite import SqlStateMixin
 from sandbox.automation_runtime import _credentials, _images
-from sandbox.automations._models import Provider as AutomationProvider
 from sandbox.host_signins import HostSignInStore
 from sandbox.host_signins._service import _Lease
 from sandbox.quotas._models import ProfileResult
-from sandbox.quotas._policy import PingSettings, PROVIDER_TITLES
-from sandbox.settings_transfer import _quota
-
-TITLES = {"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity", "opencode": "OpenCode"}
-PROVIDER_ORDER = ("codex", "claude", "antigravity", "opencode")
-
-
-def test_titles_are_the_same_in_every_map_and_in_dashboard_order():
-    assert list(PROVIDER_TITLES.items()) == list(TITLES.items())
-    assert list(_quota._PROVIDERS.items()) == list(TITLES.items())
-    assert codex_profiles.ADAPTER.title == "Codex"
-    assert claude_profiles.ADAPTER.title == "Claude"
+from sandbox.quotas._policy import PingSettings
 
 
 def test_credential_files_for_host_sign_ins():
@@ -99,13 +86,6 @@ def test_image_checker_builds_provider_binaries_in_selection_order_and_rejects_o
         _images.ImageChecker._commands(unsupported)
 
 
-def test_sign_in_pool_provider_tuples():
-    from sandbox.providers import pool_adapters, pool_ids
-
-    assert pool_ids() == ("codex", "claude")
-    assert [adapter.name for adapter in pool_adapters()] == ["codex", "claude"]
-
-
 def test_launch_claims_visit_the_codex_then_claude_pools(monkeypatch):
     """The launch's old PROVIDERS tuple, pinned by what acquire() does: codex, then claude."""
     from sandbox.profile_pool import _launch
@@ -152,7 +132,3 @@ def test_profile_store_refuses_providers_without_a_sign_in_pool(provider):
 def test_quota_provider_order_and_ping_fields():
     assert list(PingSettings.model_fields) == ["antigravity", "codex", "claude", "opencode"]
     assert get_args(ProfileResult.model_fields["provider"].annotation) == ("antigravity", "codex", "claude", "opencode")
-
-
-def test_automation_provider_literal():
-    assert get_args(AutomationProvider) == ("codex", "claude", "antigravity", "opencode")

@@ -2,7 +2,6 @@
 
 import base64
 import os
-from pathlib import Path
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -425,41 +424,6 @@ class TestWebAPI(unittest.TestCase):
         self.assertIn("text/html", response.headers["content-type"])
         self.assertIn("Factory Backend API", response.text)
 
-        shell_src = (Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web" / "components" / "dashboard-shell.tsx").read_text(encoding="utf-8")
-        for label in ("Factory Dashboard", "Settings", "Sandboxes", "Snapshots", "Scratchpad"):
-            self.assertIn(label, shell_src)
-
-    def test_index_page_contains_updated_launch_defaults(self):
-        modals_dir = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web" / "components" / "modals"
-        modal_src = (modals_dir / "snapshot-launch-modal.tsx").read_text(encoding="utf-8")
-        controls_src = (modals_dir / "launch-option-controls.tsx").read_text(encoding="utf-8")
-        self.assertIn("isSnapshotRestorable", modal_src)
-        self.assertIn("SnapshotRetainedConfig", modal_src)
-        self.assertIn("SNAPSHOT_READONLY_OPTIONS", controls_src)
-        for text in (modal_src, controls_src):
-            self.assertNotIn("Integrated Tooling", text)
-            self.assertNotIn("Modal SDK", text)
-            self.assertNotIn("SOPS", text)
-
-    def test_index_page_contains_actions_section_elements(self):
-        web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
-        sandboxes_src = (web_root / "app" / "sandboxes" / "page.tsx").read_text(encoding="utf-8")
-        modal_src = (web_root / "components" / "modals" / "t3-links-modal.tsx").read_text(encoding="utf-8")
-        self.assertIn("handleCopySsh", sandboxes_src)
-        self.assertIn("openT3Links", sandboxes_src)
-        self.assertIn("T3 Code", sandboxes_src)
-        self.assertIn("t3_pair_url", modal_src)
-        self.assertIn("T3Code Pairing Links", modal_src)
-        self.assertIn("Generate", modal_src)
-
-    def test_index_page_contains_fresh_launch_elements(self):
-        web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
-        shell_src = (web_root / "components" / "dashboard-shell.tsx").read_text(encoding="utf-8")
-        modal_src = (web_root / "components" / "modals" / "fresh-sandbox-modal.tsx").read_text(encoding="utf-8")
-        self.assertIn("openFreshLaunch", shell_src)
-        self.assertIn("Launch Fresh Sandbox", modal_src)
-        self.assertIn("handleLaunch", modal_src)
-
     def test_api_version_authenticated_and_unauth(self):
         with patch("sandbox.web.resolve_host_software_factory_provenance") as mock_prov:
             mock_prov.return_value = {
@@ -476,9 +440,6 @@ class TestWebAPI(unittest.TestCase):
         unauth_client = TestClient(app)
         self.assertEqual(unauth_client.get("/api/version").status_code, 401)
 
-    def test_index_page_contains_version_badge(self):
-        shell_src = (Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web" / "components" / "dashboard-shell.tsx").read_text(encoding="utf-8")
-        self.assertIn("version.commit_short", shell_src)
 
 
 

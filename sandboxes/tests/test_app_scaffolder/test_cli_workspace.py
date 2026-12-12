@@ -62,30 +62,7 @@ class TestCreateAppWorkspace(unittest.TestCase):
         self.assertIn("/api/ca.crt", content)
 
     def test_create_app_runs_from_isolated_bin_path_without_third_party_packages(self):
-        # Simulates /usr/local/bin/create-app running inside a Modal sandbox via /opt/sandboxes
-        import importlib
-
-        image_mod = importlib.import_module("shared.image")
-        deps_repr = []
-        cur = image_mod.base_image
-        stack = [cur]
-        seen = set()
-        while stack:
-            node = stack.pop()
-            if id(node) in seen:
-                continue
-            seen.add(id(node))
-            deps_repr.append(repr(node))
-            for entry in getattr(node, "_deps_", lambda: ())():
-                stack.append(entry)
-        self.assertTrue(
-            any("/opt/sandboxes/sandbox" in r for r in deps_repr)
-            and any("/opt/sandboxes/shared" in r for r in deps_repr)
-            or hasattr(image_mod, "REMOTE_SANDBOX_RUNTIME_DIR"),
-            "shared.image must stage sandboxes/sandbox and sandboxes/shared into /opt/sandboxes",
-        )
-
-        # Also verify create_app local scaffold succeeds when modal/pydantic are absent
+        # Verify create_app local scaffold succeeds when modal/pydantic are absent
         script_copy = self.tmp_path / "create-app"
         script_copy.write_text(
             (self.factory_root / "sandboxes" / "scripts" / "create_app.py").read_text(encoding="utf-8"),

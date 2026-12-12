@@ -9,7 +9,6 @@ import pytest
 from connection_support import ADMIN_TOKEN, AGE_KEY, OTHER_AGE_KEY, TUNNEL_TOKEN
 from sandbox.apps._store import set_default_store
 from sandbox.host_config import overlay_connections, pool_prefix, status_secret
-from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES
 
 # The launch variables the connection overlay owns, and the stale aliases the host drops with them.
 OVERLAID = ("CLOUDFLARE_TUNNEL_TOKEN", "AGE_PRIVATE_KEY", "STAGING_AGE_PRIVATE_KEY", "RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_DOMAIN")
@@ -75,12 +74,6 @@ def test_off_a_host_the_environment_is_returned_untouched(off_host):
     env = overlay_connections(original)
     assert env is original
     assert env == _everything_in_the_environment()
-
-
-@pytest.mark.parametrize("provider", ["codex", "claude"])
-def test_on_a_host_the_pool_prefix_defaults_then_follows_the_store(host, provider):
-    assert pool_prefix(provider) == DEFAULT_PREFIXES[provider]
-    assert pool_prefix(provider, fallback={}) == DEFAULT_PREFIXES[provider]
 
 
 @pytest.mark.parametrize("provider,variable", [("codex", "CODEX_PROFILE_VOLUME_PREFIX"), ("claude", "CLAUDE_PROFILE_VOLUME_PREFIX")])

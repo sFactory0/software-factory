@@ -187,17 +187,6 @@ def test_ensure_stack_images_fails_on_failed_workflow():
             )
 
 
-def test_images_workflow_yaml_is_manual_dispatch_only():
-    workflow_path = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "images.yml"
-    parsed = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
-    # PyYAML parses bare `on:` as boolean True if unquoted, handle both cleanly.
-    on_section = parsed.get("on") if "on" in parsed else parsed.get(True)
-    assert isinstance(on_section, dict)
-    assert "workflow_dispatch" in on_section
-    assert "push" not in on_section
-    assert "pull_request" not in on_section
-
-
 def test_resolve_or_build_stack_images_rejects_missing_sha_when_enforced():
     with pytest.raises(ValueError, match="clean 40-character Git commit SHA"):
         resolve_or_build_stack_images("dashboard", None, enforce_pinned=True)

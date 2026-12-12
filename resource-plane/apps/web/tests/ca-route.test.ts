@@ -34,14 +34,4 @@ test('Public Root CA Certificate HTTP Route Seam (/api/ca.crt)', async (t) => {
     const x509 = new crypto.X509Certificate(pem)
     assert.strictEqual(x509.subject, 'CN=Neon Local Root CA')
   })
-
-  await t.test('GET /api/ca.crt lazily provisions certificates if not yet generated', async () => {
-    const routeModule = await import('../app/api/ca.crt/route.js')
-    assert.strictEqual(typeof routeModule.GET, 'function')
-
-    const response = await routeModule.GET()
-    assert.strictEqual(response.status, 200)
-    const pem = await response.text()
-    assert.ok(pem.includes('-----BEGIN CERTIFICATE-----'))
-  })
 })

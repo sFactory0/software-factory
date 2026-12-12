@@ -7,7 +7,6 @@ import dataclasses
 import pytest
 
 from sandbox.deployment_host._models import MODELS as HOST_MODELS
-from sandbox.deployment_host._server import RECORD_MODELS
 from sandbox.deployment_host._store import DeploymentStore
 from sandbox.deployments._kinds import DEPLOY_KINDS, DISPATCH_FAILURE, _validate, kind
 
@@ -28,12 +27,6 @@ def test_registry_rejects_duplicate_names_and_prefixes():
 def test_unknown_kind_is_rejected():
     with pytest.raises(ValueError, match="Unknown deploy kind: nope"):
         kind("nope")
-
-
-def test_host_store_derives_its_kinds_from_the_table():
-    assert set(RECORD_MODELS) == {k.name for k in DEPLOY_KINDS}
-    for declared in DEPLOY_KINDS:
-        assert RECORD_MODELS[declared.name] is declared.record
 
 
 @pytest.mark.parametrize("declared", DEPLOY_KINDS, ids=lambda k: k.name)

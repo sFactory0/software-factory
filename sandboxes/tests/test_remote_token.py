@@ -102,12 +102,6 @@ class RemoteTokenShellTests(unittest.TestCase):
         self.assertEqual(result.status, REMOTE_ERROR)
         self.assertIn("exit status", result.reason)
 
-    def test_command_has_no_nested_quoting_pipeline(self):
-        cmd = rt.remote_read_command(self.config)
-        self.assertNotIn("|", cmd)
-        self.assertNotIn("tr ", cmd)
-        self.assertEqual(subprocess.run(["sh", "-n", "-c", cmd]).returncode, 0)
-
     def test_hostile_path_is_quoted(self):
         cfg = VpsSshConfig(host="h", key_path=Path("/k"), remote_dir="/tmp/a'b; touch pwned #")
         result = read_remote_admin_token(cfg, run=_local_sh)

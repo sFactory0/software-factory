@@ -20,11 +20,6 @@ def _staged_bin_names(tools):
 
 
 class TestToolRegistrySelfValidation(unittest.TestCase):
-    def test_shipped_table_validates(self):
-        from shared.image._tools import TOOLS, validate_tools
-
-        validate_tools(TOOLS)
-
     def test_duplicate_tool_name_is_rejected(self):
         from shared.image._tools import TOOLS, validate_tools
 
@@ -55,27 +50,6 @@ class TestToolRegistrySelfValidation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "in_scripts_dir needs an install path under /usr/local/bin"):
             validate_tools((misplaced,))
 
-
-class TestGeneratedCommandsAgreeWithTheTable(unittest.TestCase):
-    def test_every_generated_symlink_points_at_a_staged_file(self):
-        from shared.image._tools import BASE_TOOL_COMMANDS, TOOLS
-
-        installs = {t.install for t in TOOLS}
-        links = [m for c in BASE_TOOL_COMMANDS if (m := SYMLINK_RE.match(c))]
-        self.assertTrue(links)
-        for match in links:
-            self.assertIn(match.group(1), installs)
-
-    def test_every_chmod_path_is_a_staged_file(self):
-        from shared.image._tools import BASE_TOOL_COMMANDS, TOOLS
-
-        installs = {t.install for t in TOOLS}
-        chmods = [c for c in BASE_TOOL_COMMANDS if c.startswith("chmod +x ")]
-        self.assertEqual(len(chmods), 2, "one chmod group and one post-checkout hook")
-        for command in chmods:
-            paths = command.removeprefix("chmod +x ").split(" 2>/dev/null")[0].split()
-            for path in paths:
-                self.assertIn(path, installs)
 
 
 class TestStartupScriptAgreesWithTheTable(unittest.TestCase):

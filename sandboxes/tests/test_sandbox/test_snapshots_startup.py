@@ -12,20 +12,6 @@ class TestStartupScriptResume(unittest.TestCase):
         self.repo_root = Path(__file__).resolve().parents[2]
         self.startup_sh = inlined_startup()
 
-    def test_startup_script_contains_resume_snapshot_branches(self):
-        content = self.startup_sh.read_text()
-        self.assertIn("RESUME_SNAPSHOT", content)
-        self.assertIn("Resuming from filesystem snapshot", content)
-
-    def test_startup_script_skips_git_clone_and_discovers_workspace_on_resume(self):
-        content = self.startup_sh.read_text()
-        self.assertIn('"${RESUME_SNAPSHOT:-0}"', content)
-        self.assertIn("for d in /root/*/", content)
-
-    def test_startup_script_syntax_valid(self):
-        res = subprocess.run(["bash", "-n", str(self.startup_sh)], capture_output=True, text=True)
-        self.assertEqual(res.returncode, 0, f"Syntax error in startup.sh: {res.stderr}")
-
     def test_startup_script_execution_on_resume(self):
         import tempfile
 

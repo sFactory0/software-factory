@@ -73,16 +73,6 @@ def test_apply_one_reports_files_and_effects_and_runs_one_exec():
     assert "not _same(Path(name), text)" in sandbox.exec.call_args.args[2]
 
 
-def test_no_changes_does_not_install_files_but_still_runs_writing_model_patch():
-    sandbox = _sandbox_with_result('{"ok": true, "changed": false, "message": "already selected", "applied": []}')
-    with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
-        result = _apply._apply_one({"id": "sb", "running": True}, load_default())
-    driver = sandbox.exec.call_args.args[2]
-    assert "if changed:" in driver
-    assert "if result.get('changed')" in driver
-    assert result["applied"] == []
-
-
 def test_writing_model_failure_keeps_successfully_applied_files_listed():
     sandbox = _sandbox_with_result('{"ok": false, "changed": false, "message": "Writing Model unavailable", "applied": ["/etc/codex/config.toml"]}')
     with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):

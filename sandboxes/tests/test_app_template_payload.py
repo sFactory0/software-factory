@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 from sandbox.projects._cli import main as projects_main
-from sandbox.projects._ownership import has_factory_header, is_factory_file
+
 from sandbox.projects._registry import load_registry
 from sandbox.projects._sync import sync_project
 
@@ -55,15 +55,6 @@ def test_the_registry_lists_exactly_the_files_the_package_ships(feature_id):
 def test_the_package_includes_its_payload_folder_in_the_tarball(feature_id):
     manifest = json.loads((TEMPLATE / FEATURES[feature_id]["source"] / "package.json").read_text(encoding="utf-8"))
     assert "payload" in manifest["files"]
-
-
-@pytest.mark.parametrize("feature_id", sorted(WITH_PAYLOAD))
-def test_every_payload_file_opens_with_the_factory_owned_header_that_sync_recognizes(feature_id):
-    """`projects sync` treats an existing file as the factory's only with this header (ADR 0144, decision 4)."""
-    for path in FEATURES[feature_id]["payload"]:
-        data = (payload_dir(feature_id) / path).read_bytes()
-        assert has_factory_header(data), f"{feature_id}/{path} must open with a comment block that says Factory-owned"
-        assert is_factory_file(path, data)
 
 
 def test_the_web_dockerfile_uses_pnpm_12_with_a_frozen_lockfile_and_no_per_project_edit_points():

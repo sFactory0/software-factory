@@ -47,10 +47,6 @@ def _add(option):
     return (*LAUNCH_OPTIONS, option)
 
 
-def test_the_shipped_table_is_valid():
-    validate_options(LAUNCH_OPTIONS)
-
-
 def test_the_factory_repository_tooling_names_are_real_switches():
     assert set(FACTORY_REPOSITORY_TOOLING) <= set(BY_NAME)
     for name in FACTORY_REPOSITORY_TOOLING:

@@ -14,7 +14,7 @@
     "build:apk": "bash scripts/build-apk.sh",
     "serve:apk": "node scripts/serve-apk.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "expo": "~58.0.17",

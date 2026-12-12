@@ -76,14 +76,6 @@ def _parse_jsonc(text: str) -> dict:
     return json.loads("".join(output))
 
 
-def test_characterizes_current_outputs_before_compiler_replacement():
-    root = Path(__file__).resolve().parents[2]
-    default = load_default()
-    assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {"env": {}}
-    t3_config = json.loads((root / "t3.json").read_text())
-    assert t3_config["defaultThreadEnvMode"] == default["t3"]["default_thread_env_mode"]
-
-
 def test_builtin_default_compiles_to_characterized_artifacts():
     default = load_default()
     assert compile_codex(default) == CODEX_GOLDEN

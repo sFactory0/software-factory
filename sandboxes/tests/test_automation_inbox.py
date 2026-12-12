@@ -255,21 +255,6 @@ def test_failed_refresh_keeps_the_previous_complete_snapshot(tmp_path):
     assert after["refreshed_at"] == "2026-01-02T00:00:00Z"
 
 
-def test_direct_inbox_fetch_and_run_routes_are_retired(tmp_path):
-    _store, _service, _github, client = setup(tmp_path)
-    assert (
-        client.get("/api/automation-issues", params={"repo": "widgets"}).status_code
-        == 404
-    )
-    assert (
-        client.post(
-            "/api/automation-issues/run",
-            json={"repo": "widgets", "number": 17, "fingerprint": "spec"},
-        ).status_code
-        == 404
-    )
-
-
 def test_legacy_task_backed_settings_and_label_workflows_migrate_once(tmp_path):
     store, _service, _github, _client = setup(tmp_path)
     legacy = Task(

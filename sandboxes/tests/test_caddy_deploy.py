@@ -10,7 +10,6 @@ from sandbox.caddy_deploy import (
     DEFAULT_CADDYFILE_PATH,
     DEFAULT_RESOURCE_PLANE_SITE_PATH,
     CaddyConfig,
-    build_caddy_parser,
     caddyfile_imports_sites,
     check_caddy_running,
     check_ports_available,
@@ -167,13 +166,6 @@ class TestCaddyDeploy(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("--bootstrap", msg)
 
-    def test_parser_rejects_removed_path_override_flags(self):
-        parser = build_caddy_parser()
-        with self.assertRaises(SystemExit):
-            parser.parse_args(["--caddy-dir", "/custom"])
-        with self.assertRaises(SystemExit):
-            parser.parse_args(["--caddyfile", "/custom/Caddyfile"])
-
     def test_cli_rejects_email_without_bootstrap(self):
         ret = caddy_main(["--email", "ops@example.com", "--domain", "db.dev"])
         self.assertEqual(ret, 1)
@@ -201,20 +193,6 @@ class TestCaddyDeploy(unittest.TestCase):
 
         ret = caddy_main(["--check-only"])
         self.assertEqual(ret, 0)
-
-    def test_cli_rejects_removed_flags(self):
-        parser = build_caddy_parser()
-        for bad in (
-            ["--host", "1.2.3.4"],
-            ["--upstream", "app:3000"],
-            ["--from-store"],
-            ["--sync"],
-            ["--dashboard"],
-            ["--no-dashboard"],
-        ):
-            with self.assertRaises(SystemExit) as ctx:
-                parser.parse_args(bad)
-            self.assertEqual(ctx.exception.code, 2)
 
     @patch("sandbox.caddy_store.run_caddy_store_subcommand")
     def test_cli_dispatches_backup_and_restore_subcommands(self, mock_sub):

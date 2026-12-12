@@ -10,11 +10,6 @@ import {
   getStorageAdminCredentials,
   parseEnvContent,
 } from '../services/master-credentials'
-import {
-  ensureAdminIdentity,
-  type S3Config,
-} from '../services/storage'
-
 test('Master & Storage Admin Credentials Seam', async (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neon-cred-test-'))
   const testEnvFile = path.join(tmpDir, '.env.test')
@@ -84,28 +79,5 @@ UNQUOTED_VAL=some_value
       if (origKey) process.env.SEAWEEDFS_ADMIN_ACCESS_KEY = origKey
       if (origSecret) process.env.SEAWEEDFS_ADMIN_SECRET_KEY = origSecret
     }
-  })
-
-  await t.test('ensureAdminIdentity updates legacy neonadmin credentials in s3.json config', () => {
-    const legacyConfig: S3Config = {
-      identities: [
-        {
-          name: 'admin',
-          credentials: [
-            {
-              accessKey: 'neonadmin',
-              secretKey: 'neonadminsecret',
-            },
-          ],
-          actions: ['Admin', 'Read', 'List', 'Tagging', 'Write'],
-        },
-      ],
-    }
-
-    ensureAdminIdentity(legacyConfig)
-    const admin = legacyConfig.identities.find((i) => i.name === 'admin')
-    assert.ok(admin)
-    assert.notStrictEqual(admin.credentials[0].accessKey, 'neonadmin')
-    assert.notStrictEqual(admin.credentials[0].secretKey, 'neonadminsecret')
   })
 })

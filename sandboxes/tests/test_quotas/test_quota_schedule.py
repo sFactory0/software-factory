@@ -169,10 +169,6 @@ def test_an_invalid_policy_is_rejected_with_a_readable_detail_and_changes_nothin
     assert page["settings_history"] == []
 
 
-def test_the_retired_settings_route_is_gone(api):
-    assert api.post("/api/quotas/settings", json={"enabled": False}).status_code in (404, 405)
-
-
 def test_a_first_cron_tick_creates_a_run_and_schedules_the_next_one(api):
     response = api.post("/api/quotas/refresh", json={"source": "cron"})
     assert response.status_code == 202

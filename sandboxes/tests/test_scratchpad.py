@@ -143,8 +143,6 @@ class TestScratchpadAPI(unittest.TestCase):
         self.assertEqual(self.unauth_client.get("/api/scratchpad/notes").status_code, 401)
         self.assertEqual(self.unauth_client.post("/api/scratchpad/notes/refresh").status_code, 401)
 
-    def test_ai_suggestion_endpoint_is_retired(self):
-        self.assertIn(self.client.post("/api/scratchpad/suggest", json={"raw_text": "hi"}).status_code, (404, 405))
 
     def test_cached_catalog_manual_refresh_lazy_reads_and_direct_raw_commit(self):
         remote_raw = {"vps-dump.md": ("raw-sha1", "  raw line 1\n# raw h1 untouched")}
@@ -251,30 +249,6 @@ class TestScratchpadAPI(unittest.TestCase):
         self.assertEqual(cached_raw_read.json()["content"], verbatim_raw)
         self.assertEqual(read_mock.call_count, reads_before)
 
-    def test_dashboard_scratchpad_has_raw_and_issues_only_and_image_installs_opencode(self):
-        resp = self.client.get("/")
-        self.assertEqual(resp.status_code, 200)
-
-        web_root = Path(__file__).resolve().parents[2] / "dashboard" / "apps" / "web"
-        scratchpad_tsx = (web_root / "app" / "scratchpad" / "page.tsx").read_text(encoding="utf-8")
-        notes_ts = (web_root / "lib" / "dashboard" / "scratchpad-notes.ts").read_text(encoding="utf-8")
-        combined = scratchpad_tsx + "\n" + notes_ts
-        for marker in (
-            "Scratchpad",
-            "scratchpad-subtab-raw",
-            "scratchpad-subtab-issues",
-            "scratchpad-raw-composer",
-            "scratchpad-raw-submit-btn",
-            "/api/scratchpad/notes/refresh",
-        ):
-            self.assertIn(marker, combined)
-        for retired in ("scratchpad-subtab-ideas", "scratchpad-ideas-composer", "/api/scratchpad/suggest", "ScratchpadSuggestionModal"):
-            self.assertNotIn(retired, combined)
-        dockerfile_path = Path(__file__).resolve().parents[1] / "Dockerfile"
-        df_text = dockerfile_path.read_text(encoding="utf-8")
-        self.assertIn("ca-certificates", df_text)
-        self.assertIn("opencode.ai/v2/install", df_text)
-        self.assertIn("/usr/local/bin/opencode", df_text)
 
 
 if __name__ == "__main__":

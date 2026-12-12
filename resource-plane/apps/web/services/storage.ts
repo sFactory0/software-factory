@@ -1,6 +1,6 @@
 /** Object Storage lifecycle: callers share one durable, serialized provisioning seam. */
 export * from "../lib/storage-helpers";
-export { ensureAdminIdentity, type S3Config, type S3Identity } from "./storage/_iam";
+export { type S3Config, type S3Identity } from "./storage/_iam";
 import type { ObjectStorage, StorageCredentials } from "../lib/storage-helpers";
 import { ensureSystemReady } from "./bootstrap";
 import { storageS3Client, SeaweedStorageEngine } from "./storage/_engine";

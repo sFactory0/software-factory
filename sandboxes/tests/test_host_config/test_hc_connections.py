@@ -5,7 +5,7 @@ import socket
 import pytest
 
 from connection_support import (
-    ADMIN_TOKEN, AGE_KEY, EVERY_SECRET, OTHER_ADMIN_TOKEN, OTHER_AGE_KEY, OTHER_TUNNEL_TOKEN, TUNNEL_TOKEN, age_key, tunnel_token,
+    ADMIN_TOKEN, AGE_KEY, OTHER_AGE_KEY, TUNNEL_TOKEN,
 )
 from host_config_support import reopen
 from sandbox.host_config import REGISTRY, Rejected
@@ -170,9 +170,3 @@ def test_nothing_new_is_ever_exportable_unless_it_is_the_plain_domain_setting():
     exportable = {key.name for key in REGISTRY.keys if key.exportable}
     assert "resource_plane_domain" in exportable
     assert not exportable & set(SECRET_KEYS)
-
-
-def test_helpers_build_distinct_values():
-    assert len(set(EVERY_SECRET)) == len(EVERY_SECRET)
-    assert age_key(5) != age_key(6) and tunnel_token("YQ==") != tunnel_token("Yg==")
-    assert OTHER_TUNNEL_TOKEN != TUNNEL_TOKEN and OTHER_ADMIN_TOKEN != ADMIN_TOKEN

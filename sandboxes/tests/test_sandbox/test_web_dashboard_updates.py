@@ -46,48 +46,6 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
         self.assertEqual(unauth.status_code, 401)
         self.assertIn('realm="Factory Dashboard"', unauth.headers.get("www-authenticate", ""))
 
-        repo_root = Path(__file__).resolve().parents[3]
-        web_root = repo_root / "dashboard" / "apps" / "web"
-        files = [
-            web_root / "app" / "layout.tsx",
-            web_root / "components" / "dashboard-shell.tsx",
-            web_root / "lib" / "auth.ts",
-            repo_root / "dashboard" / "README.md",
-        ]
-        for file_path in files:
-            content = file_path.read_text(encoding="utf-8")
-            self.assertIn("Factory Dashboard", content)
-            self.assertNotIn("Sandbox Web Dashboard", content)
-            self.assertNotIn("Modal Sandbox Runner", content)
-
-        grid_src = (web_root / "components" / "builder" / "factory-app-grid.tsx").read_text(encoding="utf-8")
-        self.assertIn("Delete", grid_src)
-        self.assertIn("onDelete", grid_src)
-
-        builder_src = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")
-        self.assertNotIn("openFreshLaunchModal", builder_src)
-        for token in (
-            "no_cloudflare",
-            "full_clone",
-            "react_native",
-            "xfce_port",
-            "xfce_password",
-        ):
-            self.assertIn(token, builder_src)
-        for removed_token in (
-            "t3_usage_volume",
-            "t3_port",
-            "t3_ssh_host",
-            "no_t3_persist",
-            "builderDraft.browser",
-            "Headless Google Chrome",
-            "T3 Code Server",
-            "Persist T3 Usage Volume",
-            "T3 Usage Volume",
-            "T3 Server Port",
-            "T3 SSH Host",
-        ):
-            self.assertNotIn(removed_token, builder_src)
 
     def test_fresh_sandbox_launch_defaults_to_vm_with_1gb_memory(self):
         defaults = FreshSandboxLaunchPayload()

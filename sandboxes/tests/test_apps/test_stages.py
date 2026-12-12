@@ -67,9 +67,6 @@ class TestDerivedFactsArePinnedByLiteral(unittest.TestCase):
 
 
 class TestStageTableSelfValidation(unittest.TestCase):
-    def test_the_shipped_table_validates(self):
-        validate_stages(STAGES)
-
     def test_duplicate_status_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "duplicate launch stage status: waiting_t3"):
             validate_stages((

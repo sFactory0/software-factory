@@ -309,7 +309,7 @@ def test_implement_is_rejected_before_clarification_or_for_unknown_sessions(tmp_
     assert store.automations.list_runs() == []
 
 
-def test_direct_inbox_run_is_retired_and_the_issue_page_is_the_only_path(tmp_path):
+def test_the_issue_page_implement_route_creates_a_run(tmp_path):
     from sandbox.automations import create_router as create_automations_router
 
     _remote, _work, _first, _handler, _calls, store, service, _detail, _session = setup(
@@ -332,13 +332,6 @@ def test_direct_inbox_run_is_retired_and_the_issue_page_is_the_only_path(tmp_pat
         )
     )
     client = TestClient(app)
-    retired = client.post(
-        "/api/automation-issues/run",
-        json={"repo": "widgets", "number": 9, "fingerprint": "old"},
-    )
-    assert retired.status_code == 404
-    assert store.automations.list_runs() == []
-
     assert implement(client_for(service)).status_code == 200
     assert len(store.automations.list_runs()) == 1
 

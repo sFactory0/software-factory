@@ -29,7 +29,6 @@ from startup_support import inlined_startup
 
 STAGING_TEXT = f"DATABASE_URL=postgresql://app:{SECRET}@db.example.test:54320/my_app\nAWS_SECRET_ACCESS_KEY={SECRET}\n"
 SHARED = Path(__file__).resolve().parents[2] / "shared"
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
 ENV_MAPS = {
     "no env.map": None,
@@ -135,11 +134,6 @@ def test_pull_for_ghclone_writes_no_staging_credentials_anywhere(folder, tmp_pat
     tree = snapshot_tree(clone)
     assert SECRET not in tree and "staging" not in tree.lower()
     assert (clone / ".git/env-vault/default.env").is_file() and (clone / "apps/web/.env").is_file()
-
-
-def test_ghclone_script_never_asks_for_a_named_file():
-    text = (SCRIPTS / "ghclone").read_text()
-    assert "--name" not in text and "staging" not in text.lower()
 
 
 def test_sandbox_launch_resolves_its_bundle_through_the_guarded_resolver():

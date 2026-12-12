@@ -322,13 +322,6 @@ class TestInfraDeploy(unittest.TestCase):
         mock_ssh.assert_called_once()
         mock_docker.assert_called_once()
 
-    def test_parser_rejects_removed_flags(self):
-        """Simplified infra deploy parser rejects removed SSH and sync override flags."""
-        for bad in (["--host", "1.2.3.4"], ["--key", "/tmp/k"], ["--remote-dir", "/tmp"], ["--no-sync-env"]):
-            with self.assertRaises(SystemExit) as ctx:
-                main(bad)
-            self.assertEqual(ctx.exception.code, 2)
-
     @patch("subprocess.run")
     def test_fetch_remote_admin_token_returns_value_or_none(self, mock_run):
         """The compat wrapper returns the token, or None when the host cannot supply it."""

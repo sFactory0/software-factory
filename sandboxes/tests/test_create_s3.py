@@ -15,7 +15,7 @@ from sandbox.s3_host import (
     generate_boto3_snippet,
     validate_bucket_name,
 )
-from scripts.create_s3 import create_parser, format_text_output, main
+from scripts.create_s3 import format_text_output, main
 
 
 class TestS3HostDomain(unittest.TestCase):
@@ -173,11 +173,6 @@ class TestCreateS3Cli(unittest.TestCase):
 
     def tearDown(self):
         self.temp_dir.cleanup()
-
-    def test_removed_env_writer_flags_are_rejected(self):
-        for flag in ("--write-env", "--env-file", "--prefix", "--push-vault"):
-            with self.subTest(flag=flag), self.assertRaises(SystemExit):
-                create_parser().parse_args(["bucket", flag])
 
 
     def test_format_text_output(self):

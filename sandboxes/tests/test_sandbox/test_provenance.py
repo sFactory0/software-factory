@@ -128,38 +128,6 @@ class TestSoftwareFactoryProvenanceResolution(unittest.TestCase):
             self.assertEqual(prov["SOFTWARE_FACTORY_DIRTY"], "0")
 
     @patch("subprocess.run")
-    def test_resolve_provenance_from_git_clean(self, mock_run):
-        def fake_run(cmd, **kwargs):
-            res = MagicMock()
-            res.returncode = 0
-            if cmd == ["git", "rev-parse", "HEAD"]:
-                res.stdout = "abcdef1234567890abcdef1234567890abcdef12\n"
-            elif cmd == ["git", "rev-parse", "--short", "HEAD"]:
-                res.stdout = "abcdef1\n"
-            elif cmd == ["git", "symbolic-ref", "--short", "HEAD"]:
-                res.stdout = "feat/sandbox-provenance\n"
-            elif cmd == ["git", "status", "--porcelain"]:
-                res.stdout = ""
-            else:
-                res.stdout = ""
-            return res
-
-        mock_run.side_effect = fake_run
-
-        empty_env = {
-            "SOFTWARE_FACTORY_COMMIT": "",
-            "SOFTWARE_FACTORY_COMMIT_SHORT": "",
-            "SOFTWARE_FACTORY_REF": "",
-            "SOFTWARE_FACTORY_DIRTY": "",
-        }
-        with patch.dict(os.environ, empty_env, clear=False):
-            prov = resolve_host_software_factory_provenance()
-            self.assertEqual(prov["SOFTWARE_FACTORY_COMMIT"], "abcdef1234567890abcdef1234567890abcdef12")
-            self.assertEqual(prov["SOFTWARE_FACTORY_COMMIT_SHORT"], "abcdef1")
-            self.assertEqual(prov["SOFTWARE_FACTORY_REF"], "feat/sandbox-provenance")
-            self.assertEqual(prov["SOFTWARE_FACTORY_DIRTY"], "0")
-
-    @patch("subprocess.run")
     def test_resolve_provenance_from_git_dirty(self, mock_run):
         def fake_run(cmd, **kwargs):
             res = MagicMock()

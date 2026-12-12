@@ -60,19 +60,6 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
         self.assertIn("--provision-db", res_alias.stdout)
         self.assertIn("--deploy", res_alias.stdout)
 
-    def test_removed_push_vault_flag_is_rejected(self):
-        for flag in (
-            "--push-vault",
-            "--db-name",
-            "--bucket-name",
-            "--cloud",
-            "--launch",
-            "--vm",
-            "--profile",
-        ):
-            with self.subTest(flag=flag), self.assertRaises(SystemExit):
-                create_parser().parse_args(["my-app", flag])
-
     def test_deploy_flag_without_github_fails_before_deploy_work(self):
         parser = create_parser()
         raw = [

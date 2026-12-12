@@ -267,17 +267,6 @@ def test_the_verify_command_is_wired_into_projects(tmp_path, monkeypatch, capsys
     out = capsys.readouterr().out
     assert status == 0 and list(harness.recorded()) == ["database"]
     assert out.rstrip().splitlines()[-1].strip().startswith("database")
-    assert "--acknowledge-test-failures" not in out
-
-
-def test_verify_parser_has_no_acknowledge_test_failures_option():
-    import argparse
-    from sandbox.projects._verify_cli import add_verify_parser
-
-    commands = argparse.ArgumentParser().add_subparsers()
-    add_verify_parser(commands)
-    options = {option for action in commands.choices["verify"]._actions for option in action.option_strings}
-    assert "--acknowledge-test-failures" not in options
 
 
 def test_a_failed_verify_exits_non_zero_and_its_last_lines_are_the_per_feature_result(tmp_path, monkeypatch, capsys):

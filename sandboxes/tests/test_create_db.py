@@ -25,7 +25,7 @@ from sandbox.db_host import (
     resolve_db_host_config,
     resolve_project_name,
 )
-from scripts.create_db import create_parser, format_text_output, main
+from scripts.create_db import format_text_output, main
 
 
 class TestDbHostClient(unittest.TestCase):
@@ -176,11 +176,6 @@ class TestDbHostClient(unittest.TestCase):
 
 
 class TestCreateDbCli(unittest.TestCase):
-    def test_removed_env_writer_flags_are_rejected(self):
-        for flag in ("--write-env", "--env-file", "--env-var", "--push-vault"):
-            with self.subTest(flag=flag), self.assertRaises(SystemExit):
-                create_parser().parse_args(["db", flag])
-
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.tmp_path = Path(self.temp_dir.name)

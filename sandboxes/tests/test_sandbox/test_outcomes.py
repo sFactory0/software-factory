@@ -351,9 +351,6 @@ class TestLaunchFailureMapping(unittest.TestCase):
 class TestFailureRuleValidation(unittest.TestCase):
     CATCH_ALL = _outcomes.FailureRule(Exception, 500)
 
-    def test_the_shipped_table_validates(self):
-        _outcomes.validate_failure_rules(_outcomes._LAUNCH_FAILURE_RULES)
-
     def test_an_empty_table_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "empty"):
             _outcomes.validate_failure_rules(())

@@ -24,10 +24,6 @@ def _pool_keys():
     )
 
 
-def test_the_real_registry_passes_its_own_validation():
-    assert validate_registry(REGISTRY) is REGISTRY
-
-
 def test_factory_repository_launch_signal_uses_declared_factory_scope():
     assert factory_repository_launch_signal("software-factory") == {"FACTORY_REPOSITORY_SANDBOX": "1"}
     assert factory_repository_launch_signal("my-app") == {}

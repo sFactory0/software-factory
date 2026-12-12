@@ -11,7 +11,6 @@ import {
   todayInZone,
   usageBreakdown,
   usageDailySeries,
-  usageProviderLabel,
   usageRangeBounds,
 } from "@/lib/usage";
 
@@ -162,11 +161,6 @@ describe("usage aggregation", () => {
     ]);
     expect(series[0].records).toBe(0);
     expect(series[2].records).toBe(2);
-  });
-
-  it("labels provider ids for display", () => {
-    expect(usageProviderLabel("opencode")).toBe("OpenCode");
-    expect(usageProviderLabel("custom")).toBe("custom");
   });
 
   it("formats compact token counts", () => {

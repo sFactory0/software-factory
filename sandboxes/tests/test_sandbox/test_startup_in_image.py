@@ -7,7 +7,7 @@ move, and runs them unchanged."""
 
 import importlib
 import tomllib
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from unittest.mock import patch
 
 from shared.image import (
@@ -54,13 +54,6 @@ def test_the_stage_directory_is_baked_in_beside_the_script_before_the_tool_comma
     assert script and script[0] < staged[0]
     first_tool_command = next(i for i, (n, a, _) in enumerate(calls) if n == "run_commands" and a[0].startswith("chmod +x"))
     assert staged[0] < first_tool_command
-
-
-def test_the_stage_directory_is_a_sibling_of_the_script_in_a_hidden_directory():
-    assert REMOTE_STARTUP_SCRIPT == "/root/.startup/startup.sh"
-    assert PurePosixPath(REMOTE_STARTUP_STAGES_DIR).parent == PurePosixPath(REMOTE_STARTUP_SCRIPT).parent
-    assert PurePosixPath(REMOTE_STARTUP_SCRIPT).parent.name == ".startup"
-    assert PurePosixPath(REMOTE_STARTUP_STAGES_DIR).name == "startup.d"
 
 
 def test_the_stage_scripts_ship_in_the_python_package():

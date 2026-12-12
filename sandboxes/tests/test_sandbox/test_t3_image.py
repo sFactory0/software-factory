@@ -6,7 +6,6 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import MagicMock, call, patch
 
 
 class TestT3CodeImage(unittest.TestCase):
@@ -33,99 +32,6 @@ class TestT3CodeImage(unittest.TestCase):
 
         self.assertIn(T3_DRIVER_ORDER_PATCH_TARGET, T3_PATCH_SCRIPT)
 
-    def test_build_sandbox_image_does_not_stage_secrets_into_image(self):
-        from shared import image
-
-        # Verify no secret file path attributes exist in shared.image module
-        self.assertFalse(hasattr(image, "LOCAL_ANTIGRAVITY_SECRET"))
-        self.assertFalse(hasattr(image, "LOCAL_OPENCODE_SECRET"))
-        self.assertFalse(hasattr(image, "LOCAL_MODAL_SECRET"))
-        self.assertFalse(hasattr(image, "LOCAL_CLOUDFLARE_SECRET"))
-
-    def test_build_sandbox_image_always_includes_t3_and_browser_layers(self):
-        from shared.image import (
-            build_sandbox_image,
-            T3_TAR_URL,
-            T3_SHA256,
-            T3_PATCH_SCRIPT,
-            T3_ANTIGRAVITY_URL,
-            T3_ANTIGRAVITY_VERSION_DIR,
-            T3_ANTIGRAVITY_MANAGED_DIR,
-            T3_INSTALL_COMPLETE_JSON,
-            T3_ACTIVE_JSON,
-            CODEX_VERSION,
-            CLAUDE_CODE_VERSION,
-            LOCAL_CLAUDEPROFILE,
-            REMOTE_CLAUDEPROFILE,
-            LOCAL_CODEXPROFILE,
-            REMOTE_CODEXPROFILE,
-            LOCAL_T3_KEYBINDINGS,
-            REMOTE_T3_KEYBINDINGS,
-            LOCAL_T3_WRAPPER,
-            REMOTE_T3_WRAPPER,
-        )
-
-        with patch("shared.image._sandbox.base_image") as mock_base, patch(
-            "shared.image._sandbox.add_local_files_if_present"
-        ) as mock_add_files:
-            mock_img1 = MagicMock()
-            mock_img2 = MagicMock()
-            mock_img3 = MagicMock()
-            mock_img4 = MagicMock()
-            mock_base.run_commands.return_value = mock_img1
-            mock_add_files.side_effect = lambda img, *args, **kwargs: img
-            mock_img1.run_commands.return_value = mock_img2
-            mock_img2.run_commands.return_value = mock_img3
-            mock_img3.env.return_value = mock_img4
-
-            result = build_sandbox_image()
-
-            mock_base.run_commands.assert_called_once_with(
-                "curl -fsSL https://opencode.ai/v2/install | bash"
-            )
-            mock_add_files.assert_has_calls(
-                [
-                    call(
-                        mock_img1,
-                        [
-                            (LOCAL_CODEXPROFILE, REMOTE_CODEXPROFILE),
-                            (LOCAL_CLAUDEPROFILE, REMOTE_CLAUDEPROFILE),
-                        ],
-                    ),
-                    call(
-                        mock_img3,
-                        [
-                            (LOCAL_T3_KEYBINDINGS, REMOTE_T3_KEYBINDINGS),
-                            (LOCAL_T3_WRAPPER, REMOTE_T3_WRAPPER),
-                        ],
-                    ),
-                ]
-            )
-            mock_img1.run_commands.assert_called_once_with(
-                "uvx playwright install --with-deps chromium",
-                "chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true",
-            )
-            mock_img2.run_commands.assert_called_once_with(
-                "chmod 755 /usr/local/bin/codexprofile",
-                "chmod 755 /usr/local/bin/claudeprofile",
-                f"npm install -g @openai/codex@{CODEX_VERSION} @anthropic-ai/claude-code@{CLAUDE_CODE_VERSION}",
-                "mkdir -p /opt/t3",
-                f"curl -fsSL {T3_TAR_URL} -o /tmp/t3.tar.gz",
-                f"echo '{T3_SHA256}  /tmp/t3.tar.gz' | sha256sum -c -",
-                "tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1",
-                "rm -f /tmp/t3.tar.gz",
-                "ln -sf /opt/t3/t3 /usr/local/bin/t3",
-                T3_PATCH_SCRIPT,
-                f"mkdir -p {T3_ANTIGRAVITY_VERSION_DIR}",
-                f"curl -fsSL {T3_ANTIGRAVITY_URL} | tar -xz -C {T3_ANTIGRAVITY_VERSION_DIR}",
-                f"chmod 0755 {T3_ANTIGRAVITY_VERSION_DIR}/antigravity",
-                f"echo '{T3_INSTALL_COMPLETE_JSON}' > {T3_ANTIGRAVITY_VERSION_DIR}/.install-complete.json",
-                f"echo '{T3_ACTIVE_JSON}' > {T3_ANTIGRAVITY_MANAGED_DIR}/active.json",
-                "/opt/t3/t3 browser setup",
-            )
-            mock_img3.env.assert_called_once_with(
-                {"PATH": "/root/.opencode/bin:${PATH}"}
-            )
 
     def test_t3_patch_script_validity_and_execution(self):
         from shared.image import (

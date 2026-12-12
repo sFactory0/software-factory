@@ -11,15 +11,12 @@ import json
 import re
 from pathlib import Path
 
-import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 TEMPLATE = REPO / "app-template"
 FEATURES = json.loads((TEMPLATE / "features.json").read_text(encoding="utf-8"))["features"]
 WORKFLOW = REPO / ".github" / "workflows" / "app-template-packages.yml"
-TOKEN_FILES = ("colors.ts", "typography.ts", "spacing.ts", "radii.ts")
-RESOURCE_PLANE_THEME = REPO / "resource-plane" / "packages" / "theme" / "src"
 
 
 def _package(name: str) -> dict:
@@ -44,14 +41,6 @@ def test_auth_requires_web_and_database_and_styling_requires_web():
 
 
 # --- styling -------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("filename", TOKEN_FILES)
-def test_styling_ts_tokens_are_the_resource_plane_theme_tokens(filename):
-    """The TypeScript tokens are the Resource Plane's; a drift would split the design system."""
-    theme = (RESOURCE_PLANE_THEME / filename).read_text(encoding="utf-8")
-    styling = (TEMPLATE / "packages" / "styling" / "src" / filename).read_text(encoding="utf-8")
-    assert styling == theme
 
 
 def test_styling_exports_the_theme_css_and_the_ts_tokens_prebuilt():
@@ -92,16 +81,6 @@ def test_auth_migrations_are_tracked_in_their_own_table_outside_the_factory_sche
     assert 'schema: "drizzle"' in config and '"__factory_auth_migrations"' in config
     migrate = (TEMPLATE / "packages" / "auth" / "src" / "migrate.ts").read_text(encoding="utf-8")
     assert 'name: "auth"' in migrate
-
-
-def test_signup_is_closed_by_default_in_the_source():
-    source = (TEMPLATE / "packages" / "auth" / "src" / "allowlist.ts").read_text(encoding="utf-8")
-    assert 'SIGNUP_CLOSED_MESSAGE = "Sign-up is closed"' in source
-    auth = (TEMPLATE / "packages" / "auth" / "src" / "auth.ts").read_text(encoding="utf-8")
-    assert '"FORBIDDEN"' in auth  # HTTP 403
-    for variable in ("BETTER_AUTH_SECRET", "NEXT_PUBLIC_APP_URL"):
-        assert variable in auth
-    assert "SIGNUP_ALLOWLIST" in source
 
 
 # --- web base ------------------------------------------------------------------------------

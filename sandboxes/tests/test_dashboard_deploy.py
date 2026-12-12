@@ -14,9 +14,7 @@ from sandbox.dashboard_deploy import (
     DEFAULT_DEPLOYER_APP_SLUG,
     DEPLOYER_TARGET,
     STAGING_TARGET,
-    build_dashboard_deploy_parser,
     build_dashboard_remote_env,
-    build_deployer_deploy_parser,
     build_staging_remote_env,
     cleanup_legacy_staging_dashboard,
     deploy_dashboard,
@@ -402,20 +400,6 @@ class TestDashboardDeploy(unittest.TestCase):
         ):
             sandbox_main()
         self.assertEqual(ctx_bare.exception.code, 2)
-
-    def test_parsers_reject_removed_flags(self):
-        dash_parser = build_dashboard_deploy_parser()
-        for bad in (["--subdomain"], ["--cutover"], ["--check-only"], ["--host", "1.2.3.4"], ["--remote-dir", "/tmp"]):
-            with self.assertRaises(SystemExit) as ctx:
-                dash_parser.parse_args(bad)
-            self.assertEqual(ctx.exception.code, 2)
-
-        deployer_parser = build_deployer_deploy_parser()
-        for bad in (["--subdomain"], ["--host", "1.2.3.4"]):
-            with self.assertRaises(SystemExit) as ctx:
-                deployer_parser.parse_args(bad)
-            self.assertEqual(ctx.exception.code, 2)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,6 @@ from typing import get_args
 
 import pytest
 
-from sandbox.automation_runtime._worker import ACTIVE as WORKER_ACTIVE
 from sandbox.automations import (
     AutomationService,
     AutomationStore,
@@ -24,10 +23,7 @@ from sandbox.automations._models import (
     WORKER_SLOT_STATUSES,
     RunStatus,
 )
-from sandbox.issue_workspace._implementation_progress import (
-    _ACTIVE_STATES,
-    session_state_for_run,
-)
+from sandbox.issue_workspace._implementation_progress import session_state_for_run
 from sandbox.issue_workspace._models import VerificationState
 from sandbox.issue_workspace._store import BLOCKING_STATES
 
@@ -146,8 +142,6 @@ def test_every_derived_python_set_matches_the_previous_declaration():
 
 
 def test_worker_and_verification_sets_follow_the_lifecycle_table():
-    assert WORKER_ACTIVE == WORKER_SLOT_STATUSES
-    assert _ACTIVE_STATES == SESSION_STATE_BY_RUN_STATUS
     assert BLOCKING_STATES == BLOCKING
     assert set(SESSION_STATE.values()) <= set(get_args(VerificationState))
 

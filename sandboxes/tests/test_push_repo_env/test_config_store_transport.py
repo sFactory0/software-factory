@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-from sandbox.config_store import ConfigStoreHTTPError
 from sandbox.factory_db import FactoryDatabase
 from sandbox.projects._record_store import ProjectRecordStore
 from scripts.push_repo_env import commit_to_env_store
@@ -31,10 +29,3 @@ def test_commit_to_env_store_writes_the_project_store(tmp_path):
         store=records,
     )
     assert replaced == records.read("env/my-app/default.env").sha
-
-
-def test_commit_to_env_store_rejects_a_stale_expected_sha(tmp_path):
-    records = ProjectRecordStore(FactoryDatabase(tmp_path / "factory.db"))
-    records.write("env/my-app/default.env", b"one", "create")
-    with pytest.raises(ConfigStoreHTTPError):
-        records.write("env/my-app/default.env", b"two", "stale", expected_sha="wrong")

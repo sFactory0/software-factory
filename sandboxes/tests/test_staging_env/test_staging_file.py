@@ -15,7 +15,7 @@ from sandbox.staging_env import (
     write_staging_env,
 )
 
-from .conftest import OWNER, REPO, SECRET, fake_decrypt, fake_encrypt
+from .conftest import OWNER, REPO, SECRET, fake_decrypt
 
 
 @pytest.fixture
@@ -114,7 +114,3 @@ def test_merge_replaces_only_named_keys():
 
 def test_merge_of_identical_values_changes_nothing():
     assert not merge_staging_values({"A": "1"}, {"A": "1"}, overwrite=frozenset({"A"})).changed
-
-
-def test_fake_codec_round_trips():
-    assert fake_decrypt(fake_encrypt("A=1\n")) == "A=1\n"

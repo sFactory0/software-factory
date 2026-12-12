@@ -108,9 +108,6 @@ class TestChoosingASandbox(_ApiCase):
         self.assertEqual(res.status_code, 200)
         terminate.assert_not_called()
 
-    def test_the_primes_listing_is_gone(self):
-        self.assertEqual(self.client.get("/api/primes").status_code, 404)
-
 
 class TestSandboxListingCarriesFeatures(_ApiCase):
     def _list(self, running: list[dict]) -> list[dict]:

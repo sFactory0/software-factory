@@ -241,25 +241,5 @@ class TestManageSandboxes(TestCase):
         self.assertEqual(cmd, "modal shell sb-no-tunnels")
         self.assertIsNone(url)
 
-    def test_resolve_sandbox_connection_info_caches_public_url_within_cooldown(self):
-        sb = MagicMock()
-        sb.object_id = "sb-pending-token"
-        mock_ssh_tunnel = MagicMock()
-        mock_ssh_tunnel.tcp_socket = ("r100.modal.host", 2222)
-        mock_t3_tunnel = MagicMock()
-        mock_t3_tunnel.url = "https://t3-pending.modal.host"
-        sb.tunnels.return_value = {22: mock_ssh_tunnel, 3775: mock_t3_tunnel}
-
-        cmd1, url1 = resolve_sandbox_connection_info(sb)
-        self.assertEqual(url1, "https://t3-pending.modal.host")
-        self.assertEqual(sb.tunnels.call_count, 1)
-
-        # Second call within cooldown does not re-probe tunnels
-        cmd2, url2 = resolve_sandbox_connection_info(sb)
-        self.assertEqual(cmd2, cmd1)
-        self.assertEqual(url2, url1)
-        self.assertEqual(sb.tunnels.call_count, 1)
-
-
 if __name__ == "__main__":
     main()

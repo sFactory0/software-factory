@@ -97,15 +97,3 @@ export class FileStorageIam {
     await this.reload();
   }
 }
-
-/** Legacy administrative helper retained for existing callers; lifecycle operations preserve admin identities. */
-export function ensureAdminIdentity(config: S3Config) {
-  const credentials = getStorageAdminCredentials();
-  const entry = {
-    name: "admin", credentials: [{ accessKey: credentials.accessKeyId, secretKey: credentials.secretAccessKey }],
-    actions: ["Admin", "Read", "List", "Tagging", "Write"],
-  };
-  const admin = config.identities.find((identity) => identity.name === "admin");
-  if (admin) Object.assign(admin, entry);
-  else config.identities.unshift(entry);
-}

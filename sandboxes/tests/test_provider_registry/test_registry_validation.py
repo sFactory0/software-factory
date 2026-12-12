@@ -3,13 +3,7 @@
 import pytest
 
 from sandbox import codex_profiles
-from sandbox.providers import PROVIDERS
 from sandbox.providers._registry import Automation, Provider, validate
-
-
-def test_the_shipped_registry_is_valid_and_ordered_for_the_dashboard():
-    validate(PROVIDERS)
-    assert [row.id for row in PROVIDERS] == ["codex", "claude", "antigravity", "opencode"]
 
 
 def test_a_pool_prefix_without_one_host_configuration_key_is_refused():

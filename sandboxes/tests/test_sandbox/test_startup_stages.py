@@ -84,10 +84,6 @@ def _with(name: str, **changes) -> list:
     return [dataclasses.replace(option, **changes) if option.name == name else option for option in LAUNCH_OPTIONS]
 
 
-def test_the_table_validates():
-    validate_options(LAUNCH_OPTIONS)
-
-
 @pytest.mark.parametrize("stage, message", [
     (Stage("nowhere", "docker", 20), "unknown phase"),
     (Stage("daemons", "docker", 10), "rank"),

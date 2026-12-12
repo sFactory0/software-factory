@@ -2,26 +2,7 @@
 
 import pytest
 
-from sandbox.cli import create_parser
 from sandbox.core import LaunchRequest, validate_launch_request
-
-
-REMOVED_FLAGS = (
-    "--t3", "--t3code", "--t3-port", "--t3-ssh-host", "--t3-usage-volume",
-    "--no-t3-persist", "--browser",
-)
-
-
-@pytest.mark.parametrize("flag", REMOVED_FLAGS)
-def test_removed_options_fail_with_the_parser_unknown_option_error(flag):
-    with pytest.raises(SystemExit):
-        create_parser().parse_args(["--name", "box", flag])
-
-
-def test_help_omits_all_removed_flags():
-    result = create_parser().format_help()
-    for flag in REMOVED_FLAGS:
-        assert flag not in result
 
 
 def test_fixed_t3_port_conflicts_with_metro_port():

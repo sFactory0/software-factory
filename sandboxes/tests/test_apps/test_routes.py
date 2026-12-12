@@ -18,7 +18,6 @@ from sandbox.apps import (
     set_coordinator_factory,
     set_launch_dispatcher,
 )
-from sandbox.server import _run_launch_request, configure_host_backend
 from sandbox.web import app as web_app
 
 
@@ -165,14 +164,6 @@ class TestAppRoutes(unittest.TestCase):
         self.assertEqual(deleted.status_code, 200)
         self.assertTrue(deleted.json()["deleted"])
         self.assertEqual(self.client.get("/api/apps/app_xyz").status_code, 404)
-
-    def test_host_server_and_web_app_include_worker_and_routes(self):
-        auth_bytes = base64.b64encode(b"testadmin:testpassword").decode("utf-8")
-        fn_client = TestClient(web_app, headers={"Authorization": f"Basic {auth_bytes}"})
-        res = fn_client.get("/api/apps")
-        self.assertEqual(res.status_code, 200)
-        self.assertTrue(callable(_run_launch_request))
-        self.assertTrue(callable(configure_host_backend))
 
     def test_homepage_serves_status_page_and_nextjs_builder_exposes_operator_flows(self):
         res = self.client.get("/")

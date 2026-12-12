@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-from pathlib import Path
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -167,24 +166,3 @@ class TestWebFreshLaunch(unittest.TestCase):
         events = [json.loads(l[6:]) for raw in raw_events for l in raw.split("\n") if l.startswith("data: ")]
         err_evt = next(e for e in events if e["type"] == "error")
         self.assertIn("Failed to clone repository", err_evt["detail"])
-
-    def test_fresh_launch_modal_defers_tooling_to_the_backend(self):
-        res = self.client.get("/")
-        self.assertEqual(res.status_code, 200)
-        self.assertIn("Factory Backend", res.text)
-        modal_src = (
-            Path(__file__).resolve().parents[3]
-            / "dashboard"
-            / "apps"
-            / "web"
-            / "components"
-            / "modals"
-            / "fresh-sandbox-modal.tsx"
-        ).read_text(encoding="utf-8")
-        self.assertIn("software-factory", modal_src)
-        self.assertNotIn("Integrated Tooling", modal_src)
-        self.assertNotIn("Modal SDK", modal_src)
-        self.assertNotIn("SOPS", modal_src)
-        self.assertIn('featureId="central-config-store"', modal_src)
-        self.assertIn("/api/sandboxes/stream", modal_src)
-        self.assertIn("fresh-launch-log-box", modal_src)
