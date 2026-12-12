@@ -1,4 +1,4 @@
-"""Durable state and redacted logs for one tracked OpenShell launch (ADR 0196)."""
+"""Durable state and redacted logs for one tracked OpenShell launch (ADR 0197)."""
 
 from __future__ import annotations
 

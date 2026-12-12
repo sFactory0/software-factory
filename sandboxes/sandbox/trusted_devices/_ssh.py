@@ -1,4 +1,4 @@
-"""Tailscale SSH command transport for a Trusted Device (ADR 0196).
+"""Tailscale SSH command transport for a Trusted Device (ADR 0197).
 
 The Factory Backend does not need the device's T3 server to manage it. It SSHes to the
 Factory Host over the saved connection, and the host SSHes to the device's Tailscale IPv4

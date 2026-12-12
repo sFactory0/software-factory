@@ -1,4 +1,4 @@
-"""Shell scripts the Factory runs on a Trusted Device for one OpenShell launch (ADR 0196)."""
+"""Shell scripts the Factory runs on a Trusted Device for one OpenShell launch (ADR 0197)."""
 
 from __future__ import annotations
 

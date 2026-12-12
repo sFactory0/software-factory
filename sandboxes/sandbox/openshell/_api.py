@@ -1,4 +1,4 @@
-"""Tracked OpenShell launches and their Dashboard routes (ADR 0196)."""
+"""Tracked OpenShell launches and their Dashboard routes (ADR 0197)."""
 
 from __future__ import annotations
 

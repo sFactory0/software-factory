@@ -1,6 +1,6 @@
 """The Trusted Device command transport: Tailscale SSH, with the T3 terminal as a fallback.
 
-ADR 0196 makes Tailscale SSH the command path: it does not depend on the parent device's
+ADR 0197 makes Tailscale SSH the command path: it does not depend on the parent device's
 T3 server, and it returns output while a command is still running. A device whose Tailscale
 IPv4 address is not known still uses its saved T3 session until it is connected through the
 Tailscale scan.

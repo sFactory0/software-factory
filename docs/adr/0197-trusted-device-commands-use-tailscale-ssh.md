@@ -1,4 +1,4 @@
-# ADR 0196: Trusted Device Commands Use Tailscale SSH, and OpenShell Launches Are Tracked
+# ADR 0197: Trusted Device Commands Use Tailscale SSH, and OpenShell Launches Are Tracked
 
 **Status**: Accepted; implementation present; live verification pending (amends decision 2 of [ADR 0195](0195-tailscale-ssh-connect-and-device-t3code-links.md); extends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) and [ADR 0192](0192-openshell-environment-images-are-published-and-pulled-by-digest.md); builds on [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md)).
 

@@ -1,4 +1,4 @@
-"""Cancel a tracked OpenShell launch and clean up anything it created (ADR 0196)."""
+"""Cancel a tracked OpenShell launch and clean up anything it created (ADR 0197)."""
 
 from __future__ import annotations
 

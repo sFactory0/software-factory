@@ -1,4 +1,4 @@
-"""Launch and terminate OpenShell Development Sandboxes on a Trusted Device (ADR 0196)."""
+"""Launch and terminate OpenShell Development Sandboxes on a Trusted Device (ADR 0197)."""
 
 from __future__ import annotations
 
