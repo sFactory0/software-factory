@@ -202,6 +202,20 @@ def test_launch_request_rejects_modal_only_options_for_openshell():
         validate_launch_request(LaunchRequest(backend="modal", backend_device="device-1"))
 
 
+def test_repository_labels_are_valid_openshell_values(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+    ):
+        launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
+
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    assert "--label repository=sFactory0-software-factory" in create
+    assert "repository=sFactory0/software-factory" not in create
+
+
 def test_a_local_gateway_service_is_forwarded_over_the_device_tailnet():
     from sandbox.openshell._launch import _forward
 
