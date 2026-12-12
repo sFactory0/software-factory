@@ -58,6 +58,7 @@ def test_host_status_names_vercel_hosting_instead_of_a_factory_host_app(tmp_path
     assert section is not None and section.state == "unknown"
     assert section.facts["provider"] == "vercel"
     assert "Factory Dashboard" in section.lines[-1]
+    assert "Factory Dashboard" in build_status(REPO, [section]).next_action
     assert optional_payload(harness.manifests, REPO) == (FACTORY_IMAGE_WORKFLOW,)
 
 

@@ -284,6 +284,8 @@ def _next_action(repo: str | None, sections: tuple[StatusSection, ...]) -> str:
             return "Deploy a commit on request from the Factory Dashboard; Vercel hosting is linked."
         if vercel and deployment.state == "pending":
             return "Wait for the Vercel deployment to finish, then check status again."
+        if vercel and deployment.state == "unknown":
+            return "Open the Factory Dashboard on the Factory Host to read the latest Vercel deployment."
         if vercel and deployment.state == "degraded":
             return ("Read the Vercel deployment or health reason above, fix it, then deploy the commit again "
                     "from the Factory Dashboard.")
