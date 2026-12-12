@@ -309,6 +309,10 @@ def test_parse_status_reads_auth_url_tags_user_and_expiry():
     assert peers[0].tags == ["tag:laptop"]
     assert peers[0].key_expiry == "2027-06-10T00:00:00Z"
 
+    payload["AuthURL"] = "https://evil.example.com/a/abc123"
+    host, _ = _tailscale_host.parse_status(json.dumps(payload))
+    assert host.auth_url is None
+
     host, peers = _tailscale_host.parse_status(_tailscale_host.MISSING)
     assert host.installed is False and peers == []
     host, peers = _tailscale_host.parse_status(f"{_tailscale_host.ERROR}\nsudo: a password is required")

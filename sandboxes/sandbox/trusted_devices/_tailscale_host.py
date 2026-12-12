@@ -144,7 +144,7 @@ def parse_status(output: str) -> tuple[TailscaleHost, list[TailscalePeer]]:
         tailnet=str(tailnet.get("Name") or "") or None,
         tags=_texts(own.get("Tags")),
         key_expiry=_time(own.get("KeyExpiry")),
-        auth_url=str(data.get("AuthURL") or "") or None,
+        auth_url=_auth_url(data.get("AuthURL")),
         backend_state=backend or None,
         error=None if backend == "Running" else _backend_message(backend),
         checked_at=now_iso(),
@@ -195,6 +195,11 @@ def _time(value) -> str | None:
     if not text or text.startswith("0001-01-01"):
         return None
     return text
+
+
+def _auth_url(value) -> str | None:
+    text = str(value or "").strip()
+    return text if text.startswith("https://login.tailscale.com/a/") else None
 
 
 def _backend_message(backend: str) -> str:
