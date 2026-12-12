@@ -87,8 +87,8 @@ function UntaggedWarning() {
     <div role="alert" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs text-warning">
       <p className="font-semibold">This Factory Host is signed in as your user.</p>
       <p className="mt-1">
-        Tailscale treats it as one of your personal devices and your tailnet&apos;s default policy allows it to reach
-        them. Tag the device in the{" "}
+        Tailscale treats it as one of your personal devices. If your tailnet still uses the default allow-all policy,
+        that lets it reach them. Tag the device in the{" "}
         <a className="underline" href="https://console.tailscale.com/admin/machines" target="_blank" rel="noreferrer">
           Tailscale admin console
         </a>{" "}
