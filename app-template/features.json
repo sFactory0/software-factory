@@ -67,7 +67,8 @@
       "version": "1.0.0",
       "requires": ["web"],
       "payload": [],
-      "libraries": []
+      "libraries": [],
+      "markers": ["apps/mobile/app.json", "apps/mobile/package.json"]
     },
     "agent-skills": {
       "package": null,
@@ -75,7 +76,8 @@
       "version": "1.0.0",
       "requires": [],
       "payload": [],
-      "libraries": []
+      "libraries": [],
+      "markers": ["skills-lock.json", ".agents/skills"]
     },
     "object-storage": {
       "package": "@software-factory/storage",

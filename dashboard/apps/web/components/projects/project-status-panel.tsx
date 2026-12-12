@@ -7,6 +7,7 @@ const STATE_STYLE: Record<string, string> = {
   known: "border-success/30 bg-success/10 text-success",
   unknown: "border-warning/30 bg-warning/10 text-warning",
   absent: "border-warning/30 bg-warning/10 text-warning",
+  pending: "border-primary/30 bg-primary/10 text-primary",
   blocked: "border-danger/40 bg-danger/10 text-danger",
   degraded: "border-warning/30 bg-warning/10 text-warning",
 };

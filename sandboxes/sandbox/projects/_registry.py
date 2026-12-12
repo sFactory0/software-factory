@@ -33,6 +33,8 @@ class RegisteredFeature:
     libraries: tuple[str, ...]
     payload: tuple[str, ...] = ()
     payload_introduced_in: dict[str, str] = field(default_factory=dict)
+    # Project-relative files that prove a package-less feature (such as the mobile starter) is present.
+    markers: tuple[str, ...] = ()
     source: str | None = None
 
     def payload_for(self, version: str) -> tuple[str, ...]:
@@ -104,6 +106,7 @@ def parse_registry(content: str) -> FeatureRegistry:
                 requires=tuple(entry.get("requires") or ()),
                 libraries=tuple(entry.get("libraries") or ()),
                 payload=tuple(entry.get("payload") or ()),
+                markers=tuple(entry.get("markers") or ()),
                 payload_introduced_in={
                     str(path): str(version)
                     for path, version in dict(entry.get("payloadIntroducedIn") or {}).items()

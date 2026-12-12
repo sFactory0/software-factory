@@ -201,10 +201,12 @@ substituted:
 modal-sandbox projects verify <repo> <feature...>
 ```
 
-Omit the feature list to check every installed package. Without auth, the Staging Environment is fully public:
+Omit the feature list to check every installed package and every recorded package-less feature (`mobile`,
+`agent-skills`) whose presence markers exist. Without auth, the Staging Environment is fully public:
 explain that and get explicit agreement before deployment. With auth, staging sign-up is open by default (ADR
 0178); confirm whether the operator wants it open, or closed with `--no-signup-open` and an allowlist, before
-deployment. Verification runs install, typecheck and production build, checks payload files, deploys, and reads
+deployment. Verification runs install, typecheck and production build, checks payload files, deploys (unless the
+project is linked to Vercel hosting, where deployment is requested from the Factory Dashboard), and reads
 Staging Credentials itself. It does not run project tests. The Clean-Room Run is frozen by ADR 0144 and appears as
 skipped. Docker is no longer required. `verify` may run on the operator's machine, the Factory Host, or in a
 sandbox launched for the factory repository; project sandboxes are refused. In integration-only mode the dashboard
@@ -231,9 +233,11 @@ timeout can cut off, so move to 1.1.1); one that stays on `db` 1.0.0 uses
 [database 1.1.0](templates/1.1.0/database.md); and one that stays on `storage` 1.0.0 uses [object storage
 1.0.0](templates/1.0.0/object-storage.md). Another version requires its own contract review.
 
-`mobile` and `agent-skills` have no package and cannot be recorded by the current `projects verify` command.
-Report that limitation if new adoption of either is requested; do not pass those names to verification or claim
-them as completed. Preserve any existing manifest entries.
+`mobile` and `agent-skills` have no package. `projects verify` checks their registry presence markers
+(`apps/mobile/app.json` and `apps/mobile/package.json`; `skills-lock.json` and `.agents/skills`) and records the
+version already in the manifest, or the registry version for a first verification. Include them in the verify
+command when they were adopted; do not claim them as completed before verification. Preserve any existing manifest
+entries.
 
 ## Boundaries
 

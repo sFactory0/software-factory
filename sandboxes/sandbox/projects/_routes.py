@@ -163,7 +163,8 @@ def get_project_status(repo: str) -> ProjectStatusView:
                 base_domain = parse_env_file(env_file).get("APPS_BASE_DOMAIN")
             except OSError:
                 base_domain = None
-    report = host_status(clean, manifests, owner=owner, token=token, base_domain=base_domain)
+    report = host_status(clean, manifests, owner=owner, token=token, base_domain=base_domain,
+                         vercel_view=_vercel_hosting(clean, manifests.store) if hasattr(manifests, "store") else None)
     return ProjectStatusView(
         repo=clean,
         sections=[
@@ -220,7 +221,7 @@ def get_project_detail(repo: str) -> ProjectDetailView:
     )
 
 
-def _vercel_hosting(repo: str) -> dict[str, Any] | None:
+def _vercel_hosting(repo: str, records: Any = None) -> dict[str, Any] | None:
     """The stored Vercel link and its latest deployment; never calls Vercel while the page loads."""
     try:
         from sandbox.apps._store import get_default_store
@@ -229,7 +230,7 @@ def _vercel_hosting(repo: str) -> dict[str, Any] | None:
 
         service = VercelService(
             VercelStore(get_default_store().database),
-            VercelHostingStore(default_project_record_store()),
+            VercelHostingStore(records or default_project_record_store()),
         )
         return service.hosting_view(repo)
     except Exception:  # noqa: BLE001 - a hosting record problem must not hide the rest of the project

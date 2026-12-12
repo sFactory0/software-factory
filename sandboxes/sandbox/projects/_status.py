@@ -238,6 +238,22 @@ def deployment_section(
     )
 
 
+def _records(store: Any) -> Any:
+    """The raw Project Record Store, whether the caller passed one or a manifest store around it."""
+    return getattr(store, "store", store)
+
+
+def optional_payload(store: Any, repo: str) -> tuple[str, ...]:
+    """Files a hosting target makes unnecessary: the Factory Host image workflow on a Vercel-hosted project."""
+    try:
+        from sandbox.vercel import VercelHostingStore
+        from sandbox.vercel._github import FACTORY_IMAGE_WORKFLOW
+
+        return (FACTORY_IMAGE_WORKFLOW,) if VercelHostingStore(_records(store)).read(repo) is not None else ()
+    except Exception:  # noqa: BLE001 - an unreadable link leaves the normal payload contract in place
+        return ()
+
+
 def _next_action(repo: str | None, sections: tuple[StatusSection, ...]) -> str:
     by_key = {section.key: section for section in sections}
     instructions = by_key.get("instructions")
@@ -262,8 +278,17 @@ def _next_action(repo: str | None, sections: tuple[StatusSection, ...]) -> str:
         behind = ", ".join(installed.facts["behind"])
         return f"Upgrade {behind} with the `maintain-project` workflow; do not hand-edit Factory-Owned files."
     deployment = by_key.get("deployment")
-    if deployment is not None and deployment.state != "known":
-        return "Deployment is not confirmed. Use `deploy-project` when hosting is requested, and read the reason above."
+    if deployment is not None:
+        vercel = deployment.facts.get("provider") == "vercel" or "Vercel" in deployment.source
+        if vercel and deployment.state == "absent":
+            return "Deploy a commit on request from the Factory Dashboard; Vercel hosting is linked."
+        if vercel and deployment.state == "pending":
+            return "Wait for the Vercel deployment to finish, then check status again."
+        if vercel and deployment.state == "degraded":
+            return ("Read the Vercel deployment or health reason above, fix it, then deploy the commit again "
+                    "from the Factory Dashboard.")
+        if deployment.state != "known":
+            return "Deployment is not confirmed. Use `deploy-project` when hosting is requested, and read the reason above."
     return "No local action is required."
 
 
@@ -313,6 +338,7 @@ def host_status(
     token: str = "",
     base_domain: str | None = None,
     fetch: Callable[[str], dict] = fetch_health,
+    vercel_view: dict[str, Any] | None = None,
 ) -> ProjectStatus:
     """The status the Factory Host can observe: Project Store, GitHub, Hosted App, instructions."""
     instruction = instruction_section(read_instruction_status())
@@ -322,32 +348,114 @@ def host_status(
     if owner and token:
         remote = lambda: get_default_branch_revision(owner, repo, token)  # noqa: E731
     sections = [instruction, recorded, remote_section(remote, token=token)]
-    sections.append(vercel_deployment_section(store, repo) or
-                    deployment_section(repo, feature_ids, base_domain=base_domain, fetch=fetch))
+    deployment = vercel_deployment_section(store, repo, view=vercel_view, features=feature_ids)
+    sections.append(deployment or deployment_section(repo, feature_ids, base_domain=base_domain, fetch=fetch))
     return build_status(repo, sections)
 
 
-def vercel_deployment_section(store: Any, repo: str) -> StatusSection | None:
-    """A Vercel-hosted project's deployed environment is Vercel, not a Factory Host Hosted App."""
+_VERCEL_BUILD_STATES = frozenset({"QUEUED", "BUILDING", "INITIALIZING"})
+_VERCEL_READY_STATES = frozenset({"READY"})
+_VERCEL_FAILED_STATES = frozenset({"ERROR", "CANCELED"})
+
+
+def _vercel_phase(deployment: dict[str, Any]) -> str:
+    state = str(deployment.get("state") or "").upper()
+    if state in _VERCEL_READY_STATES:
+        return "ready"
+    if state in _VERCEL_BUILD_STATES:
+        return "building"
+    if state in _VERCEL_FAILED_STATES:
+        return "failed"
+    return "unknown"
+
+
+def vercel_deployment_section(
+    store: Any,
+    repo: str,
+    *,
+    view: dict[str, Any] | None = None,
+    features: Iterable[str] = (),
+    fetch: Callable[[str], dict] = fetch_health,
+) -> StatusSection | None:
+    """A Vercel-hosted project's linked state and latest deployment, with `/api/health` once it is ready.
+
+    `view` is the Factory Host's `VercelService.hosting_view`; without it (a Development Sandbox) the link is known
+    but the latest deployment is not, and the report says where to read it instead of guessing.
+    """
     try:
         from sandbox.vercel import VercelHostingStore
 
-        record = VercelHostingStore(store.store).read(repo)
+        record = VercelHostingStore(_records(store)).read(repo)
     except Exception:  # noqa: BLE001 - an unreadable link leaves the normal Hosted App report in place
         return None
     if record is None:
         return None
+    project = record["project_name"]
+    branch = record.get("branch") or "main"
+    feature_set = set(features)
+    lines = [f"Vercel project: {project}", f"Production branch: {branch}",
+             "Runtime configuration: Vercel project settings."]
+    if {"database", "auth"} & feature_set:
+        lines.append("Migrations: Vercel does not run the Factory Host migrate service; apply them separately.")
+    facts: dict[str, Any] = {"provider": "vercel", "project": project, "branch": branch}
+    if view is None:
+        lines.append("Deployment history is visible in the Factory Dashboard on the Factory Host.")
+        return StatusSection(
+            "deployment", "Deployed app", "Vercel Hosting link", "unknown", tuple(lines),
+            error="The latest Vercel deployment is recorded on the Factory Host.",
+            facts=facts,
+        )
+    if view.get("warning"):
+        lines.append(str(view["warning"]))
+    latest = view.get("latest") if isinstance(view.get("latest"), dict) else None
+    if latest is None:
+        lines.append("No deployment has been requested yet.")
+        return StatusSection("deployment", "Deployed app", "Vercel deployment", "absent", tuple(lines), facts=facts)
+    phase = _vercel_phase(latest)
+    commit = str(latest.get("commit") or "")
+    url = str(latest.get("url") or "")
+    if commit:
+        lines.append(f"Deployment commit: {commit[:12]}")
+    if url:
+        lines.append(f"Deployment URL: {url}")
+    facts["deployment"] = {
+        "id": latest.get("id"), "state": latest.get("state"), "commit": commit or None,
+        "url": url or None, "created_at": latest.get("created_at"), "updated_at": latest.get("updated_at"),
+    }
+    if phase == "building":
+        lines.append(f"Deployment state: {latest.get('state') or 'queued'}")
+        return StatusSection("deployment", "Deployed app", "Vercel deployment", "pending", tuple(lines), facts=facts)
+    if phase == "failed":
+        error = str(latest.get("error") or "The Vercel deployment did not finish.")
+        lines.append(f"Deployment state: {latest.get('state') or 'failed'}")
+        return StatusSection("deployment", "Deployed app", "Vercel deployment", "degraded", tuple(lines),
+                             error=error, facts=facts)
+    if phase != "ready":
+        lines.append(f"Deployment state: {latest.get('state') or 'unknown'}")
+        return StatusSection("deployment", "Deployed app", "Vercel deployment", "unknown", tuple(lines), facts=facts)
+    lines.append("Deployment state: ready")
+    if not url:
+        lines.append("Vercel reported no deployment URL.")
+        return StatusSection("deployment", "Deployed app", "Vercel deployment", "unknown", tuple(lines), facts=facts)
+    try:
+        body = fetch(url.rstrip("/") + HEALTH_PATH)
+    except Exception as exc:  # noqa: BLE001 - a health error is a safe, value-free diagnosis
+        lines.append(f"Health: {HEALTH_PATH} could not be read.")
+        return StatusSection("deployment", "Deployed app", "Vercel deployment + /api/health", "degraded",
+                             tuple(lines), error=str(exc), facts=facts)
+    outcome: HealthOutcome = evaluate_health(body, required_checks(features))
+    checks = ", ".join(f"{key}={value}" for key, value in sorted(outcome.checks.items())) or "none"
+    lines.extend((f"status {outcome.status or 'unknown'}", f"checks: {checks}"))
+    facts["health"] = {"status": outcome.status, "checks": outcome.checks, "passed": outcome.passed}
     return StatusSection(
-        "deployment", "Deployed app", "Vercel hosting", "known",
-        (f"Vercel project: {record['project_name']}",
-         f"Production branch: {record.get('branch') or 'main'}",
-         "Deploy on request from the Factory Dashboard."),
-        facts={"provider": "vercel", "project": record["project_name"], "branch": record.get("branch")},
+        "deployment", "Deployed app", "Vercel deployment + /api/health",
+        "known" if outcome.passed else "degraded", tuple(lines),
+        error=None if outcome.passed else (" ".join(outcome.failures.values()) or None), facts=facts,
     )
 
 
 __all__ = [
     "ProjectStatus", "StatusSection", "build_status", "checkout_section", "deployment_section",
-    "host_status", "installed_section", "instruction_section", "payload_section",
+    "host_status", "installed_section", "instruction_section", "optional_payload", "payload_section",
     "recorded_section", "remote_section", "render_status", "status_as_dict", "vercel_deployment_section",
 ]

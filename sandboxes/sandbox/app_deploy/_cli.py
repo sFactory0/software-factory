@@ -30,6 +30,8 @@ def build_deploy_app_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--repo", default=None, help="GitHub repository (<repo> or <owner>/<repo>) to deploy from GitHub + Central Config Store.")
     parser.add_argument("-b", "--branch", default="main", help="Git branch to deploy (default: main).")
+    parser.add_argument("--commit", default=None,
+                        help="Deploy exactly this full commit SHA instead of resolving the branch head.")
     parser.add_argument("--subdomain", default=None, help="Override subdomain label under APPS_BASE_DOMAIN.")
     parser.add_argument("--base-domain", default=None, help="Override APPS_BASE_DOMAIN (e.g. apps.example.com).")
     parser.add_argument("--cf-dns-token", default=None, help="Cloudflare DNS-01 token if wildcard Caddy setup is needed.")
@@ -70,6 +72,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         target=target,
         repo=args.repo,
         branch=args.branch,
+        commit=args.commit,
         subdomain=args.subdomain,
         base_domain=args.base_domain,
         cf_dns_token=args.cf_dns_token,
@@ -96,6 +99,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"   Container: {res.container_name}")
         if res.image_digest:
             print(f"   Image:     {res.image_digest}")
+        if res.commit:
+            print(f"   Commit:    {res.commit}")
         if res.migrated:
             print("   Database:  Migrations applied")
         return 0

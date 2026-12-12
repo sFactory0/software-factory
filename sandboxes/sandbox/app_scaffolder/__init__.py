@@ -23,6 +23,7 @@ _CLOUD_EXPORTS = frozenset(
         "wire_cloud_resources",
     }
 )
+_RESUME_EXPORTS = frozenset({"ResumeError", "resume_scaffold"})
 
 
 def __getattr__(name: str) -> Any:
@@ -30,6 +31,10 @@ def __getattr__(name: str) -> Any:
         from sandbox.app_scaffolder import _cloud
 
         return getattr(_cloud, name)
+    if name in _RESUME_EXPORTS:
+        from sandbox.app_scaffolder import _resume
+
+        return getattr(_resume, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -38,9 +43,11 @@ __all__ = [
     "AppScaffoldResult",
     "CloudWiringOptions",
     "CloudWiringResult",
+    "ResumeError",
     "load_skills_manifest",
     "resolve_app_template_dir",
     "resolve_skills_source_dir",
+    "resume_scaffold",
     "sanitize_identifiers",
     "scaffold_app",
     "wire_cloud_resources",

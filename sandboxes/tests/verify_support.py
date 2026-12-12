@@ -36,7 +36,7 @@ REGISTRY = parse_registry(json.dumps({
         "object-storage": {"package": "@software-factory/storage", "source": "packages/storage", "version": "1.0.0",
                            "requires": ["web"], "payload": [], "libraries": ["@aws-sdk/client-s3"]},
         "mobile": {"package": None, "source": None, "version": "1.0.0", "requires": ["web"], "payload": [],
-                   "libraries": []},
+                   "libraries": [], "markers": ["apps/mobile/app.json", "apps/mobile/package.json"]},
     },
 }))
 PACKAGES = {"web": ("web", "Dockerfile", "FROM node:20\n"), "database": ("db", "apps/web/drizzle.config.ts", "export default {};\n"),
@@ -136,9 +136,9 @@ class FakeHead:
 
 
 class FakeDeploy:
-    def __init__(self, error: Exception | None = None, on_deploy=None):
+    def __init__(self, error: Exception | None = None, on_deploy=None, commit: str | None = None):
         self.requests: list[AppDeployRequest] = []
-        self.error, self.on_deploy = error, on_deploy
+        self.error, self.on_deploy, self.commit = error, on_deploy, commit
 
     def __call__(self, request: AppDeployRequest) -> AppDeployResult:
         self.requests.append(request)
@@ -146,7 +146,8 @@ class FakeDeploy:
             self.on_deploy()
         if self.error:
             raise self.error
-        return AppDeployResult(REPO, REPO, f"/root/{REPO}", "my-app.apps.example.test", APP_URL, f"{REPO}-web", "github", False)
+        return AppDeployResult(REPO, REPO, f"/root/{REPO}", "my-app.apps.example.test", APP_URL, f"{REPO}-web",
+                               "github", False, commit=self.commit)
 
 
 class FakeHealth:

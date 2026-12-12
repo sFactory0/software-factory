@@ -8,7 +8,7 @@ from sandbox.projects._gate import CommandResult
 from sandbox.projects._verify import verify_project
 from sandbox.projects._verify_report import render_report
 from verify_support import (
-    APP_URL, MANIFEST_PATH, OWNER, REPO, TOKEN, FakeHealth, FakeRunner, Harness, project_files, release_url,
+    APP_URL, MANIFEST_PATH, OWNER, REPO, TOKEN, FakeDeploy, FakeHealth, FakeRunner, Harness, project_files, release_url,
 )
 
 
@@ -35,6 +35,7 @@ def test_success_records_each_installed_feature_with_the_installed_version_and_t
         "pnpm --version", "pnpm install --frozen-lockfile", "pnpm run typecheck", "pnpm run build",
     ]
     assert [(r.repo, r.branch) for r in harness.deploy.requests] == [(f"{OWNER}/{REPO}", "main")]
+    assert harness.deploy.requests[0].commit == SHA, "deploy-app receives the commit the gate checked"
     assert harness.health.urls == [f"{APP_URL}/api/health"]
 
 
@@ -182,7 +183,7 @@ def test_a_declared_package_that_did_not_install_is_a_payload_stage_error(tmp_pa
 
 @pytest.mark.parametrize("requested, expected", [
     (["styling"], "not a factory feature"),
-    (["mobile"], "has no package"),
+    (["mobile"], "presence markers"),
     (["object-storage"], "object-storage not installed"),
 ])
 def test_a_request_that_cannot_be_verified_is_refused(tmp_path, requested, expected):
@@ -190,6 +191,42 @@ def test_a_request_that_cannot_be_verified_is_refused(tmp_path, requested, expec
     report = run(harness, requested)
     assert report.failed_stage in {"request", "features"} and expected in report.message
     assert harness.manifest_unchanged() and harness.deploy.requests == []
+
+
+MOBILE_FILES = {"apps/mobile/app.json": "{}\n", "apps/mobile/package.json": "{}\n"}
+
+
+def test_a_recorded_package_less_feature_is_reverified_from_its_markers(tmp_path):
+    harness = Harness(
+        tmp_path,
+        files=project_files() | MOBILE_FILES,
+        existing={"mobile": {"version": "1.0.0", "verified_commit": "c" * 40}},
+    )
+    report = run(harness)
+    assert report.exit_code == 0 and report.failed_stage is None
+    assert harness.recorded()["mobile"] == {"version": "1.0.0", "verified_commit": SHA}
+    assert ("mobile", "recorded") in [(f.feature_id, f.status) for f in report.features]
+
+
+def test_a_package_less_feature_requested_for_the_first_time_records_the_registry_version(tmp_path):
+    harness = Harness(tmp_path, files=project_files() | MOBILE_FILES)
+    report = run(harness, ["mobile"])
+    assert report.exit_code == 0
+    assert harness.recorded() == {"mobile": {"version": "1.0.0", "verified_commit": SHA}}
+
+
+def test_a_recorded_package_less_feature_with_missing_markers_fails_without_recording(tmp_path):
+    harness = Harness(tmp_path, existing={"mobile": {"version": "1.0.0", "verified_commit": "c" * 40}})
+    report = run(harness)
+    assert report.failed_stage == "features" and "apps/mobile/app.json" in report.message
+    assert harness.manifest_unchanged() and harness.deploy.requests == []
+
+
+def test_a_deploy_that_reports_a_different_commit_is_not_recorded(tmp_path):
+    harness = Harness(tmp_path, deploy=FakeDeploy(commit="c" * 40))
+    report = run(harness)
+    assert report.failed_stage == "deploy" and "not the verified commit" in report.message
+    assert harness.manifest_unchanged()
 
 
 def test_nothing_is_verified_for_a_project_with_no_factory_packages(tmp_path):
