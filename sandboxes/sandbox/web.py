@@ -145,6 +145,7 @@ class FreshSandboxLaunchPayload(BaseModel):
     xfce: bool = False
     xfce_port: int = DEFAULT_XFCE_PORT
     xfce_password: str | None = None
+    launch_id: str | None = None
 
 
 @router.get("/api/sandboxes/launch-profiles", response_model=SandboxProfilesPreview)
@@ -274,10 +275,12 @@ def api_launch_fresh_sandbox_stream(
 ) -> StreamingResponse:
     """Launches a fresh sandbox and streams provisioning progress via SSE.
 
-    JSON data events contain a `log` message, a `done` response, or an `error`
-    detail. Launch request validation and launch failures are sent as error
-    events after the stream starts.
+    OpenShell launches are tracked durably, so the transcript and cancellation stay
+    available after the Dashboard refreshes or the first stream disconnects. Modal
+    launches keep their in-process stream.
     """
+    if payload.backend == "openshell":
+        return _tracked_openshell_stream(payload)
 
     def event_stream():
         q: queue.Queue[dict[str, Any] | None] = queue.Queue()
@@ -319,6 +322,27 @@ def api_launch_fresh_sandbox_stream(
             yield f"data: {json.dumps(item)}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+def _tracked_openshell_stream(payload: FreshSandboxLaunchPayload) -> StreamingResponse:
+    """Start a durable OpenShell launch and replay its transcript as SSE."""
+    store = get_default_store()
+    from sandbox.openshell import _api as openshell_api
+
+    def event_stream():
+        try:
+            req = _build_fresh_launch_request(payload)
+            launch_id = openshell_api.start(store, req, launch_id=payload.launch_id)
+        except HTTPException as exc:
+            yield f"data: {json.dumps({'type': 'error', 'detail': exc.detail})}\n\n"
+            return
+        except Exception as exc:
+            logger.error("OpenShell launch could not start: %s", exc)
+            yield f"data: {json.dumps({'type': 'error', 'detail': f'Failed to launch sandbox: {exc}'})}\n\n"
+            return
+        yield from openshell_api.event_lines(store, launch_id)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/api/sandboxes/{sandbox_id}/terminate")

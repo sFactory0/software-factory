@@ -29,7 +29,7 @@ def _device(*, docker=True, openshell=True, arch="x86_64") -> DeviceRecord:
         environment_id="env-1",
         origin="https://device.example",
         platform={"os": "Linux", "arch": arch},
-        device={"hostname": "laptop", "tools": {"docker": docker, "dockerRunning": docker, "openshell": openshell}},
+        device={"hostname": "laptop", "tools": {"docker": docker, "dockerRunning": docker, "openshell": openshell, "tailscaleSsh": True}},
         identity={"publicKey": "pk"},
         session={"httpBaseUrl": "https://device.example"},
         access_state="installed",
@@ -72,7 +72,6 @@ def test_launch_pulls_the_published_digest_and_returns_the_t3_pairing_url(monkey
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
         patch("sandbox.openshell._launch.published_digest", return_value=DIGEST) as lookup,
-        patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
     ):
         running = launch(_request(repo="sFactory0/software-factory"), store=store, client=client)
 
@@ -105,7 +104,6 @@ def test_sandbox_name_is_a_dns1123_label_within_openshells_limit(monkeypatch):
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
         patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
-        patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
     ):
         running = launch(_request(name="OpenShell_Smoke"), store=store, client=client)
 
@@ -123,7 +121,6 @@ def test_launch_parses_create_json_when_the_cli_writes_progress_to_stderr(monkey
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
         patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
-        patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
     ):
         running = launch(_request(), store=FakeStore(_device()), client=client)
 
@@ -140,7 +137,6 @@ def test_terminate_stops_the_recorded_forward_and_deletes_the_sandbox():
     client = FakeClient()
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
-        patch("sandbox.openshell._launch._tailnet.verified_origin", return_value=None),
     ):
         result = terminate(record, store=FakeStore(_device()), client=client)
 

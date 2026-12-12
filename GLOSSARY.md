@@ -334,7 +334,7 @@ The system that executes a Development Sandbox: Modal (gVisor or VM) or OpenShel
 _Avoid_: Sandbox provider, runtime
 
 **OpenShell Sandbox**:
-A Development Sandbox created by OpenShell's Docker driver on a Linux x86_64 Trusted Device. It runs the same Image Manifest toolset as a Modal sandbox, starts T3 Code as its non-root user, and reports the parent Trusted Device in its Workstation Context. ARM64, MicroVMs, snapshots, Docker-in-sandbox, XFCE, and React Native are outside its initial scope.
+A Development Sandbox created by OpenShell's Docker driver on a Linux x86_64 Trusted Device. It runs the same Image Manifest toolset as a Modal sandbox, starts T3 Code as its non-root user, and reports the parent Trusted Device in its Workstation Context. A launch, its complete redacted log, and cancellation use Tailscale SSH from the Factory Host, so they do not depend on the parent device's T3 server. ARM64, MicroVMs, snapshots, Docker-in-sandbox, XFCE, and React Native are outside its initial scope.
 _Avoid_: Local sandbox, device sandbox
 
 **Workstation Context**:
@@ -443,7 +443,7 @@ The OpenCode coding-agent integration available through T3 Code in a Development
 An access link authorizing a browser or desktop app to connect to a Development Sandbox's, a Trusted Device's, or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168, ADR 0195).
 
 **Trusted Device**:
-An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added in **Factory Settings → Devices**, either by scanning the operator's tailnet and connecting a device (Factory mints the enrollment Pairing URL over Tailscale SSH) or by pasting a Pairing URL, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard. An installed device also offers **T3Code**, which mints a separate single-use 24-hour Pairing URL for the operator's own T3 client from the saved session. A Linux x86_64 Trusted Device with Docker and the OpenShell CLI can host OpenShell Sandboxes. It is not a Device Sign-in.
+An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added in **Factory Settings → Devices**, either by scanning the operator's tailnet and connecting a device (Factory mints the enrollment Pairing URL over Tailscale SSH) or by pasting a Pairing URL, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard; once its Tailscale address is known, Factory manages it over Tailscale SSH. An installed device also offers **T3Code**, which mints a separate single-use 24-hour Pairing URL for the operator's own T3 client from the saved session. A Linux x86_64 Trusted Device with Docker, the OpenShell CLI, Landlock, and Tailscale SSH can host OpenShell Sandboxes. It is not a Device Sign-in.
 _Avoid_: Paired device, managed device, T3 device
 
 **Tailscale Connection**:

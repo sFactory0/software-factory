@@ -611,11 +611,12 @@ test("probe output parses the device details and never uses a literal begin mark
     "tool.openshell=no",
     "tool.docker_running=yes",
     "tool.landlock=yes",
+    "tool.tailscale_ssh=yes",
     "__SF_PROBE_END__",
   ].join("\n");
   assert.deepEqual(parseProbe(output), {
     os: "Linux", arch: "x86_64", hostname: "box", user: "owner", home: "/home/owner", t3Version: null,
-    tools: { curl: true, openssl: true, sshKeygen: true, ssh: true, git: false, docker: true, dockerRunning: true, openshell: false, landlock: true },
+    tools: { curl: true, openssl: true, sshKeygen: true, ssh: true, git: false, docker: true, dockerRunning: true, openshell: false, landlock: true, tailscaleSsh: true },
   });
   assert.throws(() => parseProbe("no markers"), (error) => error.code === "unsupported");
 });

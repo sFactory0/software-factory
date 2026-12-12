@@ -1,39 +1,46 @@
-"""Launch and terminate OpenShell Development Sandboxes on a Trusted Device."""
+"""Launch and terminate OpenShell Development Sandboxes on a Trusted Device (ADR 0196)."""
 
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
 import json
 import re
-import shlex
+from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
 
 from shared.image import manifest_digest
 
 from sandbox.core import LaunchRequest, LaunchResponse
-from sandbox.trusted_devices import _state, _tailnet
+from sandbox.trusted_devices import _state, _transport
 from sandbox.trusted_devices._models import DeviceRecord, public_device
 from sandbox.workstation import WorkstationContext
 
-from ._image import DEFAULT_LAYERS, local_image_tag, policy_text, published_repository, published_tag
+from . import _control, _scripts
+from ._image import (
+    DEFAULT_LAYERS,
+    local_image_tag,
+    policy_text,
+    published_repository,
+    published_tag,
+)
+from ._launch_store import LaunchRecorder, redact
 from ._registry import RegistryError, published_digest
 
-T3_PORT = 3775
+T3_PORT = _scripts.T3_PORT
 # OpenShell rejects a sandbox name longer than 19 characters or outside the
 # DNS-1123 label shape ("name exceeds maximum length (25 > 19)").
 _SANDBOX_NAME_LIMIT = 19
 _SANDBOX_NAME_SUFFIX = 6
-_CREATE_BEGIN = "__SF_OPENSHELL_CREATE_BEGIN__"
-_CREATE_END = "__SF_OPENSHELL_CREATE_END__"
-_PAIR_BEGIN = "__SF_OPENSHELL_PAIR_BEGIN__"
-_PAIR_END = "__SF_OPENSHELL_PAIR_END__"
-_FORWARD = "__SF_OPENSHELL_FORWARD__"
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
 
 class OpenShellError(ValueError):
     """A refused or failed OpenShell launch, with a message safe to show the operator."""
+
+
+class OpenShellCancelled(RuntimeError):
+    """The operator cancelled this tracked launch; cleanup is handled by the cancel service."""
 
 
 @dataclass
@@ -49,6 +56,32 @@ class OpenShellRunning:
 
     def __iter__(self):
         return iter((self, self.response))
+
+
+class _Recorder:
+    """The recorder interface when a launch is not tracked by the Dashboard."""
+
+    def __init__(self, log_cb=None) -> None:
+        self._log_cb = log_cb
+
+    def log(self, line: str) -> None:
+        if self._log_cb:
+            self._log_cb(redact(line))
+
+    def phase(self, phase: str, label: str, *, transport: str | None = None) -> None:
+        self.log(label)
+
+    def sandbox(self, name: str, port: int | None = None) -> None:
+        return None
+
+    def succeed(self, response: Any) -> None:
+        return None
+
+    def fail(self, detail: str) -> None:
+        return None
+
+    def cancelled(self, detail: str = "Launch cancelled.") -> None:
+        return None
 
 
 def _device(store, reference: str, *, require_ready: bool = True) -> DeviceRecord:
@@ -130,151 +163,130 @@ def _published_digest(repository: str, tag: str) -> str:
     return digest
 
 
-def launch(req: LaunchRequest, *, store, client=None, log_cb=None) -> OpenShellRunning:
-    """Pull the published environment image on the device, then create and pair a T3 sandbox. Never builds."""
+def launch(
+    req: LaunchRequest,
+    *,
+    store,
+    client=None,
+    log_cb=None,
+    launch_id: str | None = None,
+    recorder: LaunchRecorder | _Recorder | None = None,
+    control: _control.LaunchControl | None = None,
+    defer_success: bool = False,
+) -> OpenShellRunning:
+    """Run one tracked OpenShell launch over Tailscale SSH, with live logs and a cancel path."""
     if req.from_snapshot:
         raise OpenShellError("OpenShell does not support filesystem snapshots in the initial scope.")
-    device = _device(store, req.backend_device or "")
-    layers = _layers(req)
-    image_repository = published_repository(_owner())
-    if log_cb:
-        log_cb("Checking the published OpenShell environment image...")
-    digest = _published_digest(image_repository, published_tag(layers=layers))
-    repository = (req.repo or "").strip().rstrip("/") or None
-    base = (req.name or (repository.rsplit("/", 1)[-1] if repository else "") or "sandbox").strip()
-    base = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-") or "sandbox"
-    name = _sandbox_name(base)
-    context = workstation_context(req, device, name, repository)
-    markdown = context.markdown()
-    command = _launch_command(
-        device_id=device.id,
-        image_ref=f"{image_repository}@{digest}",
-        local_image=local_image_tag(digest),
-        policy=policy_text(),
-        name=name,
-        context=context,
-        markdown=markdown,
-        req=req,
-        repository=repository,
-    )
-    output = _run(device, command, client=client, timeout=1500)
-    created = _json_between(output, _CREATE_BEGIN, _CREATE_END, "OpenShell did not return sandbox metadata.")
-    sandbox_name = str(created.get("name") or created.get("sandbox") or name)
-    service_url, device_port = _service_url(created), None
-    forwarded = _forward(output)
-    if forwarded:
-        device_port, service_url = forwarded
-    if not service_url:
-        raise OpenShellError(
-            "The OpenShell sandbox started, but its T3 service URL was not reported. "
-            "Check `openshell service list` on the Trusted Device."
-        )
-    if device_port is None and _is_loopback(service_url):
-        _run(device, f"openshell sandbox delete {shlex.quote(sandbox_name)} 2>&1 || true", client=client, timeout=120)
-        raise OpenShellError(
-            "The Trusted Device's OpenShell gateway returned a device-local T3 URL. "
-            "Enable Tailscale on the device or configure the OpenShell gateway service domain, then retry."
-        )
-    if log_cb:
-        log_cb("Minting the OpenShell T3 Pairing URL...")
+    launch_id = launch_id or uuid4().hex
+    control = control or _control.register(launch_id)
+    recorder = recorder or _Recorder(log_cb)
+    if control.cancelled.is_set():
+        raise OpenShellCancelled
+    sandbox_name: str | None = None
+    device: DeviceRecord | None = None
+    created = False
     try:
-        pair_output = _run(
-            device,
-            _pair_command(sandbox_name, service_url, device.name),
-            client=client,
-            timeout=180,
+        device = _device(store, req.backend_device or "")
+        if client is None:
+            from sandbox.trusted_devices import _ssh
+
+            if not _ssh.available(device):
+                raise OpenShellError(
+                    "The Trusted Device's Tailscale address is unknown. Connect it through the Tailscale scan, then retry."
+                )
+        layers = _layers(req)
+        image_repository = published_repository(_owner())
+        recorder.phase("image", "Checking the published OpenShell environment image")
+        digest = _published_digest(image_repository, published_tag(layers=layers))
+        repository = (req.repo or "").strip().rstrip("/") or None
+        base = (req.name or (repository.rsplit("/", 1)[-1] if repository else "") or "sandbox").strip()
+        base = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-") or "sandbox"
+        sandbox_name = _sandbox_name(base)
+        context = workstation_context(req, device, sandbox_name, repository)
+        env_args, labels = _create_arguments(context, req, repository, sandbox_name, device.id)
+        recorder.sandbox(sandbox_name, None)
+        command = _scripts.prepare(
+            image_ref=f"{image_repository}@{digest}",
+            local_image=local_image_tag(digest),
+            policy_b64=base64.b64encode(policy_text().encode("utf-8")).decode("ascii"),
+            name=sandbox_name,
+            env_args=env_args,
+            labels=labels,
         )
-        pairing = _json_between(pair_output, _PAIR_BEGIN, _PAIR_END, "OpenShell did not return a T3 Pairing URL.")
-    except Exception:
-        # Do not leave an unlisted sandbox behind when pairing fails.
-        _run(device, f"openshell sandbox delete {shlex.quote(sandbox_name)} 2>&1 || true", client=client, timeout=120)
+        output = _run_stream(device, command, recorder, control, client=client, timeout=1500)
+        created = True
+        created_json = _json_between(output, _scripts.CREATE_BEGIN, _scripts.CREATE_END, "OpenShell did not return sandbox metadata.")
+        sandbox_name = str(created_json.get("name") or created_json.get("sandbox") or sandbox_name)
+        service_url, device_port = _service_url(created_json), None
+        forwarded = _forward(output)
+        if forwarded:
+            device_port, service_url = forwarded
+        if not service_url:
+            raise OpenShellError(
+                "The OpenShell sandbox started, but its T3 service URL was not reported. "
+                "Check `openshell service list` on the Trusted Device."
+            )
+        if device_port is None and _is_loopback(service_url):
+            cleanup(device, sandbox_name, None, client=client)
+            raise OpenShellError(
+                "The Trusted Device's OpenShell gateway returned a device-local T3 URL. "
+                "Enable Tailscale on the device or configure the OpenShell gateway service domain, then retry."
+            )
+        recorder.sandbox(sandbox_name, device_port)
+        pair = _scripts.pair(
+            name=sandbox_name,
+            base_url=service_url.rstrip("/"),
+            label=f"OpenShell on {device.name}",
+        )
+        pair_output = _run_stream(device, pair, recorder, control, client=client, timeout=600)
+        pairing = _json_between(pair_output, _scripts.PAIR_BEGIN, _scripts.PAIR_END, "OpenShell did not return a T3 Pairing URL.")
+        if control.cancelled.is_set():
+            raise OpenShellCancelled
+        t3_url = service_url.rstrip("/")
+        response = LaunchResponse(
+            sandbox_id=f"openshell-{device.id}-{sandbox_name}",
+            app_name=req.name or base,
+            sandbox_name=sandbox_name,
+            backend="openshell",
+            device_id=device.id,
+            device_name=device.name,
+            t3_url=t3_url,
+            t3_port=T3_PORT,
+            t3_pair_url=_pairing_url(pairing, t3_url),
+            device_port=device_port,
+            cloudflare_enabled=False,
+            is_vm=False,
+        )
+        if not defer_success:
+            recorder.succeed(response)
+        return OpenShellRunning(response=response, device=device)
+    except OpenShellCancelled:
+        # The cancel service owns the terminal state and cleanup, so a killed worker
+        # never reports failure or overwrites a pending-cleanup record.
         raise
-    t3_url = service_url.rstrip("/")
-    t3_pair_url = _pairing_url(pairing, t3_url)
-    response = LaunchResponse(
-        sandbox_id=f"openshell-{device.id}-{sandbox_name}",
-        app_name=req.name or base,
-        sandbox_name=sandbox_name,
-        backend="openshell",
-        device_id=device.id,
-        device_name=device.name,
-        t3_url=t3_url,
-        t3_port=T3_PORT,
-        t3_pair_url=t3_pair_url,
-        device_port=device_port,
-        cloudflare_enabled=False,
-        is_vm=False,
-    )
-    return OpenShellRunning(response=response, device=device)
+    except Exception as exc:
+        if control.cancelled.is_set():
+            raise OpenShellCancelled from None
+        recorder.fail(str(exc))
+        if created and sandbox_name and device is not None:
+            try:
+                cleanup(device, sandbox_name, None, client=client)
+            except Exception:  # noqa: BLE001, S110
+                pass
+        raise
+    finally:
+        _control.unregister(launch_id)
 
 
-def _stop_forward_command(name: str) -> str:
-    """Kill the background `openshell forward service` recorded for a sandbox."""
-    pid_file = "$HOME/.cache/software-factory/openshell-forwards/" + shlex.quote(name) + ".pid"
-    return (
-        f"pid_file={pid_file}; "
-        'if [ -r "$pid_file" ]; then '
-        'pid="$(cat "$pid_file")"; '
-        'if [ -n "$pid" ] && tr "\\0" " " <"/proc/$pid/cmdline" 2>/dev/null | grep -q "openshell forward service"; then '
-        'kill "$pid" 2>/dev/null || true; '
-        'fi; '
-        'rm -f "$pid_file"; '
-        'fi'
-    )
-
-
-def terminate(record, *, store, client=None) -> dict[str, Any]:
-    """Delete one OpenShell sandbox on the device named by its Sandbox Features record."""
-    device_ref = getattr(record, "device_id", None) or ""
-    device = _device(store, device_ref, require_ready=False)
-    name = getattr(record, "sandbox_name", None) or ""
-    if not name:
-        raise OpenShellError("The OpenShell sandbox name is missing from its record.")
-    port = getattr(record, "device_port", None)
-    if port:
-        _run(device, f"openshell forward stop {int(port)} {shlex.quote(name)} 2>&1 || true", client=client, timeout=60)
-    _run(device, _stop_forward_command(name), client=client, timeout=60)
-    output = _run(device, f"openshell sandbox delete {shlex.quote(name)} 2>&1 || true", client=client, timeout=180)
-    if "error" in output.casefold() and name in output:
-        raise OpenShellError(output.strip()[-400:] or "OpenShell did not confirm deletion.")
-    return {"sandbox_id": record.sandbox_id, "terminated": True}
-
-
-def _run(device: DeviceRecord, command: str, *, client=None, timeout: int) -> str:
-    try:
-        tailnet = _tailnet.verified_origin(device.origin)
-        result = (client or _client()).run(
-            device.origin,
-            device.identity,
-            device.session,
-            command,
-            timeout=timeout,
-            tailnet_origin=tailnet,
-        )
-    except Exception as exc:  # noqa: BLE001
-        message = getattr(exc, "message", None) or str(exc)
-        raise OpenShellError(f"The Trusted Device could not run the OpenShell launch ({message}).") from None
-    return str(result.get("output") or "")
-
-
-def _client():
-    from sandbox.t3_device_client import AccessClient
-
-    return AccessClient()
-
-
-def _launch_command(
-    *,
-    device_id: str,
-    image_ref: str,
-    local_image: str,
-    policy: str,
-    name: str,
+def _create_arguments(
     context: WorkstationContext,
-    markdown: str,
     req: LaunchRequest,
     repository: str | None,
-) -> str:
+    sandbox_name: str,
+    device_id: str,
+) -> tuple[str, str]:
+    import shlex
+
     env = context.environment()
     env.update({
         "T3_PORT": str(T3_PORT),
@@ -284,7 +296,7 @@ def _launch_command(
         "WORKSTATION_CONTEXT_B64": base64.b64encode(
             json.dumps(context.document(), separators=(",", ":")).encode("utf-8")
         ).decode("ascii"),
-        "WORKSTATION_CONTEXT_MARKDOWN_B64": base64.b64encode(markdown.encode("utf-8")).decode("ascii"),
+        "WORKSTATION_CONTEXT_MARKDOWN_B64": base64.b64encode(context.markdown().encode("utf-8")).decode("ascii"),
     })
     if repository:
         env["GH_REPO"] = repository
@@ -297,84 +309,90 @@ def _launch_command(
     labels = f"--label factory=software-factory --label device={device_id}"
     if repository:
         labels += f" --label repository={shlex.quote(repository)}"
-    policy_b64 = base64.b64encode(policy.encode("utf-8")).decode("ascii")
-    return f"""set -euo pipefail
-. "$HOME/.config/software-factory/device.env"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-printf '%s' {shlex.quote(policy_b64)} | base64 -d >"$tmp/openshell-policy.yaml"
-if ! docker image inspect {shlex.quote(local_image)} >/dev/null 2>&1; then
-  if ! docker pull {shlex.quote(image_ref)} >"$tmp/pull.log" 2>&1; then
-    tail -100 "$tmp/pull.log" || true
-    exit 1
-  fi
-  docker tag {shlex.quote(image_ref)} {shlex.quote(local_image)}
-fi
-if [ -r "$HOME/.config/software-factory/github_token" ]; then
-  export GH_TOKEN="$(cat "$HOME/.config/software-factory/github_token")"
-fi
-printf '%s\\n' {_CREATE_BEGIN!r}
-create_json="$(openshell sandbox create --name {shlex.quote(name)} --from {shlex.quote(local_image)} --detach --policy "$tmp/openshell-policy.yaml" {env_args} {labels} --expose {T3_PORT} --output json -- /sandbox/.startup/openshell-startup.sh)"
-printf '%s\\n' "$create_json"
-printf '%s\\n' {_CREATE_END!r}
-url="$(printf '%s' "$create_json" | grep -oE 'https?://[^"]+' | head -n 1 || true)"
-case "$url" in
-  *localhost*|*127.0.0.1*)
-    ip="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
-    if [ -z "$ip" ]; then ip="$(hostname -I 2>/dev/null | awk '{{print $1}}')"; fi
-    if [ -n "$ip" ]; then
-      port=$((18000 + ($$ % 1000)))
-      mkdir -p "$HOME/.cache/software-factory/openshell-forwards"
-      nohup openshell forward service --target-port {T3_PORT} --local "$ip:$port" {shlex.quote(name)} >"$tmp/forward.log" 2>&1 &
-      printf '%s\\n' "$!" >"$HOME/.cache/software-factory/openshell-forwards/{name}.pid"
-      for _ in $(seq 1 30); do
-        if curl -fsS --max-time 2 "http://$ip:$port/.well-known/t3/environment" >/dev/null 2>&1; then
-          printf '%s\\n' "{_FORWARD} $port http://$ip:$port"
-          break
-        fi
-        sleep 1
-      done
-    fi
-    ;;
-esac
-"""
+    return env_args, labels
 
 
-def _pair_command(name: str, service_url: str, device_name: str) -> str:
-    origin = service_url.split("/", 3)
-    base_url = "/".join(origin[:3])
-    label = shlex.quote(f"OpenShell on {device_name}")
-    write_runtime = f"""import json, pathlib, sys
-base = pathlib.Path('/sandbox/.t3')
-base.mkdir(parents=True, exist_ok=True)
-(base / 'public_url').write_text(sys.argv[1] + '\\n')
-runtime = base / 'userdata' / 'server-runtime.json'
-if runtime.is_file():
-    data = json.loads(runtime.read_text())
-    data['devUrl'] = sys.argv[1]
-    runtime.write_text(json.dumps(data, indent=2))
-"""
-    return f"""set -euo pipefail
-openshell sandbox exec -n {shlex.quote(name)} --no-login-shell -- python3 -c {shlex.quote(write_runtime)} {shlex.quote(base_url)}
-printf '%s\\n' {_PAIR_BEGIN!r}
-pairing=""
-for attempt in $(seq 1 30); do
-  if pairing="$(openshell sandbox exec -n {shlex.quote(name)} --no-login-shell --env HOME=/sandbox -- /usr/local/bin/t3 auth pairing create --base-dir /sandbox/.t3 --ttl 24h --label {label} --base-url {shlex.quote(base_url)} --json 2>&1)"; then
-    break
-  fi
-  sleep 2
-done
-printf '%s\\n' "$pairing"
-printf '%s\\n' {_PAIR_END!r}
-"""
+def _run_stream(
+    device: DeviceRecord,
+    command: str,
+    recorder: LaunchRecorder | _Recorder,
+    control: _control.LaunchControl,
+    *,
+    client=None,
+    timeout: int,
+) -> str:
+    from sandbox.host_config._errors import Rejected, Unavailable
+    from sandbox.trusted_devices._models import TrustedDeviceError
+
+    if control.cancelled.is_set():
+        raise OpenShellCancelled
+    try:
+        stream = _transport.stream(device, command, client=client, timeout=timeout)
+        control.attach(stream)
+        lines: list[str] = []
+        try:
+            for line in stream:
+                if control.cancelled.is_set():
+                    break
+                clean = _ANSI.sub("", line)
+                lines.append(clean)
+                recorder.log(clean)
+            code = stream.wait()
+        finally:
+            control.detach(stream)
+            try:
+                stream.close()
+            except Exception:  # noqa: BLE001, S110
+                pass
+    except (TrustedDeviceError, Rejected, Unavailable) as exc:
+        raise OpenShellError(str(exc)) from None
+    if control.cancelled.is_set():
+        raise OpenShellCancelled
+    if code:
+        tail = "\n".join(lines[-40:]).strip()
+        raise OpenShellError(tail[-1500:] or f"The Trusted Device command exited {code}.")
+    return "\n".join(lines)
+
+
+def cleanup(device: DeviceRecord, name: str, port: int | None, *, client=None) -> str:
+    """Delete one sandbox and its forward; safe to repeat after a partial launch."""
+    result = _transport.run(device, _scripts.cleanup(name=name, port=port), client=client, timeout=180)
+    return str(result.get("output") or "")
+
+
+def terminate(record, *, store, client=None) -> dict[str, Any]:
+    """Delete one OpenShell sandbox on the device named by its Sandbox Features record."""
+    device_ref = getattr(record, "device_id", None) or ""
+    device = _device(store, device_ref, require_ready=False)
+    name = getattr(record, "sandbox_name", None) or ""
+    if not name:
+        raise OpenShellError("The OpenShell sandbox name is missing from its record.")
+    port = getattr(record, "device_port", None)
+    output = cleanup(device, name, port, client=client)
+    if "error" in output.casefold() and name in output:
+        raise OpenShellError(output.strip()[-400:] or "OpenShell did not confirm deletion.")
+    return {"sandbox_id": record.sandbox_id, "terminated": True}
+
+
+def _service_url(created: dict) -> str | None:
+    urls = created.get("service_urls")
+    if isinstance(urls, dict):
+        for value in urls.values():
+            if isinstance(value, str) and value.startswith("http"):
+                return value
+    for key in ("service_url", "url"):
+        value = created.get(key)
+        if isinstance(value, str) and value.startswith("http"):
+            return value
+    return None
 
 
 def _forward(output: str) -> tuple[int, str] | None:
     """Read the device-bound Tailscale forward a local OpenShell service needed."""
     for line in reversed(output.splitlines()):
-        if not line.startswith(_FORWARD):
+        if not line.startswith(_scripts.FORWARD):
             continue
-        parts = line[len(_FORWARD):].split()
+        parts = line[len(_scripts.FORWARD):].split()
         if len(parts) == 2 and parts[0].isdigit() and parts[1].startswith("http"):
             return int(parts[0]), parts[1]
     return None
@@ -396,9 +414,6 @@ def _json_between(output: str, begin: str, end: str, error: str) -> dict:
     try:
         value = json.loads(body)
     except ValueError:
-        # The CLI writes provisioning progress to stderr, which a terminal
-        # merges with the JSON on stdout. Ignore surrounding progress lines and
-        # parse the first JSON object in the marked region.
         decoder = json.JSONDecoder()
         value = None
         for index, character in enumerate(body):
@@ -416,27 +431,6 @@ def _json_between(output: str, begin: str, end: str, error: str) -> dict:
     if not isinstance(value, dict):
         raise OpenShellError(error)
     return value
-
-
-def _service_url(payload: dict) -> str | None:
-    urls = payload.get("service_urls") or payload.get("serviceUrls") or payload.get("services")
-    if isinstance(urls, dict):
-        for value in urls.values():
-            if isinstance(value, str) and value.startswith("http"):
-                return value
-            if isinstance(value, dict) and isinstance(value.get("url"), str):
-                return value["url"]
-    if isinstance(urls, list):
-        for item in urls:
-            if isinstance(item, dict) and isinstance(item.get("url"), str):
-                return item["url"]
-            if isinstance(item, str) and item.startswith("http"):
-                return item
-    for key in ("url", "t3_url", "service_url"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.startswith("http"):
-            return value
-    return None
 
 
 def _pairing_url(payload: dict, t3_url: str) -> str:

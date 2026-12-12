@@ -299,7 +299,11 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/sandboxes` | Basic | Launch with dashboard payload (`mode`, repo/name, options) |
 | `GET` | `/api/sandboxes/costs` | Basic | Query per-sandbox accrued Modal spend with TTL caching |
 | `GET` | `/api/billing/summary` | Basic | Modal-reported Workspace usage and applied credits for a Modal Profile or distinct workspaces with `profile=all` |
-| `POST` | `/api/sandboxes/stream` | Basic | Launch with SSE progress events (`log`, `done`, or `error`) |
+| `POST` | `/api/sandboxes/stream` | Basic | Launch with SSE progress events (`started`, `log`, `done`, `error`, `cancelled`, or `cleanup_pending`); an OpenShell launch is tracked by `launch_id` |
+| `GET` | `/api/sandbox-launches/active` | Basic | List tracked OpenShell launches that have not reached a terminal state |
+| `GET` | `/api/sandbox-launches/{launch_id}` | Basic | Read a tracked OpenShell launch record and its redacted transcript |
+| `GET` | `/api/sandbox-launches/{launch_id}/stream` | Basic | Replay a tracked launch transcript and follow it to its terminal state |
+| `POST` | `/api/sandbox-launches/{launch_id}/cancel` | Basic | Cancel an active OpenShell launch and clean up its sandbox, forward, and PID file |
 | `POST` | `/api/sandboxes/{sandbox_id}/terminate` | Basic | Terminate an instance |
 | `POST` | `/api/sandboxes/{sandbox_id}/snapshot` | Basic | Capture snapshot when source sandbox has a recorded launch configuration (409 otherwise), with name, TTL, timeout, and optional termination |
 | `GET` | `/api/sandboxes/{sandbox_id}/t3-links` | Basic | List recorded T3 Code Server **Pairing URLs** and active/used/expired statuses |

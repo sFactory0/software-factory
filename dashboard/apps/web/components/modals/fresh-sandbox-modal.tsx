@@ -26,6 +26,35 @@ import { LaunchSignInPreview } from "./launch-sign-in-preview";
 import { FreshDialogLaunchOptions, ProfileOptionSelect, SandboxBackendSelect } from "./launch-option-controls";
 import { trustedDevicesApi } from "@/lib/trusted-devices-api";
 
+const ACTIVE_LAUNCH_KEY = "factory.openshell.active-launch";
+
+function activeLaunchStorage(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readActiveLaunch(): string | null {
+  return activeLaunchStorage()?.getItem(ACTIVE_LAUNCH_KEY) ?? null;
+}
+
+function writeActiveLaunch(launchId: string): void {
+  activeLaunchStorage()?.setItem(ACTIVE_LAUNCH_KEY, launchId);
+}
+
+function clearActiveLaunch(): void {
+  activeLaunchStorage()?.removeItem(ACTIVE_LAUNCH_KEY);
+}
+
+function browserLaunchId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `launch-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export interface FreshSandboxModalProps {
   open: boolean;
   profiles: ProfileInfo[];
@@ -106,7 +135,6 @@ function FreshSandboxModalContent({
   useEffect(() => {
     if (!autoSelectionApplies || !automaticSelection || automaticSelection.profile === profile) return;
     // The controller result is external state; sync the form's selected profile to it.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setAcceptedProfile(null);
     setOptionValues((previous) => ({ ...previous, profile: automaticSelection.profile }));
   }, [autoSelectionApplies, automaticSelection, profile]);
@@ -132,6 +160,114 @@ function FreshSandboxModalContent({
     return () => controller.abort();
   }, [openShell]);
 
+  useEffect(() => {
+    if (!openShell) return;
+    const saved = readActiveLaunch();
+    if (!saved) return;
+    let mounted = true;
+    setLaunchId(saved);
+    setSubmitting(true);
+    setLogs(["Reconnecting to the OpenShell launch…"]);
+    void (async () => {
+      try {
+        const response = await fetch(`/api/sandbox-launches/${saved}`, { cache: "no-store" });
+        if (!response.ok) throw new Error("This launch is no longer available.");
+        const record = (await response.json()) as {
+          status: string;
+          logs?: string[];
+          response?: LaunchResponse;
+          error?: string | null;
+        };
+        if (!mounted) return;
+        const seen = record.logs ?? [];
+        setLogs(seen.length ? seen : ["Reconnecting to the OpenShell launch…"]);
+        if (record.status === "ready" && record.response) {
+          clearActiveLaunch();
+          setSubmitting(false);
+          onLaunched(record.response, seen);
+          return;
+        }
+        if (record.status === "failed") {
+          clearActiveLaunch();
+          setSubmitting(false);
+          setLogs([...seen, `❌ ${record.error || "The launch failed."}`]);
+          return;
+        }
+        if (record.status === "cancelled" || record.status === "cleanup_pending") {
+          clearActiveLaunch();
+          setSubmitting(false);
+          setCancelled(true);
+          setLogs([...seen, `🛑 ${record.error || "Launch cancelled."}`]);
+          return;
+        }
+        await followLaunchStream(saved, seen);
+      } catch (error) {
+        if (!mounted) return;
+        clearActiveLaunch();
+        setSubmitting(false);
+        setLogs((current) => [...current, `❌ ${error instanceof Error ? error.message : "Reconnect failed."}`]);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+    // The stream is followed once per mount; handleLaunch follows its own request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openShell]);
+
+  async function followLaunchStream(id: string, initial: string[]) {
+    const response = await fetch(`/api/sandbox-launches/${id}/stream`, { cache: "no-store" });
+    if (!response.ok) throw new Error("The launch log could not be reopened.");
+    const lines = [...initial];
+    let finished = false;
+    await consumeSseStream(response, (event) => {
+      if (event.type === "log") {
+        lines.push(event.message);
+        setLogs([...lines]);
+        return;
+      }
+      if (event.type === "done") {
+        finished = true;
+        clearActiveLaunch();
+        setSubmitting(false);
+        onLaunched(event.response, [...lines]);
+        return;
+      }
+      if (event.type === "cancelled") {
+        finished = true;
+        clearActiveLaunch();
+        setSubmitting(false);
+        setCancelling(false);
+        setCancelled(true);
+        setLogs([...lines, `🛑 ${event.detail || "Launch cancelled."}`]);
+        return;
+      }
+      if (event.type === "cleanup_pending") {
+        finished = true;
+        clearActiveLaunch();
+        setSubmitting(false);
+        setCancelling(false);
+        setCancelled(true);
+        setLogs([...lines, `⚠️ ${event.detail || "Cancellation requested; cleanup is pending on the device."}`]);
+        onToast(event.detail || "Cleanup is pending on the device.", "error");
+        return;
+      }
+      if (event.type === "error") {
+        finished = true;
+        clearActiveLaunch();
+        setSubmitting(false);
+        setCancelling(false);
+        setLogs([...lines, `❌ ${event.detail || "The launch failed."}`]);
+        onToast(event.detail || "The launch failed.", "error");
+      }
+    });
+    if (!finished) {
+      setSubmitting(false);
+      setCancelling(false);
+      setLogs([...lines, "⚠️ Connection closed. Reopen this dialog to resume the launch log."]);
+    }
+  }
+
   const recordedUsage = recordedUsageForProfile(
     profile,
     allProfilesState.data,
@@ -148,6 +284,10 @@ function FreshSandboxModalContent({
   const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect);
   const [submitting, setSubmitting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
+  const [launchId, setLaunchId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const logPinnedRef = useRef(true);
   const [signInView, setSignInView] = useState(emptySignInPreview);
   const [signInObserver] = useState(() => createSignInPreviewObserver((...args) => fetch(...args), setSignInView));
   const reviewedSignIns = reviewedSignInPreview(signInView, profile);
@@ -168,7 +308,7 @@ function FreshSandboxModalContent({
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (logBoxRef.current) {
+    if (logPinnedRef.current && logBoxRef.current) {
       logBoxRef.current.scrollTop = logBoxRef.current.scrollHeight;
     }
   }, [logs]);
@@ -188,7 +328,14 @@ function FreshSandboxModalContent({
       return;
     }
 
+    const requestId = openShell ? browserLaunchId() : null;
     setSubmitting(true);
+    setCancelling(false);
+    setCancelled(false);
+    if (requestId) {
+      setLaunchId(requestId);
+      writeActiveLaunch(requestId);
+    }
     const streamLogs: string[] = ["Initiating sandbox launch pipeline..."];
     setLogs(streamLogs);
     const optionPayload = buildFreshOptionPayload(optionValues, mode);
@@ -212,38 +359,84 @@ function FreshSandboxModalContent({
           testing,
           name: name.trim() || null,
           t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3ConnectRequested),
+          launch_id: requestId,
           ...optionPayload,
         }),
       });
 
       if (!res.ok) {
+        clearActiveLaunch();
         const err = await extractApiError(res);
         throw new Error(err.message);
       }
 
       let completed = false;
+      let wasCancelled = false;
       await consumeSseStream(res, (evt) => {
-        if (evt.type === "log") {
+        if (evt.type === "started") {
+          setLaunchId(evt.launch_id);
+          writeActiveLaunch(evt.launch_id);
+        } else if (evt.type === "log") {
           streamLogs.push(evt.message);
           setLogs([...streamLogs]);
         } else if (evt.type === "done") {
           completed = true;
+          clearActiveLaunch();
           onLaunched(evt.response, [...streamLogs]);
+        } else if (evt.type === "cancelled") {
+          completed = true;
+          wasCancelled = true;
+          clearActiveLaunch();
+          setCancelled(true);
+          streamLogs.push(`🛑 ${evt.detail || "Launch cancelled."}`);
+          setLogs([...streamLogs]);
+        } else if (evt.type === "cleanup_pending") {
+          completed = true;
+          wasCancelled = true;
+          clearActiveLaunch();
+          setCancelled(true);
+          streamLogs.push(`⚠️ ${evt.detail || "Cancellation requested; cleanup is pending on the device."}`);
+          setLogs([...streamLogs]);
         } else if (evt.type === "error") {
+          clearActiveLaunch();
           throw new Error(evt.detail || "Fresh sandbox launch failed");
         }
       });
 
       if (!completed) {
-        throw new Error("Connection closed before provisioning completed.");
+        if (openShell) {
+          setLogs([...streamLogs, "⚠️ Connection closed. Reopen this dialog to resume the launch log."]);
+        } else {
+          throw new Error("Connection closed before provisioning completed.");
+        }
       }
+      if (wasCancelled) return;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
-      await signInObserver.load(profile);
+      if (!openShell) await signInObserver.load(profile);
     } finally {
       setSubmitting(false);
+      setCancelling(false);
+    }
+  }
+
+  async function handleCancelLaunch() {
+    if (!launchId || cancelling) return;
+    setCancelling(true);
+    setLogs((current) => [...current, "Cancellation requested; stopping the launch and cleaning up…"]);
+    try {
+      const response = await fetch(`/api/sandbox-launches/${launchId}/cancel`, { method: "POST" });
+      if (!response.ok) {
+        const err = await extractApiError(response);
+        throw new Error(err.message);
+      }
+    } catch (error) {
+      setCancelling(false);
+      const message = error instanceof Error ? error.message : "Cancellation failed.";
+      setLogs((current) => [...current, `❌ ${message}`]);
+      onToast(message, "error");
     }
   }
 
@@ -470,6 +663,11 @@ function FreshSandboxModalContent({
                 <div
                   id="fresh-launch-log-box"
                   ref={logBoxRef}
+                  onScroll={() => {
+                    const box = logBoxRef.current;
+                    if (!box) return;
+                    logPinnedRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+                  }}
                   className="bg-surface-dark text-on-dark rounded-lg p-3 font-mono text-xs h-36 overflow-y-auto border border-surface-dark-elevated space-y-1 select-text break-words"
                 >
                   {logs.map((line, idx) => (
@@ -488,8 +686,11 @@ function FreshSandboxModalContent({
                   ))}
                   {submitting && (
                     <div className="text-accent-amber animate-pulse text-[11px]">
-                      Provisioning sandbox in background...
+                      {cancelling ? "Cancelling and cleaning up…" : "Provisioning sandbox in background..."}
                     </div>
+                  )}
+                  {cancelled && !submitting && (
+                    <div className="text-warning text-[11px]">Cancelled</div>
                   )}
                 </div>
               </div>
@@ -516,14 +717,25 @@ function FreshSandboxModalContent({
         )}
 
         <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-hairline flex-shrink-0">
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={onClose}
-            className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg bg-surface-soft hover:bg-surface-card border border-hairline text-sm text-ink disabled:opacity-50"
-          >
-            Cancel
-          </button>
+          {openShell && submitting ? (
+            <button
+              type="button"
+              disabled={cancelling}
+              onClick={() => void handleCancelLaunch()}
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg bg-surface-soft hover:bg-surface-card border border-hairline text-sm text-ink disabled:opacity-50"
+            >
+              {cancelling ? "Cancelling…" : "Cancel Launch"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-lg bg-surface-soft hover:bg-surface-card border border-hairline text-sm text-ink disabled:opacity-50"
+            >
+              {cancelled ? "Close" : "Cancel"}
+            </button>
+          )}
           <button
             type="button"
             disabled={!canLaunch}

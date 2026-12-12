@@ -78,11 +78,19 @@ openshell_state() {
 	if [ -r /sys/kernel/security/lsm ] && grep -qw landlock /sys/kernel/security/lsm 2>/dev/null; then
 		landlock="yes"
 	fi
+	tailscale_ssh="missing"
+	if command -v tailscale >/dev/null 2>&1; then
+		if tailscale status --json 2>/dev/null | grep -q 'https://tailscale.com/cap/ssh'; then
+			tailscale_ssh="ready"
+		else
+			tailscale_ssh="disabled"
+		fi
+	fi
 	ready="no"
-	if [ "$arch" = "x86_64" ] && [ "$docker_state" = "ready" ] && [ "$openshell_cli" = "ready" ] && [ "$landlock" = "yes" ]; then
+	if [ "$arch" = "x86_64" ] && [ "$docker_state" = "ready" ] && [ "$openshell_cli" = "ready" ] && [ "$landlock" = "yes" ] && [ "$tailscale_ssh" = "ready" ]; then
 		ready="yes"
 	fi
-	printf 'arch=%s docker=%s openshell=%s landlock=%s ready=%s\n' "$arch" "$docker_state" "$openshell_cli" "$landlock" "$ready"
+	printf 'arch=%s docker=%s openshell=%s landlock=%s tailscale_ssh=%s ready=%s\n' "$arch" "$docker_state" "$openshell_cli" "$landlock" "$tailscale_ssh" "$ready"
 }
 
 write_workstation_context() {
@@ -93,6 +101,7 @@ write_workstation_context() {
 	docker_state="$(printf '%s\n' "$state" | sed -n 's/.*docker=\([^ ]*\).*/\1/p')"
 	openshell_cli="$(printf '%s\n' "$state" | sed -n 's/.*openshell=\([^ ]*\).*/\1/p')"
 	landlock="$(printf '%s\n' "$state" | sed -n 's/.*landlock=\([^ ]*\).*/\1/p')"
+	tailscale_ssh="$(printf '%s\n' "$state" | sed -n 's/.*tailscale_ssh=\([^ ]*\).*/\1/p')"
 	ready="$(printf '%s\n' "$state" | sed -n 's/.*ready=\([^ ]*\).*/\1/p')"
 	capabilities="docker"
 	if [ "$openshell_cli" = "ready" ] && [ "$docker_state" = "ready" ]; then
@@ -113,7 +122,7 @@ write_workstation_context() {
   "device_id": "$device_id",
   "hostname": "$hostname",
   "platform": {"os": "Linux", "arch": "$arch"},
-  "openshell": {"ready": "$ready", "docker": "$docker_state", "cli": "$openshell_cli", "landlock": "$landlock"},
+  "openshell": {"ready": "$ready", "docker": "$docker_state", "cli": "$openshell_cli", "landlock": "$landlock", "tailscale_ssh": "$tailscale_ssh"},
   "capabilities": $capabilities_json
 }
 EOF
@@ -128,7 +137,7 @@ You are on a **Trusted Device**.
 - Device id: \`$device_id\`
 - Hostname: \`$hostname\`
 - Platform: Linux $arch
-- OpenShell: $ready (Docker $docker_state, CLI $openshell_cli)
+- OpenShell: $ready (Docker $docker_state, CLI $openshell_cli, Tailscale SSH $tailscale_ssh)
 
 This identity describes where you run, not what you may access: a sandbox's access is separate from this device's access. Factory Host and GitHub access belong to this Trusted Device.
 EOF
@@ -340,11 +349,13 @@ run_status() {
 	docker_state="$(printf '%s\n' "$state" | sed -n 's/.*docker=\([^ ]*\).*/\1/p')"
 	openshell_cli="$(printf '%s\n' "$state" | sed -n 's/.*openshell=\([^ ]*\).*/\1/p')"
 	landlock="$(printf '%s\n' "$state" | sed -n 's/.*landlock=\([^ ]*\).*/\1/p')"
+	tailscale_ssh="$(printf '%s\n' "$state" | sed -n 's/.*tailscale_ssh=\([^ ]*\).*/\1/p')"
 	ready="$(printf '%s\n' "$state" | sed -n 's/.*ready=\([^ ]*\).*/\1/p')"
 	status_line arch "$arch"
 	status_line docker "$docker_state"
 	status_line openshell "$openshell_cli"
 	status_line landlock "$landlock"
+	status_line tailscale_ssh "$tailscale_ssh"
 	status_line openshell_ready "$ready"
 	write_workstation_context "$DEVICE_ID"
 	printf '__SF_DEVICE_OK__ status\n'

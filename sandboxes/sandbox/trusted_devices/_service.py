@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from shared.image import T3_VERSION
 
-from . import _bundle, _commands, _host_access, _state, _tailnet, _tailscale_service
+from . import _bundle, _commands, _host_access, _ssh, _state, _tailnet, _tailscale_service, _transport
 from ._models import DeviceRecord, DeviceState, TrustedDeviceError, now_iso, public_device
 
 _INSTALL_TTL_SECONDS = 15 * 60
@@ -224,12 +224,11 @@ def install(store, device_id: str, *, client=None) -> dict:
             )
         token = _bundle.new_token()
         command = _commands.install_command(origin, device_id, token)
-        tailnet = _tailnet.verified_origin(row.origin)
+        if client is not None or not _ssh.available(row):
+            _tailnet.verified_origin(row.origin)
         _save(store, device_id, lambda target: _installing(target, token))
         try:
-            result = (client or _client()).run(
-                row.origin, row.identity, row.session, command, timeout=240, tailnet_origin=tailnet,
-            )
+            result = _transport.run(row, command, client=client, timeout=240)
         except Exception as exc:  # noqa: BLE001
             _raise_remote(store, device_id, "install", exc)
         output = str(result.get("output") or "")
@@ -294,11 +293,9 @@ def _agent_run(store, device_id: str, action: str, command: str, *, client=None,
     with _lock(store, device_id):
         row = _record(_state.read(store), device_id)
         try:
-            tailnet = _tailnet.verified_origin(row.origin)
-            result = (client or _client()).run(row.origin, row.identity, row.session, command, timeout=timeout, tailnet_origin=tailnet)
+            return _transport.run(row, command, client=client, timeout=timeout)
         except Exception as exc:  # noqa: BLE001
             _raise_remote(store, device_id, action, exc)
-        return result
 
 
 def test(store, device_id: str, *, client=None) -> dict:
@@ -376,10 +373,7 @@ def remove(store, device_id: str, *, client=None) -> dict:
             row = _save(store, device_id, lambda target: _host_key_removed(target))
         if not row.device_cleaned:
             try:
-                tailnet = _tailnet.verified_origin(row.origin)
-                result = (client or _client()).run(
-                    row.origin, row.identity, row.session, _commands.agent_remove_command(), timeout=120, tailnet_origin=tailnet,
-                )
+                result = _transport.run(row, _commands.agent_remove_command(), client=client, timeout=120)
             except Exception as exc:  # noqa: BLE001
                 code = getattr(exc, "code", "")
                 message = f"Factory Host access was revoked, but the device was not reached. {exc}" if isinstance(exc, TrustedDeviceError) else {
