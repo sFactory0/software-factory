@@ -211,7 +211,12 @@ _Avoid_: Unqualified project
 An application deployed to the Factory Host and exposed through the Host Ingress Proxy. Its deployment identity and lifetime are independent of Builder Workspaces and Development Sandboxes.
 
 **Staging Environment**:
-A Factory Project's Hosted App together with the Resource Plane resources it uses. It is the project's only hosted environment, so it may hold real data; no production environment is defined.
+A Factory Project's Hosted App on the Factory Host together with the Resource Plane resources it uses. It is the project's hosted environment when the project does not use Vercel Hosting. A project uses either a Staging Environment or Vercel Hosting.
+_Avoid_: production environment
+
+**Vercel Hosting**:
+A Factory Project's web app deployed to Vercel on request, instead of to a Staging Environment on the Factory Host. The Factory Dashboard shows its Vercel URL, deployment status, and deployed commit; commits, pull requests, and merges start no Vercel build. It is not the Staging Factory, the Live Factory, or the Factory Dashboard's own URL.
+_Avoid_: production environment, Factory Host production, Vercel deploy
 
 **Local Environment**:
 Where a Factory Project runs against locally run database and object-storage services on the operator's machine or a VM Sandbox, rather than against the Resource Plane.

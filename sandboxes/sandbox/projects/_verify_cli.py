@@ -27,6 +27,8 @@ from sandbox.projects._sandbox_guard import inside_sandbox
 from sandbox.projects._verify import VerifyDeps, verify_project
 from sandbox.projects._verify_report import VerifyFailure, render_report
 from sandbox.staging_env import read_staging_env
+from sandbox.vercel import VercelHostingStore
+from sandbox.vercel._github import FACTORY_IMAGE_WORKFLOW
 
 
 def add_verify_parser(commands: Any) -> None:
@@ -38,8 +40,9 @@ def add_verify_parser(commands: Any) -> None:
             "package manager and lockfile, typecheck and production build), confirm the payload files match their "
             "package versions, report the Clean-Room Run as skipped while frozen by ADR 0144, deploy to the Staging "
             "Environment with deploy-app, and read "
-            "/api/health. Only if all of that passes does it record each feature's installed version and the verified "
-            "commit in the Project Feature Manifest. It needs the Factory Host's deploy credentials. It may run on an "
+            "/api/health. A project linked to Vercel hosting reports those two steps as skipped instead. Only if all "
+            "of that passes does it record each feature's installed version and the verified commit in the Project "
+            "Feature Manifest. A Factory Host deploy needs the Factory Host's deploy credentials. It may run on an "
             "operator machine, a Factory Host, or a sandbox launched for the factory repository; project sandboxes "
             "are refused. With no feature, it verifies every factory package the project has installed."
         ),
@@ -54,8 +57,13 @@ def add_verify_parser(commands: Any) -> None:
 def check_deploy_environment(
     environ: Mapping[str, str] | None = None, factory_root: Path | None = None, *,
     owner: str | None = None, repo: str | None = None, token: str | None = None, staging_reader=read_staging_env,
+    vercel_hosted: bool = False,
 ) -> None:
-    """Require deploy access and refuse project sandboxes while permitting factory-repository sandboxes."""
+    """Require deploy access and refuse project sandboxes while permitting factory-repository sandboxes.
+
+    A Vercel-hosted project is not deployed to the Factory Host, so it needs GitHub access but not the host's
+    SSH key, App Base Domain, or pinned host key.
+    """
     environ = os.environ if environ is None else environ
     if inside_sandbox(environ) and environ.get(FACTORY_REPOSITORY_SANDBOX_ENV) != "1":
         raise VerifyFailure("preflight", "verify deploys with the Factory Host's credentials. Project sandboxes are "
@@ -65,12 +73,13 @@ def check_deploy_environment(
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     try:
         resolve_factory_credentials(repo_root=root, env=dotenv, mutate_environ=True)
-        ssh_config = resolve_vps_ssh_config(dotenv=dotenv)
-        resolve_apps_base_domain(dotenv=dotenv)
-        host_key.ensure_known_hosts(ssh_config)  # stop now, not after the gate, when the Factory Host key is not pinned
+        if not vercel_hosted:
+            ssh_config = resolve_vps_ssh_config(dotenv=dotenv)
+            resolve_apps_base_domain(dotenv=dotenv)
+            host_key.ensure_known_hosts(ssh_config)  # stop now, not after the gate, when the Factory Host key is not pinned
     except (ValueError, OSError, HostKeyError) as exc:
         raise VerifyFailure("preflight", f"verify deploys, so it needs the Factory Host's deploy credentials: {exc}") from None
-    if owner and repo and token:
+    if owner and repo and token and not vercel_hosted:
         try:
             staging_reader(open_project_record_store(), repo)
         except Exception as exc:  # noqa: BLE001 - preserve the reader's value-free diagnosis
@@ -78,14 +87,33 @@ def check_deploy_environment(
 
 
 def build_deps(owner: str, repo: str, token: str) -> VerifyDeps:
+    records = open_project_record_store()
+    hosting = VercelHostingStore(records)
+
+    def hosted() -> bool:
+        try:
+            return hosting.read(repo) is not None
+        except Exception as exc:  # noqa: BLE001 - a Project Store failure is a preflight failure, not a crash
+            raise VerifyFailure("preflight", f"Vercel Hosting record could not be read: {scrub(str(exc), (token,))}") from None
+
     return VerifyDeps(
-        preflight=lambda: check_deploy_environment(owner=owner, repo=repo, token=token),
+        preflight=lambda: check_deploy_environment(owner=owner, repo=repo, token=token, vercel_hosted=hosted()),
         head=lambda: get_default_branch_revision(owner, repo, token),
         fetch=lambda commit, dest: fetch_full_checkout(owner, repo, commit, token, dest),
         run=run_command, registry=load_registry(),
-        manifests=ProjectManifestStore(open_project_record_store()),
+        manifests=ProjectManifestStore(records),
         deploy=deploy_app, receipts=InventoryReceiptStore(), secrets=(token,),
+        vercel_hosting=hosted,
+        # Preflight reports an unreadable Project Store; do not crash while building the dependencies.
+        optional_payload=(FACTORY_IMAGE_WORKFLOW,) if _linked_quietly(hosted) else (),
     )
+
+
+def _linked_quietly(hosted) -> bool:
+    try:
+        return hosted()
+    except VerifyFailure:
+        return False
 
 
 def run_verify(args: argparse.Namespace, credentials: Callable[[], tuple[str, str]], *,

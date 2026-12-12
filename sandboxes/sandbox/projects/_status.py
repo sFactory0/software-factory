@@ -179,7 +179,8 @@ def installed_section(registry: FeatureRegistry | None, checkout: Path | None) -
     )
 
 
-def payload_section(registry: FeatureRegistry | None, checkout: Path | None) -> StatusSection:
+def payload_section(registry: FeatureRegistry | None, checkout: Path | None,
+                    *, optional: tuple[str, ...] = ()) -> StatusSection:
     """Whether the portable payload matches the installed package versions."""
     if checkout is None:
         return StatusSection("payload", "Payload files", "installed packages", "absent",
@@ -188,7 +189,7 @@ def payload_section(registry: FeatureRegistry | None, checkout: Path | None) -> 
         return StatusSection("payload", "Payload files", "installed packages", "unknown",
                              error="The Feature Registry could not be read.")
     try:
-        report = sync_project(checkout, registry, check=True)
+        report = sync_project(checkout, registry, check=True, optional=optional)
     except SyncError as exc:
         return StatusSection("payload", "Payload files", "installed packages", "unknown", error=str(exc))
     if not report.changes:
@@ -320,13 +321,33 @@ def host_status(
     remote = None
     if owner and token:
         remote = lambda: get_default_branch_revision(owner, repo, token)  # noqa: E731
-    sections = [instruction, recorded, remote_section(remote, token=token),
-                deployment_section(repo, feature_ids, base_domain=base_domain, fetch=fetch)]
+    sections = [instruction, recorded, remote_section(remote, token=token)]
+    sections.append(vercel_deployment_section(store, repo) or
+                    deployment_section(repo, feature_ids, base_domain=base_domain, fetch=fetch))
     return build_status(repo, sections)
+
+
+def vercel_deployment_section(store: Any, repo: str) -> StatusSection | None:
+    """A Vercel-hosted project's deployed environment is Vercel, not a Factory Host Hosted App."""
+    try:
+        from sandbox.vercel import VercelHostingStore
+
+        record = VercelHostingStore(store.store).read(repo)
+    except Exception:  # noqa: BLE001 - an unreadable link leaves the normal Hosted App report in place
+        return None
+    if record is None:
+        return None
+    return StatusSection(
+        "deployment", "Deployed app", "Vercel hosting", "known",
+        (f"Vercel project: {record['project_name']}",
+         f"Production branch: {record.get('branch') or 'main'}",
+         "Deploy on request from the Factory Dashboard."),
+        facts={"provider": "vercel", "project": record["project_name"], "branch": record.get("branch")},
+    )
 
 
 __all__ = [
     "ProjectStatus", "StatusSection", "build_status", "checkout_section", "deployment_section",
     "host_status", "installed_section", "instruction_section", "payload_section",
-    "recorded_section", "remote_section", "render_status", "status_as_dict",
+    "recorded_section", "remote_section", "render_status", "status_as_dict", "vercel_deployment_section",
 ]

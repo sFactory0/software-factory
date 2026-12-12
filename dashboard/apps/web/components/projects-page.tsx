@@ -25,6 +25,7 @@ import { ProjectEnvironmentsPanel } from "@/components/projects/project-environm
 import { ProjectIntegrationPanel } from "@/components/projects/project-integration-panel";
 import { ProjectMethodPanel } from "@/components/projects/project-method-panel";
 import { ProjectStatusPanel } from "@/components/projects/project-status-panel";
+import { ProjectVercelPanel } from "@/components/projects/project-vercel-panel";
 import { useSearchQuery } from "@/components/search-query";
 import { DashboardContext } from "@/hooks/use-dashboard";
 import { useModule } from "@/hooks/use-module";
@@ -639,6 +640,14 @@ function ProjectsWorkspace({
                 loading={statusLoading}
                 error={statusError}
                 onCheck={() => void handleStatus()}
+              />
+
+              <ProjectVercelPanel
+                key={`vercel-${activeProject.repo}`}
+                repo={activeProject.repo}
+                initial={activeDetail?.vercel ?? null}
+                onReload={() => loadDetail(activeProject.repo)}
+                onNotify={onNotify}
               />
 
               <ProjectDetectionPanel

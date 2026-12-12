@@ -247,7 +247,7 @@ def _overwrite_paths(overwrite: Iterable[str], wanted: list[PayloadFile]) -> fro
 
 
 def sync_project(project: Path, registry: FeatureRegistry, *, check: bool = False,
-                 overwrite: Iterable[str] = ()) -> SyncReport:
+                 overwrite: Iterable[str] = (), optional: Iterable[str] = ()) -> SyncReport:
     """Compare each installed factory package's payload files with the project and, unless `check`, copy the differing ones.
 
     Every file is read, classified and validated before the first write, so an error leaves the project untouched. A
@@ -267,16 +267,23 @@ def sync_project(project: Path, registry: FeatureRegistry, *, check: bool = Fals
             raise SyncError(f"{file.path} is a payload file of both {seen[file.path]} and {file.feature_id}.")
         seen[file.path] = file.feature_id
     allowed = _overwrite_paths(overwrite, wanted)
+    optional_paths = frozenset(_safe_relative(path.removeprefix("./")).as_posix() for path in optional)
     project = project.resolve()
     statuses = [(file, _status(_destination(project, file.path), file.source, file.path)) for file in wanted]
     if check:
-        changes = tuple(FileChange(file.feature_id, file.path, status) for file, status in statuses)
+        changes = tuple(
+            FileChange(file.feature_id, file.path, "same" if status == "missing" and file.path in optional_paths else status)
+            for file, status in statuses
+        )
         return SyncReport(tuple(packages), changes, tuple(ignored), tuple(skipped), applied=False)
     refused = [file.path for file, status in statuses if status == "not-factory" and file.path not in allowed]
     if refused:
         raise ProjectOwnedFilesError(refused)
     changes = []
     for file, status in statuses:
+        if status == "missing" and file.path in optional_paths:
+            changes.append(FileChange(file.feature_id, file.path, "same"))
+            continue
         if status != "same":
             _write(project / file.path, file.source)
         changes.append(FileChange(file.feature_id, file.path, _APPLIED[status]))
