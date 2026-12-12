@@ -22,7 +22,6 @@ def test_dockerfile_uses_the_shared_manifest_and_non_root_home():
     text = dockerfile(layers=("t3_opencode", "browser", "t3_runtime", "modal_tooling"))
     for expected in (
         "FROM ubuntu:24.04",
-        "openssh-server",
         "t3-0.1.15-linux-x64.tar.gz",
         "@openai/codex@0.171.0",
         "/usr/local/bin/t3",
@@ -32,10 +31,44 @@ def test_dockerfile_uses_the_shared_manifest_and_non_root_home():
         "USER 1000:1000",
         "install -D -m 0755 /tmp/factory/shared/t3-wrapper.sh /usr/local/bin/t3",
         "libatomic1",
+        "useradd --create-home",
+        "chown -R 1000:1000",
     ):
         assert expected in text
     assert "USER root" not in text
     assert "/opt/t3/t3 browser setup" not in text
+    assert "/root/" not in text
+    for excluded in ("docker.io", "docker-buildx", "docker-compose-v2", "openssh-server", "ssh-keygen -A"):
+        assert excluded not in text
+
+
+def _run_blocks(text: str) -> list[str]:
+    return text.split("\nRUN ")[1:]
+
+
+def test_each_image_group_is_one_committed_run():
+    text = dockerfile()
+    assert len(_run_blocks(text)) == 5  # setup, home, opencode, browser, T3 runtime
+    assert "cp -a /root/. /sandbox/" not in text
+    assert "chmod -R 777" not in text
+
+
+def test_transient_downloads_and_caches_are_gone_before_commit():
+    text = dockerfile(layers=("t3_runtime", "modal_tooling"))
+    t3 = next(block for block in _run_blocks(text) if "t3.tar.gz" in block)
+    for expected in ("curl -fsSL", "sha256sum -c -", "tar -xzf", "rm -f /tmp/t3.tar.gz"):
+        assert expected in t3
+    assert "chown -R 1000:1000 /sandbox/.t3" in t3
+    assert "rm -rf /sandbox/.npm /tmp/npm-cache" in text
+    assert "rm -rf /sandbox/.cache/uv /tmp/uv-cache" in text
+    assert "rm -rf /sandbox/.cache/pip /tmp/pip-cache" in text
+    assert "rm -rf /var/lib/apt/lists/*" in text
+
+
+def test_the_browser_cache_is_chowned_in_the_layer_that_creates_it():
+    browser = next(block for block in _run_blocks(dockerfile()) if "playwright install" in block)
+    assert "chown -R 1000:1000 /sandbox/.cache/ms-playwright" in browser
+    assert "chmod -R 777" not in browser
 
 
 def test_openshell_startup_disables_chromes_sandbox():
