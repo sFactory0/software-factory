@@ -81,7 +81,7 @@ Open one pull request with:
 - the checks run, and any skipped;
 - the contract references read.
 
-After the operator merges, run `modal-sandbox projects verify <repo> <feature...>` where deploy credentials are available, or give the exact command to the operator. Verification records the installed version and the merged commit in the Project Store; a pushed branch or a successful local build does not.
+After the operator merges, run `modal-sandbox projects verify <repo> <feature...>` where deploy credentials are available, or give the exact command to the operator. Verification records the installed version (or, for `mobile` and `agent-skills`, the recorded or registry version with its presence markers checked) and the merged commit in the Project Store; a pushed branch or a successful local build does not.
 
 ## Report the result
 

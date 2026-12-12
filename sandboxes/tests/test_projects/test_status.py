@@ -8,10 +8,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from sandbox.config_store import ConfigStoreError, StoredFile
 from sandbox.projects._cli import create_parser
 from sandbox.projects._cli import main as projects_main
 from sandbox.projects._instructions import instruction_notice, read_instruction_status
-from sandbox.projects._manifest import ProjectManifest
+from sandbox.projects._manifest import ProjectManifest, serialize_manifest
 from sandbox.projects._status import (
     StatusSection,
     build_status,
@@ -173,3 +174,29 @@ def test_a_missing_checkout_does_not_break_the_local_report(tmp_path):
     assert section.state == "absent"
     status = build_status("my-app", [section, checkout_section(None)])
     assert status.next_action.startswith("Open the project in a workspace")
+
+
+def test_status_command_reads_project_records_through_the_manifest_store(tmp_path, monkeypatch, capsys):
+    content = serialize_manifest({"web": {"version": "1.3.0", "verified_commit": "a" * 40}})
+
+    def read(path):
+        return StoredFile(path, content, "sha") if path.endswith("features.yml") else None
+
+    monkeypatch.setattr("sandbox.projects._status_cli.open_project_record_store", lambda: SimpleNamespace(read=read))
+    monkeypatch.chdir(tmp_path)
+    assert projects_main(["status", "my-app", "--offline", "--dir", "."]) == 0
+    output = capsys.readouterr().out
+    assert "Recorded features [Project Store]: known" in output
+    assert "web 1.3.0 verified at " + "a" * 12 in output
+
+
+def test_status_command_names_an_unavailable_project_store_without_crashing(tmp_path, monkeypatch, capsys):
+    def unavailable():
+        raise ConfigStoreError("the host is unreachable")
+
+    monkeypatch.setattr("sandbox.projects._status_cli.open_project_record_store", unavailable)
+    monkeypatch.chdir(tmp_path)
+    assert projects_main(["status", "my-app", "--offline", "--dir", "."]) == 0
+    output = capsys.readouterr().out
+    assert "Project Store read failed (ConfigStoreError)" in output
+    assert "Run the status command where the Project Store is reachable" in output

@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from sandbox.app_deploy import deploy_app, teardown_app
-from sandbox.app_deploy import _image
+from sandbox.app_deploy import AppDeployRequest, deploy_app, teardown_app
+from sandbox.app_deploy import _deploy, _image
 
 
 def test_image_resolver_accepts_image_that_is_ready_immediately(monkeypatch):
@@ -51,6 +51,38 @@ def test_image_resolver_explains_missing_workflow(monkeypatch):
     monkeypatch.setattr(_image, "_image_exists", lambda *args: False)
     with pytest.raises(RuntimeError, match="projects sync.*--build-on-host"):
         _image.resolve_hosted_image("owner", "repo", "main", "token")
+
+
+def test_image_resolver_uses_a_given_commit_without_resolving_the_branch(monkeypatch):
+    def fail(*args):
+        raise AssertionError("the branch head must not be resolved again")
+
+    monkeypatch.setattr(_image, "_resolve_commit", fail)
+    monkeypatch.setattr(_image, "_workflow_run", lambda *args: {"status": "completed", "conclusion": "success"})
+    monkeypatch.setattr(_image, "_image_exists", lambda *args: True)
+    assert _image.resolve_hosted_image("owner", "repo", "main", "token", commit="F" * 40) == (
+        "ghcr.io/owner/repo:" + "f" * 40, "f" * 40
+    )
+
+
+def test_a_hosted_app_commit_must_be_a_full_sha():
+    assert AppDeployRequest(repo="owner/repo", commit="A" * 40).commit == "a" * 40
+    with pytest.raises(ValueError, match="40-character commit SHA"):
+        AppDeployRequest(repo="owner/repo", commit="abc123")
+
+
+def test_deploy_pins_the_requested_commit(apps, monkeypatch):
+    commit = "f" * 40
+    seen: dict[str, object] = {}
+
+    def resolve(owner, repo, branch, token, **kwargs):
+        seen.update(kwargs)
+        return f"ghcr.io/{owner}/{repo}:{commit}", commit
+
+    monkeypatch.setattr(_deploy, "resolve_hosted_image", resolve)
+    result = deploy_app(apps.request(apps.project("demo"), repo="test-org/demo", commit=commit), repo_root=apps.factory)
+    assert seen["commit"] == commit
+    assert result.commit == commit
 
 
 def test_deploy_redeploy_and_purge_share_the_same_claim(apps):

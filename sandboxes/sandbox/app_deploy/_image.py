@@ -55,14 +55,19 @@ def resolve_hosted_image(
     branch: str,
     token: str,
     *,
+    commit: str | None = None,
     timeout_secs: int = WAIT_SECONDS,
     poll_interval: float = 10,
     registry_token: str | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
     log: Callable[[str], None] = print,
 ) -> tuple[str, str]:
-    """Returns the GHCR reference and SHA after the workflow succeeds and package tag appears."""
-    sha = _resolve_commit(owner, repo, branch, token)
+    """Returns the GHCR reference and SHA after the workflow succeeds and package tag appears.
+
+    With `commit`, the image for exactly that commit is used instead of resolving the branch head again, so a
+    branch that moves during verification cannot change what is deployed.
+    """
+    sha = commit.lower() if commit else _resolve_commit(owner, repo, branch, token)
     image = f"ghcr.io/{owner.lower()}/{repo.lower()}:{sha}"
     # An image that exists is the answer, whatever the run says: only the workflow pushes this tag, and a later
     # step of the run (the retention cleanup) may fail after the push.

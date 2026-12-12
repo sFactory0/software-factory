@@ -252,6 +252,7 @@ def deploy_app(
     if not req.build_on_host:
         image_ref, image_sha = resolve_hosted_image(
             target.org_name, target.bare_repo, req.branch, gh_token,
+            commit=req.commit,
             registry_token=registry_env.get("GHCR_TOKEN"),
         )
 
@@ -282,7 +283,7 @@ def deploy_app(
         sync_github_app_on_vps(
             vps_config, target.org_name, target.bare_repo, req.branch, remote_dir, gh_token,
             ownership=ownership,
-            revision=image_sha,
+            revision=image_sha or req.commit,
         )
 
         compose_check = _ssh_run(vps_config, f"test -f '{remote_dir}/docker-compose.yml' && echo ok || echo missing", timeout=15)
@@ -436,6 +437,7 @@ def deploy_app(
             source_mode="github",
             migrated=migrated,
             image_digest=image_digest,
+            commit=image_sha or req.commit,
         )
 
 

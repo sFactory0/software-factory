@@ -24,6 +24,7 @@ class AppDeployRequest:
     target: str | None = None  # Used only as the app name by teardown.
     repo: str | None = None
     branch: str = "main"
+    commit: str | None = None  # Deploy exactly this commit instead of resolving the branch head.
     subdomain: str | None = None
     base_domain: str | None = None
     cf_dns_token: str | None = None
@@ -36,6 +37,13 @@ class AppDeployRequest:
     port: int | None = None
     key_path: str | Path | None = None
     remote_base_dir: str = "/root"
+
+    def __post_init__(self) -> None:
+        if self.commit is not None:
+            clean = self.commit.strip().lower()
+            if not re.fullmatch(r"[0-9a-f]{40}", clean):
+                raise ValueError("A Hosted App commit must be a full 40-character commit SHA.")
+            self.commit = clean
 
 
 @dataclass
@@ -51,6 +59,7 @@ class AppDeployResult:
     source_mode: str
     migrated: bool
     image_digest: str | None = None
+    commit: str | None = None
 
 
 @dataclass

@@ -24,7 +24,7 @@ FEATURE_IDS = {"web", "styling", "auth", "database", "mobile", "agent-skills", "
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 PACKAGE_NAME = re.compile(r"^@[a-z0-9][a-z0-9-]*/[a-z][a-z0-9-]*$")
 ENTRY_KEYS = {"package", "source", "version", "requires", "payload", "libraries"}
-OPTIONAL_ENTRY_KEYS = {"payloadIntroducedIn"}
+OPTIONAL_ENTRY_KEYS = {"payloadIntroducedIn", "markers"}
 
 
 def test_registry_lists_exactly_the_feature_ids_of_adr_0135():
@@ -46,14 +46,19 @@ def test_entry_schema(feature_id):
 
     if entry["package"] is None:
         assert entry["source"] is None, "a feature without a package has no source directory"
+        assert entry["markers"], "a feature without a package needs presence markers"
     else:
         assert PACKAGE_NAME.match(entry["package"])
         assert re.fullmatch(r"packages/[a-z][a-z0-9-]*", entry["source"])
 
-    for key in ("requires", "payload", "libraries"):
-        assert isinstance(entry[key], list)
-        assert all(isinstance(item, str) and item for item in entry[key])
-        assert len(entry[key]) == len(set(entry[key])), f"{key} has duplicates"
+    for key in ("requires", "payload", "libraries", "markers"):
+        assert isinstance(entry.get(key, []), list)
+        assert all(isinstance(item, str) and item for item in entry.get(key, []))
+        assert len(entry.get(key, [])) == len(set(entry.get(key, []))), f"{key} has duplicates"
+
+    for path in entry.get("markers", []):
+        parts = Path(path).parts
+        assert not Path(path).is_absolute() and ".." not in parts, f"marker path must stay inside the project: {path}"
 
     introduced = entry.get("payloadIntroducedIn", {})
     assert isinstance(introduced, dict)

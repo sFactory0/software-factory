@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -77,6 +78,11 @@ def create_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="Initialize Git repository with initial commit (default: enabled).",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Continue an existing committed scaffold: verify, push, and register it without regenerating files (requires --github).",
     )
     parser.add_argument(
         "--force",
@@ -234,7 +240,7 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
     if (provision_db or provision_s3) and not github:
         raise ValueError("--provision-db and --provision-s3 require --github to connect the project first.")
     if github:
-        if not git:
+        if not args.resume and not git:
             raise ValueError("--github requires Git initialization so the generated project can be committed and pushed.")
         from sandbox.config import resolve_factory_credentials, resolve_factory_root
         from sandbox.env_store import resolve_gh_token
@@ -249,7 +255,7 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
         if "/" not in repository:
             if not (os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or credentials.gh_org_name):
                 raise ValueError("GitHub repository owner is required. Set GH_ORG_NAME or pass --repo-name <owner>/<repo>.")
-        if not _has_git_authorship(scaffold_req.project_dir):
+        if not args.resume and not _has_git_authorship(scaffold_req.project_dir):
             raise ValueError("Git author name and email are required for --github. Configure `git config user.name` and `git config user.email` first.")
 
     cloud_opts = CloudWiringOptions(
@@ -280,35 +286,50 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         scaffold_req, cloud_opts = _resolve_options(args, raw_argv)
-
-        print(f"Creating app '{scaffold_req.project_name}' at {scaffold_req.project_dir}...")
-        res = scaffold_app(scaffold_req)
-        print(f"✓ Scaffolded App Template ({'web + mobile' if res.mobile_app else 'web'})")
-        print("✓ Adopted features: " + ", ".join(f"{item.feature_id} {item.version}" for item in res.features))
-        if res.install_message:
-            print(f"⚠ {res.install_message}")
-        for note in res.install_notes:
-            print(f"⚠ {note}")
-        if res.payload_resynced:
-            print(f"✓ Updated payload files to the installed package versions: {', '.join(res.payload_resynced)}")
-
         verification = None
-        if cloud_opts.github and res.template_release:
-            from sandbox.app_scaffolder._verification import verify_app_template_project
-            from sandbox.projects._registry import load_registry
+        if args.resume:
+            if not cloud_opts.github:
+                raise ValueError("--resume requires --github so the existing scaffold is pushed and registered.")
+            from sandbox.app_scaffolder._resume import resume_scaffold
 
-            verification = verify_app_template_project(
-                res.project_dir,
-                dependencies_installed=res.installed_deps,
-                committed=res.git_committed,
-                expected_commit=res.git_commit,
-                registry=load_registry(res.template_dir),
-            )
-            for message in verification.messages:
-                icon = "✓" if message.endswith("passed") else "⚠"
-                print(f"{icon} Project verification: {message}")
-        elif cloud_opts.github:
-            print(f"⚠ Factory features not recorded: {res.template_release_error}")
+            print(f"Resuming existing project at {scaffold_req.project_dir}...")
+            res, verification = resume_scaffold(scaffold_req)
+            print(f"✓ Reused the committed scaffold at {res.git_commit[:12]} without rewriting project files")
+            print("✓ Adopted features: " + ", ".join(f"{item.feature_id} {item.version}" for item in res.features))
+            if verification is not None:
+                for message in verification.messages:
+                    icon = "✓" if message.endswith("passed") else "⚠"
+                    print(f"{icon} Project verification: {message}")
+            else:
+                print(f"⚠ Factory features not recorded: {res.template_release_error}")
+        else:
+            print(f"Creating app '{scaffold_req.project_name}' at {scaffold_req.project_dir}...")
+            res = scaffold_app(scaffold_req)
+            print(f"✓ Scaffolded App Template ({'web + mobile' if res.mobile_app else 'web'})")
+            print("✓ Adopted features: " + ", ".join(f"{item.feature_id} {item.version}" for item in res.features))
+            if res.install_message:
+                print(f"⚠ {res.install_message}")
+            for note in res.install_notes:
+                print(f"⚠ {note}")
+            if res.payload_resynced:
+                print(f"✓ Updated payload files to the installed package versions: {', '.join(res.payload_resynced)}")
+
+            if cloud_opts.github and res.template_release:
+                from sandbox.app_scaffolder._verification import verify_app_template_project
+                from sandbox.projects._registry import load_registry
+
+                verification = verify_app_template_project(
+                    res.project_dir,
+                    dependencies_installed=res.installed_deps,
+                    committed=res.git_committed,
+                    expected_commit=res.git_commit,
+                    registry=load_registry(res.template_dir),
+                )
+                for message in verification.messages:
+                    icon = "✓" if message.endswith("passed") else "⚠"
+                    print(f"{icon} Project verification: {message}")
+            elif cloud_opts.github:
+                print(f"⚠ Factory features not recorded: {res.template_release_error}")
 
         has_cloud = any(
             [
@@ -336,6 +357,7 @@ def main(argv: list[str] | None = None) -> int:
                 scaffold_result=res,
                 verification=verification,
                 inventory_pending_fn=report_inventory_retry,
+                resuming=bool(args.resume),
             )
             if cloud_res.github_repo:
                 print(f"✓ Pushed GitHub repository: https://github.com/{cloud_res.github_repo}")

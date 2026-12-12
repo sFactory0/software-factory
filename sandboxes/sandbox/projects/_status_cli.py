@@ -12,7 +12,7 @@ from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_
 from sandbox.env_store import resolve_gh_token
 from sandbox.projects._github import get_default_branch_revision
 from sandbox.projects._instructions import read_instruction_status
-from sandbox.projects._manifest import validate_repo_name
+from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
 from sandbox.projects._registry import load_registry
 from sandbox.projects._remote_store import open_project_record_store
 from sandbox.projects._status import (
@@ -22,6 +22,7 @@ from sandbox.projects._status import (
     deployment_section,
     installed_section,
     instruction_section,
+    optional_payload,
     payload_section,
     recorded_section,
     remote_section,
@@ -97,9 +98,10 @@ def run_status(args: argparse.Namespace) -> int:
         return 0
 
     try:
-        store = open_project_record_store()
+        records = open_project_record_store()
     except Exception as exc:  # noqa: BLE001 - the report names the unavailable source
-        store = _UnavailableStore(exc)
+        records = _UnavailableStore(exc)
+    manifests = ProjectManifestStore(records)
     try:
         registry = load_registry()
     except (FileNotFoundError, ValueError):
@@ -107,8 +109,9 @@ def run_status(args: argparse.Namespace) -> int:
     owner, token = _credentials(args.org, args.token)
     checkout_path = _checkout(repo, args.dir)
     checkout = checkout_section(checkout_path)
-    recorded = recorded_section(store, repo)
-    vercel_deployment = vercel_deployment_section(store, repo)
+    recorded = recorded_section(manifests, repo)
+    feature_ids = recorded.facts.get("features") or ()
+    vercel_deployment = vercel_deployment_section(records, repo, features=feature_ids)
     if args.offline:
         remote = _skipped("remote", "Default branch", "GitHub")
         deployment = vercel_deployment or _skipped("deployment", "Deployed app", "Hosted App /api/health")
@@ -123,7 +126,6 @@ def run_status(args: argparse.Namespace) -> int:
             (lambda: get_default_branch_revision(owner, repo, token)) if owner and token else None,
             token=token,
         )
-        feature_ids = recorded.facts.get("features") or ()
         dotenv: dict[str, str] = {}
         env_file = resolve_factory_root() / ".env"
         if env_file.is_file():
@@ -140,7 +142,7 @@ def run_status(args: argparse.Namespace) -> int:
         checkout,
         installed_section(registry, checkout_path if checkout.state == "known" else None),
         payload_section(registry, checkout_path if checkout.state == "known" else None,
-                        optional=_optional_payload(store, repo)),
+                        optional=optional_payload(records, repo)),
         deployment,
     ]
     status = build_status(repo, sections)

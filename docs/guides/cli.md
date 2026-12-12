@@ -232,7 +232,7 @@ modal-sandbox projects import
 
 #### `projects status`
 
-`status [repo] [--dir <path>] [--json] [--offline]` prints one read-only report for a new agent or operator. Each section names its source: the installed instruction contract (`contract.json` in the shared skill bundle), the Project Store records, the GitHub default branch, the local checkout's branch/head/working tree, the factory packages installed in `node_modules`, the payload check, and the Hosted App's `/api/health`. A fact that cannot be read is printed as `unknown` with a value-free reason; the report never guesses and never prints a secret. It writes nothing.
+`status [repo] [--dir <path>] [--json] [--offline]` prints one read-only report for a new agent or operator. Each section names its source: the installed instruction contract (`contract.json` in the shared skill bundle), the Project Store records, the GitHub default branch, the local checkout's branch/head/working tree, the factory packages installed in `node_modules`, the payload check, and the deployed app. A Factory Host deployment reports the Hosted App's `/api/health`; a Vercel-hosted project reports its linked project, the latest deployment's commit, state and URL, and, once the deployment is ready, `/api/health` with the recorded features' required checks. Deployment history is read on the Factory Host; a Development Sandbox reports the link but says where to read the latest deployment. A fact that cannot be read is printed as `unknown` with a value-free reason; the report never guesses and never prints a secret. It writes nothing.
 
 With no repository, it reports only the instruction contract. An instruction bundle that declares no contract is `undeclared` and remains usable; one that declares a contract this CLI does not support is incompatible and prints the refresh action. `--offline` skips GitHub and the health request. `--json` returns the same sections and `next_action`.
 
@@ -305,10 +305,10 @@ It always works on the head of the repository's default branch, takes no branch 
 1. **Checkout.** The head commit's tree is downloaded through the GitHub API into a scratch directory.
 2. **Install.** The project's own package manager and lockfile decide: `pnpm-lock.yaml` installs with `pnpm install --frozen-lockfile` and needs pnpm 12 or newer; `package-lock.json` installs with `npm ci` and needs npm 11 or newer ([ADR 0141](../adr/0141-factory-packages-are-distributed-as-release-tarballs.md)). No lockfile, several lockfiles, Yarn or Bun are refused. A failed pnpm install says plainly that a lockfile written by pnpm 10 or older cannot reinstall the factory's URL tarballs and has to be regenerated with pnpm 12.
 3. **Payload files.** The equivalent of `sync --check`: any payload file that differs from, or is missing against, its installed package version refuses to record.
-4. **Features.** With no `feature` argument, every factory package the project has installed is verified; otherwise exactly the features named, each of which must be installed (`mobile` and `agent-skills` have no package and cannot be verified here). Each feature's version is the version installed in the project, which is what `sync` reads from `node_modules`, so a project that is behind records the older version it has actually applied, never the registry's newer one. That version must be one the registry knows: a plain `major.minor.patch` that is not newer than the registry's, whose dependency line in `package.json` is exactly the release tarball URL the registry computes for it.
+4. **Features.** With no `feature` argument, every factory package the project has installed is verified, plus every recorded package-less feature (`mobile`, `agent-skills`) whose presence markers exist; otherwise exactly the features named. A package feature must be installed. `mobile` and `agent-skills` have no package: their registry `markers` prove the adopted content is present, and they record the version already in the manifest or the registry version on a first verification. Each package feature's version is the version installed in the project, which is what `sync` reads from `node_modules`, so a project that is behind records the older version it has actually applied, never the registry's newer one. That version must be one the registry knows: a plain `major.minor.patch` that is not newer than the registry's, whose dependency line in `package.json` is exactly the release tarball URL the registry computes for it.
 5. **Typecheck and build.** The root `package.json` must define `typecheck` and `build` scripts, and they run as `<manager> run typecheck` and `<manager> run build`. The gate does not run the project's own tests; run them during development. The project's commands run with a minimal environment (tool paths and proxy settings, a throwaway `HOME`, `CI=1`, `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`) and never see the operator's GitHub token, SSH key, age key or Staging Credentials. Corepack keeps its downloaded package managers in `$XDG_CACHE_HOME/software-factory/corepack` (default `~/.cache/software-factory/corepack`, created with mode 0700 and holding no credentials), so a run does not download pnpm again; a `COREPACK_HOME` you set yourself is used instead. The package manager's version is read from the last line of `<manager> --version`, so a first-run download notice before it is ignored. They are still the project's own code running on this machine, so verify only projects you trust.
 6. **Clean-Room Run.** Frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md). `verify` reports `clean-room` as `SKIPPED` with `frozen (ADR 0144 amendment)` and does not run it. Docker is no longer required by `verify`.
-7. **Deploy.** The default branch's head is checked again, then `deploy-app --repo <org>/<repo> --branch <default branch>` deploys it to the Staging Environment. A project that records no `auth` feature is told its Staging Environment is publicly reachable. A Vercel-hosted project reports this step as `SKIPPED  Vercel hosting; deploy on request from the Factory Dashboard`.
+7. **Deploy.** The default branch's head is checked again, then `deploy-app --repo <org>/<repo> --branch <default branch> --commit <checked commit>` deploys the exact commit the gate checked to the Staging Environment; a branch that moves during the deploy cannot change what is deployed. A project that records no `auth` feature is told its Staging Environment is publicly reachable. A Vercel-hosted project reports this step as `SKIPPED  Vercel hosting; deploy on request from the Factory Dashboard`.
 8. **Health.** `GET /api/health` over HTTPS (redirects are not followed) must answer a JSON body ([ADR 0139](../adr/0139-service-contracts-health-database-and-object-storage.md)). Each resource-backed feature's check must be `ok`: `database` needs `checks.database`, `object-storage` needs `checks.storage`. `checks.database` is also `unavailable` while the database's factory migrations are not applied (`db` 1.1.0 and later), and the failure then says to run the app's compose `migrate` service. A `degraded` status caused by an unrelated check does not block. A just-started app gets about a minute of retries. Only check names and statuses are printed. A Vercel-hosted project reports this step as `SKIPPED  not probed because this project uses Vercel hosting`.
 9. **Record.** The default branch is checked a final time. If it moved (or was renamed) the run stops and records nothing. Otherwise `version` and `verified_commit` of exactly the verified features are written in one conditional write through the manifest writer, merging with other features' entries and refusing to overwrite a feature that changed since the run began.
 
@@ -322,7 +322,7 @@ Verification of example-org/my-app @ 3f9c1e0a7b2d (main)
   typecheck  PASSED   pnpm run typecheck
   build      PASSED   pnpm run build
   clean-room SKIPPED  frozen (ADR 0144 amendment)
-  deploy     PASSED   https://my-app.apps.example.com
+  deploy     PASSED   https://my-app.apps.example.com (3f9c1e0a7b2d)
   health     PASSED   checks.database
 Staging Environment: https://my-app.apps.example.com
 Per-feature result:
@@ -330,7 +330,7 @@ Per-feature result:
   database         RECORDED         1.0.0
 ```
 
-Exit codes: 0 when every selected feature is recorded (or already was), 1 when a stage failed and nothing was recorded, 2 when verification passed but the manifest write is pending a retry. `deploy-app` deploys the branch's head, so a push that lands during a run is caught by the head checks before the deploy and before the write rather than recorded.
+Exit codes: 0 when every selected feature is recorded (or already was), 1 when a stage failed and nothing was recorded, 2 when verification passed but the manifest write is pending a retry. `deploy-app` deploys the commit verification checked, and the deploy step confirms that exact commit was reported; a push that lands during a run is caught by the head checks before the deploy and before the write rather than recorded.
 
 #### `projects compare`
 
@@ -896,6 +896,7 @@ modal-sandbox create-app my-app --github --provision-db
 | `--install / --no-install` | flag | `True` | Run `pnpm install` after scaffolding, which downloads the factory packages from GitHub Releases, then sync their payload files. Without it, or when github.com cannot be reached, the scaffold is still complete and a message says how to finish. |
 | `--git / --no-git` | flag | `True` | Initialize Git repository (or reuse existing `.git` in standalone sandboxes) and create initial commit. |
 | `--force` | flag | `False` | Allow scaffolding into a non-empty existing directory. |
+| `--resume` | flag | `False` | Continue an existing committed scaffold: verify it, push it, and register the Factory Project without regenerating or committing project files. Requires `--github`; the feature options are read from the checkout. |
 | `-y, --default` | flag | `False` | Skip interactive prompts and apply default template options. |
 | `--github` | flag | `False` | Create repository in `GH_ORG_NAME` (private by default) and push initial commit. |
 | `--public` | flag | `False` | Create public GitHub repository when `--github` is enabled. |
@@ -923,6 +924,9 @@ deploy-app --repo my-app --branch main
 # Deploy an owner-qualified repository with a custom subdomain
 deploy-app --repo my-org/my-app --branch main --subdomain preview
 
+# Deploy exactly the commit verification checked
+deploy-app --repo my-org/my-app --commit <40-character-sha>
+
 # Build on the Factory Host when CI/GHCR is unavailable
 deploy-app --repo my-org/my-app --branch main --build-on-host
 
@@ -940,6 +944,7 @@ deploy-app down my-app --purge
 | `target` | None | Used only for teardown: `down <app-name>` or `--down <app-name>`. |
 | `--repo` | Required for deployment | GitHub repository (`<name>` or `<owner>/<name>`); owner defaults to `GH_ORG_NAME`. |
 | `-b, --branch` | `main` | Git branch to deploy. |
+| `--commit` | Branch head | Deploy exactly this full 40-character commit SHA instead of resolving the branch head again. `projects verify` passes the commit it checked. |
 | `--subdomain` | Repository slug | Hosted App label under the base domain. |
 | `--base-domain` | `APPS_BASE_DOMAIN` | Override wildcard base domain. |
 | `--cf-dns-token` | Factory DNS token variables | Token used if wildcard setup is needed. |

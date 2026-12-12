@@ -68,6 +68,7 @@ class _State:
     steps: list[StepResult] = field(default_factory=list)
     targets: list[FeatureTarget] = field(default_factory=list)
     installed: frozenset[str] = frozenset()
+    recorded: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def _require_head(deps: VerifyDeps, branch: str, commit: str, stage: str) -> None:
@@ -106,7 +107,7 @@ def _gate(checkout: Path, home: Path, deps: VerifyDeps, state: _State, requested
                             + (" Files marked not-factory are the project's own: move their content into its own file "
                                "first, or pass `--overwrite <path>` to sync." if sync.not_factory else ""))
     step(StepResult("payload", "passed", f"{len(sync.changes)} payload files match their package versions"))
-    state.targets = select_targets(requested, sync.packages, deps.registry, checkout)
+    state.targets = select_targets(requested, sync.packages, deps.registry, checkout, recorded=state.recorded)
     state.installed = frozenset(package.feature_id for package in sync.packages)
     try:
         run_checks(checkout, manager, deps.run, env, step)
@@ -160,12 +161,16 @@ def _deploy_and_read_health(owner: str, repo: str, branch: str, commit: str, dep
         deps.say("Note: this project records no auth feature, so its Staging Environment is publicly reachable.")
     deps.say(f"Deploying {owner}/{repo} ({branch}) to the Staging Environment with deploy-app...")
     try:
-        result = deps.deploy(AppDeployRequest(repo=f"{owner}/{repo}", branch=branch))
+        result = deps.deploy(AppDeployRequest(repo=f"{owner}/{repo}", branch=branch, commit=commit))
     except Exception as exc:  # noqa: BLE001 - deploy-app errors may echo remote output
         raise VerifyFailure("deploy", f"{type(exc).__name__}: {scrub(str(exc), deps.secrets)}") from None
+    deployed = getattr(result, "commit", None)
+    if deployed and deployed != commit:
+        raise VerifyFailure("deploy", f"deploy-app reported {deployed[:12]}, not the verified commit {commit[:12]}. "
+                            "Nothing was recorded; run verify again.")
     state.url = result.url
-    state.steps.append(StepResult("deploy", "passed", result.url))
-    deps.say(f"  deploy     PASSED   {result.url}")
+    state.steps.append(StepResult("deploy", "passed", f"{result.url} ({commit[:12]})"))
+    deps.say(f"  deploy     PASSED   {result.url} ({commit[:12]})")
     required = required_checks(ids)
     outcome = deps.health(result.url.rstrip("/") + HEALTH_PATH, required)
     if not outcome.passed:
@@ -206,6 +211,7 @@ def verify_project(owner: str, repo: str, requested: list[str], *, deps: VerifyD
             raise VerifyFailure("preflight", f"{repository} has no commit on a default branch; there is nothing to verify.")
         branch, commit = revision.default_branch, revision.commit_sha
         state.branch, state.commit = branch, commit
+        state.recorded = dict(manifest.features)
         deps.say(f"Verifying {repository} at {commit[:12]}, the head of its default branch ({branch}).")
         with tempfile.TemporaryDirectory(prefix="factory-verify-") as scratch:
             checkout, home = Path(scratch) / "project", Path(scratch) / "home"

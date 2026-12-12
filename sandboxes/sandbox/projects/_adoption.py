@@ -91,7 +91,9 @@ def resolve_adoption_plan(
         raise ValueError(str(exc)) from None
 
     package_features = tuple(f for f in ordered if registry.features[f].package is not None)
-    unverified_features = tuple(f for f in ordered if registry.features[f].package is None)
+    unverified_features = tuple(
+        f for f in ordered if registry.features[f].package is None and not registry.features[f].markers
+    )
     return AdoptionPlan(
         repo=repo,
         requested_features=tuple(requested),
@@ -115,7 +117,7 @@ def catalog_features_list(registry: FeatureRegistry) -> list[dict[str, Any]]:
             "requires": list(feature.requires),
             "detectable": bool(feature.libraries),
             "provisionable": feature.feature_id in PROVISIONABLE_FEATURES,
-            "verifiable": feature.package is not None,
+            "verifiable": feature.package is not None or bool(feature.markers),
         }
         for feature in registry.features.values()
     ]
@@ -268,6 +270,11 @@ def build_integration_prompt(
             verifiable.append(fid)
             url = registry.tarball_url(fid, entry.version) or ""
             package_lines.append(f"- {fid}: {entry.alias} -> {url} (package {entry.package} {entry.version})")
+        elif entry.markers:
+            verifiable.append(fid)
+            package_lines.append(
+                f"- {fid}: operator-chosen starter feature verified by its presence markers ({entry.version})"
+            )
         else:
             unverified.append(fid)
             package_lines.append(f"- {fid}: operator-chosen non-package feature ({entry.version})")

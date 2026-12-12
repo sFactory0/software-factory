@@ -22,6 +22,8 @@ from sandbox.projects import (
     record_scaffold_project,
 )
 from sandbox.projects._provision import ProvisionReport, provision_project
+from sandbox.projects._registry import FeatureRegistry, load_registry
+from sandbox.projects._verify_features import missing_markers
 
 _PENDING_FEATURES = frozenset({"database", "auth", "object-storage"})
 
@@ -46,10 +48,14 @@ def _recordable_entries(
     scaffold_result: AppScaffoldResult | None,
     verification: AppTemplateVerification | None,
     pushed: GitHubPushResult,
+    project_dir: Path,
 ) -> dict[str, dict[str, str]] | None:
     """The manifest entries the pushed revision can claim, or None when any proof is missing."""
     release = scaffold_result.template_release if scaffold_result else None
     adopted = {item.feature_id: item.version for item in scaffold_result.features} if scaffold_result else {}
+    registry = _registry_for(scaffold_result)
+    if registry is None:
+        return None
     if not (
         verification is not None
         and verification.passed
@@ -65,7 +71,17 @@ def _recordable_entries(
         feature_id: {"version": version, "verified_commit": pushed.project_commit}
         for feature_id, version in adopted.items()
         if feature_id not in _PENDING_FEATURES
+        and (feature_id not in registry.features
+             or not registry.features[feature_id].markers
+             or not missing_markers(project_dir, registry.features[feature_id]))
     }
+
+
+def _registry_for(scaffold_result: AppScaffoldResult | None) -> FeatureRegistry | None:
+    try:
+        return load_registry(scaffold_result.template_dir if scaffold_result else None)
+    except (FileNotFoundError, ValueError):
+        return None
 
 
 def wire_cloud_resources(
@@ -82,6 +98,7 @@ def wire_cloud_resources(
     manifest_store: ProjectManifestStore | None = None,
     receipt_store: InventoryReceiptStore | None = None,
     inventory_pending_fn: Any = None,
+    resuming: bool = False,
 ) -> CloudWiringResult:
     """Executes requested cloud provisioning steps after local App Template scaffolding."""
     if options.deploy and not options.github:
@@ -134,13 +151,13 @@ def wire_cloud_resources(
             for feature in (scaffold_result.features if scaffold_result else ())
             if feature.feature_id in _PENDING_FEATURES
         )
-        entries = _recordable_entries(scaffold_result, verification, pushed)
+        entries = _recordable_entries(scaffold_result, verification, pushed, project_dir)
         inventory = record_scaffold_project(
             owner=owner,
             config_owner=default_org or owner,
             token=gh_token or "",
             repo=bare_repo,
-            created=pushed.created,
+            created=pushed.created or resuming,
             feature_entries=entries,
             project_commit=pushed.project_commit,
             default_branch=pushed.default_branch,

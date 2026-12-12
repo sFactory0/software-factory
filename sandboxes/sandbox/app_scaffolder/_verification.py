@@ -31,10 +31,13 @@ def verify_app_template_project(
     committed: bool,
     expected_commit: str | None,
     registry: FeatureRegistry | None = None,
+    require_registry_versions: bool = True,
 ) -> AppTemplateVerification:
     """Run project checks and require a clean committed revision.
 
-    With a `registry`, the payload files must also match the installed packages' (ADR 0138, step 5).
+    With a `registry`, the payload files must also match the installed packages' (ADR 0138, step 5). Creation
+    requires every installed version to be the scaffold's selected registry version; resuming an older committed
+    scaffold accepts an older released version and records the version it actually has.
     """
     messages: list[str] = []
     if not dependencies_installed:
@@ -58,12 +61,13 @@ def verify_app_template_project(
                 messages.append("factory package could not be verified: " + "; ".join(report.skipped))
                 return AppTemplateVerification(False, tuple(messages))
             targets = select_targets([], report.packages, registry, project_dir)
-            for target in targets:
-                if target.version != registry.features[target.feature_id].version:
-                    messages.append(
-                        f"{target.feature_id} installed version differs from the scaffold's selected version"
-                    )
-                    return AppTemplateVerification(False, tuple(messages))
+            if require_registry_versions:
+                for target in targets:
+                    if target.version != registry.features[target.feature_id].version:
+                        messages.append(
+                            f"{target.feature_id} installed version differs from the scaffold's selected version"
+                        )
+                        return AppTemplateVerification(False, tuple(messages))
             drift = report.differing
         except SyncError as exc:
             messages.append(f"payload files could not be compared with the installed packages: {exc}")

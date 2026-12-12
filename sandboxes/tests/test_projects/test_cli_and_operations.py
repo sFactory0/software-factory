@@ -256,6 +256,51 @@ def test_scaffolder_connects_new_repo_but_leaves_unverified_template_unrecorded(
     assert parse_manifest(remote.file.content).features == {}
 
 
+def test_scaffolder_records_a_package_less_feature_only_when_its_presence_markers_exist(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("GH_ORG_NAME", "factory-org")
+    remote = MemoryStore()
+    project_dir = tmp_path / "demo"
+    project_dir.mkdir()
+    pushed = GitHubPushResult("factory-org/demo", True, "main", "main", "a" * 40, "a" * 40)
+    result = wire_cloud_resources(
+        "demo",
+        project_dir,
+        CloudWiringOptions(github=True),
+        scaffold_result=_scaffold_result(tmp_path, "web", "mobile"),
+        verification=AppTemplateVerification(True, ("passed",)),
+        repo_root=tmp_path,
+        github_fn=lambda *a, **k: pushed,
+        manifest_store=ProjectManifestStore(remote),
+        receipt_store=InventoryReceiptStore(tmp_path / "retry"),
+    )
+    assert result.recorded_features == ("web",)
+    assert "mobile" not in parse_manifest(remote.file.content).features
+
+
+def test_resuming_registers_an_existing_pushed_repository_with_its_verified_features(tmp_path, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("GH_ORG_NAME", "factory-org")
+    remote = MemoryStore()
+    project_dir = tmp_path / "demo"
+    project_dir.mkdir()
+    pushed = GitHubPushResult("factory-org/demo", False, "main", "main", "a" * 40, "a" * 40)
+    result = wire_cloud_resources(
+        "demo",
+        project_dir,
+        CloudWiringOptions(github=True),
+        scaffold_result=_scaffold_result(tmp_path, "web", "database", "auth"),
+        verification=AppTemplateVerification(True, ("passed",)),
+        repo_root=tmp_path,
+        github_fn=lambda *a, **k: pushed,
+        manifest_store=ProjectManifestStore(remote),
+        receipt_store=InventoryReceiptStore(tmp_path / "retry"),
+        resuming=True,
+    )
+    assert result.project_registered and result.recorded_features == ("web",)
+    assert parse_manifest(remote.file.content).features == {"web": ENTRIES["web"]}
+
+
 def test_new_repository_push_targets_github_default_branch(tmp_path, monkeypatch):
     project = tmp_path / "repo"
     project.mkdir()
