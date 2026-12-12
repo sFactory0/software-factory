@@ -22,7 +22,7 @@ from sandbox.projects import (
     record_scaffold_project,
 )
 from sandbox.projects._provision import ProvisionReport, provision_project
-from sandbox.projects._registry import load_registry
+from sandbox.projects._registry import FeatureRegistry, load_registry
 from sandbox.projects._verify_features import missing_markers
 
 _PENDING_FEATURES = frozenset({"database", "auth", "object-storage"})
@@ -77,7 +77,7 @@ def _recordable_entries(
     }
 
 
-def _registry_for(scaffold_result: AppScaffoldResult | None):
+def _registry_for(scaffold_result: AppScaffoldResult | None) -> FeatureRegistry | None:
     try:
         return load_registry(scaffold_result.template_dir if scaffold_result else None)
     except (FileNotFoundError, ValueError):
