@@ -140,6 +140,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     description: "Credentials the factory uses for external services. They are never shown again after saving.",
     entries: [
       {
+        id: "settings-vercel",
+        label: "Vercel hosting",
+        description: "Sign in to Vercel and choose the team used for on-request Factory Project deployments.",
+        keywords: ["vercel", "sign-in", "login", "team", "deploy", "hosting", "production"],
+      },
+      {
         id: "settings-opencode",
         label: "OpenCode, Exa, and Context7",
         description: "OpenCode Go, Exa web search, and Context7 credentials used by new sandboxes and snapshot restores.",
@@ -361,6 +367,7 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-issue-improvement": "prompts",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
+  "settings-vercel": "connections",
   "settings-tailscale": "devices",
   "settings-trusted-devices": "devices",
   "settings-trusted-devices-add": "devices",

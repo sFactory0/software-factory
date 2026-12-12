@@ -7,6 +7,7 @@ import { ModalProfilesCard } from "@/components/settings/modal-profiles-card";
 import { OpenCodeConnectionsCard } from "@/components/settings/opencode-connections-card";
 import { ResourcePlaneCard } from "@/components/settings/resource-plane-card";
 import { StagingKeyCard } from "@/components/settings/staging-key-card";
+import { VercelCard } from "@/components/settings/vercel-card";
 import { CONNECTIONS_SECTION_ID, SettingsSection } from "@/components/settings/section-nav";
 import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
 
@@ -21,8 +22,9 @@ export function ConnectionsSection() {
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
       groupLabel="Integrations"
-      description="Credentials the factory uses for external services, such as Modal Profiles, GitHub access, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
+      description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, GitHub access, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
+      <VercelCard />
       <OpenCodeConnectionsCard />
       <FactoryHostCard />
       <ModalProfilesCard />

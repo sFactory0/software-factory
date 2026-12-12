@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FactoryAppViewSchema } from "./apps";
 import { DecisionSchema } from "./decisions";
+import { VercelHostingSchema } from "./vercel";
 
 /** One verified Factory Feature of a connected project, from `GET /api/projects`. */
 export const ProjectFeatureSchema = z.object({
@@ -177,6 +178,7 @@ export const ProjectDetailSchema = z.object({
   provision_readiness: ProvisionReadinessSchema,
   comparison: ProjectComparisonSchema.nullable().optional(),
   environments: z.array(ProjectEnvironmentSchema).optional().default([]),
+  vercel: VercelHostingSchema.nullable().optional(),
 });
 
 export const WorkflowStepSchema = z.object({

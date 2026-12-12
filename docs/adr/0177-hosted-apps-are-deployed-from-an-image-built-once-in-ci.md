@@ -42,3 +42,7 @@ A Factory Project's image is built once, in GitHub Actions, from the commit on i
 ## Verification
 
 Partly implemented. Decisions 2 and 3 ship in the `web` 1.2.0 payload (slice S4): the browser auth client uses the page's own origin, the public URL build arguments are gone from the Dockerfile and compose file, and `sandbox.template_node` writes the Dockerfile Node lines from the manifest with a test that fails on drift. Decisions 1 and 4 to 8 ship in the `web` 1.3.0 payload and `deploy-app` (slice S5): the CI workflow, the pulled and commit-pinned image, migrations from the same image, `--build-on-host`, and the newest-10 retention. The slimmer runner and the host clean-up (slice S5b) are in as well. Pending: the host gate removal (decision 10), and the first live workflow run and host deploy, which are the operator's.
+
+## Amendment (2026-12-12): Vercel-hosted projects do not use this path
+
+[ADR 0194](0194-vercel-hosting-deploys-only-when-requested.md) adds **Vercel Hosting** as an alternative to the Factory Host for a Factory Project's web app. Once a project is linked to a Vercel project, `deploy-app` is not its deployment path: the operator deploys one selected commit from the Factory Dashboard, and the preparation action removes this ADR's `.github/workflows/factory-image.yml` because no Factory Host image is needed. `projects verify` reports its deploy and health steps as skipped for such a project. The CI-image path in this ADR remains in force for every project that is not Vercel-hosted.

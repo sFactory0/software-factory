@@ -1,0 +1,251 @@
+"""Persistence for the Vercel connection, sign-in attempts, deployment facts, and hosting links."""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from typing import Any
+
+from sandbox.factory_db import FactoryDatabase
+from sandbox.vercel._models import parse_hosting, serialize_hosting
+
+_REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS vercel_connection (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    account_id TEXT NOT NULL,
+    account_name TEXT,
+    account_email TEXT,
+    team_id TEXT,
+    team_slug TEXT,
+    team_name TEXT,
+    teams TEXT NOT NULL DEFAULT '[]',
+    access_token TEXT NOT NULL,
+    refresh_token TEXT,
+    expires_at REAL NOT NULL,
+    created REAL NOT NULL,
+    updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vercel_sign_in (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    attempt TEXT,
+    next_poll_at REAL,
+    updated REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vercel_deployments (
+    repo TEXT PRIMARY KEY,
+    deployment_id TEXT,
+    project_id TEXT,
+    commit_sha TEXT,
+    url TEXT,
+    state TEXT,
+    target TEXT,
+    error TEXT,
+    created REAL NOT NULL,
+    updated REAL NOT NULL
+);
+"""
+
+
+def _migrate(conn) -> None:
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(vercel_deployments)")}
+    if "commit" in columns and "commit_sha" not in columns:
+        conn.execute("ALTER TABLE vercel_deployments RENAME COLUMN commit TO commit_sha")
+
+
+def _repo(value: str) -> str:
+    clean = value.strip()
+    if not _REPO.fullmatch(clean) or clean in (".", ".."):
+        raise ValueError("Use a bare GitHub repository name without an owner or path.")
+    return clean
+
+
+class VercelStore:
+    """One Factory Host's Vercel connection and the latest deployment of each linked project."""
+
+    def __init__(self, path: str | FactoryDatabase):
+        self.database = FactoryDatabase.coerce(path)
+        self.path = str(self.database.path)
+        self.database.register_schema("vercel", _SCHEMA, migrate=_migrate)
+
+    def connection(self) -> dict[str, Any] | None:
+        with self.database.read() as db:
+            row = db.execute("SELECT * FROM vercel_connection WHERE id = 1").fetchone()
+        if row is None:
+            return None
+        return {
+            "account_id": row["account_id"],
+            "account_name": row["account_name"],
+            "account_email": row["account_email"],
+            "team_id": row["team_id"],
+            "team_slug": row["team_slug"],
+            "team_name": row["team_name"],
+            "teams": json.loads(row["teams"] or "[]"),
+            "access_token": row["access_token"],
+            "refresh_token": row["refresh_token"],
+            "expires_at": float(row["expires_at"]),
+            "updated": float(row["updated"]),
+        }
+
+    def save_connection(
+        self,
+        *,
+        account_id: str,
+        account_name: str | None,
+        account_email: str | None,
+        teams: list[dict[str, Any]],
+        team: dict[str, Any] | None,
+        access_token: str,
+        refresh_token: str | None,
+        expires_at: float,
+    ) -> dict[str, Any]:
+        now = time.time()
+        with self.database.transaction() as db:
+            db.execute(
+                """
+                INSERT INTO vercel_connection
+                    (id, account_id, account_name, account_email, team_id, team_slug, team_name, teams,
+                     access_token, refresh_token, expires_at, created, updated)
+                VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    account_id=excluded.account_id,
+                    account_name=excluded.account_name,
+                    account_email=excluded.account_email,
+                    team_id=excluded.team_id,
+                    team_slug=excluded.team_slug,
+                    team_name=excluded.team_name,
+                    teams=excluded.teams,
+                    access_token=excluded.access_token,
+                    refresh_token=excluded.refresh_token,
+                    expires_at=excluded.expires_at,
+                    updated=excluded.updated
+                """,
+                (
+                    account_id,
+                    account_name,
+                    account_email,
+                    (team or {}).get("id"),
+                    (team or {}).get("slug"),
+                    (team or {}).get("name"),
+                    json.dumps(teams),
+                    access_token,
+                    refresh_token,
+                    float(expires_at),
+                    now,
+                    now,
+                ),
+            )
+            db.execute("DELETE FROM vercel_sign_in WHERE id = 1")
+        return self.connection() or {}
+
+    def set_team(self, team: dict[str, Any] | None) -> None:
+        with self.database.transaction() as db:
+            db.execute(
+                "UPDATE vercel_connection SET team_id=?, team_slug=?, team_name=?, updated=? WHERE id=1",
+                ((team or {}).get("id"), (team or {}).get("slug"), (team or {}).get("name"), time.time()),
+            )
+
+    def set_tokens(self, access_token: str, refresh_token: str | None, expires_at: float) -> None:
+        with self.database.transaction() as db:
+            db.execute(
+                "UPDATE vercel_connection SET access_token=?, refresh_token=?, expires_at=?, updated=? WHERE id=1",
+                (access_token, refresh_token, float(expires_at), time.time()),
+            )
+
+    def clear_connection(self) -> None:
+        with self.database.transaction() as db:
+            db.execute("DELETE FROM vercel_connection WHERE id = 1")
+            db.execute("DELETE FROM vercel_sign_in WHERE id = 1")
+
+    def attempt(self) -> dict[str, Any] | None:
+        with self.database.read() as db:
+            row = db.execute("SELECT attempt, next_poll_at FROM vercel_sign_in WHERE id = 1").fetchone()
+        if row is None or not row["attempt"]:
+            return None
+        attempt = json.loads(row["attempt"])
+        attempt["next_poll_at"] = float(row["next_poll_at"] or 0)
+        return attempt
+
+    def save_attempt(self, attempt: dict[str, Any], next_poll_at: float | None = None) -> None:
+        with self.database.transaction() as db:
+            db.execute(
+                """
+                INSERT INTO vercel_sign_in (id, attempt, next_poll_at, updated) VALUES (1, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET attempt=excluded.attempt,
+                    next_poll_at=excluded.next_poll_at, updated=excluded.updated
+                """,
+                (json.dumps(attempt), float(next_poll_at or 0), time.time()),
+            )
+
+    def clear_attempt(self) -> None:
+        with self.database.transaction() as db:
+            db.execute("DELETE FROM vercel_sign_in WHERE id = 1")
+
+    def latest_deployment(self, repo: str) -> dict[str, Any] | None:
+        with self.database.read() as db:
+            row = db.execute("SELECT * FROM vercel_deployments WHERE repo = ?", (_repo(repo),)).fetchone()
+        return dict(row) if row is not None else None
+
+    def save_deployment(self, repo: str, deployment: dict[str, Any]) -> dict[str, Any]:
+        now = time.time()
+        with self.database.transaction() as db:
+            db.execute(
+                """
+                INSERT INTO vercel_deployments
+                    (repo, deployment_id, project_id, commit_sha, url, state, target, error, created, updated)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(repo) DO UPDATE SET
+                    deployment_id=excluded.deployment_id,
+                    project_id=excluded.project_id,
+                    commit_sha=excluded.commit_sha,
+                    url=excluded.url,
+                    state=excluded.state,
+                    target=excluded.target,
+                    error=excluded.error,
+                    updated=excluded.updated
+                """,
+                (
+                    _repo(repo),
+                    deployment.get("id"),
+                    deployment.get("project_id"),
+                    deployment.get("commit"),
+                    deployment.get("url"),
+                    deployment.get("state"),
+                    deployment.get("target"),
+                    deployment.get("error"),
+                    deployment.get("created") or now,
+                    now,
+                ),
+            )
+        return self.latest_deployment(repo) or {}
+
+    def clear_deployment(self, repo: str) -> None:
+        with self.database.transaction() as db:
+            db.execute("DELETE FROM vercel_deployments WHERE repo = ?", (_repo(repo),))
+
+
+class VercelHostingStore:
+    """The Project Store link at ``projects/<repo>/vercel.yml``."""
+
+    def __init__(self, records):
+        self.records = records
+
+    @staticmethod
+    def path(repo: str) -> str:
+        return f"projects/{_repo(repo)}/vercel.yml"
+
+    def read(self, repo: str) -> dict[str, Any] | None:
+        stored = self.records.read(self.path(repo))
+        return parse_hosting(stored.content) if stored is not None else None
+
+    def write(self, repo: str, record: dict[str, Any]) -> dict[str, Any]:
+        self.records.upsert(self.path(repo), serialize_hosting(record), f"Link {repo} to Vercel hosting")
+        return self.read(repo) or {}
+
+    def delete(self, repo: str) -> bool:
+        stored = self.records.read(self.path(repo))
+        if stored is None:
+            return False
+        self.records.delete(self.path(repo), stored.sha, f"Unlink {repo} from Vercel hosting")
+        return True

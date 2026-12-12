@@ -54,6 +54,8 @@ class VerifyDeps:
     receipts: InventoryReceiptStore = field(default_factory=InventoryReceiptStore)
     say: Callable[[str], None] = print
     secrets: tuple[str, ...] = ()
+    vercel_hosting: Callable[[], bool] = lambda: False
+    optional_payload: tuple[str, ...] = ()
 
 
 @dataclass
@@ -91,7 +93,7 @@ def _gate(checkout: Path, home: Path, deps: VerifyDeps, state: _State, requested
     try:
         manager = detect_package_manager(checkout)
         install_dependencies(checkout, manager, deps.run, env, step)
-        sync = sync_project(checkout, deps.registry, check=True)
+        sync = sync_project(checkout, deps.registry, check=True, optional=deps.optional_payload)
     except GateError as exc:
         raise VerifyFailure("gate", scrub(str(exc), deps.secrets)) from None
     except SyncError as exc:
@@ -177,6 +179,16 @@ def _deploy_and_read_health(owner: str, repo: str, branch: str, commit: str, dep
     deps.say(f"  health     PASSED   {state.steps[-1].detail}")
 
 
+def _skip_host_deploy(state: _State, deps: VerifyDeps) -> None:
+    """A Vercel-hosted project deploys only when the operator asks, so verify never starts a host deploy."""
+    for name, detail in (
+        ("deploy", "Vercel hosting; deploy on request from the Factory Dashboard"),
+        ("health", "not probed because this project uses Vercel hosting"),
+    ):
+        state.steps.append(StepResult(name, "skipped", detail))
+        deps.say(f"  {name:<10} SKIPPED  {detail}")
+
+
 def verify_project(owner: str, repo: str, requested: list[str], *, deps: VerifyDeps) -> VerifyReport:
     """Run every stage in order and report what was recorded. An expected failure is a report, not an exception."""
     repository, state = f"{owner}/{repo}", _State()
@@ -204,7 +216,10 @@ def verify_project(owner: str, repo: str, requested: list[str], *, deps: VerifyD
                 raise VerifyFailure("checkout", scrub(str(exc), deps.secrets)) from None
             _gate(checkout, home, deps, state, wanted)
             _clean_room(state, deps)
-        _deploy_and_read_health(owner, repo, branch, commit, deps, state, manifest.features)
+        if deps.vercel_hosting():
+            _skip_host_deploy(state, deps)
+        else:
+            _deploy_and_read_health(owner, repo, branch, commit, deps, state, manifest.features)
         _require_head(deps, branch, commit, "record")
         features, receipts, error = _record(deps, owner, repo, branch, commit, state.targets, manifest.features)
     except VerifyFailure as failure:

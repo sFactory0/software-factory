@@ -104,6 +104,18 @@ GitHub mode overlays resolved vault values onto the existing remote environment.
 
 Use the same command to redeploy. To roll back the app image, deploy an earlier GitHub ref whose image is still retained; the compose source is checked out from that ref too. Database schema/data rollback must be handled separately. CI cleanup keeps the newest 10 image versions, and the host keeps the running image plus the image from immediately before the last successful deploy. An older image may need to be rebuilt before rollback.
 
+## Vercel hosting
+
+A Factory Project can deploy its web app to Vercel instead of the Factory Host ([ADR 0194](../adr/0194-vercel-hosting-deploys-only-when-requested.md)). Commits, pull requests, and merges start no Vercel build; the operator deploys one selected commit from the Factory Dashboard.
+
+1. In **Factory Settings → Integrations → Connections → Vercel**, click **Sign in to Vercel** and approve the code on Vercel's page. The Factory Host keeps the tokens; the browser never receives them. Choose the personal account or team whose projects you use.
+2. Import the repository on Vercel first, so a Vercel project linked to that GitHub repository exists. The Factory does not create Vercel projects.
+3. On the project's page under **Projects**, choose the Vercel project in **Vercel hosting** and click **Link project**. The link is stored at `projects/<repo>/vercel.yml` in the Project Store.
+4. Click **Disable automatic deployments**. The Factory commits `vercel.json` with `"git": {"deploymentEnabled": false}` to the production branch and removes the unused `.github/workflows/factory-image.yml`. A push after this point creates no Vercel build. `modal-sandbox projects sync` can restore the workflow; run the action again if that happens. `projects verify` treats that one file as optional for a Vercel-hosted project, so its payload check still passes.
+5. Choose a commit and click **Deploy to Vercel**. This creates one production deployment pinned to that commit. The panel shows its URL, state, and commit, with **Refresh** and **Cancel**.
+
+`modal-sandbox projects verify` still runs the gate and records features for a Vercel-hosted project, but reports `deploy` and `health` as skipped and does not require the Factory Host SSH key. Rollback is deploying an earlier commit. The link and deployment history live on the Factory Host; disconnecting Vercel keeps them but blocks new deployments until you reconnect. Vercel Hobby is for personal, non-commercial use and its Git deployment path excludes private organization repositories; confirm the plan fits before relying on it.
+
 ## Ownership and recovery
 
 Hosted App ownership is tracked independently of Builder Workspace records and sandbox lifetime. Deploy and teardown serialize mutations with a VPS deployment lock and ownership records under `/opt/caddy/.factory-apps/`. The command checks repository identity, existing container labels, and route ownership before mutation. It refuses conflicting ownership, unverifiable legacy directories, and hostnames already assigned to another app. `--subdomain` can resolve a hostname conflict, but cannot bypass an app-name ownership conflict; use a distinct repository name when separate apps would produce the same slug.

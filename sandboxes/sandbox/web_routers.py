@@ -40,7 +40,19 @@ def include_routers(router) -> None:
     from sandbox.t3_connect import create_router as create_t3_connect_router
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
     from sandbox.trusted_devices import management_router as trusted_devices_router
+    from sandbox.vercel import create_router as create_vercel_router
+    from sandbox.vercel import VercelHostingStore, VercelStore
     from sandbox.writing_model import settings_router
+
+    def vercel_store():
+        from sandbox.apps._store import get_default_store
+
+        return VercelStore(get_default_store().database)
+
+    def vercel_hosting():
+        from sandbox.projects._record_store import default_project_record_store
+
+        return VercelHostingStore(default_project_record_store())
 
     for feature in (
         fallback_router,
@@ -78,6 +90,7 @@ def include_routers(router) -> None:
         dashboard_deploy_router,
         docs_deploy_router,
         create_host_signins_router(host_signin_store),
+        create_vercel_router(vercel_store, vercel_hosting),
         create_testing_router(),
     ):
         router.include_router(feature)

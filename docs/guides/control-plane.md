@@ -224,6 +224,22 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/project-records/tree` | Basic | List the full Project Store record tree |
 | `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/`, `env/`, and `decisions/` files from the Central Config Store; conflicts are reported, never overwritten |
 | `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require an approved `project-feature-adoption` Decision and launch the Step-6 `$adopt-project` sandbox via the Launch Coordinator |
+| `GET` | `/api/vercel/connection` | Basic | Return the Vercel Hosting connection: account, selected team, teams, and a pending sign-in attempt; never a token |
+| `POST` | `/api/vercel/refresh` | Basic | Re-read the connected Vercel account and teams with the stored session |
+| `POST` | `/api/vercel/sign-in` | Basic | Start Vercel's official CLI device authorization and return the user code and verification URL |
+| `GET` | `/api/vercel/sign-in` | Basic | Poll the pending Vercel sign-in at the advertised interval and store the connection when approved |
+| `DELETE` | `/api/vercel/sign-in` | Basic | Cancel the pending Vercel sign-in without touching an existing connection |
+| `POST` | `/api/vercel/disconnect` | Basic | Revoke the stored token when possible and remove the Vercel connection; project links remain |
+| `POST` | `/api/vercel/team` | Basic | Select the personal account or one of the connected account's teams as the active Vercel scope |
+| `GET` | `/api/vercel/projects` | Basic | List the Vercel projects visible in the active scope with their linked GitHub repository |
+| `GET` | `/api/projects/{repo}/vercel` | Basic | Read the Project Store Vercel link and the latest deployment facts; never contacts Vercel |
+| `PUT` | `/api/projects/{repo}/vercel` | Basic | Link the project to a Vercel project connected to the same GitHub repository |
+| `DELETE` | `/api/projects/{repo}/vercel` | Basic | Remove the Vercel link and its latest deployment facts; the Vercel project is untouched |
+| `POST` | `/api/projects/{repo}/vercel/prepare` | Basic | Commit `git.deploymentEnabled: false` to `vercel.json` and remove the unused Factory Host image workflow |
+| `GET` | `/api/projects/{repo}/vercel/commits` | Basic | List recent commits on the Vercel project's production branch |
+| `POST` | `/api/projects/{repo}/vercel/deploy` | Basic | Create one production Vercel deployment pinned to the selected commit, refusing while automatic deployments are on |
+| `POST` | `/api/projects/{repo}/vercel/refresh` | Basic | Refresh the latest Vercel deployment state |
+| `POST` | `/api/projects/{repo}/vercel/cancel` | Basic | Cancel the latest queued or building Vercel deployment |
 | `GET` | `/api/decisions` | Basic | List durable Decision records (`pending` first, filterable by `state`, `repo`, and `kind`) from the `decisions` table in `factory.db` |
 | `POST` | `/api/decisions` | Basic | Create a pending Decision record (`project-feature-adoption`, `absorption-proposal` with leak check, or other decision kinds) |
 | `GET` | `/api/decisions/{decision_id}` | Basic | Read one Decision record by ID including `sha256_valid` integrity check status |
