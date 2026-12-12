@@ -2,6 +2,8 @@
 
 **Status**: Accepted; implementation present. Adds **Vercel Hosting** to [ADR 0177](0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md) and leaves the Factory Host path unchanged for projects that do not use it. Builds on [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md), [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md), and [ADR 0182](0182-project-environments-live-in-the-project-store.md).
 
+**Amended by [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)**: external-data refresh, including deployment status, requires an explicit operator Refresh. The automatic deployment-status polling described below is superseded policy and remains an implementation gap.
+
 A Factory Project can deploy its web app to Vercel instead of the Factory Host. The operator signs in once in **Factory Settings → Integrations → Connections → Vercel**, links each Factory Project to an existing Vercel project, and clicks **Deploy to Vercel** for one selected commit. Commits, pull requests, and merges start no Vercel build.
 
 ## Context
