@@ -7,7 +7,7 @@ import { vercelApi } from "@/lib/vercel";
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 /**
- * Vercel Hosting (ADR 0194): one host-wide sign-in through Vercel's official CLI device flow. The browser
+ * Vercel Hosting (ADR 0196): one host-wide sign-in through Vercel's official CLI device flow. The browser
  * never receives the token; the Factory Host keeps it and refreshes it in place.
  */
 export function VercelCard() {

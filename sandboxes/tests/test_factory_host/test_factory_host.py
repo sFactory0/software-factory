@@ -103,14 +103,16 @@ def test_a_replacement_keeps_the_saved_key_when_none_is_pasted(config):
 
 def test_the_launch_scope_delivers_only_to_the_factory_repository(config):
     activate(config)
+    identity = "example-org/software-factory"
     factory = {"KEPT": "yes"}
-    _factory_host.apply_launch_secrets(factory, "software-factory")
+    _factory_host.apply_launch_secrets(factory, identity, identity)
     assert factory["RESOURCE_PLANE_SSH_HOST"] == HOST
     assert factory["RESOURCE_PLANE_SSH_PRIVATE_KEY"] == PRIVATE_KEY
     assert lines_for(factory["FACTORY_HOST_KNOWN_HOSTS"], HOST, 22)
-    project = {"RESOURCE_PLANE_SSH_HOST": "stale", "RESOURCE_PLANE_SSH_PRIVATE_KEY": "stale"}
-    _factory_host.apply_launch_secrets(project, "my-project")
-    assert all("SSH" not in key for key in project)
+    for target in ("example-org/my-project", "other-org/software-factory"):
+        project = {"RESOURCE_PLANE_SSH_HOST": "stale", "RESOURCE_PLANE_SSH_PRIVATE_KEY": "stale"}
+        _factory_host.apply_launch_secrets(project, target, identity)
+        assert all("SSH" not in key for key in project)
 
 
 def test_the_saved_connection_outranks_the_bootstrap_environment(config, monkeypatch):

@@ -13,6 +13,7 @@ export function useTrustedDevices(api: TrustedDevicesApi = trustedDevicesApi) {
   const [pending, setPending] = useState<TrustedDeviceProbe | null>(null);
   const [loading, setLoading] = useState(true);
   const [probing, setProbing] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [busy, setBusy] = useState<Record<string, Action>>({});
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +90,28 @@ export function useTrustedDevices(api: TrustedDevicesApi = trustedDevicesApi) {
     }
   }, [api, probing]);
 
+  const connect = useCallback(async (deviceId: string, user: string) => {
+    if (connecting) return false;
+    setConnecting(true);
+    revision.current++;
+    setError(null);
+    try {
+      const result = await api.connect(deviceId, user.trim());
+      if (live.current) {
+        setPending(result);
+        setAvailable(result.available);
+        setDevices((current) => [result.device, ...current.filter((item) => item.id !== result.device.id)]);
+      }
+      return true;
+    } catch (cause) {
+      if (live.current) setError(cause instanceof Error ? cause.message : "The device could not be connected.");
+      return false;
+    } finally {
+      revision.current++;
+      if (live.current) setConnecting(false);
+    }
+  }, [api, connecting]);
+
   const act = useCallback(async (deviceId: string, action: Action) => {
     if (locks.current.has(deviceId)) return;
     locks.current.add(deviceId);
@@ -145,11 +168,13 @@ export function useTrustedDevices(api: TrustedDevicesApi = trustedDevicesApi) {
     available,
     loading,
     probing,
+    connecting,
     busy,
     confirmRemove,
     error: error ?? loadError,
     setConfirmRemove,
     probe,
+    connect,
     dismiss,
     install: (id: string) => act(id, "install"),
     test: (id: string) => act(id, "test"),

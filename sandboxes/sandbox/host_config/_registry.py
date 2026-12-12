@@ -8,7 +8,7 @@ from . import _validators as validators
 from . import _connection_validators as connection_validators
 from ._github_verify import verify_github_token
 from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
-from sandbox.provenance import FACTORY_REPOSITORY_NAME
+from sandbox.provenance import is_factory_repository
 
 FACTORY_REPOSITORY_SANDBOX_ENV = "FACTORY_REPOSITORY_SANDBOX"
 
@@ -79,21 +79,29 @@ class Key:
         return self.default() if callable(self.default) else self.default
 
 
-def launch_scope_allows(key: Key, target_repository_name: str | None) -> bool:
-    """Interpret a registered launch scope using the bare target repository name."""
-    return key.launch_scope is None or (
-        key.launch_scope == "factory-repository"
-        and target_repository_name == FACTORY_REPOSITORY_NAME
-    )
+def launch_scope_allows(
+    key: Key,
+    target_repository: str | None,
+    factory_repository: str | None = None,
+) -> bool:
+    """Interpret a registered launch scope against the fully qualified target repository identity."""
+    if key.launch_scope is None:
+        return True
+    if key.launch_scope != "factory-repository":
+        return False
+    return is_factory_repository(target_repository, factory_repository)
 
 
-def factory_repository_launch_signal(target_repository_name: str | None) -> dict[str, str | None]:
+def factory_repository_launch_signal(
+    target_repository: str | None, factory_repository: str | None = None
+) -> dict[str, str | None]:
     """Mark a sandbox only when a declared factory-repository launch scope applies to its target."""
-    is_factory_repository = any(
-        key.launch_scope == "factory-repository" and launch_scope_allows(key, target_repository_name)
+    is_factory = any(
+        key.launch_scope == "factory-repository"
+        and launch_scope_allows(key, target_repository, factory_repository)
         for key in REGISTRY.keys
     )
-    return {FACTORY_REPOSITORY_SANDBOX_ENV: "1"} if is_factory_repository else {}
+    return {FACTORY_REPOSITORY_SANDBOX_ENV: "1"} if is_factory else {}
 
 
 @dataclass(frozen=True)

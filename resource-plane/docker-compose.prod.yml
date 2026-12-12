@@ -27,15 +27,28 @@ services:
     image: chrislusf/seaweedfs:latest
     container_name: resources-seaweedfs
     restart: unless-stopped
-    ports:
-      - "${HOST_BIND_IP:-0.0.0.0}:${S3_PORT:-8333}:8333"
+    # Raw S3, filer, and master APIs stay on a private network. Only the S3 proxy is published to Hosted Apps.
     command: "server -s3 -filer -dir=/data -s3.config=/data/s3.json"
     volumes:
       - ./.data/seaweedfs:/data
     networks:
+      - storage-network
+
+  s3-proxy:
+    image: alpine/socat:1.8.1.3
+    container_name: resources-s3-proxy
+    restart: unless-stopped
+    command: "TCP-LISTEN:8333,fork,reuseaddr TCP:seaweedfs:8333"
+    ports:
+      - "${HOST_BIND_IP:-0.0.0.0}:${S3_PORT:-8333}:8333"
+    depends_on:
+      - seaweedfs
+    networks:
       dbhost-network:
         aliases:
+          - resources-seaweedfs
           - neon-seaweedfs
+      storage-network: {}
 
   web:
     image: ${RESOURCES_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-resources-web:latest}
@@ -75,6 +88,7 @@ services:
       dbhost-network:
         aliases:
           - db-host-web
+      storage-network: {}
     depends_on:
       - postgres
       - seaweedfs
@@ -83,3 +97,6 @@ networks:
   dbhost-network:
     name: dbhost-network
     external: true
+  storage-network:
+    name: resource-plane-storage
+    internal: true

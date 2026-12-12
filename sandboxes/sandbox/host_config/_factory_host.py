@@ -366,13 +366,16 @@ def saved_pin_text(config: HostConfig | None = None) -> str | None:
     return known_hosts_text(connection) if connection else None
 
 
-def apply_launch_secrets(filtered: dict[str, str], target_repository_name: str | None) -> None:
+def apply_launch_secrets(
+    filtered: dict[str, str],
+    target_repository: str | None,
+    factory_repository: str | None = None,
+) -> None:
     """Deliver the saved connection only to factory-repository launches; never to a project sandbox."""
-    from ._registry import FACTORY_REPOSITORY_NAME
+    from sandbox.provenance import is_factory_repository
 
     connection = load()
-    factory_repository = target_repository_name == FACTORY_REPOSITORY_NAME
-    if not factory_repository:
+    if not is_factory_repository(target_repository, factory_repository):
         for variable in _SSH_VARIABLES:
             filtered.pop(variable, None)
         return

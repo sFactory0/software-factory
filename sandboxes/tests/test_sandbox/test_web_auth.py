@@ -33,10 +33,10 @@ class TestWebAuth(unittest.TestCase):
             self.assertIn("WWW-Authenticate", res_unauth.headers)
             self.assertIn("Authentication required", res_unauth.json()["detail"])
 
-            # Wrong scheme
+            # A Bearer value is a sandbox credential, never a Dashboard login.
             res_scheme = self.client.get("/", headers={"Authorization": "Bearer some-token"})
             self.assertEqual(res_scheme.status_code, 401)
-            self.assertIn("Invalid authentication scheme", res_scheme.json()["detail"])
+            self.assertIn("Invalid sandbox credential", res_scheme.json()["detail"])
 
             # Wrong password
             bad_auth = base64.b64encode(b"superadmin:wrongpass").decode()

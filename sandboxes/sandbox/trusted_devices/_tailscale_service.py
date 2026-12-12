@@ -223,9 +223,19 @@ def link_probe(store, pairing_url: str, device_id: str) -> dict[str, Any]:
     return linked
 
 
-def verify_pairing_device(store, device_id: str, pairing_url: str) -> dict[str, Any]:
-    """Prove a Pairing URL names the Factory Host's scanned device before contacting it."""
+def connectable_peer(store, device_id: str) -> TailscalePeer:
+    """The scanned, online peer an automatic Connect may mint its enrollment Pairing URL for."""
     state = _refresh_host(store)
+    return _visible_peer(state, device_id, online=True)
+
+
+def linked_device(store, peer: TailscalePeer) -> DeviceRecord | None:
+    """The Trusted Device already bound to a scanned peer, if any."""
+    records = [row for row in _state.read(store).devices if row.access_state != "removed"]
+    return _linked_record(records, peer.id, peer.hostname, peer.dns_name, peer.addresses)
+
+
+def _visible_peer(state: TailscaleState, device_id: str, *, online: bool) -> TailscalePeer:
     if not state.host.connected:
         raise _error("Join the Factory Host to the tailnet before connecting a scanned device.", 409)
     if state.host.id and device_id == state.host.id:
@@ -239,10 +249,6 @@ def verify_pairing_device(store, device_id: str, pairing_url: str) -> dict[str, 
             "tailnet policy lets the host see it, then scan again.",
             404,
         )
-    origin = _tailnet.pairing_origin(pairing_url)
-    if origin is None:
-        raise _error("Enter the Pairing URL shown by T3 Code on the device.", 422)
-    hostname = urlsplit(origin).hostname or ""
     plain = peer.hostname or (peer.dns_name or "").split(".")[0]
     if _is_factory_host(state.host, peer.id, peer.dns_name, peer.addresses):
         raise _error("This is the Factory Host. Choose the computer you want it to reach.", 422)
@@ -251,6 +257,20 @@ def verify_pairing_device(store, device_id: str, pairing_url: str) -> dict[str, 
             f"Tailscale reports that {plain or device_id}'s key expired. Sign in on that device, then scan again.",
             422,
         )
+    if online and not peer.online:
+        raise _error(f"{plain or device_id} is offline. Bring it online, then retry.", 422)
+    return peer
+
+
+def verify_pairing_device(store, device_id: str, pairing_url: str) -> dict[str, Any]:
+    """Prove a Pairing URL names the Factory Host's scanned device before contacting it."""
+    state = _refresh_host(store)
+    peer = _visible_peer(state, device_id, online=False)
+    origin = _tailnet.pairing_origin(pairing_url)
+    if origin is None:
+        raise _error("Enter the Pairing URL shown by T3 Code on the device.", 422)
+    hostname = urlsplit(origin).hostname or ""
+    plain = peer.hostname or (peer.dns_name or "").split(".")[0]
     if not _names_device(hostname, peer.addresses, peer.dns_name, plain):
         expected = ", ".join(peer.addresses) or peer.dns_name or plain or "its Tailscale address"
         raise _error(

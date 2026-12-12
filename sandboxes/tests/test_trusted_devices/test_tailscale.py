@@ -335,6 +335,26 @@ def test_pairing_url_must_name_the_scanned_device_before_factory_contacts_it(sto
     assert client.probed == [(PAIRING, f"http://{TAILNET_IP}:3773")]
 
 
+def test_connectable_peer_requires_an_online_scanned_device(store, tailscale, monkeypatch):
+    assert _tailscale_service.connectable_peer(store, DEVICE_ID).id == DEVICE_ID
+    monkeypatch.setattr(_tailscale_host, "read_status", lambda: (connected_host(), [direct_peer(online=False)]))
+    _tailscale_service.check_host(store)
+    with pytest.raises(TrustedDeviceError) as error:
+        _tailscale_service.connectable_peer(store, DEVICE_ID)
+    assert "offline" in str(error.value)
+    with pytest.raises(TrustedDeviceError) as error:
+        _tailscale_service.connectable_peer(store, "n-host")
+    assert "Factory Host" in str(error.value)
+
+
+def test_linked_device_matches_a_connected_peer(store, tailscale):
+    assert _tailscale_service.linked_device(store, direct_peer()) is None
+    _add_installed_record(store)
+    linked = _tailscale_service.linked_device(store, direct_peer())
+    assert linked is not None
+    assert linked.id == "a" * 32
+
+
 def test_a_second_connect_for_the_same_tailscale_device_is_refused(store, tailscale, monkeypatch):
     monkeypatch.setattr(_host_access, "route_interface", lambda address: "tailscale0")
     client = FakeClient()

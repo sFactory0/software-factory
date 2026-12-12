@@ -8,30 +8,6 @@ from pathlib import Path
 
 import modal
 
-_HOST_ONLY_EXCLUDED_KEYS: frozenset[str] = frozenset(
-    {
-        "SSH_AUTHORIZED_KEY",
-        "CODEX_STATUS_SECRET",
-        "CLAUDE_STATUS_SECRET",
-        "T3_USAGE_SECRET",
-        "FACTORY_BACKEND_LOCAL",
-        "FACTORY_STATE_DB_PATH",
-        "FACTORY_STATE_DIR",
-        "FACTORY_MAINTENANCE_TRACKING",
-        "FACTORY_INSTANCE_ROLE",
-        "FACTORY_STAGING_BACKGROUND_WORKERS",
-        "FACTORY_COMPOSE_FILE",
-        "FACTORY_COMPOSE_BUILD_FILE",
-        "FACTORY_ENABLE_TESTING_WORKER",
-        "STAGING_WEB_UI_USERNAME",
-        "STAGING_WEB_UI_PASSWORD",
-        "T3_HOST_STATE_DIR",
-        "SANDBOX_CONTROL_PLANE_URL",
-        "DASHBOARD_CONTAINER_NAME",
-        "DASHBOARD_COMPOSE_PROJECT",
-    }
-)
-
 _FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (
     "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
     "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
@@ -40,7 +16,9 @@ _FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (
 
 _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "GH_TOKEN",
+    "GITHUB_TOKEN",
     "GH_ORG_NAME",
+    "GH_ORG",
     "CLOUDFLARE_TUNNEL_TOKEN",
     "OPENCODE_GO_API_KEY",
     "EXA_API_KEY",
@@ -49,60 +27,120 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "AGE_PRIVATE_KEY",
     "SOPS_AGE_KEY",
     "MODAL_TOKENS",
-    "WEB_UI_USERNAME",
-    "WEB_UI_PASSWORD",
     "RESOURCE_PLANE_DOMAIN",
     "RESOURCE_PLANE_ADMIN_TOKEN",
     "APPS_BASE_DOMAIN",
     "DEFAULT_TIMEZONE",
+    "DEFAULT_GIT_NAME",
+    "DEFAULT_GIT_EMAIL",
+    "MODAL_SANDBOX_TUNNEL_DOMAIN",
+    "SSH_AUTHORIZED_KEY",
     "MODAL_SANDBOX_ENDPOINT_URL",
+    "MODAL_PROFILE",
     "CODEX_PROFILE_VOLUME_PREFIX",
     "CLAUDE_PROFILE_VOLUME_PREFIX",
 )
+
+# A repository's own environment file may carry application settings, but never a factory operator credential.
+_OPERATOR_ONLY_ENV_KEYS: frozenset[str] = frozenset(
+    {
+        "WEB_UI_USERNAME",
+        "WEB_UI_PASSWORD",
+        "STAGING_WEB_UI_USERNAME",
+        "STAGING_WEB_UI_PASSWORD",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
+        "GH_ORG_NAME",
+        "GH_ORG",
+        "CLOUDFLARE_TUNNEL_TOKEN",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "AGE_PRIVATE_KEY",
+        "SOPS_AGE_KEY",
+        "STAGING_AGE_PRIVATE_KEY",
+        "MODAL_TOKENS",
+        "RESOURCE_PLANE_ADMIN_TOKEN",
+        "RESOURCE_PLANE_SSH_HOST",
+        "RESOURCE_PLANE_SSH_USER",
+        "RESOURCE_PLANE_SSH_PORT",
+        "RESOURCE_PLANE_SSH_KEY",
+        "RESOURCE_PLANE_SSH_PRIVATE_KEY",
+        "FACTORY_HOST_KNOWN_HOSTS",
+        "DEPLOYMENT_HOST_SSH_HOST",
+        "DEPLOYMENT_HOST_SSH_USER",
+        "DEPLOYMENT_HOST_SSH_PORT",
+        "DEPLOYMENT_HOST_SSH_KEY",
+        "FACTORY_API_TOKEN",
+        "FACTORY_API_URL",
+        "FACTORY_CREDENTIAL_SOURCES",
+    }
+)
+
+
+def filter_repository_env(values: dict[str, str]) -> dict[str, str]:
+    """Keep a project's own settings while dropping every name the Factory owns."""
+    return {key: value for key, value in values.items() if key not in _OPERATOR_ONLY_ENV_KEYS}
 
 
 def build_sandbox_secrets(
     dotenv_file: Path,
     *,
     target_repository_name: str | None = None,
+    factory_repository: str | None = None,
+    launch_api_env: dict[str, str] | None = None,
     host_antigravity: bool = False,
     host_opencode: bool = False,
     host_config: bool = False,
     log_cb=None,
 ) -> list[modal.Secret]:
     """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars."""
+    from sandbox.host_config import REGISTRY
+    from sandbox.host_config._registry import launch_scope_allows
+    from sandbox.provenance import factory_repository_identity, is_factory_repository
+
     if dotenv_file.is_file():
         from dotenv import dotenv_values
 
-        filtered = {
-            k: v
-            for k, v in dotenv_values(dotenv_file).items()
-            if k not in _HOST_ONLY_EXCLUDED_KEYS and v is not None
-        }
+        raw = {k: v for k, v in dotenv_values(dotenv_file).items() if v is not None}
     else:
-        filtered = {
-            k: os.environ[k]
-            for k in _SANDBOX_ENV_PASSTHROUGH_KEYS
-            if k in os.environ and os.environ[k]
-        }
-    from sandbox.host_config import REGISTRY
-    from sandbox.host_config._registry import launch_scope_allows
-    from sandbox.provenance import FACTORY_REPOSITORY_NAME
+        raw = {k: os.environ[k] for k in os.environ if os.environ[k]}
+    if factory_repository is None and host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        from sandbox import host_config as host_settings
 
+        factory_repository = factory_repository_identity(host_settings.github_org())
+    factory_repository = factory_repository or factory_repository_identity(
+        raw.get("GH_ORG_NAME") or raw.get("GH_ORG")
+    )
+    factory_launch = is_factory_repository(target_repository_name, factory_repository)
+    allowed = set(_SANDBOX_ENV_PASSTHROUGH_KEYS)
+    allowed.update(key.launch_env for key in REGISTRY.keys if key.launch_env)
+    if factory_launch:
+        # The bootstrap connection is the factory's own administration credential. Only the exact Factory
+        # repository receives it; a saved Factory Host connection still overrides these values below.
+        allowed.update(_FACTORY_HOST_ONLY_KEYS)
+    filtered = {k: v for k, v in raw.items() if k in allowed}
     for key in REGISTRY.keys:
-        if key.launch_env and not launch_scope_allows(key, target_repository_name):
+        if key.launch_env and not launch_scope_allows(
+            key, target_repository_name, factory_repository
+        ):
             filtered.pop(key.launch_env, None)
-    if target_repository_name != FACTORY_REPOSITORY_NAME:
-        # The Factory Host connection belongs to the factory's own repository: a project or standalone
-        # sandbox never inherits host-administration credentials from a stale .env (ADR 0185).
+    if not factory_launch:
+        # A project or standalone sandbox never inherits host-administration credentials (ADR 0185).
         for variable in _FACTORY_HOST_ONLY_KEYS:
             filtered.pop(variable, None)
+    if launch_api_env:
+        filtered.update(launch_api_env)
     credential_sources: dict[str, str] = {}
     if host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         from sandbox.host_config import apply_to_secrets
 
         # The store beats dotenv and process environment; an unset value removes a stale one.
-        apply_to_secrets(filtered, target_repository_name, credential_sources)
+        apply_to_secrets(
+            filtered,
+            target_repository_name,
+            credential_sources,
+            factory_repository,
+        )
         if credential_sources:
             filtered["FACTORY_CREDENTIAL_SOURCES"] = json.dumps(credential_sources, sort_keys=True)
     if host_antigravity and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":

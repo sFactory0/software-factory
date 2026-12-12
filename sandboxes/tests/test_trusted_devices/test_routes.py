@@ -60,6 +60,40 @@ def test_tailscale_routes_are_authenticated_and_return_no_secret(app):
         assert "Factory Host connection" in login.text
 
 
+def test_tailscale_connect_and_device_t3_link_routes(app, monkeypatch):
+    calls: list[tuple] = []
+
+    def connect(store, device_id: str, user: str):
+        calls.append(("connect", device_id, user))
+        return {"device": {"id": "pending"}, "available": {"factory_host": True}}
+
+    def t3_link(store, device_id: str):
+        calls.append(("link", device_id))
+        return {"url": "https://studio.example.com/pair#token=LINK", "status": "active"}
+
+    monkeypatch.setattr(_routes._client_links, "connect", connect)
+    monkeypatch.setattr(_routes._client_links, "t3_link", t3_link)
+    with TestClient(app) as http:
+        assert http.post(
+            "/api/trusted-devices/tailscale/connect",
+            json={"device_id": "n123", "user": "owner"},
+        ).status_code == 401
+        response = http.post(
+            "/api/trusted-devices/tailscale/connect",
+            json={"device_id": "n123", "user": "owner"},
+            auth=BASIC,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["device"]["id"] == "pending"
+        assert response.headers["cache-control"] == "no-store"
+
+        response = http.post(f"/api/trusted-devices/{'a' * 32}/t3-links", auth=BASIC)
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "active"
+        assert response.headers["cache-control"] == "no-store"
+    assert calls == [("connect", "n123", "owner"), ("link", "a" * 32)]
+
+
 def test_probe_route_returns_a_pending_device(app, client, factory, monkeypatch):
     monkeypatch.setattr(_service, "_client", lambda: client)
     with TestClient(app) as http:

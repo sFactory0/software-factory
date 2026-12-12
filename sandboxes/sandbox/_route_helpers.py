@@ -18,6 +18,8 @@ def authorize_dashboard(
     message: str = "Dashboard authentication required",
 ) -> None:
     """Reject an unauthenticated dashboard request before any service call."""
+    if getattr(request.state, "sandbox_scope", None) is not None:
+        raise HTTPException(403, message)
     if management_permission is None:
         raise HTTPException(403, message)
     # Existing auth dependencies raise HTTPException on failure.

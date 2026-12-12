@@ -106,7 +106,7 @@ Use the same command to redeploy. To roll back the app image, deploy an earlier 
 
 ## Vercel hosting
 
-A Factory Project can deploy its web app to Vercel instead of the Factory Host ([ADR 0194](../adr/0194-vercel-hosting-deploys-only-when-requested.md)). Commits, pull requests, and merges start no Vercel build; the operator deploys one selected commit from the Factory Dashboard.
+A Factory Project can deploy its web app to Vercel instead of the Factory Host ([ADR 0196](../adr/0196-vercel-hosting-deploys-only-when-requested.md)). Commits, pull requests, and merges start no Vercel build; the operator deploys one selected commit from the Factory Dashboard.
 
 1. In **Factory Settings → Integrations → Connections → Vercel**, click **Sign in to Vercel** and approve the code on Vercel's page. The Factory Host keeps the tokens; the browser never receives them. Choose the personal account or team whose projects you use.
 2. Import the repository on Vercel first, so a Vercel project linked to that GitHub repository exists. The Factory does not create Vercel projects.

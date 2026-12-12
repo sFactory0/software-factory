@@ -278,50 +278,65 @@ function ScanStep({ state }: { state: TailscaleState }) {
   );
 }
 
-function ConnectForm({
+function suggestedUser(user: string | null): string {
+  const local = (user ?? "").split("@")[0].trim();
+  return /^[A-Za-z_][A-Za-z0-9._-]*$/.test(local) ? local : "";
+}
+
+export function TailscaleConnectForm({
   device,
-  probing,
-  onProbe,
+  connecting,
+  onConnect,
 }: {
   device: TailscaleDevice;
-  probing: boolean;
-  onProbe: (url: string, deviceId: string) => Promise<boolean>;
+  connecting: boolean;
+  onConnect: (deviceId: string, user: string) => Promise<boolean>;
 }) {
-  const [url, setUrl] = useState("");
+  const [user, setUser] = useState(() => suggestedUser(device.user));
   const connect = async () => {
-    if (!url.trim()) return;
-    const linked = await onProbe(url.trim(), device.id);
-    if (linked) setUrl("");
+    if (!user.trim()) return;
+    await onConnect(device.id, user.trim());
   };
   return (
     <div className="mt-3 space-y-2 rounded-lg border border-primary/30 bg-canvas p-3">
-      <label htmlFor={`settings-tailscale-pairing-${device.id}`} className="block text-xs font-semibold text-ink">
-        Pairing URL from {device.name}
-      </label>
-      <p className="text-xs text-muted">
-        In T3 Code on that device, copy its single-use Pairing URL. Factory checks that it names this Tailscale device
-        before contacting it.
-      </p>
+      <div>
+        <label htmlFor={`settings-tailscale-user-${device.id}`} className="block text-xs font-semibold text-ink">
+          T3 Code user on {device.name}
+        </label>
+        <p className="text-xs text-muted">
+          Factory connects over Tailscale SSH, runs <code>t3 pair</code> as this user, and uses the single-use Pairing
+          URL itself over the device&apos;s Tailscale address. Then you confirm the access Factory installs.
+        </p>
+      </div>
       <input
-        id={`settings-tailscale-pairing-${device.id}`}
-        type="url"
+        id={`settings-tailscale-user-${device.id}`}
+        type="text"
         className={`${field} font-mono`}
-        placeholder="https://t3.example.com/pair#token=…"
-        value={url}
+        placeholder="owner"
+        value={user}
         spellCheck={false}
         autoComplete="off"
-        onChange={(event) => setUrl(event.target.value)}
+        onChange={(event) => setUser(event.target.value)}
       />
       <button
         type="button"
         id={`settings-tailscale-authorize-${device.id}`}
         className={primaryButton}
-        disabled={probing || !url.trim()}
+        disabled={connecting || !user.trim()}
         onClick={() => void connect()}
       >
-        {probing && <Loader2 className="h-4 w-4 animate-spin" />}
-        {probing ? "Authorizing…" : "Authorize device"}
+        {connecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+        {connecting ? "Connecting…" : "Connect device"}
       </button>
+      <details className="rounded-lg border border-hairline bg-surface-soft p-2">
+        <summary className="cursor-pointer text-xs font-semibold text-ink">Device setup</summary>
+        <p className="mt-2 text-xs text-muted">
+          Tag the device <code>tag:trusted-device</code> in the Tailscale admin console. On the device, enable Tailscale
+          SSH with <code>sudo tailscale set --ssh</code> and allow this Factory Host to connect as the T3 user. The T3
+          Code <code>t3</code> command must be available to that user, and T3 Code must accept LAN and tailnet
+          connections with <code>t3 up --lan</code> or <code>t3 serve --lan</code>.
+        </p>
+      </details>
     </div>
   );
 }
@@ -329,13 +344,13 @@ function ConnectForm({
 function ScanResults({
   state,
   devices,
-  probing,
-  onProbe,
+  connecting,
+  onConnect,
 }: {
   state: TailscaleState;
   devices: TrustedDevice[];
-  probing: boolean;
-  onProbe: (url: string, deviceId: string) => Promise<boolean>;
+  connecting: boolean;
+  onConnect: (deviceId: string, user: string) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!state.scanResult) return null;
@@ -390,7 +405,7 @@ function ScanResults({
               )}
             </div>
             {open === device.id && (
-              <ConnectForm device={device} probing={probing} onProbe={onProbe} />
+              <TailscaleConnectForm device={device} connecting={connecting} onConnect={onConnect} />
             )}
           </li>
         );
@@ -399,17 +414,17 @@ function ScanResults({
   );
 }
 
-/** Factory Settings → Devices → Tailscale: sign the Factory Host in, scan its netmap, and start a scanned device's Connect. */
+/** Factory Settings → Devices → Tailscale: sign the Factory Host in, scan its netmap, and connect a scanned device. */
 export function TailscaleCard({
   state,
   devices,
-  probing,
-  onProbe,
+  connecting,
+  onConnect,
 }: {
   state: TailscaleState;
   devices: TrustedDevice[];
-  probing: boolean;
-  onProbe: (url: string, deviceId: string) => Promise<boolean>;
+  connecting: boolean;
+  onConnect: (deviceId: string, user: string) => Promise<boolean>;
 }) {
   const current = state.status;
   return (
@@ -446,7 +461,7 @@ export function TailscaleCard({
             <p className="text-sm text-muted">Scan devices to list the peers the Factory Host can see.</p>
           )}
           {current?.host.connected && (
-            <ScanResults state={state} devices={devices} probing={probing} onProbe={onProbe} />
+            <ScanResults state={state} devices={devices} connecting={connecting} onConnect={onConnect} />
           )}
         </>
       )}

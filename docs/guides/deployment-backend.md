@@ -6,7 +6,7 @@ Deployment Backend updates Factory Backend/Dashboard, Resources Dashboard, and F
 
 ## Bootstrap
 
-Use a clean, committed source revision pushed to the configured repository. Configure the root Bootstrap Configuration (`.env`), including `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `GH_TOKEN`, `GH_ORG_NAME`, Factory Host `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and the Cloudflare settings required by the target stacks. The SSH key must exist on the operator machine; configuration refresh resolves its contents into the protected worker snapshot. Keep the existing shared dashboard credentials.
+Use a clean, committed source revision pushed to the configured repository. Configure the root Bootstrap Configuration (`.env`), including `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `GH_TOKEN`, `GH_ORG_NAME`, Factory Host `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and the Cloudflare settings required by the target stacks. The SSH key must exist on the operator machine; configuration refresh resolves its contents into the protected worker snapshot. Keep the existing shared dashboard credentials for the operator and Factory Host. The first deployment after the repository-scoped sandbox credential change must rotate `WEB_UI_PASSWORD` (and `STAGING_WEB_UI_PASSWORD` if it falls back to it), because earlier Development Sandboxes received a copy; relaunch existing sandboxes and snapshots afterwards.
 
 Publish the `deployment-backend` images for that revision through `.github/workflows/images.yml`, then install the independent stack:
 

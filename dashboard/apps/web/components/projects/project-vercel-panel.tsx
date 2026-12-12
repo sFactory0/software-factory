@@ -16,7 +16,7 @@ function stateClass(state: string | null | undefined) {
 
 /**
  * One Factory Project's Vercel Hosting: link a Vercel project, prepare the repository so pushes do not build,
- * and deploy exactly one selected commit. Nothing here deploys automatically (ADR 0194).
+ * and deploy exactly one selected commit. Nothing here deploys automatically (ADR 0196).
  */
 export function ProjectVercelPanel({
   repo,

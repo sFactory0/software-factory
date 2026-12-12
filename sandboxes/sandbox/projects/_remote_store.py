@@ -37,21 +37,25 @@ class RemoteProjectRecordStore:
     def __init__(
         self,
         endpoint: str,
-        username: str,
-        password: str,
+        username: str = "",
+        password: str = "",
         *,
+        token: str | None = None,
         request: Request | None = None,
     ):
         self.endpoint = endpoint.rstrip("/")
         self.username, self.password = username, password
+        self.token = token
         self._request = request or self._http_request
 
     def _http_request(
         self, method: str, url: str, payload: dict[str, Any] | None
     ) -> tuple[int, Any]:
+        headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
         try:
             with httpx.Client(
-                auth=(self.username, self.password),
+                auth=(self.username, self.password) if not self.token else None,
+                headers=headers,
                 timeout=_TIMEOUT_SECONDS,
                 follow_redirects=False,
             ) as client:
@@ -185,13 +189,17 @@ def open_project_record_store() -> Any:
 
         return default_project_record_store()
     values = _environment()
-    endpoint = resolve_factory_endpoint(values)
+    token = (values.get("FACTORY_API_TOKEN") or "").strip()
+    endpoint = (values.get("FACTORY_API_URL") or "").strip() or resolve_factory_endpoint(values)
+    if endpoint and token:
+        return RemoteProjectRecordStore(endpoint, token=token)
     username = values.get("WEB_UI_USERNAME", "")
     password = values.get("WEB_UI_PASSWORD", "")
     if not endpoint or not username or not password:
         raise ConfigStoreError(
-            "Factory Project records live on the Factory Host. Set MODAL_SANDBOX_ENDPOINT_URL "
-            "(or APPS_BASE_DOMAIN) and WEB_UI_USERNAME/WEB_UI_PASSWORD, or use the Factory Dashboard."
+            "Factory Project records live on the Factory Host. A Development Sandbox needs its launch-time "
+            "FACTORY_API_TOKEN; the operator can also set MODAL_SANDBOX_ENDPOINT_URL and WEB_UI_USERNAME/"
+            "WEB_UI_PASSWORD, or use the Factory Dashboard."
         )
     return RemoteProjectRecordStore(endpoint, username, password)
 
