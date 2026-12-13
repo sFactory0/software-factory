@@ -10,6 +10,7 @@ import pytest
 from sandbox.core import LaunchRequest, validate_launch_request
 from sandbox.openshell._image import DEFAULT_LAYERS, published_tag
 from sandbox.openshell._launch import OpenShellError, launch, terminate
+from sandbox.openshell._output import forward
 from sandbox.openshell._registry import RegistryError
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
 
@@ -38,20 +39,25 @@ def _device(*, docker=True, openshell=True, arch="x86_64") -> DeviceRecord:
 
 
 class FakeClient:
-    def __init__(self, *, progress: bool = False):
+    def __init__(self, *, progress: bool = False, loopback: bool = False, startup_logs: str = ""):
         self.commands: list[str] = []
         self.progress = progress
+        self.loopback = loopback
+        self.startup_logs = startup_logs
 
     def run(self, origin, identity, session, command, **kwargs):
         self.commands.append(command)
+        if "__SF_OPENSHELL_LOGS__" in command:
+            return {"output": f"__SF_OPENSHELL_LOGS__\n{self.startup_logs}"}
         if "__SF_OPENSHELL_CREATE_BEGIN__" in command:
             match = re.search(r"openshell sandbox create --name (\S+)", command)
             name = match.group(1) if match else "box-1234"
             progress = "Provisioning sandbox (structured output on stdout)...\n" if self.progress else ""
+            url = "http://default--sandbox.openshell.localhost:17670/" if self.loopback else "https://sandbox.example"
             return {"output": (
                 "build log\n__SF_OPENSHELL_CREATE_BEGIN__\n"
                 + progress
-                + json.dumps({"name": name, "service_urls": {"": "https://sandbox.example"}})
+                + json.dumps({"name": name, "service_urls": {"": url}})
                 + "\n__SF_OPENSHELL_CREATE_END__\n"
             )}
         return {"output": (
@@ -59,6 +65,27 @@ class FakeClient:
             '{"credential":"pair-token","url":"https://sandbox.example/pair#token=pair-token"}\n'
             "__SF_OPENSHELL_PAIR_END__\n"
         )}
+
+
+class RecordingRecorder:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.failure = ""
+
+    def log(self, line: str) -> None:
+        self.lines.append(line)
+
+    def phase(self, phase: str, label: str, *, transport: str | None = None) -> None:
+        self.log(label)
+
+    def sandbox(self, name: str, port: int | None = None) -> None:
+        return None
+
+    def succeed(self, response) -> None:
+        return None
+
+    def fail(self, detail: str) -> None:
+        self.failure = detail
 
 
 def _request(name="box", **kwargs) -> LaunchRequest:
@@ -216,9 +243,103 @@ def test_repository_labels_are_valid_openshell_values(monkeypatch):
     assert "repository=sFactory0/software-factory" not in create
 
 
-def test_a_local_gateway_service_is_forwarded_over_the_device_tailnet():
-    from sandbox.openshell._launch import _forward
+@pytest.mark.parametrize("repo", ["software-factory", "sFactory0/software-factory"])
+def test_a_bare_repository_name_belongs_to_the_configured_factory_org(monkeypatch, repo):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+    ):
+        launch(_request(repo=repo), store=FakeStore(_device()), client=client)
 
-    assert _forward("noise\n__SF_OPENSHELL_FORWARD__ 18001 http://100.64.0.5:18001\n") == (
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    assert "--env GH_REPO=sFactory0/software-factory" in create
+    assert "--label repository=sFactory0-software-factory" in create
+
+
+def test_a_bare_repository_without_a_configured_org_is_refused_before_creating(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.delenv("GH_ORG_NAME", raising=False)
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+    ):
+        with pytest.raises(OpenShellError, match="has no owner prefix"):
+            launch(_request(repo="software-factory"), store=FakeStore(_device()), client=client)
+
+    assert not any("openshell sandbox create" in command for command in client.commands)
+
+
+@pytest.mark.parametrize(
+    ("repo", "expected"),
+    [
+        ("widget", "sFactory0/test-widget"),
+        ("test-widget", "sFactory0/test-widget"),
+        ("sFactory0/software-factory", "sFactory0/software-factory"),
+    ],
+)
+def test_a_testing_launch_prefixes_the_repository_once(monkeypatch, repo, expected):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+    ):
+        running = launch(_request(name=None, repo=repo, testing=True), store=FakeStore(_device()), client=client)
+
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    assert f"--env GH_REPO={expected}" in create
+    if expected == "sFactory0/software-factory":
+        assert running.response.app_name == "test-software-factory"
+
+
+def test_a_failed_t3_start_reports_the_sandbox_startup_log_and_cleans_up(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
+    client = FakeClient(
+        loopback=True,
+        startup_logs=(
+            "factory: cloning software-factory\n"
+            "fatal: repository 'https://github.com/software-factory.git/' not found\n"
+            "factory: repository checkout failed"
+        ),
+    )
+    recorder = RecordingRecorder()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+    ):
+        with pytest.raises(OpenShellError, match="T3 Code did not become ready") as caught:
+            launch(
+                _request(repo="software-factory"),
+                store=FakeStore(_device()),
+                client=client,
+                recorder=recorder,
+            )
+
+    assert "repository checkout failed" in str(caught.value)
+    assert "repository checkout failed" in "\n".join(recorder.lines)
+    assert "repository checkout failed" in recorder.failure
+    assert any("openshell sandbox delete" in command for command in client.commands)
+
+
+def test_a_loopback_url_without_startup_evidence_keeps_the_gateway_guidance(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    client = FakeClient(loopback=True)
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+    ):
+        with pytest.raises(OpenShellError, match="device-local T3 URL"):
+            launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
+
+
+def test_a_local_gateway_service_is_forwarded_over_the_device_tailnet():
+    assert forward("noise\n__SF_OPENSHELL_FORWARD__ 18001 http://100.64.0.5:18001\n") == (
         18001, "http://100.64.0.5:18001",
     )

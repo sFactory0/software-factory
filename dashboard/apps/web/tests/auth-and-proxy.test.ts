@@ -68,12 +68,23 @@ describe("Basic Auth middleware and helpers", () => {
   });
 
   it("bypasses auth only for create/check with both scoped credential headers", () => {
-    const scope = { "x-automation-credential-id": "id", "x-automation-credential": "secret" };
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: scope })).status).toBe(200);
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "POST", headers: scope })).status).toBe(200);
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/run", { method: "POST", headers: scope })).status).toBe(401);
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: { "x-automation-credential-id": "id" } })).status).toBe(401);
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "GET", headers: scope })).status).toBe(401);
+    const prevUser = process.env.WEB_UI_USERNAME;
+    const prevPass = process.env.WEB_UI_PASSWORD;
+    process.env.WEB_UI_USERNAME = "admin";
+    process.env.WEB_UI_PASSWORD = "pw";
+    try {
+      const scope = { "x-automation-credential-id": "id", "x-automation-credential": "secret" };
+      expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: scope })).status).toBe(200);
+      expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "POST", headers: scope })).status).toBe(200);
+      expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/run", { method: "POST", headers: scope })).status).toBe(401);
+      expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: { "x-automation-credential-id": "id" } })).status).toBe(401);
+      expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "GET", headers: scope })).status).toBe(401);
+    } finally {
+      if (prevUser === undefined) delete process.env.WEB_UI_USERNAME;
+      else process.env.WEB_UI_USERNAME = prevUser;
+      if (prevPass === undefined) delete process.env.WEB_UI_PASSWORD;
+      else process.env.WEB_UI_PASSWORD = prevPass;
+    }
   });
 });
 

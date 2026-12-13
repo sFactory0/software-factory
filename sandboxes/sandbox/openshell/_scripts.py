@@ -13,6 +13,7 @@ FORWARD = "__SF_OPENSHELL_FORWARD__"
 T3_READY = "__SF_OPENSHELL_T3_READY__"
 T3_NOT_READY = "__SF_OPENSHELL_T3_NOT_READY__"
 PHASE = "__SF_OPENSHELL_PHASE__"
+LOGS = "__SF_OPENSHELL_LOGS__"
 
 _PATH = 'export PATH="$HOME/.local/bin:$HOME/bin:$PATH:/usr/local/bin:/usr/bin:/bin"; '
 
@@ -61,7 +62,7 @@ case "$url" in
       nohup openshell forward service --target-port {T3_PORT} --local "$ip:$port" {shlex.quote(name)} \\
         >"$tmp/forward.log" 2>&1 &
       printf '%s\\n' "$!" >"$HOME/.cache/software-factory/openshell-forwards/{name}.pid"
-      for _ in $(seq 1 30); do
+      for _ in $(seq 1 120); do
         if curl -fsS --max-time 2 "http://$ip:$port/.well-known/t3/environment" >/dev/null 2>&1; then
           printf '%s %s http://%s:%s\\n' {FORWARD!r} "$port" "$ip" "$port"
           break
@@ -123,6 +124,26 @@ for _ in $(seq 1 30); do
 done
 printf '%s\\n' "$pairing"
 printf '%s\\n' {PAIR_END!r}
+"""
+
+
+def logs(*, name: str) -> str:
+    """Print the sandbox startup and T3 logs, even after the sandbox leaves Ready."""
+    inner = (
+        'containers="$(docker ps -a --format \'{{.ID}} {{.Names}}\' --filter "name=$name" 2>/dev/null || true)"; '
+        'printf \'%s\\n\' "$containers" | while read -r container container_name; do '
+        '[ -n "$container" ] || continue; '
+        'case "$container_name" in *-supervisor) continue;; esac; '
+        'docker logs --tail 200 "$container" 2>&1 | grep -E "factory:|fatal:|Cloning|T3 Code did not become ready" || true; '
+        'docker exec "$container" sh -c \'for file in /sandbox/.factory-startup.log /sandbox/.t3/serve.log; do '
+        'if [ -f "$file" ]; then printf "== %s\\n" "$file"; tail -n 80 "$file"; fi; done\' 2>/dev/null || true; '
+        "done"
+    )
+    return f"""set -uo pipefail
+{_PATH}
+name={shlex.quote(name)}
+printf '%s\\n' {LOGS!r}
+{inner}
 """
 
 
