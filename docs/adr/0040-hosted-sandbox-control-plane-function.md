@@ -9,7 +9,7 @@ Historically, Modal sandboxes in this repository were provisioned strictly from 
 Hosting the sandbox launcher as a deployed Modal cloud function (`sandbox/function.py`) provides several key advantages:
 1. **Zero-Setup Triggering**: Remote callers (webhooks, GitHub Actions, Slack bots, curl, external services) can provision sandboxes via an HTTP POST request without requiring Python or the Modal SDK installed locally.
 2. **Synchronous Cloud Control Plane**: Modal sandboxes, tunnel resolution, and T3/OpenCode post-launch pairing scripts execute directly inside Modal's high-speed cloud infrastructure rather than relying on local machine networks.
-3. **Decoupled Architecture & Shared Core**: To maintain the 500 physical line budget per file (ADR 0005), shared sandbox provisioning and lifecycle execution logic must be factored into a reusable module (`sandbox/core.py`) used by both the local CLI and the cloud function.
+3. **Decoupled Architecture & Shared Core**: To maintain the 500 physical line budget per file (ADR 0026), shared sandbox provisioning and lifecycle execution logic must be factored into a reusable module (`sandbox/core.py`) used by both the local CLI and the cloud function.
 
 ## Considered Options
 

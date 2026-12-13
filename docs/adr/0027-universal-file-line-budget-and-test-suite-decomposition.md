@@ -2,11 +2,11 @@
 
 **Status**: Accepted (Supersedes the test suite exemption in [ADR 0026](0026-production-file-line-budget-and-ratchet.md))
 
-We established a Universal File Line Budget by extending the 500 physical line budget (`wc -l`) to all executable automated test files in this repository, formally repealing the test suite exemption in ADR-0005, while continuing to exempt procedural shell scripts and external static fixture files.
+We established a Universal File Line Budget by extending the 500 physical line budget (`wc -l`) to all executable automated test files in this repository, formally repealing the test suite exemption in ADR-0026, while continuing to exempt procedural shell scripts and external static fixture files.
 
 ## Context
 
-In ADR-0005, we instituted a 500 physical line budget for production code files to maintain cognitive locality, prevent LLM hallucination during automated code modification, and uphold deep module decomposition principles. However, automated test suites (`tests/`, `*.test.ts`, `*.test.tsx`) were initially granted an exemption to encourage test co-location and avoid premature test splitting.
+In ADR-0026, we instituted a 500 physical line budget for production code files to maintain cognitive locality, prevent LLM hallucination during automated code modification, and uphold deep module decomposition principles. However, automated test suites (`tests/`, `*.test.ts`, `*.test.tsx`) were initially granted an exemption to encourage test co-location and avoid premature test splitting.
 
 Over time, this exemption permitted 14 test suites across the Python backend, React frontend, and sandbox agent harness to expand far beyond maintainable thresholds—with mega-monoliths reaching upwards of 4,700 lines. These oversized test suites:
 1. Obscured subsystem boundaries and degraded readability during development and debugging.
@@ -17,7 +17,7 @@ Over time, this exemption permitted 14 test suites across the Python backend, Re
 ## Decision
 
 1. **Universal 500 Physical Line Budget**: All executable code files—both production code (`.py`, `.ts`, `.tsx`, `.js`) and executable automated test suites (`tests/`, `*.test.ts`, `*.test.tsx`)—must not exceed 500 physical lines (`wc -l`).
-2. **Repeal of ADR-0005 Test Exemption**: The automated test suite exemption declared in ADR-0005 is formally repealed and superseded by this decision.
+2. **Repeal of ADR-0026 Test Exemption**: The automated test suite exemption declared in ADR-0026 is formally repealed and superseded by this decision.
 3. **Exemptions Boundary**:
    - Shell scripts (`.sh`) remain exempt to preserve unbroken procedural container bootstrap and tooling setup flows.
    - External static fixture files (such as raw JSON payloads, plain text fixture files, and environment templates) remain exempt. This encourages developers and agents to externalize large static payloads into dedicated data files rather than inlining multiline literal strings into test code.
