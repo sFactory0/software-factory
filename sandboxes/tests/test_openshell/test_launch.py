@@ -15,7 +15,7 @@ from sandbox.openshell._registry import RegistryError
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
 
 DIGEST = "sha256:" + "a" * 64
-REPOSITORY = "ghcr.io/example-owner/software-factory-openshell"
+REPOSITORY = "ghcr.io/example-owner/software-factory-environment"
 
 
 class FakeStore:
@@ -78,7 +78,7 @@ class RecordingRecorder:
     def phase(self, phase: str, label: str, *, transport: str | None = None) -> None:
         self.log(label)
 
-    def sandbox(self, name: str, port: int | None = None) -> None:
+    def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
         return None
 
     def succeed(self, response) -> None:
@@ -112,8 +112,8 @@ def test_launch_pulls_the_published_digest_and_returns_the_t3_pairing_url(monkey
     assert lookup.call_args.args[1] == published_tag(layers=DEFAULT_LAYERS)
     create = next(command for command in client.commands if "openshell sandbox create" in command)
     assert f"docker pull {REPOSITORY}@{DIGEST}" in create
-    assert f"docker tag {REPOSITORY}@{DIGEST} software-factory-openshell:{'a' * 64}" in create
-    assert "--from software-factory-openshell:" + "a" * 64 in create
+    assert f"docker tag {REPOSITORY}@{DIGEST} software-factory-environment:{'a' * 64}" in create
+    assert "--from software-factory-environment:" + "a" * 64 in create
     assert "docker build" not in create
     assert "t3-0.1.15-linux-x64.tar.gz" not in create
     assert "--expose 3775" in create
@@ -121,6 +121,7 @@ def test_launch_pulls_the_published_digest_and_returns_the_t3_pairing_url(monkey
     assert "openshell forward service --target-port 3775" in create
     assert "--env" in create
     assert "WORKSTATION_KIND=openshell-sandbox" in create
+    assert "HOME=/sandbox" in create
     assert "openshell sandbox delete" not in create
 
 
@@ -227,6 +228,51 @@ def test_launch_request_rejects_modal_only_options_for_openshell():
         validate_launch_request(LaunchRequest(backend="openshell"))
     with pytest.raises(ValueError, match="only be used"):
         validate_launch_request(LaunchRequest(backend="modal", backend_device="device-1"))
+
+
+def test_launch_carries_only_a_repository_capability_into_the_sandbox(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    client = FakeClient()
+    endpoint = "https://factory.example.com/api/device-access/github-token"
+    capability = "abc.xyz"
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+        patch(
+            "sandbox.openshell._launch.issue_for_launch",
+            return_value={"FACTORY_GITHUB_TOKEN_URL": endpoint, "FACTORY_GITHUB_CAPABILITY": capability},
+        ) as issue,
+        patch("sandbox.openshell._launch.policy_text", wraps=__import__("sandbox.openshell._image", fromlist=["policy_text"]).policy_text) as policy,
+    ):
+        launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
+
+    issue.assert_called_once()
+    assert issue.call_args.args[0] == "sFactory0/software-factory"
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    assert "FACTORY_GITHUB_TOKEN_URL=https://factory.example.com/api/device-access/github-token" in create
+    assert "FACTORY_GITHUB_CAPABILITY=abc.xyz" in create
+    policy.assert_called_once_with(factory_host="https://factory.example.com")
+
+
+def test_a_failed_launch_keeps_github_cleanup_visible(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    client = FakeClient(loopback=True, startup_logs="factory: repository checkout failed")
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+        patch(
+            "sandbox.openshell._launch.issue_for_launch",
+            return_value={
+                "FACTORY_GITHUB_TOKEN_URL": "https://factory.example.com/x",
+                "FACTORY_GITHUB_CAPABILITY": "a.b",
+            },
+        ),
+        patch("sandbox.openshell._launch.revoke_launch", return_value={"revoked": 0, "pending": 1, "error": "GitHub access is still valid until the token expires"}) as revoke,
+    ):
+        with pytest.raises(OpenShellError, match="T3 Code did not become ready"):
+            launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
+
+    revoke.assert_called_once()
 
 
 def test_repository_labels_are_valid_openshell_values(monkeypatch):

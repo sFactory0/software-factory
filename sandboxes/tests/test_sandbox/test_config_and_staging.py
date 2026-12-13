@@ -193,47 +193,41 @@ class TestSandboxImageStaging(unittest.TestCase):
         )
 
     @patch("shared.image._sandbox.add_local_files_if_present")
-    def test_build_sandbox_image_uses_add_local_files_if_present_for_features(
+    def test_the_environment_image_already_carries_the_unconditional_layers(
         self, mock_add_files
     ):
-        from shared.image import (
-            build_sandbox_image,
-            LOCAL_T3_KEYBINDINGS,
-            REMOTE_T3_KEYBINDINGS,
-            LOCAL_T3_WRAPPER,
-            REMOTE_T3_WRAPPER,
-        )
+        from shared.image import build_sandbox_image
 
         mock_image = MagicMock()
         mock_image.run_commands.return_value = mock_image
         mock_image.env.return_value = mock_image
         mock_add_files.side_effect = lambda img, *args, **kwargs: img
 
-        with patch("shared.image._sandbox.base_image", mock_image):
-            # T3 and browser layers are included in every image.
-            build_sandbox_image()
-            mock_add_files.assert_any_call(
-                mock_image,
-                [
-                    (LOCAL_T3_KEYBINDINGS, REMOTE_T3_KEYBINDINGS),
-                    (LOCAL_T3_WRAPPER, REMOTE_T3_WRAPPER),
-                ],
-            )
+        with patch("shared.image._sandbox.environment_image", return_value=mock_image) as base:
+            build_sandbox_image(environment_ref="ghcr.io/example/environment@sha256:" + "a" * 64)
+            base.assert_called_once()
+            mock_image.run_commands.assert_called_once_with("/opt/t3/t3 browser setup")
+            mock_add_files.assert_not_called()
 
-    @patch("shared.image._sandbox.base_image")
-    def test_build_sandbox_image_layers_correct_tools(self, mock_base):
+    @patch("shared.image._sandbox.environment_image")
+    def test_build_sandbox_image_applies_only_modal_specific_optional_layers(self, mock_base):
         from shared.image import build_sandbox_image
 
         mock_image = MagicMock()
-        mock_base.run_commands.return_value = mock_image
+        mock_base.return_value = mock_image
         mock_image.run_commands.return_value = mock_image
         mock_image.env.return_value = mock_image
+        mock_image.apt_install.return_value = mock_image
 
         with patch("shared.image._sandbox.add_local_files_if_present", side_effect=lambda img, *args, **kwargs: img):
-            # T3 and browser layers are part of the default image.
-            img = build_sandbox_image()
-            mock_base.run_commands.assert_called_with(
-                "curl -fsSL https://opencode.ai/v2/install | bash"
+            build_sandbox_image(
+                modal_tooling=True,
+                environment_ref="ghcr.io/example/environment@sha256:" + "a" * 64,
+            )
+            mock_image.run_commands.assert_any_call(
+                "python3 -m venv /opt/modal-env",
+                "/opt/modal-env/bin/pip install --upgrade modal",
+                "mkdir -p /root/.modal",
             )
 
 

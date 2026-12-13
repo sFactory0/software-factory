@@ -1,59 +1,26 @@
-"""`startup.sh` and its `startup.d` stage scripts are baked into the image together (ADR 0150 decision 5, ADR 0157).
+"""`startup.sh` and its `startup.d` stage scripts are baked into the shared image (ADR 0150 decision 5, ADR 0157).
 
 The launcher runs `bash /root/.startup/startup.sh`; the script finds `startup.d` beside itself and refuses to start
-without it, so a fresh launch needs both in the Shared Base Image. A Filesystem Snapshot restores the filesystem it was
-taken from: it holds its own startup artifacts, either under `/root/.startup` or at `/root/startup.sh` from before the
-move, and runs them unchanged."""
+without it. A Filesystem Snapshot restores the filesystem it was taken from, so the same paths must exist in the
+published environment image.
+"""
 
-import importlib
 import tomllib
 from pathlib import Path
-from unittest.mock import patch
 
-from shared.image import (
-    LOCAL_STARTUP_SCRIPT, LOCAL_STARTUP_STAGES_DIR, REMOTE_STARTUP_SCRIPT, REMOTE_STARTUP_STAGES_DIR,
-)
+from shared.image import LOCAL_STARTUP_SCRIPT, LOCAL_STARTUP_STAGES_DIR, REMOTE_STARTUP_SCRIPT, REMOTE_STARTUP_STAGES_DIR
+from shared.image._dockerfile import dockerfile
 
 SANDBOXES = Path(__file__).resolve().parents[2]
 
 
-class _Recorder:
-    def __init__(self):
-        self.log = []
-
-    def __getattr__(self, name):
-        def record(*args, **kwargs):
-            self.log.append((name, args, kwargs))
-            return self
-
-        return record
-
-
-def _base_image_calls():
-    base_mod = importlib.import_module("shared.image._base")
-    recorder = _Recorder()
-    try:
-        with (
-            patch("modal.Image.from_registry", return_value=recorder),
-            patch("shared.app_staging.stage_app_template_into_image", side_effect=lambda image: image),
-            patch("shared.app_staging.stage_sandbox_runtime_into_image", side_effect=lambda image: image),
-        ):
-            importlib.reload(base_mod)
-        return recorder.log
-    finally:
-        importlib.reload(base_mod)
-
-
-def test_the_stage_directory_is_baked_in_beside_the_script_before_the_tool_commands():
-    calls = _base_image_calls()
-    staged = [index for index, (name, args, _) in enumerate(calls) if name == "add_local_dir" and args[1] == REMOTE_STARTUP_STAGES_DIR]
-    assert len(staged) == 1
-    name, args, kwargs = calls[staged[0]]
-    assert args == (LOCAL_STARTUP_STAGES_DIR, REMOTE_STARTUP_STAGES_DIR) and kwargs == {"copy": True}
-    script = [i for i, (n, a, _) in enumerate(calls) if n == "add_local_file" and a == (LOCAL_STARTUP_SCRIPT, REMOTE_STARTUP_SCRIPT)]
-    assert script and script[0] < staged[0]
-    first_tool_command = next(i for i, (n, a, _) in enumerate(calls) if n == "run_commands" and a[0].startswith("chmod +x"))
-    assert staged[0] < first_tool_command
+def test_the_stage_directory_is_baked_in_beside_the_script():
+    text = dockerfile()
+    script = f"/tmp/factory/shared/{LOCAL_STARTUP_SCRIPT.name} {REMOTE_STARTUP_SCRIPT}"
+    stages = f"/tmp/factory/shared/{LOCAL_STARTUP_STAGES_DIR.name}/. {REMOTE_STARTUP_STAGES_DIR}/"
+    assert script in text
+    assert stages in text
+    assert text.index(script) < text.index(stages)
 
 
 def test_the_stage_scripts_ship_in_the_python_package():

@@ -102,6 +102,11 @@ def _delete(store, record: OpenShellLaunchRecord) -> None:
     from ._launch import _device, cleanup
 
     device = _device(store, record.device_id, require_ready=False)
-    output = cleanup(device, record.sandbox_name or "", record.device_port)
+    from ._launch import _revoke_access
+
+    try:
+        output = cleanup(device, record.sandbox_name or "", record.device_port)
+    finally:
+        _revoke_access(record.sandbox_id or f"openshell-{record.device_id}-{record.sandbox_name}")
     if "error" in output.casefold() and record.sandbox_name and record.sandbox_name in output:
         raise TrustedDeviceError(output.strip()[-300:] or "OpenShell did not confirm deletion.")

@@ -20,6 +20,7 @@ def include_routers(router) -> None:
     from sandbox.device_signins import create_router as create_device_signins_router
     from sandbox.docs_deploy import docs_deploy_router
     from sandbox.host_config import modal_profiles_router
+    from sandbox.github_app._routes import management_router as github_app_router
     from sandbox.host_config import router as host_config_router
     from sandbox.host_config import factory_host_router
     from sandbox.host_api import create_router as create_host_api_router
@@ -104,6 +105,7 @@ def include_routers(router) -> None:
         context7_login_router,
         modal_profiles_router,
         host_config_router,
+        github_app_router,
         factory_host_router,
         create_host_api_router(),
         settings_transfer_router,

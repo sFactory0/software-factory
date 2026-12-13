@@ -6,6 +6,7 @@ from typing import Literal
 
 from . import _validators as validators
 from . import _connection_validators as connection_validators
+from ._github_app_verify import verify_github_app_private_key
 from ._github_verify import verify_github_token
 from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
 from sandbox.provenance import is_factory_repository
@@ -35,6 +36,7 @@ class Key:
     label: str
     type: Literal[
         "volume-prefix", "text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token",
+        "github-app-id", "github-app-installation", "github-app-private-key",
         "tunnel-token", "age-private-key", "resource-plane-token", "resource-plane-domain",
         "factory-host-connection",
     ] = "text"
@@ -172,6 +174,11 @@ REGISTRY = validate_registry(Registry((
     # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.
     Key("gh_org_name", "GitHub organization", type="github-org", seed_env=("GH_ORG_NAME", "GH_ORG"), launch_env="GH_ORG_NAME", validate=validators.github_org),
     Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),
+    # A Factory-owned GitHub App gives an OpenShell sandbox read access to exactly one repository (ADR 0202).
+    # The private key stays on the Factory Host and is never a launch variable.
+    Key("github_app_id", "GitHub App ID", type="github-app-id", section="connections", validate=validators.github_app_id),
+    Key("github_app_installation_id", "GitHub App installation ID", type="github-app-installation", section="connections", validate=validators.github_app_installation_id),
+    Key("github_app_private_key", "GitHub App private key", type="github-app-private-key", secret=True, section="connections", validate=validators.github_app_private_key, verify=verify_github_app_private_key),
     # OpenCode's Exa web search and Context7 integration (ADR 0126 amendment). One host-wide key each, delivered to
     # every host launch, including a snapshot restore, so a captured copy is replaced or cleared before startup.
     Key("exa_api_key", "Exa API key", secret=True, seed_env=("EXA_API_KEY",), launch_env="EXA_API_KEY", validate=validators.api_key, connection=True, section="connections"),

@@ -1,6 +1,6 @@
-name: OpenShell Environment Image
+name: Development Sandbox Environment Image
 
-# Publishes the OpenShell environment image that Trusted Devices pull (ADR 0192).
+# Publishes the one environment image shared by Modal and OpenShell (ADR 0201).
 # A launch never builds: it fails with a pointer here when the image for its
 # fingerprint is missing. A published tag is never overwritten.
 
@@ -17,7 +17,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: openshell-image-${{ inputs.commit }}
+  group: environment-image-${{ inputs.commit }}
   cancel-in-progress: false
 
 jobs:
@@ -58,9 +58,9 @@ jobs:
         run: |
           args=()
           if [ -n "$LAYER" ]; then args+=(--layer "$LAYER"); fi
-          modal-sandbox openshell context "$RUNNER_TEMP/openshell.tar.gz" "${args[@]}"
-          mkdir -p "$RUNNER_TEMP/openshell-context"
-          tar -xzf "$RUNNER_TEMP/openshell.tar.gz" -C "$RUNNER_TEMP/openshell-context"
+          modal-sandbox openshell context "$RUNNER_TEMP/environment.tar.gz" "${args[@]}"
+          mkdir -p "$RUNNER_TEMP/environment-context"
+          tar -xzf "$RUNNER_TEMP/environment.tar.gz" -C "$RUNNER_TEMP/environment-context"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -83,18 +83,19 @@ jobs:
         if: steps.existing.outputs.published != 'true'
         uses: docker/build-push-action@v6
         with:
-          context: ${{ runner.temp }}/openshell-context
-          file: ${{ runner.temp }}/openshell-context/Dockerfile
+          context: ${{ runner.temp }}/environment-context
+          file: ${{ runner.temp }}/environment-context/Dockerfile
           platforms: linux/amd64
           push: true
           tags: ${{ steps.reference.outputs.ref }}
-          cache-from: type=gha,scope=openshell-${{ matrix.variant.name }}
-          cache-to: type=gha,mode=max,scope=openshell-${{ matrix.variant.name }}
+          cache-from: type=gha,scope=environment-${{ matrix.variant.name }}
+          cache-to: type=gha,mode=max,scope=environment-${{ matrix.variant.name }}
       - name: Smoke-check the pushed image
         if: steps.existing.outputs.published != 'true'
         env:
           REF: ${{ steps.reference.outputs.ref }}
         run: |
-          docker run --rm --entrypoint /bin/bash "$REF" -c \
-            'test -x /usr/local/bin/t3 && test -f /sandbox/.startup/openshell-startup.sh && test "$(id -u)" = 1000'
+          docker run --rm --user root --entrypoint /bin/bash "$REF" -c \
+            'test -x /usr/local/bin/t3 && test -f /sandbox/.startup/openshell-startup.sh && test -f /root/.startup/startup.sh && test -f /opt/sandboxes/sandbox/__init__.py && test -f /opt/app-template/base/package.json'
+          docker run --rm --entrypoint /bin/bash "$REF" -c 'test "$(id -u)" = 1000'
           echo "Published $REF at ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"

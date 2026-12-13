@@ -19,10 +19,10 @@ from sandbox.openshell._image import policy_text
 from sandbox.openshell._launch import OpenShellError, launch
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
 
-REPOSITORY = "ghcr.io/example-owner/software-factory-openshell"
+REPOSITORY = "ghcr.io/example-owner/software-factory-environment"
 DIGEST = "sha256:" + "c" * 64
 PINNED = f"{REPOSITORY}@{DIGEST}"
-LOCAL = "software-factory-openshell:" + "c" * 64
+LOCAL = "software-factory-environment:" + "c" * 64
 PAIR_OUTPUT = (
     "__SF_OPENSHELL_PAIR_BEGIN__\n"
     '{"credential":"pair-token","url":"https://sandbox.example/pair#token=pair-token"}\n'

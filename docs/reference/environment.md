@@ -29,6 +29,9 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 | `ssh_public_key` | Sandbox SSH public key | setting | none | `SSH_AUTHORIZED_KEY` | yes | General |
 | `gh_org_name` | GitHub organization | setting | `GH_ORG_NAME`, `GH_ORG` | `GH_ORG_NAME` | yes | General |
 | `gh_token` | GitHub token | credential | `GH_TOKEN`, `GITHUB_TOKEN` | `GH_TOKEN` | no | General |
+| `github_app_id` | GitHub App ID | setting | none | none | yes | Connections |
+| `github_app_installation_id` | GitHub App installation ID | setting | none | none | yes | Connections |
+| `github_app_private_key` | GitHub App private key | credential | none | none | no | Connections |
 | `exa_api_key` | Exa API key | credential | `EXA_API_KEY` | `EXA_API_KEY` | no | Connections |
 | `context7_api_key` | Context7 API key | credential | `CONTEXT7_API_KEY` | `CONTEXT7_API_KEY` | no | Connections |
 | `tunnel_token` | Cloudflare tunnel token | credential | `CLOUDFLARE_TUNNEL_TOKEN` | `CLOUDFLARE_TUNNEL_TOKEN` | no | General |

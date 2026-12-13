@@ -289,6 +289,8 @@ nav:
     - '0198: Factory Project Workflows Complete Through the Commit They Verified': adr/0198-factory-project-workflows-complete-through-verified-deployment.md
     - '0199: External Data Refresh Is Manual and Bulk Transfers Bypass Vercel': adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md
     - '0200: The Dashboards Use an Authenticated Host API and Saved Provider Snapshots': adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md
+    - '0201: One Published Environment Image for Every Development Sandbox': adr/0201-one-published-environment-image-for-all-development-sandboxes.md
+    - '0202: Development Sandboxes Read One Repository Through a Factory-owned GitHub App': adr/0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - Issue Tracker: agents/issue-tracker.md

@@ -347,11 +347,11 @@ An isolated execution environment for working on source code and running develop
 _Avoid_: Prime Sandbox, Persistent container
 
 **Sandbox Backend**:
-The system that executes a Development Sandbox: Modal (gVisor or VM) or OpenShell on a Trusted Device. The choice is a Launch Option; the Image Manifest is shared, but access, isolation, and supported runtime features differ.
+The system that executes a Development Sandbox: Modal (gVisor or VM) or OpenShell on a Trusted Device. The choice is a Launch Option; the same published environment image is shared, but access, isolation, and supported runtime features differ.
 _Avoid_: Sandbox provider, runtime
 
 **OpenShell Sandbox**:
-A Development Sandbox created by OpenShell's Docker driver on a Linux x86_64 Trusted Device. It runs the same Image Manifest toolset as a Modal sandbox, starts T3 Code as its non-root user, and reports the parent Trusted Device in its Workstation Context. A launch, its complete redacted log, and cancellation use Tailscale SSH from the Factory Host, so they do not depend on the parent device's T3 server. ARM64, MicroVMs, snapshots, Docker-in-sandbox, XFCE, and React Native are outside its initial scope.
+A Development Sandbox created by OpenShell's Docker driver on a Linux x86_64 Trusted Device. It starts from the same published environment image as a Modal sandbox, runs its `/sandbox` home as a non-root user, starts T3 Code there, and reports the parent Trusted Device in its Workstation Context. A launch, its complete redacted log, and cancellation use Tailscale SSH from the Factory Host, so they do not depend on the parent device's T3 server. ARM64, MicroVMs, snapshots, Docker-in-sandbox, XFCE, and React Native are outside its initial scope.
 _Avoid_: Local sandbox, device sandbox
 
 **Workstation Context**:
@@ -383,15 +383,23 @@ The resolved runtime and tooling choices used to start a Development Sandbox. A 
 A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
 
 **Shared Base Image**:
-The factory-maintained starting filesystem shared by Standard Sandboxes and VM Sandboxes.
+The factory-maintained starting filesystem shared by Standard Sandboxes, VM Sandboxes, and OpenShell Sandboxes. It is published as the Development Sandbox Environment Image (ADR 0201).
 
 **Image Manifest**:
-The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and small interpreters compile it into the Modal image calls and the OpenShell OCI build (ADR 0162, ADR 0189).
+The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and one generated Dockerfile compiles it into the published environment image both backends pull (ADR 0162, ADR 0201).
 _Avoid_: Dockerfile, image config
 
-**OpenShell Environment Image**:
-The OCI image built from the Image Manifest for an OpenShell Sandbox, published to GHCR by manual dispatch and pulled by digest on a Trusted Device. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0192).
-_Avoid_: Sandbox image, device build, build context
+**Development Sandbox Environment Image**:
+The one OCI image built from the Image Manifest for both Modal and OpenShell, published to GHCR by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
+_Avoid_: OpenShell image, Sandbox image, device build, build context
+
+**GitHub App Access**:
+The Factory-owned GitHub App that lets a Development Sandbox read exactly one repository. The App private key stays on the Factory Host; a launch receives a **Launch Capability**, not a token, and the Git credential helper exchanges it for a one-hour `contents: read` installation token scoped to that repository. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202).
+_Avoid_: Sandbox token, repository PAT, inherited device credential
+
+**Launch Capability**:
+A random `id.secret` issued for one Development Sandbox and one repository, stored only as a digest. It is delivered as `FACTORY_GITHUB_CAPABILITY` beside the endpoint in `FACTORY_GITHUB_TOKEN_URL`; the sandbox posts it for a short-lived GitHub installation token. It expires on its own and is revoked when the launch ends (ADR 0202).
+_Avoid_: GitHub token, access token
 
 **Sandbox Virtualenv**:
 The `.venv` at a Development Sandbox's checkout root, installed from `requirements.txt` when Modal tooling is enabled. It is the environment commands fall back to when no Worktree Virtualenv resolves (ADR 0174).

@@ -13,6 +13,7 @@ from uuid import uuid4
 from shared.image import manifest_digest
 
 from sandbox.core import LaunchRequest, LaunchResponse
+from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
 from sandbox.provenance import LaunchRepository, resolve_launch_repository
 from sandbox.trusted_devices import _state, _transport
 from sandbox.trusted_devices._models import DeviceRecord, public_device
@@ -66,7 +67,7 @@ class _Recorder:
     def phase(self, phase: str, label: str, *, transport: str | None = None) -> None:
         self.log(label)
 
-    def sandbox(self, name: str, port: int | None = None) -> None:
+    def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
         return None
 
     def succeed(self, response: Any) -> None:
@@ -98,7 +99,14 @@ def _device(store, reference: str, *, require_ready: bool = True) -> DeviceRecor
     return row
 
 
-def workstation_context(req: LaunchRequest, device: DeviceRecord, name: str, repository: str | None) -> WorkstationContext:
+def workstation_context(
+    req: LaunchRequest,
+    device: DeviceRecord,
+    name: str,
+    repository: str | None,
+    *,
+    repository_access: bool = False,
+) -> WorkstationContext:
     capabilities = ["browser", "docker-isolation", "openshell", "t3"]
     if req.modal:
         capabilities.append("modal")
@@ -116,7 +124,10 @@ def workstation_context(req: LaunchRequest, device: DeviceRecord, name: str, rep
         manifest_version=1,
         manifest_digest=manifest_digest(),
         capabilities=tuple(sorted(set(capabilities))),
-        access={"github": "none", "factory_host": "none"},
+        access={
+            "github": "repository-read-only" if repository_access else "none",
+            "factory_host": "none",
+        },
     )
 
 
@@ -174,9 +185,9 @@ def _published_digest(repository: str, tag: str) -> str:
         raise OpenShellError(f"The OpenShell environment image could not be checked on GHCR. {exc} Retry shortly.") from None
     if digest is None:
         raise OpenShellError(
-            "The OpenShell environment image for this Factory revision is not published on GHCR. "
-            "Run the OpenShell Environment Image workflow for this revision, make its package public, then retry. "
-            f"A launch never builds it ({repository}:{tag})."
+            "The Development Sandbox environment image for this Factory revision is not published on GHCR. "
+            "Run the Development Sandbox Environment Image workflow for this revision, make its package public, "
+            f"then retry. A launch never builds it ({repository}:{tag})."
         )
     return digest
 
@@ -201,6 +212,7 @@ def launch(
     if control.cancelled.is_set():
         raise OpenShellCancelled
     sandbox_name: str | None = None
+    response_id: str | None = None
     device: DeviceRecord | None = None
     created = False
     try:
@@ -216,18 +228,26 @@ def launch(
         base = (req.name or _default_name(repository) or "sandbox").strip()
         base = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-") or "sandbox"
         sandbox_name = _sandbox_name(base)
+        response_id = f"openshell-{device.id}-{sandbox_name}"
         layers = _layers(req)
         image_repository = published_repository(_owner())
-        recorder.phase("image", "Checking the published OpenShell environment image")
+        recorder.phase("image", "Checking the published development sandbox environment image")
         digest = _published_digest(image_repository, published_tag(layers=layers))
         repository_name = repository.full_name if repository is not None else None
-        context = workstation_context(req, device, sandbox_name, repository_name)
-        env_args, labels = _create_arguments(context, req, repository_name, sandbox_name, device.id)
-        recorder.sandbox(sandbox_name, None)
+        access_env = _repository_access(repository_name, response_id, recorder)
+        context = workstation_context(
+            req, device, sandbox_name, repository_name, repository_access=bool(access_env)
+        )
+        env_args, labels = _create_arguments(
+            context, req, repository_name, sandbox_name, device.id, access_env=access_env
+        )
+        recorder.sandbox(sandbox_name, None, sandbox_id=response_id)
         command = _scripts.prepare(
             image_ref=f"{image_repository}@{digest}",
             local_image=local_image_tag(digest),
-            policy_b64=base64.b64encode(policy_text().encode("utf-8")).decode("ascii"),
+            policy_b64=base64.b64encode(
+                policy_text(factory_host=_access_host(access_env)).encode("utf-8")
+            ).decode("ascii"),
             name=sandbox_name,
             env_args=env_args,
             labels=labels,
@@ -270,7 +290,7 @@ def launch(
             raise OpenShellCancelled
         t3_url = service_url.rstrip("/")
         response = LaunchResponse(
-            sandbox_id=f"openshell-{device.id}-{sandbox_name}",
+            sandbox_id=response_id,
             app_name=req.name or base,
             sandbox_name=sandbox_name,
             backend="openshell",
@@ -299,6 +319,8 @@ def launch(
                 cleanup(device, sandbox_name, None, client=client)
             except Exception:  # noqa: BLE001, S110
                 pass
+        if response_id:
+            _revoke_access(response_id, recorder)
         raise
     finally:
         _control.unregister(launch_id)
@@ -310,17 +332,53 @@ def _label_value(value: str, *, fallback: str = "unknown") -> str:
     return cleaned[:63] or fallback
 
 
+def _repository_access(
+    repository: str | None, sandbox_id: str, recorder: LaunchRecorder | _Recorder
+) -> dict[str, str]:
+    """Issue this launch's one-repository capability, or fail closed when it cannot be issued."""
+    try:
+        env = issue_for_launch(repository, sandbox_id)
+    except GitHubAppError as exc:
+        raise OpenShellError(str(exc)) from None
+    if env:
+        recorder.log("factory: GitHub access is scoped to this launch and repository")
+    return env
+
+
+def _access_host(access_env: dict[str, str]) -> str | None:
+    from urllib.parse import urlsplit
+
+    url = access_env.get("FACTORY_GITHUB_TOKEN_URL", "")
+    parsed = urlsplit(url)
+    return f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else None
+
+
+def _revoke_access(sandbox_id: str, recorder: LaunchRecorder | _Recorder | None = None) -> None:
+    """Disable the launch capability and its tokens; a GitHub failure stays visible."""
+    try:
+        result = revoke_launch(sandbox_id)
+    except Exception as exc:  # noqa: BLE001 - cleanup must never hide the launch error
+        result = {"pending": 1, "error": str(exc)}
+    if result.get("error") and recorder is not None:
+        recorder.log(f"factory: {result['error']}")
+
+
 def _create_arguments(
     context: WorkstationContext,
     req: LaunchRequest,
     repository: str | None,
     sandbox_name: str,
     device_id: str,
+    *,
+    access_env: dict[str, str] | None = None,
 ) -> tuple[str, str]:
     import shlex
 
     env = context.environment()
     env.update({
+        # OpenShell's policy runs the image as uid 1000; the image itself is root-based
+        # because Modal always runs containers as root (ADR 0201).
+        "HOME": "/sandbox",
         "T3_PORT": str(T3_PORT),
         "WORKSTATION_HOSTNAME": context.hostname or "",
         "WORKSTATION_CONTEXT_FILE": "/sandbox/.config/software-factory/workstation.json",
@@ -330,6 +388,8 @@ def _create_arguments(
         ).decode("ascii"),
         "WORKSTATION_CONTEXT_MARKDOWN_B64": base64.b64encode(context.markdown().encode("utf-8")).decode("ascii"),
     })
+    if access_env:
+        env.update(access_env)
     if repository:
         env["GH_REPO"] = repository
         env["GITHUB_BRANCH"] = req.github_branch or "main"
@@ -418,7 +478,10 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
     if not name:
         raise OpenShellError("The OpenShell sandbox name is missing from its record.")
     port = getattr(record, "device_port", None)
-    output = cleanup(device, name, port, client=client)
+    try:
+        output = cleanup(device, name, port, client=client)
+    finally:
+        _revoke_access(getattr(record, "sandbox_id", None) or f"openshell-{device.id}-{name}")
     if "error" in output.casefold() and name in output:
         raise OpenShellError(output.strip()[-400:] or "OpenShell did not confirm deletion.")
     return {"sandbox_id": record.sandbox_id, "terminated": True}

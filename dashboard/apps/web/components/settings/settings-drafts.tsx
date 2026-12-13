@@ -85,9 +85,16 @@ export interface SettingsDraftsValue {
 const SettingsDraftsContext = createContext<SettingsDraftsValue | null>(null);
 
 const HOST_DEFAULTS_KEYS = new Set(["git_name", "git_email", "timezone", "ssh_public_key"]);
-const CONNECTION_TEXT_KEYS = new Set(["gh_org_name", "tunnel_domain", "resource_plane_domain"]);
+const CONNECTION_TEXT_KEYS = new Set([
+  "gh_org_name",
+  "github_app_id",
+  "github_app_installation_id",
+  "tunnel_domain",
+  "resource_plane_domain",
+]);
 const CONNECTION_SECRET_KEYS = new Set([
   "gh_token",
+  "github_app_private_key",
   "tunnel_token",
   "age_private_key",
   "staging_age_private_key",

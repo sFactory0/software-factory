@@ -18,7 +18,7 @@ from sandbox.openshell._image import (
 )
 
 
-def test_dockerfile_uses_the_shared_manifest_and_non_root_home():
+def test_dockerfile_is_the_one_shared_environment_for_both_backends():
     text = dockerfile(layers=("t3_opencode", "browser", "t3_runtime", "modal_tooling"))
     for expected in (
         "FROM ubuntu:24.04",
@@ -26,20 +26,19 @@ def test_dockerfile_uses_the_shared_manifest_and_non_root_home():
         "@openai/codex@0.171.0",
         "/usr/local/bin/t3",
         "COPY factory /tmp/factory",
-        "openshell-startup.sh",
-        "ENV HOME=/sandbox",
-        "USER 1000:1000",
+        "ENV HOME=/root",
+        "ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright",
         "install -D -m 0755 /tmp/factory/shared/t3-wrapper.sh /usr/local/bin/t3",
         "libatomic1",
         "useradd --create-home",
-        "chown -R 1000:1000",
+        "chown -R 1000:1000 /sandbox",
+        "/sandbox/.startup/openshell-startup.sh",
+        "docker.io",
+        "ssh-keygen -A",
     ):
         assert expected in text
-    assert "USER root" not in text
+    assert "USER 1000:1000" in text
     assert "/opt/t3/t3 browser setup" not in text
-    assert "/root/" not in text
-    for excluded in ("docker.io", "docker-buildx", "docker-compose-v2", "openssh-server", "ssh-keygen -A"):
-        assert excluded not in text
 
 
 def _run_blocks(text: str) -> list[str]:
@@ -48,8 +47,7 @@ def _run_blocks(text: str) -> list[str]:
 
 def test_each_image_group_is_one_committed_run():
     text = dockerfile()
-    assert len(_run_blocks(text)) == 5  # setup, home, opencode, browser, T3 runtime
-    assert "cp -a /root/. /sandbox/" not in text
+    assert len(_run_blocks(text)) == 6  # setup, home, opencode, browser, T3 runtime, sandbox home
     assert "chmod -R 777" not in text
 
 
@@ -58,17 +56,17 @@ def test_transient_downloads_and_caches_are_gone_before_commit():
     t3 = next(block for block in _run_blocks(text) if "t3.tar.gz" in block)
     for expected in ("curl -fsSL", "sha256sum -c -", "tar -xzf", "rm -f /tmp/t3.tar.gz"):
         assert expected in t3
-    assert "chown -R 1000:1000 /sandbox/.t3" in t3
-    assert "rm -rf /sandbox/.npm /tmp/npm-cache" in text
-    assert "rm -rf /sandbox/.cache/uv /tmp/uv-cache" in text
-    assert "rm -rf /sandbox/.cache/pip /tmp/pip-cache" in text
+    assert "mkdir -p /root/.t3/userdata" in t3
+    assert "rm -rf /root/.npm /tmp/npm-cache" in text
+    assert "rm -rf /root/.cache/uv /tmp/uv-cache" in text
+    assert "rm -rf /root/.cache/pip /tmp/pip-cache" in text
     assert "rm -rf /var/lib/apt/lists/*" in text
 
 
-def test_the_browser_cache_is_chowned_in_the_layer_that_creates_it():
+def test_the_browser_cache_is_shared_outside_both_homes():
     browser = next(block for block in _run_blocks(dockerfile()) if "playwright install" in block)
-    assert "chown -R 1000:1000 /sandbox/.cache/ms-playwright" in browser
-    assert "chmod -R 777" not in browser
+    assert "PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright" in dockerfile()
+    assert "chmod -R a+rX /opt/ms-playwright" in browser
 
 
 def test_openshell_startup_disables_chromes_sandbox():
@@ -84,10 +82,18 @@ def test_openshell_policy_allows_the_pty_devices_t3_needs():
 
 def test_dockerfile_puts_the_sandbox_user_in_the_tty_group():
     text = dockerfile(layers=("t3_runtime",))
-    assert "usermod -aG tty ubuntu" in text
+    assert "usermod -aG tty sandbox" in text
 
 
-def test_build_context_carries_the_dockerfile_and_manifest_sources():
+def test_the_policy_can_reach_the_factory_token_endpoint():
+    text = policy_text(factory_host="https://factory.example.com")
+    assert "factory_host:" in text
+    assert "host: factory.example.com" in text
+    assert "/usr/local/bin/git-credential-factory" in text
+    assert "factory.example.com" not in policy_text()
+
+
+def test_build_context_carries_the_dockerfile_and_every_staged_tree():
     payload = build_context(layers=("t3_runtime",))
     with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as archive:
         names = set(archive.getnames())
@@ -97,10 +103,12 @@ def test_build_context_carries_the_dockerfile_and_manifest_sources():
     assert "factory/shared/openshell-policy.yaml" not in names
     assert "factory/shared/image/manifest.yaml" in names
     assert "factory/scripts/setup.sh" in names
+    assert "factory/app-template/base/package.json" in names
+    assert "factory/sandboxes/sandbox/__init__.py" in names
 
 
 def test_a_local_tag_is_named_by_the_registry_digest():
-    assert local_image_tag("sha256:" + "ab" * 32) == "software-factory-openshell:" + "ab" * 32
+    assert local_image_tag("sha256:" + "ab" * 32) == "software-factory-environment:" + "ab" * 32
 
 
 def test_the_build_context_holds_no_bytecode_or_os_metadata():
@@ -136,7 +144,7 @@ def test_the_fingerprint_names_the_layer_set_so_a_modal_variant_is_a_different_i
 
 
 def test_published_names_use_the_lowercase_owner_and_the_fingerprint():
-    assert published_repository("Example-Owner") == "ghcr.io/example-owner/software-factory-openshell"
+    assert published_repository("Example-Owner") == "ghcr.io/example-owner/software-factory-environment"
     tag = published_tag()
     assert tag == f"env-{environment_fingerprint()}"
     assert len(tag) == len("env-") + 64

@@ -1,22 +1,19 @@
-"""The Shared Base Image: cached once by Modal and shared by Standard and VM Sandboxes."""
+"""The Shared Base Image is a published OCI image, built once for every backend (ADR 0201).
+
+The Dockerfile and its fingerprint live in `_dockerfile.py`. This module keeps
+the manifest-derived constants and resolves the published digest a launch pins.
+"""
 
 from collections.abc import Iterable
 from pathlib import Path
 
 import modal
 
-from shared.app_staging import (
-    stage_app_template_into_image,
-    stage_sandbox_runtime_into_image,
-)
-
+from ._dockerfile import DEFAULT_LAYERS, published_repository, published_tag
 from ._manifest import UvToolStep, manifest
 from ._paths import SHARED_DIR
-from ._render import render_skills_commands, render_step, render_steps
-from ._tools import (
-    BASE_IMAGE_FILES,
-    BASE_TOOL_COMMANDS,
-)
+from ._registry import RegistryError, published_digest
+from ._render import render_step, render_steps
 from ._versions import VERSION_CONTEXT
 
 SHARED_SSH_PUB_KEY = SHARED_DIR / "ssh-key.pub"
@@ -63,26 +60,39 @@ def add_local_files_if_present(
     return image
 
 
-base_image = (
-    modal.Image.from_registry(
-        manifest.base.image.registry, add_python=manifest.base.image.python
-    )
-    .env(BASE_IMAGE_ENV)
-    .apt_install(*BASE_IMAGE_APT_PACKAGES)
-    .run_commands(*BASE_RUN_COMMANDS)
-)
-base_image = add_local_files_if_present(base_image, BASE_IMAGE_FILES)
-# startup.sh refuses to start without the stage scripts that sit beside it, so a missing directory fails the build.
-base_image = base_image.add_local_dir(
-    manifest.base.startup_stages.source,
-    manifest.base.startup_stages.install,
-    copy=manifest.base.startup_stages.copy_files,
-)
-base_image = base_image.run_commands(*BASE_TOOL_COMMANDS)
-base_image = base_image.add_local_dir(
-    manifest.base.skills.source, manifest.base.skills.install, copy=True
-).run_commands(*render_skills_commands(manifest.base.skills))
+def environment_reference(
+    *, layers: Iterable[str] = DEFAULT_LAYERS, owner: str | None = None
+) -> str:
+    """The public GHCR reference of the environment image for these layers.
+
+    A launch refuses rather than building when the tag is not published (ADR 0192, ADR 0201).
+    """
+    if owner is None:
+        from sandbox.deployments._ghcr import resolve_ghcr_coordinates
+
+        owner = resolve_ghcr_coordinates()[0]
+    repository = published_repository(owner)
+    tag = published_tag(layers=layers)
+    try:
+        digest = published_digest(repository, tag)
+    except RegistryError as exc:
+        raise RuntimeError(
+            f"The Development Sandbox environment image could not be checked on GHCR. {exc} Retry shortly."
+        ) from None
+    if digest is None:
+        raise RuntimeError(
+            "The Development Sandbox environment image for this Factory revision is not published on GHCR. "
+            "Run the Development Sandbox Environment Image workflow for this revision, make its package public, "
+            f"then retry. A launch never builds it ({repository}:{tag})."
+        )
+    return f"{repository}@{digest}"
 
 
-base_image = stage_app_template_into_image(base_image)
-base_image = stage_sandbox_runtime_into_image(base_image)
+def environment_image(
+    *,
+    layers: Iterable[str] = DEFAULT_LAYERS,
+    owner: str | None = None,
+    reference: str | None = None,
+) -> modal.Image:
+    """The published environment image, pinned to its registry digest."""
+    return modal.Image.from_registry(reference or environment_reference(layers=layers, owner=owner))

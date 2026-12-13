@@ -1,8 +1,11 @@
 # Initial network and filesystem policy for an OpenShell Development Sandbox.
 #
-# The toolset is the same Image Manifest as a Modal sandbox. This policy keeps the
-# sandbox at its non-root user, gives it the writable workspace and temporary storage
-# it needs, and allows only the development destinations the manifest tooling uses.
+# The image is the same published Development Sandbox environment as Modal (ADR 0201).
+# This policy keeps the sandbox at its non-root user, gives it the writable workspace
+# and temporary storage it needs, and allows only the development destinations the
+# manifest tooling uses. A launch with a GitHub capability appends the Factory Host
+# token endpoint and the credential-helper binary (ADR 0202). The endpoint is the
+# only read-write destination; the capability authenticates nothing else there.
 version: 1
 
 filesystem_policy:

@@ -57,8 +57,10 @@ def record_calls(**flags: bool) -> list[list]:
     from shared.image import _sandbox as sandbox_mod
 
     recorder = _Recorder()
-    with patch.object(sandbox_mod, "base_image", recorder):
-        sandbox_mod.build_sandbox_image(**flags)
+    with patch.object(sandbox_mod, "environment_image", lambda **kwargs: recorder):
+        sandbox_mod.build_sandbox_image(
+            environment_ref="ghcr.io/example/environment@sha256:" + "a" * 64, **flags
+        )
     return recorder.log
 
 
