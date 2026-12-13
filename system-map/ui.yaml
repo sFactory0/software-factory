@@ -288,12 +288,13 @@ entries:
   - id: ui-factory-design-tokens
     name: Factory Dashboard design tokens
     kind: shell
-    summary: "The Tailwind `@theme` colour and radius tokens that Factory Dashboard components read, declared in `app/globals.css`."
+    summary: "The Tailwind `@theme` colour and radius tokens that Factory Dashboard components read, declared in `app/globals.css`. The Deployment Dashboard and the App Template web base keep byte-identical copies, which `sandboxes/tests/test_stylesheet_copies.py` holds equal."
     code:
       - "dashboard/apps/web/app/globals.css"
+      - "sandboxes/tests/test_stylesheet_copies.py"
     docs:
       - "dashboard/README.md"
-    adrs: ["0145"]
+    adrs: ["0145", "0148"]
     terms: ["Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -662,12 +663,13 @@ entries:
   - id: ui-deployment-design-tokens
     name: Deployment Dashboard design tokens
     kind: shell
-    summary: "The Tailwind `@theme` colour and radius tokens that Deployment Dashboard components read, declared in `app/globals.css`."
+    summary: "The Tailwind `@theme` colour and radius tokens that Deployment Dashboard components read, declared in `app/globals.css`, a byte-identical copy of the Factory Dashboard's file (`sandboxes/tests/test_stylesheet_copies.py` keeps them equal)."
     code:
       - "dashboard-deployer/app/globals.css"
+      - "sandboxes/tests/test_stylesheet_copies.py"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0145"]
+    adrs: ["0145", "0148"]
     terms: ["Deployment Dashboard"]
     related: ["ui-deployment-shell"]
 
