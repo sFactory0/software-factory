@@ -83,7 +83,7 @@ Local Automation execution and runtime checks additionally require Docker, an av
 
 The root `.env.example` is only for deploying a Factory Host: dashboard login, App Base Domain, explicit SSH host/key, deployment GitHub access, DNS certificate token, and Factory Docs publishing credentials. `GHCR_TOKEN` is optional. Runtime Connections and Provider Sign-ins are managed in the Factory Dashboard; their variable names are listed in `.env.example` only for a one-time import. The [credentials map in AGENTS.md](AGENTS.md#factory-host-credentials) says what each Factory Host credential is for, where it lives, and who may hold it, and `modal-sandbox doctor credentials` prints each name as `set` or `unset` without a value. A Local Factory needs no `.env`.
 
-Deployment workers receive an allowlisted snapshot of deployment configuration, never Modal Profiles, provider Sign-ins, tunnel tokens, the configuration-store decryption key, generated status secrets, or runtime settings. Their GitHub deployment copy remains separate from the runtime Connection. The Factory Backend receives only the GitHub seed, deployment service URL, login and derived host metadata; its persisted `factory.db` is authoritative for runtime values.
+Deployment workers receive an allowlisted snapshot of deployment configuration; [Bootstrap Configuration](docs/reference/environment.md#bootstrap-configuration) lists what workers and the Factory Backend receive and what they never see.
 
 Defaulted deployment overrides still work outside the template: `RESOURCE_PLANE_SSH_USER=root`, `RESOURCE_PLANE_SSH_PORT=22`, `CADDY_STORE_PROFILE=default`, `CLOUDFLARE_PAGES_PROJECT=modal-sandboxes-docs`, and `CLOUDFLARE_PAGES_BRANCH=main`. The Factory Host derives its public endpoint from `APPS_BASE_DOMAIN`; `FACTORY_PUBLIC_URL` overrides it for Trusted Device delivery on an isolated or staging host, and the private Deployment Backend defaults to `http://deployment-backend-api:8000`.
 
@@ -117,7 +117,7 @@ cp ~/.ssh/modal-sandbox.pub sandboxes/shared/ssh-key.pub
 chmod 600 ~/.ssh/modal-sandbox
 ```
 
-For dashboard launches, save your sandbox SSH public key in Factory Settings → General. No image rebuild is needed. Direct contributor CLI launches use the tracked file.
+For dashboard launches, save your sandbox SSH public key in Factory Settings → Host Defaults. No image rebuild is needed. Direct contributor CLI launches use the tracked file.
 
 Each launch creates an instance such as `dev-box-a1b2c3d4`. Use the **printed SSH alias**, including the generated suffix, rather than the requested app name. Standalone workspaces live at `/root/<instance-name>`; repository workspaces use `/root/<repo>`. New sandboxes have a 24-hour maximum lifetime and a 24-hour idle timeout (equal on purpose; see [ADR 0133](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0133-sandbox-idle-timeout-equals-lifetime.md)); the dashboard countdown uses the recorded timeout for each sandbox.
 

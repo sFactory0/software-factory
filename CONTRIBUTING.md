@@ -118,7 +118,7 @@ modal-sandbox --name test-verify-box
 1. **Branching**: Create feature branches from `main` using descriptive names (e.g., `feat/add-provider-x`, `fix/ssh-config-parsing`).
 2. **Commit Messages**: Use conventional commits (e.g., `feat:`, `fix:`, `docs:`, `refactor:`, `test:`).
 3. **Architecture Decisions**: If introducing architectural changes, new dependencies, or irreversible trade-offs, record an Architecture Decision Record under `docs/adr/` following the existing format.
-4. **Documentation**: Keep `readme.md`, `GLOSSARY.md`, and inline docstrings updated alongside code modifications.
+4. **Documentation**: Keep `readme.md`, `GLOSSARY.md`, and inline docstrings updated alongside code modifications. Files under `docs/research/` are dated records, not current guidance; update the owning guide or ADR instead.
 5. **PR evidence**: Follow the [PR evidence policy](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/pr/SKILL.md#pr-evidence-policy) for UI screenshots, Before/After code logic flowcharts, and missing-evidence notes in every PR.
 
 ## Subsystem development

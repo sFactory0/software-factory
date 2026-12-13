@@ -3,9 +3,9 @@
 Software Factory partitions cloud execution environments, the Factory Dashboard, persistent database and storage infrastructure, and the App Template (see [ADR 0081](../adr/0081-monorepo-architecture-for-execution-and-resource-planes.md), [ADR 0087](../adr/0087-app-template-and-scaffolder-integration.md), and [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md)):
 
 1. **Execution Plane (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes running on [Modal](https://modal.com) with OpenSSH, Cloudflare ingress, integrated AI developer tooling, and the Python App Scaffolder (`create-app`), coordinated by the **Factory Backend** built with FastAPI (`sandboxes/sandbox/web.py` and `sandboxes/sandbox/server.py`) running on the Factory Host.
-2. **Factory Dashboard (`dashboard/`)**: Modular Next.js 16 + React 19 browser interface and same-origin Basic-Auth BFF proxy (`dashboard/apps/web`) co-located with `factory-backend` on the Factory Host (`/opt/sandbox-dashboard`) behind Caddy (`https://<APPS_BASE_DOMAIN>`).
+2. **Factory Dashboard (`dashboard/`)**: Modular Next.js 16 + React 19 browser interface and same-origin Basic-Auth BFF proxy (`dashboard/apps/web`) served from Vercel at `https://<APPS_BASE_DOMAIN>` and calling the authenticated host API at `https://api.<APPS_BASE_DOMAIN>`. The Factory Host keeps `/opt/sandbox-dashboard` as the fallback stack.
 3. **Deployment Backend (`deployment-backend/`, `sandboxes/sandbox/deployment_host/`)**: Independent Factory Host deployment API and workers with durable SQLite jobs and protected configuration snapshots; see [deployment operations](../guides/deployment-backend.md).
-4. **Deployment Dashboard (`dashboard-deployer/`)**: Separate browser interface at `https://deploy.<APPS_BASE_DOMAIN>` for Factory Dashboard, Resources Dashboard, and Factory Docs upgrades through Deployment Backend.
+4. **Deployment Dashboard (`dashboard-deployer/`)**: Separate browser interface served from Vercel at `https://deploy.<APPS_BASE_DOMAIN>`, with `/opt/dashboard-deployer` as the Factory Host fallback, for Factory Dashboard, Resources Dashboard, and Factory Docs upgrades through Deployment Backend.
 5. **Resource Plane (`resource-plane/`)**: Persistent application resource subsystem hosted on a dedicated Linux VPS or local Docker environment, providing isolated PostgreSQL 16 databases, SeaweedFS S3 object storage buckets, root TLS CA generation, the Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), and the Resources API over MCP (`POST /api/mcp`).
 6. **App Template (`app-template/`)**: Canonical Next.js 16 + optional Expo React Native starter blueprint materialized by `create-app` (and staged into `/opt/app-template` inside Modal sandboxes).
 
@@ -15,12 +15,17 @@ Software Factory partitions cloud execution environments, the Factory Dashboard,
 
 ```mermaid
 flowchart TD
-    subgraph ControlSurfaces["Control Surfaces (Factory Host)"]
+    subgraph VercelProjects["Vercel Dashboard Projects"]
+        DashboardWeb["Factory Dashboard & BFF<br/>(dashboard/apps/web, apex domain)"]
+        DeployerWeb["Deployment Dashboard & BFF<br/>(dashboard-deployer/, deploy. domain)"]
+    end
+
+    subgraph ControlSurfaces["Factory Host (APIs, workers and fallback surfaces)"]
         CLI["modal-sandbox CLI<br/>(sandboxes/sandbox/main.py)"]
-        DashboardWeb["Factory Dashboard & BFF<br/>(dashboard/ -> /opt/sandbox-dashboard)"]
-        Dashboard["Factory Backend API & Workers<br/>(sandboxes/sandbox/server.py + SQLite)"]
+        Dashboard["Factory Backend API & Workers<br/>(sandboxes/sandbox/server.py + SQLite)<br/>api. domain"]
+        HostDashboard["Factory Dashboard fallback<br/>(/opt/sandbox-dashboard)"]
         RPConsole["Resources Dashboard &<br/>Resources API<br/>(resource-plane/apps/web)"]
-        DeployerWeb["Deployment Dashboard & BFF<br/>(dashboard-deployer/ -> /opt/dashboard-deployer)"]
+        HostDeployer["Deployment Dashboard fallback<br/>(/opt/dashboard-deployer)"]
         Deployment["Deployment Backend<br/>(private HTTP + workers + separate SQLite)"]
     end
 
@@ -52,10 +57,12 @@ flowchart TD
     CLI --> Launcher
     CLI -- "SSH Automation (deploy)" --> RPDeploy
     RPDeploy --> RPConsole
-    DashboardWeb --> Dashboard
-    DeployerWeb --> Deployment
+    DashboardWeb -- "authenticated host API" --> Dashboard
+    DeployerWeb -- "deployment API" --> Deployment
+    HostDashboard --> Dashboard
+    HostDeployer --> Deployment
     Deployment -- "SSH replacement and verification" --> Dashboard
-    Deployment -- "SSH replacement and verification" --> DashboardWeb
+    Deployment -- "SSH replacement and verification" --> HostDashboard
     Deployment -- "SSH replacement and verification" --> RPConsole
     Dashboard --> Launcher
     Launcher --> ImageBuilder
@@ -76,7 +83,7 @@ flowchart TD
 
 ### 1. Execution Plane (`sandboxes/`)
 
-Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is the instance name, and usage records persist on the **Factory Host** (`<state_root>/t3-usage/`) except in `--testing` launches, which disable persistence and receive no usage credentials. The store keeps usage records only, not conversation history, so sandboxes across Modal profiles share combined history. Factory Settings → Backup & Transfer can keep daily age-encrypted usage snapshots in Google Drive and restore them through a validated preview ([ADR 0172](../adr/0172-off-host-t3-usage-backups-in-google-drive.md)). Restores preserve the saved image, so a snapshot made without T3 remains without it and the launch log reports that state. Automation Run containers also carry T3 at the shared pinned version. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md), and [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md).
+Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is the instance name, and usage records persist on the **Factory Host** (`<state_root>/t3-usage/`), including for `--testing` launches, which sync usage like any other launch ([snapshots](snapshots.md#persistent-volumes)). The store keeps usage records only, not conversation history, so sandboxes across Modal profiles share combined history. Factory Settings → Backup & Transfer can keep daily age-encrypted usage snapshots in Google Drive and restore them through a validated preview ([ADR 0172](../adr/0172-off-host-t3-usage-backups-in-google-drive.md)). Restores preserve the saved image, so a snapshot made without T3 remains without it and the launch log reports that state. Automation Run containers also carry T3 at the shared pinned version. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md), and [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md).
 
 - **`sandboxes/sandbox/main.py`**: The primary CLI entrypoint (`modal-sandbox`). Parses runtime flags, resolves local configuration, triggers snapshots, and dispatches subcommands (including `modal-sandbox infra deploy`).
 - **`sandboxes/sandbox/web.py` & `sandboxes/sandbox/server.py`**: **Factory Backend** FastAPI service run as a single-worker uvicorn container (`factory-backend:8000`) in `/opt/sandbox-dashboard`. Exposes the REST API (`POST /api/apps`, `GET /api/sandboxes`, `GET /api/github/repos`, `GET /api/sandboxes/costs`, `POST /api/sandboxes`, `POST /launch`, `/api/internal/maintenance/*`, etc.), runs Launch Request, Quota Refresher, and Codex/Claude Sign-in login and Antigravity Sign-in login handlers in-process, and persists state in a single host-local WAL SQLite database (`/opt/sandbox-dashboard/.data/factory.db`).
@@ -89,11 +96,12 @@ Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is 
 
 ### 2. Factory Dashboard (`dashboard/`) & Deployment Dashboard (`dashboard-deployer/`)
 
-- **`dashboard/apps/web`**: Next.js 16 + React 19 UI providing the Builder (`/`), Sandboxes (`/sandboxes`), Snapshots (`/snapshots`), Scratchpad (`/scratchpad` Issues and Raw), Providers (`/settings?section=providers&provider=codex|claude|antigravity|opencode|host`), Quotas (`/quotas`), and Factory Settings (`/settings`) views, plus header links to Resources Dashboard, Deployment Dashboard, and Factory Docs when `APPS_BASE_DOMAIN` is configured. Issue Drafts and publication receipts are persisted in Factory Backend's SQLite database; GitHub remains the published issue browser.
-- **`deployment-backend/` and `sandboxes/sandbox/deployment_host/`**: Independent Factory Host Deployment Backend at `/opt/deployment-backend`, with private authenticated HTTP, separate job workers, a dedicated WAL SQLite database, and protected immutable configuration snapshots. Ensures GitHub Actions/GHCR images before maintenance, drains and replaces Factory Backend before Factory Dashboard over SSH at one pinned commit, deploys Resources Dashboard without Factory Backend maintenance, and publishes Factory Docs independently. Interrupted running jobs require explicit CLI recovery. Manual encrypted backup/restore includes deployment records and referenced snapshots. See [deployment operations](../guides/deployment-backend.md) and [ADR 0112](../adr/0112-factory-host-deployment-backend.md).
-- **`dashboard-deployer/`**: Standalone Next.js 16 + React 19 deployment console (`/opt/dashboard-deployer`, `https://deploy.<APPS_BASE_DOMAIN>`, deployed via `modal-sandbox infra deployer`) that independently triggers async GitHub `main` combined Factory Backend and Factory Dashboard deploys to `https://<APPS_BASE_DOMAIN>` (`POST /api/dashboard/deploy`), single-unit **Resources Dashboard** deploys to `https://resources.<APPS_BASE_DOMAIN>` (`POST /api/resources/deploy`), and **Factory Docs** to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` (`POST /api/docs/deploy`).
-- **Same-Origin BFF Proxy**: Next.js middleware enforces HTTP Basic Authentication (`WEB_UI_USERNAME` / `WEB_UI_PASSWORD`) and forwards `/api/[...path]` (with SSE streaming support in `dashboard/`) to `SANDBOX_CONTROL_PLANE_URL` (`http://factory-backend:8000` in Compose). Deployment Dashboard sends deployment/status requests to `DEPLOYMENT_BACKEND_URL` independently of Factory Backend availability.
-- **VPS Stack**: **Factory Backend** (`factory-backend:8000`) and **Factory Dashboard** (`sandbox-dashboard-web:3000`) are deployed together to `/opt/sandbox-dashboard` (`https://<APPS_BASE_DOMAIN>`) via `modal-sandbox infra dashboard` (pulling GHCR images by default or `--local-build` on the VPS), routing CLI/internal backend paths (`/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/claude/profiles`, `/api/codex-admin/sandbox/{reserve,bind,release}`, `/api/claude-admin/sandbox/{reserve,bind,release}`, `/api/internal/maintenance/*`) directly to `factory-backend:8000` via Caddy.
+- **`dashboard/apps/web`**: Next.js 16 + React 19 UI providing the Builder (`/`), Sandboxes (`/sandboxes`), Snapshots (`/snapshots`), Scratchpad (`/scratchpad` Issues and Raw), Providers (`/settings?section=providers&provider=codex|claude|antigravity|opencode|host`), Quotas (`/quotas`), and Factory Settings (`/settings`) views, plus header links to Resources Dashboard, Deployment Dashboard, and Factory Docs when `APPS_BASE_DOMAIN` is configured. Issue Drafts and publication receipts are persisted in Factory Backend's SQLite database; GitHub remains the published issue browser. It is served from Vercel at the apex, and the Factory Host keeps `/opt/sandbox-dashboard` as the fallback.
+- **`deployment-backend/` and `sandboxes/sandbox/deployment_host/`**: Independent Factory Host Deployment Backend at `/opt/deployment-backend`, with private authenticated HTTP, separate job workers, a dedicated WAL SQLite database, and protected immutable configuration snapshots. Ensures GitHub Actions/GHCR images before maintenance, drains and replaces Factory Backend before the host Factory Dashboard fallback over SSH at one pinned commit, deploys Resources Dashboard without Factory Backend maintenance, and publishes Factory Docs independently. The Vercel dashboards are released separately with `modal-sandbox infra dashboards`; a combined job continues to update the host fallback. Interrupted running jobs require explicit CLI recovery. Manual encrypted backup/restore includes deployment records and referenced snapshots. See [deployment operations](../guides/deployment-backend.md) and [ADR 0112](../adr/0112-factory-host-deployment-backend.md).
+- **`dashboard-deployer/`**: Standalone Next.js 16 + React 19 deployment console served from Vercel at `https://deploy.<APPS_BASE_DOMAIN>`, with `/opt/dashboard-deployer` as the Factory Host fallback (`modal-sandbox infra deployer`), that independently triggers async GitHub `main` combined Factory Backend and host Factory Dashboard fallback deploys (`POST /api/dashboard/deploy`), single-unit **Resources Dashboard** deploys to `https://resources.<APPS_BASE_DOMAIN>` (`POST /api/resources/deploy`), and **Factory Docs** to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` (`POST /api/docs/deploy`).
+- **Same-Origin BFF Proxy**: Next.js middleware enforces HTTP Basic Authentication (`WEB_UI_USERNAME` / `WEB_UI_PASSWORD`) and forwards `/api/[...path]` (with SSE streaming support in `dashboard/`) to `SANDBOX_CONTROL_PLANE_URL` (`http://factory-backend:8000` in Compose). On Vercel the BFF reaches the exact `FACTORY_HOST_API_ORIGIN` (`https://api.<APPS_BASE_DOMAIN>`) and rejects the dashboard's own origin and every other base-domain subdomain. Deployment Dashboard sends deployment/status requests to the deployment backend through that origin (`/deployment-api/*`) independently of Factory Backend availability.
+- **VPS Stack**: **Factory Backend** (`factory-backend:8000`) and the **Factory Dashboard** fallback (`sandbox-dashboard-web:3000`) are deployed together to `/opt/sandbox-dashboard` via `modal-sandbox infra dashboard` (pulling GHCR images by default or `--local-build` on the VPS). That stack serves the authenticated `https://api.<APPS_BASE_DOMAIN>` host API origin and routes CLI/internal backend paths (`/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/claude/profiles`, `/api/codex-admin/sandbox/{reserve,bind,release}`, `/api/claude-admin/sandbox/{reserve,bind,release}`, `/api/internal/maintenance/*`) directly to `factory-backend:8000` via Caddy. The Staging Factory keeps `https://staging.<APPS_BASE_DOMAIN>` on the host.
+- **Vercel Dashboards**: The apex Factory Dashboard and `deploy.` Deployment Dashboard are Vercel projects. `modal-sandbox infra dashboards --deploy --commit <sha>` exports tracked files only and releases both through the Vercel CLI; `--record` saves a manual CLI release, and `--refresh` verifies both production domains. Vercel builds require `NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN`, and bulk transfers bypass Vercel for the direct host API. See [ADR 0200](../adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md) and [ADR 0203](../adr/0203-vercel-dashboards-deploy-through-the-vercel-cli.md).
 
 ### 3. Resource Plane (`resource-plane/`)
 

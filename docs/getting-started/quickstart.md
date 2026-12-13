@@ -46,7 +46,7 @@ With GitHub access configured:
 modal-sandbox --repo my-org/my-repo --no-cloudflare
 ```
 
-Every new launch includes T3 Code on port `3775` and browser tooling. T3 Code uses its own Modal HTTPS endpoint and pairing URL, and the SSH alias is the sandbox instance name. T3 usage records persist on the **Factory Host** (`t3-usage/`) and sync over HTTPS into `/root/.t3-storage`; `--testing` launches disable persistence and receive no usage credentials. The store keeps usage records only, not conversation history. Snapshot restores keep the saved image as-is; a snapshot without T3 restores without it and the launch log reports its absence. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md), and [AI tooling](../guides/ai-tooling.md) for provider authentication.
+Every new launch includes T3 Code on port `3775` and browser tooling. T3 Code uses its own Modal HTTPS endpoint and pairing URL, and the SSH alias is the sandbox instance name. T3 usage records persist on the **Factory Host** (`t3-usage/`) and sync over HTTPS into `/root/.t3-storage`, including for `--testing` launches. The store keeps usage records only, not conversation history. Snapshot restores keep the saved image as-is; a snapshot without T3 restores without it and the launch log reports its absence. See [snapshots](../architecture/snapshots.md#persistent-volumes), [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md), and [AI tooling](../guides/ai-tooling.md) for provider authentication.
 
 ## Stop the sandbox
 
