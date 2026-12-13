@@ -186,13 +186,15 @@ def read_project_bundle(request: Request, repository: str | None = Query(default
     This route must stay declared before the catch-all record read below.
     """
     own = _own_repository(request, repository)
-    if resolve_age_key() is None:
+    host_key = resolve_age_key()
+    if host_key is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The Factory Host holds no configuration-store age key.",
         )
     try:
-        bundle = fetch_vault_env_bundle(repo_name=own)
+        # The explicit host key keeps this route on the local decrypt path, whatever the process environment says.
+        bundle = fetch_vault_env_bundle(repo_name=own, age_key=host_key)
     except Exception as exc:  # noqa: BLE001 - one error for every decryption or store failure
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -201,7 +203,7 @@ def read_project_bundle(request: Request, repository: str | None = Query(default
     if bundle is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project bundle was not found.")
     try:
-        identity = fetch_vault_git_identity(repo_name=own) or {}
+        identity = fetch_vault_git_identity(repo_name=own, age_key=host_key) or {}
     except Exception:  # noqa: BLE001 - a damaged git.env does not block the environment files, as in pull-repo-env
         identity = {}
     return _bundle_payload(bundle, identity)

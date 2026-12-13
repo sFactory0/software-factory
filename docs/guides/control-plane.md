@@ -227,6 +227,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `DELETE` | `/api/project-records/{path}` | Basic or scoped | Delete a Project Store record with its expected sha; a sandbox credential sees only its own repository |
 | `GET` | `/api/project-records` | Basic or scoped | List a Project Store directory; a sandbox credential sees only its own repository |
 | `GET` | `/api/project-records/tree` | Basic or scoped | List the Project Store record tree; a sandbox credential sees only its own repository |
+| `GET` | `/api/project-records/bundle` | Scoped only | The sandbox's own repository bundle, decrypted on the Factory Host (ADR 0208); a `repository` naming another repository gets 403; `staging.env` is never included |
 | `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/`, `env/`, and `decisions/` files from the Central Config Store; conflicts are reported, never overwritten |
 | `POST` | `/api/sandbox-credentials` | Basic | Issue one revocable `<id>.<secret>` credential scoped to a repository and the `project-records` action |
 | `GET` | `/api/sandbox-credentials` | Basic | List issued sandbox credentials without their digests or secrets |
