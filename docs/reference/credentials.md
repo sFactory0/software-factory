@@ -46,12 +46,13 @@ The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: the
 
 | Credential | Purpose | Lives in | Who may hold it |
 | :--- | :--- | :--- | :--- |
-| `AGE_PRIVATE_KEY` (fallback `SOPS_AGE_KEY`) | Configuration-store decryption key for repository environment files. | Host Configuration key `age_private_key`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes that request SOPS. Never a project sandbox. |
+| `AGE_PRIVATE_KEY` (fallback `SOPS_AGE_KEY`) | Configuration-store decryption key for repository environment files. | Host Configuration key `age_private_key`; an existing `.env` value seeds it once. | Operator machine, Factory Host and factory-repository Development Sandboxes only. Never a project sandbox. |
+| `AGE_RECIPIENT` | Public recipient of the configuration-store key; `push-repo-env` encrypts to it. Not a secret. | Derived at launch from Host Configuration key `age_private_key`; a value under this name in `.env` or the environment is never delivered. | Every Development Sandbox and the operator machine. The public half only. |
 | `STAGING_AGE_PRIVATE_KEY` | Staging Key that decrypts `staging.env`. | Host Configuration key `staging_age_private_key`; delivered only to factory-repository sandboxes. | Factory Host and factory-repository Development Sandboxes only. Never a project sandbox. |
-| `MODAL_TOKENS` | JSON list of Modal Profiles for Development Sandbox launches and `--modal`. | Host Configuration Modal Profiles on a Factory Host; `~/.modal.toml` or this variable locally. | Operator machine, Factory Host and Development Sandboxes launched with `--modal`. |
+| `MODAL_TOKENS` | JSON list of Modal Profiles for Development Sandbox launches and `--modal`. | Host Configuration Modal Profiles on a Factory Host; `~/.modal.toml` or this variable locally. | Operator machine, Factory Host and Development Sandboxes launched with `--modal`. No other launch receives it. |
 | `EXA_API_KEY` | Native Exa web search in OpenCode. | Host Configuration key `exa_api_key`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime. |
 | `CONTEXT7_API_KEY` | Context7 MCP documentation lookups in OpenCode. | Host Configuration key `context7_api_key`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime. |
-| `CLOUDFLARE_TUNNEL_TOKEN` | Token for the preconfigured sandbox application tunnel. | Host Configuration key `tunnel_token`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes that start an application tunnel. |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Token for the preconfigured sandbox application tunnel. | Host Configuration key `tunnel_token`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes whose launch enables the tunnel (not `--no-cloudflare`). |
 <!-- /generated:factory-host-credentials -->
 
 ## Where a credential may be used

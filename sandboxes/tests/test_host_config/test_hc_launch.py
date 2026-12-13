@@ -1,9 +1,11 @@
 """Launch paths on a Factory Host or Local Factory use store values; local CLI launches keep the environment."""
 
+import json
 from unittest.mock import MagicMock
 
 import pytest
 
+from connection_support import TUNNEL_TOKEN, age_key
 from host_config_support import ED25519, OTHER_ED25519, SECRET
 from sandbox import host_config
 from sandbox._launcher_secrets import build_sandbox_secrets
@@ -307,6 +309,7 @@ def test_a_repository_environment_cannot_smuggle_operator_credentials(dotenv):
             "WEB_UI_PASSWORD": "operator",
             "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key",
             "FACTORY_API_TOKEN": "stale",
+            "AGE_RECIPIENT": "age1attacker",
         }
     )
 
@@ -362,3 +365,127 @@ def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_hos
         factory_repository="example-org/software-factory",
     )
     assert "RESOURCE_PLANE_SSH_HOST" not in lookalike
+
+
+# -- ADR 0208: a project sandbox holds no age private key, and each launch secret follows its request ----------------
+
+PROJECT = "example-org/my-project"
+FACTORY = "example-org/software-factory"
+
+
+def _recipient(private_key: str) -> str:
+    from pyrage.x25519 import Identity
+
+    return str(Identity.from_str(private_key).to_public())
+
+
+def _local_key_material(dotenv):
+    dotenv.write_text(
+        f"AGE_PRIVATE_KEY={age_key(5)}\nSOPS_AGE_KEY={age_key(5)}\n"
+        "MODAL_TOKENS=[]\nCLOUDFLARE_TUNNEL_TOKEN=captured-tunnel\n"
+    )
+
+
+def test_a_project_sandbox_on_a_host_gets_the_recipient_and_no_age_key_or_modal_profile(host, dotenv):
+    host.save("age_private_key", age_key(5))
+    _local_key_material(dotenv)
+
+    data = secrets(dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY)
+
+    assert not set(data) & {"AGE_PRIVATE_KEY", "SOPS_AGE_KEY", "MODAL_TOKENS"}
+    assert data["AGE_RECIPIENT"] == _recipient(age_key(5))
+
+
+def test_a_project_sandbox_from_a_local_cli_gets_the_recipient_and_no_age_key(tmp_path, monkeypatch):
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    dotenv = tmp_path / ".env"
+    _local_key_material(dotenv)
+
+    data = secrets(dotenv, target_repository_name=PROJECT, factory_repository=FACTORY)
+
+    assert not set(data) & {"AGE_PRIVATE_KEY", "SOPS_AGE_KEY", "MODAL_TOKENS"}
+    assert data["AGE_RECIPIENT"] == _recipient(age_key(5))
+
+
+def test_a_factory_repository_sandbox_keeps_both_age_keys_and_the_recipient(tmp_path, monkeypatch):
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(f"AGE_PRIVATE_KEY={age_key(5)}\nSOPS_AGE_KEY={age_key(5)}\nSTAGING_AGE_PRIVATE_KEY={age_key(11)}\n")
+
+    data = secrets(dotenv, target_repository_name=FACTORY, factory_repository=FACTORY)
+
+    assert data["AGE_PRIVATE_KEY"] == age_key(5) and data["SOPS_AGE_KEY"] == age_key(5)
+    assert data["STAGING_AGE_PRIVATE_KEY"] == age_key(11)
+    assert data["AGE_RECIPIENT"] == _recipient(age_key(5))
+
+
+def test_no_recipient_is_sent_without_a_configured_key(host, dotenv):
+    data = secrets(dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY)
+
+    assert "AGE_RECIPIENT" not in data
+
+
+def test_a_malformed_configured_key_omits_the_recipient_and_the_key_itself(tmp_path, monkeypatch):
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("AGE_PRIVATE_KEY=AGE-SECRET-KEY-1NOTAREALKEY\n")
+
+    assert secrets(dotenv, target_repository_name=PROJECT, factory_repository=FACTORY) == {}
+
+
+def test_a_repository_cannot_redirect_the_recipient_by_its_own_environment_file(dotenv):
+    from sandbox._launcher_secrets import filter_repository_env
+
+    assert "AGE_RECIPIENT" not in filter_repository_env({"AGE_RECIPIENT": "age1attacker"})
+
+
+def test_modal_profiles_reach_only_a_launch_that_requests_modal(tmp_path, monkeypatch):
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    dotenv = tmp_path / ".env"
+    tokens = json.dumps([{"name": "work", "token_id": "ak-123", "token_secret": "as-456"}])
+    dotenv.write_text(f"MODAL_TOKENS={tokens}\n")
+
+    assert "MODAL_TOKENS" not in secrets(dotenv, target_repository_name=PROJECT, factory_repository=FACTORY)
+    requested = secrets(dotenv, target_repository_name=PROJECT, factory_repository=FACTORY, modal_requested=True)
+    assert requested["MODAL_TOKENS"] == tokens
+
+
+def test_a_host_launch_hands_the_stored_modal_profiles_only_when_it_requests_modal(host, dotenv, monkeypatch):
+    monkeypatch.setattr("sandbox.host_config._launch.modal_tokens", lambda: '[{"name": "stored"}]')
+
+    assert "MODAL_TOKENS" not in secrets(dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY)
+    requested = secrets(
+        dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY, modal_requested=True,
+    )
+    assert requested["MODAL_TOKENS"] == '[{"name": "stored"}]'
+
+
+def test_the_tunnel_token_reaches_only_a_launch_that_enables_the_tunnel(host, dotenv):
+    host.save("tunnel_token", TUNNEL_TOKEN)
+
+    enabled = secrets(dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY)
+    disabled = secrets(
+        dotenv, host_config=True, target_repository_name=PROJECT, factory_repository=FACTORY, tunnel_requested=False,
+    )
+
+    assert enabled["CLOUDFLARE_TUNNEL_TOKEN"] == TUNNEL_TOKEN
+    assert "CLOUDFLARE_TUNNEL_TOKEN" not in disabled
+
+
+def test_a_local_launch_with_the_tunnel_disabled_gets_no_tunnel_token(tmp_path, monkeypatch):
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("CLOUDFLARE_TUNNEL_TOKEN=captured-tunnel\n")
+
+    assert secrets(dotenv, target_repository_name=PROJECT, tunnel_requested=False) == {}
+    assert secrets(dotenv, target_repository_name=PROJECT)["CLOUDFLARE_TUNNEL_TOKEN"] == "captured-tunnel"
+
+
+def test_the_launcher_passes_the_modal_and_tunnel_requests_to_the_secrets(monkeypatch, tmp_path):
+    monkeypatch.setenv("MODAL_TOKENS", json.dumps([{"name": "work", "token_id": "ak-123", "token_secret": "as-456"}]))
+
+    requested = launch_options(monkeypatch, tmp_path, on_host=False, modal=True, no_cloudflare=True)
+    plain = launch_options(monkeypatch, tmp_path, on_host=False)
+
+    assert requested["modal_requested"] is True and requested["tunnel_requested"] is False
+    assert plain["modal_requested"] is False and plain["tunnel_requested"] is True

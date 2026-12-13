@@ -235,6 +235,7 @@ class SandboxLauncher:
                 creds.gh_org_name
             ),
             launch_api_env=launch_api_env,
+            modal_requested=req.modal, tunnel_requested=cloudflare_active,
             **secret_options,
         )
 

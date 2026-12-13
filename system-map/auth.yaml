@@ -224,8 +224,8 @@ entries:
   - id: auth-sops-age-key-injection
     name: "Age and SOPS key injection"
     kind: secret-injection
-    summary: "The configuration-store decryption key that Factory passes to a Development Sandbox as a launch variable, which the sandbox keeps only when SOPS retention is requested and otherwise scrubs at startup."
-    code: [sandboxes/sandbox/env_store.py, sandboxes/sandbox/_launcher_secrets.py, sandboxes/shared/startup.sh, sandboxes/shared/startup.d/credentials/10-sops.sh]
+    summary: "The configuration-store decryption key, passed as a launch variable only to factory-repository Development Sandboxes, which keep it for SOPS when SOPS retention is requested and otherwise scrub it at startup. Every sandbox receives AGE_RECIPIENT, the public half that push-repo-env encrypts to."
+    code: [sandboxes/sandbox/env_store.py, sandboxes/sandbox/_launcher_secrets.py, sandboxes/sandbox/host_config/_registry.py, sandboxes/shared/startup.sh, sandboxes/shared/startup.d/credentials/10-sops.sh]
     docs: [docs/architecture/secrets.md, docs/reference/environment.md, docs/guides/cli.md]
     adrs: ["0004", "0022", "0194", "0208"]
     terms: [Connection, Development Sandbox]

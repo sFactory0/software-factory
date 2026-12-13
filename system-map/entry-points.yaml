@@ -398,7 +398,7 @@ entries:
   - id: sandbox-cloudflare-tunnel
     name: Cloudflare Tunnel
     kind: cloudflare
-    summary: "The `cloudflared` service that a Development Sandbox runs for its Cloudflare Tunnel when a tunnel token is set; a port watcher starts it only while port 3000 listens."
+    summary: "The `cloudflared` service that a Development Sandbox runs for its Cloudflare Tunnel when its launch enables the tunnel and delivers a tunnel token; a port watcher starts it only while port 3000 listens."
     code: ["sandboxes/shared/startup.d/daemons/10-cloudflare-tunnel.sh", "sandboxes/sandbox/_launcher_secrets.py"]
     docs: ["docs/architecture/ingress.md"]
     adrs: ["0012", "0018", "0054"]

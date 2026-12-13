@@ -148,6 +148,13 @@ POST_SPLIT_DELTAS = [
     PROVENANCE_TARGET_DIR,
     PROVENANCE_WRITER_CALL,
     CHECK_MODAL,
+    # ADR 0208: a project sandbox receives no age key, so the SOPS stage says a key file is kept only when one exists.
+    ('    echo "🔐 SOPS credentials retained in sandbox (~/.config/sops/age/keys.txt)."\n',
+     '    if [ -s ~/.config/sops/age/keys.txt ]; then\n'
+     '        echo "🔐 SOPS credentials retained in sandbox (~/.config/sops/age/keys.txt)."\n'
+     '    else\n'
+     '        echo "🔐 SOPS enabled, but this sandbox holds no age key file: only factory-repository sandboxes receive the age private key."\n'
+     '    fi\n'),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

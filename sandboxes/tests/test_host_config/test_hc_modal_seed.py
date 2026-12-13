@@ -210,7 +210,7 @@ def test_a_host_launch_hands_the_stored_profiles_to_the_sandbox_as_modal_tokens(
     host.add("play", OTHER_ID, OTHER_SECRET)
     host.set_default("play")
     secrets = {"MODAL_TOKENS": "stale-from-dotenv"}
-    apply_to_secrets(secrets)
+    apply_to_secrets(secrets, modal_requested=True)
     assert json.loads(secrets["MODAL_TOKENS"]) == [
         {"name": "work", "token_id": ID, "token_secret": SECRET, "environment": "dev"},
         {"name": "play", "token_id": OTHER_ID, "token_secret": OTHER_SECRET, "environment": "main", "active": True},
@@ -222,6 +222,15 @@ def test_a_host_launch_hands_the_stored_profiles_to_the_sandbox_as_modal_tokens(
 
 def test_a_host_launch_with_no_stored_profile_drops_a_stale_modal_tokens(host):
     from sandbox.host_config import apply_to_secrets
+    secrets = {"MODAL_TOKENS": "stale-from-dotenv"}
+    apply_to_secrets(secrets)
+    assert "MODAL_TOKENS" not in secrets
+
+
+def test_a_host_launch_without_the_modal_request_hands_no_stored_profile(host):
+    """ADR 0208 decision 4: Modal Profiles reach only a launch that requests --modal."""
+    from sandbox.host_config import apply_to_secrets
+    host.add("work", ID, SECRET, "dev")
     secrets = {"MODAL_TOKENS": "stale-from-dotenv"}
     apply_to_secrets(secrets)
     assert "MODAL_TOKENS" not in secrets
