@@ -75,7 +75,13 @@ def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_pat
         settings = json.loads((state / "t3/userdata/settings.json").read_text())
         assert settings["defaultThreadEnvMode"] == "local"
         assert settings["favorites"] == [
-            {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
+            {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+            {"provider": "codex", "model": "gpt-6.1-sol"},
+            {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
+            {"provider": "claudeAgent", "model": "claude-haiku-5-5"},
+            {"provider": "antigravity", "model": "gemini-4-hydrogen"},
+            {"provider": "antigravity-m47", "model": "gemini-4-hydrogen"},
+            {"provider": "antigravity-mgh", "model": "gemini-4-hydrogen"},
         ]
         assert "writingModelEntry" not in settings
         opencode_config = state / "agent-defaults/root/.config/opencode/opencode.json"

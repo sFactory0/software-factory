@@ -83,7 +83,15 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     selected = resolve_writing_entry(default)
     assert compile_t3_defaults(default) == {
         "defaultThreadEnvMode": "worktree",
-        "favorites": [{"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}],
+        "favorites": [
+            {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+            {"provider": "codex", "model": "gpt-6.1-sol"},
+            {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
+            {"provider": "claudeAgent", "model": "claude-haiku-5-5"},
+            {"provider": "antigravity", "model": "gemini-4-hydrogen"},
+            {"provider": "antigravity-m47", "model": "gemini-4-hydrogen"},
+            {"provider": "antigravity-mgh", "model": "gemini-4-hydrogen"},
+        ],
         "writingModelEntry": selected,
     }
     assert selected["model"] == "gemini-4-hydrogen"
