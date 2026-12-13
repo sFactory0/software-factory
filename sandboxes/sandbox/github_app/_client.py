@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
-import jwt
 
 GITHUB_API = "https://api.github.com"
 _API_VERSION = "2022-11-28"
@@ -62,6 +61,8 @@ def configured() -> bool:
 
 def app_jwt(app: GitHubAppCredentials, *, now: int | None = None) -> str:
     """A short-lived RS256 JWT that authenticates as the GitHub App."""
+    import jwt  # read when called: a sandbox CLI that never signs needs no extra dependency
+
     issued = int(time.time() if now is None else now)
     payload = {"iat": issued - 60, "exp": issued + 540, "iss": app.app_id}
     try:
