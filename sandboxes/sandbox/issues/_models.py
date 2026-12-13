@@ -36,6 +36,10 @@ class OpenIssuePage(BaseModel):
     repo: str
     issues: list[OpenIssue]
     next_cursor: str | None = None
+    # Set only by the saved-snapshot routes; the live route leaves them at their defaults.
+    available: bool = True
+    refreshed_at: str | None = None
+    error: str | None = None
 
 
 class IssueImprovement(BaseModel):

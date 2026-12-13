@@ -20,6 +20,8 @@ from sandbox._dashboard_env import (
 )
 from sandbox.app_deploy._caddy import ensure_app_caddy_route
 from sandbox.caddy_deploy import setup_reverse_proxy
+from sandbox.host_api import HOST_API_APP_SLUG, render_host_api_route, resolve_host_api_origin
+from sandbox.host_api._origin import host_api_domain
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.dashboard_stack_deploy import (
     cleanup_legacy_staging_dashboard,
@@ -59,6 +61,32 @@ __all__ = [
 ]
 
 
+def _ensure_host_api_route(
+    target_cfg: VpsSshConfig,
+    *,
+    resolved_base: str,
+    dashboard_upstream: str,
+    resolved_cf: str,
+    env_map: dict[str, str],
+) -> tuple[bool, str]:
+    """Install the authenticated ``api.<base>`` route in the wildcard Caddy site."""
+    try:
+        origin = resolve_host_api_origin(resolved_base, dotenv=env_map)
+    except ValueError as exc:
+        return False, f"Host API origin is not configured: {exc}"
+    ok, msg = ensure_app_caddy_route(
+        target_cfg,
+        HOST_API_APP_SLUG,
+        host_api_domain(origin),
+        dashboard_upstream,
+        base_domain=resolved_base,
+        cf_dns_token=resolved_cf,
+        dashboard_upstream=dashboard_upstream,
+        route_content=render_host_api_route(origin),
+    )
+    return (ok, f"Host API origin {origin}: {msg}" if ok else f"Host API route failed: {msg}")
+
+
 def deploy_dashboard(
     vps_config: VpsSshConfig,
     *,
@@ -80,6 +108,10 @@ def deploy_dashboard(
         env_map: dict[str, str],
         root: Path,
     ) -> tuple[bool, str]:
+        try:
+            host_api_origin = resolve_host_api_origin(resolved_base, dotenv=env_map)
+        except ValueError as exc:
+            return False, f"Host API origin is not configured: {exc}"
         ok, msg = setup_reverse_proxy(
             vps_config=target_cfg,
             wildcard=True,
@@ -88,6 +120,7 @@ def deploy_dashboard(
             dashboard=True,
             dashboard_upstream=upstream,
             dashboard_web_upstream=DASHBOARD_TARGET.upstream,
+            host_api_route=render_host_api_route(host_api_origin),
             dotenv=env_map,
             env_file_path=root / ".env",
             source_dir=root / "resource-plane" / "caddy",
@@ -144,7 +177,16 @@ def deploy_deployer(
             dashboard_upstream=upstream,
             apex_cli_only=True,
         )
-        return (ok, f"Deployment Dashboard live at https://{fqdn} ({msg})" if ok else msg)
+        if not ok:
+            return False, msg
+        api_ok, api_msg = _ensure_host_api_route(
+            target_cfg,
+            resolved_base=resolved_base,
+            dashboard_upstream=upstream,
+            resolved_cf=resolved_cf,
+            env_map=_env_map,
+        )
+        return (api_ok, f"Deployment Dashboard live at https://{fqdn} ({msg}). {api_msg}" if api_ok else api_msg)
 
     return deploy_vps_nextjs_stack(
         vps_config,

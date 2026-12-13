@@ -45,12 +45,6 @@ export function ProjectVercelPanel({
     ]);
     setHosting(nextHosting);
     setConnection(nextConnection);
-    if (nextConnection.connected && !nextHosting.linked) {
-      const listed = await vercelApi.projects();
-      setProjects(listed.projects);
-      const match = listed.projects.find((item) => item.repo?.split("/").pop()?.toLowerCase() === repo.toLowerCase());
-      setProjectId(match?.id ?? "");
-    }
   }, [repo]);
 
   useEffect(() => {
@@ -63,14 +57,20 @@ export function ProjectVercelPanel({
     return () => controller.abort();
   }, [load]);
 
-  const active = ACTIVE.has(hosting?.latest?.state ?? "");
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => {
-      vercelApi.refresh(repo).then(setHosting, () => undefined);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [active, repo]);
+  async function loadProjects() {
+    setBusy("projects");
+    setError(null);
+    try {
+      const listed = await vercelApi.projects();
+      setProjects(listed.projects);
+      const match = listed.projects.find((item) => item.repo?.split("/").pop()?.toLowerCase() === repo.toLowerCase());
+      setProjectId(match?.id ?? "");
+    } catch (err) {
+      setError(message(err, "Vercel projects could not be read"));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function act(key: string, action: () => Promise<VercelHosting>, success: string) {
     setBusy(key);
@@ -142,13 +142,21 @@ export function ProjectVercelPanel({
               onChange={(event) => setProjectId(event.target.value)}
               className="min-w-56 flex-1 rounded-lg border border-hairline bg-canvas px-3 py-2 text-sm"
             >
-              <option value="">Choose a Vercel project…</option>
+              <option value="">{projects.length ? "Choose a Vercel project…" : "Load Vercel projects…"}</option>
               {projects.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}{item.repo ? ` · ${item.repo}` : ""}
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void loadProjects()}
+              className="rounded-lg border border-hairline px-3 py-2 text-sm disabled:opacity-50"
+            >
+              {busy === "projects" ? "Loading…" : "Load projects"}
+            </button>
             <button
               type="button"
               disabled={!projectId || busy !== null}
@@ -194,7 +202,6 @@ export function ProjectVercelPanel({
                   aria-label="Commit to deploy"
                   value={commit}
                   onChange={(event) => setCommit(event.target.value)}
-                  onFocus={() => { if (commits.length === 0) void loadCommits(); }}
                   className="mt-1 w-full rounded-lg border border-hairline bg-surface-soft px-2 py-1.5 font-mono"
                 >
                   {commits.length === 0 ? <option value="">Load the default branch commits…</option> : null}

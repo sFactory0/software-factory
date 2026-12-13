@@ -14,6 +14,7 @@ import {
   proxyControlPlaneRequest,
   resolveControlPlaneAuthHeader,
   resolveControlPlaneOrigin,
+  resolveDeploymentBackendBasePath,
 } from "../lib/control-plane";
 import {
   DashboardDeployRecordSchema,
@@ -60,6 +61,22 @@ describe("dashboard-deployer", () => {
         APPS_BASE_DOMAIN: "apps.example.com",
       }),
     ).toThrow(/loop guard/i);
+
+    expect(
+      resolveControlPlaneOrigin({
+        NODE_ENV: "test",
+        SANDBOX_CONTROL_PLANE_URL: "https://api.apps.example.com",
+        FACTORY_HOST_API_ORIGIN: "https://api.apps.example.com",
+        APPS_BASE_DOMAIN: "apps.example.com",
+      }),
+    ).toBe("https://api.apps.example.com");
+
+    expect(resolveDeploymentBackendBasePath({
+      NODE_ENV: "test", DEPLOYMENT_BACKEND_PATH_PREFIX: "/deployment-api",
+    })).toBe("/deployment-api");
+    expect(() => resolveDeploymentBackendBasePath({
+      NODE_ENV: "test", DEPLOYMENT_BACKEND_PATH_PREFIX: "/deployment-api/",
+    })).toThrow(/trailing slash/);
 
     expect(
       resolveControlPlaneAuthHeader({
@@ -302,6 +319,20 @@ describe("independent deployment status and recovery", () => {
     const response = await proxyControlPlaneRequest("/api/dashboard/deploy", { env: missing, fetchImpl });
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({ detail: expect.stringContaining("DEPLOYMENT_BACKEND_URL") });
+  });
+
+  it("uses the shared host API origin with the deployment path prefix", async () => {
+    let target = "";
+    await proxyControlPlaneRequest("/api/status", {
+      env: { ...env, DEPLOYMENT_BACKEND_URL: "https://api.apps.example.com",
+        FACTORY_HOST_API_ORIGIN: "https://api.apps.example.com",
+        DEPLOYMENT_BACKEND_PATH_PREFIX: "/deployment-api" },
+      fetchImpl: async (input) => {
+        target = String(input);
+        return Response.json({ ok: true });
+      },
+    });
+    expect(target).toBe("https://api.apps.example.com/deployment-api/api/status");
   });
 
   it("treats a partial deployment as terminal and retains its pinned revision", () => {

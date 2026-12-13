@@ -50,5 +50,8 @@ export const OpenIssuePageSchema = z.object({
   repo: z.string(),
   issues: z.array(OpenIssueSchema),
   next_cursor: z.string().nullable().default(null),
+  available: z.boolean().optional(),
+  refreshed_at: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
 });
 export type OpenIssuePage = z.infer<typeof OpenIssuePageSchema>;

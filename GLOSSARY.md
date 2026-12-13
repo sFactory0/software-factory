@@ -34,7 +34,7 @@ One entry of the table of deployment jobs the Deployment Backend runs (the Facto
 _Avoid_: Deploy type, Deploy target (for the table entry)
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings. A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings. A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine. When it is hosted on Vercel, its pages call the host's authenticated **Host API origin** and send bulk bytes directly there.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
@@ -213,6 +213,18 @@ An application deployed to the Factory Host and exposed through the Host Ingress
 **Staging Environment**:
 A Factory Project's Hosted App on the Factory Host together with the Resource Plane resources it uses. It is the project's hosted environment when the project does not use Vercel Hosting. A project uses either a Staging Environment or Vercel Hosting.
 _Avoid_: production environment
+
+**Host API origin**:
+The authenticated `https://api.<APPS_BASE_DOMAIN>` origin that a Vercel-hosted dashboard uses for bounded host calls and direct transfers. It serves the Factory Backend under `/api`, and the independent Deployment Backend under `/deployment-api`. The Dashboard Basic-auth password stays in the BFF; browser bulk traffic uses a short-lived **Direct-transfer grant**.
+_Avoid_: public backend, Vercel API, dashboard proxy
+
+**Direct-transfer grant**:
+A short-lived HMAC token bound to one method and one allowlisted bulk route (backup download/upload, test artifact, OpenShell or sandbox launch stream). It is minted by `POST /api/host-grants` through the authenticated BFF and accepted only on the Factory Host API origin. It is not a general browser session.
+_Avoid_: API key, host credential, signed URL (when a header is used)
+
+**Provider snapshot**:
+A durable Factory SQLite record of one exact GitHub or Vercel dataset scope, holding the last successful payload and refresh time plus the latest attempt error. Reads never contact the provider; only an explicit Refresh replaces the payload, and a failure keeps the previous one.
+_Avoid_: cache entry, live data
 
 **Vercel Hosting**:
 A Factory Project's web app deployed to Vercel on request, instead of to a Staging Environment on the Factory Host. The Factory Dashboard shows its Vercel URL, deployment status, and deployed commit; commits, pull requests, and merges start no Vercel build. It is not the Staging Factory, the Live Factory, or the Factory Dashboard's own URL.

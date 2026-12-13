@@ -11,6 +11,7 @@ import {
 } from "@dashboard/types";
 import { Box, Code2, Loader2, Plus, X } from "lucide-react";
 import { consumeSseStream, copyToClipboard, extractApiError, formatUsdCost } from "@/lib/format";
+import { hostDirectFetch } from "@/lib/host-direct";
 import {
   BillingSummaryController,
   canLaunchWithProfileUsage,
@@ -216,7 +217,7 @@ function FreshSandboxModalContent({
   }, [openShell]);
 
   async function followLaunchStream(id: string, initial: string[]) {
-    const response = await fetch(`/api/sandbox-launches/${id}/stream`, { cache: "no-store" });
+    const response = await hostDirectFetch(`/api/sandbox-launches/${id}/stream`);
     if (!response.ok) throw new Error("The launch log could not be reopened.");
     const lines = [...initial];
     let finished = false;
@@ -348,7 +349,7 @@ function FreshSandboxModalContent({
     }
 
     try {
-      const res = await fetch("/api/sandboxes/stream", {
+      const res = await hostDirectFetch("/api/sandboxes/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

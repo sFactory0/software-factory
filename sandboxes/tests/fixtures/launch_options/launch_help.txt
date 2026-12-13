@@ -62,7 +62,7 @@ options:
                         with auto-connect).
 
 Subcommands:
-  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|t3-host|caddy>   Manage Factory Host stacks
+  modal-sandbox infra <deploy|dashboard|deployer|dashboards|deployment-backend|t3-host|caddy>   Manage Factory Host stacks
   modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend
   modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)
   modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)

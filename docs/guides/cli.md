@@ -700,7 +700,7 @@ modal-sandbox infra deploy --local-build
 | `--commit` | string | local `HEAD` | Deploy Resource Plane image for a specific Git commit SHA. |
 
 ### `modal-sandbox infra dashboard`
-Deploys **Factory Backend** (`factory-backend:8000` with SQLite `.data/factory.db`) and **Factory Dashboard** (`sandbox-dashboard-web:3000`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (default `factory-backend:8000`), and Cloudflare DNS-01 configuration from `.env`. Each deploy records `NEXT_PUBLIC_DASHBOARD_COMMIT`, pulls `:sha-<commit>` GHCR images (or uploads sources and builds on the VPS with `--local-build`, preserving `.data/`), configures Caddy apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/claude/profiles`, `/api/codex-admin/sandbox/{reserve,bind,release}`, `/api/claude-admin/sandbox/{reserve,bind,release}`, and `/api/internal/maintenance/*` to `factory-backend:8000` alongside `https://resources.<APPS_BASE_DOMAIN>`), and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
+Deploys **Factory Backend** (`factory-backend:8000` with SQLite `.data/factory.db`) and **Factory Dashboard** (`sandbox-dashboard-web:3000`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (default `factory-backend:8000`), and Cloudflare DNS-01 configuration from `.env`. Each deploy records `NEXT_PUBLIC_DASHBOARD_COMMIT`, pulls `:sha-<commit>` GHCR images (or uploads sources and builds on the VPS with `--local-build`, preserving `.data/`), configures Caddy apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/claude/profiles`, `/api/codex-admin/sandbox/{reserve,bind,release}`, `/api/claude-admin/sandbox/{reserve,bind,release}`, and `/api/internal/maintenance/*` to `factory-backend:8000` alongside `https://resources.<APPS_BASE_DOMAIN>` and the authenticated `https://api.<APPS_BASE_DOMAIN>` host API origin), and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
 # Pull prebuilt GHCR images and deploy /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
@@ -748,6 +748,20 @@ modal-sandbox infra deployer --local-build
 | :--- | :--- | :--- | :--- |
 | `--local-build` | flag | `False` | Upload sources and build Docker images directly on the VPS instead of pulling prebuilt GHCR images. |
 | `--commit` | string | local `HEAD` | Deploy images for a specific Git commit SHA. |
+
+---
+
+### `modal-sandbox infra dashboards`
+
+Submits the two Vercel-hosted Factory dashboards at one pinned commit, or checks the saved submission. Set `FACTORY_DASHBOARD_VERCEL_PROJECT_ID` and `FACTORY_DEPLOYER_VERCEL_PROJECT_ID` to the two Vercel projects linked to this repository first. `--deploy` creates both production deployments with `NEXT_PUBLIC_DASHBOARD_COMMIT`; the saved record is awaiting verification. `--refresh` checks both provider states and both live `/api/health` commits; only that marks the release complete. `--status` reads the saved record without contacting Vercel. A page read, push, or timer never creates or refreshes a deployment ([ADR 0200](../adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md)).
+
+```bash
+modal-sandbox infra dashboards --deploy --commit <40-character-commit>
+modal-sandbox infra dashboards --refresh
+modal-sandbox infra dashboards --status
+```
+
+Set each Vercel project's **Root Directory** to `dashboard/apps/web` and `dashboard-deployer`, with **Include files outside the root directory in the Build Step** enabled so the pnpm workspace install/build commands in `vercel.json` work. The Vercel projects need `SANDBOX_CONTROL_PLANE_URL=https://api.<APPS_BASE_DOMAIN>`, `DEPLOYMENT_BACKEND_URL=https://api.<APPS_BASE_DOMAIN>` with `DEPLOYMENT_BACKEND_PATH_PREFIX=/deployment-api`, `FACTORY_HOST_API_ORIGIN=https://api.<APPS_BASE_DOMAIN>`, `NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN=https://api.<APPS_BASE_DOMAIN>`, `APPS_BASE_DOMAIN`, and the Dashboard Basic-auth pair. Each app's `vercel.json` disables automatic Git deployments.
 
 ---
 

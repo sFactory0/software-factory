@@ -67,7 +67,7 @@ def _add_no_ssh_config(parser: argparse.ArgumentParser, *, suppress_defaults: bo
 def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser:
     epilog = (
         "Subcommands:\n"
-        "  modal-sandbox infra <deploy|dashboard|deployer|deployment-backend|t3-host|caddy>   Manage Factory Host stacks\n"
+        "  modal-sandbox infra <deploy|dashboard|deployer|dashboards|deployment-backend|t3-host|caddy>   Manage Factory Host stacks\n"
         "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
         "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)\n"
         "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"

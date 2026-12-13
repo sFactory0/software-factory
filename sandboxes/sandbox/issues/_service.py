@@ -42,6 +42,47 @@ class IssueService:
         """A live page of the repository's open issues; nothing is stored."""
         return self.github.open_issues(self.catalog_repository(repo), cursor)
 
+    def _open_issues_snapshot(self, repo, cursor=None):
+        from sandbox.provider_snapshots import ProviderSnapshotStore, SnapshotService
+
+        full = self.catalog_repository(repo)
+        scope = f"{full}|{cursor or 'first'}"
+        service = SnapshotService(
+            ProviderSnapshotStore(self.store.database),
+            "github-open-issues",
+            lambda _scope: self.github.open_issues(full, cursor).model_dump(),
+        )
+        return service, scope, full
+
+    @staticmethod
+    def _saved_page(repo, snapshot) -> "OpenIssuePage":
+        from ._models import OpenIssuePage
+
+        if snapshot.available and snapshot.data:
+            try:
+                return OpenIssuePage.model_validate({
+                    **snapshot.data,
+                    "available": True,
+                    "refreshed_at": snapshot.refreshed_at,
+                    "error": snapshot.error,
+                })
+            except Exception:
+                pass
+        return OpenIssuePage(
+            repo=repo, issues=[], next_cursor=None, available=False,
+            refreshed_at=snapshot.refreshed_at, error=snapshot.error,
+        )
+
+    def saved_open_issues(self, repo, cursor=None):
+        """Read the last saved page; a cache miss never calls GitHub."""
+        service, scope, full = self._open_issues_snapshot(repo, cursor)
+        return self._saved_page(full, service.read(scope))
+
+    def refresh_open_issues(self, repo, cursor=None):
+        """Explicit refresh: fetch one page from GitHub and retain the last good result on failure."""
+        service, scope, full = self._open_issues_snapshot(repo, cursor)
+        return self._saved_page(full, service.refresh(scope))
+
     def get(self, draft_id):
         record = self.store.get_issue_draft(draft_id)
         if record.repo.split("/")[0].lower() != self.owner.lower():

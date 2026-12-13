@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, DatabaseBackup, Download, Loader2, RotateCcw, Upload } from "lucide-react";
 import { useDriveBackup } from "@/hooks/use-dashboard";
 import { formatBytes, formatDate } from "@/lib/format";
+import { hostDirectDownload } from "@/lib/host-direct";
 
 const card = "bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-3 text-sm";
 const button =
@@ -92,14 +93,20 @@ export function RestoreUsageCard() {
           )}
 
           {status?.connected && selectedArchiveId && (
-            <a
+            <button
+              type="button"
               id="drive-archive-download"
-              href={`/api/drive-backup/archives/${encodeURIComponent(selectedArchiveId)}/download`}
-              download
+              onClick={() => {
+                const archive = drive.archives.find((item) => item.id === selectedArchiveId);
+                void hostDirectDownload(
+                  `/api/drive-backup/archives/${encodeURIComponent(selectedArchiveId)}/download`,
+                  archive?.name || "usage-backup.tar.gz.age",
+                ).catch((err) => window.alert(err instanceof Error ? err.message : "Download failed."));
+              }}
               className="inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
             >
               <Download className="w-3.5 h-3.5" /> Download selected archive
-            </a>
+            </button>
           )}
 
           <label className="block space-y-1 text-xs font-medium text-ink">

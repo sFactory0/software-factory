@@ -49,7 +49,7 @@ pnpm install
 
 Configure `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `dashboard-deployer/.env` (see [dashboard-deployer/.env.example](.env.example)) or the root `.env`:
 
-Use `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` in production containers. For local development, create an SSH tunnel to Factory Host loopback port `18001` and use `http://127.0.0.1:18001`. Backend HTTP is private; its worker credentials and snapshot files are not available to this dashboard.
+Use `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` in production containers. For local development, create an SSH tunnel to Factory Host loopback port `18001` and use `http://127.0.0.1:18001`. When the console is served from Vercel, use `DEPLOYMENT_BACKEND_URL=https://api.<APPS_BASE_DOMAIN>` with `DEPLOYMENT_BACKEND_PATH_PREFIX=/deployment-api` and `FACTORY_HOST_API_ORIGIN=https://api.<APPS_BASE_DOMAIN>` so release control stays available while the Factory Backend is replaced. Backend HTTP is private; its worker credentials and snapshot files are not available to this dashboard.
 
 ```bash
 pnpm --dir dashboard-deployer dev

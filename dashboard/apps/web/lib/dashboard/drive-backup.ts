@@ -9,6 +9,7 @@ import {
   type DriveRestorePreview,
 } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
+import { hostDirectFetch } from "@/lib/host-direct";
 import type { Confirm, Notify } from "./feedback";
 import { createStore, type Observable } from "./store";
 
@@ -291,7 +292,11 @@ export function createDriveBackup(
   async function preview(path: string, init: RequestInit, fileName?: string): Promise<DriveOutcome> {
     store.update((s) => ({ ...s, restore: { ...EMPTY_RESTORE, phase: "previewing", fileName: fileName ?? null } }));
     try {
-      const response = await request(path, init);
+      // An uploaded archive is bulk traffic: send its bytes straight to the Factory Host.
+      const response = path === "/restore/upload"
+        ? await hostDirectFetch(`${API}${path}`, init)
+        : await request(path, init);
+      if (!response.ok) throw new Error((await extractApiError(response)).message);
       const preview = DriveRestorePreviewSchema.parse(await response.json());
       store.update((s) => ({ ...s, restore: { phase: "previewed", preview, fileName: fileName ?? preview.archive.name, error: "" } }));
       return { ok: true };

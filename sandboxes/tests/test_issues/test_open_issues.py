@@ -79,3 +79,44 @@ def test_route_reports_github_failures_without_touching_drafts(setup):
     response = client.get("/api/scratchpad/issues/open", params={"repo": "owner/app"})
     assert response.status_code == 502 and "could not list" in response.json()["detail"]
     assert store.list_issue_drafts() == []
+
+
+def test_cached_route_does_not_call_github_and_refresh_saves_one_page(setup):
+    _store, _backend, github, _refine, client = setup
+    github.open_issues.return_value = OpenIssuePage(repo="owner/app", next_cursor=None, issues=[
+        OpenIssue(number=7, title="Crash", url="https://github.com/owner/app/issues/7", updated_at="2026-11-30")])
+
+    empty = client.get("/api/scratchpad/issues/open/cached", params={"repo": "owner/app"})
+    assert empty.status_code == 200
+    assert empty.json()["available"] is False and empty.json()["issues"] == []
+    github.open_issues.assert_not_called()
+
+    refreshed = client.post("/api/scratchpad/issues/open/refresh", params={"repo": "owner/app"})
+    assert refreshed.status_code == 200
+    assert refreshed.json()["available"] is True
+    assert refreshed.json()["issues"][0]["number"] == 7
+    assert refreshed.json()["refreshed_at"]
+    github.open_issues.assert_called_once_with("owner/app", None)
+
+    cached = client.get("/api/scratchpad/issues/open/cached", params={"repo": "owner/app"})
+    assert cached.status_code == 200
+    assert cached.json()["available"] is True
+    assert cached.json()["issues"][0]["number"] == 7
+    github.open_issues.assert_called_once_with("owner/app", None)
+
+
+def test_refresh_failure_keeps_the_saved_page_and_reports_the_error(setup):
+    _store, _backend, github, _refine, client = setup
+    github.open_issues.return_value = OpenIssuePage(repo="owner/app", next_cursor=None, issues=[
+        OpenIssue(number=7, title="Crash", url="https://github.com/owner/app/issues/7", updated_at="2026-11-30")])
+    first = client.post("/api/scratchpad/issues/open/refresh", params={"repo": "owner/app"})
+    assert first.status_code == 200
+
+    github.open_issues.side_effect = GitHubFailure(502, "GitHub could not list this repository's open issues.")
+    failed = client.post("/api/scratchpad/issues/open/refresh", params={"repo": "owner/app"})
+    assert failed.status_code == 200
+    assert failed.json()["available"] is True
+    assert failed.json()["issues"][0]["number"] == 7
+    assert "could not list" in failed.json()["error"]
+    cached = client.get("/api/scratchpad/issues/open/cached", params={"repo": "owner/app"})
+    assert cached.json()["issues"][0]["number"] == 7

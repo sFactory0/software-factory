@@ -77,21 +77,35 @@ class VercelApi:
                           repo_id: str) -> dict[str, Any]:
         # The Vercel SDK types a GitHub repoId as a number; accept a numeric string from stored records.
         git_repo_id: int | str = int(repo_id) if str(repo_id).isdigit() else repo_id
+        payload = {
+            "name": str(project.get("name") or ""),
+            "project": str(project.get("id") or ""),
+            "target": "production",
+            "gitSource": {
+                "type": "github",
+                "repoId": git_repo_id,
+                "ref": branch,
+                "sha": commit,
+            },
+            "meta": {"factory": "software-factory", "factoryCommit": commit},
+        }
         return self._call(
             "POST", "/v13/deployments",
             params={"forceNew": "1", "skipAutoDetectionConfirmation": "1"},
-            payload={
-                "name": str(project.get("name") or ""),
-                "project": str(project.get("id") or ""),
-                "target": "production",
-                "gitSource": {
-                    "type": "github",
-                    "repoId": git_repo_id,
-                    "ref": branch,
-                    "sha": commit,
-                },
-                "meta": {"factory": "software-factory", "factoryCommit": commit},
-            },
+            payload=payload,
+        )
+
+    def set_project_env(self, project_id: str, key: str, value: str) -> dict[str, Any]:
+        """Create or update one plain production build variable.
+
+        Vercel has no per-deployment environment body for a Git deployment, so a
+        build-time revision marker must be written to the project before submission.
+        """
+        return self._call(
+            "POST",
+            f"/v10/projects/{urllib.parse.quote(project_id, safe='')}/env",
+            params={"upsert": "true"},
+            payload={"key": key, "value": value, "type": "plain", "target": ["production"]},
         )
 
     def deployment(self, deployment_id: str) -> dict[str, Any]:
