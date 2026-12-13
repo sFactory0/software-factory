@@ -6,7 +6,7 @@ ADR 0200's live cutover used the Vercel CLI because the connected Vercel account
 
 ## Decisions
 
-1. **No GitHub connection for either dashboard project.** `factory-dashboard` and `factory-deployer` stay unlinked from `sFactory0/software-factory`. A Vercel GitHub Login Connection is not a prerequisite, and the Factory does not install the Vercel GitHub app for them.
+1. **No GitHub connection for either dashboard project.** `factory-dashboard` and `factory-deployer` stay unlinked from `sFactory0/software-factory`. A Vercel GitHub Login Connection is not a prerequisite, and the Factory does not install the Vercel GitHub app for them. This applies to the two Factory dashboards only; a Factory Project's Vercel Hosting still links its own Vercel project to its repository under [ADR 0196](0196-vercel-hosting-deploys-only-when-requested.md).
 2. **A release is a Vercel CLI source upload at a pinned commit.** The operator exports the exact commit to a clean directory (`git archive <commit> | tar -x -C <dir>`), then runs:
    ```bash
    vercel deploy --prod --yes --no-wait --json \
