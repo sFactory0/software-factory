@@ -2,7 +2,7 @@
 
 ## Scope and basis
 
-This traces T3 Code at pinned commit [`59651c1761f6c63e9b6056839067066968e6a406`](https://github.com/pingdotgg/t3code/tree/59651c1761f6c63e9b6056839067066968e6a406), not current `main`. The operator has agreed that each selected non-Modal T3 Connect host should have its own Codex Sign-in, same ChatGPT account reuse is allowed, authentication should execute on the target, replacement must be explicit, and offline attempts are not queued. Relevant local context: [ADR 0108](../adr/0108-dashboard-codex-profile-login.md), [ADR 0114](../adr/0114-factory-dashboard-t3-connect.md), [ADR 0149](../adr/0149-one-provider-registry.md), the [proposed Device Sign-in ADR](../adr/0163-device-local-codex-sign-ins.md), and the [glossary](https://github.com/YoungMahesh/software-factory/blob/main/GLOSSARY.md).
+This traces T3 Code at pinned commit [`59651c1761f6c63e9b6056839067066968e6a406`](https://github.com/pingdotgg/t3code/tree/59651c1761f6c63e9b6056839067066968e6a406), not current `main`. The operator has agreed that each selected non-Modal T3 Connect host should have its own Codex Sign-in, same ChatGPT account reuse is allowed, authentication should execute on the target, replacement must be explicit, and offline attempts are not queued. Relevant local context: [ADR 0204](../adr/0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md), [ADR 0114](../adr/0114-factory-dashboard-t3-connect.md), [ADR 0149](../adr/0149-one-provider-registry.md), the [proposed Device Sign-in ADR](../adr/0163-device-local-codex-sign-ins.md), and the [glossary](https://github.com/YoungMahesh/software-factory/blob/main/GLOSSARY.md).
 
 ## Findings
 

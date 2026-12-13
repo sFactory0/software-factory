@@ -63,7 +63,7 @@ resources:
     parallel_ranges: 8
     notes: >-
       Downloaded by the sandbox image build and by the OpenShell Environment
-      Image workflow, which runs in CI and publishes the image (ADR 0191). A
+      Image workflow, which runs in CI and publishes the image (ADR 0201). A
       Trusted Device no longer downloads or pre-stages this archive. When a
       local build is needed and this official URL is slow, use parallel range
       requests against it and verify the checksum; never a mirror.

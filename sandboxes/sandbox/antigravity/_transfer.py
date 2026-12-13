@@ -1,6 +1,6 @@
 """Antigravity Sign-ins for a Credentials Transfer: which ones travel, and adding one that arrived (ADR 0132).
 
-Antigravity credentials are moved, not copied: two hosts that share a refresh token may conflict (ADR 0120 never
+Antigravity credentials are moved, not copied: two hosts that share a refresh token may conflict (ADR 0204 never
 exercised rotation across concurrent processes), so an arrived Sign-in is added without any call to Google and the
 operator is told to remove it from the source host.
 """

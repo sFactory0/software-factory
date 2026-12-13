@@ -1,6 +1,6 @@
 # Profile Pool Behind Provider Adapters
 
-**Status**: Accepted and implemented (Amends [ADR 0104](0104-quota-refresher-and-vps-cron.md), [ADR 0108](0108-dashboard-codex-profile-login.md), and [ADR 0113](0113-dashboard-claude-profile-login.md); applies [ADR 0094](0094-serialized-factory-state-authority.md) to launch rollback; builds on [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) and [ADR 0116](0116-drop-the-state-rpc-transport.md)).
+**Status**: Accepted and implemented (Amends [ADR 0104](0104-quota-refresher-and-vps-cron.md); its Profile Pool is now part of the Provider Sign-in contract in [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md); applies [ADR 0094](0094-serialized-factory-state-authority.md) to launch rollback; builds on [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) and [ADR 0116](0116-drop-the-state-rpc-transport.md)).
 
 One **Profile Pool** module, `sandbox/profile_pool/`, owns every hold on a provider's Codex or Claude Profiles: **Sandbox Claims**, **Quota Refresher** holds on B, and **Login Attempt** holds. Each provider shrinks to an adapter over its credential files, and Modal sits behind a backend seam with an in-memory second adapter, so the lease rules live once and the tests stop patching private names.
 

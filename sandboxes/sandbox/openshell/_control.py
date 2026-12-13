@@ -1,4 +1,4 @@
-"""In-process control for one active tracked OpenShell launch (ADR 0197)."""
+"""In-process control for one active tracked OpenShell launch (ADR 0205)."""
 
 from __future__ import annotations
 
