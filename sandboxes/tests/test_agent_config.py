@@ -27,7 +27,13 @@ def test_builtin_default_characterizes_every_migrated_source():
     default = load_default()
     assert default["t3"]["default_thread_env_mode"] == "worktree"
     assert default["t3"]["favorites"] == [
-        {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
+        {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"},
+        {"provider": "codex", "model": "gpt-6.1-sol"},
+        {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
+        {"provider": "claudeAgent", "model": "claude-haiku-5-5"},
+        {"provider": "antigravity", "model": "gemini-4-hydrogen"},
+        {"provider": "antigravity-m47", "model": "gemini-4-hydrogen"},
+        {"provider": "antigravity-mgh", "model": "gemini-4-hydrogen"},
     ]
     assert len(default["t3"]["models"]) == 13
     opencode_t3 = next(

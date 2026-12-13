@@ -74,9 +74,7 @@ def test_run_receives_compiled_effective_spec_including_managed_settings(tmp_pat
         assert "providerInstanceId" not in expected[CLAUDE_PATH]
         settings = json.loads((state / "t3/userdata/settings.json").read_text())
         assert settings["defaultThreadEnvMode"] == "local"
-        assert settings["favorites"] == [
-            {"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}
-        ]
+        assert settings["favorites"] == effective["t3"]["favorites"]
         assert "writingModelEntry" not in settings
         opencode_config = state / "agent-defaults/root/.config/opencode/opencode.json"
         assert opencode_config.read_text() == expected[

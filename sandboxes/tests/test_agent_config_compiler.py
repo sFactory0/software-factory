@@ -83,7 +83,7 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     selected = resolve_writing_entry(default)
     assert compile_t3_defaults(default) == {
         "defaultThreadEnvMode": "worktree",
-        "favorites": [{"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}],
+        "favorites": default["t3"]["favorites"],
         "writingModelEntry": selected,
     }
     assert selected["model"] == "gemini-4-hydrogen"

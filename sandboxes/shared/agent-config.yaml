@@ -3,6 +3,12 @@ t3:
   driver_order: [antigravity, opencode, claudeAgent, codex]
   favorites:
     - {provider: opencode, model: opencode-go/deepseek-v4.1-flash}
+    - {provider: codex, model: gpt-6.1-sol}
+    - {provider: claudeAgent, model: claude-sonnet-5-5}
+    - {provider: claudeAgent, model: claude-haiku-5-5}
+    - {provider: antigravity, model: gemini-4-hydrogen}
+    - {provider: antigravity-m47, model: gemini-4-hydrogen}
+    - {provider: antigravity-mgh, model: gemini-4-hydrogen}
   models:
     - {provider: codex, model: gpt-6.2-sol, label: "Codex · GPT-6.2 Sol", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
     - {provider: codex, model: gpt-6.2-astra, label: "Codex · GPT-6.2 Astra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
