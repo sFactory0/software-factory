@@ -60,6 +60,74 @@ test("Host Ingress Auth Boundary, MCP Exclusion, and UI SSR", async (t) => {
 		);
 	});
 
+	await t.test("middleware enforces WEB_UI_* strictly with zero fallback and fails closed in production", () => {
+		const saved: Record<string, string | undefined> = {};
+		const names = [
+			"WEB_UI_USERNAME",
+			"WEB_UI_PASSWORD",
+			"BASIC_AUTH_USERNAME",
+			"BASIC_AUTH_PASSWORD",
+			"CONTROL_PLANE_USERNAME",
+			"CONTROL_PLANE_PASSWORD",
+		];
+		for (const name of names) {
+			saved[name] = process.env[name];
+			delete process.env[name];
+		}
+		try {
+			;(process.env as Record<string, string | undefined>).NODE_ENV = "production";
+			process.env.BASIC_AUTH_USERNAME = "legacy-admin";
+			process.env.BASIC_AUTH_PASSWORD = "legacy-password";
+			process.env.CONTROL_PLANE_USERNAME = "legacy-cp";
+			process.env.CONTROL_PLANE_PASSWORD = "legacy-cp-password";
+
+			// Missing WEB_UI_* in production fails closed with 500 even when legacy env vars exist
+			const misconfigured = middleware(new NextRequest("http://localhost:3000/"));
+			assert.strictEqual(misconfigured.status, 500);
+
+			// Exempt routes still bypass Basic Auth in production
+			assert.strictEqual(middleware(new NextRequest("http://localhost:3000/api/health")).status, 200);
+			assert.strictEqual(middleware(new NextRequest("http://localhost:3000/api/ca.crt")).status, 200);
+			assert.strictEqual(middleware(new NextRequest("http://localhost:3000/api/mcp")).status, 200);
+			assert.strictEqual(middleware(new NextRequest("http://localhost:3000/mcp")).status, 200);
+
+			process.env.WEB_UI_USERNAME = "operator";
+			process.env.WEB_UI_PASSWORD = "shared-password";
+
+			const unauth = middleware(new NextRequest("http://localhost:3000/"));
+			assert.strictEqual(unauth.status, 401);
+			assert.strictEqual(
+				unauth.headers.get("WWW-Authenticate"),
+				'Basic realm="Resources Dashboard", charset="UTF-8"',
+			);
+
+			const legacyAttempt = Buffer.from("legacy-admin:legacy-password").toString("base64");
+			assert.strictEqual(
+				middleware(
+					new NextRequest("http://localhost:3000/projects", {
+						headers: { Authorization: `Basic ${legacyAttempt}` },
+					}),
+				).status,
+				401,
+			);
+
+			const validAttempt = Buffer.from("operator:shared-password").toString("base64");
+			assert.strictEqual(
+				middleware(
+					new NextRequest("http://localhost:3000/projects", {
+						headers: { Authorization: `Basic ${validAttempt}` },
+					}),
+				).status,
+				200,
+			);
+		} finally {
+			for (const name of names) {
+				if (saved[name] === undefined) delete process.env[name];
+				else process.env[name] = saved[name];
+			}
+		}
+	});
+
 	await t.test("MCP server registers zero Caddy or Host Ingress tools", () => {
 		const mcpSource = fs.readFileSync(
 			path.resolve(process.cwd(), "mcp/server.ts"),

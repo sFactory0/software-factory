@@ -1,7 +1,7 @@
 ## Instructions
 
 - Use `pnpm` instead of `npm`.
-- When implementing a ticket or task, adhere strictly to the shared design system in `@software-factory/styling` from [`app-template/packages/styling`](../app-template/packages/styling): design tokens for palette, typography, spacing, and radii, plus the Tailwind theme and preset.
+- When implementing a ticket or task, adhere strictly to the app's design system: the palette, typography, spacing, and radius tokens declared under `@theme` in `apps/web/app/globals.css`.
 
 ## Agent skills
 

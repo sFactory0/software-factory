@@ -29,11 +29,11 @@ export function firstLine(message: string): string {
   return message.split("\n", 1)[0].trim();
 }
 
-export function pluralCommits(count: number): string {
+function pluralCommits(count: number): string {
   return `${count} ${count === 1 ? "commit" : "commits"}`;
 }
 
-export type SideStatus = "ready" | "unavailable" | "not_checked";
+type SideStatus = "ready" | "unavailable" | "not_checked";
 
 export interface CommitSideView {
   status: SideStatus;
@@ -49,7 +49,7 @@ export interface CommitSideView {
 
 export type BadgeTone = "ok" | "warn" | "info";
 
-export interface CommitPanelView {
+interface CommitPanelView {
   deployed: CommitSideView;
   main: CommitSideView;
   badge: { tone: BadgeTone; text: string } | null;
@@ -104,7 +104,7 @@ function readySide(commit: CommitDetails, modified = false): CommitSideView {
   };
 }
 
-export interface CommitPanelInput {
+interface CommitPanelInput {
   target: DeploymentTarget;
   targetLabel: string;
   liveCommit: string | null;

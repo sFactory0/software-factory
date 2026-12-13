@@ -6,7 +6,6 @@ export const MODEL = "opencode-go/deepseek-v4.1-flash";
 export const REASONING = "max";
 export const SIGN_IN = "opencode";
 export const CHECK_COMMAND = ["python", "-m", "unittest", "-q"];
-export const FIXTURE_BRANCH = "main";
 export const DEFAULT_TIMEOUT_MINUTES = 45;
 
 export function defaultSelection() {

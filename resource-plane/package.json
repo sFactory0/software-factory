@@ -11,12 +11,7 @@
     "lint": "pnpm --filter @repo/web lint",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
-    "skills:update": "npx skills update -y",
     "mcp": "pnpm --filter @repo/web mcp"
-  },
-  "devDependencies": {
-    "tsx": "^4.23.13",
-    "typescript": "^5"
   },
   "engines": {
     "node": ">=20.0.0"
