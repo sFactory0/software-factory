@@ -19,3 +19,7 @@ As the automated VPS deployment pipeline (`modal-sandbox infra deploy` / `deploy
 - Configuration for automated infrastructure deployment is unambiguous and aligned with the canonical domain model.
 - `deploy-infra` can be run repeatedly without breaking existing services, resetting databases, or overwriting custom local `.env` variables.
 - Onboarding friction is reduced by automating the transfer of the generated admin token to the developer's local environment.
+
+## Amendment (2026-12-13): `/opt/resource-plane` is the one deployment location
+
+A host that still runs the older standalone checkout at `/root/db-host` moves its `.env`, `.data/postgres`, `.data/seaweedfs`, and `.data/certs` into `/opt/resource-plane` once, with the generated credentials, database clusters, permissions, and TLS certificates preserved, then archives the legacy directory. Deploying into an empty `/opt/resource-plane` beside the old stack would generate fresh credentials, start with empty data directories, disconnect existing tenants, and collide on container names, so the legacy checkout is never left runnable.

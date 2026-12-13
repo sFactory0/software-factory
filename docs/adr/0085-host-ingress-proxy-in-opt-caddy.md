@@ -1,10 +1,10 @@
 # Host Ingress Proxy Standardization in `/opt/caddy`
 
-**Status**: Accepted (Amends [ADR 0084](0084-caddy-reverse-proxy-automation-and-resource-plane-migration.md)).
+**Status**: Accepted (Supersedes the Caddy automation and Resource Plane migration it replaced; that record is retired and its surviving constraints live here, in [ADR 0082](0082-strict-resource-plane-deployment-configuration-and-idempotency.md), and in the [Resource Plane deployment guide](../guides/resource-plane-deployment.md)).
 
 ## Context
 
-[ADR 0084](0084-caddy-reverse-proxy-automation-and-resource-plane-migration.md) moved the Resource Plane deployment onto `/opt/resource-plane` and introduced `sandbox.caddy_deploy` (`modal-sandbox infra caddy`), but kept the reverse-proxy tied to a VPS-specific legacy installation at `/root/infra-stack/v1/caddy` (`cCaddy`) using monolithic inline edits to `Caddyfile`.
+The earlier Caddy automation moved the Resource Plane deployment onto `/opt/resource-plane`, with the legacy `/root/db-host` checkout archived as `/root/db-host.migrated`, and introduced `sandbox.caddy_deploy` (`modal-sandbox infra caddy`), but kept the reverse-proxy tied to a VPS-specific legacy installation at `/root/infra-stack/v1/caddy` (`cCaddy`) using monolithic inline edits to `Caddyfile`.
 
 That left three architectural gaps:
 1. **Host-Specific Coupling**: Fresh VPS deployments failed because `/root/infra-stack/v1/caddy` and `cCaddy` only existed on the original host.

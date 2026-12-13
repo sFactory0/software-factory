@@ -1,6 +1,6 @@
 # Git Worktree Environment Secret Propagation and Central env.map
 
-**Status**: Accepted (Amends [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) and [ADR 0065](0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md))
+**Status**: Accepted (Amends [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) and [ADR 0065](0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md)) **Amended by**: [ADR 0182](0182-project-environments-live-in-the-project-store.md) — `env.map` and the mapped files live in the Project Store; the plaintext-only rule and the worktree hydration rules are unchanged.
 
 We introduce automatic Git worktree environment secret propagation via a global `post-checkout` hook, cache decrypted secrets outside Git tracking in `$TARGET_DIR/.git/env-vault/`, implement multi-file monorepo destination mapping via plaintext `env.map` in the Central Environment Store (`env-store`), and extend `SandboxLauncher`, `startup.sh`, and `pull-repo-env` to seamlessly hydrate linked worktrees created in T3 Code Web UI.
 

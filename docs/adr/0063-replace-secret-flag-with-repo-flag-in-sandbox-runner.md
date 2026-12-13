@@ -1,6 +1,6 @@
 # Replace --secret Flag with --repo and Retire Legacy Secret Staging in Sandbox Runner
 
-**Status**: Accepted (Amends [ADR 0013](0013-unified-sandbox-runner.md), [ADR 0015](0015-local-sops-encrypted-repository-secrets.md), [ADR 0023](0023-organization-credentials-and-canonical-test-organization.md), [ADR 0028](0028-optional-secret-and-standalone-sandbox-launch.md), and [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md))
+**Status**: Accepted (Amends [ADR 0013](0013-unified-sandbox-runner.md), [ADR 0023](0023-organization-credentials-and-canonical-test-organization.md), [ADR 0028](0028-optional-secret-and-standalone-sandbox-launch.md), and [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md))
 
 ## Context
 Historically, `sandbox/main.py` used `-s` / `--secret` because each target repository maintained an individual directory on the host under `secrets/<repo>/fetch.env` (ADR 0003). With the acceptance of ADR 0038 (Centralized Organization Credentials and In-Repo Secrets Architecture), all repository authentication consolidated into a single SOPS-encrypted `secrets/github-orgs.env`, and project runtime secrets moved into `.secrets/env.map` inside target repositories. Consequently, the `--secret` argument in `sandbox/main.py` actually designated the GitHub repository being cloned, not a distinct secret file.
@@ -26,3 +26,10 @@ Furthermore, testing previously targeted a separate GitHub organization (`softwa
 - CLI semantics directly describe the action being performed (cloning `--repo`).
 - Host repository secret sprawl and legacy fallbacks are eliminated.
 - Test workflows use unified organization credentials with predictable, isolated `test-` repository namespaces under the configured organization.
+
+## Amendment (2026-12-13): testing isolation and no in-repo ciphertext
+
+Two rules from retired records survive here:
+
+- **Testing stays isolated by name and by intent, not by a second credential tree.** `--testing` selects only the `test-<repo>` repository under the configured organization, a testing launch never falls back to the production repository, and the test repository reads the same host-held credentials as any other repository.
+- **No repository, factory or project, carries credentials or SOPS ciphertext.** `--repo` names a GitHub repository only; its environment files come from the Project Store ([ADR 0182](0182-project-environments-live-in-the-project-store.md)) at launch.

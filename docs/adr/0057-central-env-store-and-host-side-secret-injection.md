@@ -49,4 +49,5 @@ Under [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md), targe
 - Developers configure project secrets once via `push-repo-env`; all subsequent sandbox launches across any machine automatically pull and inject secrets.
 - `AGE_PRIVATE_KEY` is fully eliminated from the container sandbox environment, hardening container isolation.
 - `sops` is packaged in the Hosted Sandbox Control Plane image for host-side decryption, and can eventually be pruned from the Shared Base Image once all legacy in-repo repositories are migrated.
+- No repository carries SOPS ciphertext or an `env.map`: the factory repository holds neither, a connected project's environment files live in the Project Store ([ADR 0182](0182-project-environments-live-in-the-project-store.md)), and delivery stays host-side. The rule survives the store move unchanged, so a cloned project has only `.env.example` and no inaccessible blobs, and scanners see no high-entropy files.
 - All code modules remain strictly within the Universal File Line Budget (<= 500 physical lines).

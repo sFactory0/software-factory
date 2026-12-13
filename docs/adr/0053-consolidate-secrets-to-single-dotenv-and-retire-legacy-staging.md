@@ -1,6 +1,6 @@
 # Consolidate Secrets to Single .env and Retire Legacy Staging
 
-**Status**: Accepted (Amends [ADR 0011](0011-shared-workspace-secret-share0-for-age-private-key.md), [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md), [ADR 0043](0043-sandbox-dot-directories-for-secrets-and-scripts.md), and [ADR 0051](0051-control-plane-secret-staging-and-credential-validation.md)) **Amended by**: [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) — runtime configuration moved to Host Configuration; `.env` is bootstrap-only.
+**Status**: Accepted (Amends [ADR 0038](0038-centralized-org-credentials-and-in-repo-secrets.md), [ADR 0043](0043-sandbox-dot-directories-for-secrets-and-scripts.md), and [ADR 0051](0051-control-plane-secret-staging-and-credential-validation.md)) **Amended by**: [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) — runtime configuration moved to Host Configuration; `.env` is bootstrap-only.
 
 We consolidate all factory control plane credentials, single-organization GitHub tokens, ingress tokens, and AI tooling credentials into a single root `.env` configuration file (templated via `.env.example`), inject them as native container process environment variables via Modal Secrets, and retire the legacy `secrets/` directory and in-image secret staging.
 
@@ -55,3 +55,9 @@ This multi-file architecture created operational friction for open-source adopti
 - Operational onboarding is simplified to copying `.env.example` to `.env`.
 - Base tooling startup inside sandboxes is streamlined and runs without SOPS overhead.
 - All code modules remain strictly within the universal <= 500 lines physical budget (ADR 0027 / AGENTS.md).
+
+## Amendment (2026-12-13): `share0` and in-image secret staging are fully retired
+
+Decision 5 demoted SOPS to an optional dependency, and the Modal secret collection has since been retired as well. `share0` is no longer part of any launch path, no sandbox mounts it, and nothing is staged from `secrets/` into a sandbox image. The Age private key is one Host Configuration Connection ([ADR 0130](0130-host-configuration-in-the-factory-dashboard.md)) delivered to a launch as `AGE_PRIVATE_KEY` ([ADR 0057](0057-central-env-store-and-host-side-secret-injection.md)); the Staging Key is a second, separately scoped Connection ([ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md)).
+
+The constraint of the retired shared-workspace record survives as this rule: the master Age key is held once and never duplicated per repository, and a repository-scoped secret never carries it.

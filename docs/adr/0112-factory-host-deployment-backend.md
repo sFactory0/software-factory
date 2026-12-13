@@ -60,3 +60,11 @@ The user confirmed the completed design and authorized implementation and verifi
 [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) lets the Factory Backend hold the Factory Host's SSH address, user, port, private key, and confirmed host keys as one write-only Host Configuration connection. The reason is deliberate delivery: newly launched factory-repository sandboxes and new deployment jobs use the connection the operator verified in Settings, and project sandboxes receive none of it.
 
 The independence rule above still holds. Activation merges the SSH fields into the Deployment Backend's currently active immutable snapshot through its private API; existing jobs retain the snapshot they captured, and workers never call the Factory Backend while executing. A Factory Backend outage does not stop queued work. The API container now mounts the snapshot directory so it can apply that merge, while the public Deployment Dashboard still receives no host credentials.
+
+## Amendment (2026-12-13): three rules absorbed from retired records
+
+These rules govern the same code and are unchanged:
+
+- **Factory Docs publishes to Cloudflare Pages, and nothing else hosts it.** The Factory Docs job clones the pinned commit, runs `zensical build --strict`, and uploads to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` ([ADR 0100](0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md)).
+- **A deployment packages the pinned commit only.** The operator's local working tree is never packaged, and there is no dirty-tree override, so an uncommitted local change cannot reach a deployment ([ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md)).
+- **Pure read-only routes bypass maintenance admission.** `sandboxes/sandbox/deployments/_admission.py` holds the allowlist and `MaintenanceMiddleware` lets those requests through without an admission ticket; state-mutating routes and lazy-caching reads stay gated. Admission tracking is what keeps a backend replacement safe, so a new read route is added there only when it cannot write.
