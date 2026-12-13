@@ -179,7 +179,13 @@ export async function proxyToControlPlane(
   }
 
   const headers = new Headers();
-  headers.set("Authorization", authHeader);
+  // Usage writes authenticate with their own writer Bearer token; every other BFF call uses the
+  // server-side Basic pair. The middleware lets a Bearer /api/t3-usage/* request through, so it
+  // must reach the host API unchanged instead of being replaced by the dashboard credentials.
+  const inboundAuth = request.headers.get("authorization") ?? "";
+  const usageBearer = pathSegments[0] === "t3-usage" &&
+    inboundAuth.toLowerCase().startsWith("bearer ");
+  headers.set("Authorization", usageBearer ? inboundAuth : authHeader);
   for (const name of [
     "x-automation-credential-id",
     "x-automation-credential",

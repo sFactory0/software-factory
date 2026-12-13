@@ -87,6 +87,31 @@ describe("Basic Auth middleware and helpers", () => {
       else process.env.WEB_UI_PASSWORD = savedPass;
     }
   });
+
+  it("lets a writer Bearer token through for /api/t3-usage/* only", () => {
+    const savedUser = process.env.WEB_UI_USERNAME;
+    const savedPass = process.env.WEB_UI_PASSWORD;
+    process.env.WEB_UI_USERNAME = "admin";
+    process.env.WEB_UI_PASSWORD = "pw";
+    try {
+      expect(middleware(new NextRequest("http://localhost:3000/api/t3-usage/manifest", {
+        headers: { Authorization: "Bearer writer-token" },
+      })).status).toBe(200);
+      expect(middleware(new NextRequest("http://localhost:3000/api/t3-usage/tokens", {
+        method: "POST",
+        headers: { Authorization: "Bearer writer-token" },
+      })).status).toBe(200);
+      expect(middleware(new NextRequest("http://localhost:3000/api/t3-usage/manifest")).status).toBe(401);
+      expect(middleware(new NextRequest("http://localhost:3000/api/apps", {
+        headers: { Authorization: "Bearer writer-token" },
+      })).status).toBe(401);
+    } finally {
+      if (savedUser === undefined) delete process.env.WEB_UI_USERNAME;
+      else process.env.WEB_UI_USERNAME = savedUser;
+      if (savedPass === undefined) delete process.env.WEB_UI_PASSWORD;
+      else process.env.WEB_UI_PASSWORD = savedPass;
+    }
+  });
 });
 
 describe("Control Plane BFF proxy", () => {
@@ -171,6 +196,43 @@ describe("Control Plane BFF proxy", () => {
     expect(res.status).toBe(409);
     const json = (await res.json()) as { detail: { code: string } };
     expect(json.detail.code).toBe("sandbox_stopped");
+  });
+
+  it("forwards a usage Bearer token unchanged and keeps Basic auth for token minting", async () => {
+    const captured: Array<{ url: string; auth: string }> = [];
+    const env = {
+      SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+      WEB_UI_USERNAME: "operator",
+      WEB_UI_PASSWORD: "secret",
+    } as unknown as NodeJS.ProcessEnv;
+    const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
+      captured.push({
+        url: String(input),
+        auth: new Headers(init?.headers).get("Authorization") ?? "",
+      });
+      return Response.json({ ok: true });
+    };
+
+    await proxyToControlPlane(
+      new Request("http://localhost:3000/api/t3-usage/manifest", {
+        headers: { Authorization: "Bearer writer-token" },
+      }),
+      ["t3-usage", "manifest"],
+      { env, fetchImpl },
+    );
+    await proxyToControlPlane(
+      new Request("http://localhost:3000/api/t3-usage/tokens", { method: "POST", body: "{}" }),
+      ["t3-usage", "tokens"],
+      { env, fetchImpl },
+    );
+
+    expect(captured[0]).toEqual({
+      url: "https://ws.modal.run/api/t3-usage/manifest",
+      auth: "Bearer writer-token",
+    });
+    expect(captured[1].auth).toBe(
+      `Basic ${Buffer.from("operator:secret").toString("base64")}`,
+    );
   });
 
   it("forwards the restore upload passphrase and filename headers", async () => {
