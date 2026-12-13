@@ -72,9 +72,9 @@ entries:
     related: [auth-factory-host-ssh-key]
 
   - id: auth-github-app-launch-capability
-    name: "GitHub App Access"
+    name: GitHub App launch capability
     kind: scoped-credential
-    summary: "The Factory-owned GitHub App that exchanges a Development Sandbox's one-repository Launch Capability for a one-hour, contents-write installation token inside the sandbox's Git credential helper."
+    summary: "The Factory-owned GitHub App that exchanges an OpenShell Sandbox's one-repository Launch Capability for a one-hour, contents-write installation token; Modal Development Sandboxes still receive GH_TOKEN."
     code: [sandboxes/sandbox/github_app/, sandboxes/shared/git_credential_factory.py, sandboxes/sandbox/host_config/_github_app_verify.py]
     docs: [docs/guides/control-plane.md, docs/reference/environment.md, docs/guides/cli.md]
     adrs: ["0186", "0202"]

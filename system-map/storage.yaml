@@ -186,7 +186,7 @@ entries:
   - id: store-t3code-usage-modal-volumes
     name: T3 Code Persistent Storage Volume
     kind: modal-volume
-    summary: "The Modal Volume t3code-usage-v2 that holds T3 Code usage records; t3code-usage-v1 is only the legacy source that the migration script reads."
+    summary: "Both Modal volumes, t3code-usage-v1 and t3code-usage-v2, are retired and no sandbox mounts them; the Factory Host t3-usage store is authoritative (ADR 0169), and v2 is still the default source of the backup and import tools."
     code:
       - "sandboxes/sandbox/t3_usage/_migrate.py"
     docs:

@@ -605,7 +605,7 @@ entries:
       - "dashboard/apps/web/components/monthly-credits.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0133"]
+    adrs: ["0119", "0121", "0133"]
     terms: ["Development Sandbox", "Modal Workspace", "Monthly Free Credits", "Applied Credits"]
     related: ["ui-factory-sandboxes-page"]
 
@@ -667,7 +667,7 @@ entries:
       - "dashboard-deployer/app/globals.css"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0099", "0145"]
+    adrs: ["0145"]
     terms: ["Deployment Dashboard"]
     related: ["ui-deployment-shell"]
 
@@ -743,7 +743,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
-    adrs: ["0078", "0081"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
     terms: ["Resources API", "Admin Token"]
     related: ["ui-resources-api-routes"]
 

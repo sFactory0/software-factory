@@ -197,7 +197,7 @@ entries:
     summary: "The Google Gemini agent that T3 Code runs through a bundled Antigravity ACP service, using accounts held on the Factory Host."
     code: ["sandboxes/sandbox/antigravity", "sandboxes/shared/antigravity_client.py"]
     docs: ["docs/guides/ai-tooling.md", "docs/guides/control-plane.md"]
-    adrs: ["0035", "0075", "0204"]
+    adrs: ["0035", "0075", "0076", "0204"]
     terms: ["Antigravity Provider"]
     related: ["run-t3-code-server", "reg-provider-registry"]
 
