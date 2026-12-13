@@ -1,4 +1,4 @@
-"""Tests for App Template skills allowlist, lockfile parity, and @repo/theme token parity."""
+"""Tests for App Template skills allowlist and root lockfile parity."""
 
 from __future__ import annotations
 
@@ -96,16 +96,6 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
             self.assertTrue((target / "GLOSSARY.md").is_file())
             for doc in manifest["agentDocs"]:
                 self.assertTrue((target / "docs" / "agents" / doc).is_file())
-
-    def test_styling_tokens_match_resource_plane_theme(self):
-        app_theme = self.template_dir / "packages" / "styling" / "src"
-        rp_theme = self.factory_root / "resource-plane" / "packages" / "theme" / "src"
-        for filename in ("colors.ts", "radii.ts", "spacing.ts", "typography.ts"):
-            self.assertEqual(
-                (app_theme / filename).read_text(encoding="utf-8"),
-                (rp_theme / filename).read_text(encoding="utf-8"),
-                f"Theme token file {filename} drifted from resource-plane/packages/theme/src/{filename}",
-            )
 
     def test_no_repohorizon_branding_remains_in_app_template(self):
         for file_path in self.template_dir.rglob("*"):

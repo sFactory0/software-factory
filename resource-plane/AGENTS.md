@@ -1,7 +1,7 @@
 ## Instructions
 
 - Use `pnpm` instead of `npm`.
-- When implementing a ticket or task, adhere strictly to the shared design system in `@repo/theme` (palette, typography, spacing, and unified Tailwind/NativeWind preset).
+- When implementing a ticket or task, adhere strictly to the app's design system: the palette, typography, spacing, and radius tokens declared under `@theme` in `apps/web/app/globals.css`.
 
 ## Agent skills
 

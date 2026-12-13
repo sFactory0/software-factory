@@ -65,10 +65,6 @@ export function isAwaitingAnswers(session: VerificationSession | null) {
   );
 }
 
-export function canAskQuestion(session: VerificationSession | null) {
-  return Boolean(session && session.state === "ready");
-}
-
 /** Submit is enabled only when every pending question has a Yes or nonempty custom answer. */
 export function roundAnswersComplete(
   round: VerificationRound | null,

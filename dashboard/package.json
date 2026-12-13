@@ -12,10 +12,6 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test"
   },
-  "devDependencies": {
-    "tsx": "^4.23.13",
-    "typescript": "^5"
-  },
   "engines": {
     "node": ">=20.0.0"
   },

@@ -24,25 +24,6 @@ export async function fetchDecisions(
   return DecisionsSchema.parse(await response.json());
 }
 
-export async function fetchDecision(id: string, signal?: AbortSignal): Promise<Decision> {
-  const response = await fetch(`/api/decisions/${encodeURIComponent(id)}`, {
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok) throw new Error((await extractApiError(response)).message);
-  return DecisionSchema.parse(await response.json());
-}
-
-export async function createDecision(payload: Record<string, unknown>): Promise<Decision> {
-  const response = await fetch("/api/decisions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) throw new Error((await extractApiError(response)).message);
-  return DecisionSchema.parse(await response.json());
-}
-
 export async function answerDecision(
   id: string,
   payload: { decision: "approved" | "declined"; expected_sha256: string; note?: string },

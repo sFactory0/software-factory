@@ -31,10 +31,6 @@ const LEGACY_CONTAINERS_ENABLED = CONTAINER_PREFIX === "resources";
 export const DEFAULT_POSTGRES_PORT = 5432;
 export const FALLBACK_POSTGRES_PORT = 54320;
 export const SEAWEEDFS_S3_PORT = 8333;
-/**
- * SeaweedFS Filer internal port inside container (isolated from host).
- */
-export const SEAWEEDFS_FILER_PORT = 8888;
 export const HOST_BIND_IP = process.env.HOST_BIND_IP || "127.0.0.1";
 
 import {
