@@ -37,6 +37,7 @@ The Profile Pool is an existing example of shared behavior tested through adapte
 - A fake supplies collaborator responses; the production module must still perform the behavior being asserted. For example, idempotency needs repeated execution of the real operation and evidence that the second execution changes nothing. A mock that computes its own idempotency is insufficient.
 - Assert meaningful outputs, state changes, side effects, and failure invariants. Call counts matter when they express a contract such as one dispatch, no duplicate charge, or no external action after validation fails.
 - Use source-text or snapshot assertions for deliberate artifact contracts, such as generated configuration, persisted identifiers, or wire formats. Prefer behavioral checks for execution semantics. Avoid pinning incidental formatting or private function names.
+- Pin a shared default once in a characterization test; other layers derive their expectation from the source or a synthetic fixture. A duplicated oracle causes change amplification.
 - Registry agreement tests are useful where independent copies cannot be derived. Generating both sides from the same registry only tests agreement with itself; see [ADR 0148](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0148-factory-facts-are-declared-once-in-tables.md).
 
 ## Keep tests isolated and parallel-safe

@@ -16,6 +16,7 @@ Analyze removals and behavior-preserving consolidations, align on a cleanup plan
 - For unnecessary wrappers, indirection, or fragmented and duplicated responsibilities, consult [codebase-design](../codebase-design/SKILL.md). Apply its deletion test and show where surviving behavior belongs. Recommend consolidation when it reduces complexity across callers; similar-looking code or a shallow module alone is insufficient evidence. Keep broader interface redesign as a separately chosen architecture task.
 - Split candidates into **High-Confidence** and **Uncertain / Dynamic-Wiring** (recommend keeping uncertain items unless verified safe).
 - For every test candidate, cite a concrete `testing.md` reason and name the surviving coverage.
+- Include duplicated test oracles: one characterization test pins the value; other layers derive it or use a synthetic fixture.
 
 ### ADR cleanup
 
