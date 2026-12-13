@@ -1,6 +1,6 @@
 # Read-Only Bypass for Maintenance Admission and Progressive Dashboard Refresh
 
-**Status**: Accepted (Amends [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md), subject to [ADR 0094](0094-serialized-factory-state-authority.md)).
+**Status**: Accepted (Amends [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md), subject to [ADR 0094](0094-serialized-factory-state-authority.md)). **Amended by**: [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) (the state authority moved to the Factory Host SQLite store), [ADR 0116](0116-drop-the-state-rpc-transport.md) (the state RPC transport was deleted), and [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) (explicit sandbox selection replaced Prime Sandbox).
 
 Previously, `MaintenanceMiddleware` and `factory_state_operation` wrapped every **Factory Backend** HTTP request and state operation with `admit` and `release` calls against the **Deployment Backend**'s single-container state authority (`deployment_state_operation`). Because each `admit`/`release` pair reloads and commits `factory-deployment-state-v1` (~3.25s per pair) and **Factory Dashboard** refreshes issue concurrent requests across `/api/sandboxes`, `/api/sandboxes/costs`, `/api/snapshots`, `/api/apps`, and `/api/primes`, a single dashboard refresh serialized 10+ Volume-backed RPCs behind `max_containers=1` and took over 16 seconds.
 

@@ -1,6 +1,6 @@
 # Factory Dashboard Codex Profile Login
 
-**Status**: Accepted.
+**Status**: Accepted. **Amended by**: [ADR 0117](0117-profile-pool-behind-provider-adapters.md) (claims and holds are owned by the Profile Pool), [ADR 0124](0124-remove-test-credential-volumes.md) (Testing Mode uses the production pool), [ADR 0125](0125-merge-provider-sign-ins-into-providers.md) (the provider pages merged into one Providers section), and [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (the volume prefix is Host Configuration).
 
 The Factory Dashboard will provide a dedicated **Codex Profiles** page, linked from its navigation and from Quotas, with explicit selection of A, B, or C. It will use OpenAI device-code login so the operator completes authentication on OpenAI's page without a terminal or credential-file upload; the existing per-profile credential volumes remain the destination. This extends [ADR 0077](0077-codex-provider-and-persistent-credential-profiles.md) while retaining the A/C sandbox and B Quota Refresher roles from [ADR 0104](0104-quota-refresher-and-vps-cron.md).
 

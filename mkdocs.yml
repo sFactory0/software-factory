@@ -294,6 +294,7 @@ nav:
     - '0203: The Vercel Dashboards Are Not Connected to GitHub and Release Through the Vercel CLI': adr/0203-vercel-dashboards-deploy-through-the-vercel-cli.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
+  - External Downloads: agents/downloads.md
   - Issue Tracker: agents/issue-tracker.md
   - Triage Labels: agents/triage-labels.md
 - Reference:

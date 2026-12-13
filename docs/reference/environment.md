@@ -4,7 +4,7 @@ Factory Host deployment starts with the Bootstrap Configuration in the root [`.e
 
 ## Bootstrap Configuration
 
-The root `.env.example` is only for deploying a Factory Host: dashboard login, App Base Domain, explicit SSH host/key, deployment GitHub access, DNS certificate token, and Factory Docs publishing credentials. It also lists the runtime Connection variable names for a one-time import; those values normally live in Host Configuration. `GHCR_TOKEN` is optional. The [Factory Host credentials map](https://github.com/YoungMahesh/software-factory/blob/main/AGENTS.md#factory-host-credentials) records each credential's purpose, location, and who may hold it. Runtime Connections and Provider Sign-ins are managed in the Factory Dashboard. A Local Factory needs no `.env`.
+The root `.env.example` is only for deploying a Factory Host: dashboard login, App Base Domain, explicit SSH host/key, deployment GitHub access, DNS certificate token, and Factory Docs publishing credentials. It also lists the runtime Connection variable names for a one-time import; those values normally live in Host Configuration. `GHCR_TOKEN` is optional. The template also carries the optional `STAGING_WEB_UI_USERNAME` and `STAGING_WEB_UI_PASSWORD` Staging Factory Basic-auth pair, which falls back to `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, and optional `FACTORY_PUBLIC_URL`, the origin another device uses to reach the Factory Backend for Trusted Device access (default `https://<APPS_BASE_DOMAIN>`). The [Factory Host credentials map](https://github.com/YoungMahesh/software-factory/blob/main/AGENTS.md#factory-host-credentials) records each credential's purpose, location, and who may hold it. Runtime Connections and Provider Sign-ins are managed in the Factory Dashboard. A Local Factory needs no `.env`.
 
 Deployment workers receive an allowlisted snapshot of deployment configuration, never Modal Profiles, provider Sign-ins, tunnel tokens, the configuration-store decryption key, generated status secrets, or runtime settings. Their GitHub deployment copy remains separate from the runtime Connection. The Factory Backend receives only the GitHub seed, deployment service URL, login and derived host metadata; its persisted `factory.db` is authoritative for runtime values.
 
@@ -17,28 +17,28 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 <!-- generated:host-config-keys - edit the registry, then run python -m sandbox.docgen -->
 | Key | Label | Kind | Seeded from | Launched as | Exportable | Dashboard section |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `git_name` | Git name | setting | `DEFAULT_GIT_NAME` | `DEFAULT_GIT_NAME` | yes | General |
-| `git_email` | Git email | setting | `DEFAULT_GIT_EMAIL` | `DEFAULT_GIT_EMAIL` | yes | General |
-| `timezone` | Timezone | setting | `DEFAULT_TIMEZONE` | `DEFAULT_TIMEZONE` | yes | General |
-| `tunnel_domain` | Tunnel domain | setting | `MODAL_SANDBOX_TUNNEL_DOMAIN`, `CLOUDFLARE_TUNNEL_DOMAIN` | `MODAL_SANDBOX_TUNNEL_DOMAIN` | yes | General |
+| `git_name` | Git name | setting | `DEFAULT_GIT_NAME` | `DEFAULT_GIT_NAME` | yes | Host Defaults |
+| `git_email` | Git email | setting | `DEFAULT_GIT_EMAIL` | `DEFAULT_GIT_EMAIL` | yes | Host Defaults |
+| `timezone` | Timezone | setting | `DEFAULT_TIMEZONE` | `DEFAULT_TIMEZONE` | yes | Host Defaults |
+| `tunnel_domain` | Tunnel domain | setting | `MODAL_SANDBOX_TUNNEL_DOMAIN`, `CLOUDFLARE_TUNNEL_DOMAIN` | `MODAL_SANDBOX_TUNNEL_DOMAIN` | yes | Host Defaults |
 | `codex_pool_prefix` | Codex Sign-in Pool prefix | setting | `CODEX_PROFILE_VOLUME_PREFIX` | none | no | Providers (Advanced) |
 | `claude_pool_prefix` | Claude Sign-in Pool prefix | setting | `CLAUDE_PROFILE_VOLUME_PREFIX` | none | no | Providers (Advanced) |
-| `codex_status_secret` | Codex status secret | credential | `CODEX_STATUS_SECRET` | none | no | General |
-| `claude_status_secret` | Claude status secret | credential | `CLAUDE_STATUS_SECRET` | none | no | General |
-| `t3_usage_secret` | T3 usage sync secret | credential | `T3_USAGE_SECRET` | none | no | General |
-| `ssh_public_key` | Sandbox SSH public key | setting | none | `SSH_AUTHORIZED_KEY` | yes | General |
-| `gh_org_name` | GitHub organization | setting | `GH_ORG_NAME`, `GH_ORG` | `GH_ORG_NAME` | yes | General |
-| `gh_token` | GitHub token | credential | `GH_TOKEN`, `GITHUB_TOKEN` | `GH_TOKEN` | no | General |
+| `codex_status_secret` | Codex status secret | credential | `CODEX_STATUS_SECRET` | none | no | Host Defaults |
+| `claude_status_secret` | Claude status secret | credential | `CLAUDE_STATUS_SECRET` | none | no | Host Defaults |
+| `t3_usage_secret` | T3 usage sync secret | credential | `T3_USAGE_SECRET` | none | no | Host Defaults |
+| `ssh_public_key` | Sandbox SSH public key | setting | none | `SSH_AUTHORIZED_KEY` | yes | Host Defaults |
+| `gh_org_name` | GitHub organization | setting | `GH_ORG_NAME`, `GH_ORG` | `GH_ORG_NAME` | yes | Host Defaults |
+| `gh_token` | GitHub token | credential | `GH_TOKEN`, `GITHUB_TOKEN` | `GH_TOKEN` | no | Host Defaults |
 | `github_app_id` | GitHub App ID | setting | none | none | yes | Connections |
 | `github_app_installation_id` | GitHub App installation ID | setting | none | none | yes | Connections |
 | `github_app_private_key` | GitHub App private key | credential | none | none | no | Connections |
 | `exa_api_key` | Exa API key | credential | `EXA_API_KEY` | `EXA_API_KEY` | no | Connections |
 | `context7_api_key` | Context7 API key | credential | `CONTEXT7_API_KEY` | `CONTEXT7_API_KEY` | no | Connections |
-| `tunnel_token` | Cloudflare tunnel token | credential | `CLOUDFLARE_TUNNEL_TOKEN` | `CLOUDFLARE_TUNNEL_TOKEN` | no | General |
-| `age_private_key` | Configuration-store decryption key | credential | `AGE_PRIVATE_KEY`, `SOPS_AGE_KEY` | `AGE_PRIVATE_KEY` | no | General |
-| `staging_age_private_key` | Staging decryption key | credential | none | `STAGING_AGE_PRIVATE_KEY` | no | General |
-| `resource_plane_admin_token` | Resource Plane admin token | credential | `RESOURCE_PLANE_ADMIN_TOKEN` | `RESOURCE_PLANE_ADMIN_TOKEN` | no | General |
-| `resource_plane_domain` | Resource Plane domain | setting | `RESOURCE_PLANE_DOMAIN` | `RESOURCE_PLANE_DOMAIN` | yes | General |
+| `tunnel_token` | Cloudflare tunnel token | credential | `CLOUDFLARE_TUNNEL_TOKEN` | `CLOUDFLARE_TUNNEL_TOKEN` | no | Host Defaults |
+| `age_private_key` | Configuration-store decryption key | credential | `AGE_PRIVATE_KEY`, `SOPS_AGE_KEY` | `AGE_PRIVATE_KEY` | no | Host Defaults |
+| `staging_age_private_key` | Staging decryption key | credential | none | `STAGING_AGE_PRIVATE_KEY` | no | Host Defaults |
+| `resource_plane_admin_token` | Resource Plane admin token | credential | `RESOURCE_PLANE_ADMIN_TOKEN` | `RESOURCE_PLANE_ADMIN_TOKEN` | no | Host Defaults |
+| `resource_plane_domain` | Resource Plane domain | setting | `RESOURCE_PLANE_DOMAIN` | `RESOURCE_PLANE_DOMAIN` | yes | Host Defaults |
 | `factory_host_connection` | Factory Host connection | credential | none | none | no | Connections |
 <!-- /generated:host-config-keys -->
 
@@ -135,12 +135,14 @@ After verifying the stored configuration, the old runtime variables can be remov
 | `RESOURCE_PLANE_SSH_KEY` | Required explicit private key path, normally `.secrets/resource_plane_ssh`; no ambient SSH key fallback. Deployment Backend configuration refresh reads the key relative to the selected `--env-file` and stores its contents in the protected worker snapshot |
 | `RESOURCE_PLANE_SSH_PRIVATE_KEY` | Internal resolved SSH key material used by deployment workers; configuration refresh transfers file contents as `RESOURCE_PLANE_SSH_PRIVATE_KEY_B64` and decodes them into the protected snapshot. Keep the operator configuration as an explicit key-file path. A saved Factory Host connection delivers the same variable only to `software-factory` sandbox launches |
 | `FACTORY_HOST_KNOWN_HOSTS` | Internal public-key pin delivered to factory-repository sandbox launches and written into each deployment snapshot. The launch environment and the saved Factory Host connection outrank the local `known_hosts` and Central Config Store on a Factory Host; it is never set by an operator |
-| `DEPLOYMENT_HOST_SSH_HOST`, `DEPLOYMENT_HOST_SSH_USER`, `DEPLOYMENT_HOST_SSH_PORT` | Optional Factory Host overrides for Deployment Backend bootstrap and operator commands, preceding `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, and `RESOURCE_PLANE_SSH_PORT`; explicit CLI flags take precedence |
+| `DEPLOYMENT_HOST_SSH_HOST`, `DEPLOYMENT_HOST_SSH_USER`, `DEPLOYMENT_HOST_SSH_PORT`, `DEPLOYMENT_HOST_SSH_KEY` | Optional Factory Host overrides for Deployment Backend bootstrap and operator commands, preceding `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY`; explicit CLI flags take precedence |
 | `CADDY_STORE_PROFILE` | Host Ingress Proxy configuration profile folder under `caddy/` in the private `config` repository, default `default`; `infra caddy backup`/`restore` and `deploy-app --profile` override it |
 | `APPS_BASE_DOMAIN` | Root DNS domain for the bare Factory Dashboard (`https://<APPS_BASE_DOMAIN>`), Resources Dashboard (`https://resources.<APPS_BASE_DOMAIN>`), Deployment Dashboard (`https://deploy.<APPS_BASE_DOMAIN>`), Factory Docs (`https://docs.<APPS_BASE_DOMAIN>`), and Hosted App subdomains, such as `apps.example.com` |
 | `CLOUDFLARE_DNS_API_TOKEN` | DNS-01 token for Caddy wildcard certificates, falling back to `CLOUDFLARE_API_TOKEN`; remotely stored in `/opt/caddy/.env` |
 
 `deploy-app` deploys GitHub repositories only. Supply `--repo <name>` (owner defaults to `GH_ORG_NAME`) and optionally `--branch`; a local directory is not a deployment source. `create-app --deploy` requires `--github` so it deploys a pushed repository.
+
+The four legacy Resource Plane aliases are listed once in `.env.example` for one-time import from an existing `.env`: `RESOURCE_PLANE_TOKEN` and `DB_HOST_TOKEN` stand in for `RESOURCE_PLANE_ADMIN_TOKEN`, and `RESOURCE_PLANE_URL` and `DB_HOST_URL` for `RESOURCE_PLANE_DOMAIN`. Direct CLI runs still fall back to them; a Factory Host reads the stored Resource Plane Connection and ignores them.
 
 `create-db` caches the public root CA at `~/.config/resource-plane/ca.crt`, reusing the legacy `~/.config/db-host` directory when it exists. `--ca-path` selects an explicit path. The generated app supports `RESOURCE_PLANE_CA_CERT` for a portable CA path; `deploy-app` stages the certificate at `/app/.certs/ca.crt` inside its container.
 

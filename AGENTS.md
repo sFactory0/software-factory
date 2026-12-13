@@ -3,7 +3,7 @@
 Toolkit for provisioning, managing, and snapshotting isolated Development Sandboxes on Modal or OpenShell, paired with stateful persistence infrastructure (PostgreSQL 16, SeaweedFS S3, and control console).
 
 Software Factory is partitioned into cohesive subsystems:
-- **`sandboxes/` (Execution Plane)**: Python sandbox engine and CLI (`modal-sandbox`, `create-app`, `create-db`, `create-s3`, `deploy-infra`), covering Modal gVisor/VM sandboxes and OpenShell sandboxes on Trusted Devices; Factory Backend built with FastAPI (`sandboxes/sandbox/web.py` and `sandboxes/sandbox/server.py` running in Docker on the Factory Host); test suites; and agent harnesses. Consult the `modal` skill (`.agents/skills/modal/SKILL.md`) when writing or modifying Modal SDK code.
+- **`sandboxes/` (Execution Plane)**: Python sandbox engine and CLI (`modal-sandbox`, `create-app`, `create-db`, `create-s3`), covering Modal gVisor/VM sandboxes and OpenShell sandboxes on Trusted Devices; Factory Backend built with FastAPI (`sandboxes/sandbox/web.py` and `sandboxes/sandbox/server.py` running in Docker on the Factory Host); test suites; and agent harnesses. Consult the `modal` skill (`.agents/skills/modal/SKILL.md`) when writing or modifying Modal SDK code.
 - **`deployment-backend/` (Deployment Backend)**: Independent Factory Host Compose project with private HTTP and separate workers, implemented in `sandboxes/sandbox/deployment_host/`. Owns deployment jobs, SQLite history, and configuration snapshots. For upgrades, backup/restore, or recovery, read [`docs/guides/deployment-backend.md`](docs/guides/deployment-backend.md).
 - **`dashboard-deployer/` (Deployment Dashboard)**: Authenticated browser interface and same-origin proxy to Deployment Backend. See [`dashboard-deployer/README.md`](dashboard-deployer/README.md).
 - **`dashboard/` (Factory Dashboard)**: Next.js 16 / React 19 web dashboard and same-origin Basic-Auth BFF proxy (`dashboard/apps/web`) deployed to `/opt/sandbox-dashboard` via `modal-sandbox infra dashboard` and backed by the Factory Backend API. See [`dashboard/README.md`](dashboard/README.md). For backend deployment, maintenance, or recovery, read [`docs/guides/deployment-backend.md`](docs/guides/deployment-backend.md).
@@ -122,7 +122,7 @@ For every PR, follow the [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evid
 
 ### Verification
 
-- **Automated tests**: Run `pytest` before finalizing changes, except documentation-only edits. All tests and line budgets must pass cleanly.
+- **Automated tests**: Follow `testing.md`; `pnpm check` is the required complete run before finalizing changes. All tests and line budgets must pass cleanly.
 - **Public repository URL**: Use `https://github.com/YoungMahesh/software-factory` for user-facing links, documentation, and GHCR defaults.
 - **Development Repository**: `sFactory0/software-factory` is the working repository where issues, PRs, and latest changes land first, and it hosts the anonymous `app-template` release tarballs. Set `APP_TEMPLATE_REPOSITORY` to another `owner/repository` only when testing tarballs from a fork.
 - **Public Repository**: `YoungMahesh/software-factory` is the public mirror for user-facing links, documentation, and GHCR defaults.

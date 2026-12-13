@@ -1,6 +1,6 @@
 """Repository standards and line budget ratchet tests.
 
-Enforces ADR 0057 and AGENTS.md Universal File Line Budget (<= 500 lines).
+Enforces ADR 0026 and ADR 0027 and AGENTS.md Universal File Line Budget (<= 500 lines).
 """
 
 from pathlib import Path

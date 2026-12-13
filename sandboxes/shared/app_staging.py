@@ -1,4 +1,4 @@
-"""Modal image staging helpers for App Template and Sandbox runtime scripts."""
+"""Modal image staging helpers for the App Template blueprint."""
 
 from __future__ import annotations
 
@@ -75,57 +75,4 @@ def stage_app_template_into_image(
                 f"{remote_app_template_dir}/_skills_source/docs/agents",
                 copy=copy,
             )
-    return image
-
-
-def stage_sandbox_runtime_into_image(
-    image: modal.Image,
-    sandbox_pkg_dir: Path | None = None,
-    shared_pkg_dir: Path | None = None,
-    *,
-    copy: bool = True,
-    remote_sandbox_runtime_dir: str = "/opt/sandboxes/sandbox",
-    remote_shared_runtime_dir: str = "/opt/sandboxes/shared",
-) -> modal.Image:
-    """Stages sandboxes/sandbox and sandboxes/shared into /opt/sandboxes on Python site-packages."""
-    sandboxes_root = Path(__file__).resolve().parent.parent
-    pkg_dir = sandbox_pkg_dir
-    if pkg_dir is None:
-        candidate = sandboxes_root / "sandbox"
-        if (candidate / "__init__.py").is_file():
-            pkg_dir = candidate
-        else:
-            try:
-                import sandbox as _sandbox_pkg
-
-                pkg_dir = Path(_sandbox_pkg.__file__).resolve().parent
-            except Exception:
-                pkg_dir = candidate
-
-    shared_dir = shared_pkg_dir
-    if shared_dir is None:
-        candidate_shared = sandboxes_root / "shared"
-        shared_dir = candidate_shared if (candidate_shared / "image" / "__init__.py").is_file() else Path(__file__).resolve().parent
-
-    staged_any = False
-    if pkg_dir.is_dir():
-        image = image.add_local_dir(
-            pkg_dir,
-            remote_sandbox_runtime_dir,
-            copy=copy,
-            ignore=["__pycache__", "**/__pycache__"],
-        )
-        staged_any = True
-    if shared_dir.is_dir():
-        image = image.add_local_dir(
-            shared_dir,
-            remote_shared_runtime_dir,
-            copy=copy,
-            ignore=["__pycache__", "**/__pycache__"],
-        )
-        staged_any = True
-    if copy and staged_any:
-        image = image.run_commands(
-            "python3 -c \"import pathlib, site; pathlib.Path(site.getsitepackages()[0], 'software_factory.pth').write_text('/opt/sandboxes\\n')\""
-        )
     return image

@@ -1,6 +1,6 @@
 # Factory Dashboard Claude Profile Login
 
-**Status**: Accepted design (extends [ADR 0104](0104-quota-refresher-and-vps-cron.md) and parallels [ADR 0108](0108-dashboard-codex-profile-login.md)).
+**Status**: Accepted design (extends [ADR 0104](0104-quota-refresher-and-vps-cron.md) and parallels [ADR 0108](0108-dashboard-codex-profile-login.md)). **Amended by**: [ADR 0117](0117-profile-pool-behind-provider-adapters.md) (claims and holds are owned by the Profile Pool), [ADR 0124](0124-remove-test-credential-volumes.md) (Testing Mode uses the production pool), and [ADR 0125](0125-merge-provider-sign-ins-into-providers.md) (the provider pages merged into one Providers section).
 
 The Factory Dashboard will provide a dedicated **Claude Profiles** page (`/claude-profiles`), linked from its navigation and from `/quotas`, with explicit selection of **A**, **B**, or **C**. Each profile uses its own persistent Modal Volume (`CLAUDE_PROFILE_VOLUME_PREFIX`, with `test-<prefix>-a/b/c` when Testing volumes are active) mounted at `CLAUDE_CONFIG_DIR` (`/root/.claude-profile`). **A** and **C** serve Development Sandboxes; **B** is exclusively reserved for the Quota Refresher. Multiple profiles may sign into the same Claude subscription (sharing its quota) or separate accounts.
 

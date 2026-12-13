@@ -112,15 +112,25 @@ resources:
     kind: image
     name: OpenShell sandbox runtime
     ref: quay.io/ai-openshell/sandbox:latest
+    digest: sha256:df6123b3de3b546e669165facec25e66fd949da08ba458effb90e48746f20362
     used_by: [openshell-gateway]
-    notes: Sandbox runtime image used by the Docker driver.
+    notes: >-
+      Sandbox runtime image used by the Docker driver. `latest` is a mutable
+      tag; the digest is the multi-architecture index observed on 2026-12-13.
+      Re-resolve it when the tag moves instead of assuming this digest still
+      matches.
 
   - id: openshell-supervisor-image
     kind: image
     name: OpenShell supervisor
     ref: quay.io/ai-openshell/supervisor:latest
+    digest: sha256:3750e2cb0dfda4b7985cec1e3975520174483b42561517a6971d838c1f47916f
     used_by: [openshell-gateway]
-    notes: Supervisor image used by the Docker driver.
+    notes: >-
+      Supervisor image used by the Docker driver. `latest` is a mutable tag;
+      the digest is the multi-architecture index observed on 2026-12-13.
+      Re-resolve it when the tag moves instead of assuming this digest still
+      matches.
 
   - id: openshell-sandbox-archive
     kind: archive
@@ -144,37 +154,31 @@ resources:
     kind: image
     name: Ubuntu 24.04 base
     ref: ubuntu:24.04
-    used_by: [openshell-image]
+    used_by: [sandbox-image, openshell-image]
 
   - id: base-python
     kind: image
     name: Python 3.12 slim base
     ref: python:3.12-slim
-    used_by: [factory-backend, automation-worker]
+    used_by: [factory-backend, automation-worker, t3-host, deployment-backend]
 
   - id: base-node
     kind: image
     name: Node 24 bookworm slim base
     ref: node:24-bookworm-slim
-    used_by: [sandbox-image]
+    used_by: [automation-runtime, testing-runner, deployment-backend]
 
   - id: base-node-alpine
     kind: image
     name: Node 20 alpine base
     ref: node:20-alpine
-    used_by: [dashboard-web]
+    used_by: [dashboard-web, deployer-web, resources-web]
 
   - id: base-debian
     kind: image
     name: Debian bookworm slim base
     ref: debian:bookworm-slim
-    used_by: [automation-runtime, t3-host]
-
-  - id: base-nvcr
-    kind: image
-    name: NVIDIA Ubuntu 24.04 base
-    ref: nvcr.io/nvidia/base/ubuntu:24.04
-    used_by: [openshell-gateway]
+    used_by: [factory-backend, automation-worker, t3-host]
 
 registries:
   - id: github-releases

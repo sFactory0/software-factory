@@ -42,4 +42,4 @@ Because `172.20.x.x` is an internal private IP within Modal's virtualization env
   - Corrected heredoc delimiter isolation in `tests/test_sandbox/test_t3_code.py` to prevent unit tests from modifying local host binary paths.
   - Added dedicated unit test suite in `tests/test_sandbox/test_t3_pair.py`.
 - **Universal File Line Budget**:
-  - All modified files remain strictly compliant with the repository line budget ratchet (ADR 0005 / ADR 0027).
+  - All modified files remain strictly compliant with the repository line budget ratchet (ADR 0026 / ADR 0027).
