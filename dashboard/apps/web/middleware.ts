@@ -14,6 +14,13 @@ export function middleware(request: NextRequest) {
     !!request.headers.get("x-automation-credential")?.trim();
   if (scopedRegistrationRoute) return NextResponse.next();
 
+  // Sandboxes reach the usage API with a writer-scoped Bearer token, not the dashboard's
+  // Basic Auth. The host API remains the authority for /api/t3-usage/*; the BFF forwards the
+  // token untouched so a deployment cannot leave the public route at the dashboard login gate.
+  const usageBearer = path.startsWith("/api/t3-usage/") &&
+    (request.headers.get("authorization") ?? "").toLowerCase().startsWith("bearer ");
+  if (usageBearer) return NextResponse.next();
+
   if (isExemptFromBasicAuth(request.nextUrl.pathname)) {
     return NextResponse.next();
   }
