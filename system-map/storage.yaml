@@ -1,0 +1,384 @@
+section: storage
+description: "Every place where factory or project state persists, and the component that owns it. Each store is described by owner, location and kind, not by its contents."
+entries:
+  - id: store-factory-state-db
+    name: Factory State Store
+    kind: sqlite
+    summary: "The Factory Backend's SQLite database, factory.db, with one copy for the Live Factory and one for the Staging Factory on the Factory Host, and one in each Local Factory's data directory."
+    code:
+      - "sandboxes/sandbox/factory_db.py"
+      - "sandboxes/sandbox/apps/_sqlite.py"
+      - "sandboxes/sandbox/host_config/_state.py"
+    docs:
+      - "docs/architecture/overview.md"
+      - "docs/guides/control-plane.md"
+      - "docs/architecture/secrets.md"
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0200", "0203"]
+    terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection"]
+    related: ["store-project-store", "store-deployment-backend-db"]
+
+  - id: store-project-store
+    name: Project Store
+    kind: sqlite
+    summary: "The Factory Host's private record of Factory Project state, held as tables inside the Factory State Store file rather than in a Git repository."
+    code:
+      - "sandboxes/sandbox/projects/_record_store.py"
+      - "sandboxes/sandbox/env_store.py"
+    docs:
+      - "docs/architecture/secrets.md"
+      - "docs/guides/control-plane.md"
+    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194"]
+    terms: ["Project Store", "Factory Project", "Environment Mapping Manifest", "Staging Credentials"]
+    related: ["store-factory-state-db", "store-central-config", "store-repository-environment-cache"]
+
+  - id: store-central-config
+    name: Central Config Store
+    kind: git-store
+    summary: "The private repository named config in the factory's GitHub organization, reached through the Central Config Store client by the scratchpad, Host Ingress Proxy and host key modules."
+    code:
+      - "sandboxes/sandbox/config_store.py"
+      - "sandboxes/sandbox/scratchpad/_github.py"
+      - "sandboxes/sandbox/caddy_store/_github.py"
+      - "sandboxes/sandbox/host_key/_store.py"
+    docs:
+      - "docs/architecture/ingress.md"
+      - "docs/guides/control-plane.md"
+      - "docs/guides/cli.md"
+    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194"]
+    terms: ["Central Config Store"]
+    related: ["store-scratchpad-raw-notes", "store-host-ingress-config", "store-pinned-host-key-copy", "store-project-store"]
+
+  - id: store-scratchpad-raw-notes
+    name: Raw Note
+    kind: git-store
+    summary: "The raw/ directory of the Central Config Store, where the Scratchpad keeps its Raw Notes, with the index cached as the Scratchpad Catalog in the Factory State Store."
+    code:
+      - "sandboxes/sandbox/scratchpad/"
+      - "sandboxes/sandbox/apps/_scratchpad_cache.py"
+      - "sandboxes/sandbox/apps/_store.py"
+    docs:
+      - "docs/guides/control-plane.md"
+      - "docs/architecture/overview.md"
+    adrs: ["0093", "0095", "0115"]
+    terms: ["Raw Note", "Scratchpad", "Scratchpad Catalog", "Central Config Store"]
+    related: ["store-central-config", "store-factory-state-db"]
+
+  - id: store-deployment-backend-db
+    name: Deployment Backend SQLite database
+    kind: sqlite
+    summary: "The Deployment Backend's own SQLite file in its state directory on the Factory Host, kept separate from the Factory State Store and from its protected configuration records."
+    code:
+      - "sandboxes/sandbox/deployment_host/_sqlite.py"
+      - "sandboxes/sandbox/deployment_host/_store.py"
+      - "deployment-backend/compose.yml"
+    docs:
+      - "docs/guides/deployment-backend.md"
+      - "deployment-backend/README.md"
+    adrs: ["0112", "0185"]
+    terms: ["Deployment Backend", "Factory Host"]
+    related: ["store-deployment-config-snapshots", "store-commit-comparison", "store-factory-reservations"]
+
+  - id: store-deployment-config-snapshots
+    name: Deployment configuration snapshots
+    kind: host-file
+    summary: "Immutable JSON configuration snapshots, addressed by content hash, kept in a protected directory beside the Deployment Backend's state on the Factory Host, which its API and workers read."
+    code:
+      - "sandboxes/sandbox/deployment_host/_snapshots.py"
+      - "deployment-backend/compose.yml"
+    docs:
+      - "docs/guides/deployment-backend.md"
+      - "docs/architecture/secrets.md"
+    adrs: ["0112", "0143", "0185"]
+    terms: ["Deployment Backend", "Factory Host Connection"]
+    related: ["store-deployment-backend-db"]
+
+  - id: store-commit-comparison
+    name: Commit Comparison
+    kind: host-file
+    summary: "The saved result of the last operator-requested GitHub lookup, kept as one JSON file in the Deployment Backend's state directory on the Factory Host."
+    code:
+      - "sandboxes/sandbox/deployment_host/_commits.py"
+    docs:
+      - "docs/guides/deployment-backend.md"
+      - "deployment-backend/README.md"
+    adrs: ["0199", "0200", "0203"]
+    terms: ["Commit Comparison"]
+    related: ["store-deployment-backend-db"]
+
+  - id: store-factory-reservations
+    name: Factory Reservation ledger
+    kind: sqlite
+    summary: "The Factory Host's SQLite ledger of Factory Reservations, kept as a separate file in the Deployment Backend's state directory."
+    code:
+      - "sandboxes/sandbox/factory_reservations/_ledger.py"
+      - "sandboxes/sandbox/factory_reservations/_scopes.py"
+      - "sandboxes/sandbox/factory_reservations/_remote.py"
+    docs:
+      - "docs/guides/deployment-backend.md"
+      - "docs/guides/control-plane.md"
+    adrs: ["0112", "0184", "0185", "0188"]
+    terms: ["Factory Reservation", "Live Factory", "Staging Factory", "Factory Host"]
+    related: ["store-deployment-backend-db"]
+
+  - id: store-resource-plane-system-db
+    name: System Database
+    kind: postgres
+    summary: "The Resource Plane's internal PostgreSQL 16 database, neon_control_plane, on the Factory Host, separate from every application Database."
+    code:
+      - "resource-plane/apps/web/db/index.ts"
+      - "resource-plane/apps/web/db/schema.ts"
+      - "resource-plane/apps/web/drizzle/"
+      - "resource-plane/apps/web/services/bootstrap.ts"
+      - "resource-plane/docker-compose.prod.yml"
+    docs:
+      - "docs/architecture/resource-plane.md"
+      - "docs/guides/storage-recovery.md"
+    adrs: ["0081", "0101", "0107"]
+    terms: ["System Database", "Database", "Resources API", "Resource Plane"]
+    related: ["store-resource-plane-app-databases", "store-resource-plane-object-storage"]
+
+  - id: store-resource-plane-app-databases
+    name: Database
+    kind: postgres
+    summary: "Each Resource Plane Project's application PostgreSQL databases, created on the Factory Host's PostgreSQL 16 with their own Resource Roles and recorded in the System Database."
+    code:
+      - "resource-plane/apps/web/services/databases.ts"
+      - "resource-plane/apps/web/services/bootstrap.ts"
+    docs:
+      - "docs/architecture/resource-plane.md"
+      - "docs/guides/resource-plane-deployment.md"
+    adrs: ["0078", "0081"]
+    terms: ["Database", "Resource Role", "Resource Plane Project", "System Database"]
+    related: ["store-resource-plane-system-db"]
+
+  - id: store-resource-plane-object-storage
+    name: Object Storage
+    kind: object-storage
+    summary: "The S3-compatible buckets of Resource Plane Projects, held by a SeaweedFS container on the Factory Host with its credential file kept in the same data directory."
+    code:
+      - "resource-plane/apps/web/services/storage.ts"
+      - "resource-plane/apps/web/services/storage/"
+      - "resource-plane/docker-compose.prod.yml"
+      - "sandboxes/sandbox/s3_host.py"
+    docs:
+      - "docs/architecture/resource-plane.md"
+      - "docs/guides/storage-recovery.md"
+    adrs: ["0079", "0081", "0101", "0107", "0139", "0144"]
+    terms: ["Object Storage", "Storage Credentials", "Storage Lifecycle Operation", "Resource Plane Project"]
+    related: ["store-resource-plane-system-db"]
+
+  - id: store-sign-in-pool-volumes
+    name: Sign-in Pool
+    kind: modal-volume
+    summary: "Modal Volumes holding each Codex Sign-in's and Claude Sign-in's saved login, one per pool slot within a Modal Profile's environment, mounted into the sandbox that claims it."
+    code:
+      - "sandboxes/sandbox/profile_pool/_volumes.py"
+      - "sandboxes/sandbox/profile_pool/_backend.py"
+      - "sandboxes/sandbox/codex_profiles.py"
+      - "sandboxes/sandbox/claude_profiles.py"
+    docs:
+      - "docs/architecture/secrets.md"
+      - "docs/architecture/snapshots.md"
+    adrs: ["0077", "0117", "0124", "0204"]
+    terms: ["Sign-in Pool", "Codex Sign-in", "Claude Sign-in", "Sandbox Claim", "Modal Profile"]
+    related: ["store-factory-state-db"]
+
+  - id: store-t3code-usage-modal-volumes
+    name: T3 Code Persistent Storage Volume
+    kind: modal-volume
+    summary: "The retired Modal Volumes t3code-usage-v1 and t3code-usage-v2, which once held T3 Code usage records and are now read only as legacy sources by the T3 usage tooling."
+    code:
+      - "sandboxes/sandbox/t3_usage/_migrate.py"
+    docs:
+      - "docs/guides/cli.md"
+      - "docs/architecture/snapshots.md"
+    adrs: ["0044", "0156", "0169", "0172"]
+    terms: ["T3 Code Persistent Storage Volume"]
+    related: ["store-t3-usage-host"]
+
+  - id: store-t3-usage-host
+    name: T3 Usage Store
+    kind: host-file
+    summary: "The Factory Host's authoritative store of T3 Code usage records, a t3-usage/ directory beside factory.db (under the data directory on a Local Factory) that sandboxes write to over writer-scoped HTTPS."
+    code:
+      - "sandboxes/sandbox/t3_usage/_store.py"
+      - "sandboxes/sandbox/t3_usage/_routes.py"
+      - "sandboxes/sandbox/t3_usage/_archive.py"
+    docs:
+      - "docs/architecture/snapshots.md"
+      - "docs/architecture/secrets.md"
+      - "docs/guides/control-plane.md"
+    adrs: ["0156", "0169", "0172"]
+    terms: ["T3 Usage Backup", "T3 Usage Restore Preview", "Factory Host", "Local Factory"]
+    related: ["store-t3-usage-backups", "store-sandbox-t3-usage-copy", "store-t3code-usage-modal-volumes"]
+
+  - id: store-t3-usage-backups
+    name: T3 Usage Backup
+    kind: object-storage
+    summary: "Age-encrypted archives of the T3 usage store, kept in the Software Factory Backups Folder on Google Drive and written by the Factory Backend's Google Drive module."
+    code:
+      - "sandboxes/sandbox/drive_backup/_google.py"
+      - "sandboxes/sandbox/drive_backup/_backup.py"
+      - "sandboxes/sandbox/drive_backup/_state.py"
+    docs:
+      - "docs/guides/deployment-backend.md"
+      - "docs/guides/control-plane.md"
+      - "docs/architecture/overview.md"
+    adrs: ["0130", "0145", "0169", "0172", "0173", "0185"]
+    terms: ["T3 Usage Backup", "Software Factory Backups Folder", "Recovery Passphrase"]
+    related: ["store-t3-usage-host"]
+
+  - id: store-snapshot-registry
+    name: Snapshot Registry
+    kind: snapshot
+    summary: "The catalog of Filesystem Snapshot records and their launch metadata, kept as the Modal Dict sandbox-snapshots with a local JSON fallback in the operator's home directory."
+    code:
+      - "sandboxes/sandbox/snapshots.py"
+    docs:
+      - "docs/architecture/snapshots.md"
+    adrs: ["0024", "0045", "0071"]
+    terms: ["Snapshot Registry", "Filesystem Snapshot", "Sandbox Launch Configuration"]
+    related: ["store-filesystem-snapshot-images"]
+
+  - id: store-filesystem-snapshot-images
+    name: Filesystem Snapshot
+    kind: snapshot
+    summary: "Modal-held images captured from a Development Sandbox's root filesystem, kept for their configured retention period rather than in factory state."
+    code:
+      - "sandboxes/sandbox/snapshots.py"
+    docs:
+      - "docs/architecture/snapshots.md"
+      - "docs/architecture/secrets.md"
+    adrs: ["0024", "0071", "0165", "0174"]
+    terms: ["Filesystem Snapshot", "Source Sandbox", "Development Sandbox"]
+    related: ["store-snapshot-registry", "store-development-sandbox-filesystem"]
+
+  - id: store-repository-environment-cache
+    name: Repository Environment Cache
+    kind: sandbox-file
+    summary: "The decrypted copy of a Target Repository's environment files and destination mappings, kept in the repository's common Git directory as env-vault/ inside sandboxes and on local clones."
+    code:
+      - "sandboxes/shared/startup.sh"
+      - "sandboxes/scripts/pull_repo_env.py"
+      - "sandboxes/sandbox/apps/_workspace.py"
+    docs:
+      - "docs/architecture/secrets.md"
+      - "docs/architecture/snapshots.md"
+    adrs: ["0065", "0067", "0182", "0194"]
+    terms: ["Repository Environment Cache", "Target Repository", "Environment Mapping Manifest"]
+    related: ["store-project-store", "store-development-sandbox-filesystem"]
+
+  - id: store-sandbox-t3-usage-copy
+    name: T3 Usage Sync Directory
+    kind: sandbox-file
+    summary: "The sandbox-local directory at /root/.t3-storage, which the usage sync fills from the Factory Host's T3 usage store for the T3 Code Server in that sandbox."
+    code:
+      - "sandboxes/shared/t3_usage_sync.py"
+      - "sandboxes/shared/image/_volumes.py"
+    docs:
+      - "docs/architecture/snapshots.md"
+      - "docs/architecture/secrets.md"
+    adrs: ["0156", "0169", "0172"]
+    terms: ["T3 Code Server", "Factory Host"]
+    related: ["store-t3-usage-host"]
+
+  - id: store-automation-run-workspaces
+    name: Automation Run Workspace
+    kind: host-file
+    summary: "Per-run working directories and per-task image build directories under the automations folder of the Factory Host's state directory, kept by the automation worker."
+    code:
+      - "sandboxes/sandbox/automation_runtime/_docker.py"
+      - "sandboxes/sandbox/automation_runtime/_images.py"
+      - "sandboxes/sandbox/automation_runtime/_state.py"
+    docs:
+      - "docs/guides/deployment-backend.md"
+      - "dashboard/README.md"
+    adrs: ["0147", "0170", "0176"]
+    terms: ["Automation Run", "Automation Task", "Factory Host"]
+    related: ["store-factory-state-db"]
+
+  - id: store-host-ingress-config
+    name: Host Ingress Proxy
+    kind: host-file
+    summary: "The Host Ingress Proxy's declarative Caddy files under /opt/caddy/conf on the Factory Host, with copies kept in the Central Config Store's caddy/ directory."
+    code:
+      - "sandboxes/sandbox/caddy_store/"
+      - "sandboxes/sandbox/caddy_deploy.py"
+    docs:
+      - "docs/architecture/ingress.md"
+      - "docs/architecture/resource-plane.md"
+    adrs: ["0085", "0093", "0109"]
+    terms: ["Host Ingress Proxy", "Central Config Store"]
+    related: ["store-central-config"]
+
+  - id: store-pinned-host-key-copy
+    name: Pinned Host Key
+    kind: host-file
+    summary: "A copy of the Factory Host's pinned SSH host key, stored as known_hosts in the software-factory config directory on each machine that runs Factory Host SSH commands."
+    code:
+      - "sandboxes/sandbox/host_key/_known_hosts.py"
+      - "sandboxes/sandbox/host_key/_store.py"
+      - "sandboxes/sandbox/host_key/_deployment.py"
+    docs:
+      - "docs/guides/cli.md"
+      - "docs/guides/deployment-backend.md"
+    adrs: ["0143", "0185"]
+    terms: ["Pinned Host Key", "Factory Host Connection", "Central Config Store"]
+    related: ["store-central-config"]
+
+  - id: store-root-env-file
+    name: Bootstrap Configuration
+    kind: host-file
+    summary: "The factory root's .env, the deployment-time Bootstrap Configuration read on an operator machine and copied into Factory Host stack .env files at deploy time."
+    code:
+      - "sandboxes/sandbox/config.py"
+      - "sandboxes/sandbox/bootstrap_config.py"
+      - "sandboxes/sandbox/credentials_map.py"
+    docs:
+      - "docs/architecture/secrets.md"
+      - "docs/guides/cli.md"
+    adrs: ["0053", "0130", "0145", "0172", "0173", "0185"]
+    terms: ["Bootstrap Configuration", "Factory Host"]
+    related: ["store-secrets-directory", "store-factory-state-db"]
+
+  - id: store-secrets-directory
+    name: In-Repo Secrets Directory
+    kind: host-file
+    summary: "The factory root's gitignored .secrets/ directory, holding deployment-only credential files such as the Factory Host SSH key."
+    code:
+      - "sandboxes/sandbox/config.py"
+      - "sandboxes/sandbox/credentials_map.py"
+    docs:
+      - "docs/architecture/secrets.md"
+      - "AGENTS.md"
+    adrs: ["0003", "0041", "0083"]
+    terms: ["In-Repo Secrets Directory", "Bootstrap Configuration"]
+    related: ["store-root-env-file"]
+
+  - id: store-development-sandbox-filesystem
+    name: Development Sandbox
+    kind: sandbox-file
+    summary: "The root filesystem of each Development Sandbox, holding its checkouts, worktrees, virtualenvs and mapped environment files, captured only when a Filesystem Snapshot is taken."
+    code:
+      - "sandboxes/sandbox/launcher.py"
+      - "sandboxes/shared/startup.sh"
+    docs:
+      - "docs/architecture/snapshots.md"
+      - "AGENTS.md"
+    adrs: ["0024", "0165", "0174"]
+    terms: ["Development Sandbox", "Sandbox Virtualenv", "Worktree Virtualenv", "Filesystem Snapshot"]
+    related: ["store-filesystem-snapshot-images", "store-repository-environment-cache"]
+
+  - id: store-factory-host-t3-state
+    name: Factory Host T3 Code Server
+    kind: sqlite
+    summary: "The Factory Host T3 Code Server's persistent state directory at /opt/t3-host/state, which holds its own SQLite pairing state and which the Factory Backend mounts to mint host links."
+    code:
+      - "sandboxes/sandbox/t3_host_deploy.py"
+      - "sandboxes/sandbox/t3_pairing/_host.py"
+    docs:
+      - "docs/guides/cli.md"
+      - "docs/guides/deployment-backend.md"
+    adrs: ["0168"]
+    terms: ["Factory Host T3 Code Server", "Pairing URL"]
+    related: ["store-factory-state-db"]
