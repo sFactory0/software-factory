@@ -67,4 +67,18 @@ test('Admin Token Management Seam', async (t) => {
     const isInvalid = await validateAdminToken('wrong-token')
     assert.strictEqual(isInvalid, false)
   })
+
+  await t.test('an unreachable settings store refuses every candidate, including the old fallback', async () => {
+    const originalUrl = process.env.DATABASE_URL
+    // Loopback port 1 refuses at once, so every query fails the way an outage does.
+    process.env.DATABASE_URL = 'postgresql://outage:outage@127.0.0.1:1/neon_control_plane'
+    try {
+      await assert.rejects(getOrCreateAdminToken())
+      assert.strictEqual(await validateAdminToken('neon-admin-token-fallback'), false)
+      assert.strictEqual(await validateAdminToken('wrong-token'), false)
+    } finally {
+      if (originalUrl === undefined) delete process.env.DATABASE_URL
+      else process.env.DATABASE_URL = originalUrl
+    }
+  })
 })
