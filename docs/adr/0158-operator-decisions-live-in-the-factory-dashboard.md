@@ -1,6 +1,6 @@
 # Operator Decisions Live in the Factory Dashboard
 
-**Status**: Accepted; implemented. Decision 1 is amended on 2026-12-09 (see the Amendment at the end): Decision records live in the Factory State Store. **Also amended by**: [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md) — the guided `connect-project` skill is the second operator surface. Applies principle 11 of `VISION.md` and extends [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md), [ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md), [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) and [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md).
+**Status**: Accepted; implemented. Decision 1 is amended on 2026-12-09 (see the Amendment at the end): Decision records live in the Factory State Store. **Also amended by**: [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md) — the guided `connect-project` skill is the second operator surface. Applies principle 11 of `VISION.md` and extends [ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md), [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) and [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md).
 
 ## Context
 
@@ -45,4 +45,4 @@ Decision 1 changes. A Decision is one row in the Factory State Store (`factory.d
 
 **Given up.** Git commit history is no longer the audit trail; the row keeps `created_at`, `answered_at`, `answered_by`, and the answer. A separate `decision_events` table is deferred until an append-only event history is needed.
 
-**Scope.** [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md) is unchanged: the Project Feature Manifest still lives only in the Central Config Store. This amendment moves Decision records only.
+**Scope.** The Project Feature Manifest is not affected: it lives in the Project Store ([ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md)). This amendment moves Decision records only.

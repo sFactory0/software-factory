@@ -74,7 +74,7 @@ jobs:
         run: |
           if docker manifest inspect "$REF" >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "$REF is already published; a tag is never overwritten (ADR 0192)." >> "$GITHUB_STEP_SUMMARY"
+            echo "$REF is already published; a tag is never overwritten (ADR 0201)." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi

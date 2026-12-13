@@ -9,7 +9,7 @@
 Deploying scaffolded applications live to the internet on the Resource Plane VPS exposed four gaps:
 1. **Per-Domain ACME Churn**: Separate `<app>.<base-domain>` site blocks in `sites/*.caddy` trigger individual HTTP-01 Let's Encrypt certificate requests per app, creating issuance latency and rate-limit risk.
 2. **Missing DNS-01 Wildcard Support**: Standard `caddy:2-alpine` lacks DNS provider modules required by Let's Encrypt for wildcard certificates (`*.<base-domain>`).
-3. **Secret Isolation in `caddy-store`**: [ADR 0086](0086-host-ingress-store-for-opt-caddy.md) prohibits storing credentials inside `/opt/caddy/conf/` because `caddy-store` mirrors `conf/` as plaintext in GitHub.
+3. **Secret Isolation in the Central Config Store**: credentials never live inside `/opt/caddy/conf/`, because the Central Config Store ([ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md)) mirrors `conf/` as plaintext in GitHub.
 4. **No Production Runtime or Deploy Pipeline for `app-template/`**: `app-template/` lacked a production `Dockerfile`, `docker-compose.yml`, standalone Next.js build configuration, and a host-side CLI to deploy apps to `/root/<repo-name>` with production URLs and TLS CA certs.
 
 ## Decision
@@ -21,7 +21,7 @@ Deploying scaffolded applications live to the internet on the Resource Plane VPS
 
 2. **Cloudflare DNS-01 Wildcard Certificate & `/opt/caddy/.env` Secret Isolation**:
    - Build `/opt/caddy` from `resource-plane/caddy/Dockerfile` (`xcaddy` with `github.com/caddy-dns/cloudflare`) so first-time bootstrap—and idempotent in-place upgrades of an existing `/opt/caddy`—can issue and renew a single wildcard Let's Encrypt certificate for `<APPS_BASE_DOMAIN>` and `*.<APPS_BASE_DOMAIN>`.
-   - Configure `CLOUDFLARE_DNS_API_TOKEN` in root `.env` (falling back to `CLOUDFLARE_API_TOKEN`) and write it exclusively to `/opt/caddy/.env` (`0600`) outside `/opt/caddy/conf/`, referencing `{env.CLOUDFLARE_DNS_API_TOKEN}` in Caddyfile so `caddy-store` remains secret-free.
+   - Configure `CLOUDFLARE_DNS_API_TOKEN` in root `.env` (falling back to `CLOUDFLARE_API_TOKEN`) and write it exclusively to `/opt/caddy/.env` (`0600`) outside `/opt/caddy/conf/`, referencing `{env.CLOUDFLARE_DNS_API_TOKEN}` in Caddyfile so the stored copy remains secret-free.
 
 3. **Wildcard Subdomain Routing (`conf/apps/*.caddy`)**:
    - Generate a wildcard site block in `/opt/caddy/conf/sites/apps-wildcard.caddy` that owns the single wildcard TLS certificate and imports `/etc/caddy/apps/*.caddy` host-matcher `handle` snippets (`@<app> host <subdomain>.<base-domain>`).
@@ -45,7 +45,7 @@ Deploying scaffolded applications live to the internet on the Resource Plane VPS
 ## Consequences
 
 - Fresh VPS setups obtain a single wildcard certificate once via `modal-sandbox infra caddy --bootstrap`, and subsequent `deploy-app` or `create-app --deploy` runs publish apps at `https://<repo-name>.<APPS_BASE_DOMAIN>` without Let's Encrypt round-trips.
-- Existing `/opt/caddy` deployments upgrade in place without losing `caddy_data` certificates or existing `sites/*.caddy` routes, and `caddy-store` retains zero plaintext secrets.
+- Existing `/opt/caddy` deployments upgrade in place without losing `caddy_data` certificates or existing `sites/*.caddy` routes, and the Central Config Store retains zero plaintext secrets.
 
 ## Amendment (2026-12-09): the local-folder mode is removed
 

@@ -1,12 +1,12 @@
 # Unified Writing Model and Default Repository
 
-**Status**: Accepted and implemented (Amends [ADR 0064](0064-default-antigravity-text-and-source-control-writer-model-in-t3-code.md), [ADR 0095](0095-scratchpad-ideas-raw-split-and-catalog-cache.md), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md), [ADR 0104](0104-quota-refresher-and-vps-cron.md), and [ADR 0110](0110-scratchpad-issue-drafts-and-github-publication.md)).
+**Status**: Accepted and implemented (Amends [ADR 0095](0095-scratchpad-ideas-raw-split-and-catalog-cache.md), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md), [ADR 0104](0104-quota-refresher-and-vps-cron.md), and [ADR 0110](0110-scratchpad-issue-drafts-and-github-publication.md); replaces the retired hardcoded writer-model default).
 
 One **Writing Model**, chosen in the new **Factory Settings** page of the Factory Dashboard, drafts text for T3 Code's source-control writing and text generation in newly launched Development Sandboxes and for Scratchpad **Issue Drafts**. It has no fallback model. A single **Default Repository** is preselected in the Launch Sandbox form, the Builder, and new Issue Drafts. Scratchpad Ideas are retired.
 
 ## Context
 
-Three consumers chose their AI model independently: T3 Code's `sourceControlWriterModelSelection` and `textGenerationModelSelection` (hardcoded to Antigravity Gemini 4 Hydrogen Low by `startup.sh` and `setup.sh`, ADR 0064), and Scratchpad Issues (a hardcoded free OpenCode model with no picker, ADR 0110). Ideas used a separate four-model free OpenCode chain (ADR 0095). `software-factory` was hardcoded as the Launch Sandbox form's repository, while Issues and the Builder started with none.
+Three consumers chose their AI model independently: T3 Code's `sourceControlWriterModelSelection` and `textGenerationModelSelection` (hardcoded to Antigravity Gemini 4 Hydrogen Low by `startup.sh` and `setup.sh`, under the retired default-writer record), and Scratchpad Issues (a hardcoded free OpenCode model with no picker, ADR 0110). Ideas used a separate four-model free OpenCode chain (ADR 0095). `software-factory` was hardcoded as the Launch Sandbox form's repository, while Issues and the Builder started with none.
 
 ## Decisions
 
@@ -28,7 +28,8 @@ Three consumers chose their AI model independently: T3 Code's `sourceControlWrit
 ## Consequences
 
 - Operators change one setting instead of editing sandbox scripts, but a sandbox without the chosen provider has no working writer until the model changes or the profile is signed in.
-- ADR 0064's rule of preserving user-modified T3 selections no longer applies; a model picked in the T3 UI is replaced on the next sandbox start.
+- The retired default-writer rule of preserving user-modified T3 selections no longer applies; a model picked in the T3 UI is replaced on the next sandbox start.
+- The reasons behind the retired default still hold for the built-in entry: drafting tasks (pull-request title and body, commit summaries, branch names) want a low-effort, low-latency model rather than a reasoning model, the Antigravity account is resolved by the `antigravity-anv`, `antigravity-mgh`, `antigravity` order instead of being hardcoded, and the overwrite applies only where the sandbox holds a working provider so that no other model is substituted.
 - Model-selection logic moves from two duplicated shell heredocs to one shared Python step used at sandbox start and by Apply. The two heredocs had drifted (`setup.sh` chose the first account, `startup.sh` applied the anv, mgh, default order); both now use the `startup.sh` order.
 - T3 reloading `settings.json` on change was verified against a throwaway T3 server (the settings runtime re-materialized within 100 ms of the file write). A real text-generation request against each provider, and an end-to-end Modal launch, were not exercised.
 - Documentation, `readme.md`, and tests change with the feature; modified files stay within the universal line budget.

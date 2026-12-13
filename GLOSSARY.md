@@ -149,7 +149,7 @@ The repository preselected in the Launch Sandbox form, the Builder, and new Issu
 _Avoid_: Default Target Repository, Home repository
 
 **Factory Project**:
-A repository registered through Project Adoption, or created by the App Scaffolder. Registration brings its factory records and environments into the Project Store and makes it independent of any Builder Workspace or Resource Plane Project.
+A repository registered through Project Adoption, or created by the App Scaffolder. Registration brings its factory records and environments into the Project Store and makes it independent of any Builder Workspace or Resource Plane Project. The repository itself carries no factory marker or declaration file; what the factory knows about it lives in the Project Store.
 _Avoid_: Unqualified project
 
 **Project Store**:

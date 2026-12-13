@@ -32,7 +32,7 @@ Upstream T3 Code `v0.1.11` brings critical stability improvements, including:
 
 3. **Streamline Binary Patches in `shared/t3_patches.py`**:
    - **Retire IPv6 Patch**: Upstream spawns `antigravity acp` directly without Python PAR flags. Container environment variables (`FLAGS_enforce_kernel_ipv6_support=false`) remain active.
-   - **Retire Model Manifest Pruning**: Retain upstream's native model catalog without byte-level regex comment surgery in the SEA binary. Model selection and defaults remain strictly managed via [ADR 0064](0064-default-antigravity-text-and-source-control-writer-model-in-t3-code.md) in `settings.json`.
+   - **Retire Model Manifest Pruning**: Retain upstream's native model catalog without byte-level regex comment surgery in the SEA binary. Model selection and defaults remain strictly managed through the Writing Model of [ADR 0115](0115-unified-writing-model-and-default-repository.md) in `settings.json`.
    - **Preserve SSH Target Patch**: The 248-byte length-preserving patch matches verbatim in v0.1.11, routing SSH links to `process.env.T3_SSH_HOST` or `process.env.SANDBOX_NAME`.
    - **Update Driver Order Patch**: Upstream v0.1.11 appended `"kiro"` to `BUILT_IN_DRIVER_ORDER`. Update the 127-byte patch to swap `"opencode"` and `"antigravity"` within the updated 8-driver array.
 

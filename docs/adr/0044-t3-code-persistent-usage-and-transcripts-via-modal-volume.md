@@ -1,6 +1,6 @@
 # Persistent T3 Code Usage, Agent Transcripts, and Scan Caches via Modal Volume
 
-**Status**: Accepted (Amends [ADR 0025](0025-t3-code-server-and-agent-control-surface.md), [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md), [ADR 0064](0064-default-antigravity-text-and-source-control-writer-model-in-t3-code.md), and [ADR 0042](0042-modal-tunnel-pairing-url-in-t3-code-cli.md))
+**Status**: Accepted (Amends [ADR 0025](0025-t3-code-server-and-agent-control-surface.md), [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md), and [ADR 0042](0042-modal-tunnel-pairing-url-in-t3-code-cli.md))
 
 We establish persistent storage for T3 Code token usage metrics, conversation databases, and agent transcripts across ephemeral Modal Sandboxes using a dedicated `modal.Volume` (`t3code-usage-v1`) mounted at `/root/.t3-storage` coupled with a lightweight bidirectional synchronization daemon (`t3-usage-sync`).
 

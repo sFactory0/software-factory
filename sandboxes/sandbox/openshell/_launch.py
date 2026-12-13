@@ -181,7 +181,7 @@ def _default_name(repository: LaunchRepository | None) -> str:
 
 
 def _published_digest(repository: str, tag: str) -> str:
-    """The digest of the published environment image. A launch refuses rather than building it (ADR 0192)."""
+    """The digest of the published environment image. A launch refuses rather than building it (ADR 0201)."""
     try:
         digest = published_digest(repository, tag)
     except RegistryError as exc:

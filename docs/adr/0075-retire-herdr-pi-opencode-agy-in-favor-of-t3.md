@@ -1,6 +1,6 @@
 # Retire Standalone Herdr, Pi, OpenCode Server, and Antigravity CLI in Favor of T3 Code Integration
 
-**Status**: Accepted (Amends [ADR 0002](0002-shared-agent-configs-and-sops-antigravity-token.md), [ADR 0005](0005-decouple-setup-flags-and-retire-sops-flag.md), [ADR 0009](0009-prebaked-chrome-for-browser-mcp-tooling.md), and [ADR 0025](0025-t3-code-server-and-agent-control-surface.md)) Decision 4 (retain `agyq` and `agyprofile`) was later reversed: those utilities and `switch-agy-profile` were removed, because the Factory Dashboard Providers and Quotas pages replaced them.
+**Status**: Accepted (Amends [ADR 0009](0009-prebaked-chrome-for-browser-mcp-tooling.md) and [ADR 0025](0025-t3-code-server-and-agent-control-surface.md); replaces the shared agent-configuration and setup-flag arrangements recorded before it, whose surviving configuration rule is in [ADR 0155](0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md)) Decision 4 (retain `agyq` and `agyprofile`) was later reversed: those utilities and `switch-agy-profile` were removed, because the Factory Dashboard Providers and Quotas pages replaced them.
 
 We retire the standalone sandbox launch flags and daemon configurations `--herdr`, `--pi`, `--opencode`, `--opencode-port`, and `--agy`, consolidating on **T3 Code** (`--t3`) as the unified developer control surface and agent orchestration platform. We preserve the internal OpenCode CLI binary installation and Antigravity ACP managed bundle strictly inside `--t3` containers, while completely removing legacy standalone daemons, web ports, and unused agent CLIs.
 
@@ -28,8 +28,9 @@ Maintaining separate `--herdr`, `--pi`, `--opencode`, and `--agy` launch flags c
    - Remove `DEFAULT_OPENCODE_PORT` (4096) and port collision logic related to OpenCode.
 
 2. **Streamline `scripts/setup.sh`**:
-   - `scripts/setup.sh` now accepts only `--modal` and `--t3`.
-   - When `--t3` is passed, `setup.sh` ephemerally decrypts `secrets/opencode.env` (if present) to populate `OPENCODE_GO_API_KEY` at `~/.config/opencode/opencode.env` and configures T3 Code provider settings for Antigravity and OpenCode.
+   - `scripts/setup.sh` now accepts only `--modal` and `--t3`. The flags are independent: either, both or neither, and one never triggers the other. A zero-argument invocation decrypts and writes nothing and exits 0, so running the script by hand cannot provision a credential nobody asked for.
+   - When `--t3` is passed, `setup.sh` rewrites the OpenCode keys from the launch environment to `~/.config/opencode/opencode.env` (replacing a snapshot's captured copy, or removing it when Settings hold no value; [ADR 0126](0126-factory-dashboard-opencode-sign-in.md)) and configures the T3 Code provider settings for Antigravity and OpenCode.
+   - The values it writes come from Host Configuration or launch environment, never from a credential baked into the image; the script resolves its own location, so the same file serves a workstation checkout and a sandbox ([ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md) decision 8).
    - Remove `--agy`, `--pi`, and all references to `SETUP_PI` from `setup.sh`.
 
 3. **Preserve Internal T3 Dependencies in Container Image**:

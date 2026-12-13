@@ -1,6 +1,6 @@
 # Sandbox Dot Directories for Staged Secrets and Scripts
 
-**Status**: Accepted (Amends [ADR 0017](0017-in-sandbox-tooling-secrets-and-setup-script-staging.md), [ADR 0023](0023-organization-credentials-and-canonical-test-organization.md), and [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md))
+**Status**: Accepted (Amends [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md); the staged secrets and scripts it moved now come from the Image Manifest of [ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md))
 
 We transition in-sandbox staging directories for secrets and helper scripts from visible top-level paths (`~/secrets` and `~/scripts`) to hidden dot directories (`~/.secrets` and `~/.scripts`, corresponding to `/root/.secrets` and `/root/.scripts`), keeping the user workspace clean and uncluttered.
 
@@ -35,3 +35,7 @@ Furthermore:
 - **Developer Tooling Accessibility**: Developer CLI utilities (`agyq`, `ghls`, `ghpr`, `ghclone`, `agyprofile`, `t3`) remain globally executable in `/usr/local/bin` on `$PATH`.
 - **Backward Compatibility**: Container startup scripts and tools check `/root/.secrets` first with fallback to `/root/secrets`, ensuring existing filesystem snapshots resume without disruption.
 - **Repository Parity**: The host repository layout (`scripts/` and `secrets/`) remains unchanged for developer machines and version control.
+
+## Amendment (2026-12-13): the image stages no tooling secret
+
+The hidden directories stay, but the image no longer carries encrypted tooling secrets at all. The Image Manifest stages `setup.sh` at `/root/.scripts/setup.sh`, startup invokes it from that location, and the values it writes arrive from Host Configuration as launch environment ([ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md) decision 8, [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md)). Nothing is staged per repository, so setup never depends on the cloned target repository tracking a factory file.

@@ -5,7 +5,7 @@ We added Filesystem Snapshot capture and restoration capabilities to `sandbox/ma
 ## Considered Options
 
 - **Subcommands (`launch` and `snapshot`)**: Refactoring `sandbox/main.py` into distinct subcommands. Rejected to maintain strict backward compatibility with existing CLI invocations and CI scripts.
-- **Separate script (`sandbox/snapshot.py`)**: Placing snapshot capture in a standalone utility. Rejected to preserve ADR 0002's principle of a unified sandbox runner managing sandbox lifecycles in one entrypoint.
+- **Separate script (`sandbox/snapshot.py`)**: Placing snapshot capture in a standalone utility. Rejected to preserve the unified sandbox runner principle of [ADR 0013](0013-unified-sandbox-runner.md), which manages sandbox lifecycles in one entrypoint.
 - **Mandatory secrets on restore**: Requiring `--secret` even when booting from a snapshot. Rejected because snapshots already contain the project workspace and dependencies; allowing offline resumption via mandatory `--name` enables rapid cold starts.
 
 ## Consequences

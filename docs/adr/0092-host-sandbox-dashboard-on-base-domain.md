@@ -37,5 +37,5 @@ Serving the **Sandbox Web Dashboard** at `https://<APPS_BASE_DOMAIN>` surfaced t
 ## Consequences
 
 - Operators access the **Sandbox Web Dashboard** at `https://<APPS_BASE_DOMAIN>` using the existing VPS wildcard TLS certificate without paying for Modal Team custom domains or modifying Modal deployment architecture.
-- `caddy-store` (`conf/sites/apps-wildcard.caddy`) captures and restores the apex dashboard route alongside wildcard TLS declarations.
+- The Central Config Store (`config/caddy/<profile>/conf/sites/apps-wildcard.caddy`) captures and restores the apex dashboard route alongside wildcard TLS declarations.
 - **App Base Domain** in `GLOSSARY.md` covers both the apex **Sandbox Web Dashboard** and `<app>.<APPS_BASE_DOMAIN>` **Hosted Apps**.

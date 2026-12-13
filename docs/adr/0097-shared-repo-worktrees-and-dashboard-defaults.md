@@ -1,6 +1,6 @@
 # ADR 0097: Shared Repo Worktrees, Builder Defaults, Rootfs Snapshot Size, and Scratchpad Delete
 
-**Status**: Accepted (amends [ADR 0090](0090-prime-sandbox-multi-app-reuse.md), [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md), [ADR 0095](0095-scratchpad-ideas-raw-split-and-catalog-cache.md), and [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md)).
+**Status**: Accepted (amends [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md), [ADR 0095](0095-scratchpad-ideas-raw-split-and-catalog-cache.md), and [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md)).
 
 We standardize the **Sandbox Web Dashboard** branding, default **VM Sandbox** mode (`vm=True`, `memory=1` GB) and **Antigravity · Gemini 4 Hydrogen** `Thinking: Extra` (`xhigh`) across Builder while exposing full sandbox-creation options in Builder `Advanced`, isolate GitHub repository Builder conversations into per-conversation T3 Git worktrees sharing `/root/<bare-repo>`, automatically prune Factory App cards upon sandbox termination, record apparent rootfs snapshot sizes at capture time, and add Scratchpad note deletion.
 

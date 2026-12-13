@@ -1,6 +1,6 @@
 # Project Adoption and Project Absorption Replace Connection and Absorption
 
-**Status**: Accepted; implemented on 2026-12-10. Amends [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md) and [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md), whose historical wording stays as written. Realizes principles 1, 7 and 11 of `VISION.md`.
+**Status**: Accepted; implemented on 2026-12-10. Amends [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md), whose historical wording stays as written, and carries the adoption boundaries of the retired inventory record. Realizes principles 1, 7 and 11 of `VISION.md`.
 
 The glossary kept **Project Connection** (registration, no code change) separate from **Adoption** (integrating Factory Features). Operators do not experience two processes: the Projects page and the guided skill walk one seven-step workflow, and a registered repository with nothing adopted is simply a Factory Project whose Project Feature Manifest is empty. The split also forced the workflow names to contradict Adoption's own `_Avoid_` line, which said that "connecting" means registration only.
 
@@ -34,3 +34,13 @@ The glossary kept **Project Connection** (registration, no code change) separate
 ## Verification
 
 `sandboxes/tests/test_documentation_contracts.py` checks the workflow step order against `_method.WORKFLOW_STEPS`, the shared Agent Skills listing in `docs/index.md`, and the `adopt-project` skill's Comparison and guided-mode rules. `sandboxes/tests/test_projects/test_record_routes.py` checks that `GET /api/projects/skill` serves the renamed file and source URL. The glossary, `VISION.md` and the guides are checked by the documentation tests.
+
+## Amendment: adoption boundaries (2026-12-13)
+
+The adoption rules of the retired inventory record survive here:
+
+- **Adoption is explicit and per repository.** An operator adopts one specific repository through the Project Adoption Workflow. There is no bulk enrollment or backfill from the Repository Catalog, and an accessible repository never becomes a Factory Project merely because it is listed, scanned or cloned. A repository the App Scaffolder creates enters the factory already registered, as decision 5 says.
+- **Registration changes no application code.** Step 1 brings the repository's records into the Project Store ([ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md)); it neither writes to the repository nor implies that any feature is integrated.
+- **Registration is not a verified feature claim.** A newly registered Factory Project may have an empty Project Feature Manifest, and a feature counts only once the integration has been verified on the default branch ([ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md)).
+- **A rename needs an explicit move.** Renaming or transferring the GitHub repository does not rename its Project Store record; the operator moves the record, and nothing infers the new name from the Repository Catalog.
+- **Removal removes membership only.** Deregistering a Factory Project deletes its Factory Project record; the GitHub repository, its project environments and its provisioned Resource Plane resources stay exactly as they are.
