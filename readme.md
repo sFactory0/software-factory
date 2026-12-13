@@ -103,7 +103,7 @@ modal-sandbox --remote --backend openshell --backend-device <trusted-device> --r
 modal-sandbox workstation --json
 ```
 
-`--backend modal` is the default. `--backend openshell` runs the same published environment image on a qualified Linux x86_64 Trusted Device and starts T3 Code inside the sandbox. Both backends pull that image by digest; it is published ahead of use by the manually dispatched **Development Sandbox Environment Image** workflow (`modal-sandbox openshell reference` prints the reference a launch pulls), and a launch refuses until that revision's image is published ([ADR 0201](docs/adr/0201-one-published-environment-image-for-all-development-sandboxes.md)); the Factory Dashboard's Fresh Launch dialog offers the same backend and device choice. OpenShell is initially limited to the repository, browser, T3, and Modal tooling layers: VM, XFCE, React Native, SOPS, snapshots, and Modal Profiles remain Modal-only and are refused with a clear message. Private repositories are read through a Factory-owned GitHub App configured in **Factory Settings → Connections**; the sandbox receives a launch-scoped capability, never the App key or a long-lived token ([ADR 0202](docs/adr/0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md)). Launches and cancellation use Tailscale SSH from the Factory Host, and the Dashboard keeps the complete redacted transcript across a refresh ([ADR 0197](docs/adr/0197-trusted-device-commands-use-tailscale-ssh.md)). Readiness (Linux x86_64, running Docker, OpenShell CLI, Landlock, Tailscale SSH) appears under **Factory Settings → Devices**. `modal-sandbox workstation` prints the Workstation Context (`--json` for the machine-readable document) that every agent receives: kind, backend, isolation, parent device, repository, Image Manifest revision, capabilities, and access.
+`--backend modal` is the default. `--backend openshell` runs the same published environment image on a qualified Linux x86_64 Trusted Device and starts T3 Code inside the sandbox. Both backends pull that image by digest; it is published ahead of use by the manually dispatched **Development Sandbox Environment Image** workflow (`modal-sandbox openshell reference` prints the reference a launch pulls), and a launch refuses until that revision's image is published ([ADR 0201](docs/adr/0201-one-published-environment-image-for-all-development-sandboxes.md)); the Factory Dashboard's Fresh Launch dialog offers the same backend and device choice. OpenShell is initially limited to the repository, browser, T3, and Modal tooling layers: VM, XFCE, React Native, SOPS, snapshots, and Modal Profiles remain Modal-only and are refused with a clear message. Private repositories are read and written through a Factory-owned GitHub App configured in **Factory Settings → Connections**; the sandbox receives a launch-scoped capability, never the App key or a long-lived token, and a push still follows the repository's branch protection ([ADR 0202](docs/adr/0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md)). Launches and cancellation use Tailscale SSH from the Factory Host, and the Dashboard keeps the complete redacted transcript across a refresh ([ADR 0197](docs/adr/0197-trusted-device-commands-use-tailscale-ssh.md)). Readiness (Linux x86_64, running Docker, OpenShell CLI, Landlock, Tailscale SSH) appears under **Factory Settings → Devices**. `modal-sandbox workstation` prints the Workstation Context (`--json` for the machine-readable document) that every agent receives: kind, backend, isolation, parent device, repository, Image Manifest revision, capabilities, and access.
 
 With `--vm`, `--memory N` sizes the swapfile to 2 x N GB (2 GB by default); VM RAM is burstable up to 16 GB.
 
@@ -202,10 +202,19 @@ modal-sandbox infra dashboard
 modal-sandbox infra deployer
 
 # The Vercel dashboard projects are intentionally not Git-connected (ADR 0203).
-# Release them with `vercel deploy --prod --project <id>` from a clean `git archive`
-# of the commit; `infra dashboards --deploy` is pending that source-upload path.
-# Check a saved release record:
+# Release both at one pinned commit; the command exports tracked files only,
+# so no .env, .secrets, untracked file, or build output reaches the deployment:
+modal-sandbox infra dashboards --deploy --commit <40-character-commit>
+
+# Record a production release made manually with the Vercel CLI:
+modal-sandbox infra dashboards --record --commit <40-character-commit>
+
+# Check both deployment states and the public production domains; only ready
+# deployments serving the recorded commit mark the release complete:
 modal-sandbox infra dashboards --refresh
+
+# Read the saved release record without contacting Vercel:
+modal-sandbox infra dashboards --status
 
 # Deploy the Factory Host's own T3 Code Server to /opt/t3-host (https://t3.<APPS_BASE_DOMAIN>)
 modal-sandbox infra t3-host

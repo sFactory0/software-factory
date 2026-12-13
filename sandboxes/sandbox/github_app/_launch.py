@@ -30,7 +30,7 @@ def issue_for_launch(
     store: GitHubLaunchStore | None = None,
     config: dict[str, str] | None = None,
 ) -> dict[str, str]:
-    """Return the launch variables that give one sandbox read access to one repository.
+    """Return the launch variables that give one sandbox access to one repository.
 
     No App configured means no access variable: a public repository still works, while a private
     one fails at checkout with GitHub's error. Once an App is configured, a launch that cannot
@@ -117,16 +117,21 @@ def revoke_launch(
 
 
 def _revoke_tokens(repo_store: GitHubLaunchStore, credential: LaunchCredential) -> str | None:
+    """Attempt every outstanding token, then report any that still need revocation."""
+    failure: str | None = None
     for token in repo_store.outstanding_tokens(credential.id):
         try:
             revoke_token(token)
         except GitHubAppError as exc:
-            return (
-                f"GitHub access for {credential.repository} is still valid until the token expires "
-                f"or revocation succeeds: {exc}"
-            )
+            failure = str(exc)
+            continue
         repo_store.mark_token_revoked(credential.id, token)
-    return None
+    if failure is None:
+        return None
+    return (
+        f"GitHub access for {credential.repository} is still valid until the token expires "
+        f"or revocation succeeds: {failure}"
+    )
 
 
 def _remote_revoke(sandbox_id: str) -> dict[str, object]:

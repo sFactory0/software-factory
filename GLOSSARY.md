@@ -394,7 +394,7 @@ The one OCI image built from the Image Manifest for both Modal and OpenShell, pu
 _Avoid_: OpenShell image, Sandbox image, device build, build context
 
 **GitHub App Access**:
-The Factory-owned GitHub App that lets a Development Sandbox read exactly one repository. The App private key stays on the Factory Host; a launch receives a **Launch Capability**, not a token, and the Git credential helper exchanges it for a one-hour `contents: read` installation token scoped to that repository. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202).
+The Factory-owned GitHub App that lets a Development Sandbox read and write exactly one repository. The App private key stays on the Factory Host; a launch receives a **Launch Capability**, not a token, and the Git credential helper exchanges it for a one-hour `contents: write` installation token scoped to that repository. A push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202).
 _Avoid_: Sandbox token, repository PAT, inherited device credential
 
 **Launch Capability**:

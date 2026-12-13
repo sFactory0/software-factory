@@ -1,4 +1,4 @@
-"""GitHub App access is one repository, read-only, and dies with its launch (ADR 0202)."""
+"""GitHub App access is one repository, read-write, and dies with its launch (ADR 0202)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from sandbox.factory_db import FactoryDatabase
 from sandbox.github_app import _client, _launch, _routes
-from sandbox.github_app._client import GitHubAppCredentials, GitHubAppError
+from sandbox.github_app._client import GitHubAppCredentials, GitHubAppError, InstallationToken
 from sandbox.github_app._store import GitHubLaunchStore, iso, utc_now
 from sandbox.host_config._errors import Rejected, Unavailable
 
@@ -61,7 +61,7 @@ def test_the_app_jwt_names_the_app_and_lives_for_less_than_ten_minutes(app):
     assert 0 < claims["exp"] - 1_800_000_000 <= 600
 
 
-def test_minting_names_one_repository_and_only_read_permissions(app):
+def test_minting_names_one_repository_with_write_permissions(app):
     client = FakeClient(
         httpx.Response(201, json={"token": "ghs_installation", "expires_at": "2026-12-13T07:00:00Z"})
     )
@@ -71,11 +71,21 @@ def test_minting_names_one_repository_and_only_read_permissions(app):
     method, url, kwargs = client.calls[0]
     assert method == "POST"
     assert url.endswith("/app/installations/67890/access_tokens")
-    assert kwargs["json"] == {
+    requested = kwargs["json"]
+    assert requested == {
         "repositories": ["private-app"],
-        "permissions": {"contents": "read", "metadata": "read"},
+        "permissions": {"contents": "write", "metadata": "read"},
     }
+    # One installation token reaches one repository: no owner, no second name, no repository list.
+    assert "owner" not in requested
+    assert len(requested["repositories"]) == 1
     assert kwargs["headers"]["Authorization"].startswith("Bearer ey")
+
+
+def test_a_write_token_request_refuses_more_than_one_repository(app):
+    for repository in ("", "example-org", "example-org/", "/private-app", "example-org/private-app/extra"):
+        with pytest.raises(GitHubAppError, match="owner/repository"):
+            _client.mint_repository_token(repository, app=app, http_client=FakeClient())
 
 
 def test_a_rejected_installation_is_a_safe_operator_message(app):
@@ -152,6 +162,57 @@ def test_revoke_launch_revokes_every_recorded_token(monkeypatch, tmp_path, app):
     assert result["revoked"] == 1 and result["pending"] == 0
     assert revoked == ["ghs_one"]
     assert store.authorize(credential_id, "") is None
+
+
+def test_a_write_capability_mints_and_revokes_only_its_one_repository(monkeypatch, tmp_path):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    credential_id, secret = store.issue("example-org/private-app", "sandbox")
+    minted: list[str] = []
+
+    def mint(repository, **_kwargs):
+        minted.append(repository)
+        return InstallationToken("ghs_write", "2026-12-13T07:00:00Z")
+
+    monkeypatch.setattr(_launch, "mint_repository_token", mint)
+    token, expires_at = _launch.exchange(f"{credential_id}.{secret}", store=store)
+
+    assert (token, expires_at) == ("ghs_write", "2026-12-13T07:00:00Z")
+    assert minted == ["example-org/private-app"]
+    assert store.outstanding_tokens(credential_id) == ["ghs_write"]
+
+    revoked: list[str] = []
+    monkeypatch.setattr(_launch, "revoke_token", lambda value: revoked.append(value))
+    result = _launch.revoke_launch("sandbox", store=store)
+
+    assert revoked == ["ghs_write"]
+    assert result == {"credentials": 1, "revoked": 1, "pending": 0, "error": None}
+    assert store.authorize(credential_id, secret) is None
+
+
+def test_revocation_attempts_every_token_after_one_failure(monkeypatch, tmp_path):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    credential_id, _ = store.issue("example-org/app", "sandbox")
+    store.record_token(credential_id, "ghs_one", iso(utc_now() + timedelta(hours=1)))
+    store.record_token(credential_id, "ghs_two", iso(utc_now() + timedelta(hours=1)))
+    attempts: list[str] = []
+
+    def flaky(token):
+        attempts.append(token)
+        if token == "ghs_one":
+            raise GitHubAppError("offline")
+
+    monkeypatch.setattr(_launch, "revoke_token", flaky)
+    first = _launch.revoke_launch("sandbox", store=store)
+
+    assert attempts == ["ghs_one", "ghs_two"]
+    assert first["pending"] == 1 and first["revoked"] == 0
+    assert store.outstanding_tokens(credential_id) == ["ghs_one"]
+
+    monkeypatch.setattr(_launch, "revoke_token", lambda token: attempts.append(token))
+    second = _launch.revoke_launch("sandbox", store=store)
+
+    assert second["pending"] == 0 and second["revoked"] == 1
+    assert store.outstanding_tokens(credential_id) == []
 
 
 def test_a_failed_revocation_is_visible_and_marked_pending(monkeypatch, tmp_path, app):

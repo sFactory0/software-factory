@@ -58,6 +58,8 @@ def _finish(store, launch_id: str) -> None:
         if record is None:
             return
         if not record.sandbox_name:
+            # No device name was reported, but a capability may still have been issued.
+            _revoke_github(record)
             _launch_store.update(store, launch_id, status="cancelled", phase="cancelled", label="Cancelled")
             return
         try:
@@ -98,15 +100,19 @@ def _wait_for_name(store, launch_id: str) -> OpenShellLaunchRecord | None:
     return _launch_store.get(store, launch_id)
 
 
+def _revoke_github(record: OpenShellLaunchRecord) -> None:
+    from ._launch import _revoke_access
+
+    _revoke_access(record.sandbox_id or f"openshell-{record.device_id}-{record.sandbox_name or ''}")
+
+
 def _delete(store, record: OpenShellLaunchRecord) -> None:
     from ._launch import _device, cleanup
 
     device = _device(store, record.device_id, require_ready=False)
-    from ._launch import _revoke_access
-
     try:
         output = cleanup(device, record.sandbox_name or "", record.device_port)
     finally:
-        _revoke_access(record.sandbox_id or f"openshell-{record.device_id}-{record.sandbox_name}")
+        _revoke_github(record)
     if "error" in output.casefold() and record.sandbox_name and record.sandbox_name in output:
         raise TrustedDeviceError(output.strip()[-300:] or "OpenShell did not confirm deletion.")

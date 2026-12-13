@@ -254,6 +254,22 @@ def test_launch_carries_only_a_repository_capability_into_the_sandbox(monkeypatc
     policy.assert_called_once_with(factory_host="https://factory.example.com")
 
 
+def test_workstation_context_reports_repository_read_write_access():
+    from sandbox.openshell._launch import workstation_context
+
+    with_access = workstation_context(
+        _request(repo="sFactory0/software-factory"),
+        _device(),
+        "box",
+        "sFactory0/software-factory",
+        repository_access=True,
+    )
+    without_access = workstation_context(_request(), _device(), "box", None)
+
+    assert with_access.access["github"] == "repository-read-write"
+    assert without_access.access["github"] == "none"
+
+
 def test_a_failed_launch_keeps_github_cleanup_visible(monkeypatch):
     monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
     client = FakeClient(loopback=True, startup_logs="factory: repository checkout failed")
@@ -273,6 +289,24 @@ def test_a_failed_launch_keeps_github_cleanup_visible(monkeypatch):
             launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
 
     revoke.assert_called_once()
+
+
+def test_terminate_revokes_the_launch_capability(monkeypatch):
+    record = SimpleNamespace(
+        device_id="device-1",
+        sandbox_name="box-1",
+        sandbox_id="openshell-device-1-box-1",
+        device_port=None,
+    )
+    revoked: list[str] = []
+    monkeypatch.setattr("sandbox.openshell._launch._device", lambda *args, **kwargs: _device())
+    monkeypatch.setattr("sandbox.openshell._launch.cleanup", lambda *args, **kwargs: "deleted")
+    monkeypatch.setattr("sandbox.openshell._launch._revoke_access", lambda value: revoked.append(value))
+
+    result = terminate(record, store=FakeStore(_device()))
+
+    assert result == {"sandbox_id": "openshell-device-1-box-1", "terminated": True}
+    assert revoked == ["openshell-device-1-box-1"]
 
 
 def test_repository_labels_are_valid_openshell_values(monkeypatch):

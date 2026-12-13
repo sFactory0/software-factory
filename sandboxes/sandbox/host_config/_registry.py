@@ -174,7 +174,7 @@ REGISTRY = validate_registry(Registry((
     # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.
     Key("gh_org_name", "GitHub organization", type="github-org", seed_env=("GH_ORG_NAME", "GH_ORG"), launch_env="GH_ORG_NAME", validate=validators.github_org),
     Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),
-    # A Factory-owned GitHub App gives an OpenShell sandbox read access to exactly one repository (ADR 0202).
+    # A Factory-owned GitHub App gives an OpenShell sandbox read and write access to exactly one repository (ADR 0202).
     # The private key stays on the Factory Host and is never a launch variable.
     Key("github_app_id", "GitHub App ID", type="github-app-id", section="connections", validate=validators.github_app_id),
     Key("github_app_installation_id", "GitHub App installation ID", type="github-app-installation", section="connections", validate=validators.github_app_installation_id),
