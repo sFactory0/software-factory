@@ -13,7 +13,6 @@ from ._client import (
     verify_credentials,
 )
 from ._launch import exchange, issue_for_launch, revoke_launch, token_endpoint
-from ._routes import device_router, management_router
 from ._store import GitHubLaunchStore, LaunchCredential, default_github_launch_store
 
 __all__ = [
@@ -25,10 +24,8 @@ __all__ = [
     "configured",
     "credentials",
     "default_github_launch_store",
-    "device_router",
     "exchange",
     "issue_for_launch",
-    "management_router",
     "mint_repository_token",
     "revoke_launch",
     "revoke_token",
