@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
+import subprocess
 import tarfile
 from collections.abc import Iterable
 from pathlib import Path
@@ -286,16 +288,43 @@ def _skipped(relative: Path) -> bool:
     return any(part in _SKIPPED_NAMES for part in relative.parts) or relative.suffix in _SKIPPED_SUFFIXES
 
 
+def _git_tracked(source: Path) -> frozenset[str] | None:
+    """The paths git tracks under `source`, relative to it, or None outside a git work tree.
+
+    Generated output (a build's `dist/`, a cache) is never tracked, so it cannot change which image a
+    checkout names. The Factory Backend container has no `.git` and hashes every file it holds, which
+    is the same set as a clean checkout's tracked listing.
+    """
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(source), "ls-files", "-z"],
+            capture_output=True, check=True, env=environment, timeout=60,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    tracked = frozenset(name for name in listed.decode("utf-8", errors="surrogateescape").split("\0") if name)
+    return tracked or None
+
+
 def _context_files(sources: Iterable[tuple[Path, str]] | None = None) -> dict[str, Path]:
-    """Every file the image copies, keyed by its path under `factory/`."""
+    """Every file the image copies, keyed by its path under `factory/`.
+
+    Inside a git work tree only tracked files are copied, so the build context and the fingerprint name
+    the same committed content. Outside one, every file is copied.
+    """
     files: dict[str, Path] = {}
     for source, target in (_context_sources() if sources is None else sources):
         if not source.is_dir():
             continue
+        tracked = _git_tracked(source)
         for path in sorted(source.rglob("*")):
             relative = path.relative_to(source)
-            if path.is_file() and not _skipped(relative):
-                files[f"{target}/{relative.as_posix()}"] = path
+            if not path.is_file() or _skipped(relative):
+                continue
+            if tracked is not None and relative.as_posix() not in tracked:
+                continue
+            files[f"{target}/{relative.as_posix()}"] = path
     for name in _RUNTIME_ONLY:
         files.pop(name, None)
     return files
@@ -317,7 +346,10 @@ def build_context(*, layers: Iterable[str] = DEFAULT_LAYERS) -> bytes:
 def environment_fingerprint(
     *, layers: Iterable[str] = DEFAULT_LAYERS, sources: Iterable[tuple[Path, str]] | None = None
 ) -> str:
-    """The identity of one environment image: a sha256 over its Dockerfile and every file it copies."""
+    """The identity of one environment image: a sha256 over its Dockerfile and every file it copies.
+
+    In a git work tree the files are the tracked ones, so generated output never changes the tag.
+    """
     digest = hashlib.sha256(dockerfile(layers=layers).encode("utf-8"))
     for arcname, path in sorted(_context_files(sources).items()):
         mode = "x" if path.stat().st_mode & 0o111 else "-"
