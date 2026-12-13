@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
-import { loadWorkspaceEnv } from "./lib/env";
+import { assertVercelDashboardBuild, loadWorkspaceEnv } from "./lib/env";
 
 loadWorkspaceEnv();
+assertVercelDashboardBuild();
 
 const nextConfig: NextConfig = {
   // Vercel builds its own server bundle; standalone output is for the Factory Host image.
