@@ -1,6 +1,6 @@
 # ADR 0093: Central Config Store (`config`) and Dashboard Scratchpad
 
-**Status**: Accepted (Supersedes [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) and [ADR 0086](0086-host-ingress-store-for-opt-caddy.md) repository naming; amends [ADR 0065](0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md), [ADR 0066](0066-multi-tier-git-identity-and-env-store-separation.md), [ADR 0067](0067-git-worktree-environment-propagation-and-central-env-map.md), [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md), and [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md))
+**Status**: Accepted (Supersedes the separate `env-store`/`caddy-store` repository naming of [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) and the retired Host Ingress Store repository; amends [ADR 0065](0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md), [ADR 0066](0066-multi-tier-git-identity-and-env-store-separation.md), [ADR 0067](0067-git-worktree-environment-propagation-and-central-env-map.md), [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md), and [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md))
 
 ## Context
 
@@ -13,7 +13,7 @@ Separately, operators using the **Sandbox Web Dashboard** often want to capture 
 1. **Unified Private `config` Repository (**Central Config Store**)**:
    - Consolidate `env-store` and `caddy-store` (with Git history preserved) into a single canonical private GitHub repository `github.com/${GH_ORG_NAME}/config` partitioned by top-level directory:
      - `env/<repo>/`: SOPS-encrypted `.env` / mapped secret files, `env.map`, and `git.env` resolved by `EnvStoreVault`, `push-repo-env`, `pull-repo-env`, and `ghclone`.
-     - `caddy/<profile>/`: Declarative Host Ingress Proxy `/opt/caddy` files managed by `sandbox.caddy_store` and `modal-sandbox infra caddy backup|restore` (keeping `CADDY_STORE_PROFILE` in `.env` for profile selection).
+     - `caddy/<profile>/`: Declarative Host Ingress Proxy `/opt/caddy` files managed by `sandbox.caddy_store` and `modal-sandbox infra caddy backup|restore` (keeping `CADDY_STORE_PROFILE` in `.env` for profile selection). Caddy configuration therefore lives under `config/caddy/<profile>/`; the standalone `caddy-store` repository name is retired and only the profile directory survives.
      - `scratchpad/`: Persistent Markdown **Scratchpad Notes** (`<slug>.md`).
    - Perform a clean codebase cutover with no runtime fallback to legacy `env-store` or `caddy-store` repository names, while excluding `config` alongside `env-store` and `caddy-store` from `EXCLUDED_INFRA_REPOS` in the dashboard repository picker.
 

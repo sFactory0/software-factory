@@ -1,4 +1,4 @@
-"""Resolve a published GHCR image tag to the digest a launch pulls (ADR 0192, ADR 0201).
+"""Resolve a published GHCR image tag to the digest a launch pulls (ADR 0201).
 
 The Environment Image workflow builds and pushes each image ahead of use. A
 launch never builds: it asks the public GHCR registry, anonymously, which

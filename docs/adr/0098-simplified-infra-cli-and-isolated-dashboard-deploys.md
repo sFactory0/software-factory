@@ -1,6 +1,6 @@
 # ADR 0098: Simplified `modal-sandbox infra` CLI and Isolated Dashboard Self-Deploy
 
-**Status**: Accepted (Amends [ADR 0082](0082-strict-resource-plane-deployment-configuration-and-idempotency.md), [ADR 0083](0083-mandatory-resource-plane-ssh-key-and-secrets-directory.md), [ADR 0085](0085-host-ingress-proxy-in-opt-caddy.md), [ADR 0086](0086-host-ingress-store-for-opt-caddy.md), [ADR 0092](0092-host-sandbox-dashboard-on-base-domain.md), and [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md)). **Amended by**: [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md) — the staging dashboard and in-dashboard deploy buttons were retired.
+**Status**: Accepted (Amends [ADR 0082](0082-strict-resource-plane-deployment-configuration-and-idempotency.md), [ADR 0083](0083-mandatory-resource-plane-ssh-key-and-secrets-directory.md), [ADR 0085](0085-host-ingress-proxy-in-opt-caddy.md), [ADR 0092](0092-host-sandbox-dashboard-on-base-domain.md), and [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md)). **Amended by**: [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md) — the staging dashboard and in-dashboard deploy buttons were retired.
 
 We simplify `modal-sandbox infra` around canonical `.env` configuration and explicit subcommands, split the **Sandbox Web Dashboard** VPS runtime into isolated apex (`/opt/sandbox-dashboard`) and staging (`/opt/sandbox-dashboard-staging`) stacks, and add opposite-target deploy buttons in the dashboard header backed by an async **Hosted Sandbox Control Plane** worker.
 

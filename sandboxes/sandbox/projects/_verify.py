@@ -1,6 +1,6 @@
 """``projects verify``: check a project's merged default-branch commit and only then record its features.
 
-ADR 0138 step 5, ADR 0135 decisions 2 and 4, ADR 0139 and ADR 0102. Every external seam is injected (`VerifyDeps`):
+ADR 0138 step 5, ADR 0135 decisions 2 and 4, ADR 0139 and ADR 0180. Every external seam is injected (`VerifyDeps`):
 GitHub, the checkout, the project's commands, `deploy-app`, the health request and the manifest store. The frozen
 Clean-Room Run (ADR 0144) is reported as skipped between the gate and deploy. The manifest is written once, last, and only after every earlier stage passed and the default branch still points at the commit
 that was checked, so a failure at any stage leaves it exactly as it was.

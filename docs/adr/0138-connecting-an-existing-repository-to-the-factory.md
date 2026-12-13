@@ -1,8 +1,8 @@
 # Connecting an Existing Repository to the Factory
 
-**Status**: Accepted and implemented. Step 5 no longer runs the project's own tests from 2026-12-09; see the Amendment at the end. Extends [ADR 0102](0102-factory-project-inventory-and-app-template-releases.md), which left capability integrations as later work; builds on [ADR 0134](0134-factory-state-lives-only-in-the-central-config-store.md), [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md). The flow gains a Comparison step ([ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)). **Amended by**: [ADR 0181](0181-project-adoption-and-project-absorption-replace-connection-and-absorption.md) — the flow is one Project Adoption Workflow and the skill is `adopt-project`.
+**Status**: Accepted and implemented. Step 5 no longer runs the project's own tests from 2026-12-09; see the Amendment at the end. Extends the inventory work that left capability integrations as later work, and builds on [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md), [ADR 0136](0136-staging-credentials-are-delivered-only-to-the-staging-environment.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md). The flow gains a Comparison step ([ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md)). **Amended by**: [ADR 0181](0181-project-adoption-and-project-absorption-replace-connection-and-absorption.md) — the flow is one Project Adoption Workflow and the skill is `adopt-project`.
 
-Bringing an existing repository onto the factory's services is a sequence of separate steps run by `modal-sandbox projects`, not a single action. Project Connection stays exactly what ADR 0102 defines: registration, with no change to application code. Everything after it integrates Factory Features, and each feature is recorded only after it verifies.
+Bringing an existing repository onto the factory's services is a sequence of separate steps run by `modal-sandbox projects`, not a single action. Project Connection stays exactly what it was defined as: registration, with no change to application code. Everything after it integrates Factory Features, and each feature is recorded only after it verifies.
 
 ## Layers
 
@@ -16,7 +16,7 @@ Bringing an existing repository onto the factory's services is a sequence of sep
 2. `detect <repo>` is read-only. It lists the services the code needs, the features already adopted, and any entries that are stale or behind. A service is evidenced when a recognized client library is declared and imported by non-test source. Placeholder variables, compose services and unused dependencies do not count, and an unrecognized library is reported for the operator to classify. `styling`, `mobile` and `agent-skills` cannot be detected, so the operator chooses them. The operator confirms the list.
 3. `provision <repo> <feature>...` creates the Resource Plane resources in a Resource Plane Project named after the repository and writes the Staging Credentials to `staging.env`. It creates empty resources and moves no existing data; moving data is the operator's job, described in the guide with explicitly pulled credentials.
 4. The skill works on a branch: it installs the packages, runs `sync` for the payload files, writes the glue files, replaces the project's implementation, runs the project's checks, and opens a pull request.
-5. After the operator merges, `verify <repo> <feature>...` checks the merged default-branch commit. It runs the common gate (install, typecheck, production build and the project's own tests), confirms the payload files match their package versions, deploys to the Staging Environment, and reads the health route's `checks`. Only then does it record `version` and `verified_commit`. A failed manifest write keeps the retry receipt of ADR 0102.
+5. After the operator merges, `verify <repo> <feature>...` checks the merged default-branch commit. It runs the common gate (install, typecheck, production build and the project's own tests), confirms the payload files match their package versions, deploys to the Staging Environment, and reads the health route's `checks`. Only then does it record `version` and `verified_commit`. A failed manifest write keeps the existing retry receipt ([ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md)).
 
 Nothing is recorded from a branch.
 
@@ -36,9 +36,9 @@ The hostname is public. For a project with the `auth` feature, sign-up is restri
 
 ## Considered Options
 
-- **Record from the working branch in one sitting.** Rejected: ADR 0102 records only commits on the default branch.
+- **Record from the working branch in one sitting.** Rejected: the manifest records only commits on the default branch.
 - **An agent-only skill with no CLI.** Rejected: an agent's say-so cannot be the record of what a project has received.
-- **Declare the needed features inside the repository.** Rejected by ADR 0134.
+- **Declare the needed features inside the repository.** Rejected: a project repository carries only what the project needs (principle 4 of `VISION.md`).
 
 ## Amendment (2026-12-09): `verify` no longer runs the project's own tests
 

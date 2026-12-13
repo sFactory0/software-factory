@@ -2,7 +2,7 @@
 
 The device's behaviour is the contract: a launch pulls a published digest only when no local
 copy exists, tags it for `openshell sandbox create`, hands the shared policy over intact, and
-stops before OpenShell runs when the pull fails (ADR 0192).
+stops before OpenShell runs when the pull fails (ADR 0201).
 """
 
 from __future__ import annotations

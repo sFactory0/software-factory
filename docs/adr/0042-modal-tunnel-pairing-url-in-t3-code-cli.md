@@ -1,6 +1,6 @@
 # Modal Tunnel Pairing URL and QR Code in T3 Code CLI
 
-**Status**: Accepted (Amends [ADR 0025](0025-t3-code-server-and-agent-control-surface.md), [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md), and [ADR 0064](0064-default-antigravity-text-and-source-control-writer-model-in-t3-code.md))
+**Status**: Accepted (Amends [ADR 0025](0025-t3-code-server-and-agent-control-surface.md) and [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md))
 
 We ensure that running `t3 pair` inside Modal sandboxes provisioned with `--t3` or `--t3code` prints the public Modal HTTPS tunnel URL (e.g. `https://<sandbox-tunnel>.modal.host/pair#token=...`) and encodes the HTTPS URL into the terminal QR code, matching the sandbox launch output and enabling immediate pairing from mobile apps and external browsers.
 

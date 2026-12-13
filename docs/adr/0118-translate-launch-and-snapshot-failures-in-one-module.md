@@ -15,7 +15,7 @@ We add one private module, `sandbox/_outcomes.py`, that runs sandbox launches an
 5. **`capture_snapshot_core` was a deprecated pass-through** (ADR 0071 Decision 3) with exactly these two callers. By the deletion test, removing it removes complexity without scattering it.
 6. **`web.py` was at 468 of its 500-line budget**, mostly from these ladders.
 
-[ADR 0051](0051-control-plane-secret-staging-and-credential-validation.md) Decision 4 already required the credentials mapping on both `POST /api/sandboxes` and `POST /launch`. The drift in item 2 therefore departed from an accepted decision rather than documenting a choice.
+An earlier control-plane decision already required the credentials mapping on both `POST /api/sandboxes` and `POST /launch`. The drift in item 2 therefore departed from an accepted decision rather than documenting a choice.
 
 The consumers do not depend on the drifted text. The Factory Dashboard modals check `res.ok` and display `detail` verbatim, and the Modal Sandbox CLI prints `Remote control plane error (<status>): <detail>`. Nothing branches on a status code or parses a message.
 

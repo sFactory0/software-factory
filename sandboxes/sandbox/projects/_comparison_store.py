@@ -1,9 +1,9 @@
-"""The stored Comparison at `projects/<repo>/comparison.yml` in the Project Store (ADR 0142, ADR 0134, ADR 0180).
+"""The stored Comparison at `projects/<repo>/comparison.yml` in the Project Store (ADR 0142, ADR 0180).
 
 The file holds two things and nothing else: the `latest` Comparison Report, and every `decisions` entry ever
 recorded, keyed by proposal id. A later save replaces `latest` and never touches `decisions`, so a decision
 survives every later Comparison. The decisions are the only record of a proposal's status. Writes are
-conditional on the version read (ADR 0102): a change made after the read is a conflict, not an overwrite.
+conditional on the version read (ADR 0180): a change made after the read is a conflict, not an overwrite.
 """
 
 from __future__ import annotations

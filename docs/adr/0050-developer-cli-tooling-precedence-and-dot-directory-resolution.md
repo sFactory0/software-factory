@@ -1,6 +1,6 @@
 # Developer CLI Tooling Precedence and Dot-Directory Resolution
 
-**Status**: Accepted (Amends [ADR 0017](0017-in-sandbox-tooling-secrets-and-setup-script-staging.md) and [ADR 0043](0043-sandbox-dot-directories-for-secrets-and-scripts.md))
+**Status**: Accepted (Amends [ADR 0043](0043-sandbox-dot-directories-for-secrets-and-scripts.md))
 
 We establish an explicit precedence hierarchy for developer CLI tooling (`agyq`, `ghls`, `ghpr`, `ghclone`, `agyprofile`, `decrypt-repo-env`, `encrypt-repo-env`) inside Modal sandboxes and implement dynamic dot-directory resolution across `shared/image.py` to prevent stale container binaries from shadowing active repository versions and staged scripts.
 

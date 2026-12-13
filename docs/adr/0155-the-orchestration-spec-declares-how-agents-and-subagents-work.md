@@ -92,3 +92,9 @@ Rejected alternatives: keeping an empty `subagents` section (it still invites a 
 - The Claude managed `managed-settings.json` no longer overrides `CLAUDE_CODE_SUBAGENT_MODEL` for ordinary launches, so the process environment and Claude Code's own settings apply. An Automation Run's explicit Claude Subagent Model still compiles into that run's managed file.
 - A saved `subagents` Customized Section disappears from the Orchestration Spec without a drift prompt. Its removal cannot change any unrelated section.
 - The dashboard's **Default Subagent Model** control is removed; the Writing Model control and Default Repository stay.
+
+## Amendment: configuration is compiled, credentials are Connections (2026-12-13)
+
+The shared agent configuration of the retired shared-config record survives as compiled output, and only as compiled output. The repository ships one Built-in Default, `sandboxes/shared/agent-config.yaml`; the backend compiles the Codex `config.toml`, the Claude managed instructions, the T3 defaults and the non-secret `opencode.json` at every launch and restore (decision 7). Decision 5 deletes the per-harness copies, so no sandbox reads a second configuration file or keeps one beside the compiled output.
+
+No credential is baked into an image, a config file, or a build layer. The Antigravity, Codex, Claude, and OpenCode credentials are Connections or Sign-ins in Host Configuration ([ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) decisions 3 and 4), delivered at launch; the spec may only name them as `{env:NAME}` references (decision 12), and the retired arrangement of decrypting an encrypted token staged into every sandbox image is gone.

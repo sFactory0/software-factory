@@ -51,7 +51,7 @@ add it to `downloads.yaml` and verify the same published checksum.
 
 The OpenShell environment image is built in GitHub Actions by the OpenShell
 Environment Image workflow, which downloads the T3 runtime archive from its
-official URL and verifies the checksum (ADR 0192). A Trusted Device pulls the
+official URL and verifies the checksum (ADR 0201). A Trusted Device pulls the
 published image and downloads nothing. When the checker reports `t3-runtime` as
 slow, run that workflow when GitHub is fast, or for a local build use parallel
 range requests against the official URL, never a mirror.

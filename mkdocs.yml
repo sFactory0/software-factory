@@ -90,10 +90,8 @@ nav:
   - ADR Index & Summary: adr/index.md
   - All Decision Records:
     - '0001: Pre-baked Android Toolchain in Standard Sandbox': adr/0001-prebaked-android-toolchain-in-standard-sandbox.md
-    - '0002: Shared Agent Configurations and In-Sandbox SOPS Antigravity Token': adr/0002-shared-agent-configs-and-sops-antigravity-token.md
     - '0003: Externalize SSH Private Key Management and Decouple Sandbox Runners': adr/0003-externalize-ssh-private-key-and-decouple-runners.md
     - '0004: Ephemeral SOPS Credentials and In-Sandbox Key Purging': adr/0004-ephemeral-sops-credentials-in-sandboxes.md
-    - '0005: Decouple Setup Script Flags and Retire Sandbox SOPS Flag': adr/0005-decouple-setup-flags-and-retire-sops-flag.md
     - '0006: Opt-In Modal Development Tooling and Credential Provisioning in Sandboxes': adr/0006-opt-in-modal-development-tooling-in-sandboxes.md
     - '0007: Automated OpenCode and MCP Credentials Provisioning via SOPS': adr/0007-automated-opencode-and-mcp-credentials-provisioning.md
     - '0008: Unified Base Image for Standard and VM Sandboxes': adr/0008-unified-base-image-for-standard-and-vm-sandboxes.md
@@ -101,12 +99,10 @@ nav:
     - '0010: Antigravity Remote Control and Unattended Permissions': adr/0010-antigravity-remote-control-and-unattended-permissions.md
     - '0012: Pre-baked Cloudflared and Default Tunnel Ingress': adr/0012-prebaked-cloudflared-and-default-tunnel-ingress.md
     - '0013: Unified Sandbox Runner': adr/0013-unified-sandbox-runner.md
-    - '0017: In-Sandbox Tooling Secrets and Setup Script Staging': adr/0017-in-sandbox-tooling-secrets-and-setup-script-staging.md
     - '0018: Retire Modal Web Port Tunnel in Favor of Cloudflare Ingress': adr/0018-retire-modal-web-port-tunnel-in-favor-of-cloudflare-ingress.md
     - '0019: Pre-bake Docker Compose v2 in Shared Base Image': adr/0019-prebake-docker-compose-v2-in-shared-base-image.md
     - '0020: OpenCode Go Provider and Target Project Prerequisite': adr/0020-opencode-go-provider-and-target-project-prerequisite.md
     - '0022: Opt-In SOPS Credential Retention for Interactive Sandboxes': adr/0022-opt-in-sops-credential-retention.md
-    - '0023: Organization Credentials and Canonical Test Organization': adr/0023-organization-credentials-and-canonical-test-organization.md
     - '0024: Filesystem Snapshots in Unified Sandbox Runner': adr/0024-filesystem-snapshots-in-unified-sandbox-runner.md
     - '0025: T3 Code Server and Agent Control Surface': adr/0025-t3-code-server-and-agent-control-surface.md
     - '0026: Production File Line Budget and Ratchet': adr/0026-production-file-line-budget-and-ratchet.md
@@ -133,7 +129,6 @@ nav:
     - '0048: Antigravity ACP Credential Preservation in Filesystem Snapshots': adr/0048-antigravity-acp-credential-preservation-in-filesystem-snapshots.md
     - '0049: Launch Fresh Sandboxes from Control Plane Web UI': adr/0049-launch-fresh-sandboxes-from-web-control-plane.md
     - '0050: Developer CLI Tooling Precedence and Dot-Directory Resolution': adr/0050-developer-cli-tooling-precedence-and-dot-directory-resolution.md
-    - '0051: Control Plane Secret Staging and Credential Validation': adr/0051-control-plane-secret-staging-and-credential-validation.md
     - '0052: Collapse Sandbox Provisioning Seam': adr/0052-collapse-sandbox-provisioning-seam.md
     - '0053: Consolidate Secrets to Single .env and Retire Legacy Staging': adr/0053-consolidate-secrets-to-single-dotenv-and-retire-legacy-staging.md
     - '0054: Codebase De-Hardcoding and Parameterization': adr/0054-codebase-de-hardcoding-and-parameterization.md
@@ -145,7 +140,6 @@ nav:
     - '0060: Unify Control Plane Basic Authentication and Retire Antigravity Project ID': adr/0060-unify-control-plane-basic-auth-and-retire-antigravity-project-id.md
     - '0061: T3 Code Browser Headless Shell and Sandbox Environment': adr/0061-t3-code-browser-headless-shell-and-sandbox-environment.md
     - '0063: Replace --secret Flag with --repo and Retire Legacy Secret Staging in Sandbox Runner': adr/0063-replace-secret-flag-with-repo-flag-in-sandbox-runner.md
-    - '0064: Default Antigravity Text Generation and Source Control Writer Model in T3 Code': adr/0064-default-antigravity-text-and-source-control-writer-model-in-t3-code.md
     - '0065: Retire In-Repo env.map Fallback and Standardize ghclone on Central Environment Store': adr/0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md
     - '0066: Multi-Tier Git Identity and Env-Store Authorship Separation': adr/0066-multi-tier-git-identity-and-env-store-separation.md
     - '0067: Git Worktree Environment Secret Propagation and Central env.map': adr/0067-git-worktree-environment-propagation-and-central-env-map.md
@@ -165,11 +159,9 @@ nav:
     - '0082: Strict Resource Plane Deployment Configuration and Deployment Idempotency': adr/0082-strict-resource-plane-deployment-configuration-and-idempotency.md
     - '0083: Mandatory Resource Plane SSH Key and In-Repo Secrets Directory': adr/0083-mandatory-resource-plane-ssh-key-and-secrets-directory.md
     - '0085: Host Ingress Proxy Standardization in /opt/caddy': adr/0085-host-ingress-proxy-in-opt-caddy.md
-    - '0086: Host Ingress Store (caddy-store) for /opt/caddy Configuration': adr/0086-host-ingress-store-for-opt-caddy.md
     - '0087: App Template and Python App Scaffolder Integration': adr/0087-app-template-and-scaffolder-integration.md
     - '0088: Wildcard Host Ingress and Hosted App Deployment': adr/0088-wildcard-host-ingress-and-hosted-app-deployment.md
     - '0089: Prompt Homepage and Durable T3 Launch Coordinator': adr/0089-prompt-homepage-and-t3-launch-coordinator.md
-    - '0090: Prime Sandbox Reuse for Multi-App Dashboard Prompts': adr/0090-prime-sandbox-multi-app-reuse.md
     - '0091: GitHub Repository Catalog Cache, Prime Repo Launch, and Opt-In Web App Mode': adr/0091-github-repo-picker-and-opt-in-web-app-mode.md
     - '0092: Host Sandbox Web Dashboard on App Base Domain via Caddy Reverse Proxy': adr/0092-host-sandbox-dashboard-on-base-domain.md
     - '0093: Central Config Store and Dashboard Scratchpad': adr/0093-central-config-store-and-dashboard-scratchpad.md
@@ -181,7 +173,6 @@ nav:
     - '0099: Standalone Dashboard Deployer and Staging Dashboard Removal': adr/0099-standalone-dashboard-deployer-and-staging-removal.md
     - '0100: Cloudflare Documentation Web App in Dashboard Deployer and Modal Docs Retirement': adr/0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md
     - '0101: Recoverable Object Storage Lifecycle': adr/0101-recoverable-object-storage-lifecycle.md
-    - '0102: Factory Project Inventory and App Template Releases': adr/0102-factory-project-inventory-and-app-template-releases.md
     - '0103: Factory UI Consolidation and Resources Dashboard Auth': adr/0103-factory-ui-consolidation-and-resources-dashboard-auth.md
     - '0104: Quota Refresher and VPS Cron': adr/0104-quota-refresher-and-vps-cron.md
     - '0105: Combined Factory Backend and Dashboard Deployment': adr/0105-combined-factory-backend-and-dashboard-deployment.md
@@ -212,7 +203,6 @@ nav:
     - '0131: Local Factory': adr/0131-local-factory.md
     - '0132: Settings Export and Credentials Transfer': adr/0132-settings-export-and-credentials-transfer.md
     - '0133: Sandbox Idle Timeout Equals Its 24-Hour Lifetime': adr/0133-sandbox-idle-timeout-equals-lifetime.md
-    - '0134: Factory State About a Project Lives Only in the Central Config Store': adr/0134-factory-state-lives-only-in-the-central-config-store.md
     - '0135: The App Template Is a Set of Separately Versioned Factory Features': adr/0135-app-template-as-separately-versioned-factory-features.md
     - '0136: Staging Credentials Are Delivered Only to the Staging Environment': adr/0136-staging-credentials-are-delivered-only-to-the-staging-environment.md
     - '0137: Factory Services Are Delivered as Prebuilt Packages': adr/0137-factory-services-are-delivered-as-prebuilt-packages.md
@@ -269,7 +259,6 @@ nav:
     - '0189: Workstation Context and OpenShell Sandboxes on Trusted Devices': adr/0189-workstation-context-and-openshell-sandboxes.md
     - '0190: Sandbox Context Is Read Once From Local Evidence': adr/0190-sandbox-context-is-read-once-from-local-evidence.md
     - '0191: Tailscale Scans and Connect for Trusted Devices': adr/0191-tailscale-device-scans-and-connect.md
-    - '0192: OpenShell Environment Images Are Published Ahead of Use and Pulled by Digest': adr/0192-openshell-environment-images-are-published-and-pulled-by-digest.md
     - '0193: Tailscale Browser Sign-In and Host Netmap Scans': adr/0193-tailscale-browser-sign-in-and-host-netmap-scans.md
     - '0194: Sandbox Access Is Repository-Scoped, and Raw Storage Stays Private': adr/0194-sandbox-access-is-repository-scoped.md
     - '0195: Tailscale SSH Connect and Trusted Device T3Code Links': adr/0195-tailscale-ssh-connect-and-device-t3code-links.md

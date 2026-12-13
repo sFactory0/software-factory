@@ -1,6 +1,6 @@
 # Unified Sandbox Runner
 
-Previously, the repository maintained two separate sandbox launcher scripts: `standard_sandbox/main.py` for lightweight container sandboxes and `vm_sandbox/main.py` for virtualized VM sandboxes. Although the image definition (`shared/image.py`) and startup script (`shared/startup.sh`) were already unified in ADR 0005, the two runners were ~90% duplicate code and suffered from behavioral drift. We decided to unify both sandbox execution models into a single launcher at `sandbox/main.py` differentiated by an explicit `--vm` boolean flag, remove the redundant `standard_sandbox/` and `vm_sandbox/` directories, and strictly constrain `--memory` to VM mode.
+Previously, the repository maintained two separate sandbox launcher scripts: `standard_sandbox/main.py` for lightweight container sandboxes and `vm_sandbox/main.py` for virtualized VM sandboxes. Although the image definition (`shared/image.py`) and startup script (`shared/startup.sh`) were already unified in [ADR 0008](0008-unified-base-image-for-standard-and-vm-sandboxes.md), the two runners were ~90% duplicate code and suffered from behavioral drift. We decided to unify both sandbox execution models into a single launcher at `sandbox/main.py` differentiated by an explicit `--vm` boolean flag, remove the redundant `standard_sandbox/` and `vm_sandbox/` directories, and strictly constrain `--memory` to VM mode.
 
 ## Considered Options
 

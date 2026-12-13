@@ -65,7 +65,7 @@ def environment_reference(
 ) -> str:
     """The public GHCR reference of the environment image for these layers.
 
-    A launch refuses rather than building when the tag is not published (ADR 0192, ADR 0201).
+    A launch refuses rather than building when the tag is not published (ADR 0201).
     """
     if owner is None:
         from sandbox.deployments._ghcr import resolve_ghcr_coordinates

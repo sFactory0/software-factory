@@ -1,6 +1,6 @@
 # Pre-bake Docker Compose v2 in Shared Base Image
 
-We decided to pre-install `docker-compose-v2` directly into the Shared Base Image (`shared/image.py`) via `base_image.apt_install()`, providing native Docker CLI plugin support (`docker compose`) across all sandboxes while strictly omitting legacy hyphenated symlinks (`docker-compose`). Pre-baking the Compose v2 plugin into the base image maintains 100% Modal layer caching parity between Standard and VM Sandboxes (per ADR 0026), ensuring Compose is instantly available when `dockerd` starts in VM Sandboxes while remaining inert in Standard Sandboxes.
+We decided to pre-install `docker-compose-v2` directly into the Shared Base Image (`shared/image.py`) via `base_image.apt_install()`, providing native Docker CLI plugin support (`docker compose`) across all sandboxes while strictly omitting legacy hyphenated symlinks (`docker-compose`). Pre-baking the Compose v2 plugin into the base image maintains 100% Modal layer caching parity between Standard and VM Sandboxes (per [ADR 0008](0008-unified-base-image-for-standard-and-vm-sandboxes.md)), ensuring Compose is instantly available when `dockerd` starts in VM Sandboxes while remaining inert in Standard Sandboxes.
 
 ## Considered Options
 

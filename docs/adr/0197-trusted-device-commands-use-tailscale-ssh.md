@@ -1,6 +1,6 @@
 # ADR 0197: Trusted Device Commands Use Tailscale SSH, and OpenShell Launches Are Tracked
 
-**Status**: Accepted; implemented; live verified 2026-12-12 (amends decision 2 of [ADR 0195](0195-tailscale-ssh-connect-and-device-t3code-links.md); extends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) and [ADR 0192](0192-openshell-environment-images-are-published-and-pulled-by-digest.md); builds on [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md)).
+**Status**: Accepted; implemented; live verified 2026-12-12 (amends decision 2 of [ADR 0195](0195-tailscale-ssh-connect-and-device-t3code-links.md); extends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) and [ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md); builds on [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md)).
 
 An OpenShell launch on a Trusted Device showed only a few backend messages in the Factory Dashboard: image-pull progress was discarded, device output arrived only when the whole command finished, and T3 startup logs stayed inside the sandbox. The launch had no durable identity, so a refresh lost the transcript, and **Cancel** closed the dialog but could not stop the work. ADR 0195 also made later device management depend on the parent device's T3 terminal session, which is the wrong transport for a long-running local operation: T3 exposes no cancellation signal, and the operation must still work while the parent's T3 server is stopped.
 

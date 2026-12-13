@@ -1,12 +1,12 @@
 # GitHub Repository Catalog Cache, Prime Repo Launch, and Opt-In Web App Mode
 
-**Status**: Accepted (Amends [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md) and [ADR 0090](0090-prime-sandbox-multi-app-reuse.md)).
+**Status**: Accepted (Amends [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md)).
 
 We extend the Sandbox Web Dashboard Builder (`sandboxes/sandbox/apps/` and `sandboxes/sandbox/static/index.html`) with a manually refreshed **Repository Catalog Cache** alongside the prompt box, Prime Sandbox support for cloning and opening existing GitHub repositories (with optional empty prompts via idle T3 threads), and an explicit `"web app"` toggle gating `run-app` prompt injection and dev-port allocation.
 
 ## Context
 
-Under [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md) and [ADR 0090](0090-prime-sandbox-multi-app-reuse.md), the Builder homepage assumed every submission was a brand-new web application created from scratch (`create-app` Next.js template or blank Git workspace), and `build_initial_thread_prompt` unconditionally allocated a `dev_port` (`3001+`) and appended `run-app` browser-preview instructions to every prompt.
+Under [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md) and the Prime Sandbox reuse that followed it, the Builder homepage assumed every submission was a brand-new web application created from scratch (`create-app` Next.js template or blank Git workspace), and `build_initial_thread_prompt` unconditionally allocated a `dev_port` (`3001+`) and appended `run-app` browser-preview instructions to every prompt.
 
 Developers also needed to open existing GitHub repositories from the Builder without:
 1. Polling the GitHub REST API on every dashboard load or background refresh.
