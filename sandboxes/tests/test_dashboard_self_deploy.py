@@ -42,6 +42,9 @@ class Runtime:
         definition.touch()
         return path
 
+    def require_free_space(self):
+        self.events.append(("require_free_space",))
+
     def ensure_images(self, commit):
         self.events.append(("ensure_images", commit))
         return {}
@@ -99,6 +102,7 @@ def test_backend_first_same_commit_and_durable_logs(store):
     assert result.backend_verified
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
     assert ("backend", "preserve-me") in runtime.events
+    assert runtime.events.index(("require_free_space",)) < runtime.events.index(("ensure_images", NEW))
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("verify", NEW))
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
     assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("verify", NEW))
@@ -171,6 +175,22 @@ def test_drain_timeout_preserves_old_backend_and_reports_blockers(store):
     result = execute(record.deploy_id, store, runtime_factory=lambda log: runtime,
                      clock=lambda: next(ticks), sleep=lambda seconds: None)
     assert result.status == "failed" and "Launch Request 123" in result.error
+    assert not any(event[0] == "stop" for event in runtime.events)
+    assert store.admission_status()["owner"] is None
+
+
+def test_low_host_disk_fails_before_images_are_pulled(store):
+    class FullHostRuntime(Runtime):
+        def require_free_space(self):
+            self.events.append(("require_free_space",))
+            raise RuntimeError("Factory Host has only 2.5 GiB free before image pulls.")
+
+    record = job(store)
+    runtime = FullHostRuntime(lambda message: None)
+    result = execute(record.deploy_id, store, runtime_factory=lambda log: runtime)
+
+    assert result.status == "failed" and "2.5 GiB free before image pulls" in result.error
+    assert ("ensure_images", NEW) not in runtime.events
     assert not any(event[0] == "stop" for event in runtime.events)
     assert store.admission_status()["owner"] is None
 
