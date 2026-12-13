@@ -55,6 +55,8 @@ Use `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` in production co
 pnpm --dir dashboard-deployer dev
 ```
 
+The container image installs from `dashboard-deployer/pnpm-lock.yaml` with `--frozen-lockfile`. After changing this package's dependencies, refresh that lockfile with `pnpm --dir dashboard-deployer install --lockfile-only`.
+
 Run tests, typechecks, lint, and production build:
 
 ```bash

@@ -10,7 +10,7 @@ COPY . .
 ARG NEXT_PUBLIC_DASHBOARD_COMMIT=""
 ENV NEXT_PUBLIC_DASHBOARD_COMMIT=${NEXT_PUBLIC_DASHBOARD_COMMIT}
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+RUN pnpm install --frozen-lockfile
 ENV NODE_ENV=production
 RUN pnpm build
 RUN mkdir -p /app/public
