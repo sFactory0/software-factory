@@ -1,6 +1,6 @@
 # ADR 0192: OpenShell Environment Images Are Published Ahead of Use and Pulled by Digest
 
-**Status**: Accepted; implemented 2026-12-12 (amends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) decision 4 and its consequence on device-side builds; builds on [ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md), [ADR 0177](0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md), and [ADR 0179](0179-github-workflows-run-only-by-manual-dispatch.md)).
+**Status**: Accepted; implemented 2026-12-12 (amends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) decision 4 and its consequence on device-side builds; builds on [ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md), [ADR 0177](0177-hosted-apps-are-deployed-from-an-image-built-once-in-ci.md), and [ADR 0179](0179-github-workflows-run-only-by-manual-dispatch.md); amended by [ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md) for the repository name, the shared artifact, and the moved digest lookup).
 
 An OpenShell sandbox on a Trusted Device starts from the Image Manifest's toolset. ADR 0189 built that toolset with `docker build` on the device. The launcher ran the build on every launch, although ADR 0189 described later launches as reusing the tag. Each launch also made the Factory Backend assemble a build context and the device download it, so a launch paid for the apt installs, the T3 archive, and the tool downloads before it reached `openshell sandbox create`.
 
@@ -40,3 +40,7 @@ ADR 0177 settled the same shape for hosted apps: build once in CI, pull a pinned
 - `sandboxes/tests/test_openshell/test_launch_script.py` runs the generated device script in bash against fake `docker` and `openshell` binaries. A first launch pulls and tags once, a second launch reuses the local image, OpenShell receives the policy unchanged, and a failed pull stops before any sandbox is created.
 - `sandboxes/tests/test_openshell/test_image_workflow.py` pins the workflow's manual trigger, both variants, the reference the CLI prints, and the no-overwrite check. The trigger rule is also covered for every workflow by `sandboxes/tests/test_github_workflows.py`.
 - Live verification is operator-run: dispatch the workflow on `main`, set the package to public, then time one cold and one warm Trusted Device launch.
+
+## Amendment (2026-12-13): the image is shared with Modal
+
+[ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md) replaces the OpenShell-only repository with the shared `software-factory-environment` image, which both backends pull by digest. Decision 1's content list grows to include `app-template/` and `sandboxes/sandbox/`, so the image also carries the App Template and the factory runtime; the fingerprint covers both. Decision 3's digest lookup moves to `shared.image._registry` so Modal and OpenShell share one anonymous check. Decision 5's "image is public and holds only tracked factory software" is unchanged. The policy remains launch-time configuration.

@@ -34,6 +34,10 @@ def create_app(
     from sandbox.trusted_devices import device_router as trusted_device_router
 
     app_instance.include_router(trusted_device_router)
+    # A launch capability authenticates the sandbox's Git credential helper; it has no Basic login.
+    from sandbox.github_app import device_router as github_app_device_router
+
+    app_instance.include_router(github_app_device_router)
     # Automation registration owns request-aware dashboard/scoped auth and must
     # not inherit the global dashboard Basic-auth dependency.
     app_instance.include_router(

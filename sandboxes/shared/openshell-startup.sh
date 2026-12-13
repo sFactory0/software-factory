@@ -11,6 +11,8 @@ STARTUP_LOG="$HOME/.factory-startup.log"
 : >"$STARTUP_LOG"
 export PATH="/sandbox/.opencode/bin:/usr/local/bin:/usr/local/sbin:/usr/bin:/usr/sbin:/bin:/sbin:$PATH"
 export IS_SANDBOX="${IS_SANDBOX:-1}"
+# The Git credential helper asks Factory for a short-lived installation token; never prompt on a TTY.
+export GIT_TERMINAL_PROMPT=0
 # OpenShell's non-root container cannot load an AppArmor profile, so let T3's browser run without Chrome's sandbox.
 export T3CODE_SERVER_BROWSER_SANDBOX="${T3CODE_SERVER_BROWSER_SANDBOX:-0}"
 

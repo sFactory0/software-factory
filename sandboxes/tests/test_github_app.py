@@ -1,0 +1,252 @@
+"""GitHub App access is one repository, read-only, and dies with its launch (ADR 0202)."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from sandbox.factory_db import FactoryDatabase
+from sandbox.github_app import _client, _launch, _routes
+from sandbox.github_app._client import GitHubAppCredentials, GitHubAppError
+from sandbox.github_app._store import GitHubLaunchStore, iso, utc_now
+from sandbox.host_config._errors import Rejected, Unavailable
+
+
+@pytest.fixture(scope="module")
+def private_key() -> str:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode("ascii")
+
+
+@pytest.fixture
+def app(private_key) -> GitHubAppCredentials:
+    return GitHubAppCredentials("12345", "67890", private_key)
+
+
+class FakeClient:
+    def __init__(self, *responses: httpx.Response):
+        self.responses = list(responses)
+        self.calls: list[tuple[str, str, dict]] = []
+
+    def _call(self, method: str, url: str, **kwargs):
+        self.calls.append((method, url, kwargs))
+        return self.responses.pop(0)
+
+    def get(self, url: str, **kwargs):
+        return self._call("GET", url, **kwargs)
+
+    def post(self, url: str, **kwargs):
+        return self._call("POST", url, **kwargs)
+
+    def delete(self, url: str, **kwargs):
+        return self._call("DELETE", url, **kwargs)
+
+
+def test_the_app_jwt_names_the_app_and_lives_for_less_than_ten_minutes(app):
+    token = _client.app_jwt(app, now=1_800_000_000)
+    claims = jwt.decode(token, options={"verify_signature": False})
+    assert claims["iss"] == "12345"
+    assert claims["iat"] < 1_800_000_000
+    assert 0 < claims["exp"] - 1_800_000_000 <= 600
+
+
+def test_minting_names_one_repository_and_only_read_permissions(app):
+    client = FakeClient(
+        httpx.Response(201, json={"token": "ghs_installation", "expires_at": "2026-12-13T07:00:00Z"})
+    )
+    token = _client.mint_repository_token("example-org/private-app", app=app, http_client=client)
+
+    assert token.token == "ghs_installation"
+    method, url, kwargs = client.calls[0]
+    assert method == "POST"
+    assert url.endswith("/app/installations/67890/access_tokens")
+    assert kwargs["json"] == {
+        "repositories": ["private-app"],
+        "permissions": {"contents": "read", "metadata": "read"},
+    }
+    assert kwargs["headers"]["Authorization"].startswith("Bearer ey")
+
+
+def test_a_rejected_installation_is_a_safe_operator_message(app):
+    client = FakeClient(httpx.Response(404, json={"message": "Not Found"}))
+    with pytest.raises(GitHubAppError, match="rejected") as caught:
+        _client.mint_repository_token("example-org/private-app", app=app, http_client=client)
+    assert caught.value.status == 404
+
+
+def test_revocation_accepts_an_already_invalid_token():
+    client = FakeClient(httpx.Response(401))
+    _client.revoke_token("ghs_expired", http_client=client)
+    assert client.calls[0][0] == "DELETE"
+    assert client.calls[0][1] == "https://api.github.com/installation/token"
+
+
+def test_verification_reads_the_app_and_installation_without_returning_secrets(app):
+    client = FakeClient(
+        httpx.Response(200, json={"slug": "factory-sandboxes"}),
+        httpx.Response(200, json={"account": {"login": "example-org"}, "repository_selection": "selected"}),
+    )
+    details = _client.verify_credentials(app, http_client=client)
+    assert details == {
+        "app_slug": "factory-sandboxes",
+        "installation_account": "example-org",
+        "repository_selection": "selected",
+    }
+    assert "private_key" not in str(details)
+
+
+def test_launch_capabilities_are_hashed_at_rest_and_expire(tmp_path):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    credential_id, secret = store.issue("example-org/app", "openshell-device-box", now=utc_now())
+    assert store.authorize(credential_id, secret) is not None
+    assert store.authorize(credential_id, "wrong") is None
+    assert store.authorize(credential_id, secret, now=utc_now() + timedelta(days=8)) is None
+
+    store.revoke(credential_id)
+    assert store.authorize(credential_id, secret) is None
+    assert "secret" not in str(store.list())
+
+
+def test_the_endpoint_carries_no_secret_of_its_own():
+    assert _launch.token_endpoint("https://factory.example.com") == (
+        "https://factory.example.com/api/device-access/github-token"
+    )
+
+
+def test_issue_for_launch_returns_the_capability_only_when_the_app_is_configured(
+    monkeypatch, tmp_path, app
+):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    monkeypatch.setattr(_launch, "credentials", lambda: None)
+    assert _launch.issue_for_launch("example-org/app", "sandbox", origin="https://f.example", store=store) == {}
+
+    monkeypatch.setattr(_launch, "credentials", lambda: app)
+    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
+    env = _launch.issue_for_launch("example-org/app", "sandbox", origin="https://f.example", store=store)
+    assert env["FACTORY_GITHUB_TOKEN_URL"] == "https://f.example/api/device-access/github-token"
+    assert env["FACTORY_GITHUB_CAPABILITY"].count(".") == 1
+    assert store.for_sandbox("sandbox")[0].repository == "example-org/app"
+
+
+def test_revoke_launch_revokes_every_recorded_token(monkeypatch, tmp_path, app):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    credential_id, _ = store.issue("example-org/app", "sandbox")
+    store.record_token(credential_id, "ghs_one", iso(utc_now() + timedelta(hours=1)))
+    monkeypatch.setattr(_launch, "credentials", lambda: app)
+    revoked: list[str] = []
+    monkeypatch.setattr(_launch, "revoke_token", lambda token: revoked.append(token))
+
+    result = _launch.revoke_launch("sandbox", store=store)
+
+    assert result["revoked"] == 1 and result["pending"] == 0
+    assert revoked == ["ghs_one"]
+    assert store.authorize(credential_id, "") is None
+
+
+def test_a_failed_revocation_is_visible_and_marked_pending(monkeypatch, tmp_path, app):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    credential_id, _ = store.issue("example-org/app", "sandbox")
+    store.record_token(credential_id, "ghs_one", iso(utc_now() + timedelta(hours=1)))
+    monkeypatch.setattr(_launch, "revoke_token", lambda token: (_ for _ in ()).throw(GitHubAppError("offline")))
+
+    result = _launch.revoke_launch("sandbox", store=store)
+
+    assert result["pending"] == 1
+    assert "still valid" in str(result["error"])
+    assert store.pending_cleanup()[0]["sandbox_id"] == "sandbox"
+
+
+def _device_app() -> TestClient:
+    app = FastAPI()
+    app.include_router(_routes.device_router)
+    return TestClient(app)
+
+
+def test_the_token_route_refuses_bad_capabilities_without_leaking_details(monkeypatch):
+    client = _device_app()
+    def refuse(credential):
+        raise GitHubAppError("The GitHub access capability is invalid or expired.", status=401)
+
+    monkeypatch.setattr(_routes, "exchange", refuse)
+    response = client.post("/api/device-access/github-token", json={"credential": "a.b"})
+    assert response.status_code == 401
+    assert response.headers["cache-control"] == "no-store"
+    assert "token" not in response.text.casefold()
+
+
+def test_the_token_route_returns_the_short_lived_token(monkeypatch):
+    client = _device_app()
+    monkeypatch.setattr(_routes, "exchange", lambda credential: ("ghs_token", "2026-12-13T07:00:00Z"))
+    response = client.post("/api/device-access/github-token", json={"credential": "a.b"})
+    assert response.status_code == 200
+    assert response.json()["token"] == "ghs_token"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_the_settings_view_reports_state_without_returning_the_private_key(monkeypatch, tmp_path):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    store.issue("example-org/app", "sandbox")
+
+    class FakeConfig:
+        def resolve(self, name):
+            return {
+                "github_app_id": "12345",
+                "github_app_installation_id": "67890",
+                "github_app_private_key": "-----BEGIN PRIVATE KEY-----",
+            }.get(name)
+
+        def view(self, name):
+            return {
+                "key": name,
+                "label": name,
+                "type": name,
+                "secret": name == "github_app_private_key",
+                "configured": True,
+                "value": None if name == "github_app_private_key" else "12345",
+                "hint": "…key" if name == "github_app_private_key" else None,
+            }
+
+    monkeypatch.setattr(_routes, "_config", lambda: FakeConfig())
+    monkeypatch.setattr(_routes, "default_github_launch_store", lambda: store)
+    app = FastAPI()
+    app.include_router(_routes.management_router)
+    response = TestClient(app).get("/api/github-app")
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["configured"] is True
+    assert body["private_key"]["value"] is None
+    assert "PRIVATE KEY" not in response.text
+    assert body["pending_cleanup"] == []
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_the_verify_hook_maps_a_rejection_to_rejected_and_a_network_fault_to_unavailable(monkeypatch):
+    from sandbox.host_config import _github_app_verify as hook
+    from sandbox.host_config import _service
+
+    monkeypatch.setattr(_service.HostConfig, "resolve", lambda self, name: {"github_app_id": "1", "github_app_installation_id": "2"}.get(name))
+    monkeypatch.setattr(
+        "sandbox.github_app._client.verify_credentials",
+        lambda app: (_ for _ in ()).throw(GitHubAppError("rejected", status=401)),
+    )
+    with pytest.raises(Rejected):
+        hook.verify_github_app_private_key("key")
+
+    monkeypatch.setattr(
+        "sandbox.github_app._client.verify_credentials",
+        lambda app: (_ for _ in ()).throw(GitHubAppError("offline")),
+    )
+    with pytest.raises(Unavailable):
+        hook.verify_github_app_private_key("key")

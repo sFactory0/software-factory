@@ -21,6 +21,8 @@ _SSH_HOST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 _SSH_USER = re.compile(r"^[A-Za-z_][A-Za-z0-9._-]{0,63}$")
 _PRIVATE_KEY_HEADER = re.compile(r"^-----BEGIN (?:OPENSSH|RSA|EC|DSA) PRIVATE KEY-----$", re.MULTILINE)
 _PRIVATE_KEY_FOOTER = re.compile(r"^-----END (?:OPENSSH|RSA|EC|DSA) PRIVATE KEY-----$", re.MULTILINE)
+_APP_PRIVATE_KEY_HEADER = re.compile(r"^-----BEGIN (?:RSA )?PRIVATE KEY-----$", re.MULTILINE)
+_APP_PRIVATE_KEY_FOOTER = re.compile(r"^-----END (?:RSA )?PRIVATE KEY-----$", re.MULTILINE)
 
 
 def _single_line(value: str, label: str, limit: int) -> str:
@@ -152,6 +154,37 @@ def github_token(value: str) -> str:
     if any(char.isspace() for char in value):
         raise Rejected("A GitHub token has no spaces. Paste only the token.")
     return value
+
+
+def github_app_id(value: str) -> str:
+    """The numeric App ID GitHub shows on the App's settings page."""
+    value = _single_line(value, "the GitHub App ID", 20)
+    if not value.isdigit():
+        raise Rejected("Enter the GitHub App ID: digits only.")
+    return value
+
+
+def github_app_installation_id(value: str) -> str:
+    """The numeric installation ID for the App on the Factory's organization."""
+    value = _single_line(value, "the GitHub App installation ID", 20)
+    if not value.isdigit():
+        raise Rejected("Enter the GitHub App installation ID: digits only.")
+    return value
+
+
+def github_app_private_key(value: str) -> str:
+    """One unencrypted PEM private key, normalized to LF line endings."""
+    text = value.replace("\r\n", "\n").replace("\r", "\n").strip()
+    message = "Paste the GitHub App private key, from the BEGIN line through the END line."
+    if not text:
+        raise Rejected("Paste the GitHub App private key.")
+    if len(text) > 16384:
+        raise Rejected("The GitHub App private key is too long.")
+    if "\x00" in text or not _APP_PRIVATE_KEY_HEADER.search(text) or not _APP_PRIVATE_KEY_FOOTER.search(text):
+        raise Rejected(message)
+    if "ENCRYPTED" in text.splitlines()[0] or "Proc-Type: 4,ENCRYPTED" in text:
+        raise Rejected("Use an unencrypted GitHub App private key.")
+    return text
 
 
 def api_key(value: str) -> str:

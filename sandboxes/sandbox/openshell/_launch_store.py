@@ -12,9 +12,10 @@ MAX_LOGS = 4000
 RETENTION = timedelta(hours=48)
 
 _SECRETS = (
-    re.compile(r"(pair#token=|token=)[A-Za-z0-9_-]{4,}"),
+    re.compile(r"(pair#token=|token=|secret=)[A-Za-z0-9_-]{4,}"),
     re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"(FACTORY_GITHUB_TOKEN_URL=|FACTORY_GITHUB_CAPABILITY=)[^\s]+"),
     re.compile(r"(\"credential\"\s*:\s*\")[^\"]+(\")"),
 )
 
@@ -53,6 +54,7 @@ class OpenShellLaunchRecord(BaseModel):
     response: dict[str, Any] | None = None
     error: str | None = None
     sandbox_name: str | None = None
+    sandbox_id: str | None = None
     device_port: int | None = None
     created_at: str = Field(default_factory=now_iso)
     updated_at: str = Field(default_factory=now_iso)
@@ -195,9 +197,15 @@ class LaunchRecorder:
         update(self._store, self._launch_id, **fields)
         self.log(label)
 
-    def sandbox(self, name: str, port: int | None = None) -> None:
+    def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
         self.flush()
-        update(self._store, self._launch_id, sandbox_name=name, device_port=port)
+        update(
+            self._store,
+            self._launch_id,
+            sandbox_name=name,
+            device_port=port,
+            **({"sandbox_id": sandbox_id} if sandbox_id else {}),
+        )
 
     def succeed(self, response: Any) -> None:
         self.flush()

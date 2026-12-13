@@ -1,4 +1,4 @@
-"""The OpenShell environment image workflow publishes exactly the reference the launcher pulls (ADR 0192)."""
+"""The Environment Image workflow publishes exactly the reference the launchers pull (ADR 0201)."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ def test_both_launch_variants_are_published_under_the_names_the_cli_reports():
     assert "modal-sandbox openshell reference" in text
     assert "modal-sandbox openshell context" in text
     assert "tags: ${{ steps.reference.outputs.ref }}" in text
+    assert "scope=environment-" in text
 
 
 def test_a_published_tag_is_never_overwritten():

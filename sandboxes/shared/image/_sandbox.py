@@ -1,18 +1,19 @@
-"""Sandbox images layered on the Shared Base Image, one manifest layer at a time.
+"""Modal's adapter on the one published environment image (ADR 0201).
 
-The optional layers are the rows of `OPTIONAL_LAYERS`, read from
-`manifest.yaml`. Each Launch Option names the layers it adds (`image_layers`
-in `sandbox.launch_options`); `rank` fixes the order they are applied in,
-which Modal's cache keys on.
+The environment image already carries the base and the unconditional layers
+(`t3_opencode`, `browser`, `t3_runtime`). Modal adds only what is specific to
+its runtime: the T3 browser profile setup, and the optional capability layers
+the Launch Options request (`modal_tooling`, `react_native`, `xfce`).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import partial
 
 import modal
 
-from ._base import add_local_files_if_present, base_image
+from ._base import add_local_files_if_present, environment_image
+from ._dockerfile import DEFAULT_LAYERS, ENVIRONMENT_LAYERS
 from ._manifest import FileSpec, LayerSpec, manifest
 from ._render import render_steps
 from ._versions import VERSION_CONTEXT
@@ -34,6 +35,10 @@ LOCAL_T3_KEYBINDINGS = _file("t3_runtime", "t3-keybindings").source
 REMOTE_T3_KEYBINDINGS = _file("t3_runtime", "t3-keybindings").install
 LOCAL_T3_WRAPPER = _file("t3_runtime", "t3-wrapper").source
 REMOTE_T3_WRAPPER = _file("t3_runtime", "t3-wrapper").install
+
+# Modal runs containers as root and can load the AppArmor profile T3's browser setup writes.
+# OpenShell's unprivileged sandbox cannot, so its startup disables Chrome's sandbox instead.
+MODAL_ADAPTER_COMMANDS: tuple[str, ...] = ("/opt/t3/t3 browser setup",)
 
 
 @dataclass(frozen=True)
@@ -67,8 +72,7 @@ def _t3_runtime_layer(image: modal.Image) -> modal.Image:
 
 
 # The order the layers are applied in is the order of their commands in the cached image: it is a fact of its
-# own, so it is the `rank`, not the order of the Launch Options (the T3 Code runtime follows the browser and
-# Modal tooling layers, the T3 Code opencode install precedes them).
+# own, so it is the `rank`, not the order of the Launch Options.
 OPTIONAL_LAYERS: tuple[Layer, ...] = tuple(
     Layer(layer.id, layer.rank, partial(_apply_layer, layer), layer.path_prefixes)
     for layer in sorted(manifest.layers, key=lambda layer: layer.rank)
@@ -81,21 +85,26 @@ def build_sandbox_image(
     modal_tooling: bool = False,
     react_native: bool = False,
     xfce: bool = False,
+    environment_ref: str | None = None,
+    environment_owner: str | None = None,
+    environment_layers: Iterable[str] = DEFAULT_LAYERS,
 ) -> modal.Image:
-    """Builds a customized sandbox image layered on top of base_image.
-
-    The registry says which layers each requested option adds (and which options it implies); the layers are
-    applied in `rank` order."""
+    """Builds a customized sandbox image on top of the published environment image."""
     from sandbox.launch_options import (
-        image_layers,
-    )  # read when called: the registry imports this package
+        image_layers,  # read when called: the registry imports this package
+    )
 
     requested = {"modal": modal_tooling, "react_native": react_native, "xfce": xfce}
     enabled = image_layers(name for name, on in requested.items() if on)
-    image = base_image
+    image = environment_image(
+        layers=environment_layers,
+        owner=environment_owner,
+        reference=environment_ref,
+    )
+    image = image.run_commands(*MODAL_ADAPTER_COMMANDS)
     path_prefixes: list[str] = []
     for layer in sorted(OPTIONAL_LAYERS, key=lambda layer: layer.rank):
-        if layer.id in enabled:
+        if layer.id in enabled and layer.id not in ENVIRONMENT_LAYERS:
             image = layer.apply(image)
             path_prefixes.extend(layer.path_prefixes)
 
