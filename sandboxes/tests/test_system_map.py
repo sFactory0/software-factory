@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from system_map_validator import build_tree, check_system_map, drop_entry, find_entry, valid_model
+from system_map_validator.repository import Repository
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED_FIELDS = ("id", "name", "kind", "summary", "code", "docs", "adrs", "terms")
@@ -237,6 +238,7 @@ def test_avoid_phrase_that_is_also_a_term_heading_is_not_enforced(tmp_path):
 
 def test_retired_synonym_from_resource_plane_glossary_is_reported(tmp_path):
     model = valid_model()
+    find_entry(model, "resources-dashboard-app")["terms"] = ["Resource Plane"]
     find_entry(model, "resources-dashboard-app")["summary"] = "Runs the Cluster for Resource Plane projects."
     assert rules_of(check_system_map(build_tree(tmp_path, model))) == ["avoided-term"]
 
@@ -341,3 +343,26 @@ def test_missing_pyproject_is_reported(tmp_path):
 def test_repository_system_map_passes_every_rule():
     violations = check_system_map(ROOT)
     assert not violations, "\n".join(f"{violation.rule}: {violation.message}" for violation in violations)
+
+
+def test_single_word_retired_synonym_is_not_reported_in_an_entry_that_does_not_cite_its_term(tmp_path):
+    """'Lock' is retired for Deployment Backend only, so a Modal Sandbox CLI summary may use the word."""
+    model = valid_model()
+    find_entry(model, "modal-sandbox-cli")["summary"] = "Holds a Lock while it runs."
+    assert check_system_map(build_tree(tmp_path, model)) == []
+
+
+def test_multi_word_retired_synonym_is_reported_in_any_entry(tmp_path):
+    """'Main Dashboard' is retired everywhere, so even a Modal Sandbox CLI summary may not use it."""
+    model = valid_model()
+    find_entry(model, "modal-sandbox-cli")["summary"] = "Lists the Main Dashboard pages."
+    assert rules_of(check_system_map(build_tree(tmp_path, model))) == ["avoided-term"]
+
+
+def test_glossary_term_names_are_removed_before_retired_words_are_matched(tmp_path):
+    """'T3 Code Server' is a term; the word 'server' is retired only for Factory Backend, not inside the term name."""
+    (tmp_path / "GLOSSARY.md").write_text(
+        "**T3 Code Server**:\nA server that runs T3 Code.\n\n**Factory Backend**:\nThe API.\n_Avoid_: server\n"
+    )
+    scanned = Repository(tmp_path).without_terms("The T3 Code Server answers.")
+    assert "server" not in scanned.casefold()

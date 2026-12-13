@@ -27,14 +27,14 @@ SECTION_KINDS = {
     ),
     "runtimes": (
         "modal-runtime", "openshell-backend", "factory-host-service", "vercel-project",
-        "cloudflare-pages", "vps-service", "container-image", "agent-provider",
+        "cloudflare-pages", "vps-service", "container-image", "agent-provider", "local-service",
     ),
     "registries": ("factory-registry", "recorded-yaml", "data-file"),
 }
 REQUIRED_FIELDS = ("id", "name", "kind", "summary", "code", "docs", "adrs", "terms")
 OPTIONAL_FIELDS = ("related", "commands")
 SCALAR_FIELDS = ("id", "name", "kind", "summary")
-TOP_LEVEL_FIELDS = ("section", "entries")
+TOP_LEVEL_FIELDS = ("section", "description", "entries")
 
 
 class Violation(NamedTuple):
@@ -163,13 +163,15 @@ def _check_entry(section, entry, repository):
             violations.append(
                 Violation("term", f"{label} term {term!r} is not a **Term** heading in GLOSSARY.md or resource-plane/GLOSSARY.md")
             )
+    cited_terms = {term.casefold() for term in string_list(entry.get("terms"))}
     for field in ("name", "summary"):
         text = entry.get(field)
         if isinstance(text, str):
+            scanned = repository.without_terms(text)
             violations.extend(
                 Violation("avoided-term", f"{label} {field} uses retired synonym {phrase!r}")
-                for phrase, pattern in repository.retired
-                if pattern.search(text)
+                for phrase, pattern, owners in repository.retired
+                if (owners is None or owners & cited_terms) and pattern.search(scanned)
             )
     for number in sorted(cited):
         for amender in sorted(repository.amenders(number) - cited):

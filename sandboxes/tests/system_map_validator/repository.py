@@ -68,15 +68,39 @@ class Repository:
         texts = [(root / name).read_text(encoding="utf-8") for name in GLOSSARIES if (root / name).is_file()]
         self.terms = {term.strip() for text in texts for term in TERM_HEADING.findall(text)}
         headings = {term.casefold() for term in self.terms}
-        phrases = {}
+        scoped = {}  # casefold phrase -> [display phrase, owning terms, retired everywhere?]
         for text in texts:
-            for line in AVOID_LINE.findall(text):
-                for piece in _split_outside_parentheses(line):
+            owner = None
+            for line in text.splitlines():
+                heading = TERM_HEADING.match(line)
+                if heading:
+                    owner = heading.group(1).strip()
+                    continue
+                avoid = AVOID_LINE.match(line)
+                if not avoid:
+                    continue
+                for piece in _split_outside_parentheses(avoid.group(1)):
                     phrase = re.sub(r"\s*\([^()]*\)$", "", piece).strip()
-                    if phrase and phrase.casefold() not in headings:
-                        phrases.setdefault(phrase.casefold(), phrase)
-        self.retired = [(phrase, _phrase_pattern(phrase)) for phrase in phrases.values()]
+                    if not phrase or phrase.casefold() in headings:
+                        continue
+                    record = scoped.setdefault(phrase.casefold(), [phrase, set(), False])
+                    if owner is None or len(phrase.split()) > 1:
+                        record[2] = True
+                    else:
+                        record[1].add(owner.casefold())
+        # A multi-word synonym is retired everywhere. A single word is retired only in entries that cite its owning term.
+        self.retired = [
+            (phrase, _phrase_pattern(phrase), None if everywhere else frozenset(owners))
+            for phrase, owners, everywhere in scoped.values()
+        ]
+        self._term_patterns = [_phrase_pattern(term) for term in sorted(self.terms, key=len, reverse=True)]
         self._amenders = {}
+
+    def without_terms(self, text):
+        """The text with glossary term names removed, so 'T3 Code Server' is not read as the retired word 'server'."""
+        for pattern in self._term_patterns:
+            text = pattern.sub(" ", text)
+        return text
 
     def adr_files(self, number):
         """The ADR files for a four-digit number, as docs/adr/<N>-*.md."""

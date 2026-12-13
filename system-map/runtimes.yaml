@@ -67,7 +67,7 @@ entries:
     summary: "The Factory Dashboard web container of the dashboard Compose stack on the Factory Host, kept as the fallback to its Vercel project."
     code: ["dashboard/docker-compose.prod.yml", "dashboard/Dockerfile", "dashboard/apps/web"]
     docs: ["dashboard/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0112", "0185", "0200", "0203"]
+    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
     terms: ["Factory Dashboard", "Live Factory"]
     related: ["run-factory-dashboard-vercel", "run-factory-backend", "reg-settings-sections", "reg-setup-checklist-rules"]
 
@@ -77,7 +77,7 @@ entries:
     summary: "The Deployment Dashboard web container on the Factory Host, a same-origin proxy to the Deployment Backend that is kept as the fallback to its Vercel project."
     code: ["dashboard-deployer/docker-compose.prod.yml", "dashboard-deployer/Dockerfile", "dashboard-deployer/deploy.sh"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0112", "0185", "0200", "0203"]
+    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
     terms: ["Deployment Dashboard", "Deployment Backend"]
     related: ["run-deployment-dashboard-vercel", "run-deployment-backend"]
 
@@ -87,7 +87,7 @@ entries:
     summary: "The apex Factory Dashboard as a Vercel project that is not connected to GitHub and is released through the Vercel CLI at a pinned commit."
     code: ["dashboard/apps/web/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard/README.md"]
-    adrs: ["0196", "0199", "0200", "0203"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203"]
     terms: ["Factory Dashboard"]
     related: ["run-factory-dashboard-host", "run-deployment-dashboard-vercel"]
 
@@ -97,7 +97,7 @@ entries:
     summary: "The Deployment Dashboard as a Vercel project on the deploy subdomain, not connected to GitHub and released through the Vercel CLI at a pinned commit."
     code: ["dashboard-deployer/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard-deployer/README.md"]
-    adrs: ["0196", "0199", "0200", "0203"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203"]
     terms: ["Deployment Dashboard"]
     related: ["run-deployment-dashboard-host", "run-factory-dashboard-vercel"]
 
@@ -147,7 +147,7 @@ entries:
     summary: "The factory-maintained starting filesystem that Standard, VM and OpenShell Development Sandboxes all launch from, declared in the Image Manifest."
     code: ["sandboxes/shared/image", "sandboxes/shared/startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0162", "0201"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201"]
     terms: ["Shared Base Image", "Image Manifest"]
     related: ["reg-image-manifest", "run-development-sandbox-environment-image"]
 
@@ -157,7 +157,7 @@ entries:
     summary: "The one published OCI image that Modal and OpenShell Development Sandboxes pull by digest, built by a manual workflow dispatch."
     code: [".github/workflows/openshell-image.yml", "sandboxes/sandbox/openshell/_image.py", "sandboxes/shared/image"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0162", "0189", "0201"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201"]
     terms: ["Development Sandbox Environment Image"]
     related: ["run-openshell-sandbox", "run-shared-base-image", "reg-image-manifest"]
 
