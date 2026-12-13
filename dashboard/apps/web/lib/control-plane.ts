@@ -39,6 +39,23 @@ export function isSubdomainOf(hostname: string, baseDomain: string): boolean {
   return cleanHost === cleanBase || cleanHost.endsWith(`.${cleanBase}`);
 }
 
+/** The exact host API origin a Vercel-hosted dashboard is allowed to call, if configured. */
+export function resolveConfiguredHostApiOrigin(
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const raw = (env.FACTORY_HOST_API_ORIGIN || env.HOST_API_ORIGIN || "").trim();
+  if (!raw) return null;
+  const candidate = raw.includes("://") ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if ((parsed.pathname && parsed.pathname !== "/") || parsed.search || parsed.hash) return null;
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveControlPlaneOrigin(env: NodeJS.ProcessEnv = process.env): string {
   const raw = env.SANDBOX_CONTROL_PLANE_URL?.trim() || env.SANDBOX_DASHBOARD_UPSTREAM?.trim();
   if (!raw) {
@@ -67,13 +84,15 @@ export function resolveControlPlaneOrigin(env: NodeJS.ProcessEnv = process.env):
   }
 
   const baseDomain = normalizeBaseDomain(env.APPS_BASE_DOMAIN);
-  if (baseDomain && isSubdomainOf(parsed.hostname, baseDomain)) {
+  const configuredOrigin = `${parsed.protocol}//${parsed.host}`;
+  const hostApiOrigin = resolveConfiguredHostApiOrigin(env);
+  if (baseDomain && isSubdomainOf(parsed.hostname, baseDomain) && configuredOrigin !== hostApiOrigin) {
     throw new ControlPlaneConfigError(
       `SANDBOX_CONTROL_PLANE_URL '${raw}' cannot target '${baseDomain}' or its subdomains (proxy loop guard).`,
     );
   }
 
-  return `${parsed.protocol}//${parsed.host}`;
+  return configuredOrigin;
 }
 
 export function resolveControlPlaneAuthHeader(env: NodeJS.ProcessEnv = process.env): string {

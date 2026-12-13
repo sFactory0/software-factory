@@ -42,9 +42,12 @@ def _read(fn):
         raise HTTPException(status_code=502, detail=str(exc)) from None
 
 
-def create_router(store_or_getter, hosting, *, owner_token=None, transport=None, github=None, clock=None):
+def create_router(store_or_getter, hosting, *, owner_token=None, transport=None, github=None, clock=None,
+                  usage=None, dashboards=None):
     get_store = store_or_getter if callable(store_or_getter) else (lambda: store_or_getter)
     get_hosting = hosting if callable(hosting) else (lambda: hosting)
+    get_usage = None if usage is None else (usage if callable(usage) else (lambda: usage))
+    get_dashboards = None if dashboards is None else (dashboards if callable(dashboards) else (lambda: dashboards))
 
     def service() -> VercelService:
         options = {} if clock is None else {"clock": clock}
@@ -57,6 +60,47 @@ def create_router(store_or_getter, hosting, *, owner_token=None, transport=None,
     @router.get("/api/vercel/connection")
     def connection():
         return service().connection_view()
+
+    @router.get("/api/vercel/usage")
+    def usage_snapshot():
+        if get_usage is None:
+            return {"available": False, "connected": False, "error": "Vercel usage is not configured."}
+        return get_usage().snapshot()
+
+    @router.post("/api/vercel/usage/refresh")
+    def refresh_usage():
+        if get_usage is None:
+            raise HTTPException(status_code=503, detail="Vercel usage is not configured.")
+        try:
+            return get_usage().refresh()
+        except VercelError as exc:
+            raise _error(exc) from None
+
+    @router.get("/api/vercel/dashboards")
+    def dashboards_status():
+        if get_dashboards is None:
+            return {"available": False, "configured": False, "data": None}
+        return get_dashboards().status()
+
+    @router.post("/api/vercel/dashboards/deploy")
+    def dashboards_deploy(body: DeployBody):
+        if get_dashboards is None:
+            raise HTTPException(status_code=503, detail="Vercel dashboard hosting is not configured.")
+        if not body.commit:
+            raise HTTPException(status_code=422, detail="A full commit is required.")
+        try:
+            return get_dashboards().deploy(body.commit)
+        except VercelError as exc:
+            raise _error(exc) from None
+
+    @router.post("/api/vercel/dashboards/refresh")
+    def dashboards_refresh():
+        if get_dashboards is None:
+            raise HTTPException(status_code=503, detail="Vercel dashboard hosting is not configured.")
+        try:
+            return get_dashboards().refresh()
+        except VercelError as exc:
+            raise _error(exc) from None
 
     @router.post("/api/vercel/refresh")
     def refresh_connection():

@@ -169,7 +169,8 @@ describe("Drive backup and restore cards", () => {
     expect(html).toContain('id="settings-drive-restore"');
     expect(html).toContain('id="drive-restore-file"');
     expect(html).toContain('id="drive-archive-download"');
-    expect(html).toContain("/api/drive-backup/archives/file-1/download");
+    // The direct host URL is minted on click so the archive bytes never pass through the page render.
+    expect(html).not.toContain("/api/drive-backup/archives/file-1/download");
   });
 
   it("shows a validated archive summary before the destructive confirm", () => {

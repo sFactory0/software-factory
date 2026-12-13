@@ -438,6 +438,10 @@ class VercelService:
 
     # ---- internals --------------------------------------------------------------------------------
 
+    def access_token(self) -> str:
+        """The current token for a separate read-only integration; never returned to a browser."""
+        return self._access_token()
+
     def _access_token(self) -> str:
         connection = self.store.connection()
         if connection is None:

@@ -22,6 +22,7 @@ def include_routers(router) -> None:
     from sandbox.host_config import modal_profiles_router
     from sandbox.host_config import router as host_config_router
     from sandbox.host_config import factory_host_router
+    from sandbox.host_api import create_router as create_host_api_router
     from sandbox.host_signins import create_router as create_host_signins_router
     from sandbox.issues import issue_router
     from sandbox.launch_options import launch_options_router
@@ -43,7 +44,8 @@ def include_routers(router) -> None:
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
     from sandbox.trusted_devices import management_router as trusted_devices_router
     from sandbox.vercel import create_router as create_vercel_router
-    from sandbox.vercel import VercelHostingStore, VercelStore
+    from sandbox.vercel import VercelDashboardsService, VercelHostingStore, VercelService, VercelStore, VercelUsageService
+    from sandbox.provider_snapshots import ProviderSnapshotStore
     from sandbox.writing_model import settings_router
 
     def vercel_store():
@@ -55,6 +57,27 @@ def include_routers(router) -> None:
         from sandbox.projects._record_store import default_project_record_store
 
         return VercelHostingStore(default_project_record_store())
+
+    def vercel_token():
+        return VercelService(vercel_store(), vercel_hosting()).access_token()
+
+    def vercel_usage():
+        from sandbox.apps._store import get_default_store
+
+        return VercelUsageService(
+            ProviderSnapshotStore(get_default_store().database),
+            lambda: vercel_store().connection(),
+            vercel_token,
+        )
+
+    def vercel_dashboards():
+        from sandbox.apps._store import get_default_store
+
+        return VercelDashboardsService(
+            ProviderSnapshotStore(get_default_store().database),
+            lambda: vercel_store().connection(),
+            vercel_token,
+        )
 
     for feature in (
         fallback_router,
@@ -82,6 +105,7 @@ def include_routers(router) -> None:
         modal_profiles_router,
         host_config_router,
         factory_host_router,
+        create_host_api_router(),
         settings_transfer_router,
         credentials_transfer_router,
         scratchpad_router,
@@ -94,7 +118,7 @@ def include_routers(router) -> None:
         dashboard_deploy_router,
         docs_deploy_router,
         create_host_signins_router(host_signin_store),
-        create_vercel_router(vercel_store, vercel_hosting),
+        create_vercel_router(vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards),
         create_testing_router(),
     ):
         router.include_router(feature)

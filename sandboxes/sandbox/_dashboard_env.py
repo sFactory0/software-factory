@@ -184,6 +184,7 @@ def build_dashboard_remote_env(
     compose_project: str = DEFAULT_DASHBOARD_COMPOSE_PROJECT,
     dashboard_commit: str | None = None,
     extra_images: Mapping[str, str] | None = None,
+    dotenv: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """Builds production environment variables written to a VPS Next.js stack .env."""
     env_vars: dict[str, str] = {
@@ -197,6 +198,15 @@ def build_dashboard_remote_env(
     }
     if base_domain:
         env_vars["APPS_BASE_DOMAIN"] = base_domain
+        from sandbox.host_api import resolve_host_api_public_url
+
+        host_api_origin = resolve_host_api_public_url(base_domain, dotenv=dict(dotenv or {}))
+        if host_api_origin:
+            env_vars["FACTORY_HOST_API_ORIGIN"] = host_api_origin
+            env_vars["NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN"] = host_api_origin
+        env_vars["FACTORY_DASHBOARD_ORIGINS"] = ",".join(
+            f"https://{prefix}{base_domain}" for prefix in ("", "deploy.", "staging.")
+        )
     if dashboard_commit and dashboard_commit != "unknown":
         env_vars["NEXT_PUBLIC_DASHBOARD_COMMIT"] = dashboard_commit
     if extra_images:
@@ -226,6 +236,7 @@ def build_factory_backend_remote_env(
         compose_project=DEFAULT_DASHBOARD_COMPOSE_PROJECT,
         dashboard_commit=dashboard_commit,
         extra_images=image_vars,
+        dotenv=env_map,
     )
     env_vars["FACTORY_BACKEND_CONTAINER_NAME"] = DEFAULT_FACTORY_BACKEND_CONTAINER
     env_vars["FACTORY_AUTOMATION_HOST_STATE_DIR"] = f"{DEFAULT_DASHBOARD_REMOTE_DIR}/.data"
@@ -272,7 +283,12 @@ def build_staging_remote_env(
         compose_project=DEFAULT_STAGING_COMPOSE_PROJECT,
         dashboard_commit=dashboard_commit,
         extra_images=image_vars,
+        dotenv=env_map,
     )
+    # The Staging Factory is host-served; it must not send browser bulk traffic to the Live host API.
+    env_vars["FACTORY_HOST_API_ORIGIN"] = ""
+    env_vars["NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN"] = ""
+    env_vars["FACTORY_DASHBOARD_ORIGINS"] = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
     env_vars.update(
         {
             "FACTORY_INSTANCE_ROLE": "staging",

@@ -205,6 +205,7 @@ def ensure_wildcard_caddy(
     dashboard_web_upstream: str | None = None,
     preserve_dashboard: bool = False,
     apex_cli_only: bool = False,
+    host_api_route: str | None = None,
     caddy_dir: str = DEFAULT_CADDY_DIR,
     container_name: str = DEFAULT_CADDY_CONTAINER,
     network: str = DEFAULT_CADDY_NETWORK,
@@ -238,9 +239,12 @@ def ensure_wildcard_caddy(
         dashboard_web_upstream=effective_web_upstream,
         apex_cli_only=apex_cli_only and not effective_web_upstream,
     )
+    files = {"conf/sites/apps-wildcard.caddy": site_content}
+    if host_api_route and host_api_route.strip():
+        files["conf/apps/factory-host-api.caddy"] = host_api_route
     result = prepare_runtime(
         vps_config, source_dir=source_dir, bootstrap=bootstrap, email=email,
-        files={"conf/sites/apps-wildcard.caddy": site_content},
+        files=files,
         cf_dns_token=clean_token, require_cloudflare=True, caddy_dir=caddy_dir,
         container_name=container_name, network=network,
     )

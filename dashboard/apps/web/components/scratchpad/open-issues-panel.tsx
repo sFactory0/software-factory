@@ -38,7 +38,12 @@ export function OpenIssuesPanel({ repo }: { repo: string }) {
   return (
     <section id="open-issues-panel" className="rounded-xl border border-hairline bg-surface-card p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold text-ink break-all">Open issues in {repo}</h3>
+        <div>
+          <h3 className="font-semibold text-ink break-all">Open issues in {repo}</h3>
+          <p className="text-xs text-muted">
+            {open.refreshedAt ? `Last refreshed ${formatDate(open.refreshedAt)}` : "Never refreshed — click Refresh to fetch from GitHub."}
+          </p>
+        </div>
         <button type="button" className={`${button} inline-flex items-center gap-1.5`} disabled={open.loading} onClick={() => void open.refresh()}>
           <RefreshCw className={`w-3.5 h-3.5 ${open.loading ? "animate-spin" : ""}`} />
           Refresh
@@ -52,7 +57,9 @@ export function OpenIssuesPanel({ repo }: { repo: string }) {
       )}
 
       {!open.loaded && open.loading ? (
-        <p className="text-sm text-muted">Loading open issues…</p>
+        <p className="text-sm text-muted">Loading saved open issues…</p>
+      ) : open.loaded && open.available === false ? (
+        <p className="text-sm text-muted">No saved open issues for this page. Click Refresh to fetch them from GitHub.</p>
       ) : open.loaded && open.issues.length === 0 ? (
         <p className="text-sm text-muted">No open issues in this repository.</p>
       ) : (

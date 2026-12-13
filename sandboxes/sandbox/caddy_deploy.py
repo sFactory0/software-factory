@@ -238,7 +238,7 @@ def setup_reverse_proxy(
     bootstrap: bool = False, email: str | None = None, caddy_config: CaddyConfig | None = None,
     *, base_domain: str | None = None, cf_dns_token: str | None = None, wildcard: bool = False,
     dashboard: bool = False, dashboard_upstream: str | None = None, dashboard_web_upstream: str | None = None,
-    no_dashboard: bool = False, apex_cli_only: bool = False,
+    no_dashboard: bool = False, apex_cli_only: bool = False, host_api_route: str | None = None,
     dotenv: dict[str, str] | None = None, env_file_path: Path | None = None,
     source_dir: Path | None = None,
 ) -> tuple[bool, str]:
@@ -268,6 +268,7 @@ def setup_reverse_proxy(
             dashboard_upstream=effective_dash, dashboard_web_upstream=dashboard_web_upstream,
             preserve_dashboard=not no_dashboard,
             apex_cli_only=apex_cli_only,
+            host_api_route=host_api_route,
             caddy_dir=cfg.caddy_dir, container_name=cfg.container_name, network=cfg.network,
             source_dir=source_dir,
         )

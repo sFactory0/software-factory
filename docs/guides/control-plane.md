@@ -153,10 +153,13 @@ Every Issue Dependency Graph node opens the internal Issue Workspace at `/automa
 
 Codex Sign-in administration uses the existing operator Basic authentication. It is separate from the sandbox-scoped Bearer status route. See [Codex Sign-ins](ai-tooling.md#codex-sign-ins) for sign-in, reservations, and rollout requirements.
 
+When the dashboards are served from Vercel, the BFF calls the Factory Host's authenticated `https://api.<APPS_BASE_DOMAIN>` origin (`FACTORY_HOST_API_ORIGIN`) instead of the private Docker origin. `/deployment-api/*` on that origin reaches the independent Deployment Backend. Browser bulk transfers mint a short-lived path/method grant from `POST /api/host-grants` and call the host directly; the Basic-auth password stays in the BFF ([ADR 0200](../adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md)).
+
 The API retains its existing `/api/apps` routes and `app_id` fields for Builder Workspaces. The implementation model is still named `FactoryAppRecord`; its `project_id` identifies the T3 Project. The Resources API's `projectId` identifies a Resource Plane Project. These literal identifiers are useful when reading payloads or code.
 
 | Method | Route | Authentication | Purpose |
 | :--- | :--- | :--- | :--- |
+| `POST` | `/api/host-grants` | Basic (BFF) | Mint one short-lived method- and path-scoped grant for a direct-transfer route on the authenticated host API origin; control routes are refused |
 | `GET` | `/` | Basic | Minimal authenticated HTML API status page on the Factory Backend origin (`factory-backend:8000`; Next.js UI lives in `dashboard/`) |
 | `GET` | `/api/scratchpad/notes` | Basic | Return the cached Raw (`config/raw/`) list from SQLite `factory.db` |
 | `POST` | `/api/scratchpad/notes/refresh` | Basic | Refresh the cached Raw list from GitHub |
@@ -181,6 +184,8 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/scratchpad/issues` | Basic | List cached active Issue Drafts without contacting GitHub |
 | `POST` | `/api/scratchpad/issues` | Basic | Create a shared draft for a Repository Catalog destination |
 | `GET` | `/api/scratchpad/issues/open` | Basic | Given `repo=<owner/name>` and an optional `cursor`, list five open issues (no pull requests) of a Repository Catalog repository, most recently updated first, live from GitHub; `next_cursor` continues the list and nothing is stored |
+| `GET` | `/api/scratchpad/issues/open/cached` | Basic | Read the last saved page for the exact repository and cursor; a cache miss makes no GitHub request (ADR 0199) |
+| `POST` | `/api/scratchpad/issues/open/refresh` | Basic | Explicit Refresh for one page; a failure keeps the previous page and reports the error |
 | `GET` | `/api/scratchpad/issues/{draft_id}` | Basic | Read a saved draft or publication receipt without contacting GitHub |
 | `POST` | `/api/scratchpad/issues/{draft_id}/save` | Basic | Auto-save editable fields with an expected version; reject stale edits |
 | `POST` | `/api/scratchpad/issues/{draft_id}/improve` | Basic | Refine the saved revision using the selected repository's template and the Writing Model (no fallback) |
@@ -235,6 +240,11 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/vercel/disconnect` | Basic | Revoke the stored token when possible and remove the Vercel connection; project links remain |
 | `POST` | `/api/vercel/team` | Basic | Select the personal account or one of the connected account's teams as the active Vercel scope |
 | `GET` | `/api/vercel/projects` | Basic | List the Vercel projects visible in the active scope with their linked GitHub repository |
+| `GET` | `/api/vercel/usage` | Basic | Read the saved Vercel FOCUS billing summary for the selected account/team; never contacts Vercel |
+| `POST` | `/api/vercel/usage/refresh` | Basic | Explicit Refresh of the Vercel usage summary; a failure keeps the previous successful data and timestamp |
+| `GET` | `/api/vercel/dashboards` | Basic | Read the saved Vercel submission for the two Factory dashboards; never contacts Vercel |
+| `POST` | `/api/vercel/dashboards/deploy` | Basic | Submit both dashboards to Vercel at one full pinned commit and save the awaiting-verification record |
+| `POST` | `/api/vercel/dashboards/refresh` | Basic | Explicitly check the submitted deployments and both live health commits; only this marks the release complete |
 | `GET` | `/api/projects/{repo}/vercel` | Basic | Read the Project Store Vercel link and the latest deployment facts; never contacts Vercel |
 | `PUT` | `/api/projects/{repo}/vercel` | Basic | Link the project to a Vercel project connected to the same GitHub repository |
 | `DELETE` | `/api/projects/{repo}/vercel` | Basic | Remove the Vercel link and its latest deployment facts; the Vercel project is untouched |
