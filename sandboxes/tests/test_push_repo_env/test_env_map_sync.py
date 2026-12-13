@@ -23,8 +23,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         p.write_text(content, encoding="utf-8")
         return p
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_ignores_local_vault_cache_and_falls_back_to_root_dotenv(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = None
@@ -46,8 +46,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         self.assertEqual(mock_commit.call_args_list[1].kwargs["path"], "env/my-app/env.map")
         self.assertEqual(mock_commit.call_args_list[1].kwargs["content_bytes"], b"default.env = .env\n")
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_env_map_only_default_env_auto_pushes_without_prompt(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "default.env = .env\n"
@@ -68,8 +68,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         self.assertEqual(mock_commit.call_count, 1)
         self.assertEqual(mock_commit.call_args.kwargs["path"], "env/my-app/default.env")
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_all_flag_pushes_all_mapped_and_unmapped_root_dotenv(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "web.env = apps/web/.env\napi.env = packages/api/.env.local\n"
@@ -100,8 +100,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         self.assertIn("api.env = packages/api/.env.local", map_bytes)
         self.assertIn("default.env = .env", map_bytes)
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_interactive_prompts_for_each_file_on_tty(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "web.env = apps/web/.env\napi.env = packages/api/.env\n"
@@ -121,8 +121,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         self.assertEqual([o.target_path for o in res.pushed_files], ["env/my-app/web.env"])
         self.assertEqual(mock_commit.call_count, 1)
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_single_non_root_file_prompts_unless_all(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "web.env = apps/web/.env\n"
@@ -142,8 +142,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         mock_in.assert_called_once()
         mock_commit.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_non_tty_without_all_fails_fast(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "web.env = apps/web/.env\napi.env = packages/api/.env\n"
@@ -163,8 +163,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         mock_encrypt.assert_not_called()
         mock_commit.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_skips_missing_local_files_and_keeps_env_map(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "web.env = apps/web/.env\napi.env = packages/api/.env\n"
@@ -184,8 +184,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         self.assertEqual([o.target_path for o in res.pushed_files], ["env/my-app/web.env"])
         self.assertEqual(mock_commit.call_count, 1)
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_all_mapped_files_missing_fails(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "web.env = apps/web/.env\napi.env = packages/api/.env\n"
@@ -203,8 +203,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         self.assertEqual(res.skipped_files, ["apps/web/.env", "packages/api/.env"])
         mock_encrypt.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_allows_binary_entry_in_env_map(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "default.env = .env\nresource_plane_ssh = .secrets/resource_plane_ssh\n"
@@ -227,8 +227,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
             ["env/my-app/default.env", "env/my-app/resource_plane_ssh"],
         )
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_encrypted_env_map_fails_fast(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "sops:\n  mac: ENC[AES256_GCM,data:abc]\n"
@@ -246,8 +246,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         mock_encrypt.assert_not_called()
         mock_commit.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_rejects_path_traversal_in_env_map(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "evil.env = ../../etc/passwd\n"
@@ -264,8 +264,8 @@ class TestPushRepoEnvManifestSync(unittest.TestCase):
         self.assertIn("escapes repository root", res.message)
         mock_encrypt.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_bare_push_partial_failure_skips_adding_failed_root_to_env_map(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "web.env = apps/web/.env\n"

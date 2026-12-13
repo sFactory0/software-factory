@@ -72,14 +72,17 @@ def apply_to_secrets(
     target_repository: str | None = None,
     sources: dict[str, str] | None = None,
     factory_repository: str | None = None,
+    *,
+    modal_requested: bool = False,
 ) -> None:
     """Override the environment-derived launch secrets with the store, even when a value is unset.
 
     ``sources`` records which launch variables came from Factory-managed settings so a
     sandbox can explain where a copy of a credential came from (ADR 0190). Values are
-    never included: only the variable name and the owning surface.
+    never included: only the variable name and the owning surface. ``MODAL_TOKENS`` comes
+    from the stored Modal Profiles only for a launch that requests ``--modal`` (ADR 0208 decision 4).
     """
-    if tokens := modal_tokens():
+    if tokens := (modal_tokens() if modal_requested else None):
         filtered["MODAL_TOKENS"] = tokens
         if sources is not None:
             sources["MODAL_TOKENS"] = "dashboard"

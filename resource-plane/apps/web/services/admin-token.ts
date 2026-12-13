@@ -27,6 +27,7 @@ export function extractBearerToken(authHeader?: string | null): string | null {
  * 1. process.env.ADMIN_TOKEN or process.env.NEON_ADMIN_TOKEN
  * 2. settings table record where key = 'admin_token'
  * 3. Generate new 32-byte cryptographically secure hex token and persist in settings
+ * If the settings store fails there is no fallback value: this throws, and validation refuses (ADR 0018).
  */
 export async function getOrCreateAdminToken(): Promise<string> {
 	const envToken = process.env.ADMIN_TOKEN || process.env.NEON_ADMIN_TOKEN;
@@ -62,14 +63,15 @@ export async function getOrCreateAdminToken(): Promise<string> {
 
 		return inserted.value;
 	} catch (err) {
-		// If DB is temporarily unavailable (e.g. before migrations), generate a fallback
-		console.warn("Warning: Failed to fetch/persist admin token in db:", err);
-		return "neon-admin-token-fallback";
+		// A constant fallback would be a credential anyone can read in the source (ADR 0018).
+		console.error("Admin token unavailable: failed to fetch or persist it in the settings store.", err);
+		throw new Error("Admin token unavailable: the settings store failed.");
 	}
 }
 
 /**
  * Validates a candidate admin token against the current active admin token.
+ * Fails closed: when the active token cannot be resolved, no candidate is accepted.
  */
 export async function validateAdminToken(
 	candidate?: string | null,
@@ -78,7 +80,12 @@ export async function validateAdminToken(
 		return false;
 	}
 
-	const activeToken = await getOrCreateAdminToken();
+	let activeToken: string;
+	try {
+		activeToken = await getOrCreateAdminToken();
+	} catch {
+		return false;
+	}
 	if (!activeToken) {
 		return false;
 	}

@@ -20,7 +20,7 @@ from sandbox.env_store_push._transport import (
     PushResult,
     _encrypt_and_commit,
     _resolve_repo_context,
-    commit_to_env_store,
+    write_project_record,
     ensure_gitignore,
 )
 
@@ -403,7 +403,7 @@ def push_repo_env(
     prompt_fn: Any = None,
 ) -> PushResult:
     """Encrypts local .env file(s), writes to the Project Store, and maintains env.map."""
-    from sandbox.env_store import DEFAULT_VAULT_REPO, fetch_github_file
+    from sandbox.env_store import DEFAULT_VAULT_REPO, read_project_record
 
     if push_all and (env_file is not None or dest_name is not None):
         return PushResult(False, repo_name or "", "", message="push_all cannot be combined with env_file or dest_name.")
@@ -413,8 +413,8 @@ def push_repo_env(
         return PushResult(False, final_repo, "", message=err)
 
     target_vault_repo = vault_repo or DEFAULT_VAULT_REPO
-    fetch_f = fetch_fn or fetch_github_file
-    com_f = commit_fn or commit_to_env_store
+    fetch_f = fetch_fn or read_project_record
+    com_f = commit_fn or write_project_record
 
     if env_file is not None or dest_name is not None:
         return _push_single_file(

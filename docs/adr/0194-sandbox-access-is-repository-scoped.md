@@ -2,6 +2,8 @@
 
 **Status**: Accepted; implementation present. Amends [ADR 0182](0182-project-environments-live-in-the-project-store.md) decision 4, [ADR 0147](0147-automation-tasks-outlive-their-authoring-sandboxes.md)'s no-administrator-credential rule, and [ADR 0017](https://github.com/YoungMahesh/software-factory/blob/main/resource-plane/docs/adr/0017-isolate-seaweedfs-filer-port.md). Builds on [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md), [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md), [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md), and [ADR 0188](0188-factory-reservations-serialize-live-staging-and-host-work.md).
 
+**Amended by**: [ADR 0208](0208-project-sandboxes-hold-no-age-key.md), decision 1 (project sandboxes hold no age private key).
+
 The Factory Dashboard login was still delivered to every Development Sandbox through the bootstrap `.env` allowlist, and a launch-scope check compared only the bare repository name `software-factory`. A project sandbox could therefore approve Decisions, export Connections and Sign-ins, and read another project's Project Records; a repository named `software-factory` under an unrelated owner received the Staging Key, the Resource Plane admin token, and the Factory Host SSH connection. On the Factory Host, Hosted Apps joined `dbhost-network` beside SeaweedFS, so a Hosted App could reach the unauthenticated filer and master APIs that [ADR 0017](https://github.com/YoungMahesh/software-factory/blob/main/resource-plane/docs/adr/0017-isolate-seaweedfs-filer-port.md) keeps off the host.
 
 ## Decisions

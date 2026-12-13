@@ -161,6 +161,31 @@ class RemoteProjectRecordStore:
         body = self._call("GET", "/api/project-records/tree")
         return list(body.get("entries") or []) if isinstance(body, dict) else []
 
+    def read_bundle(self, repository: str) -> dict[str, Any] | None:
+        """This credential's repository bundle, decoded to the shape of a local bundle (ADR 0208).
+
+        The Factory Host answers only for the credential's own repository and refuses any other name with 403.
+        """
+        query = urllib.parse.urlencode({"repository": repository})
+        try:
+            body = self._call("GET", f"/api/project-records/bundle?{query}")
+        except ConfigStoreHTTPError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        try:
+            return {
+                "env_map_content": body.get("env_map_content"),
+                "mappings": [(str(source), str(dest)) for source, dest in body.get("mappings") or []],
+                "files": {
+                    str(name): base64.b64decode(str(encoded).encode("ascii"), validate=True).decode("utf-8")
+                    for name, encoded in (body.get("files") or {}).items()
+                },
+                "git_identity": dict(body.get("git_identity") or {}),
+            }
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ConfigStoreError("Factory Project API returned a malformed bundle") from exc
+
     def api(
         self,
         method: str,

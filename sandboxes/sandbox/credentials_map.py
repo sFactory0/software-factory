@@ -230,8 +230,16 @@ CREDENTIALS: tuple[Credential, ...] = (
         label="AGE_PRIVATE_KEY",
         purpose="Configuration-store decryption key for repository environment files.",
         location="Host Configuration key `age_private_key`; an existing `.env` value seeds it once.",
-        holders="Operator machine, Factory Host and Development Sandboxes that request SOPS. Never a project sandbox.",
+        holders="Operator machine, Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
         note="optional; needed to read repository environments",
+    ),
+    Credential(
+        group=GROUPS[3],
+        names=("AGE_RECIPIENT",),
+        purpose="Public recipient of the configuration-store key; `push-repo-env` encrypts to it. Not a secret.",
+        location="Derived at launch from Host Configuration key `age_private_key`; a value under this name in `.env` or the environment is never delivered.",
+        holders="Every Development Sandbox and the operator machine. The public half only.",
+        note="optional; set in a sandbox only when a configuration-store key exists",
     ),
     Credential(
         group=GROUPS[3],
@@ -247,7 +255,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("MODAL_TOKENS",),
         purpose="JSON list of Modal Profiles for Development Sandbox launches and `--modal`.",
         location="Host Configuration Modal Profiles on a Factory Host; `~/.modal.toml` or this variable locally.",
-        holders="Operator machine, Factory Host and Development Sandboxes launched with `--modal`.",
+        holders="Operator machine, Factory Host and Development Sandboxes launched with `--modal`. No other launch receives it.",
         note="optional; a saved Modal Profile or ~/.modal.toml also works",
     ),
     Credential(
@@ -271,8 +279,8 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("CLOUDFLARE_TUNNEL_TOKEN",),
         purpose="Token for the preconfigured sandbox application tunnel.",
         location="Host Configuration key `tunnel_token`; an existing `.env` value seeds it once.",
-        holders="Operator machine, Factory Host and Development Sandboxes that start an application tunnel.",
-        note="optional; without it startup skips the tunnel",
+        holders="Operator machine, Factory Host and Development Sandboxes whose launch enables the tunnel (not `--no-cloudflare`).",
+        note="optional; delivered only to launches that enable the tunnel; without a token startup skips the tunnel",
     ),
 )
 

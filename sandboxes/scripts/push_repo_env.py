@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Push local project environment secrets to the Factory Project Store.
 
-Encrypts a project's .env using the organization's public Age recipient key and
-commits it directly to github.com/${GH_ORG_NAME}/config (under env/<repo>/) via
-GitHub REST API.
+Encrypts a project's .env to the public Age recipient (AGE_RECIPIENT, or --recipient) with SOPS and writes
+the ciphertext under env/<repo>/ in the Project Store (ADR 0182), through the Factory Project Record API.
+Encryption needs only the public recipient, so no private key is required (ADR 0208).
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -23,10 +22,10 @@ from sandbox.env_store import (
     DEFAULT_VAULT_REPO,
     PushFileOutcome,
     PushResult,
-    commit_to_env_store,
+    write_project_record,
     detect_repo_name,
     ensure_gitignore,
-    fetch_github_file,
+    read_project_record,
     push_repo_env as _push_repo_env,
     push_repo_git_identity as _push_repo_git_identity,
     run_sops_encrypt,
@@ -48,8 +47,8 @@ def push_repo_env(
     **kwargs: Any,
 ) -> PushResult:
     kwargs.setdefault("encrypt_fn", run_sops_encrypt)
-    kwargs.setdefault("commit_fn", commit_to_env_store)
-    kwargs.setdefault("fetch_fn", fetch_github_file)
+    kwargs.setdefault("commit_fn", write_project_record)
+    kwargs.setdefault("fetch_fn", read_project_record)
     return _push_repo_env(
         repo_dir=repo_dir,
         env_file=env_file,
@@ -77,7 +76,7 @@ def push_repo_git_identity(
     **kwargs: Any,
 ) -> PushResult:
     kwargs.setdefault("encrypt_fn", run_sops_encrypt)
-    kwargs.setdefault("commit_fn", commit_to_env_store)
+    kwargs.setdefault("commit_fn", write_project_record)
     return _push_repo_git_identity(
         repo_dir=repo_dir,
         name=name,
@@ -193,19 +192,13 @@ def main() -> None:
         print("ℹ️ No files selected to push.")
         sys.exit(0)
     elif res.success:
-        org_display = (
-            res.org_name
-            or getattr(args, "org", None)
-            or os.environ.get("GH_ORG_NAME")
-            or "org"
-        )
         pushed_files = getattr(res, "pushed_files", None) or []
         if len(pushed_files) > 1:
-            print(f"✅ Successfully encrypted and stored {len(pushed_files)} files in {org_display}/config:")
+            print(f"✅ Successfully encrypted and stored {len(pushed_files)} files in the Factory Project Store:")
             for item in pushed_files:
                 print(f"   • {item.rel_path} -> {item.target_path} (SHA: {item.commit_sha})")
         else:
-            print(f"✅ Successfully encrypted and stored {res.target_path} in {org_display}/config.")
+            print(f"✅ Successfully encrypted and stored {res.target_path} in the Factory Project Store.")
             print(f"   Commit SHA: {res.commit_sha}")
         print("🚀 Future modal-sandbox launches will automatically inject these settings!")
         sys.exit(0)

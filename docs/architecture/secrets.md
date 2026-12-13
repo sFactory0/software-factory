@@ -24,7 +24,7 @@ Modal documents [Secrets as environment injection](https://modal.com/docs/guide/
 | GitHub token | Used for cloning and tooling; startup also writes it into `/root/.bashrc` and `/etc/environment` |
 | Antigravity and OpenCode provider credentials | Provider configuration and authentication files; Antigravity credentials may be preserved in filesystem snapshots |
 | Modal Profiles with `--modal` | `/root/.modal.toml`, populated from `MODAL_TOKENS` |
-| Age key | Can enter the sandbox through factory injection. Normal startup removes temporary SOPS state and unsets `AGE_PRIVATE_KEY`; `--sops` deliberately retains it in configuration and shell files |
+| Age key | Enters only factory-repository sandboxes, through factory injection; project sandboxes receive `AGE_RECIPIENT`, the public half, instead (ADR 0208). Normal startup removes temporary SOPS state and unsets `AGE_PRIVATE_KEY`; `--sops` deliberately retains it in configuration and shell files where it was delivered |
 | Codex saved login | With an assigned Codex Sign-in, a dedicated Modal Volume mounted at `/root/.codex-profile`; otherwise local sandbox state |
 | Claude saved login | With an assigned Claude Sign-in, a dedicated Modal Volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`); otherwise local sandbox state |
 | Antigravity saved login | Authoritative account identity and reusable OAuth credentials in the Factory Host's private `factory.db` and its backups. Fresh hosted T3 sandboxes receive runtime credential copies; Antigravity Sign-ins have no exclusive Modal Volume. Dashboard responses contain metadata and login-attempt status, not reusable tokens |

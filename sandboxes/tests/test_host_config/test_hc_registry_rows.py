@@ -88,6 +88,13 @@ def test_exa_and_context7_are_host_wide_secret_connections():
             key.validate("two words")
 
 
+def test_the_configuration_store_age_key_is_delivered_only_to_factory_repository_sandboxes():
+    key = REGISTRY.get("age_private_key")
+
+    assert key.launch_env == "AGE_PRIVATE_KEY"
+    assert key.launch_scope == "factory-repository"  # ADR 0208 decision 1
+
+
 def test_staging_key_is_a_scoped_secret_and_does_not_seed_from_the_default_age_key():
     key = REGISTRY.get("staging_age_private_key")
 

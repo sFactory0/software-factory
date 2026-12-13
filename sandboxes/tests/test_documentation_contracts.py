@@ -292,6 +292,7 @@ def test_public_docs_do_not_reference_private_org_repo():
         if not path.is_symlink()
         and path.relative_to(ROOT / "docs").parts[0] not in ("adr", "research")
     )
+    public_files.extend(sorted(path for path in (ROOT / "system-map").glob("*") if path.is_file()))
     stale = [
         str(path.relative_to(ROOT))
         for path in public_files

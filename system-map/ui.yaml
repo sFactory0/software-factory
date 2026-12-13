@@ -1,0 +1,843 @@
+section: ui
+description: "Where the browser UI code lives for the Factory Dashboard (dashboard/apps/web), the Deployment Dashboard (dashboard-deployer) and the Resources Dashboard (resource-plane/apps/web), grouped by page family, component family and shell. Entries point to code, docs and decisions rather than restating them."
+entries:
+  # ---------------------------------------------------------------
+  # Factory Dashboard: page families (one per route group under app/)
+  # ---------------------------------------------------------------
+  - id: ui-factory-builder-page
+    name: Builder
+    kind: page-family
+    summary: "The Factory Dashboard's `/` route, where an operator opens or creates Builder Workspaces on a chosen Development Sandbox."
+    code:
+      - "dashboard/apps/web/app/page.tsx"
+      - "dashboard/apps/web/lib/dashboard/builder"
+      - "dashboard/apps/web/lib/dashboard/setup-checklist"
+      - "dashboard/apps/web/hooks/use-setup-checklist.ts"
+      - "dashboard/apps/web/lib/fallback-models.ts"
+      - "dashboard/apps/web/lib/launch-observer.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/model-fallback.md"
+    adrs: ["0097", "0121", "0129", "0146"]
+    terms: ["Builder", "Builder Workspace", "Setup Checklist"]
+    related: ["ui-builder-components", "ui-model-fallback-components"]
+
+  - id: ui-factory-sandboxes-page
+    name: Sandboxes page
+    kind: page-family
+    summary: "The Factory Dashboard's `/sandboxes` route, which lists active Development Sandboxes with their lifespan, Modal costs and T3 Connect controls."
+    code:
+      - "dashboard/apps/web/app/sandboxes/page.tsx"
+      - "dashboard/apps/web/lib/dashboard/inventory"
+      - "dashboard/apps/web/lib/t3-connect.ts"
+      - "dashboard/apps/web/lib/billing.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/control-plane.md"
+    adrs: ["0047", "0049", "0133", "0150", "0161", "0166"]
+    terms: ["Development Sandbox", "Sandbox Features", "Modal Workspace"]
+    related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-t3-connect-components"]
+
+  - id: ui-factory-snapshots-page
+    name: Snapshot Registry
+    kind: page-family
+    summary: "The Factory Dashboard's `/snapshots` route, which lists the catalog of Filesystem Snapshots and launches from or deletes their records."
+    code:
+      - "dashboard/apps/web/app/snapshots/page.tsx"
+      - "dashboard/apps/web/lib/dashboard/inventory"
+    docs:
+      - "dashboard/README.md"
+      - "docs/architecture/snapshots.md"
+    adrs: ["0045", "0071", "0118", "0166"]
+    terms: ["Snapshot Registry", "Filesystem Snapshot"]
+    related: ["ui-sandbox-dialog-components"]
+
+  - id: ui-factory-projects-page
+    name: Factory Projects page
+    kind: page-family
+    summary: "The Factory Dashboard's `/projects` route, where a repository is adopted as a Factory Project and its Implementation Comparison and environments are reviewed."
+    code:
+      - "dashboard/apps/web/app/projects/page.tsx"
+      - "dashboard/apps/web/lib/projects.ts"
+      - "dashboard/apps/web/hooks/use-projects.ts"
+    docs:
+      - "docs/guides/connecting-projects.md"
+      - "docs/guides/project-workflows.md"
+      - "dashboard/README.md"
+    adrs: ["0180", "0181", "0182", "0194", "0198", "0208"]
+    terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Project Store"]
+    related: ["ui-projects-components", "ui-decisions-components"]
+
+  - id: ui-factory-scratchpad-page
+    name: Scratchpad
+    kind: page-family
+    summary: "The Factory Dashboard's `/scratchpad` route, which holds Raw Notes, Issue Drafts and the open GitHub issues an operator hands to the Builder."
+    code:
+      - "dashboard/apps/web/app/scratchpad/page.tsx"
+      - "dashboard/apps/web/lib/dashboard/scratchpad-notes.ts"
+      - "dashboard/apps/web/lib/dashboard/open-issues.ts"
+      - "dashboard/apps/web/lib/issue-editor.ts"
+      - "dashboard/apps/web/lib/work-on-issues.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203"]
+    terms: ["Scratchpad", "Raw Note", "Issue Draft", "Scratchpad Catalog", "Repository Catalog"]
+    related: ["ui-scratchpad-components"]
+
+  - id: ui-factory-decisions-page
+    name: Decisions inbox
+    kind: page-family
+    summary: "The Factory Dashboard's `/decisions` route, the operator's inbox for answering Decisions against their exact text and digest."
+    code:
+      - "dashboard/apps/web/app/decisions/page.tsx"
+      - "dashboard/apps/web/lib/decisions.ts"
+      - "dashboard/apps/web/lib/dashboard/decisions.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208"]
+    terms: ["Decision", "Decisions inbox"]
+    related: ["ui-decisions-components"]
+
+  - id: ui-factory-providers-route
+    name: Providers
+    kind: page-family
+    summary: "The `/providers` route of the Factory Dashboard, which redirects to the Providers section of Factory Settings where each Provider's Sign-ins are managed."
+    code:
+      - "dashboard/apps/web/app/providers/page.tsx"
+      - "dashboard/apps/web/lib/provider-links.ts"
+      - "dashboard/apps/web/components/settings/providers-section.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0117", "0125", "0126", "0204", "0206"]
+    terms: ["Providers", "Provider Registry", "Sign-in"]
+    related: ["ui-provider-sign-in-components", "ui-device-sign-in-components", "ui-settings-section-components"]
+
+  - id: ui-factory-quotas-page
+    name: Quotas page
+    kind: page-family
+    summary: "The Factory Dashboard's `/quotas` route, which shows Quota Refresher windows, reset countdowns and the recent refresher run history."
+    code:
+      - "dashboard/apps/web/app/quotas/page.tsx"
+      - "dashboard/apps/web/lib/quota-policy.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0104", "0127", "0131"]
+    terms: ["Quota Refresher", "Quota Ping", "Ping Setting", "Scheduled Refresher Run"]
+    related: ["ui-quota-usage-components", "ui-settings-section-components"]
+
+  - id: ui-factory-usage-page
+    name: Usage page
+    kind: page-family
+    summary: "The Factory Dashboard's `/usage` route, which shows the combined T3 Code usage stored on the Factory Host across Development Sandboxes and Modal Profiles."
+    code:
+      - "dashboard/apps/web/app/usage/page.tsx"
+      - "dashboard/apps/web/lib/usage.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0156", "0169", "0171", "0172"]
+    terms: ["Recorded Usage", "Modal Workspace"]
+    related: ["ui-quota-usage-components"]
+
+  - id: ui-factory-testing-pages
+    name: Testing pages
+    kind: page-family
+    summary: "The Factory Dashboard's `/testing` route and its `/testing/runs/[id]` detail page, which show the Test Runs of each Testing Component with their recorded reports."
+    code:
+      - "dashboard/apps/web/app/testing/page.tsx"
+      - "dashboard/apps/web/app/testing/runs/[id]/page.tsx"
+      - "dashboard/apps/web/lib/dashboard/testing"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0183", "0187"]
+    terms: ["Test Run", "Testing Component", "Testing Worker", "Prepared Dashboard Build"]
+    related: ["ui-testing-components"]
+
+  - id: ui-factory-automations-pages
+    name: Automations pages
+    kind: page-family
+    summary: "The Factory Dashboard's `/automations` route group: the Issues browser, the Automation Tasks page, and the Automation Runs list and run view."
+    code:
+      - "dashboard/apps/web/app/automations/page.tsx"
+      - "dashboard/apps/web/app/automations/tasks/page.tsx"
+      - "dashboard/apps/web/app/automations/runs/page.tsx"
+      - "dashboard/apps/web/app/automations/runs/[runId]/page.tsx"
+      - "dashboard/apps/web/lib/dashboard/automations.ts"
+      - "dashboard/apps/web/lib/dashboard/automation-inbox.ts"
+      - "dashboard/apps/web/lib/dashboard/automation-dependency-graph.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/issue-workspace.md"
+    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203"]
+    terms: ["Issues browser", "Automation Task", "Automation Run", "Repository Settings", "Issue Dependency Graph"]
+    related: ["ui-automation-components", "ui-factory-issue-workspace-page"]
+
+  - id: ui-factory-issue-workspace-page
+    name: Issue Workspace
+    kind: page-family
+    summary: "The Factory Dashboard's `/automations/issues/[number]` page, which shows one GitHub Issue with its Issue Verification Session, reviewed actions and implementation status."
+    code:
+      - "dashboard/apps/web/app/automations/issues/[number]/page.tsx"
+      - "dashboard/apps/web/lib/dashboard/issue-workspace.ts"
+      - "dashboard/apps/web/lib/dashboard/issue-workspace-actions.ts"
+      - "dashboard/apps/web/lib/dashboard/issue-workspace-implementation.ts"
+      - "dashboard/apps/web/lib/dashboard/issue-workspace-rounds.ts"
+      - "dashboard/apps/web/lib/dashboard/issue-workspace-types.ts"
+      - "dashboard/apps/web/lib/dashboard/issue-links.ts"
+    docs:
+      - "docs/guides/issue-workspace.md"
+      - "dashboard/README.md"
+    adrs: ["0170", "0176"]
+    terms: ["Issue Workspace", "Review issue", "Issue Verification Session", "Verification Round", "Implementation Authorization", "Reviewed Proposal"]
+    related: ["ui-issue-workspace-components", "ui-factory-automations-pages"]
+
+  - id: ui-factory-settings-page
+    name: Factory Settings
+    kind: page-family
+    summary: "The Factory Dashboard's `/settings` route, a single-section Factory Settings workspace with a sidebar that switches between its sections."
+    code:
+      - "dashboard/apps/web/app/settings/page.tsx"
+      - "dashboard/apps/web/lib/dashboard/factory-settings.ts"
+      - "dashboard/apps/web/lib/dashboard/connections.ts"
+      - "dashboard/apps/web/lib/dashboard/host-config.ts"
+      - "dashboard/apps/web/lib/dashboard/modal-profile.ts"
+      - "dashboard/apps/web/lib/dashboard/settings-transfer.ts"
+      - "dashboard/apps/web/lib/dashboard/drive-backup.ts"
+      - "dashboard/apps/web/lib/dashboard/credentials-transfer.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/control-plane.md"
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185"]
+    terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "Credentials Transfer"]
+    related: ["ui-settings-shell-components", "ui-settings-section-components", "ui-settings-connection-components"]
+
+  - id: ui-factory-api-routes
+    name: Factory Dashboard API routes
+    kind: page-family
+    summary: "Same-origin route handlers under the Factory Dashboard's `/api` that forward browser requests to the Factory Backend behind Basic auth, plus the unauthenticated health route."
+    code:
+      - "dashboard/apps/web/app/api/[...path]/route.ts"
+      - "dashboard/apps/web/app/api/health/route.ts"
+      - "dashboard/apps/web/lib/control-plane.ts"
+      - "dashboard/apps/web/lib/auth.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/control-plane.md"
+    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    terms: ["Factory Backend", "Factory Dashboard"]
+    related: ["ui-factory-shell"]
+
+  # ---------------------------------------------------------------
+  # Factory Dashboard: shell (layout, navigation, hosts, tokens)
+  # ---------------------------------------------------------------
+  - id: ui-factory-shell
+    name: Factory Dashboard shell
+    kind: shell
+    summary: "The root layout, header with page navigation, search and service links, and the Basic-auth middleware that wrap every Factory Dashboard page."
+    code:
+      - "dashboard/apps/web/app/layout.tsx"
+      - "dashboard/apps/web/components/dashboard-shell.tsx"
+      - "dashboard/apps/web/components/search-query.tsx"
+      - "dashboard/apps/web/components/quota-indicator.tsx"
+      - "dashboard/apps/web/components/quota-provider.tsx"
+      - "dashboard/apps/web/components/instance-role.tsx"
+      - "dashboard/apps/web/lib/factory-links.ts"
+      - "dashboard/apps/web/hooks/use-factory-versions.ts"
+      - "dashboard/apps/web/lib/env.ts"
+      - "dashboard/apps/web/middleware.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/control-plane.md"
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203"]
+    terms: ["Factory Dashboard", "Resources Dashboard", "Deployment Dashboard", "Factory Docs"]
+    related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
+
+  - id: ui-factory-state-modules
+    name: Factory Dashboard state modules
+    kind: shell
+    summary: "The DashboardHost provider and the framework-free domain modules under lib/dashboard that own each page's fetching, polling and mutations."
+    code:
+      - "dashboard/apps/web/components/dashboard-host.tsx"
+      - "dashboard/apps/web/hooks/use-dashboard.ts"
+      - "dashboard/apps/web/hooks/use-module.ts"
+      - "dashboard/apps/web/lib/dashboard"
+      - "dashboard/apps/web/lib/host-direct.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
+    related: ["ui-factory-shell", "ui-factory-components"]
+
+  - id: ui-factory-dialog-feedback-hosts
+    name: Dialog and feedback hosts
+    kind: shell
+    summary: "The dialog host, toast viewport and confirm dialog through which Factory Dashboard pages open modals and report results, plus the blocked notice that explains a disabled feature."
+    code:
+      - "dashboard/apps/web/components/dialog-host.tsx"
+      - "dashboard/apps/web/components/feedback-viewport.tsx"
+      - "dashboard/apps/web/components/toast.tsx"
+      - "dashboard/apps/web/components/confirm-dialog.tsx"
+      - "dashboard/apps/web/components/blocked-notice.tsx"
+      - "dashboard/apps/web/hooks/use-dialogs.ts"
+      - "dashboard/apps/web/lib/dashboard/feedback.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0096", "0119", "0121", "0166"]
+    terms: ["Factory Dashboard"]
+    related: ["ui-sandbox-dialog-components", "ui-factory-state-modules"]
+
+  - id: ui-factory-design-tokens
+    name: Factory Dashboard design tokens
+    kind: shell
+    summary: "The Tailwind `@theme` colour and radius tokens that Factory Dashboard components read, declared in `app/globals.css`. The Deployment Dashboard and the App Template web base keep byte-identical copies, which `sandboxes/tests/test_stylesheet_copies.py` holds equal."
+    code:
+      - "dashboard/apps/web/app/globals.css"
+      - "sandboxes/tests/test_stylesheet_copies.py"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0145", "0148", "0207"]
+    terms: ["Factory Dashboard"]
+    related: ["ui-factory-shell"]
+
+  # ---------------------------------------------------------------
+  # Factory Dashboard: component families
+  # ---------------------------------------------------------------
+  - id: ui-factory-components
+    name: Factory Dashboard components
+    kind: component-family
+    summary: "The Factory Dashboard's shared React component library, covering page bodies, sign-in cards, dialogs, panels and shell widgets, rendered inside its Next.js app."
+    code:
+      - "dashboard/apps/web/components"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0096", "0119", "0121"]
+    terms: ["Factory Dashboard"]
+    related: ["ui-factory-shell", "ui-factory-state-modules"]
+
+  - id: ui-provider-sign-in-components
+    name: Provider sign-in components
+    kind: component-family
+    summary: "Cards, panels and pages for the Codex, Claude, Antigravity and OpenCode Sign-ins, the Factory Host Sign-ins and the Providers tab list."
+    code:
+      - "dashboard/apps/web/components/codex-sign-in-card.tsx"
+      - "dashboard/apps/web/components/claude-sign-in-card.tsx"
+      - "dashboard/apps/web/components/antigravity-sign-in-card.tsx"
+      - "dashboard/apps/web/components/antigravity-sign-ins-page.tsx"
+      - "dashboard/apps/web/components/opencode-sign-in-card.tsx"
+      - "dashboard/apps/web/components/opencode-sign-in-page.tsx"
+      - "dashboard/apps/web/components/opencode-sign-in-panel.tsx"
+      - "dashboard/apps/web/components/opencode-provider-panel.tsx"
+      - "dashboard/apps/web/components/provider-sign-in-card.tsx"
+      - "dashboard/apps/web/components/provider-sign-ins-page.tsx"
+      - "dashboard/apps/web/components/host-sign-ins-page.tsx"
+      - "dashboard/apps/web/components/local-factory-status-notice.tsx"
+      - "dashboard/apps/web/components/pool-prefix-setting.tsx"
+      - "dashboard/apps/web/components/provider-tabs.tsx"
+      - "dashboard/apps/web/components/provider-tab-list.tsx"
+      - "dashboard/apps/web/components/provider-ui.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0117", "0125", "0126", "0204", "0206"]
+    terms: ["Sign-in", "Codex Sign-in", "Claude Sign-in", "Antigravity Sign-in", "OpenCode Sign-in", "Factory Host Sign-in", "Sign-in Pool"]
+    related: ["ui-factory-providers-route"]
+
+  - id: ui-device-sign-in-components
+    name: Device Sign-in components
+    kind: component-family
+    summary: "The Device Sign-ins section that manages one Codex Sign-in per operator-selected T3 Connect host, with its hook and Basic-authenticated API client."
+    code:
+      - "dashboard/apps/web/components/device-sign-ins-section.tsx"
+      - "dashboard/apps/web/hooks/use-device-sign-ins.ts"
+      - "dashboard/apps/web/lib/device-sign-ins-api.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0163", "0186", "0205"]
+    terms: ["Device Sign-in", "Trusted Device"]
+    related: ["ui-factory-providers-route"]
+
+  - id: ui-t3-connect-components
+    name: T3 Connect and Trusted Device components
+    kind: component-family
+    summary: "Controls, device panels, pairing-link lists and link modals for the T3 Connect Account, Trusted Devices and Tailscale, used by the Sandboxes page and the launch dialogs."
+    code:
+      - "dashboard/apps/web/components/t3-connect-controls.tsx"
+      - "dashboard/apps/web/components/t3-connect-devices-panel.tsx"
+      - "dashboard/apps/web/components/t3-pairing-links-list.tsx"
+      - "dashboard/apps/web/components/modals/t3-links-modal.tsx"
+      - "dashboard/apps/web/components/modals/host-t3-links-modal.tsx"
+      - "dashboard/apps/web/components/modals/trusted-device-t3-links-modal.tsx"
+      - "dashboard/apps/web/hooks/use-trusted-devices.ts"
+      - "dashboard/apps/web/hooks/use-tailscale.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0114", "0167", "0186", "0205"]
+    terms: ["T3 Connect Account", "T3 Connect Link", "Pairing URL", "Trusted Device", "Tailscale Connection", "Tailnet Scan"]
+    related: ["ui-factory-sandboxes-page", "ui-settings-connection-components"]
+
+  - id: ui-automation-components
+    name: Automation components
+    kind: component-family
+    summary: "Components for the Issues browser, the Automation Tasks page, the Issue Dependency Graph and the Automation Run views."
+    code:
+      - "dashboard/apps/web/components/automation-inbox-page.tsx"
+      - "dashboard/apps/web/components/automations-page.tsx"
+      - "dashboard/apps/web/components/automation-dependency-graph.tsx"
+      - "dashboard/apps/web/components/automation-registration-credentials.tsx"
+      - "dashboard/apps/web/components/automation-live-run.tsx"
+      - "dashboard/apps/web/components/automation-run-canvas.tsx"
+      - "dashboard/apps/web/components/automation-run-details.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203"]
+    terms: ["Issues browser", "Automation Task", "Automation Run", "Issue Dependency Graph"]
+    related: ["ui-factory-automations-pages"]
+
+  - id: ui-issue-workspace-components
+    name: Issue Workspace components
+    kind: component-family
+    summary: "The panels of the Issue Workspace page: its page body, verification panel and rounds, implementation panel and reviewed actions."
+    code:
+      - "dashboard/apps/web/components/issue-workspace-page.tsx"
+      - "dashboard/apps/web/components/issue-verification-panel.tsx"
+      - "dashboard/apps/web/components/issue-verification-rounds.tsx"
+      - "dashboard/apps/web/components/issue-implementation-panel.tsx"
+      - "dashboard/apps/web/components/issue-reviewed-actions.tsx"
+    docs:
+      - "docs/guides/issue-workspace.md"
+    adrs: ["0170", "0176"]
+    terms: ["Issue Workspace", "Review issue", "Issue Verification Session", "Verification Round", "Reviewed Proposal", "Implementation Authorization"]
+    related: ["ui-factory-issue-workspace-page"]
+
+  - id: ui-builder-components
+    name: Builder components
+    kind: component-family
+    summary: "The Builder page's grid of Builder Workspaces, sandbox picker, launch progress card and Setup Checklist."
+    code:
+      - "dashboard/apps/web/components/builder/factory-app-grid.tsx"
+      - "dashboard/apps/web/components/builder/sandbox-picker.tsx"
+      - "dashboard/apps/web/components/builder/launch-progress-card.tsx"
+      - "dashboard/apps/web/components/builder/setup-checklist.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0097", "0121", "0129"]
+    terms: ["Builder", "Builder Workspace", "Setup Checklist", "Development Sandbox"]
+    related: ["ui-factory-builder-page"]
+
+  - id: ui-model-fallback-components
+    name: Model Fallback components
+    kind: component-family
+    summary: "Controls for Model Fallback enrollment, sequence editing, existing threads and app recovery, shown on the Builder page and in Factory Settings."
+    code:
+      - "dashboard/apps/web/components/model-fallback/app-recovery.tsx"
+      - "dashboard/apps/web/components/model-fallback/builder-control.tsx"
+      - "dashboard/apps/web/components/model-fallback/enrollment-control.tsx"
+      - "dashboard/apps/web/components/model-fallback/existing-threads.tsx"
+      - "dashboard/apps/web/components/model-fallback/sequence-editor.tsx"
+    docs:
+      - "docs/guides/model-fallback.md"
+    adrs: ["0146"]
+    terms: ["Model Fallback", "Fallback Enrollment", "Fallback Sequence"]
+    related: ["ui-factory-builder-page", "ui-settings-section-components"]
+
+  - id: ui-settings-shell-components
+    name: Factory Settings shell components
+    kind: component-family
+    summary: "The Factory Settings view, sidebar, section navigation, section registry and draft store that keep each section's unsaved edits."
+    code:
+      - "dashboard/apps/web/components/settings/settings-view.tsx"
+      - "dashboard/apps/web/components/settings/settings-sidebar.tsx"
+      - "dashboard/apps/web/components/settings/section-nav.tsx"
+      - "dashboard/apps/web/components/settings/sections.ts"
+      - "dashboard/apps/web/components/settings/settings-drafts.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0145"]
+    terms: ["Factory Settings"]
+    related: ["ui-factory-settings-page"]
+
+  - id: ui-settings-section-components
+    name: Factory Settings section panels
+    kind: component-family
+    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, Work on Issues, Model Fallback, quota refresher, providers, devices, backup and connections."
+    code:
+      - "dashboard/apps/web/components/settings/general-section.tsx"
+      - "dashboard/apps/web/components/settings/prompts-section.tsx"
+      - "dashboard/apps/web/components/settings/host-defaults-section.tsx"
+      - "dashboard/apps/web/components/settings/orchestration-section.tsx"
+      - "dashboard/apps/web/components/settings/orchestration-schema-field.tsx"
+      - "dashboard/apps/web/components/settings/work-on-issues-section.tsx"
+      - "dashboard/apps/web/components/settings/issue-improvement-section.tsx"
+      - "dashboard/apps/web/components/settings/model-fallback-section.tsx"
+      - "dashboard/apps/web/components/settings/quota-refresher-section.tsx"
+      - "dashboard/apps/web/components/settings/providers-section.tsx"
+      - "dashboard/apps/web/components/settings/devices-section.tsx"
+      - "dashboard/apps/web/components/settings/backup-transfer-section.tsx"
+      - "dashboard/apps/web/components/settings/connections-section.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203"]
+    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers"]
+    related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components", "ui-model-fallback-components"]
+
+  - id: ui-settings-connection-components
+    name: Factory Settings connection cards
+    kind: component-family
+    summary: "Connection cards in Factory Settings for Modal Profiles, GitHub, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys and transfers."
+    code:
+      - "dashboard/apps/web/components/settings/modal-profiles-card.tsx"
+      - "dashboard/apps/web/components/settings/github-access-card.tsx"
+      - "dashboard/apps/web/components/settings/factory-host-card.tsx"
+      - "dashboard/apps/web/components/settings/config-store-card.tsx"
+      - "dashboard/apps/web/components/settings/cloudflare-tunnel-card.tsx"
+      - "dashboard/apps/web/components/settings/resource-plane-card.tsx"
+      - "dashboard/apps/web/components/settings/vercel-card.tsx"
+      - "dashboard/apps/web/components/settings/vercel-usage-card.tsx"
+      - "dashboard/apps/web/components/settings/tailscale-card.tsx"
+      - "dashboard/apps/web/components/settings/tailscale-policy-example.tsx"
+      - "dashboard/apps/web/components/settings/opencode-connections-card.tsx"
+      - "dashboard/apps/web/components/settings/context7-connect.tsx"
+      - "dashboard/apps/web/components/settings/staging-key-card.tsx"
+      - "dashboard/apps/web/components/settings/connection-fields.tsx"
+      - "dashboard/apps/web/components/settings/credentials-transfer-card.tsx"
+      - "dashboard/apps/web/components/settings/drive-backup-card.tsx"
+      - "dashboard/apps/web/components/settings/restore-usage-card.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205"]
+    terms: ["Connection", "Modal Profile", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection"]
+    related: ["ui-factory-settings-page", "ui-t3-connect-components"]
+
+  - id: ui-projects-components
+    name: Projects components
+    kind: component-family
+    summary: "The Projects page body and its panels for repository adoption, detection, method, status, environments, integration, Implementation Comparison and Vercel."
+    code:
+      - "dashboard/apps/web/components/projects-page.tsx"
+      - "dashboard/apps/web/components/projects/connect-repo-panel.tsx"
+      - "dashboard/apps/web/components/projects/project-detection-panel.tsx"
+      - "dashboard/apps/web/components/projects/project-method-panel.tsx"
+      - "dashboard/apps/web/components/projects/project-status-panel.tsx"
+      - "dashboard/apps/web/components/projects/project-environments-panel.tsx"
+      - "dashboard/apps/web/components/projects/project-integration-panel.tsx"
+      - "dashboard/apps/web/components/projects/project-comparison-panel.tsx"
+      - "dashboard/apps/web/components/projects/project-vercel-panel.tsx"
+    docs:
+      - "docs/guides/connecting-projects.md"
+    adrs: ["0180", "0181", "0182", "0194", "0208"]
+    terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Comparison Report", "Project Absorption Proposal", "Vercel Hosting"]
+    related: ["ui-factory-projects-page"]
+
+  - id: ui-scratchpad-components
+    name: Scratchpad components
+    kind: component-family
+    summary: "The Scratchpad page's Issues section, issue form and open-issues panel, which show Issue Drafts and the saved list of one repository's issues."
+    code:
+      - "dashboard/apps/web/components/scratchpad/issues-section.tsx"
+      - "dashboard/apps/web/components/scratchpad/issue-form.tsx"
+      - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203"]
+    terms: ["Issue Draft", "Repository Catalog", "Work on Issues Template", "Issue Improvement Prompt"]
+    related: ["ui-factory-scratchpad-page"]
+
+  - id: ui-decisions-components
+    name: Decisions components
+    kind: component-family
+    summary: "The Decisions page body and the Decision card that shows each Decision's exact text, digest and answer controls."
+    code:
+      - "dashboard/apps/web/components/decisions-page.tsx"
+      - "dashboard/apps/web/components/decision-card.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208"]
+    terms: ["Decision", "Decisions inbox"]
+    related: ["ui-factory-decisions-page", "ui-factory-projects-page"]
+
+  - id: ui-quota-usage-components
+    name: Quota and usage components
+    kind: component-family
+    summary: "The quota run history, usage view and usage trend components used by the Quotas and Usage pages."
+    code:
+      - "dashboard/apps/web/components/quota-run-history.tsx"
+      - "dashboard/apps/web/components/usage-view.tsx"
+      - "dashboard/apps/web/components/usage-trend.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0104", "0127", "0131", "0169", "0171", "0172"]
+    terms: ["Quota Refresher", "Scheduled Refresher Run", "Recorded Usage"]
+    related: ["ui-factory-quotas-page", "ui-factory-usage-page"]
+
+  - id: ui-testing-components
+    name: Testing components
+    kind: component-family
+    summary: "The Testing overview and Test Run detail views."
+    code:
+      - "dashboard/apps/web/components/testing-overview.tsx"
+      - "dashboard/apps/web/components/testing-run-detail.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0183", "0187"]
+    terms: ["Test Run", "Testing Component", "Testing Worker"]
+    related: ["ui-factory-testing-pages"]
+
+  - id: ui-sandbox-dialog-components
+    name: Launch and snapshot dialogs
+    kind: component-family
+    summary: "The fresh-launch, launch-option, launch-result, launch sign-in preview, snapshot create and snapshot launch dialogs, opened from the Factory Dashboard header and the Sandboxes and Snapshots pages."
+    code:
+      - "dashboard/apps/web/components/modals/fresh-sandbox-modal.tsx"
+      - "dashboard/apps/web/components/modals/launch-option-controls.tsx"
+      - "dashboard/apps/web/components/modals/launch-result-modal.tsx"
+      - "dashboard/apps/web/components/modals/launch-sign-in-preview.tsx"
+      - "dashboard/apps/web/components/modals/snapshot-create-modal.tsx"
+      - "dashboard/apps/web/components/modals/snapshot-launch-modal.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0049", "0118", "0150", "0161", "0166"]
+    terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
+    related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
+
+  - id: ui-sandbox-inventory-components
+    name: Sandbox inventory components
+    kind: component-family
+    summary: "The lifespan progress bar and the Monthly Free Credits view, with usage and Applied Credits per Modal Profile, that the Sandboxes page shows."
+    code:
+      - "dashboard/apps/web/components/sandbox-lifespan.tsx"
+      - "dashboard/apps/web/components/monthly-credits.tsx"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0119", "0121", "0133"]
+    terms: ["Development Sandbox", "Modal Workspace", "Monthly Free Credits", "Applied Credits"]
+    related: ["ui-factory-sandboxes-page"]
+
+  # ---------------------------------------------------------------
+  # Deployment Dashboard (dashboard-deployer)
+  # ---------------------------------------------------------------
+  - id: ui-deployment-console-page
+    name: Deployment console
+    kind: page-family
+    summary: "The Deployment Dashboard's `/` console, which triggers and watches GitHub `main` deployments of the Factory Dashboard, Resources Dashboard and Factory Docs."
+    code:
+      - "dashboard-deployer/app/page.tsx"
+      - "dashboard-deployer/components/deployer-console.tsx"
+      - "dashboard-deployer/lib/deployment-controls.ts"
+      - "dashboard-deployer/lib/commit-comparison.ts"
+      - "dashboard-deployer/lib/deploy-types.ts"
+      - "dashboard-deployer/lib/webmcp"
+    docs:
+      - "dashboard-deployer/README.md"
+      - "docs/guides/deployment-backend.md"
+    adrs: ["0099", "0107", "0151", "0159", "0203"]
+    terms: ["Deployment Dashboard", "Deploy Kind", "Commit Comparison", "Latest Main Commit", "Commits Behind Main"]
+    related: ["ui-deployment-components", "ui-deployment-api-routes"]
+
+  - id: ui-deployment-api-routes
+    name: Deployment Dashboard API routes
+    kind: page-family
+    summary: "Same-origin route handlers under the Deployment Dashboard's `/api` that proxy status, deploy, retry and commit requests to the Deployment Backend."
+    code:
+      - "dashboard-deployer/app/api"
+      - "dashboard-deployer/lib/control-plane.ts"
+      - "dashboard-deployer/lib/auth.ts"
+    docs:
+      - "dashboard-deployer/README.md"
+      - "docs/guides/deployment-backend.md"
+    adrs: ["0099", "0100", "0112", "0151", "0185"]
+    terms: ["Deployment Backend", "Factory Docs", "Commit Comparison"]
+    related: ["ui-deployment-console-page"]
+
+  - id: ui-deployment-shell
+    name: Deployment Dashboard shell
+    kind: shell
+    summary: "The root layout, Basic-auth middleware and environment wiring of the Deployment Dashboard, run as a Factory Host container or hosted on Vercel."
+    code:
+      - "dashboard-deployer/app/layout.tsx"
+      - "dashboard-deployer/middleware.ts"
+      - "dashboard-deployer/lib/env.ts"
+    docs:
+      - "dashboard-deployer/README.md"
+    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    terms: ["Deployment Dashboard", "App Base Domain"]
+    related: ["ui-deployment-design-tokens", "ui-deployment-console-page"]
+
+  - id: ui-deployment-design-tokens
+    name: Deployment Dashboard design tokens
+    kind: shell
+    summary: "The Tailwind `@theme` colour and radius tokens that Deployment Dashboard components read, declared in `app/globals.css`, a byte-identical copy of the Factory Dashboard's file (`sandboxes/tests/test_stylesheet_copies.py` keeps them equal)."
+    code:
+      - "dashboard-deployer/app/globals.css"
+      - "sandboxes/tests/test_stylesheet_copies.py"
+    docs:
+      - "dashboard-deployer/README.md"
+    adrs: ["0145", "0148", "0207"]
+    terms: ["Deployment Dashboard"]
+    related: ["ui-deployment-shell"]
+
+  - id: ui-deployment-components
+    name: Deployment Dashboard components
+    kind: component-family
+    summary: "The Deployment Dashboard's component library: the deployer console and the Commit Comparison panel."
+    code:
+      - "dashboard-deployer/components"
+    docs:
+      - "dashboard-deployer/README.md"
+    adrs: ["0099", "0159"]
+    terms: ["Deployment Dashboard", "Commit Comparison"]
+    related: ["ui-deployment-console-page"]
+
+  # ---------------------------------------------------------------
+  # Resources Dashboard (resource-plane/apps/web)
+  # ---------------------------------------------------------------
+  - id: ui-resources-home-page
+    name: Resources Dashboard home
+    kind: page-family
+    summary: "The Resources Dashboard's `/` home page, which lists Resource Plane Projects with their stats and creates new ones."
+    code:
+      - "resource-plane/apps/web/app/page.tsx"
+      - "resource-plane/apps/web/app/dashboard-home.tsx"
+    docs:
+      - "resource-plane/README.md"
+      - "docs/architecture/resource-plane.md"
+    adrs: ["0078", "0081", "0107"]
+    terms: ["Resources Dashboard", "Resource Plane Project"]
+    related: ["ui-resources-components", "ui-resources-project-page"]
+
+  - id: ui-resources-ingress-page
+    name: Resources ingress page
+    kind: page-family
+    summary: "The Resources Dashboard's `/ingress` page, which inspects and edits Host Ingress Proxy routes and raw configuration on the Factory Host."
+    code:
+      - "resource-plane/apps/web/app/ingress/page.tsx"
+      - "resource-plane/apps/web/app/ingress/ingress-client.tsx"
+    docs:
+      - "docs/architecture/resource-plane.md"
+      - "resource-plane/README.md"
+    adrs: ["0085", "0088", "0109"]
+    terms: ["Host Ingress Proxy", "Resources Dashboard"]
+    related: ["ui-resources-ingress-components"]
+
+  - id: ui-resources-project-page
+    name: Resource Plane Project page
+    kind: page-family
+    summary: "The Resources Dashboard's `/projects/[projectId]` page, which manages one project's databases, object storage, SQL Scratchpad and Object Browser."
+    code:
+      - "resource-plane/apps/web/app/projects/[projectId]/page.tsx"
+      - "resource-plane/apps/web/app/projects/[projectId]/project-detail-client.tsx"
+      - "resource-plane/apps/web/app/actions.ts"
+      - "resource-plane/apps/web/lib/database-helpers.ts"
+      - "resource-plane/apps/web/lib/storage-helpers.ts"
+    docs:
+      - "resource-plane/docs/adr/0006-in-dashboard-scratchpad-and-browser.md"
+      - "resource-plane/docs/adr/0014-typed-confirmation-for-dashboard-deletion.md"
+      - "docs/guides/storage-recovery.md"
+    adrs: ["0078", "0079", "0101"]
+    terms: ["Resource Plane Project", "Database", "Object Storage", "SQL Scratchpad", "Object Browser", "Storage Credentials", "Resource Provisioning"]
+    related: ["ui-resources-project-panels", "ui-resources-components"]
+
+  - id: ui-resources-mcp-route
+    name: Resources API MCP route
+    kind: page-family
+    summary: "The `/mcp` and `/api/mcp` route group, a JSON-RPC route handler for the Resources API rather than a page."
+    code:
+      - "resource-plane/apps/web/app/mcp/route.ts"
+      - "resource-plane/apps/web/app/api/mcp/route.ts"
+      - "resource-plane/apps/web/routes/mcp.ts"
+    docs:
+      - "resource-plane/README.md"
+      - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    terms: ["Resources API", "Admin Token"]
+    related: ["ui-resources-api-routes"]
+
+  - id: ui-resources-api-routes
+    name: Resources Dashboard API routes
+    kind: page-family
+    summary: "The `/api` route handlers for the health check, CA certificate download and ingress summary that the Resources Dashboard and its clients call."
+    code:
+      - "resource-plane/apps/web/app/api/health/route.ts"
+      - "resource-plane/apps/web/app/api/ca.crt/route.ts"
+      - "resource-plane/apps/web/app/api/ingress/summary/route.ts"
+    docs:
+      - "resource-plane/README.md"
+      - "resource-plane/docs/adr/0020-encryption-in-transit-for-remote-postgres.md"
+    adrs: ["0081", "0109"]
+    terms: ["Resources API", "Host Ingress Proxy"]
+    related: ["ui-resources-shell", "ui-resources-mcp-route"]
+
+  # ---------------------------------------------------------------
+  # Resources Dashboard: shell
+  # ---------------------------------------------------------------
+  - id: ui-resources-shell
+    name: Resources Dashboard shell
+    kind: shell
+    summary: "The root layout, status header with theme toggle, hydration helper and Basic-auth middleware that wrap every Resources Dashboard page at `resources.<APPS_BASE_DOMAIN>`."
+    code:
+      - "resource-plane/apps/web/app/layout.tsx"
+      - "resource-plane/apps/web/components/Header.tsx"
+      - "resource-plane/apps/web/components/ThemeToggle.tsx"
+      - "resource-plane/apps/web/lib/useHydrated.ts"
+      - "resource-plane/apps/web/middleware.ts"
+      - "resource-plane/apps/web/lib/auth-middleware.ts"
+    docs:
+      - "resource-plane/README.md"
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    terms: ["Resources Dashboard", "Resources Dashboard Credentials", "App Base Domain"]
+    related: ["ui-resources-design-tokens", "ui-resources-components"]
+
+  - id: ui-resources-design-tokens
+    name: Resources Dashboard design tokens
+    kind: shell
+    summary: "The `:root` custom properties and `@theme inline` mappings that style the Resources Dashboard, declared in `app/globals.css`."
+    code:
+      - "resource-plane/apps/web/app/globals.css"
+    docs:
+      - "resource-plane/AGENTS.md"
+    adrs: ["0081", "0107"]
+    terms: ["Resources Dashboard"]
+    related: ["ui-resources-shell"]
+
+  # ---------------------------------------------------------------
+  # Resources Dashboard: component families
+  # ---------------------------------------------------------------
+  - id: ui-resources-components
+    name: Resources Dashboard components
+    kind: component-family
+    summary: "The Resources Dashboard's component library: header, theme toggle, hydrated button, SQL Scratchpad and Object Browser panels, CA certificate section and ingress components."
+    code:
+      - "resource-plane/apps/web/components"
+    docs:
+      - "resource-plane/README.md"
+    adrs: ["0081", "0107"]
+    terms: ["Resources Dashboard", "SQL Scratchpad", "Object Browser"]
+    related: ["ui-resources-shell", "ui-resources-ingress-components", "ui-resources-project-panels"]
+
+  - id: ui-resources-ingress-components
+    name: Resources ingress components
+    kind: component-family
+    summary: "The diagnostics, origin badge, raw editor and structured-routes panels that the ingress page composes."
+    code:
+      - "resource-plane/apps/web/components/ingress/IngressDiagnosticsPanel.tsx"
+      - "resource-plane/apps/web/components/ingress/OriginBadge.tsx"
+      - "resource-plane/apps/web/components/ingress/RawEditorPanel.tsx"
+      - "resource-plane/apps/web/components/ingress/StructuredRoutesPanel.tsx"
+    docs:
+      - "docs/architecture/resource-plane.md"
+    adrs: ["0085", "0088", "0109"]
+    terms: ["Host Ingress Proxy"]
+    related: ["ui-resources-ingress-page"]
+
+  - id: ui-resources-project-panels
+    name: Resource Plane Project panels
+    kind: component-family
+    summary: "The lazily loaded SQL Scratchpad and Object Browser panels, the CA certificate section and the hydration-safe button that the project page uses."
+    code:
+      - "resource-plane/apps/web/components/SqlScratchpadPanel.tsx"
+      - "resource-plane/apps/web/components/ObjectBrowserPanel.tsx"
+      - "resource-plane/apps/web/components/CaCertificateSection.tsx"
+      - "resource-plane/apps/web/components/HydratedButton.tsx"
+    docs:
+      - "resource-plane/docs/adr/0006-in-dashboard-scratchpad-and-browser.md"
+      - "resource-plane/docs/adr/0016-hydration-affordance-and-bundle-splitting.md"
+    adrs: ["0081", "0107"]
+    terms: ["SQL Scratchpad", "Object Browser", "Object Storage", "Database"]
+    related: ["ui-resources-project-page"]

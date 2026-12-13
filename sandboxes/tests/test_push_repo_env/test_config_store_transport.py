@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from sandbox.factory_db import FactoryDatabase
 from sandbox.projects._record_store import ProjectRecordStore
-from scripts.push_repo_env import commit_to_env_store
+from scripts.push_repo_env import write_project_record
 
 
-def test_commit_to_env_store_writes_the_project_store(tmp_path):
+def test_write_project_record_writes_the_project_store(tmp_path):
     records = ProjectRecordStore(FactoryDatabase(tmp_path / "factory.db"))
-    sha = commit_to_env_store(
+    sha = write_project_record(
         owner="sFactory0",
         env_repo="config",
         path="env/my-app/default.env",
@@ -20,7 +20,7 @@ def test_commit_to_env_store_writes_the_project_store(tmp_path):
     assert sha == records.read("env/my-app/default.env").sha
     assert records.read("env/my-app/default.env").content == b"SOPS_CIPHERTEXT"
 
-    replaced = commit_to_env_store(
+    replaced = write_project_record(
         owner="sFactory0",
         env_repo="config",
         path="env/my-app/default.env",

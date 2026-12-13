@@ -137,6 +137,7 @@ def pull_repo_env(
 ) -> bool:
     """Pulls and decrypts environment secrets and Git identity from the Project Store.
 
+    A sandbox with no age key takes its bundle from the Factory Host instead of decrypting it (ADR 0208).
     ``name`` selects one named file instead (the only way to read ``staging.env``); see ``_pull_named_file``.
     """
     cwd = Path.cwd()

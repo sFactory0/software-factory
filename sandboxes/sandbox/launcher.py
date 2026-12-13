@@ -235,6 +235,7 @@ class SandboxLauncher:
                 creds.gh_org_name
             ),
             launch_api_env=launch_api_env,
+            modal_requested=req.modal, tunnel_requested=cloudflare_active,
             **secret_options,
         )
 
@@ -422,7 +423,7 @@ class SandboxLauncher:
         ssh_cmd, ssh_config_snippet = None, None
         instance_name = sandbox_name
         if ssh_info:
-            ssh_cmd = f"ssh -i ~/.ssh/modal_sandbox -o StrictHostKeyChecking=no -p {ssh_info[1]} root@{ssh_info[0]}"
+            ssh_cmd = f"ssh -i ~/.ssh/modal-sandbox -o StrictHostKeyChecking=no -p {ssh_info[1]} root@{ssh_info[0]}"
             ssh_config_snippet = generate_ssh_config_snippet(
                 instance_name=instance_name, ssh_host=ssh_info[0], ssh_port=ssh_info[1],
             )

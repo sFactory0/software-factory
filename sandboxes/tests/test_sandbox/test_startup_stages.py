@@ -156,6 +156,32 @@ def test_sops_stage_adds_staging_identity_without_replacing_or_persisting_it(tmp
     assert "AGE-TEST-STAGING" not in result.stdout
 
 
+@pytest.mark.skipif(BASH is None, reason="bash is not installed, so the startup scripts cannot be run")
+def test_sops_stage_does_not_claim_a_key_file_when_no_age_key_reaches_the_sandbox(tmp_path):
+    """ADR 0208: a project sandbox has no age key, so the stage must not say a key file was retained."""
+    stage = LOCAL_STARTUP_STAGES_DIR / "credentials" / "10-sops.sh"
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".bashrc").touch()
+    (tmp_path / "environment").touch()
+    (tmp_path / "profile.d").mkdir()
+    (tmp_path / "bin").mkdir()
+    script = stage.read_text(encoding="utf-8")
+    script = script.replace("/etc/environment", str(tmp_path / "environment"))
+    script = script.replace("/etc/profile.d", str(tmp_path / "profile.d"))
+    script = script.replace("/usr/local/bin", str(tmp_path / "bin"))
+    script = script.replace("/root/.config/sops/age/keys.txt", str(home / ".config" / "sops" / "age" / "keys.txt"))
+    result = subprocess.run(
+        [BASH, "-c", script],
+        env={"PATH": str(Path(BASH).parent), "HOME": str(home), "ENABLE_SOPS": "1"},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "retained in sandbox" not in result.stdout
+    assert "holds no age key file" in result.stdout
+    assert not (home / ".config" / "sops" / "age" / "keys.txt").exists()
+
+
 # --- sourcing from a function --------------------------------------------------------------------------------------
 
 HEREDOC = re.compile(r"<<-?\s*'?(?P<tag>\w+)'?")

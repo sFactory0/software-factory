@@ -2,6 +2,8 @@
 
 **Status**: Accepted and implemented for the items it names (Providers, Launch Options and Deploy Kinds are recorded in their own ADRs). Realizes principle 12 of `VISION.md`. Parent of [ADR 0149](0149-one-provider-registry.md), [ADR 0150](0150-launch-options-are-declared-once.md) and [ADR 0151](0151-deploy-jobs-are-declared-by-kind.md). Builds on the registry of [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md), the Factory Features of [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md) and the settings sections of [ADR 0145](0145-single-section-settings-sidebar-layout.md).
 
+**Amended by**: [ADR 0207](0207-data-files-are-read-by-people-and-agents.md), decision 1 (data files that people and agents read).
+
 A maintainer must be able to review and change how the factory works quickly. Where a fact is a branch on a name, a repeated list or a hand-copied documentation table, that means finding every copy. A review of the codebase found the same facts written in several places:
 
 - Provider titles in three modules, credential files in two, automation driver names in a third, and four separate `provider in {"codex", "claude"}` guards.

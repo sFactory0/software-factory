@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 
 import modal
+
+logger = logging.getLogger(__name__)
 
 _FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (
     "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
@@ -14,19 +17,17 @@ _FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (
     "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER", "DEPLOYMENT_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_KEY",
 )
 
+# The age private key and its SOPS name are not here: a launch delivers them only to factory-repository sandboxes
+# (ADR 0208 decision 1). Every sandbox gets AGE_RECIPIENT instead, derived from the same key.
 _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "GH_TOKEN",
     "GITHUB_TOKEN",
     "GH_ORG_NAME",
     "GH_ORG",
-    "CLOUDFLARE_TUNNEL_TOKEN",
     "OPENCODE_GO_API_KEY",
     "EXA_API_KEY",
     "CONTEXT7_API_KEY",
     "ANTIGRAVITY_TOKENS",
-    "AGE_PRIVATE_KEY",
-    "SOPS_AGE_KEY",
-    "MODAL_TOKENS",
     "RESOURCE_PLANE_DOMAIN",
     "RESOURCE_PLANE_ADMIN_TOKEN",
     "APPS_BASE_DOMAIN",
@@ -40,6 +41,14 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "CODEX_PROFILE_VOLUME_PREFIX",
     "CLAUDE_PROFILE_VOLUME_PREFIX",
 )
+
+# Factory-repository sandboxes only (ADR 0208 decision 1): the age key under its SOPS name.
+_FACTORY_REPOSITORY_ONLY_KEYS: tuple[str, ...] = ("SOPS_AGE_KEY",)
+
+# Launch secrets a launch carries only when it asks for them (ADR 0208 decision 4). They pass the filter like any
+# other name, and _withhold_unrequested removes them after every source has written, since the Host Configuration
+# overlay can write either one from the store.
+_REQUEST_GATED_KEYS: tuple[str, ...] = ("MODAL_TOKENS", "CLOUDFLARE_TUNNEL_TOKEN")
 
 # The credentials a Provider needs inside a sandbox, independent of the Sandbox Backend.
 _PROVIDER_LAUNCH_KEYS: frozenset[str] = frozenset(
@@ -69,6 +78,7 @@ _OPERATOR_ONLY_ENV_KEYS: frozenset[str] = frozenset(
         "CLOUDFLARE_ACCOUNT_ID",
         "AGE_PRIVATE_KEY",
         "SOPS_AGE_KEY",
+        "AGE_RECIPIENT",
         "STAGING_AGE_PRIVATE_KEY",
         "MODAL_TOKENS",
         "RESOURCE_PLANE_ADMIN_TOKEN",
@@ -94,6 +104,42 @@ def filter_repository_env(values: dict[str, str]) -> dict[str, str]:
     return {key: value for key, value in values.items() if key not in _OPERATOR_ONLY_ENV_KEYS}
 
 
+def _configuration_age_key(raw: dict[str, str], *, on_host: bool) -> str | None:
+    """The configuration-store key: the saved one on a Factory Host, else the launching environment's (ADR 0130)."""
+    if on_host:
+        from sandbox.host_config import age_private_key
+
+        return age_private_key()
+    return (raw.get("AGE_PRIVATE_KEY") or raw.get("SOPS_AGE_KEY") or "").strip() or None
+
+
+def _age_recipient(private_key: str | None) -> str | None:
+    """The public recipient of the configuration-store key, from the registry's own derivation (ADR 0208 decision 2)."""
+    if not private_key:
+        return None
+    from sandbox.host_config import REGISTRY
+
+    try:
+        return REGISTRY.get("age_private_key").public_value(private_key)
+    except Exception:  # noqa: BLE001 - a malformed key omits the recipient; the launch itself still proceeds
+        logger.warning("The configuration-store age key is malformed, so this launch sets no AGE_RECIPIENT.")
+        return None
+
+
+def _withhold_unrequested(
+    filtered: dict[str, str],
+    sources: dict[str, str],
+    *,
+    modal_requested: bool,
+    tunnel_requested: bool,
+) -> None:
+    """Drop each request-gated launch secret this launch did not ask for, whichever source wrote it (ADR 0208 decision 4)."""
+    for name, requested in (("MODAL_TOKENS", modal_requested), ("CLOUDFLARE_TUNNEL_TOKEN", tunnel_requested)):
+        if not requested:
+            filtered.pop(name, None)
+            sources.pop(name, None)
+
+
 def provider_launch_env(
     dotenv_file: Path,
     *,
@@ -104,6 +150,8 @@ def provider_launch_env(
     host_opencode: bool = False,
     host_config: bool = False,
     provider_only: bool = False,
+    modal_requested: bool = False,
+    tunnel_requested: bool = True,
     log_cb=None,
 ) -> dict[str, str]:
     """Resolves the Provider credentials a development sandbox receives.
@@ -131,11 +179,16 @@ def provider_launch_env(
     )
     factory_launch = is_factory_repository(target_repository_name, factory_repository)
     allowed = set(_SANDBOX_ENV_PASSTHROUGH_KEYS)
+    allowed.update(_REQUEST_GATED_KEYS)
     allowed.update(key.launch_env for key in REGISTRY.keys if key.launch_env)
     if factory_launch:
         # The bootstrap connection is the factory's own administration credential. Only the exact Factory
         # repository receives it; a saved Factory Host connection still overrides these values below.
         allowed.update(_FACTORY_HOST_ONLY_KEYS)
+        allowed.update(_FACTORY_REPOSITORY_ONLY_KEYS)
+    # Derived before the scope filter below removes the private key from project sandboxes (ADR 0208 decision 2).
+    on_host = host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
+    recipient = _age_recipient(_configuration_age_key(raw, on_host=on_host))
     filtered = {k: v for k, v in raw.items() if k in allowed}
     for key in REGISTRY.keys:
         if key.launch_env and not launch_scope_allows(
@@ -149,7 +202,7 @@ def provider_launch_env(
     if launch_api_env:
         filtered.update(launch_api_env)
     credential_sources: dict[str, str] = {}
-    if host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+    if on_host:
         from sandbox.host_config import apply_to_secrets
 
         # The store beats dotenv and process environment; an unset value removes a stale one.
@@ -158,9 +211,13 @@ def provider_launch_env(
             target_repository_name,
             credential_sources,
             factory_repository,
+            modal_requested=modal_requested,
         )
-        if credential_sources:
-            filtered["FACTORY_CREDENTIAL_SOURCES"] = json.dumps(credential_sources, sort_keys=True)
+    _withhold_unrequested(
+        filtered, credential_sources, modal_requested=modal_requested, tunnel_requested=tunnel_requested
+    )
+    if credential_sources:
+        filtered["FACTORY_CREDENTIAL_SOURCES"] = json.dumps(credential_sources, sort_keys=True)
     if host_antigravity and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         from sandbox.antigravity import AccountService
 
@@ -192,6 +249,9 @@ def provider_launch_env(
         filtered.pop("ANTIGRAVITY_CLIENT_SECRET", None)
     if provider_only:
         filtered = {key: value for key, value in filtered.items() if key in _PROVIDER_LAUNCH_KEYS and value}
+    if recipient:
+        # Every sandbox, OpenShell included, gets the recipient that push-repo-env encrypts to (ADR 0208 decision 2).
+        filtered["AGE_RECIPIENT"] = recipient
     return filtered
 
 
@@ -204,9 +264,15 @@ def build_sandbox_secrets(
     host_antigravity: bool = False,
     host_opencode: bool = False,
     host_config: bool = False,
+    modal_requested: bool = False,
+    tunnel_requested: bool = True,
     log_cb=None,
 ) -> list[modal.Secret]:
-    """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars."""
+    """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars.
+
+    ``modal_requested`` (``--modal``) and ``tunnel_requested`` (the Cloudflare tunnel is enabled) decide whether
+    the Modal Profiles and the tunnel token are delivered at all (ADR 0208 decision 4).
+    """
     filtered = provider_launch_env(
         dotenv_file,
         target_repository_name=target_repository_name,
@@ -215,6 +281,8 @@ def build_sandbox_secrets(
         host_antigravity=host_antigravity,
         host_opencode=host_opencode,
         host_config=host_config,
+        modal_requested=modal_requested,
+        tunnel_requested=tunnel_requested,
         log_cb=log_cb,
     )
     return [modal.Secret.from_dict(filtered)] if filtered else []

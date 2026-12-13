@@ -29,8 +29,8 @@ def resolve_age_recipient(recipient: str | None = None, *, age_key: str | None =
         except Exception:  # noqa: BLE001 - library errors must not expose the private key
             raise ValueError("Configured Age private key is malformed.") from None
     raise ValueError(
-        "Age recipient not configured. Pass --recipient, set AGE_RECIPIENT / "
-        "SOPS_AGE_RECIPIENT, or configure AGE_PRIVATE_KEY."
+        "Age recipient not configured. Pass --recipient or set AGE_RECIPIENT to the public key; "
+        "AGE_PRIVATE_KEY is also accepted."
     )
 
 
@@ -99,7 +99,7 @@ def run_sops_encrypt(
     dest_file.write_text(res.stdout, encoding="utf-8")
 
 
-def commit_to_env_store(
+def write_project_record(
     owner: str,
     env_repo: str,
     path: str,
@@ -108,10 +108,10 @@ def commit_to_env_store(
     commit_message: str | None = None,
     store: Any = None,
 ) -> str:
-    """Write an environment file to the Project Store.
+    """Write one environment record to the Factory Project Store, replacing its content (ADR 0182).
 
-    Project environments moved there from the Central Config Store (ADR 0182). The owner,
-    repository, and token arguments remain for the existing call shape and are not used.
+    ``owner``, ``env_repo`` and ``token`` are unused. They keep the call shape of the retired GitHub writer
+    that the push tooling still passes; nothing here writes to GitHub.
     """
     del owner, env_repo, token
     from sandbox.projects._remote_store import open_project_record_store
@@ -137,7 +137,7 @@ def _encrypt_and_commit(
     filename_override: str | None = None,
 ) -> str:
     enc = encrypt_fn or run_sops_encrypt
-    com = commit_fn or commit_to_env_store
+    com = commit_fn or write_project_record
     with tempfile.NamedTemporaryFile("w+", suffix=".env", delete=False) as tmp_enc:
         tmp_enc_path = Path(tmp_enc.name)
     try:

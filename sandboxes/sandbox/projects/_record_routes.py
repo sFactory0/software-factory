@@ -17,8 +17,15 @@ from sandbox.config_store import (
     ConfigStoreHTTPError,
 )
 from sandbox.decisions import DecisionStore, parse_decision
-from sandbox.env_store import resolve_gh_org, resolve_gh_token
+from sandbox.env_store import (
+    fetch_vault_env_bundle,
+    fetch_vault_git_identity,
+    resolve_age_key,
+    resolve_gh_org,
+    resolve_gh_token,
+)
 from sandbox.projects._record_store import default_project_record_store
+from sandbox.staging_env import is_staging_env_name
 
 router = APIRouter(tags=["projects"])
 
@@ -132,6 +139,74 @@ def list_record_tree(request: Request) -> dict:
             _deny()
         entries = [entry for entry in entries if _visible(scope, str(entry.get("path") or ""))]
     return {"entries": entries}
+
+
+_GIT_IDENTITY_KEYS = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL")
+
+
+def _own_repository(request: Request, requested: str | None) -> str:
+    """The credential's own repository. Only a repository-scoped sandbox credential reads a bundle (ADR 0208)."""
+    resolved = _scope_parts(request)
+    if resolved is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A repository-scoped sandbox credential is required to read a Project bundle.",
+        )
+    own = resolved[0].repository_name
+    if requested is not None and requested != own:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This sandbox credential cannot read the bundle of that repository.",
+        )
+    return own
+
+
+def _bundle_payload(bundle: dict, identity: dict) -> dict:
+    """The launch bundle as JSON. Each file's plaintext is base64-encoded, as the record read route encodes it."""
+    return {
+        "env_map_content": bundle.get("env_map_content"),
+        "mappings": [
+            [source, dest] for source, dest in bundle.get("mappings", []) if not is_staging_env_name(source)
+        ],
+        "files": {
+            name: base64.b64encode(content.encode("utf-8")).decode("ascii")
+            for name, content in bundle.get("files", {}).items()
+            if not is_staging_env_name(name)
+        },
+        "git_identity": {key: identity[key] for key in _GIT_IDENTITY_KEYS if identity.get(key)},
+    }
+
+
+@router.get("/api/project-records/bundle")
+def read_project_bundle(request: Request, repository: str | None = Query(default=None)) -> dict:
+    """The sandbox's own repository bundle, decrypted on the Factory Host (ADR 0208).
+
+    The bundle always belongs to the credential's repository. A ``repository`` that names another one is
+    refused with 403; it never selects the bundle. Staging Credentials are never included (ADR 0136).
+    This route must stay declared before the catch-all record read below.
+    """
+    own = _own_repository(request, repository)
+    host_key = resolve_age_key()
+    if host_key is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The Factory Host holds no configuration-store age key.",
+        )
+    try:
+        # The explicit host key keeps this route on the local decrypt path, whatever the process environment says.
+        bundle = fetch_vault_env_bundle(repo_name=own, age_key=host_key)
+    except Exception as exc:  # noqa: BLE001 - one error for every decryption or store failure
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Project bundle could not be read ({type(exc).__name__}).",
+        ) from None
+    if bundle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project bundle was not found.")
+    try:
+        identity = fetch_vault_git_identity(repo_name=own, age_key=host_key) or {}
+    except Exception:  # noqa: BLE001 - a damaged git.env does not block the environment files, as in pull-repo-env
+        identity = {}
+    return _bundle_payload(bundle, identity)
 
 
 @router.get("/api/project-records/{path:path}")

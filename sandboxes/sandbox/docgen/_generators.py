@@ -86,7 +86,7 @@ def render_orchestration_sections() -> str:
 
 
 GENERATORS: tuple[Generator, ...] = (
-    Generator("AGENTS.md", "factory-host-credentials", render_credentials_map),
+    Generator("docs/reference/credentials.md", "factory-host-credentials", render_credentials_map),
     Generator(
         "docs/reference/environment.md", "host-config-keys", render_host_config_keys
     ),

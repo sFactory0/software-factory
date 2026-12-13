@@ -22,7 +22,7 @@ class TestT3UsageHarness(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 harness.usage_totals()
 
-    @unittest.skipUnless(harness.T3_BINARY.is_file(), "T3 0.1.11 binary is not installed")
+    @unittest.skipUnless(harness.T3_BINARY.is_file(), "T3 Code binary is not installed")
     def test_synthetic_transcript_totals_survive_removal_without_host_cache(self):
         with tempfile.TemporaryDirectory(prefix="t3-usage-synth-", ignore_cleanup_errors=True) as temporary:
             scratch = Path(temporary)
@@ -78,7 +78,7 @@ class TestT3UsageHarness(unittest.TestCase):
                 parity["codexCache"]["entriesWithoutTranscripts"],
             )
 
-    @unittest.skipUnless(harness.T3_BINARY.is_file(), "T3 0.1.11 binary is not installed")
+    @unittest.skipUnless(harness.T3_BINARY.is_file(), "T3 Code binary is not installed")
     def test_real_scratch_cache_totals_match_with_and_without_transcripts(self):
         host_cache = Path("/root/.t3/userdata/usage-scan-cache-v17.json")
         if not host_cache.is_file():

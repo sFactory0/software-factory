@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from pyrage.x25519 import Identity
 
 from connection_support import ADMIN_TOKEN, AGE_KEY, OTHER_ADMIN_TOKEN, OTHER_AGE_KEY, OTHER_TUNNEL_TOKEN, TUNNEL_TOKEN
 from sandbox import db_host_client, env_store, host_config
@@ -130,4 +131,5 @@ def test_a_local_cli_launch_does_not_touch_the_store(config, tmp_path, monkeypat
     dotenv = tmp_path / ".env"
     dotenv.write_text(f"AGE_PRIVATE_KEY={AGE_KEY}\nSOPS_AGE_KEY={AGE_KEY}\n")
     config.save("age_private_key", OTHER_AGE_KEY)
-    assert build_sandbox_secrets(dotenv)[0] == {"AGE_PRIVATE_KEY": AGE_KEY, "SOPS_AGE_KEY": AGE_KEY}
+    # A project sandbox gets the recipient of the key the run holds, never the private key (ADR 0208 decision 1).
+    assert build_sandbox_secrets(dotenv)[0] == {"AGE_RECIPIENT": str(Identity.from_str(AGE_KEY).to_public())}

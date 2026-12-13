@@ -1,5 +1,9 @@
 if [ "${ENABLE_SOPS:-}" = "1" ]; then
-    echo "🔐 SOPS credentials retained in sandbox (~/.config/sops/age/keys.txt)."
+    if [ -s ~/.config/sops/age/keys.txt ]; then
+        echo "🔐 SOPS credentials retained in sandbox (~/.config/sops/age/keys.txt)."
+    else
+        echo "🔐 SOPS enabled, but this sandbox holds no age key file: only factory-repository sandboxes receive the age private key."
+    fi
     export SOPS_AGE_KEY_FILE="/root/.config/sops/age/keys.txt"
     export SOPS_AGE_KEY="$AGE_PRIVATE_KEY"
 

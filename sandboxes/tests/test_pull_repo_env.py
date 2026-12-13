@@ -55,7 +55,7 @@ class TestPullRepoEnv(unittest.TestCase):
         self.assertIn("--filename-override", cmd_called)
         self.assertIn("local.custom", cmd_called)
 
-    @patch("sandbox.env_store.fetch_github_file")
+    @patch("sandbox.env_store.read_project_record")
     @patch("sandbox.env_store.decrypt_sops_payload")
     def test_fetch_vault_env_raw_passes_target_filename(self, mock_decrypt, mock_fetch):
         mock_fetch.return_value = "CIPHERTEXT"
