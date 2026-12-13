@@ -1,6 +1,6 @@
 # The Dashboards Use an Authenticated Host API and Saved Provider Snapshots
 
-**Status**: Accepted and implemented 2026-12-13; live cutover verified 2026-12-13. The release submission used Vercel CLI source upload because the connected Vercel account had no GitHub Login Connection; see Live verification. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)'s implementation gaps and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md)'s dashboard serving assumption.
+**Status**: Accepted and implemented 2026-12-13; live cutover verified 2026-12-13; decision 7 amended by [ADR 0203](0203-vercel-dashboards-deploy-through-the-vercel-cli.md). The release submission used Vercel CLI source upload because the connected Vercel account had no GitHub Login Connection; see Live verification. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)'s implementation gaps and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md)'s dashboard serving assumption.
 
 ## Context
 
@@ -35,3 +35,10 @@ On 2026-12-13 the apex and Deployment Dashboard subdomains were cut over to Verc
 - A deployment that uses the Vercel dashboards still deploys the Factory Backend first and preserves the host dashboard as the fallback during the cutover. The live apex origin is changed deliberately, not by merging code.
 - The remaining release-orchestration work is to make the Deployment Backend create these Vercel submissions as durable jobs with waiting checkpoints. Until then, `infra dashboards` is the explicit submission and refresh path.
 - The authenticated host API is installed by `infra dashboard` and `infra deployer`, so a factory that never cuts over keeps its existing routing and state.
+
+
+## Amendment (2026-12-13): dashboard releases use the Vercel CLI, not a GitHub connection
+
+[ADR 0203](0203-vercel-dashboards-deploy-through-the-vercel-cli.md) replaces decision 7's assumption that the two Vercel projects are linked to this repository. The project IDs remain the release inputs, but the projects stay unlinked from GitHub. A release is a clean `git archive` source upload with `vercel deploy --prod --project <id>` at the pinned commit; `infra dashboards` must use that path and does not require a Git connection. The live-verification note's choice is settled: do not add a Login Connection.
+
+The command's source-upload path is still pending. Until it is wired, the documented Vercel CLI procedure in ADR 0203 is the release path, and `infra dashboards --refresh` remains the verification path for a saved record.

@@ -201,8 +201,10 @@ modal-sandbox infra dashboard
 # Deploy standalone Deployment Dashboard to /opt/dashboard-deployer (https://deploy.<APPS_BASE_DOMAIN>)
 modal-sandbox infra deployer
 
-# Submit both Vercel-hosted dashboards at one pinned commit, then verify on explicit refresh
-modal-sandbox infra dashboards --deploy --commit <40-character-commit>
+# The Vercel dashboard projects are intentionally not Git-connected (ADR 0203).
+# Release them with `vercel deploy --prod --project <id>` from a clean `git archive`
+# of the commit; `infra dashboards --deploy` is pending that source-upload path.
+# Check a saved release record:
 modal-sandbox infra dashboards --refresh
 
 # Deploy the Factory Host's own T3 Code Server to /opt/t3-host (https://t3.<APPS_BASE_DOMAIN>)
