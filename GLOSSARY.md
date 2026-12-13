@@ -383,7 +383,7 @@ The resolved runtime and tooling choices used to start a Development Sandbox. A 
 A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
 
 **Shared Base Image**:
-The factory-maintained starting filesystem shared by Standard Sandboxes and VM Sandboxes.
+The factory-maintained starting filesystem shared by Standard Sandboxes, VM Sandboxes, and OpenShell Sandboxes. It is published as the Development Sandbox Environment Image (ADR 0201).
 
 **Image Manifest**:
 The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and one generated Dockerfile compiles it into the published environment image both backends pull (ADR 0162, ADR 0201).
