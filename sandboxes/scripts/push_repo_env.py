@@ -9,7 +9,6 @@ Encryption needs only the public recipient, so no private key is required (ADR 0
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -193,19 +192,13 @@ def main() -> None:
         print("ℹ️ No files selected to push.")
         sys.exit(0)
     elif res.success:
-        org_display = (
-            res.org_name
-            or getattr(args, "org", None)
-            or os.environ.get("GH_ORG_NAME")
-            or "org"
-        )
         pushed_files = getattr(res, "pushed_files", None) or []
         if len(pushed_files) > 1:
-            print(f"✅ Successfully encrypted and stored {len(pushed_files)} files in {org_display}/config:")
+            print(f"✅ Successfully encrypted and stored {len(pushed_files)} files in the Factory Project Store:")
             for item in pushed_files:
                 print(f"   • {item.rel_path} -> {item.target_path} (SHA: {item.commit_sha})")
         else:
-            print(f"✅ Successfully encrypted and stored {res.target_path} in {org_display}/config.")
+            print(f"✅ Successfully encrypted and stored {res.target_path} in the Factory Project Store.")
             print(f"   Commit SHA: {res.commit_sha}")
         print("🚀 Future modal-sandbox launches will automatically inject these settings!")
         sys.exit(0)

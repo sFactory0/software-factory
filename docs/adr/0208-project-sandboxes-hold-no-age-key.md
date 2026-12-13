@@ -1,6 +1,6 @@
 # Project Sandboxes Hold No Age Key
 
-**Status**: Accepted; implementation pending (Amends [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md), decision 1, and [ADR 0194](0194-sandbox-access-is-repository-scoped.md), decision 1).
+**Status**: Accepted; implemented (Amends [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md), decision 1, and [ADR 0194](0194-sandbox-access-is-repository-scoped.md), decision 1).
 
 ADR 0057 already moved the decryption of a repository's `default.env` to the host. The launcher decrypts it, and the sandbox writes `.env` from the plaintext it receives. ADR 0154 still gives every sandbox that is not the factory's own the one age key, and says a sandbox needs that key to decrypt `default.env` at startup. That is no longer true. The key still reaches every sandbox, where the in-sandbox `pull-repo-env` command and the SOPS capability use it. The app template and the factory's own tooling use the key only through those two paths.
 
@@ -20,4 +20,4 @@ ADR 0057 already moved the decryption of a repository's `default.env` to the hos
 
 ## Verification
 
-Pending implementation. Tests will pin the launch allowlist for each kind of sandbox, the bundle route's repository scope and its refusal of `staging.env`, and push with `AGE_RECIPIENT` alone.
+Pinned by `sandboxes/tests/test_host_config/test_hc_launch.py` (the launch allowlist for each kind of sandbox), `sandboxes/tests/test_projects/test_project_bundle.py` (the bundle route's repository scope, its refusal of `staging.env`, and the local decryption path), and `sandboxes/tests/test_push_repo_env/test_recipient_only_push.py` (push with `AGE_RECIPIENT` alone).

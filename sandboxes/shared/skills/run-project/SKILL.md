@@ -36,7 +36,7 @@ Accept `<target-repo>` (bare repository name or `<owner>/<repo>`), an optional b
 
 1. Resolve `<owner>` from the explicit prefix or `GH_ORG_NAME` (`GH_ORG` is a retired alias).
 2. Resolve a GitHub token from `GH_TOKEN`/`GITHUB_TOKEN` or `gh auth token`.
-3. Do not resolve or print the default age key here. `pull-repo-env` reads the launcher-provided key from the environment; if it is absent, the skill falls back to `.env.example` as section 4 describes.
+3. Do not resolve or print the default age key here. `pull-repo-env` reads the sandbox's own bundle through the Factory API when the sandbox holds no age key (ADR 0208). If that pull fails, the skill falls back to `.env.example` as section 4 describes.
 4. Resolve the optional local login (used only by section 7) from the environment:
    - `RUN_ORG_APP_LOGIN_EMAIL`
    - `RUN_ORG_APP_LOGIN_PASSWORD`
