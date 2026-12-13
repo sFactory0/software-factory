@@ -68,12 +68,23 @@ describe("Basic Auth middleware and helpers", () => {
   });
 
   it("bypasses auth only for create/check with both scoped credential headers", () => {
+    const savedUser = process.env.WEB_UI_USERNAME;
+    const savedPass = process.env.WEB_UI_PASSWORD;
+    process.env.WEB_UI_USERNAME = "admin";
+    process.env.WEB_UI_PASSWORD = "pw";
     const scope = { "x-automation-credential-id": "id", "x-automation-credential": "secret" };
+    try {
     expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: scope })).status).toBe(200);
     expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "POST", headers: scope })).status).toBe(200);
     expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/run", { method: "POST", headers: scope })).status).toBe(401);
     expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: { "x-automation-credential-id": "id" } })).status).toBe(401);
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "GET", headers: scope })).status).toBe(401);
+      expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "GET", headers: scope })).status).toBe(401);
+    } finally {
+      if (savedUser === undefined) delete process.env.WEB_UI_USERNAME;
+      else process.env.WEB_UI_USERNAME = savedUser;
+      if (savedPass === undefined) delete process.env.WEB_UI_PASSWORD;
+      else process.env.WEB_UI_PASSWORD = savedPass;
+    }
   });
 });
 
@@ -96,6 +107,22 @@ describe("Control Plane BFF proxy", () => {
     expect(() =>
       resolveControlPlaneOrigin({
         SANDBOX_CONTROL_PLANE_URL: "https://dashboard.apps.example.com",
+        APPS_BASE_DOMAIN: "apps.example.com",
+      } as unknown as NodeJS.ProcessEnv),
+    ).toThrow(/proxy loop guard/);
+
+    expect(
+      resolveControlPlaneOrigin({
+        SANDBOX_CONTROL_PLANE_URL: "https://api.apps.example.com",
+        FACTORY_HOST_API_ORIGIN: "https://api.apps.example.com",
+        APPS_BASE_DOMAIN: "apps.example.com",
+      } as unknown as NodeJS.ProcessEnv),
+    ).toBe("https://api.apps.example.com");
+
+    expect(() =>
+      resolveControlPlaneOrigin({
+        SANDBOX_CONTROL_PLANE_URL: "https://other.apps.example.com",
+        FACTORY_HOST_API_ORIGIN: "https://api.apps.example.com",
         APPS_BASE_DOMAIN: "apps.example.com",
       } as unknown as NodeJS.ProcessEnv),
     ).toThrow(/proxy loop guard/);

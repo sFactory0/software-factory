@@ -367,7 +367,8 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertIn("DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000", written_env)
         self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'b' * 40}", written_env)
         mock_exec.assert_called_once()
-        mock_route.assert_called_once_with(
+        self.assertEqual(mock_route.call_count, 2)
+        mock_route.assert_any_call(
             VpsSshConfig(
                 host="1.2.3.4",
                 key_path=self.key_file,
@@ -383,6 +384,9 @@ class TestDashboardDeploy(unittest.TestCase):
             dashboard_upstream="factory-backend:8000",
             apex_cli_only=True,
         )
+        host_api_call = next(call for call in mock_route.call_args_list if call.args[1] == "factory-host-api")
+        self.assertEqual(host_api_call.args[2], "api.apps.example.com")
+        self.assertIn("@factory_host_api host api.apps.example.com", host_api_call.kwargs["route_content"])
         mock_cleanup.assert_called_once()
 
     @patch("sandbox.dashboard_deploy.deploy_deployer", return_value=0)

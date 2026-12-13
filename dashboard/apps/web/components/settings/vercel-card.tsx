@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { VercelConnection } from "@dashboard/types";
 import { vercelApi } from "@/lib/vercel";
+import { VercelUsageCard } from "@/components/settings/vercel-usage-card";
 
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
@@ -174,6 +175,7 @@ export function VercelCard() {
             Vercel Hobby is for personal, non-commercial use and its Git deployment path excludes private
             organization repositories. Confirm the plan fits before relying on it.
           </p>
+          <VercelUsageCard key={connection.team?.id ?? "personal"} />
         </div>
       )}
     </section>

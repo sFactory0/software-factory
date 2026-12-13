@@ -1,0 +1,27 @@
+# The Dashboards Use an Authenticated Host API and Saved Provider Snapshots
+
+**Status**: Accepted 2026-12-13. Code implemented; the live origin cutover is a separate operator deployment. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)'s implementation gaps and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md)'s dashboard serving assumption.
+
+## Context
+
+[Issue #531](https://github.com/sFactory0/software-factory/issues/531) moves the two Next.js dashboards to Vercel while keeping state, workers, SQLite, object storage, files, backups, and long-lived streams on the Factory Host. [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) requires page and cache reads to make no GitHub or Vercel request, and bulk bytes to bypass Vercel.
+
+The existing dashboards call a private Docker origin (`http://factory-backend:8000`) through a same-origin BFF. Their loop guard rejected every subdomain of `APPS_BASE_DOMAIN`, so a Vercel-hosted BFF could not reach `api.<APPS_BASE_DOMAIN>`. Browser links to backup downloads, test artifacts, and OpenShell streams were served through that BFF, which would put the bytes through a Vercel function.
+
+## Decisions
+
+1. **One authenticated host API origin.** The Factory Host serves `https://api.<APPS_BASE_DOMAIN>` through the existing wildcard Caddy site. `/api/*`, `/launch*`, `/snapshot*`, and `/health` go to `factory-backend:8000`; `/deployment-api/*` is stripped and goes to `deployment-backend-api:8000`. The Deployment Dashboard reaches its backend through the same origin without the Factory Backend, so maintenance of the Factory Backend does not remove release control.
+2. **Exact-origin loop guards.** Both dashboard BFFs allow the configured host API origin (`FACTORY_HOST_API_ORIGIN`, default `https://api.<APPS_BASE_DOMAIN>`) while continuing to reject the dashboard's own origin and every other base-domain subdomain.
+3. **Bulk transfers use scoped grants.** `POST /api/host-grants` is Basic-authenticated through the BFF and mints a stateless HMAC grant bound to one method and one direct-transfer path for at most five minutes. The backend accepts the grant as `Authorization: Bearer` or `?grant=` only on the allowlisted bulk paths: Drive backup download/restore upload, test artifacts, OpenShell launch streams, and sandbox launch streams. The dashboard password never reaches browser JavaScript.
+4. **Browser calls to the host API are CORS-limited.** `FACTORY_DASHBOARD_ORIGINS` names exact origins; the apex, `deploy.`, and `staging.` origins are derived by default. No wildcard and no Vercel preview origin is admitted implicitly.
+5. **Provider data is saved, not live.** A new SQLite table stores one payload per `dataset` and exact scope. A read returns the last successful payload and timestamp; a cache miss shows a not-yet-refreshed state. `refresh` calls the provider once, retains the previous payload on failure, and records the error and attempt time separately. The GitHub open-issue pages and Vercel account/team usage use this contract. The Vercel project panel no longer lists projects on mount, loads commits on focus, or polls active deployments.
+6. **Vercel usage is authoritative and bounded.** The backend reads the FOCUS `/v1/billing/charges` JSONL for the current month, aggregates billed and effective cost by charge category and service, and exposes only fields the provider returned. A missing metric is `null`, never zero. Daily billing records are not presented as a live quota counter.
+7. **Vercel dashboard releases are explicit and verified separately.** Two project IDs (`FACTORY_DASHBOARD_VERCEL_PROJECT_ID`, `FACTORY_DEPLOYER_VERCEL_PROJECT_ID`) name the projects linked to this repository. `infra dashboards --deploy --commit <sha>` creates both production deployments at that full commit with `NEXT_PUBLIC_DASHBOARD_COMMIT`; the saved record is awaiting verification. `--refresh` checks both provider states and both live `/api/health` commits before marking the release complete. `--status` reads only the saved record. No push, timer, or page read creates or refreshes a deployment.
+
+## Consequences
+
+- The host API origin is public but still requires Dashboard Basic authentication; grants are narrower than the login and cannot reach control routes.
+- Vercel-hosted dashboards need the host API origin, Basic credentials, and the dashboard origin allowlist as project environment variables. Those are configuration, not source changes.
+- A deployment that uses the Vercel dashboards still deploys the Factory Backend first and preserves the host dashboard as the fallback during the cutover. The live apex origin is changed deliberately, not by merging code.
+- The remaining release-orchestration work is to make the Deployment Backend create these Vercel submissions as durable jobs with waiting checkpoints. Until then, `infra dashboards` is the explicit submission and refresh path.
+- The authenticated host API is installed by `infra dashboard` and `infra deployer`, so a factory that never cuts over keeps its existing routing and state.

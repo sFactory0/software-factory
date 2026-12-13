@@ -42,6 +42,25 @@ def check_authentication(request: Request) -> None:
         return
 
     auth_header = request.headers.get("Authorization")
+    query_grant = request.query_params.get("grant")
+    grant_token = ""
+    if auth_header and auth_header.startswith("Bearer "):
+        grant_token = auth_header[7:].strip()
+    elif query_grant:
+        grant_token = query_grant.strip()
+    if grant_token.startswith("fhg1."):
+        from sandbox.host_api._grants import HostGrantError, grant_secret, verify_grant
+
+        try:
+            verify_grant(grant_secret(os.environ), grant_token, request.method, request.url.path)
+        except HostGrantError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=str(exc),
+            ) from None
+        request.state.host_grant = True
+        return
+
     if auth_header and auth_header.startswith("Bearer "):
         scope = _sandbox_scope(auth_header[7:].strip())
         if scope is None:

@@ -3,9 +3,11 @@ import {
   VercelConnectionSchema,
   VercelHostingSchema,
   VercelProjectsSchema,
+  VercelUsageSchema,
   type VercelCommits,
   type VercelConnection,
   type VercelHosting,
+  type VercelUsage,
 } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
 
@@ -36,6 +38,10 @@ export const vercelApi = {
     request("/api/vercel/refresh", VercelConnectionSchema, { method: "POST" }),
   selectTeam: (teamId: string | null): Promise<VercelConnection> =>
     request("/api/vercel/team", VercelConnectionSchema, json("POST", { team_id: teamId })),
+  usage: (signal?: AbortSignal): Promise<VercelUsage> =>
+    request("/api/vercel/usage", VercelUsageSchema, { signal }),
+  refreshUsage: (): Promise<VercelUsage> =>
+    request("/api/vercel/usage/refresh", VercelUsageSchema, { method: "POST" }),
   projects: () => request("/api/vercel/projects", VercelProjectsSchema),
   hosting: (repo: string, signal?: AbortSignal): Promise<VercelHosting> =>
     request(projectBase(repo), VercelHostingSchema, { signal }),

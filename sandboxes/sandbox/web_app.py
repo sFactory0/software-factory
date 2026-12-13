@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from sandbox._auth import check_authentication
 from sandbox.automations import create_router as create_automations_router
@@ -57,4 +59,32 @@ def create_app(
     app_instance.include_router(web_module.codex_router)
     app_instance.include_router(web_module.claude_router)
     app_instance.add_middleware(MaintenanceMiddleware)
+    origins = dashboard_origins()
+    if origins:
+        app_instance.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "Accept"],
+            expose_headers=["Content-Disposition", "Content-Type"],
+            max_age=600,
+        )
     return app_instance
+
+
+def dashboard_origins() -> list[str]:
+    """Browser origins allowed to call the host API directly for bulk transfers.
+
+    Only exact origins are listed. Vercel preview deployments must be named explicitly
+    in ``FACTORY_DASHBOARD_ORIGINS``; they never receive a wildcard grant.
+    """
+    explicit = [item.strip().rstrip("/") for item in os.environ.get("FACTORY_DASHBOARD_ORIGINS", "").split(",")]
+    origins = [item for item in explicit if item.startswith(("https://", "http://"))]
+    base = (os.environ.get("APPS_BASE_DOMAIN") or "").strip().lower().strip(".")
+    if base:
+        origins.extend(f"https://{prefix}{base}" for prefix in ("", "deploy.", "staging."))
+    result: list[str] = []
+    for origin in origins:
+        if origin and origin not in result:
+            result.append(origin)
+    return result

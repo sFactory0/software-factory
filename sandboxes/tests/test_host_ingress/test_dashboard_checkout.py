@@ -42,3 +42,6 @@ def test_dashboard_ingress_uses_selected_checkout_outside_worker_source(ingress,
     assert code == 0
     assert (ingress.root / "Dockerfile").read_text() == (source / "Dockerfile").read_text()
     assert "sandbox-dashboard-web:3000" in ingress.state()["active"]["conf/sites/apps-wildcard.caddy"]
+    host_api = ingress.state()["active"]["conf/apps/factory-host-api.caddy"]
+    assert "@factory_host_api host api.apps.example.com" in host_api
+    assert "uri strip_prefix /deployment-api" in host_api

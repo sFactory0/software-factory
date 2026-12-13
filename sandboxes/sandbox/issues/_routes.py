@@ -65,6 +65,28 @@ def list_open_issues(
     return invoke(backend.open_issues, repo, cursor)
 
 
+@issue_router.get("/open/cached", response_model=OpenIssuePage)
+def list_saved_open_issues(
+    response: Response,
+    repo: str = Query(min_length=3, max_length=150),
+    cursor: str | None = Query(default=None, max_length=200),
+    backend: IssueService = Depends(service),
+):
+    """The last saved page. A cache miss makes no GitHub request (ADR 0199)."""
+    response.headers["Cache-Control"] = "no-store"
+    return invoke(backend.saved_open_issues, repo, cursor)
+
+
+@issue_router.post("/open/refresh", response_model=OpenIssuePage)
+def refresh_open_issues(
+    repo: str = Query(min_length=3, max_length=150),
+    cursor: str | None = Query(default=None, max_length=200),
+    backend: IssueService = Depends(service),
+):
+    """Explicit operator refresh of one page, retaining the previous page on failure."""
+    return invoke(backend.refresh_open_issues, repo, cursor)
+
+
 @issue_router.get("/{draft_id}", response_model=IssueDraft)
 def get_draft(draft_id: str, response: Response, backend: IssueService = Depends(service)):
     response.headers["Cache-Control"] = "no-store"

@@ -286,6 +286,7 @@ def deploy_vps_nextjs_stack(
             compose_project=target.compose_project,
             dashboard_commit=commit_label,
             extra_images=image_vars,
+            dotenv=env_map,
         )
         remote_env["DEPLOYMENT_BACKEND_URL"] = deployment_url
 
