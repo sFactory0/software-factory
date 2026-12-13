@@ -1,0 +1,578 @@
+section: entry-points
+description: "The factory's entry points are its CLIs, APIs, MCP server, workers, sandbox processes, Cloudflare-hosted surfaces, CI workflows, compose stacks and browser apps. The factory runs no Cloudflare Workers; Cloudflare appears only as Pages (Factory Docs), tunnels (sandbox cloudflared) and DNS (the wildcard certificate)."
+entries:
+  # Subsystems
+  - id: execution-plane
+    name: Execution Plane
+    kind: subsystem
+    summary: "Python sandbox engine and CLI that launch and manage Development Sandboxes on Modal and OpenShell, run from the operator machine and the Factory Host."
+    code: ["sandboxes"]
+    docs: ["docs/architecture/overview.md", "docs/architecture/runtimes.md"]
+    adrs: ["0081", "0189"]
+    terms: ["Execution Plane"]
+    related: ["modal-sandbox-cli", "factory-backend-api", "sandbox-startup", "openshell-startup", "automation-worker"]
+
+  - id: deployment-backend
+    name: Deployment Backend
+    kind: subsystem
+    summary: "Independent deployment API and job workers on the Factory Host, run as their own Compose project separate from the Factory Backend."
+    code: ["deployment-backend", "sandboxes/sandbox/deployment_host"]
+    docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
+    adrs: ["0112", "0185", "0151"]
+    terms: ["Deployment Backend"]
+    related: ["deployment-backend-api", "deployment-worker", "deployment-backend-stack"]
+
+  - id: factory-dashboard
+    name: Factory Dashboard
+    kind: subsystem
+    summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, released to Vercel at the App Base Domain and kept as a Factory Host fallback."
+    code: ["dashboard"]
+    docs: ["dashboard/README.md", "docs/architecture/overview.md"]
+    adrs: ["0096", "0200", "0203"]
+    terms: ["Factory Dashboard"]
+    related: ["factory-dashboard-web", "factory-dashboard-bff", "factory-backend-api", "host-api-origin", "live-factory-stack"]
+
+  - id: deployment-dashboard
+    name: Deployment Dashboard
+    kind: subsystem
+    summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs, released to Vercel and kept as a Factory Host fallback."
+    code: ["dashboard-deployer"]
+    docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
+    adrs: ["0099", "0107", "0203"]
+    terms: ["Deployment Dashboard"]
+    related: ["deployment-dashboard-web", "deployment-dashboard-bff", "deployment-dashboard-webmcp", "deployment-dashboard-stack"]
+
+  - id: resource-plane
+    name: Resource Plane
+    kind: subsystem
+    summary: "Persistence subsystem for PostgreSQL 16 databases and SeaweedFS S3 buckets, run on a dedicated Linux VPS or in local Docker."
+    code: ["resource-plane"]
+    docs: ["resource-plane/README.md", "docs/architecture/resource-plane.md"]
+    adrs: ["0081", "0082", "0107"]
+    terms: ["Resource Plane"]
+    related: ["resources-dashboard-web", "resources-api", "resources-api-mcp", "resource-plane-stack", "wildcard-certificate"]
+
+  - id: app-template
+    name: App Template
+    kind: subsystem
+    summary: "Canonical Next.js 16 and optional Expo starter blueprint that `create-app` materializes into new application workspaces, outside the factory pnpm workspace."
+    code: ["app-template"]
+    docs: ["app-template/README.md", "docs/guides/applications.md"]
+    adrs: ["0087", "0135", "0141", "0179"]
+    terms: ["App Template"]
+    related: ["app-template-web", "create-app-cli", "local-environment-compose"]
+
+  # Command-line interfaces
+  - id: modal-sandbox-cli
+    name: Modal Sandbox CLI
+    kind: cli
+    summary: "Command-line interface for launching and managing Development Sandboxes, with infra, projects, host, doctor, state, t3-usage and automations command groups, run from the operator machine or the Factory Host."
+    code: ["sandboxes/sandbox/main.py", "sandboxes/sandbox/cli.py"]
+    docs: ["docs/guides/cli.md"]
+    adrs: ["0013", "0098", "0099", "0150"]
+    terms: ["Modal Sandbox CLI"]
+    commands: ["modal-sandbox"]
+
+  - id: resource-provisioning-cli
+    name: Resource Provisioning
+    kind: cli
+    summary: "Commands `create-db` and `create-s3` that provision a database or bucket under a Resource Plane Project and print its connection details."
+    code: ["sandboxes/scripts/create_db.py", "sandboxes/scripts/create_s3.py"]
+    docs: ["docs/guides/cli.md", "docs/guides/resource-plane-deployment.md"]
+    adrs: ["0078", "0079"]
+    terms: ["Resource Provisioning", "Admin Token"]
+    commands: ["create-db", "create-s3"]
+
+  - id: create-app-cli
+    name: App Scaffolder
+    kind: cli
+    summary: "Command that scaffolds a new application workspace from the App Template, and is also installed in Development Sandboxes."
+    code: ["sandboxes/scripts/create_app.py", "app-template"]
+    docs: ["docs/guides/applications.md", "docs/guides/cli.md"]
+    adrs: ["0087"]
+    terms: ["App Scaffolder"]
+    commands: ["create-app"]
+
+  - id: deploy-app-cli
+    name: Hosted App deployment
+    kind: cli
+    summary: "Host-only command, also reachable as `modal-sandbox deploy-app`, that deploys a generated application to the Factory Host as a Hosted App."
+    code: ["sandboxes/scripts/deploy_app.py", "sandboxes/sandbox/app_deploy"]
+    docs: ["docs/guides/applications.md", "docs/guides/cli.md"]
+    adrs: ["0088", "0177"]
+    terms: ["Hosted App", "Host Overlay"]
+    commands: ["deploy-app"]
+
+  - id: project-store-cli
+    name: Project Store CLI
+    kind: cli
+    summary: "Commands that encrypt a repository's local environment files into the Project Store with `push-repo-env`, and decrypt them back to a local `.env` with `pull-repo-env`."
+    code: ["sandboxes/scripts/push_repo_env.py", "sandboxes/scripts/pull_repo_env.py", "sandboxes/sandbox/env_store.py", "sandboxes/sandbox/env_store_push"]
+    docs: ["docs/guides/cli.md", "docs/architecture/secrets.md"]
+    adrs: ["0065", "0182", "0194"]
+    terms: ["Project Store", "Environment Mapping Manifest"]
+    commands: ["push-repo-env", "pull-repo-env"]
+
+  - id: check-sf-cli
+    name: Workstation Context report (check-sf)
+    kind: cli
+    summary: "Read-only `check-sf` report, installed in Development Sandboxes, that states where the sandbox runs and which code and Python environment it uses."
+    code: ["sandboxes/shared/sandbox_context.py", "sandboxes/shared/sandbox_context_format.py"]
+    docs: ["docs/guides/ai-tooling.md"]
+    adrs: ["0190", "0059"]
+    terms: ["Workstation Context"]
+    commands: ["check-sf"]
+
+  - id: developer-checks-cli
+    name: Developer Check runner (pnpm check)
+    kind: cli
+    summary: "Root `pnpm check` command that runs every declared Developer Check, or only the checks of the subsystems it names."
+    code: ["scripts/check.mjs", "scripts/checks"]
+    docs: ["readme.md", "AGENTS.md"]
+    adrs: ["0187", "0183"]
+    terms: ["Developer Check"]
+    commands: ["pnpm check"]
+
+  - id: local-factory-cli
+    name: Local Factory runner (pnpm run dev)
+    kind: cli
+    summary: "Root `pnpm run dev` command that starts the Factory Backend and Factory Dashboard on the operator's machine as a Local Factory."
+    code: ["scripts/dev.mjs", "scripts/dev"]
+    docs: ["docs/guides/cli.md", "docs/getting-started/prerequisites.md"]
+    adrs: ["0131"]
+    terms: ["Local Factory"]
+    commands: ["pnpm run dev"]
+
+  # HTTP APIs
+  - id: factory-backend-api
+    name: Factory Backend
+    kind: http-api
+    summary: "FastAPI application served by one uvicorn worker on the Factory Host and in a Local Factory, backing the Factory Dashboard and the CLI."
+    code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "sandboxes/sandbox/web_routers.py", "sandboxes/sandbox/web_app.py"]
+    docs: ["docs/guides/control-plane.md", "docs/architecture/overview.md"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0200", "0203"]
+    terms: ["Factory Backend"]
+    related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker"]
+
+  - id: host-api-origin
+    name: Host API origin
+    kind: http-api
+    summary: "Authenticated origin at the api subdomain of the App Base Domain on the Factory Host, which Vercel-hosted dashboards call for bounded host requests and direct bulk transfers."
+    code: ["sandboxes/sandbox/host_api"]
+    docs: ["docs/guides/vercel-dashboards.md", "docs/architecture/overview.md"]
+    adrs: ["0199", "0200", "0203"]
+    terms: ["Host API origin", "Direct-transfer grant"]
+
+  - id: deployment-backend-api
+    name: Deployment Backend API
+    kind: http-api
+    summary: "Private HTTP API of the Deployment Backend, reachable only on private Docker networks and on Factory Host loopback."
+    code: ["sandboxes/sandbox/deployment_host/_server.py", "deployment-backend/Dockerfile"]
+    docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
+    adrs: ["0112", "0185"]
+    terms: ["Deployment Backend", "Commit Comparison"]
+    related: ["deployment-backend", "deployment-dashboard-bff", "deployment-worker"]
+
+  - id: resources-api
+    name: Resources API
+    kind: http-api
+    summary: "HTTP route handlers of the Resources Dashboard for health, the root CA certificate and the ingress summary, next to its MCP transport."
+    code: ["resource-plane/apps/web/app/api"]
+    docs: ["docs/architecture/resource-plane.md", "resource-plane/README.md"]
+    adrs: ["0103", "0107", "0200", "0203"]
+    terms: ["Resources API"]
+    related: ["resources-api-mcp", "resources-dashboard-web"]
+
+  - id: factory-dashboard-bff
+    name: Factory Dashboard same-origin API
+    kind: http-api
+    summary: "Same-origin Next.js route handlers behind Basic Auth middleware that proxy the Factory Dashboard's API calls to the Factory Backend."
+    code: ["dashboard/apps/web/app/api", "dashboard/apps/web/middleware.ts"]
+    docs: ["dashboard/README.md"]
+    adrs: ["0096"]
+    terms: ["Factory Dashboard"]
+    related: ["factory-dashboard-web", "factory-backend-api"]
+
+  - id: deployment-dashboard-bff
+    name: Deployment Dashboard same-origin API
+    kind: http-api
+    summary: "Same-origin Next.js route handlers behind Basic Auth middleware that forward deploy, status and commit-comparison requests to the Deployment Backend."
+    code: ["dashboard-deployer/app/api", "dashboard-deployer/middleware.ts"]
+    docs: ["dashboard-deployer/README.md"]
+    adrs: ["0099", "0107"]
+    terms: ["Deployment Dashboard"]
+    related: ["deployment-dashboard-web", "deployment-backend-api"]
+
+  # MCP servers and agent-facing tools
+  - id: resources-api-mcp
+    name: Resources API over MCP
+    kind: mcp
+    summary: "MCP server exposing the Resources API tools, served by the Resources Dashboard at `/api/mcp` and `/mcp` and run over stdio with `pnpm mcp` in `resource-plane`."
+    code: ["resource-plane/apps/web/mcp/server.ts", "resource-plane/apps/web/mcp/stdio.ts", "resource-plane/apps/web/routes/mcp.ts", "resource-plane/apps/web/app/api/mcp/route.ts", "resource-plane/apps/web/app/mcp/route.ts"]
+    docs: ["resource-plane/README.md", "docs/architecture/resource-plane.md", "docs/guides/resource-plane-deployment.md"]
+    adrs: ["0103", "0107", "0109", "0200", "0203"]
+    terms: ["Admin Token", "Resources API"]
+    related: ["resources-api", "resource-plane"]
+
+  - id: deployment-dashboard-webmcp
+    name: Deployment Dashboard WebMCP tools
+    kind: mcp
+    summary: "Three read-only WebMCP tools that the Deployment Dashboard page registers in a browser that offers the WebMCP API; the factory runs no MCP process for them."
+    code: ["dashboard-deployer/lib/webmcp"]
+    docs: ["dashboard-deployer/README.md"]
+    adrs: ["0159"]
+    terms: ["Deployment Dashboard"]
+    related: ["deployment-dashboard"]
+
+  # Background workers
+  - id: deployment-worker
+    name: Deployment Backend worker
+    kind: worker
+    summary: "Queue consumer for one Deploy Kind per container (dashboard, resources and docs), running each job under a Factory Reservation."
+    code: ["sandboxes/sandbox/deployment_host/_worker.py", "deployment-backend/Dockerfile"]
+    docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
+    adrs: ["0112", "0151", "0185", "0188"]
+    terms: ["Deploy Kind", "Factory Reservation"]
+    related: ["deployment-backend", "deployment-backend-stack"]
+
+  - id: automation-worker
+    name: Automation worker
+    kind: worker
+    summary: "Docker-owning scheduler container that runs queued Automation Runs and Issue Verification Sessions in automation containers on the Live and Staging Factory stacks."
+    code: ["sandboxes/sandbox/automation_runtime/_worker.py", "sandboxes/Dockerfile"]
+    docs: ["docs/guides/issue-workspace.md", "docs/guides/control-plane.md"]
+    adrs: ["0147", "0160", "0170", "0176"]
+    terms: ["Automation Run", "Issue Verification Session"]
+    related: ["automation-runtime-container", "live-factory-stack", "staging-factory-stack"]
+
+  - id: testing-worker
+    name: Testing Worker
+    kind: worker
+    summary: "Node worker container, enabled by the opt-in `testing` Compose profile, that claims one queued Test Run at a time from the Factory Backend."
+    code: ["dashboard/apps/web/scripts/test-run-worker", "sandboxes/testing-runner/Dockerfile"]
+    docs: ["docs/guides/deployment-backend.md", "docs/guides/control-plane.md"]
+    adrs: ["0183", "0187"]
+    terms: ["Testing Worker", "Test Run"]
+    related: ["live-factory-stack"]
+
+  - id: t3-connect-worker
+    name: T3 Connect worker
+    kind: worker
+    summary: "In-process reconciliation thread that the Factory Backend starts on the Live Factory to drive durable T3 Connect operations."
+    code: ["sandboxes/sandbox/t3_connect/_worker.py"]
+    docs: ["docs/guides/control-plane.md"]
+    adrs: ["0114", "0167"]
+    terms: ["T3 Connect Account", "T3 Connect Link"]
+
+  - id: device-signins-worker
+    name: Device Sign-in worker
+    kind: worker
+    summary: "In-process reconciliation loop that the Factory Backend starts to refresh Device Sign-in attempts."
+    code: ["sandboxes/sandbox/device_signins/_worker.py"]
+    docs: ["docs/guides/control-plane.md", "docs/guides/ai-tooling.md"]
+    adrs: ["0163", "0205"]
+    terms: ["Device Sign-in", "Trusted Device"]
+
+  - id: drive-backup-worker
+    name: Drive backup worker
+    kind: worker
+    summary: "In-process timer thread on the Live Factory that wakes the Google Drive scheduler every minute, which then decides whether a T3 Usage Backup is due."
+    code: ["sandboxes/sandbox/drive_backup/_worker.py", "sandboxes/sandbox/drive_backup/_backup.py"]
+    docs: ["docs/guides/control-plane.md"]
+    adrs: ["0169", "0172"]
+    terms: ["T3 Usage Backup", "Software Factory Backups Folder"]
+
+  - id: codex-login-worker
+    name: Codex login worker
+    kind: worker
+    summary: "In-process background run, started per Codex Login Attempt by the Factory Backend, that stages the new credential for the Sign-in authority to publish."
+    code: ["sandboxes/sandbox/codex_login/_worker.py"]
+    docs: ["docs/guides/control-plane.md", "docs/guides/ai-tooling.md"]
+    adrs: ["0077", "0117", "0204"]
+    terms: ["Codex Login Attempt", "Codex Sign-in"]
+
+  - id: quota-refresher-worker
+    name: Quota Refresher
+    kind: worker
+    summary: "In-process timer thread on the Live Factory that wakes the Quota Refresher every five minutes."
+    code: ["sandboxes/sandbox/quotas/_scheduler.py"]
+    docs: ["docs/guides/control-plane.md", "docs/guides/model-fallback.md"]
+    adrs: ["0104", "0127", "0131"]
+    terms: ["Quota Refresher", "Scheduled Refresher Run", "Ping Interval"]
+
+  - id: model-fallback-worker
+    name: Model Fallback worker
+    kind: worker
+    summary: "Restartable supervisor process that the Factory Backend starts inside each enrolled Development Sandbox to continue a Model Fallback conversation."
+    code: ["sandboxes/shared/model_fallback/worker.py", "sandboxes/sandbox/model_fallback/_runtime.py"]
+    docs: ["docs/guides/model-fallback.md"]
+    adrs: ["0146"]
+    terms: ["Model Fallback", "Fallback Enrollment", "Fallback Sequence"]
+
+  # Sandbox processes
+  - id: sandbox-startup
+    name: Development Sandbox startup
+    kind: sandbox-entrypoint
+    summary: "Entrypoint of Standard and VM Sandboxes that runs the stage scripts in `startup.d/` in four ordered phases: daemons, tooling, credentials and services."
+    code: ["sandboxes/shared/startup.sh", "sandboxes/shared/startup.d"]
+    docs: ["docs/architecture/overview.md", "docs/architecture/runtimes.md"]
+    adrs: ["0008", "0012", "0013", "0054", "0150", "0157"]
+    terms: ["Development Sandbox", "Standard Sandbox", "VM Sandbox", "Launch Option"]
+    related: ["sandbox-t3-code-server", "t3-usage-sync", "xfce-desktop-service", "sandbox-cloudflare-tunnel"]
+
+  - id: sandbox-t3-code-server
+    name: T3 Code Server
+    kind: sandbox-entrypoint
+    summary: "`t3 serve` on port 3775, started by the services stage of the sandbox startup in every new Development Sandbox."
+    code: ["sandboxes/shared/startup.d/services/20-t3-server.sh", "sandboxes/shared/t3-wrapper.sh"]
+    docs: ["docs/architecture/ingress.md", "docs/architecture/runtimes.md"]
+    adrs: ["0025", "0075", "0152", "0156", "0168"]
+    terms: ["T3 Code Server", "Pairing URL"]
+
+  - id: t3-usage-sync
+    name: t3-usage-sync daemon
+    kind: sandbox-entrypoint
+    summary: "Daemon that the sandbox starts beside the T3 Code Server to sync its usage records with the Factory Host usage store over HTTP."
+    code: ["sandboxes/shared/t3_usage_sync.py"]
+    docs: ["docs/architecture/snapshots.md", "docs/architecture/overview.md"]
+    adrs: ["0156", "0169"]
+    terms: []
+
+  - id: xfce-desktop-service
+    name: XFCE Desktop Sandbox
+    kind: sandbox-entrypoint
+    summary: "Service that the XFCE stage starts inside a VM Sandbox, running a TigerVNC display and a noVNC websockify bridge for the desktop."
+    code: ["sandboxes/shared/desktop-service", "sandboxes/shared/startup.d/services/10-xfce-desktop.sh"]
+    docs: ["docs/architecture/ingress.md", "docs/architecture/runtimes.md"]
+    adrs: ["0070"]
+    terms: ["XFCE Desktop Sandbox", "noVNC Web Ingress"]
+
+  - id: openshell-startup
+    name: OpenShell Sandbox startup
+    kind: sandbox-entrypoint
+    summary: "Non-root startup script that runs as the sandbox user in an OpenShell Sandbox on a Trusted Device, starting the Workstation Context, the repository checkout and the T3 Code Server."
+    code: ["sandboxes/shared/openshell-startup.sh", "sandboxes/sandbox/openshell/_scripts.py"]
+    docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
+    adrs: ["0189", "0201", "0205"]
+    terms: ["OpenShell Sandbox", "Workstation Context"]
+
+  - id: git-credential-helper
+    name: GitHub App Access
+    kind: sandbox-entrypoint
+    summary: "Git credential helper that git invokes inside a Development Sandbox to exchange its Launch Capability for a short-lived GitHub App installation token, which it never writes to disk."
+    code: ["sandboxes/shared/git_credential_factory.py"]
+    docs: ["docs/architecture/secrets.md"]
+    adrs: ["0202"]
+    terms: ["GitHub App Access", "Launch Capability"]
+
+  - id: worktree-env-hook
+    name: Repository Environment Cache
+    kind: sandbox-entrypoint
+    summary: "Global git `post-checkout` hook in each sandbox that copies the Repository Environment Cache files into a new worktree without overwriting existing files."
+    code: ["sandboxes/shared/git-hooks/post-checkout"]
+    docs: ["docs/architecture/secrets.md"]
+    adrs: ["0067", "0182", "0194"]
+    terms: ["Repository Environment Cache"]
+
+  - id: automation-runtime-container
+    name: Automation Run
+    kind: sandbox-entrypoint
+    summary: "Container image whose entrypoint is `t3 serve` on localhost port 3775, started by the automation worker as the execution environment of each Automation Run, not as a Development Sandbox."
+    code: ["sandboxes/automation-runtime/Dockerfile"]
+    docs: ["docs/architecture/runtimes.md", "docs/guides/issue-workspace.md"]
+    adrs: ["0147", "0152", "0156", "0168"]
+    terms: ["Automation Run", "T3 Code Server"]
+    related: ["automation-worker"]
+
+  # Cloudflare-hosted surfaces
+  - id: factory-docs-pages
+    name: Factory Docs
+    kind: cloudflare
+    summary: "Zensical build published to Cloudflare Pages with Wrangler, run by the Deployment Backend docs worker or by a manual run of `deploy-docs.sh`."
+    code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/scripts/deploy-docs.sh"]
+    docs: ["docs/guides/deploying-documentation.md", "docs/guides/deployment-backend.md"]
+    adrs: ["0068", "0100", "0112", "0185"]
+    terms: ["Factory Docs", "Live Docs Commit"]
+    related: ["docs-workflow", "deployment-backend"]
+
+  - id: sandbox-cloudflare-tunnel
+    name: Cloudflare Tunnel
+    kind: cloudflare
+    summary: "The `cloudflared` service that a Development Sandbox runs for its Cloudflare Tunnel when a tunnel token is set; a port watcher starts it only while port 3000 listens."
+    code: ["sandboxes/shared/startup.d/daemons/10-cloudflare-tunnel.sh", "sandboxes/sandbox/_launcher_secrets.py"]
+    docs: ["docs/architecture/ingress.md"]
+    adrs: ["0012", "0018", "0054"]
+    terms: ["Cloudflare Tunnel", "Cloudflare Tunnel Domain"]
+    related: ["sandbox-startup"]
+
+  - id: wildcard-certificate
+    name: Host Ingress Proxy wildcard certificate
+    kind: cloudflare
+    summary: "Caddy build with the Cloudflare DNS plugin that obtains the App Base Domain wildcard certificate by DNS-01 challenge through the Cloudflare DNS API."
+    code: ["resource-plane/caddy/Dockerfile", "resource-plane/caddy/docker-compose.yml", "sandboxes/sandbox/caddy_wildcard", "sandboxes/sandbox/caddy_deploy.py"]
+    docs: ["docs/architecture/ingress.md", "docs/guides/resource-plane-deployment.md"]
+    adrs: ["0085", "0088", "0109"]
+    terms: ["Host Ingress Proxy", "App Base Domain"]
+    related: ["host-ingress-caddy-stack", "resource-plane"]
+
+  # CI workflows (all manual, ADR 0179)
+  - id: app-template-packages-workflow
+    name: App Template Packages workflow
+    kind: ci-workflow
+    summary: "Manual GitHub Actions workflow that runs the App Template package tests and their integration test."
+    code: [".github/workflows/app-template-packages.yml"]
+    docs: ["app-template/README.md"]
+    adrs: ["0141", "0179"]
+    terms: ["App Template"]
+
+  - id: app-template-release-workflow
+    name: App Template Release workflow
+    kind: ci-workflow
+    summary: "Manual GitHub Actions workflow that builds and packs one App Template package from a release tag, attests its provenance and creates its GitHub Release."
+    code: [".github/workflows/app-template-release.yml"]
+    docs: ["app-template/README.md"]
+    adrs: ["0141", "0179"]
+    terms: ["App Template Release"]
+
+  - id: docs-workflow
+    name: Documentation workflow
+    kind: ci-workflow
+    summary: "Manual GitHub Actions workflow that checks documentation references and builds the documentation in strict mode, without publishing it."
+    code: [".github/workflows/docs.yml"]
+    docs: ["docs/guides/deploying-documentation.md"]
+    adrs: ["0068", "0179"]
+    terms: ["Factory Docs"]
+
+  - id: images-workflow
+    name: Container Images workflow
+    kind: ci-workflow
+    summary: "Manual GitHub Actions workflow that builds and pushes commit-tagged container images for the factory services to GHCR."
+    code: [".github/workflows/images.yml"]
+    docs: ["deployment-backend/README.md", "dashboard-deployer/README.md"]
+    adrs: ["0112", "0179", "0185"]
+    terms: []
+
+  - id: openshell-image-workflow
+    name: Development Sandbox Environment Image workflow
+    kind: ci-workflow
+    summary: "Manual GitHub Actions workflow that builds, pushes and smoke-checks the Development Sandbox Environment Image on GHCR."
+    code: [".github/workflows/openshell-image.yml"]
+    docs: ["docs/architecture/runtimes.md"]
+    adrs: ["0201", "0179"]
+    terms: ["Development Sandbox Environment Image"]
+
+  # Compose stacks
+  - id: live-factory-stack
+    name: Live Factory stack
+    kind: compose-stack
+    summary: "Compose project for the Live Factory: the Factory Backend, its automation worker, an opt-in testing worker and the Factory Dashboard fallback container."
+    code: ["dashboard/docker-compose.prod.yml", "dashboard/docker-compose.build.yml"]
+    docs: ["dashboard/README.md", "docs/guides/control-plane.md"]
+    adrs: ["0105", "0112", "0184", "0185"]
+    terms: ["Live Factory"]
+    related: ["factory-backend-api", "automation-worker", "testing-worker", "factory-dashboard"]
+
+  - id: staging-factory-stack
+    name: Staging Factory stack
+    kind: compose-stack
+    summary: "Compose project for the Staging Factory, a separate copy of the same services with its own state and Docker labels."
+    code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml"]
+    docs: ["dashboard/README.md"]
+    adrs: ["0184", "0131"]
+    terms: ["Staging Factory"]
+
+  - id: deployment-backend-stack
+    name: Deployment Backend stack
+    kind: compose-stack
+    summary: "Compose project at the Deployment Backend's host path, holding the private API and one worker container per Deploy Kind on a private network."
+    code: ["deployment-backend/compose.yml"]
+    docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
+    adrs: ["0112", "0185"]
+    terms: ["Deployment Backend"]
+
+  - id: deployment-dashboard-stack
+    name: Deployment Dashboard stack
+    kind: compose-stack
+    summary: "Compose project for the Deployment Dashboard's web container, deployed as the Factory Host fallback."
+    code: ["dashboard-deployer/docker-compose.prod.yml", "dashboard-deployer/docker-compose.build.yml"]
+    docs: ["dashboard-deployer/README.md"]
+    adrs: ["0099", "0107"]
+    terms: ["Deployment Dashboard"]
+
+  - id: resource-plane-stack
+    name: Resource Plane stack
+    kind: compose-stack
+    summary: "Compose projects for local PostgreSQL and SeaweedFS, and for the production Resource Plane, which adds the Resources Dashboard, an S3 proxy and TLS on PostgreSQL."
+    code: ["resource-plane/docker-compose.yml", "resource-plane/docker-compose.prod.yml", "resource-plane/docker-compose.build.yml"]
+    docs: ["docs/guides/resource-plane-deployment.md", "resource-plane/README.md"]
+    adrs: ["0081", "0082", "0107"]
+    terms: ["Resource Plane"]
+
+  - id: host-ingress-caddy-stack
+    name: Host Ingress Proxy stack
+    kind: compose-stack
+    summary: "Compose project for the Caddy container of the Host Ingress Proxy, built with the Cloudflare DNS plugin."
+    code: ["resource-plane/caddy/docker-compose.yml"]
+    docs: ["docs/architecture/ingress.md"]
+    adrs: ["0085", "0088"]
+    terms: ["Host Ingress Proxy"]
+    related: ["wildcard-certificate"]
+
+  - id: factory-host-t3-stack
+    name: Factory Host T3 Code Server
+    kind: compose-stack
+    summary: "Compose project for the Factory Host's own T3 Code Server container, whose entrypoint writes the host's Workstation Context before T3 starts."
+    code: ["sandboxes/t3-host/docker-compose.prod.yml", "sandboxes/t3-host/entrypoint.sh"]
+    docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
+    adrs: ["0168", "0189"]
+    terms: ["Factory Host T3 Code Server", "Workstation Context"]
+
+  - id: local-environment-compose
+    name: Local Environment
+    kind: compose-stack
+    summary: "Compose files that the App Template packages supply to a generated project's Local Environment, for its web app, PostgreSQL and SeaweedFS."
+    code: ["app-template/packages/web/payload/docker-compose.yml", "app-template/packages/db/payload/docker-compose.db.yml", "app-template/packages/storage/payload/docker-compose.storage.yml"]
+    docs: ["app-template/packages/web/README.md", "app-template/packages/db/README.md", "app-template/packages/storage/README.md"]
+    adrs: ["0139", "0144", "0178"]
+    terms: ["Local Environment", "Portable Core"]
+
+  # Browser apps
+  - id: factory-dashboard-web
+    name: Factory Dashboard web app
+    kind: web-app
+    summary: "Next.js 16 and React 19 app released to Vercel at the App Base Domain, with a Factory Host fallback."
+    code: ["dashboard/apps/web"]
+    docs: ["dashboard/README.md"]
+    adrs: ["0096", "0203"]
+    terms: ["Factory Dashboard"]
+    related: ["factory-dashboard", "factory-dashboard-bff"]
+
+  - id: deployment-dashboard-web
+    name: Deployment Dashboard web app
+    kind: web-app
+    summary: "Next.js 16 and React 19 deployment console released to Vercel at the deploy subdomain, with a Factory Host fallback."
+    code: ["dashboard-deployer"]
+    docs: ["dashboard-deployer/README.md"]
+    adrs: ["0099", "0203"]
+    terms: ["Deployment Dashboard"]
+    related: ["deployment-dashboard", "deployment-dashboard-bff"]
+
+  - id: resources-dashboard-web
+    name: Resources Dashboard web app
+    kind: web-app
+    summary: "Next.js 16 and React 19 console for Resource Plane Projects, databases, buckets and Host Ingress Proxy management, served from the Factory Host at the resources subdomain."
+    code: ["resource-plane/apps/web"]
+    docs: ["resource-plane/README.md", "docs/guides/resource-plane-deployment.md"]
+    adrs: ["0103", "0107", "0109", "0200", "0203"]
+    terms: ["Resources Dashboard"]
+    related: ["resource-plane", "resources-api"]
+
+  - id: app-template-web
+    name: App Template web starter
+    kind: web-app
+    summary: "Next.js 16 starter web app that `create-app` materializes into new application workspaces, and the Next.js fixtures that the App Template integration tests build."
+    code: ["app-template/apps/web/base", "app-template/integration/fixtures"]
+    docs: ["app-template/README.md"]
+    adrs: ["0087"]
+    terms: ["App Template"]
+    related: ["app-template", "create-app-cli"]
