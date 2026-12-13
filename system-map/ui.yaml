@@ -294,7 +294,7 @@ entries:
       - "sandboxes/tests/test_stylesheet_copies.py"
     docs:
       - "dashboard/README.md"
-    adrs: ["0145", "0148"]
+    adrs: ["0145", "0148", "0207"]
     terms: ["Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -669,7 +669,7 @@ entries:
       - "sandboxes/tests/test_stylesheet_copies.py"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0145", "0148"]
+    adrs: ["0145", "0148", "0207"]
     terms: ["Deployment Dashboard"]
     related: ["ui-deployment-shell"]
 
