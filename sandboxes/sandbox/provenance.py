@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import subprocess
@@ -39,6 +40,48 @@ def factory_repository_identity(owner: str | None = None) -> str | None:
     """The configured Factory repository identity; no owner means no Factory privileges."""
     configured = (owner or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or "").strip()
     return qualify_repository(configured, FACTORY_REPOSITORY_NAME)
+
+
+@dataclass(frozen=True)
+class LaunchRepository:
+    """A launch target after the Factory organization and matching testing rule are applied."""
+
+    full_name: str
+    owner: str
+    name: str
+    testing_baseline: bool
+
+
+def resolve_launch_repository(
+    raw: str | None, *, default_org: str | None, testing: bool = False
+) -> LaunchRepository | None:
+    """Resolve a launch repository to ``owner/name``, applying the ``test-`` prefix once.
+
+    A bare name belongs to ``default_org``. A testing launch of the Factory repository keeps its
+    name and lets the app name carry the prefix, matching the Modal launcher's long-standing rule.
+    """
+    cleaned = (raw or "").strip().rstrip("/")
+    if not cleaned:
+        return None
+    if "/" in cleaned:
+        owner, name = cleaned.split("/", 1)
+        owner, name = owner.strip(), name.strip()
+    else:
+        org = (default_org or "").strip()
+        if not org:
+            raise ValueError(
+                f"Target repository '{cleaned}' has no owner prefix and GH_ORG_NAME is not set. "
+                f"Specify owner/repo (e.g. owner/{cleaned}) or set the GitHub organization in Factory Settings."
+            )
+        owner, name = org, cleaned
+    testing_baseline = testing and (owner.casefold(), name.casefold()) == (
+        (default_org or "").strip().casefold(), FACTORY_REPOSITORY_NAME.casefold(),
+    )
+    if testing and not testing_baseline and not name.startswith("test-"):
+        name = f"test-{name}"
+    return LaunchRepository(
+        full_name=f"{owner}/{name}", owner=owner, name=name, testing_baseline=testing_baseline
+    )
 
 
 def resolve_host_git_identity(repo_root: Path | None = None) -> dict[str, str]:

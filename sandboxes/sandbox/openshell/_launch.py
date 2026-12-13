@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -12,11 +13,13 @@ from uuid import uuid4
 from shared.image import manifest_digest
 
 from sandbox.core import LaunchRequest, LaunchResponse
+from sandbox.provenance import LaunchRepository, resolve_launch_repository
 from sandbox.trusted_devices import _state, _transport
 from sandbox.trusted_devices._models import DeviceRecord, public_device
 from sandbox.workstation import WorkstationContext
 
-from . import _control, _scripts
+from . import _control, _output, _scripts
+from ._errors import OpenShellCancelled, OpenShellError
 from ._image import (
     DEFAULT_LAYERS,
     local_image_tag,
@@ -33,14 +36,6 @@ T3_PORT = _scripts.T3_PORT
 _SANDBOX_NAME_LIMIT = 19
 _SANDBOX_NAME_SUFFIX = 6
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
-
-
-class OpenShellError(ValueError):
-    """A refused or failed OpenShell launch, with a message safe to show the operator."""
-
-
-class OpenShellCancelled(RuntimeError):
-    """The operator cancelled this tracked launch; cleanup is handled by the cancel service."""
 
 
 @dataclass
@@ -148,6 +143,29 @@ def _owner() -> str:
     return resolve_ghcr_coordinates()[0]
 
 
+def _default_org() -> str:
+    """The organization a bare repository name belongs to, as the Modal launcher resolves it."""
+    from sandbox import host_config
+
+    if host_config.on_factory_host():
+        return host_config.github_org() or ""
+    return os.environ.get("GH_ORG_NAME", "")
+
+
+def _repository(req: LaunchRequest) -> LaunchRepository | None:
+    try:
+        return resolve_launch_repository(req.repo, default_org=_default_org(), testing=req.testing)
+    except ValueError as exc:
+        raise OpenShellError(str(exc)) from None
+
+
+def _default_name(repository: LaunchRepository | None) -> str:
+    """The name a sandbox takes from its repository; the testing baseline prefixes the app, not the repo."""
+    if repository is None:
+        return ""
+    return f"test-{repository.name}" if repository.testing_baseline else repository.name
+
+
 def _published_digest(repository: str, tag: str) -> str:
     """The digest of the published environment image. A launch refuses rather than building it (ADR 0192)."""
     try:
@@ -194,16 +212,17 @@ def launch(
                 raise OpenShellError(
                     "The Trusted Device's Tailscale address is unknown. Connect it through the Tailscale scan, then retry."
                 )
+        repository = _repository(req)
+        base = (req.name or _default_name(repository) or "sandbox").strip()
+        base = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-") or "sandbox"
+        sandbox_name = _sandbox_name(base)
         layers = _layers(req)
         image_repository = published_repository(_owner())
         recorder.phase("image", "Checking the published OpenShell environment image")
         digest = _published_digest(image_repository, published_tag(layers=layers))
-        repository = (req.repo or "").strip().rstrip("/") or None
-        base = (req.name or (repository.rsplit("/", 1)[-1] if repository else "") or "sandbox").strip()
-        base = re.sub(r"[^A-Za-z0-9_-]+", "-", base).strip("-") or "sandbox"
-        sandbox_name = _sandbox_name(base)
-        context = workstation_context(req, device, sandbox_name, repository)
-        env_args, labels = _create_arguments(context, req, repository, sandbox_name, device.id)
+        repository_name = repository.full_name if repository is not None else None
+        context = workstation_context(req, device, sandbox_name, repository_name)
+        env_args, labels = _create_arguments(context, req, repository_name, sandbox_name, device.id)
         recorder.sandbox(sandbox_name, None)
         command = _scripts.prepare(
             image_ref=f"{image_repository}@{digest}",
@@ -215,10 +234,10 @@ def launch(
         )
         output = _run_stream(device, command, recorder, control, client=client, timeout=1500)
         created = True
-        created_json = _json_between(output, _scripts.CREATE_BEGIN, _scripts.CREATE_END, "OpenShell did not return sandbox metadata.")
+        created_json = _output.json_between(output, _scripts.CREATE_BEGIN, _scripts.CREATE_END, "OpenShell did not return sandbox metadata.")
         sandbox_name = str(created_json.get("name") or created_json.get("sandbox") or sandbox_name)
-        service_url, device_port = _service_url(created_json), None
-        forwarded = _forward(output)
+        service_url, device_port = _output.service_url(created_json), None
+        forwarded = _output.forward(output)
         if forwarded:
             device_port, service_url = forwarded
         if not service_url:
@@ -226,8 +245,15 @@ def launch(
                 "The OpenShell sandbox started, but its T3 service URL was not reported. "
                 "Check `openshell service list` on the Trusted Device."
             )
-        if device_port is None and _is_loopback(service_url):
+        if device_port is None and _output.is_loopback(service_url):
+            detail = _startup_logs(device, sandbox_name, client=client, recorder=recorder)
             cleanup(device, sandbox_name, None, client=client)
+            if detail:
+                tail = "\n".join(detail.splitlines()[-40:]).strip()
+                raise OpenShellError(
+                    "The sandbox started, but T3 Code did not become ready on the Trusted Device. "
+                    f"Startup log:\n{tail}"
+                )
             raise OpenShellError(
                 "The Trusted Device's OpenShell gateway returned a device-local T3 URL. "
                 "Enable Tailscale on the device or configure the OpenShell gateway service domain, then retry."
@@ -239,7 +265,7 @@ def launch(
             label=f"OpenShell on {device.name}",
         )
         pair_output = _run_stream(device, pair, recorder, control, client=client, timeout=600)
-        pairing = _json_between(pair_output, _scripts.PAIR_BEGIN, _scripts.PAIR_END, "OpenShell did not return a T3 Pairing URL.")
+        pairing = _output.json_between(pair_output, _scripts.PAIR_BEGIN, _scripts.PAIR_END, "OpenShell did not return a T3 Pairing URL.")
         if control.cancelled.is_set():
             raise OpenShellCancelled
         t3_url = service_url.rstrip("/")
@@ -252,7 +278,7 @@ def launch(
             device_name=device.name,
             t3_url=t3_url,
             t3_port=T3_PORT,
-            t3_pair_url=_pairing_url(pairing, t3_url),
+            t3_pair_url=_output.pairing_url(pairing, t3_url),
             device_port=device_port,
             cloudflare_enabled=False,
             is_vm=False,
@@ -366,6 +392,24 @@ def cleanup(device: DeviceRecord, name: str, port: int | None, *, client=None) -
     return str(result.get("output") or "")
 
 
+def _startup_logs(device: DeviceRecord, name: str, *, client=None, recorder=None) -> str:
+    """Read the sandbox's startup and T3 logs, and add them to the launch transcript."""
+    try:
+        result = _transport.run(device, _scripts.logs(name=name), client=client, timeout=90)
+    except Exception:  # noqa: BLE001 - a missing log must not hide the launch error
+        return ""
+    lines = [
+        _ANSI.sub("", line)
+        for line in str(result.get("output") or "").splitlines()
+        if not line.startswith(_scripts.LOGS)
+    ]
+    text = redact("\n".join(lines).strip())
+    if recorder is not None and text:
+        for line in text.splitlines():
+            recorder.log(line)
+    return text
+
+
 def terminate(record, *, store, client=None) -> dict[str, Any]:
     """Delete one OpenShell sandbox on the device named by its Sandbox Features record."""
     device_ref = getattr(record, "device_id", None) or ""
@@ -378,72 +422,3 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
     if "error" in output.casefold() and name in output:
         raise OpenShellError(output.strip()[-400:] or "OpenShell did not confirm deletion.")
     return {"sandbox_id": record.sandbox_id, "terminated": True}
-
-
-def _service_url(created: dict) -> str | None:
-    urls = created.get("service_urls")
-    if isinstance(urls, dict):
-        for value in urls.values():
-            if isinstance(value, str) and value.startswith("http"):
-                return value
-    for key in ("service_url", "url"):
-        value = created.get(key)
-        if isinstance(value, str) and value.startswith("http"):
-            return value
-    return None
-
-
-def _forward(output: str) -> tuple[int, str] | None:
-    """Read the device-bound Tailscale forward a local OpenShell service needed."""
-    for line in reversed(output.splitlines()):
-        if not line.startswith(_scripts.FORWARD):
-            continue
-        parts = line[len(_scripts.FORWARD):].split()
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].startswith("http"):
-            return int(parts[0]), parts[1]
-    return None
-
-
-def _is_loopback(url: str) -> bool:
-    from urllib.parse import urlsplit
-
-    host = (urlsplit(url).hostname or "").casefold()
-    return host in {"localhost", "127.0.0.1", "::1", "openshell.localhost"} or host.endswith(".localhost")
-
-
-def _json_between(output: str, begin: str, end: str, error: str) -> dict:
-    start = output.rfind(begin)
-    finish = output.rfind(end)
-    if start < 0 or finish <= start:
-        raise OpenShellError(error + " " + (output.strip()[-400:] or ""))
-    body = output[start + len(begin):finish].strip()
-    try:
-        value = json.loads(body)
-    except ValueError:
-        decoder = json.JSONDecoder()
-        value = None
-        for index, character in enumerate(body):
-            if character not in "[{":
-                continue
-            try:
-                candidate, _ = decoder.raw_decode(body[index:])
-            except ValueError:
-                continue
-            if isinstance(candidate, dict):
-                value = candidate
-                break
-        if value is None:
-            raise OpenShellError(error) from None
-    if not isinstance(value, dict):
-        raise OpenShellError(error)
-    return value
-
-
-def _pairing_url(payload: dict, t3_url: str) -> str:
-    url = payload.get("url")
-    if isinstance(url, str) and url.startswith("http"):
-        return url
-    credential = payload.get("credential")
-    if isinstance(credential, str) and credential:
-        return f"{t3_url.rstrip('/')}/pair#token={credential}"
-    raise OpenShellError("OpenShell created the sandbox, but T3 did not return a Pairing URL.")

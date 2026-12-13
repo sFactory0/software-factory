@@ -177,3 +177,44 @@ def test_a_failed_pull_stops_the_launch_before_openshell_creates_a_sandbox(tmp_p
 
     assert harness.calls("docker ") == [f"docker image inspect {LOCAL}", f"docker pull {PINNED}"]
     assert harness.calls("openshell") == []
+
+
+def test_startup_logs_come_from_the_sandbox_container_after_it_leaves_ready(tmp_path):
+    from sandbox.openshell import _scripts
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(
+        """#!/bin/bash
+case "$1" in
+  ps)
+    printf '%s\\n' 'cid-sandbox openshell-default--box-1-uuid' 'cid-supervisor openshell-default--box-1-uuid-supervisor'
+    ;;
+  logs)
+    if [ "$4" = cid-supervisor ]; then printf 'supervisor noise\\n'; else
+      printf 'factory: cloning sFactory0/software-factory\\nfatal: repository not found\\nfactory: repository checkout failed\\n'
+    fi
+    ;;
+  exec)
+    printf '== /sandbox/.factory-startup.log\\nfactory: repository checkout failed\\n'
+    ;;
+  *) exit 2 ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    done = subprocess.run(
+        ["bash", "-c", _scripts.logs(name="box-1")],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert done.returncode == 0
+    assert "fatal: repository not found" in done.stdout
+    assert "== /sandbox/.factory-startup.log" in done.stdout
+    assert "supervisor noise" not in done.stdout

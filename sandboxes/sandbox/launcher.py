@@ -26,10 +26,11 @@ from sandbox.provenance import (
     factory_repository_identity,
     resolve_host_git_identity,
     resolve_host_software_factory_provenance,
+    resolve_launch_repository,
 )
 from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
-    IDLE_TIMEOUT_SECS, TEST_BASELINE_REPO, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
+    IDLE_TIMEOUT_SECS, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
 from sandbox.profile_pool import sandbox_claims
 from sandbox.t3_usage._tokens import mint_launch_usage_env
@@ -152,25 +153,14 @@ class SandboxLauncher:
                     "GitHub is not connected: add a GitHub token in Factory Settings > Connections." if on_host
                     else f"GitHub credentials (GH_TOKEN) not found in environment or {repo_root / '.env'}."
                 )
-            if "/" in clean_repo:
-                org_name, raw_repo = clean_repo.split("/", 1)
-            else:
-                if not default_org:
-                    raise ValueError(
-                        f"Target repository '{clean_repo}' has no owner prefix and GH_ORG_NAME is not set. "
-                        f"Specify owner/repo (e.g. owner/{clean_repo}) or set the GitHub organization in Factory Settings."
-                    )
-                org_name, raw_repo = default_org, clean_repo
-
-            testing_baseline = req.testing and (org_name.casefold(), raw_repo.casefold()) == (
-                default_org.casefold(), TEST_BASELINE_REPO,
+            launch_repository = resolve_launch_repository(
+                clean_repo, default_org=default_org, testing=req.testing
             )
-            bare_repo = (
-                raw_repo
-                if (not req.testing or testing_baseline or raw_repo.startswith("test-"))
-                else f"test-{raw_repo}"
-            )
-            target_repo = f"{org_name}/{bare_repo}"
+            if launch_repository is not None:
+                org_name = launch_repository.owner
+                bare_repo = launch_repository.name
+                target_repo = launch_repository.full_name
+                testing_baseline = launch_repository.testing_baseline
 
         random_id = uuid.uuid4().hex[:8]
         default_app_name = f"test-{bare_repo}" if testing_baseline else bare_repo
