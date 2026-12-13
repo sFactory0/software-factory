@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import urllib.parse
 
-from sandbox.caddy_wildcard import normalize_base_domain, resolve_apps_base_domain
+from sandbox.caddy_wildcard import resolve_apps_base_domain
 
 DEFAULT_HOST_API_LABEL = "api"
 
@@ -77,26 +77,3 @@ def resolve_host_api_public_url(
 
 def host_api_domain(origin: str) -> str:
     return validate_host_api_origin(origin).removeprefix("https://").split(":", 1)[0]
-
-
-def host_api_is_configured(
-    base_domain: str | None = None,
-    *,
-    dotenv: dict[str, str] | None = None,
-) -> bool:
-    """Whether the host API origin can be resolved without inventing a domain."""
-    try:
-        resolve_host_api_origin(base_domain, dotenv=dotenv)
-    except ValueError:
-        return False
-    return True
-
-
-def normalize_base_domain_or_none(raw: str | None) -> str | None:
-    """A best-effort normalized base domain for optional config paths."""
-    if not raw or not raw.strip():
-        return None
-    try:
-        return normalize_base_domain(raw)
-    except ValueError:
-        return None
