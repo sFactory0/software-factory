@@ -23,6 +23,21 @@ def status_values(output: str) -> dict[str, str]:
     return values
 
 
+def identity_mismatch(values: dict[str, str], device_id: str) -> str | None:
+    """Refuse an agent installed by another Factory when it reports its identity.
+
+    Agents installed before this check report no ``device_id`` status line, so their
+    behavior is unchanged.
+    """
+    reported = values.get("device_id")
+    if not reported or reported == device_id:
+        return None
+    return (
+        "The installed device agent is bound to another Factory. "
+        "Remove this device, then add it again and install access from this Factory."
+    )
+
+
 def error_marker(output: str) -> str | None:
     index = output.find(ERROR)
     if index < 0:

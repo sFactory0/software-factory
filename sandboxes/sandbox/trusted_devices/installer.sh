@@ -309,7 +309,7 @@ load_identity() {
 	fi
 	[ -n "${DEVICE_ID:-}" ] && [ -n "${BACKEND:-}" ] && [ -n "${CLIENT_TOKEN:-}" ] || return 1
 	printf 'installed=yes\n'
-	printf 'device_id=%s\n' "$DEVICE_ID"
+	status_line device_id "$DEVICE_ID"
 	return 0
 }
 
@@ -321,7 +321,7 @@ run_status() {
 	fi
 	. "$CONFIG_DIR/device.env"
 	printf 'installed=yes\n'
-	printf 'device_id=%s\n' "$DEVICE_ID"
+	status_line device_id "$DEVICE_ID"
 	if [ -f "$SSH_KEY" ] && [ -f "$SSH_KNOWN_HOSTS" ]; then status_line ssh_key present; else status_line ssh_key missing; fi
 	if [ -f "$GITHUB_TOKEN_FILE" ]; then
 		status_line github_token present

@@ -66,3 +66,13 @@ A computer on the operator's tailnet often has no public HTTPS name, so its T3 P
 **Consequences.** The Pairing URL token, the device's DPoP session, and the install-time requests travel as plain HTTP inside Tailscale's WireGuard tunnel. This is an accepted trade-off of this amendment, limited to addresses that pass the route check. A plain-HTTP device also needs a verified Factory Host connection, because the route check runs over SSH; the probe reports that requirement instead of contacting the device.
 
 **Verification.** Node transport tests cover the edges of the Tailscale range, domain refusal, exact-origin matching, hosted `host=` pairing, and WebSocket setup with no request before refusal. Python tests cover origin parsing, the route check and its failures, refusal before device contact, and the route re-check on Test, install, and removal.
+
+## Amendment: The Installed Agent Reports Its Device Identity
+
+A device can be installed by one Factory and then reached by another Factory that has a record for a similar computer. Installing, testing, or refreshing access must not accept an agent bound elsewhere.
+
+1. **The agent reports its identity as status data.** `status` emits `__SF_DEVICE_STATUS__device_id=<id>` alongside its access checks, and the installer's final status includes the same line.
+2. **Install, Test, and Refresh compare the reported identity to the record.** When the reported `device_id` is present and differs, the action is refused, the record stays, and the Dashboard shows **Agent bound to another Factory** with instructions to remove the device and install access again from this Factory. Removal is unchanged, so the misplaced installed files can still be cleaned up.
+3. **Older agents keep the previous behavior.** An agent that reports no identity performs no comparison until it is refreshed or reinstalled.
+
+**Verification.** Python tests cover matching, mismatched, and identity-less installer output for install, test, and refresh; the installer round-trip asserts the reported status line; Dashboard tests render the mismatch state.

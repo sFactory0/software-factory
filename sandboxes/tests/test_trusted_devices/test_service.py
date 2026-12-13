@@ -116,6 +116,78 @@ def test_test_refresh_and_remove_update_the_device(store, client, factory):
     assert all(item.id != device_id for item in _state.read(store).devices)
 
 
+def test_test_refuses_an_agent_bound_to_another_factory(store, client, factory):
+    device_id = _probed(store, client)
+    _service.install(store, device_id, client=client)
+    client.run_result = {
+        "output": f"__SF_DEVICE_STATUS__device_id={'b' * 32}\n"
+                  "__SF_DEVICE_STATUS__factory_host=ok\n__SF_DEVICE_STATUS__github=ok\n",
+        "exit_code": 0,
+        "session": None,
+    }
+    with pytest.raises(_service.TrustedDeviceError) as error:
+        _service.test(store, device_id, client=client)
+    assert "another Factory" in str(error.value)
+    assert error.value.status_code == 409
+    row = next(item for item in _state.read(store).devices if item.id == device_id)
+    assert row.status == "mismatch"
+    assert "another Factory" in row.error
+    assert row.last_action["action"] == "test"
+    assert row.last_action["status"] == "failed"
+
+
+def test_test_accepts_the_identity_installed_for_this_device(store, client, factory):
+    device_id = _probed(store, client)
+    _service.install(store, device_id, client=client)
+    client.run_result = {
+        "output": f"__SF_DEVICE_STATUS__device_id={device_id}\n"
+                  "__SF_DEVICE_STATUS__factory_host=ok\n__SF_DEVICE_STATUS__github=ok\n"
+                  "__SF_DEVICE_OK__ status\n",
+        "exit_code": 0,
+        "session": None,
+    }
+    checked = _service.test(store, device_id, client=client)
+    assert checked["status"] == "ready"
+    assert checked["access"]["factory_host"] is True
+    assert checked["access"]["github"] is True
+
+
+def test_refresh_refuses_an_agent_bound_to_another_factory(store, client, factory):
+    device_id = _probed(store, client)
+    _service.install(store, device_id, client=client)
+    client.run_result = {
+        "output": f"__SF_DEVICE_STATUS__device_id={'b' * 32}\n"
+                  "__SF_DEVICE_STATUS__factory_host=ok\n__SF_DEVICE_STATUS__github=ok\n"
+                  "__SF_DEVICE_REFRESHED__ refreshed\n",
+        "exit_code": 0,
+        "session": None,
+    }
+    with pytest.raises(_service.TrustedDeviceError) as error:
+        _service.refresh(store, device_id, client=client)
+    assert "another Factory" in str(error.value)
+    row = next(item for item in _state.read(store).devices if item.id == device_id)
+    assert row.status == "mismatch"
+    assert row.last_action["action"] == "refresh"
+
+
+def test_install_refuses_an_agent_bound_to_another_factory(store, client, factory):
+    device_id = _probed(store, client)
+    client.run_result = {
+        "output": f"__SF_DEVICE_STATUS__device_id={'b' * 32}\n"
+                  "__SF_DEVICE_STATUS__factory_host=ok\n__SF_DEVICE_STATUS__github=ok\n"
+                  "__SF_DEVICE_INSTALLED__ installed\n",
+        "exit_code": 0,
+        "session": client.probe_result["session"],
+        "environment": client.probe_result["environment"],
+    }
+    with pytest.raises(_service.TrustedDeviceError) as error:
+        _service.install(store, device_id, client=client)
+    assert "another Factory" in str(error.value)
+    row = next(item for item in _state.read(store).devices if item.id == device_id)
+    assert row.status == "mismatch"
+    assert row.access_state != "installed"
+
+
 def test_canceling_a_pending_device_needs_no_terminal(store, client):
     device_id = _probed(store, client)
     result = _service.remove(store, device_id, client=client)

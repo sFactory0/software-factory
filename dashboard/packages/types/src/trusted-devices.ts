@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const TrustedDeviceStatusSchema = z.enum(["pending", "installing", "ready", "offline", "error"]);
+export const TrustedDeviceStatusSchema = z.enum(["pending", "installing", "ready", "offline", "mismatch", "error"]);
 export const TrustedDeviceAccessStateSchema = z.enum(["pending", "partial", "installed", "removing", "removed"]);
 
 export const TrustedDeviceAccessSchema = z
