@@ -147,7 +147,7 @@ entries:
     summary: "The factory-maintained starting filesystem that Standard, VM and OpenShell Development Sandboxes all launch from, declared in the Image Manifest."
     code: ["sandboxes/shared/image", "sandboxes/shared/startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207"]
     terms: ["Shared Base Image", "Image Manifest"]
     related: ["reg-image-manifest", "run-development-sandbox-environment-image"]
 
@@ -157,7 +157,7 @@ entries:
     summary: "The one published OCI image that Modal and OpenShell Development Sandboxes pull by digest, built by a manual workflow dispatch."
     code: [".github/workflows/openshell-image.yml", "sandboxes/sandbox/openshell/_image.py", "sandboxes/shared/image"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207"]
     terms: ["Development Sandbox Environment Image"]
     related: ["run-openshell-sandbox", "run-shared-base-image", "reg-image-manifest"]
 

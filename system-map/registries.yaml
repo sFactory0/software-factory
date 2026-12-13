@@ -7,7 +7,7 @@ entries:
     summary: "The typed table of Host Configuration keys that the Factory Backend and CLI read, stating what each holds, whether it is secret and where its first value is imported from."
     code: ["sandboxes/sandbox/host_config/_registry.py", "sandboxes/sandbox/host_config/_docs.py"]
     docs: ["docs/reference/environment.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
     terms: ["Factory Registry", "Connection"]
     related: ["reg-generated-blocks", "reg-credentials-map", "reg-settings-sections"]
 
@@ -17,7 +17,7 @@ entries:
     summary: "The table with one row per Provider (Codex, Claude, Antigravity and OpenCode), read by the Factory Backend and Factory Dashboard for titles, credential files, automation drivers and quota behavior."
     code: ["sandboxes/sandbox/providers/_registry.py", "sandboxes/sandbox/providers/__init__.py"]
     docs: ["docs/guides/control-plane.md"]
-    adrs: ["0148", "0149", "0176"]
+    adrs: ["0148", "0149", "0176", "0207"]
     terms: ["Provider Registry"]
     related: ["run-codex-provider", "run-claude-provider", "run-antigravity-provider", "run-opencode-provider"]
 
@@ -27,7 +27,7 @@ entries:
     summary: "The table of every Launch Option a Development Sandbox can be launched with, read by the CLI and Factory Backend, from which the launcher and CLI reference are derived."
     code: ["sandboxes/sandbox/launch_options/_table.py", "sandboxes/sandbox/launch_options/_option.py", "sandboxes/sandbox/launch_options/_docs.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0148", "0150", "0189", "0206"]
+    adrs: ["0148", "0150", "0189", "0206", "0207"]
     terms: ["Launch Option", "Sandbox Backend"]
     related: ["run-modal-vm-sandbox", "run-modal-xfce-sandbox", "run-openshell-sandbox"]
 
@@ -37,7 +37,7 @@ entries:
     summary: "The table of Deployment Backend job kinds (dashboard, docs and resources) that the Deployment Backend workers read, each with its record class and identifier prefix, checked when the module imports."
     code: ["sandboxes/sandbox/deployments/_kinds.py"]
     docs: ["docs/guides/deployment-backend.md"]
-    adrs: ["0148", "0151"]
+    adrs: ["0148", "0151", "0207"]
     terms: ["Deploy Kind", "Deployment Backend"]
     related: ["run-deployment-backend"]
 
@@ -47,7 +47,7 @@ entries:
     summary: "The typed map of Factory Host and Resource Plane credential names that the doctor reads, each with its owning surface and a set or unset state, rendered into the credentials reference."
     code: ["sandboxes/sandbox/credentials_map.py"]
     docs: ["docs/reference/credentials.md"]
-    adrs: ["0143", "0148", "0185"]
+    adrs: ["0143", "0148", "0185", "0207"]
     terms: ["Connection", "Factory Host Connection"]
     related: ["reg-host-configuration", "run-resource-plane"]
 
@@ -57,7 +57,7 @@ entries:
     summary: "The list of generators, one per Generated Block, that the docgen command runs to rewrite each documentation block from the registry that owns it."
     code: ["sandboxes/sandbox/docgen/_generators.py"]
     docs: ["docs/guides/ai-tooling.md"]
-    adrs: ["0148"]
+    adrs: ["0148", "0207"]
     terms: ["Generated Block", "Factory Registry"]
     related: ["reg-host-configuration", "reg-launch-options", "reg-image-manifest"]
 
@@ -67,7 +67,7 @@ entries:
     summary: "The YAML record of the Shared Base Image's pinned tool versions, packages, install steps and optional layers, read by both the Modal build and the OpenShell renderer."
     code: ["sandboxes/shared/image/manifest.yaml", "sandboxes/shared/image/_manifest.py", "sandboxes/shared/image/_render.py"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207"]
     terms: ["Image Manifest", "Shared Base Image"]
     related: ["run-shared-base-image", "run-development-sandbox-environment-image", "reg-generated-blocks"]
 
@@ -87,7 +87,7 @@ entries:
     summary: "The table of Launch Request stages that the Factory Backend's launch pipeline interprets, each with its status, three labels and whether a failed Launch Request can resume at it."
     code: ["sandboxes/sandbox/apps/_stages.py", "sandboxes/sandbox/apps/_pipeline.py"]
     docs: ["docs/guides/control-plane.md"]
-    adrs: ["0148", "0150"]
+    adrs: ["0148", "0150", "0207"]
     terms: ["Launch Request"]
     related: ["reg-launch-failure-rules", "run-factory-backend"]
 
@@ -97,7 +97,7 @@ entries:
     summary: "The ordered table, interpreted by the Factory Backend, that maps each launch and Filesystem Snapshot capture failure to one HTTP status and one detail, checked when the module loads."
     code: ["sandboxes/sandbox/_outcomes.py"]
     docs: ["docs/guides/control-plane.md"]
-    adrs: ["0118", "0148"]
+    adrs: ["0118", "0148", "0207"]
     terms: ["Launch Request", "Filesystem Snapshot"]
     related: ["reg-launch-stages", "run-factory-backend"]
 
@@ -107,7 +107,7 @@ entries:
     summary: "The ordered table of Factory Settings sections and their groups, read by the Factory Dashboard sidebar with each section's search entries; the first section is the default."
     code: ["dashboard/apps/web/components/settings/sections.ts", "dashboard/apps/web/components/settings/settings-sidebar.tsx"]
     docs: ["dashboard/README.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
     terms: ["Factory Settings"]
     related: ["reg-setup-checklist-rules", "reg-host-configuration"]
 
@@ -117,7 +117,7 @@ entries:
     summary: "The ordered list of Setup Checklist items, each a rule the Factory Dashboard evaluates over Host Configuration, Modal Profile and tool facts for the Builder."
     code: ["dashboard/apps/web/lib/dashboard/setup-checklist/rules.ts", "dashboard/apps/web/lib/dashboard/setup-checklist/index.ts"]
     docs: ["dashboard/README.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
     terms: ["Setup Checklist", "Modal Profile"]
     related: ["reg-settings-sections", "reg-host-configuration"]
 
@@ -136,5 +136,5 @@ entries:
     summary: "The YAML list of the image and archive sources the factory may use, with the rule for slow or broken ones, that agents read before any large download."
     code: ["downloads.yaml", "sandboxes/scripts/check_downloads.py", "sandboxes/sandbox/downloads.py"]
     docs: ["docs/agents/downloads.md"]
-    adrs: ["0148"]
+    adrs: ["0148", "0207"]
     terms: ["Factory Registry"]
