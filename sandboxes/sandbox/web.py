@@ -164,6 +164,20 @@ def api_preview_launch_profiles(response: Response, profile: str | None = None):
         raise HTTPException(503, "Profile preview is unavailable. Refresh profiles before launching.") from None
 
 
+@router.get("/api/sandboxes/launch-providers")
+def api_preview_launch_providers(response: Response):
+    """Preview OpenShell's Provider attachments without reserving a Sign-in."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        from sandbox.openshell import _providers
+        from sandbox.openshell._launch import _provider_environment
+
+        environment = _provider_environment(None, lambda _: None)
+        return {"providers": _providers.preview(get_default_store(), environment)}
+    except Exception:
+        raise HTTPException(503, "Provider preview is unavailable. Refresh Providers and retry.") from None
+
+
 @router.get("/favicon.ico", include_in_schema=False)
 def favicon() -> Response:
     """Returns 204 No Content for favicon to prevent browser 404 logs."""

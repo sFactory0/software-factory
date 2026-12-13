@@ -29,6 +29,8 @@ def test_dockerfile_is_the_one_shared_environment_for_both_backends():
         "ENV HOME=/root",
         "ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright",
         "install -D -m 0755 /tmp/factory/shared/t3-wrapper.sh /usr/local/bin/t3",
+        "install -D -m 0755 /tmp/factory/shared/provider_setup.py /usr/local/lib/factory/provider_setup.py",
+        "ln -sf /usr/local/lib/factory/provider_setup.py /usr/local/bin/factory-provider-setup 2>/dev/null || true",
         "libatomic1",
         "useradd --create-home",
         "chown -R 1000:1000 /sandbox",

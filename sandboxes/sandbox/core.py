@@ -60,6 +60,8 @@ class LaunchResponse(BaseModel):
     t3_qr_code: str | None = None
     codex_profile: str | None = None
     claude_profile: str | None = None
+    providers: dict[str, str] = {}
+    provider_leases: list[dict[str, Any]] = []
     t3_persist: bool = False
     t3_connect: dict[str, Any] | None = None
     xfce_url: str | None = None

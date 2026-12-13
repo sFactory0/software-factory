@@ -47,6 +47,8 @@ class SandboxFeatures(BaseModel):
     t3_url: str | None = None
     t3_pair_url: str | None = None
     device_port: int | None = None
+    providers: dict[str, str] = Field(default_factory=dict)
+    provider_leases: list[dict[str, Any]] = Field(default_factory=list)
     vm: bool = False
     memory: int | None = None
     react_native: bool = False
@@ -141,6 +143,8 @@ def features_from_launch(
         t3_url=response.t3_url,
         t3_pair_url=response.t3_pair_url,
         device_port=response.device_port,
+        providers=dict(response.providers),
+        provider_leases=list(response.provider_leases),
         vm="vm" in active,
         memory=req.memory if "vm" in active else None,
         react_native=bool(req.react_native),

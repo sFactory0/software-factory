@@ -124,9 +124,25 @@ CHECK_MODAL = (
     '    chmod +x /usr/local/bin/check-modal 2>/dev/null || true\n'
     '    ln -sf /usr/local/bin/check-modal /usr/local/bin/check-python\n',
 )
+PROVIDER_PLAN = (
+    "    # Pre-authenticate Antigravity and OpenCode providers in T3 Code\n    python3 -c '\n",
+    "    # New launches carry a secret-free Provider Plan and use the shared interpreter. Older\n"
+    "    # snapshots and pinned images have no plan, so they keep the inline fallback below.\n"
+    "    if [ -n \"${FACTORY_PROVIDER_PLAN_B64:-}\" ] && command -v factory-provider-setup >/dev/null 2>&1; then\n"
+    "        factory-provider-setup\n"
+    "    else\n"
+    "        # Pre-authenticate Antigravity and OpenCode providers in T3 Code\n"
+    "        python3 -c '\n",
+)
+PROVIDER_PLAN_END = (
+    'print("✨ Pre-authenticated Antigravity providers in T3 Code")\n\' 2>/dev/null || true\n',
+    'print("✨ Pre-authenticated Antigravity providers in T3 Code")\n\' 2>/dev/null || true\n    fi\n',
+)
 POST_SPLIT_DELTAS = [
     # The Antigravity CLI pin moved to 1.5.29 after the split; the stage file reports the version.
     ('"version": "1.5.15",', '"version": "1.5.29",'),
+    PROVIDER_PLAN,
+    PROVIDER_PLAN_END,
     ('factory_defaults_path = "/run/factory/t3-defaults.json"\n',
      USAGE_GRANT + 'factory_defaults_path = "/run/factory/t3-defaults.json"\n'),
     PROVENANCE_TARGET_DIR,
