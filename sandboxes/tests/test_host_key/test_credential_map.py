@@ -1,4 +1,4 @@
-"""The credentials map, `.env.example` and AGENTS.md cannot drift from the code (ADR 0143, ADR 0148)."""
+"""The credentials map, `.env.example` and docs/reference/credentials.md cannot drift from the code (ADR 0143, ADR 0148)."""
 
 from pathlib import Path
 import re
@@ -18,7 +18,7 @@ from sandbox.host_key import PinStatus, _doctor
 
 ROOT = Path(__file__).resolve().parents[3]
 ENV_EXAMPLE = ROOT / ".env.example"
-AGENTS = ROOT / "AGENTS.md"
+CREDENTIALS_PAGE = ROOT / "docs" / "reference" / "credentials.md"
 START = "<!-- generated:factory-host-credentials - edit the registry, then run python -m sandbox.docgen -->"
 END = "<!-- /generated:factory-host-credentials -->"
 
@@ -33,8 +33,8 @@ def _env_example_names() -> set[str]:
     return set(re.findall(r"(?m)^\s*#?\s*([A-Z][A-Z0-9_]*)=", ENV_EXAMPLE.read_text()))
 
 
-def _agents_block() -> str:
-    return AGENTS.read_text().split(START, 1)[1].split(END, 1)[0]
+def _credentials_block() -> str:
+    return CREDENTIALS_PAGE.read_text().split(START, 1)[1].split(END, 1)[0]
 
 
 def test_the_map_has_one_row_per_credential_and_every_group():
@@ -53,16 +53,16 @@ def test_env_example_mentions_no_name_outside_the_map():
     assert not extra, f"Add these names to sandbox/credentials_map.py: {extra}"
 
 
-def test_agents_map_mentions_every_credential():
-    block = _agents_block()
+def test_credentials_page_mentions_every_credential():
+    block = _credentials_block()
     missing = [
         credential.label for credential in CREDENTIALS if credential.label not in block
     ]
-    assert not missing, f"AGENTS.md credentials map is missing: {missing}"
+    assert not missing, f"docs/reference/credentials.md is missing: {missing}"
 
 
-def test_agents_map_is_the_rendered_registry():
-    assert render_credentials_map() in AGENTS.read_text(), (
+def test_credentials_page_is_the_rendered_registry():
+    assert render_credentials_map() in CREDENTIALS_PAGE.read_text(), (
         "run: python -m sandbox.docgen"
     )
 

@@ -274,6 +274,7 @@ nav:
 - Reference:
   - Glossary: reference/glossary.md
   - Environment Variables: reference/environment.md
+  - Factory Host Credentials: reference/credentials.md
   - Contributing Guide: reference/contributing.md
   - Testing Policy: reference/testing.md
   - Security Policy: reference/security.md
