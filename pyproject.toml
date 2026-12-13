@@ -62,11 +62,12 @@ where = ["sandboxes"]
 include = ["sandbox*", "shared*", "scripts*"]
 
 [tool.setuptools.package-data]
-shared = ["*", "skills/**/*", "startup.d/**/*"]
+shared = ["*", "git-hooks/**/*", "skills/**/*", "startup.d/**/*"]
 "shared.image" = ["*.yaml"]
 "shared.model_fallback" = ["*.mjs"]
 "sandbox.t3_device_client" = ["*.mjs"]
 "sandbox.trusted_devices" = ["*.sh"]
+scripts = ["*"]
 
 [tool.pytest.ini_options]
 addopts = ["-n", "4", "--dist=worksteal"]
