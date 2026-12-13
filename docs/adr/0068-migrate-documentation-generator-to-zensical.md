@@ -1,12 +1,12 @@
 # Migrate Documentation Generator to Zensical
 
-**Status**: Accepted (Amends [ADR 0062](0062-publish-documentation-as-modal-web-function.md))
+**Status**: Accepted (Amends the retired Modal documentation web function; [ADR 0100](0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md) later retired that hosting and standardized the Cloudflare Pages target this record keeps)
 
 We adopt [Zensical](https://zensical.org/) as the primary documentation compiler and preview runner for the repository's static documentation site, preserving full compatibility with `mkdocs.yml` while addressing the announced End of Life (EOL) for Material for MkDocs on May 5, 2027.
 
 ## Context
 
-The repository contains extensive documentation covering architecture, runtimes, ingress, secrets, and architecture decision records (ADRs). In [ADR 0062](0062-publish-documentation-as-modal-web-function.md), we established a dedicated Modal Web Function application (`sandbox/docs.py`) to build and serve static documentation via an unauthenticated ASGI web service with scale-to-zero compute.
+The repository contains extensive documentation covering architecture, runtimes, ingress, secrets, and architecture decision records (ADRs). The retired Modal documentation web function established a dedicated Modal Web Function application (`sandbox/docs.py`) to build and serve static documentation via an unauthenticated ASGI web service with scale-to-zero compute.
 
 During a documentation build audit, the Material for MkDocs CLI reported its impending deprecation and end-of-life date:
 ```text

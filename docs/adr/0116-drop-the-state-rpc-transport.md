@@ -1,6 +1,6 @@
 # Drop the State RPC Transport
 
-**Status**: Accepted and implemented (Reopens the seam introduced by [ADR 0094](0094-serialized-factory-state-authority.md) and amends it, and amends [ADR 0106](0106-read-only-bypass-for-maintenance-admission-and-dashboard-refresh.md). Builds on [ADR 0111](0111-factory-host-backend-and-sqlite-state.md), which had already retired the Modal state authority).
+**Status**: Accepted and implemented (Reopens the seam introduced by [ADR 0094](0094-serialized-factory-state-authority.md) and amends it. Builds on [ADR 0111](0111-factory-host-backend-and-sqlite-state.md), which had already retired the Modal state authority).
 
 Delete the state RPC transport (`sandbox/apps/_state_rpc.py`: `FactoryStateClient`, `dispatch_state_operation`, the hand-maintained `_OPERATIONS` allowlist, and `READ_ONLY_STATE_OPERATIONS`). Every caller and test now uses `FactoryStateStore` directly. Production already did; only tests crossed the transport.
 
@@ -21,7 +21,7 @@ The ownership rules ADR 0094 cares about (stale-owner fencing, persisted slug an
 
 **The dispatch lock was redundant.** `dispatch_state_operation` wrapped each call in `store._lock`. That is a per-database `RLock` which `_tx()` and both profile operations already take. Removing the wrapper in an experiment left all 174 tests in the affected suites passing, and production never took it at all, because production never called the dispatcher.
 
-**`READ_ONLY_STATE_OPERATIONS` is retired.** [ADR 0106](0106-read-only-bypass-for-maintenance-admission-and-dashboard-refresh.md) introduced it so `factory_state_operation` would skip admission tracking for pure reads. That Modal function is gone, and the store never calls the admission tracker. Its only reader was a test that asserted the constant and then asserted a mock was not called by code that never calls it; that test is deleted. Admission tracking on HTTP routes (`MaintenanceMiddleware`) is unchanged.
+**`READ_ONLY_STATE_OPERATIONS` is retired.** The retired read-only bypass introduced it so `factory_state_operation` would skip admission tracking for pure reads. That Modal function is gone, and the store never calls the admission tracker. Its only reader was a test that asserted the constant and then asserted a mock was not called by code that never calls it; that test is deleted. Admission tracking on HTTP routes (`MaintenanceMiddleware`) is unchanged, and pure read-only routes still bypass it ([ADR 0112](0112-factory-host-deployment-backend.md)).
 
 **The unused `FactoryStateStore.volume` field and constructor argument are removed.** Nothing in `apps/` read it, and its one test caller's `volume.commit` call-count bound had been vacuous since the SQLite migration.
 

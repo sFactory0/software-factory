@@ -1,12 +1,12 @@
 # Git Precedence for Host Provenance Resolution and Ambient Environment Isolation
 
-**Status**: Accepted (Amends [ADR 0059](0059-sandbox-software-factory-commit-provenance.md) and [ADR 0069](0069-control-plane-deployment-provenance-and-clean-tree-enforcement.md))
+**Status**: Accepted (Amends [ADR 0059](0059-sandbox-software-factory-commit-provenance.md))
 
 We establish that local Git repository inspection takes precedence over ambient process environment variables during `software-factory` provenance resolution whenever a valid Git repository checkout is detected, while preserving environment variable fallback for serverless cloud execution and providing an explicit opt-in override (`SOFTWARE_FACTORY_FORCE_ENV=1`) for CI environments.
 
 ## Context
 
-[ADR 0059](0059-sandbox-software-factory-commit-provenance.md) established Git commit provenance resolution (`resolve_host_software_factory_provenance`) to stamp `software-factory` revision metadata across container environments, version files, and snapshot registries. [ADR 0069](0069-control-plane-deployment-provenance-and-clean-tree-enforcement.md) subsequently extended this mechanism to inject deployment provenance into Modal control plane secrets (`modal deploy sandbox/function.py`) and enforce clean working trees prior to deployment.
+[ADR 0059](0059-sandbox-software-factory-commit-provenance.md) established Git commit provenance resolution (`resolve_host_software_factory_provenance`) to stamp `software-factory` revision metadata across container environments, version files, and snapshot registries. Deployment provenance and clean-tree enforcement subsequently extended this mechanism to inject deployment provenance into the hosted service and to refuse deploying uncommitted edits; that rule now lives in [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md), which pins one commit and never packages a local working tree.
 
 However, the resolution hierarchy in `sandbox/provenance.py` checked process environment variables (`SOFTWARE_FACTORY_COMMIT`, `SOFTWARE_FACTORY_COMMIT_SHORT`, `SOFTWARE_FACTORY_REF`, `SOFTWARE_FACTORY_DIRTY`) *before* executing Git commands (`git rev-parse HEAD`). This created a serious failure mode in self-hosted development environments:
 1. **Ambient Environment Stagnation**: When development sandboxes boot, `shared/startup.sh` exported the initial container launch commit to `/etc/environment` and `~/.bashrc`. If `software-factory` was developed and committed inside such a sandbox, subsequent Git commits were masked by the stale environment variables from sandbox boot time.

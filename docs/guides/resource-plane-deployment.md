@@ -100,6 +100,15 @@ The pipeline executes the following stages automatically:
 
 Fresh production setup generates `.env` with PostgreSQL port **5432**, web port 3000, and S3 port 8333. Existing installations may use 54320 or other ports. The deployment CLI banner has a legacy 54320 label; read the remote `.env`, Compose bindings, and issued connection details for the actual port. In the production Compose stack, port 8333 is the `resources-s3-proxy`; the SeaweedFS filer, master, and volume APIs stay on the internal `resource-plane-storage` network and are not reachable from `dbhost-network`. Recreating `resources-seaweedfs` without its old host port is expected on upgrade.
 
+#### Migrating a host that still runs the legacy `/root/db-host` checkout
+
+`/opt/resource-plane` is the only deployment location. If the VPS still runs the earlier standalone checkout at `/root/db-host`, do not deploy beside it: a fresh stack in `/opt/resource-plane` generates new credentials, starts with empty data directories, and takes the same container names, which splits the tenants across two stacks. Move the existing state once, with the old stack stopped:
+
+1. Stop the legacy stack under `/root/db-host`.
+2. Copy `.env`, `.data/postgres`, `.data/seaweedfs`, and `.data/certs` to `/opt/resource-plane`, preserving ownership, permissions, and the existing generated credentials, databases, and TLS certificates.
+3. Rename the legacy directory (for example `mv /root/db-host /root/db-host.migrated`) so nothing can start it again.
+4. Run `modal-sandbox infra deploy`, then confirm `/api/health` and the issued database and S3 credentials before handing them out.
+
 Before distributing database credentials, set `PUBLIC_POSTGRES_HOST` in the remote `/opt/resource-plane/.env` to the hostname or IP used by clients, then rerun deployment so certificate SANs and connection details match. Its generated default is `localhost`. Preserve the generated passwords and tokens when editing this file.
 
 ### Step 3: Configure Host Ingress Proxy & HTTPS (`modal-sandbox infra caddy`)

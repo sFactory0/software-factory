@@ -1,12 +1,12 @@
 # ADR 0100: Cloudflare Documentation Web App in Dashboard Deployer and Modal Docs Retirement
 
-**Status**: Accepted (Supersedes [ADR 0062](0062-publish-documentation-as-modal-web-function.md); amends [ADR 0068](0068-migrate-documentation-generator-to-zensical.md) and [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md)).
+**Status**: Accepted (Supersedes the retired Modal documentation web function; amends [ADR 0068](0068-migrate-documentation-generator-to-zensical.md) and [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md)). **Amended by**: [ADR 0112](0112-factory-host-deployment-backend.md) — the docs build-and-publish worker is a Deployment Backend job on the Factory Host, not a Hosted Sandbox Control Plane endpoint.
 
 We retire the Modal-hosted documentation app (`sandboxes/sandbox/docs.py`), standardize the **Documentation Web App** exclusively on Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`, and add an independent Cloudflare deployment trigger and live status viewer for it inside **Dashboard Deployer** (`dashboard-deployer/`), backed by a dedicated **Hosted Sandbox Control Plane** build-and-publish worker.
 
 ## Context
 
-[ADR 0062](0062-publish-documentation-as-modal-web-function.md) introduced `sandboxes/sandbox/docs.py` (`modal-sandboxes-docs`) to build and serve documentation via `@modal.asgi_app()`, and [ADR 0068](0068-migrate-documentation-generator-to-zensical.md) migrated compilation to Zensical while keeping `sandboxes/scripts/deploy-docs.sh` for manual Cloudflare Pages deploys to `*.pages.dev`. Meanwhile, [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md) introduced **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) as a credential-free Next.js BFF proxy triggering **Hosted Sandbox Control Plane** deployments from GitHub `main`.
+The retired Modal documentation web function introduced `sandboxes/sandbox/docs.py` (`modal-sandboxes-docs`) to build and serve documentation via `@modal.asgi_app()`, and [ADR 0068](0068-migrate-documentation-generator-to-zensical.md) migrated compilation to Zensical while keeping `sandboxes/scripts/deploy-docs.sh` for manual Cloudflare Pages deploys to `*.pages.dev`. Meanwhile, [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md) introduced **Dashboard Deployer** (`https://deploy.<APPS_BASE_DOMAIN>`) as a credential-free Next.js BFF proxy triggering **Hosted Sandbox Control Plane** deployments from GitHub `main`.
 
 Maintaining two separate documentation hosting mechanisms (Modal ASGI plus Cloudflare Pages) created unnecessary duplication, while deploying documentation only from a local developer shell left operators without a one-click browser deployment and live commit status surface alongside **Sandbox Web Dashboard**.
 
@@ -37,3 +37,7 @@ Maintaining two separate documentation hosting mechanisms (Modal ASGI plus Cloud
 
 - Operators deploy both **Sandbox Web Dashboard** and **Documentation Web App** independently from `https://deploy.<APPS_BASE_DOMAIN>` with live commit visibility (`https://<APPS_BASE_DOMAIN>/api/health` and `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`).
 - **Hosted Sandbox Control Plane** deployment (`modal deploy sandboxes/sandbox/function.py`) requires `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `APPS_BASE_DOMAIN` in `.env` (or environment) for **Dashboard Deployer** documentation deployments to succeed.
+
+## Amendment (2026-12-13): the publish worker is a Deployment Backend job
+
+The docs build-and-publish worker is no longer a Modal application or a Hosted Sandbox Control Plane endpoint. It is the Factory Docs job of the **Deployment Backend** on the Factory Host ([ADR 0112](0112-factory-host-deployment-backend.md)), which checks out the pinned commit, runs `zensical build --strict`, and uploads the result with Wrangler. Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` stays the only host for Factory Docs; nothing publishes documentation from Modal, and the Dashboard Deployer remains a credential-free BFF that triggers the job and reads its status.
