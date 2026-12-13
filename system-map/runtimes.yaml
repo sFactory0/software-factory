@@ -210,3 +210,39 @@ entries:
     adrs: ["0020", "0075", "0176"]
     terms: ["OpenCode Provider"]
     related: ["run-t3-code-server", "reg-provider-registry"]
+  - id: run-live-factory
+    name: Live Factory
+    kind: factory-host-service
+    summary: "The Factory Dashboard and Factory Backend that serve the bare App Base Domain on the Factory Host, and the host-wide background work they own."
+    code: ["dashboard/docker-compose.prod.yml", "sandboxes/sandbox/server.py"]
+    docs: ["docs/guides/cli.md"]
+    adrs: ["0184", "0188"]
+    terms: ["Live Factory"]
+    related: ["run-factory-dashboard-host", "run-factory-backend", "run-staging-factory"]
+  - id: run-staging-factory
+    name: Staging Factory
+    kind: factory-host-service
+    summary: "An isolated copy of the Factory Dashboard, Factory Backend and workers on the same Factory Host, deployed and torn down by its own tool so a candidate change runs against the real host."
+    code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml", "sandboxes/sandbox/staging_deploy.py"]
+    docs: ["docs/guides/cli.md"]
+    adrs: ["0184", "0188"]
+    terms: ["Staging Factory"]
+    related: ["run-live-factory", "run-factory-dashboard-host"]
+  - id: run-local-factory
+    name: Local Factory
+    kind: local-service
+    summary: "The Factory Dashboard and Factory Backend running on an operator's own machine through pnpm run dev, with settings and credentials kept in that operator's data directory."
+    code: ["scripts/dev.mjs", "scripts/dev"]
+    docs: ["readme.md"]
+    adrs: ["0131"]
+    terms: ["Local Factory"]
+    related: ["run-live-factory"]
+  - id: run-host-ingress-proxy
+    name: Host Ingress Proxy
+    kind: factory-host-service
+    summary: "The shared public web entry point for Hosted Apps and other services on the Factory Host, standardized in the Caddy directory under /opt/caddy."
+    code: ["sandboxes/sandbox/host_ingress", "sandboxes/sandbox/caddy_store", "sandboxes/sandbox/caddy_deploy.py"]
+    docs: ["docs/architecture/ingress.md"]
+    adrs: ["0085"]
+    terms: ["Host Ingress Proxy"]
+    related: ["run-factory-dashboard-host"]

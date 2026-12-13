@@ -137,4 +137,4 @@ entries:
     code: ["downloads.yaml", "sandboxes/scripts/check_downloads.py", "sandboxes/sandbox/downloads.py"]
     docs: ["docs/agents/downloads.md"]
     adrs: ["0148"]
-    terms: []
+    terms: ["Factory Registry"]
