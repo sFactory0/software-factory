@@ -1,6 +1,6 @@
 # Scratchpad Issue Drafts and GitHub Publication
 
-**Status**: Accepted following the design interview; implemented in the Factory Dashboard and Factory Backend.
+**Status**: Accepted following the design interview; implemented in the Factory Dashboard and Factory Backend. **Amended by**: [ADR 0115](0115-unified-writing-model-and-default-repository.md), [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md) (the Scratchpad gained an open-issues browser), [ADR 0128](0128-editable-issue-improvement-prompt.md) (the improvement prompt became editable), [ADR 0176](0176-one-issues-browser-and-shared-repository-settings.md) (one Issues browser), and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) (external data refreshes only on an explicit operator action).
 
 The Factory Dashboard Scratchpad will gain an **Issues** section for turning a rough bug report or feature request into an editable **Issue Draft**, then publishing it to a selected GitHub repository after explicit user review. This extends the Ideas/Raw boundary in [ADR 0095](0095-scratchpad-ideas-raw-split-and-catalog-cache.md) and the review-before-publication approach in [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md). It keeps issue drafting separate from implementation and uses GitHub for browsing and managing published issues.
 

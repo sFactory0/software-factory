@@ -1,6 +1,6 @@
 # Service Contracts: Health, Database, Authentication and Object Storage
 
-**Status**: Accepted design; implementation pending. Builds on [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md), and on the verification of [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md); the hosting of the compose files is amended by [ADR 0144](0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md).
+**Status**: Accepted and implemented: `web` 1.3.0, `db` 1.2.0 and `auth` 1.1.0. Builds on [ADR 0135](0135-app-template-as-separately-versioned-factory-features.md) and [ADR 0137](0137-factory-services-are-delivered-as-prebuilt-packages.md), and on the verification of [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md); the hosting of the compose files is **amended by** [ADR 0144](0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md).
 
 Each service package implements a contract, and Feature Version `1.0.0` is its first. The factory's names win: a project that used different names adapts its code to them, and the factory does not emit alias variables.
 

@@ -12,10 +12,10 @@ Furthermore, testing previously targeted a separate GitHub organization (`softwa
    - Replace `-s` / `--secret` with `-r` / `--repo` in `sandbox/cli.py` and `sandbox/main.py`.
    - Cleanly remove `-s` and `--secret`.
    - Update all CLI parser error and validation messages to reference `-r/--repo`.
-2. **Unified Testing Under `sFactory0` with `test-` Prefix**:
+2. **Unified Testing Under the Configured Organization with a `test-` Prefix**:
    - Retire `software-factory-09-test` and `DEFAULT_TEST_ORG`.
-   - Standardize default organization to `DEFAULT_ORG = "sFactory0"`.
-   - When `--testing` is provided, automatically ensure the repository name carries the `test-` prefix under `sFactory0` (e.g. `sFactory0/test-<repo>`). If the user already provides `test-<repo>`, prevent duplicate prefixing.
+   - No organization is hardcoded: resolve the organization from the configured `GH_ORG_NAME` or Host Configuration ([ADR 0130](0130-host-configuration-in-the-factory-dashboard.md)), per [ADR 0054](0054-codebase-de-hardcoding-and-parameterization.md).
+   - When `--testing` is provided, automatically ensure the repository name carries the `test-` prefix under the configured organization (e.g. `<org>/test-<repo>`). If the user already provides `test-<repo>`, prevent duplicate prefixing.
    - The current [Test Repository Baseline](../guides/cli.md#command-options) keeps its repository name in testing mode.
 3. **Purge Legacy Host Secrets Staging and Startup Fallbacks**:
    - Completely remove legacy `secrets/<repo>/fetch.env` and `secrets_org/` folder resolution from `sandbox/main.py`.
@@ -25,4 +25,4 @@ Furthermore, testing previously targeted a separate GitHub organization (`softwa
 ## Consequences
 - CLI semantics directly describe the action being performed (cloning `--repo`).
 - Host repository secret sprawl and legacy fallbacks are eliminated.
-- Test workflows use unified organization credentials with predictable, isolated `test-` repository namespaces under `sFactory0`.
+- Test workflows use unified organization credentials with predictable, isolated `test-` repository namespaces under the configured organization.

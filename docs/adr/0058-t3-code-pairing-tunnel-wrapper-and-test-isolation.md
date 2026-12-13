@@ -38,4 +38,4 @@ Root-cause diagnosis identified three interconnected faults:
 
 - Executing `t3 pair` anywhere in the container (root or worktrees) reliably displays the Modal tunnel pairing URL and QR code.
 - Running the unit test suite inside a development sandbox never pollutes or mutates host binaries in `/usr/local/bin`.
-- All modified files remain strictly compliant with the universal <= 500 line budget ratchet (ADR 0005 / ADR 0027 / AGENTS.md).
+- All modified files remain strictly compliant with the universal <= 500 line budget ratchet (ADR 0026 / ADR 0027 / AGENTS.md).
