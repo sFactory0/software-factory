@@ -21,6 +21,7 @@ Software Factory combines development environments, persistent application resou
 - [Factory Backend and dashboard](guides/control-plane.md): deploy the Factory Backend and Next.js dashboard, and use the REST API.
 - [Issue verification workspace](guides/issue-workspace.md): open an Issue from the dependency graph, verify it against latest main, clarify findings, and review Close, Update, or Implement actions.
 - [Deployment Backend operations](guides/deployment-backend.md): bootstrap, upgrade, back up, and recover the independent deployment controller.
+- [Vercel dashboard releases](guides/vercel-dashboards.md): release the two Vercel dashboards and understand which Vercel limits and quotas apply.
 - [AI tooling](guides/ai-tooling.md): configure T3 Code providers and Codex, Claude, and Antigravity Sign-ins.
 
 ## Shared Agent Skills

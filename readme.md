@@ -233,6 +233,8 @@ modal-sandbox infra dashboard --staging --local-build
 modal-sandbox infra dashboard --staging --down
 ```
 
+See [Vercel dashboard releases](docs/guides/vercel-dashboards.md) for the quota and limits of the Vercel source upload above, verified 2026-12-13.
+
 The **Staging Factory** is a second, isolated Factory Backend, dashboard, and worker set on the same Factory Host. It has its own `factory.db`, state directories, Docker labels, and Caddy split route, so a candidate change can be exercised against the real host environment without touching the Live Factory at `https://<APPS_BASE_DOMAIN>`. Pass `--commit <sha>` to test prebuilt images, `--with-testing-worker` to include the dedicated Testing Worker, and `--down` to stop it. See [ADR 0184](docs/adr/0184-a-staging-factory-runs-beside-the-live-factory.md).
 
 Before changing a factory or the shared Factory Host, agents and operators reserve it. Guarded commands reserve for themselves, and a second holder is refused with the first holder's owner and purpose:
