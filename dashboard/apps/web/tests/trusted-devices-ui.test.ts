@@ -145,6 +145,14 @@ describe("Trusted Devices section", () => {
     expect(html).toContain("expires after 24 hours");
   });
 
+  it("shows an agent bound to another Factory instead of a generic failure", () => {
+    const error = "The installed device agent is bound to another Factory. Remove this device, then add it again and install access from this Factory.";
+    mock.state = state({ devices: [{ ...device, status: "mismatch", error }] });
+    const html = render();
+    expect(html).toContain("Agent bound to another Factory");
+    expect(html).toContain(error);
+  });
+
   it("shows an incomplete access warning and the backend error", () => {
     mock.state = state({
       devices: [],

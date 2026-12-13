@@ -133,6 +133,7 @@ def test_install_status_and_remove_round_trip(tmp_path):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "__SF_DEVICE_INSTALLED__ installed" in result.stdout
+    assert f"__SF_DEVICE_STATUS__device_id={device_id}" in result.stdout
     assert "__SF_DEVICE_STATUS__factory_host=ok" in result.stdout
     assert "__SF_DEVICE_STATUS__github=ok" in result.stdout
     assert requests and requests[0][0] == "/api/device-access/install"
@@ -165,6 +166,7 @@ def test_install_status_and_remove_round_trip(tmp_path):
         capture_output=True, text=True, timeout=30,
     )
     assert "installed=yes" in status.stdout
+    assert f"__SF_DEVICE_STATUS__device_id={device_id}" in status.stdout
     assert "__SF_DEVICE_OK__ status" in status.stdout
 
     agent_text = agent.read_text()
@@ -180,6 +182,7 @@ def test_install_status_and_remove_round_trip(tmp_path):
     )
     assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
     assert "__SF_DEVICE_REFRESHED__ refreshed" in refreshed.stdout
+    assert f"__SF_DEVICE_STATUS__device_id={device_id}" in refreshed.stdout
     assert (config / "github_token").read_text().strip() == "ghp_rotated_token"
     assert "# Software Factory trusted-device installer" in agent.read_text()
     assert any(path == "/api/device-access/bundle" for path, _ in requests)

@@ -233,6 +233,7 @@ def install(store, device_id: str, *, client=None) -> dict:
             _raise_remote(store, device_id, "install", exc)
         output = str(result.get("output") or "")
         values = _commands.status_values(output)
+        _refuse_mismatch(store, device_id, "install", values)
         session = result.get("session")
         message = _commands.error_marker(output)
         if _commands.INSTALLED not in output:
@@ -274,12 +275,20 @@ def _installing(target: DeviceRecord, token: str) -> None:
     target.last_action = {"action": "install", "status": "running", "detail": "Installing access.", "at": now_iso()}
 
 
-def _failed(target: DeviceRecord, detail: str, action: str, values: dict[str, str]) -> None:
-    target.status = "error"
+def _failed(target: DeviceRecord, detail: str, action: str, values: dict[str, str], *, status: str = "error") -> None:
+    target.status = status
     target.error = detail[:400]
     if values:
         target.access = {**target.access, "factory_host": values.get("factory_host") == "ok", "github": values.get("github") == "ok"}
     target.last_action = {"action": action, "status": "failed", "detail": detail[:400], "at": now_iso()}
+
+
+def _refuse_mismatch(store, device_id: str, action: str, values: dict[str, str]) -> None:
+    detail = _commands.identity_mismatch(values, device_id)
+    if detail is None:
+        return
+    _save(store, device_id, lambda target: _failed(target, detail, action, {}, status="mismatch"))
+    raise TrustedDeviceError(detail, 409, "mismatch")
 
 
 def _removal_failed(target: DeviceRecord, detail: str, *, offline: bool = False) -> None:
@@ -302,6 +311,7 @@ def test(store, device_id: str, *, client=None) -> dict:
     result = _agent_run(store, device_id, "test", _commands.agent_status_command(), client=client)
     output = str(result.get("output") or "")
     values = _commands.status_values(output)
+    _refuse_mismatch(store, device_id, "test", values)
     message = _commands.error_marker(output)
     if message:
         _save(store, device_id, lambda target: _failed(target, message, "test", values))
@@ -335,6 +345,7 @@ def refresh(store, device_id: str, *, client=None) -> dict:
     result = _agent_run(store, device_id, "refresh", _commands.agent_refresh_command(), client=client, timeout=180)
     output = str(result.get("output") or "")
     values = _commands.status_values(output)
+    _refuse_mismatch(store, device_id, "refresh", values)
     message = _commands.error_marker(output)
     if _commands.REFRESHED not in output:
         detail = message or "The device did not confirm the refreshed access."

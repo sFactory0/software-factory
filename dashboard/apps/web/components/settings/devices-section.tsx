@@ -16,6 +16,7 @@ const STATUS_LABEL: Record<TrustedDevice["status"], string> = {
   installing: "Installing access",
   ready: "Access installed",
   offline: "Device offline",
+  mismatch: "Agent bound to another Factory",
   error: "Needs attention",
 };
 
