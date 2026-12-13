@@ -78,4 +78,4 @@ modal-sandbox infra deployer
 modal-sandbox infra deployer --local-build
 ```
 
-Bootstrap Deployment Backend first and configure its origin. See [deployment operations](../docs/guides/deployment-backend.md) for configuration snapshots, independent service upgrades, and interrupted-job recovery.
+Bootstrap Deployment Backend first and configure its origin. See [deployment operations](../docs/guides/deployment-backend.md) for configuration snapshots, independent service upgrades, and interrupted-job recovery. See [Vercel dashboard releases](../docs/guides/vercel-dashboards.md) for how the two dashboards are released to Vercel and which Vercel limits and quotas apply (verified 2026-12-13).

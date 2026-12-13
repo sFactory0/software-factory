@@ -81,6 +81,7 @@ nav:
   - Factory Backend: guides/control-plane.md
   - Issue Verification Workspace: guides/issue-workspace.md
   - Deployment Backend: guides/deployment-backend.md
+  - Vercel Dashboard Releases: guides/vercel-dashboards.md
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
   - Object Storage Recovery: guides/storage-recovery.md
   - AI Developer Tooling: guides/ai-tooling.md

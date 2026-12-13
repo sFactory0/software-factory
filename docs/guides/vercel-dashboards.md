@@ -1,0 +1,79 @@
+# Vercel Dashboard Releases
+
+The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Vercel projects released explicitly at a pinned commit. This guide records the release path and the Vercel quota and limits that apply to it.
+
+> **Provider facts verified 2026-12-13.** The values and links below were checked against Vercel's official documentation on that date. Re-check them before relying on them later; provider limits change.
+
+## What a release does
+
+`modal-sandbox infra dashboards --deploy --commit <40-character-commit>`:
+
+1. Validates the full commit and writes `NEXT_PUBLIC_DASHBOARD_COMMIT` to both Vercel projects.
+2. Exports the commit's tracked files with `git archive` into an empty temporary tree (`sandboxes/sandbox/vercel/_source.py`).
+3. Runs `vercel deploy --prod --yes --no-wait --json --project <id> --build-env NEXT_PUBLIC_DASHBOARD_COMMIT=<commit> --meta factoryCommit=<commit>` once for `factory-dashboard` and once for `factory-deployer` (`sandboxes/sandbox/vercel/_source.py`).
+4. Saves one release record. `--refresh` verifies both production domains; `--status` reads the saved record without contacting Vercel.
+
+The projects are not connected to GitHub ([ADR 0203](../adr/0203-vercel-dashboards-deploy-through-the-vercel-cli.md)). The release is a **source upload**, not a Git deployment. Both projects keep `"git": { "deploymentEnabled": false }` in `vercel.json`, so a future Git connection would not build on every push.
+
+## What the CLI upload consumes
+
+There is no per-byte "source upload" line item in Vercel's usage metrics. The upload is deployment traffic: it counts toward the deployment allowance and the per-deployment source limits, and the build that follows is the billed metric.
+
+| Vercel item | Consumed by the CLI upload? | Limit or behavior | Official source |
+| :--- | :--- | :--- | :--- |
+| **Fast Data Transfer** | **No.** Fast Data Transfer is data between Vercel's CDN and the visitor's device. | Runtime traffic only; a source upload is not Fast Data Transfer. | [CDN usage](https://vercel.com/docs/manage-cdn-usage#fast-data-transfer) |
+| **Deployments created per day** | **Yes.** One per `vercel deploy` call, per project. | 100 per day on Hobby; 6,000 per day on Pro. | [Limits](https://vercel.com/docs/limits#deployments-created-per-day) |
+| **Static file upload size** | Yes, as a hard ceiling. | 100 MB on Hobby; 1 GB on Pro. A larger source fails the deployment. | [Limits](https://vercel.com/docs/limits#static-file-uploads) |
+| **Files per deployment** | Yes, as a hard ceiling. | 15,000 source files. `--archive=tgz` handles more files but negates the source-file upload cache. | [Limits](https://vercel.com/docs/limits#files), [CLI deploy](https://vercel.com/docs/cli/deploy#archive) |
+| **Build Minutes** | Not the upload; the build it creates. | Hobby uses the Basic build machine and its monthly allotment. Paid teams pay $0.007 per build minute or $0.0035 per CPU minute for Basic. | [Builds](https://vercel.com/docs/builds), [Managing builds](https://vercel.com/docs/builds/managing-builds) |
+| **Build rate and concurrency** | Indirectly, by creating a build. | 100 builds per hour and 1 concurrent deployment on Hobby; up to 500 concurrent deployments on Pro. Build time is capped at 45 minutes per deployment. | [Limits](https://vercel.com/docs/limits#builds-per-hour) |
+| **Deployment retention** | Not billed; the deployment and its source are kept per policy. | 30 days on Hobby and Pro for production, pre-production, errored, and canceled deployments. | [Deployment retention](https://vercel.com/docs/deployment-retention) |
+
+Vercel's file upload is content-addressed, and the CLI reuses files it already uploaded, so later releases skip unchanged files instead of sending the whole tree again ([Upload Deployment Files](https://vercel.com/docs/rest-api/deployments/upload-deployment-files), [CLI deploy](https://vercel.com/docs/cli/deploy)).
+
+### Applied to this repository
+
+At the verified date the tracked tree is about **33 MiB** and roughly **2,700 files** (`git archive HEAD | wc -c`; `git ls-files | wc -l`). One release therefore:
+
+- creates **2 deployments** (one per Vercel project),
+- stays well inside both the **100 MB** Hobby source ceiling and the **15,000-file** limit,
+- spends **2 builds**, which are the recurring cost,
+- uploads only content Vercel does not already have.
+
+The Factory Dashboard host deployment (`Deploy Factory Dashboard` in the Deployment Dashboard) consumes none of this. It pulls GHCR images to the Factory Host and never creates a Vercel deployment.
+
+## Why not send only the Git changes?
+
+A Vercel deployment is a full file manifest, not a patch. The API accepts either uploaded `files` or a `gitSource` that names a repository Vercel already knows:
+
+- `gitSource` requires a stable `repoId` and `sha`; a public repository URL is not a deployment source ([Create a New Deployment](https://vercel.com/docs/rest-api/deployments/create-a-new-deployment)).
+- `gitMetadata.remoteUrl` only labels a source upload; it does not make Vercel clone that URL.
+- `vercel git connect <url>` establishes a Git connection ([CLI git](https://vercel.com/docs/cli/git)).
+- The URL-based third-party Git import is for providers Vercel does not natively support, not the supported path for GitHub ([Import a Third-Party Git Repository](https://vercel.com/new/git/third-party)).
+
+So "send only the changed commits" is possible only by letting Vercel clone the repository through a Git connection. A source upload can only send the tree, with file-level deduplication. A public repository removes the access problem, not the link requirement.
+
+If an operator ever connects GitHub for these projects, that is a deliberate change covered by an ADR amendment: install the Vercel GitHub connection, keep `git.deploymentEnabled: false` ([Git Configuration](https://vercel.com/docs/project-configuration/git-configuration), [External Pipelines](https://vercel.com/docs/git/external-pipelines)), and deploy with `gitSource` at a pinned commit. That removes the upload, but not the two builds.
+
+## Runtime traffic is separate
+
+The Vercel-hosted Factory Dashboard's BFF refuses bulk artifact, backup-archive, backup-upload, and launch-stream paths with `409`; those bytes go directly to `api.<APPS_BASE_DOMAIN>`. The Deployment Dashboard polls bounded JSON every 2.5 seconds while a job is active. See [ADR 0199](../adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md) and [ADR 0200](../adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md).
+
+## Official sources
+
+Checked 2026-12-13:
+
+- [Vercel Limits](https://vercel.com/docs/limits): projects, deployments created per day, build time, static file uploads, files, concurrency, and rate limits.
+- [Vercel Builds](https://vercel.com/docs/builds): Build Minutes and pricing.
+- [Managing Builds](https://vercel.com/docs/builds/managing-builds): billable duration, `vercel inspect`, and build machine types.
+- [CDN Usage and Pricing](https://vercel.com/docs/manage-cdn-usage#fast-data-transfer): the Fast Data Transfer definition.
+- [Deployment Retention](https://vercel.com/docs/deployment-retention): default retention periods.
+- [Vercel CLI `deploy`](https://vercel.com/docs/cli/deploy): source upload and `--archive`.
+- [Upload Deployment Files](https://vercel.com/docs/rest-api/deployments/upload-deployment-files): content-addressed file upload.
+- [Create a New Deployment](https://vercel.com/docs/rest-api/deployments/create-a-new-deployment): `files`, `gitSource`, and `gitMetadata`.
+- [Git Configuration](https://vercel.com/docs/project-configuration/git-configuration): `git.deploymentEnabled`.
+- [External Pipelines](https://vercel.com/docs/git/external-pipelines): turning off automatic Git deployments.
+- [Vercel CLI `git`](https://vercel.com/docs/cli/git): `vercel git connect`.
+- [Import a Third-Party Git Repository](https://vercel.com/new/git/third-party): URL-based import for unsupported providers.
+
+Keep this page current: when a value or link changes, update the table and the verified date.
