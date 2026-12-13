@@ -117,6 +117,24 @@ export const VersionInfoSchema = z.object({
 });
 export type VersionInfo = z.infer<typeof VersionInfoSchema>;
 
+export const WorkerStatusSchema = z.object({
+  alive: z.boolean(),
+  pid: z.string().nullable().optional().default(null),
+  last_seen: z.string().nullable().optional().default(null),
+  free_bytes: z.number().nullable().optional().default(null),
+});
+export type WorkerStatus = z.infer<typeof WorkerStatusSchema>;
+
+export const DeploymentBackendStatusSchema = z.object({
+  enabled: z.boolean().optional().default(false),
+  submissions: z.boolean().optional().default(false),
+  maintenance_owner: z.string().nullable().optional().default(null),
+  workers: z.record(z.string(), WorkerStatusSchema).optional().default({}),
+  disk_free_bytes: z.number().nullable().optional().default(null),
+  min_free_bytes: z.number().optional().default(8 * 1024 ** 3),
+});
+export type DeploymentBackendStatus = z.infer<typeof DeploymentBackendStatusSchema>;
+
 export const CommitDetailsSchema = z.object({
   sha: z.string(),
   short: z.string(),
@@ -196,6 +214,10 @@ export interface DeployerStatusPayload {
   latest_deploy: DashboardDeployRecord | null;
   latest_resources_deploy: ResourcesDeployRecord | null;
   latest_docs_deploy: DocsDeployRecord | null;
+  /** Per-kind worker liveness. Null means the Deployment Backend predates `/api/status`. */
+  workers: Record<string, WorkerStatus> | null;
+  disk_free_bytes: number | null;
+  min_free_bytes: number;
 }
 
 export type AnyDeployStatus = DashboardDeployStatus | ResourcesDeployStatus | DocsDeployStatus;

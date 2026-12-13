@@ -24,6 +24,7 @@ import {
   isActiveDocsDeploy,
   isActiveResourcesDeploy,
 } from "../lib/deploy-types";
+import { getDeploymentBlockers, getHostHealthWarnings } from "../lib/deployment-controls";
 
 describe("dashboard-deployer", () => {
   it("validates Basic Auth exemptions and extraction", () => {
@@ -184,6 +185,20 @@ describe("dashboard-deployer", () => {
           { status: 202 },
         );
       }
+      if (url === "https://deployment.modal.run/api/status") {
+        return Response.json({
+          enabled: true,
+          submissions: true,
+          maintenance_owner: null,
+          workers: {
+            dashboard: { alive: true, pid: "pid-dash", last_seen: "2026-12-13T12:00:00Z", free_bytes: 40 * 1024 ** 3 },
+            resources: { alive: false, pid: "pid-res", last_seen: "2026-12-13T11:00:00Z", free_bytes: 2 * 1024 ** 3 },
+            docs: { alive: true, pid: "pid-docs", last_seen: "2026-12-13T12:00:00Z", free_bytes: 40 * 1024 ** 3 },
+          },
+          disk_free_bytes: 40 * 1024 ** 3,
+          min_free_bytes: 8 * 1024 ** 3,
+        });
+      }
       if (url === "https://apps.example.com/api/health") {
         return Response.json({ status: "ok", dashboard_commit: "deadbee" });
       }
@@ -229,6 +244,10 @@ describe("dashboard-deployer", () => {
     expect(status.latest_resources_deploy?.deploy_id).toBe("res-1");
     expect(status.latest_docs_deploy?.deploy_id).toBe("docs-1");
     expect(status.deployer_commit).toBe("faceb00");
+    expect(status.workers?.dashboard.alive).toBe(true);
+    expect(status.workers?.resources.alive).toBe(false);
+    expect(status.disk_free_bytes).toBe(40 * 1024 ** 3);
+    expect(status.min_free_bytes).toBe(8 * 1024 ** 3);
 
     const postDashRes = await proxyControlPlaneRequest("/api/dashboard/deploy", {
       method: "POST",
@@ -302,6 +321,7 @@ describe("independent deployment status and recovery", () => {
       }
       if (url === "https://deployment.modal.run/api/resources/deploy") return Response.json({ deploy: null });
       if (url === "https://deployment.modal.run/api/docs/deploy") return Response.json({ deploy: null });
+      if (url === "https://deployment.modal.run/api/status") return new Response(null, { status: 404 });
       return Response.json({ status: "ok", dashboard_commit: "old" });
     };
     const status = await gatherDeployerStatus({ env, fetchImpl });
@@ -311,6 +331,52 @@ describe("independent deployment status and recovery", () => {
     expect(status.latest_deploy?.logs).toEqual(["Old backend drained"]);
     expect(status.latest_deploy?.commit).toBe("a".repeat(40));
     expect(isActiveDashboardDeploy(status.latest_deploy)).toBe(true);
+  });
+
+  it("blocks and explains a stale worker or a host below the disk minimum", async () => {
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === "https://deployment.modal.run/api/dashboard/deploy") return Response.json({ deploy: null });
+      if (url === "https://deployment.modal.run/api/resources/deploy") return Response.json({ deploy: null });
+      if (url === "https://deployment.modal.run/api/docs/deploy") return Response.json({ deploy: null });
+      if (url === "https://deployment.modal.run/api/status") {
+        return Response.json({
+          enabled: true,
+          submissions: true,
+          workers: {
+            dashboard: { alive: false, last_seen: "2026-12-13T09:23:42Z", free_bytes: null },
+            resources: { alive: true, last_seen: "2026-12-13T12:00:00Z", free_bytes: 2 * 1024 ** 3 },
+            docs: { alive: true, last_seen: "2026-12-13T12:00:00Z", free_bytes: null },
+          },
+          disk_free_bytes: 2 * 1024 ** 3,
+          min_free_bytes: 8 * 1024 ** 3,
+        });
+      }
+      if (url.startsWith("https://backend.modal.run")) return new Response(null, { status: 503 });
+      return new Response(null, { status: 404 });
+    };
+
+    const status = await gatherDeployerStatus({ env, fetchImpl });
+
+    expect(getHostHealthWarnings(status, "dashboard")).toEqual([
+      expect.stringContaining("Factory Dashboard worker is not running"),
+      expect.stringContaining("2.0 GiB free"),
+    ]);
+    expect(getHostHealthWarnings(status, "resources")).toEqual([
+      expect.stringContaining("2.0 GiB free"),
+    ]);
+    expect(getHostHealthWarnings(status, "docs")).toEqual([]);
+
+    const blockers = getDeploymentBlockers("dashboard", status, {
+      dashboard: null, resources: null, docs: null,
+    });
+    expect(blockers).toContainEqual(expect.stringContaining("Factory Dashboard worker is not running"));
+    expect(blockers).toContainEqual(expect.stringContaining("2.0 GiB free"));
+
+    const docsBlockers = getDeploymentBlockers("docs", status, {
+      dashboard: null, resources: null, docs: null,
+    });
+    expect(docsBlockers).toEqual([]);
   });
 
   it("requires an independent origin instead of deploying through Factory Backend", async () => {
