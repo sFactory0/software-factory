@@ -2,6 +2,20 @@ import { loadWorkspaceEnv } from "./env";
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
 
+const BULK_BFF_PATHS = [
+  /^\/sandboxes\/stream$/,
+  /^\/sandbox-launches\/[^/]+\/stream$/,
+  /^\/testing\/runs\/[^/]+\/artifacts\//,
+  /^\/drive-backup\/archives\/[^/]+\/download$/,
+  /^\/drive-backup\/restore\/upload$/,
+];
+
+/** Whether this path carries bulk bytes that must go to api.<domain>, never through a Vercel function. */
+export function isBulkBffPath(pathSegments: string[]): boolean {
+  const path = `/${pathSegments.join("/")}`;
+  return BULK_BFF_PATHS.some((pattern) => pattern.test(path));
+}
+
 export class ControlPlaneConfigError extends Error {
   status: number;
 
@@ -140,6 +154,17 @@ export async function proxyToControlPlane(
     );
   }
 
+  if (env.VERCEL === "1" && isBulkBffPath(pathSegments)) {
+    return Response.json(
+      {
+        detail:
+          "This bulk transfer must go directly to the Factory Host. " +
+          "Reload the dashboard so it uses NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN.",
+      },
+      { status: 409, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   let targetUrl: string;
   let authHeader: string;
   try {
@@ -160,6 +185,8 @@ export async function proxyToControlPlane(
     "x-automation-credential",
     "x-backup-passphrase",
     "x-backup-filename",
+    "range",
+    "if-range",
   ]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
@@ -213,10 +240,18 @@ export async function proxyToControlPlane(
   const responseHeaders = new Headers();
   responseHeaders.set("Content-Type", upstreamType);
   responseHeaders.set("Cache-Control", "no-store");
-  const location = upstream.headers.get("location");
-  if (location) responseHeaders.set("Location", location);
-  const disposition = upstream.headers.get("content-disposition");
-  if (disposition) responseHeaders.set("Content-Disposition", disposition);
+  for (const name of [
+    "location",
+    "content-disposition",
+    "content-range",
+    "accept-ranges",
+    "content-length",
+    "etag",
+    "last-modified",
+  ]) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
   return new Response(upstream.body, {
     status: upstream.status,
     headers: responseHeaders,

@@ -40,3 +40,28 @@ export function loadWorkspaceEnv(cwd: string = process.cwd()): void {
     }
   }
 }
+
+
+/**
+ * A Vercel dashboard build must know the Factory Host origin so bulk artifacts,
+ * backup archives, and launch streams can bypass Vercel's BFF (ADR 0199).
+ */
+export function assertVercelDashboardBuild(env: NodeJS.ProcessEnv = process.env): void {
+  if (env.VERCEL !== "1") return;
+  const raw = (env.NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN || "").trim();
+  if (!raw) {
+    throw new Error(
+      "NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN is required for a Vercel dashboard build. " +
+        "Without it, bulk transfers fall back through the Vercel BFF (ADR 0199).",
+    );
+  }
+  try {
+    const parsed = new URL(raw.includes("://") ? raw : `https://${raw}`);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("scheme");
+    if ((parsed.pathname && parsed.pathname !== "/") || parsed.search || parsed.hash) throw new Error("shape");
+  } catch {
+    throw new Error(
+      "NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN must be one origin such as https://api.example.com.",
+    );
+  }
+}

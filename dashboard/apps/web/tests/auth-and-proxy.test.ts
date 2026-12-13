@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth";
 import {
   buildUpstreamApiUrl,
+  isBulkBffPath,
   proxyToControlPlane,
   resolveControlPlaneOrigin,
 } from "@/lib/control-plane";
@@ -461,5 +462,88 @@ describe("Control Plane BFF proxy", () => {
         href: "https://docs.apps.example.com",
       },
     ]);
+  });
+});
+
+
+describe("Bulk transfer guard and range forwarding", () => {
+  const baseEnv = {
+    SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+    WEB_UI_USERNAME: "operator",
+    WEB_UI_PASSWORD: "secret",
+  } as unknown as NodeJS.ProcessEnv;
+
+  it("recognizes every dashboard bulk route", () => {
+    expect(isBulkBffPath(["sandboxes", "stream"])).toBe(true);
+    expect(isBulkBffPath(["sandbox-launches", "abc", "stream"])).toBe(true);
+    expect(isBulkBffPath(["testing", "runs", "r", "artifacts", "video.mp4"])).toBe(true);
+    expect(isBulkBffPath(["drive-backup", "archives", "a", "download"])).toBe(true);
+    expect(isBulkBffPath(["drive-backup", "restore", "upload"])).toBe(true);
+    expect(isBulkBffPath(["testing", "runs"])).toBe(false);
+    expect(isBulkBffPath(["drive-backup", "archives"])).toBe(false);
+  });
+
+  it("refuses a bulk route on a Vercel build before contacting the upstream", async () => {
+    let called = false;
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/testing/runs/r/artifacts/video.mp4"),
+      ["testing", "runs", "r", "artifacts", "video.mp4"],
+      {
+        env: { ...baseEnv, VERCEL: "1" } as unknown as NodeJS.ProcessEnv,
+        fetchImpl: async () => {
+          called = true;
+          return Response.json({});
+        },
+      },
+    );
+    expect(res.status).toBe(409);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(called).toBe(false);
+    expect(((await res.json()) as { detail: string }).detail).toMatch(/directly to the Factory Host/);
+  });
+
+  it("still proxies the same bulk route on the Factory Host dashboard", async () => {
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/drive-backup/restore/upload", { method: "POST" }),
+      ["drive-backup", "restore", "upload"],
+      {
+        env: baseEnv,
+        fetchImpl: async () => Response.json({ token: "preview" }),
+      },
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it("forwards Range and the upstream range headers", async () => {
+    let capturedRange = "";
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/testing/runs/r/artifacts/video.mp4", {
+        headers: { range: "bytes=0-99", "if-range": "etag-1" },
+      }),
+      ["testing", "runs", "r", "artifacts", "video.mp4"],
+      {
+        env: baseEnv,
+        fetchImpl: async (_input, init) => {
+          const headers = new Headers(init?.headers);
+          capturedRange = headers.get("range") ?? "";
+          return new Response(new Uint8Array(100), {
+            status: 206,
+            headers: {
+              "content-type": "video/mp4",
+              "content-range": "bytes 0-99/1000",
+              "accept-ranges": "bytes",
+              "content-length": "100",
+              etag: "etag-1",
+            },
+          });
+        },
+      },
+    );
+    expect(capturedRange).toBe("bytes=0-99");
+    expect(res.status).toBe(206);
+    expect(res.headers.get("content-range")).toBe("bytes 0-99/1000");
+    expect(res.headers.get("accept-ranges")).toBe("bytes");
+    expect(res.headers.get("content-length")).toBe("100");
+    expect(res.headers.get("etag")).toBe("etag-1");
   });
 });
