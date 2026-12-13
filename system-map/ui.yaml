@@ -64,7 +64,7 @@ entries:
       - "docs/guides/connecting-projects.md"
       - "docs/guides/project-workflows.md"
       - "dashboard/README.md"
-    adrs: ["0180", "0181", "0182", "0194", "0198"]
+    adrs: ["0180", "0181", "0182", "0194", "0198", "0208"]
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Project Store"]
     related: ["ui-projects-components", "ui-decisions-components"]
 
@@ -94,7 +94,7 @@ entries:
       - "dashboard/apps/web/lib/dashboard/decisions.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194"]
+    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208"]
     terms: ["Decision", "Decisions inbox"]
     related: ["ui-decisions-components"]
 
@@ -522,7 +522,7 @@ entries:
       - "dashboard/apps/web/components/projects/project-vercel-panel.tsx"
     docs:
       - "docs/guides/connecting-projects.md"
-    adrs: ["0180", "0181", "0182", "0194"]
+    adrs: ["0180", "0181", "0182", "0194", "0208"]
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Comparison Report", "Project Absorption Proposal", "Vercel Hosting"]
     related: ["ui-factory-projects-page"]
 
@@ -549,7 +549,7 @@ entries:
       - "dashboard/apps/web/components/decision-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194"]
+    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208"]
     terms: ["Decision", "Decisions inbox"]
     related: ["ui-factory-decisions-page", "ui-factory-projects-page"]
 

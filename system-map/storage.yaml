@@ -27,7 +27,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194"]
+    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208"]
     terms: ["Project Store", "Factory Project", "Environment Mapping Manifest", "Staging Credentials"]
     related: ["store-factory-state-db", "store-central-config", "store-repository-environment-cache"]
 
@@ -44,7 +44,7 @@ entries:
       - "docs/architecture/ingress.md"
       - "docs/guides/control-plane.md"
       - "docs/guides/cli.md"
-    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194"]
+    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208"]
     terms: ["Central Config Store"]
     related: ["store-scratchpad-raw-notes", "store-host-ingress-config", "store-pinned-host-key-copy", "store-project-store"]
 
@@ -264,7 +264,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0065", "0067", "0182", "0194"]
+    adrs: ["0065", "0067", "0182", "0194", "0208"]
     terms: ["Repository Environment Cache", "Target Repository", "Environment Mapping Manifest"]
     related: ["store-project-store", "store-development-sandbox-filesystem"]
 

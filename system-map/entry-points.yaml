@@ -58,7 +58,7 @@ entries:
     summary: "Canonical Next.js 16 and optional Expo starter blueprint that `create-app` materializes into new application workspaces, outside the factory pnpm workspace."
     code: ["app-template"]
     docs: ["app-template/README.md", "docs/guides/applications.md"]
-    adrs: ["0087", "0135", "0137", "0141", "0142", "0179", "0180", "0181", "0182", "0194"]
+    adrs: ["0087", "0135", "0137", "0141", "0142", "0179", "0180", "0181", "0182", "0194", "0208"]
     terms: ["App Template"]
     related: ["app-template-web", "create-app-cli", "local-environment-compose"]
 
@@ -109,7 +109,7 @@ entries:
     summary: "Commands that encrypt a repository's local environment files into the Project Store with `push-repo-env`, and decrypt them back to a local `.env` with `pull-repo-env`."
     code: ["sandboxes/scripts/push_repo_env.py", "sandboxes/scripts/pull_repo_env.py", "sandboxes/sandbox/env_store.py", "sandboxes/sandbox/env_store_push"]
     docs: ["docs/guides/cli.md", "docs/architecture/secrets.md"]
-    adrs: ["0065", "0182", "0194"]
+    adrs: ["0065", "0182", "0194", "0208"]
     terms: ["Project Store", "Environment Mapping Manifest"]
     commands: ["push-repo-env", "pull-repo-env"]
 
@@ -371,7 +371,7 @@ entries:
     summary: "Global git `post-checkout` hook in each sandbox that copies the Repository Environment Cache files into a new worktree without overwriting existing files, and copies the main checkout's root `.env` files and `.secrets/` when no environment map exists."
     code: ["sandboxes/shared/git-hooks/post-checkout"]
     docs: ["docs/architecture/secrets.md"]
-    adrs: ["0067", "0182", "0194"]
+    adrs: ["0067", "0182", "0194", "0208"]
     terms: ["Repository Environment Cache"]
 
   - id: automation-runtime-container
