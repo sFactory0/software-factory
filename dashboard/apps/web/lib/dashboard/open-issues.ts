@@ -54,9 +54,10 @@ export interface OpenIssuesDeps {
 }
 
 /**
- * The Scratchpad's live list of a repository's published open issues and the operator's selection
- * of them (ADR 0123). Nothing is saved: the list is fetched on demand and handing the selection to
- * the Builder only fills its draft, which the operator reviews and launches there.
+ * The Scratchpad's open-issues view of a repository (ADR 0123), the saved page it reads, and the
+ * operator's selection of those issues. The list is a durable snapshot refreshed only by an explicit
+ * Refresh; loading it reads the saved page and never contacts GitHub. Handing the selection to the
+ * Builder only fills its draft, which the operator reviews and launches there.
  */
 export interface OpenIssues extends Observable<OpenIssuesState> {
   /** List this repository from its first page; a different repository clears the selection. */
