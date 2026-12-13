@@ -20,7 +20,7 @@ Because the Factory Dashboard now holds the factory's configuration ([ADR 0130](
    - The file is always encrypted with a passphrase chosen at export, in the age format via `pyrage`. There is no unencrypted option, and the file can be decrypted with the standard `age` command without the Factory.
    - Export and import both require the dashboard login to be re-entered.
    - Import verifies each item with its own check without spending allowance: a Modal Profile against Modal and the OpenCode key against its usage endpoint. Results are reported per item, and a failure stores nothing for that item.
-   - Antigravity credentials are *moved, not copied*. Two hosts sharing one refresh token may conflict (ADR 0120 notes that rotation across concurrent processes was never exercised), so import warns the operator to remove them from the source host.
+   - Antigravity credentials are *moved, not copied*. Two hosts sharing one refresh token may conflict (ADR 0204 records that rotation across concurrent processes was never exercised), so import warns the operator to remove them from the source host.
 6. **UI and API only.** Export and import are dashboard sections backed by HTTP routes. There is no new `modal-sandbox` subcommand for now.
 7. **`state backup` hardening.** `modal-sandbox state backup` copies every table, including secrets and the Builder Workspace `xfce_password`, without encryption. It would write its file with 0600 permissions, offer a passphrase option using the same encryption module, accept encrypted input on `state restore`, and warn that an unencrypted backup now contains credentials.
 

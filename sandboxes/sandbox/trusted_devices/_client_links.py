@@ -1,4 +1,4 @@
-"""Automatic Connect and Trusted Device T3Code links (ADR 0195)."""
+"""Automatic Connect and Trusted Device T3Code links (ADR 0205)."""
 
 from __future__ import annotations
 

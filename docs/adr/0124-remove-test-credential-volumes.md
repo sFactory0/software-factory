@@ -1,14 +1,14 @@
 # Remove Testing Credential Volumes
 
-**Status**: Accepted (Amends [ADR 0108](0108-dashboard-codex-profile-login.md) and [ADR 0113](0113-dashboard-claude-profile-login.md); [ADR 0120](0120-factory-dashboard-antigravity-login.md) already had no testing toggle).
+**Status**: Accepted (Amends the Provider Sign-in contract in [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md); the Antigravity design it was written against already had no testing toggle).
 
 Codex and Claude Sign-in Pools no longer have a separate set of credential volumes for Testing Mode. A Testing Mode launch uses the same production A/B/C pool and the same Sandbox Claims as any other launch. Testing Mode itself is unchanged: the `--testing` CLI flag, the Builder and Fresh Sandbox **Testing Mode** checkbox, `test-` repository naming, the `features.testing` Sandbox Feature and its exact matching, and launch requests carrying `testing` all stay.
 
 ## Context
 
-ADR 0108 and ADR 0113 gave the Codex and Claude Sign-in pages a **Testing volumes** toggle. With it on, the pages and the pool read and wrote a second set of volumes named `test-<prefix>-a/b/c`, and a `--testing` launch claimed from them instead of the production volumes. The status token handed to every sandbox encoded that choice, and the pool scope, Sandbox Claim identity, Login Attempt index and pool views all carried it.
+The retired Codex and Claude Sign-in pages, now consolidated in [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md), gave each page a **Testing volumes** toggle. With it on, the pages and the pool read and wrote a second set of volumes named `test-<prefix>-a/b/c`, and a `--testing` launch claimed from them instead of the production volumes. The status token handed to every sandbox encoded that choice, and the pool scope, Sandbox Claim identity, Login Attempt index and pool views all carried it.
 
-The toggle was page-local state that defaulted to off and applied only to what that page showed. A Testing Mode launch targeted the test volumes whether or not anyone had signed in to them, and the Quota Refresher always used the production pool. ADR 0120 had already given Antigravity no testing toggle.
+The toggle was page-local state that defaulted to off and applied only to what that page showed. A Testing Mode launch targeted the test volumes whether or not anyone had signed in to them, and the Quota Refresher always used the production pool. The Antigravity Sign-ins in [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md) already had no testing toggle.
 
 ## Decision
 
