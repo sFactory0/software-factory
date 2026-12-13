@@ -7,7 +7,7 @@ import warnings
 
 from sandbox.env_store import (
     decrypt_sops_payload,
-    fetch_github_file,
+    read_project_record,
     fetch_vault_env,
     fetch_vault_env_bundle,
     fetch_vault_env_raw,
@@ -50,7 +50,7 @@ class TestEnvStore(unittest.TestCase):
         )
         self.assertIn('QUOTED="with\'quote"', serialized)
 
-    def test_fetch_github_file_reads_the_project_store(self):
+    def test_read_project_record_reads_the_project_store(self):
         from sandbox.config_store import StoredFile
         from sandbox.projects import _remote_store
 
@@ -61,10 +61,10 @@ class TestEnvStore(unittest.TestCase):
                 return None
 
         with patch.object(_remote_store, "open_project_record_store", return_value=Store()):
-            result = fetch_github_file(
+            result = read_project_record(
                 "sFactory0", "config", "env/my-repo/default.env", token="ghp_test"
             )
-            missing = fetch_github_file(
+            missing = read_project_record(
                 "sFactory0", "config", "env/missing-repo/default.env", token="ghp_test"
             )
         self.assertEqual(result, "MY_SECRET=encrypted_value")
@@ -87,7 +87,7 @@ class TestEnvStore(unittest.TestCase):
         cmd, kwargs = mock_run.call_args
         self.assertEqual(kwargs["env"].get("SOPS_AGE_KEY"), "AGE-SECRET-KEY-1XYZ")
 
-    @patch("sandbox.env_store.fetch_github_file")
+    @patch("sandbox.env_store.read_project_record")
     @patch("sandbox.env_store.decrypt_sops_payload")
     def test_fetch_vault_env_raw_success(self, mock_decrypt, mock_fetch):
         mock_fetch.return_value = "CIPHERTEXT"
@@ -111,7 +111,7 @@ class TestEnvStore(unittest.TestCase):
             token="ghp_123",
         )
 
-    @patch("sandbox.env_store.fetch_github_file")
+    @patch("sandbox.env_store.read_project_record")
     @patch("sandbox.env_store.decrypt_sops_payload")
     def test_fetch_vault_env_success(self, mock_decrypt, mock_fetch):
         mock_fetch.return_value = "CIPHERTEXT"
@@ -134,7 +134,7 @@ class TestEnvStore(unittest.TestCase):
             token="ghp_123",
         )
 
-    @patch("sandbox.env_store.fetch_github_file")
+    @patch("sandbox.env_store.read_project_record")
     def test_fetch_vault_env_not_found(self, mock_fetch):
         mock_fetch.return_value = None
 
@@ -204,7 +204,7 @@ class TestEnvStore(unittest.TestCase):
             self.assertEqual(mappings, [])
             self.assertTrue(any("encrypted" in str(item.message).lower() for item in w))
 
-    @patch("sandbox.env_store.fetch_github_file")
+    @patch("sandbox.env_store.read_project_record")
     @patch("sandbox.env_store.decrypt_sops_payload")
     def test_fetch_vault_env_bundle_with_map(self, mock_decrypt, mock_fetch):
         def fake_fetch(owner, repo, path, token):
@@ -239,7 +239,7 @@ class TestEnvStore(unittest.TestCase):
         self.assertEqual(bundle["files"]["web.env"], "WEB_PORT=3000\n")
         self.assertEqual(bundle["files"]["api.env"], "API_KEY=xyz\n")
 
-    @patch("sandbox.env_store.fetch_github_file")
+    @patch("sandbox.env_store.read_project_record")
     @patch("sandbox.env_store.decrypt_sops_payload")
     def test_fetch_vault_env_bundle_fallback_default_env(
         self, mock_decrypt, mock_fetch
@@ -262,7 +262,7 @@ class TestEnvStore(unittest.TestCase):
         self.assertEqual(bundle["files"]["default.env"], "SECRET=123\n")
         self.assertEqual(bundle["env_map_content"], "default.env=.env\n")
 
-    @patch("sandbox.env_store.fetch_github_file")
+    @patch("sandbox.env_store.read_project_record")
     @patch("sandbox.env_store.decrypt_sops_payload")
     def test_fetch_vault_env_bundle_missing_mapped_file_resilience(
         self, mock_decrypt, mock_fetch

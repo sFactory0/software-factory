@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from scripts.push_repo_env import (
-    commit_to_env_store,
+    write_project_record,
     detect_repo_name,
     ensure_gitignore,
     main,
@@ -64,8 +64,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         self.assertEqual(owner, "sFactory0")
         self.assertEqual(repo, "my-open-app")
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_orchestration(self, mock_encrypt, mock_commit, mock_fetch):
         mock_commit.return_value = "commit_sha_123"
@@ -90,8 +90,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         self.assertEqual(mock_commit.call_args_list[1].kwargs["path"], "env/my-app/env.map")
         self.assertEqual(mock_commit.call_args_list[1].kwargs["content_bytes"], b"default.env = .env\n")
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_custom_env_without_dest_fails(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = None
@@ -113,8 +113,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         mock_encrypt.assert_not_called()
         mock_commit.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_subpath_dotenv_unmapped_requires_dest(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "default.env = .env\n"
@@ -136,8 +136,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         mock_encrypt.assert_not_called()
         mock_commit.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_single_file_resolves_from_env_map(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "default.env = .env\nweb.env = apps/web/.env\nlocal.env = .env.local\n"
@@ -161,8 +161,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         self.assertEqual(mock_commit.call_args.kwargs["path"], "env/my-app/web.env")
         self.assertEqual(mock_encrypt.call_args.kwargs.get("filename_override"), "web.env")
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_single_file_ambiguous_env_map_fails(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "web.env = apps/web/.env\nweb2.env = apps/web/.env\n"
@@ -182,8 +182,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         self.assertIn("Multiple entries in env.map", res.message)
         mock_encrypt.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_single_file_mapped_binary_allowed_implicitly(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "resource_plane_ssh = .secrets/resource_plane_ssh\n"
@@ -205,8 +205,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         self.assertEqual(res.target_path, "env/my-app/resource_plane_ssh")
         mock_encrypt.assert_called_once()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_custom_env_with_dest_succeeds(self, mock_encrypt, mock_commit, mock_fetch):
         mock_commit.return_value = "commit_sha_local"
@@ -232,7 +232,7 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         self.assertEqual(mock_commit.call_args_list[1].kwargs["path"], "env/my-app/env.map")
         self.assertEqual(mock_commit.call_args_list[1].kwargs["content_bytes"], b"local.env = .env.local\n")
 
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_unknown_extension_without_allow_binary_fails(self, mock_encrypt, mock_commit):
         custom_env = self.repo_dir / ".env.local"
@@ -254,8 +254,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         mock_encrypt.assert_not_called()
         mock_commit.assert_not_called()
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_unknown_extension_with_allow_binary_succeeds(self, mock_encrypt, mock_commit, mock_fetch):
         mock_commit.return_value = "commit_sha_bin"
@@ -279,8 +279,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         mock_encrypt.assert_called_once()
         self.assertEqual(mock_commit.call_count, 2)
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_passes_filename_override_to_encrypt(self, mock_encrypt, mock_commit, mock_fetch):
         mock_commit.return_value = "commit_sha_override"
@@ -301,8 +301,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         mock_encrypt.assert_called_once()
         self.assertEqual(mock_encrypt.call_args.kwargs.get("filename_override"), "local.env")
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_custom_preserves_existing_default_env(self, mock_encrypt, mock_commit, mock_fetch):
         def fake_fetch(owner, repo, path, token):
@@ -329,8 +329,8 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         self.assertIn("local.env = .env.local", map_bytes)
         self.assertIn("default.env = .env", map_bytes)
 
-    @patch("scripts.push_repo_env.fetch_github_file")
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.read_project_record")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_env_skips_commit_if_env_map_unchanged(self, mock_encrypt, mock_commit, mock_fetch):
         mock_fetch.return_value = "default.env = .env\n"
@@ -349,7 +349,7 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
         self.assertTrue(res.success)
         self.assertEqual(mock_commit.call_count, 1)
 
-    @patch("scripts.push_repo_env.commit_to_env_store")
+    @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_git_identity_success(self, mock_encrypt, mock_commit):
         mock_commit.return_value = "git_sha_456"

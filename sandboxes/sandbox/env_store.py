@@ -2,8 +2,8 @@
 
 Retrieves and decrypts target repository environments from the Factory Project Store
 (`factory.db`, `env/<repo>/`) host-side for injection into Modal sandboxes. The store
-serves age ciphertext through the Basic-Auth Project Record API; only the key holder
-decrypts it.
+serves age ciphertext through the Project Record API; only the key holder decrypts it.
+A sandbox with no age key reads its own repository's bundle from the Factory Host (ADR 0208).
 """
 
 from __future__ import annotations
@@ -121,12 +121,11 @@ def resolve_age_key(explicit_key: str | None = None) -> str | None:
     found = os.environ.get("AGE_PRIVATE_KEY") or os.environ.get("SOPS_AGE_KEY")
     return found.strip() if found and found.strip() else None
 
-def fetch_github_file(owner: str, repo: str, path: str, token: str) -> str | None:
-    """Read an environment record from the Factory Project Store.
+def read_project_record(owner: str, repo: str, path: str, token: str) -> str | None:
+    """Read one environment record from the Factory Project Store (ADR 0182).
 
-    Project environments moved from the Central Config Store to the Project Store (ADR 0182). The
-    owner, repository, and token arguments remain because the push and pull tooling passes the old
-    call shape; they are not used and nothing here reads GitHub.
+    ``owner``, ``repo`` and ``token`` are unused. They keep the call shape of the retired GitHub reader
+    that the push and pull tooling still passes; nothing here reads GitHub.
     """
     del owner, repo, token
     from sandbox.projects._remote_store import open_project_record_store
@@ -194,7 +193,7 @@ def fetch_vault_env_raw(
     resolved_age_key = resolve_age_key(age_key)
 
     file_path = f"{ENV_STORE_PREFIX}/{bare_repo}/{target_filename}"
-    ciphertext = fetch_github_file(resolved_org, env_repo_name, file_path, token=resolved_token)
+    ciphertext = read_project_record(resolved_org, env_repo_name, file_path, token=resolved_token)
     if not ciphertext:
         return None
 
@@ -215,6 +214,22 @@ def fetch_vault_env(
     raw_text = fetch_vault_env_raw(repo_name=repo_name, org_name=org_name, gh_token=gh_token, age_key=age_key, env_repo_name=env_repo_name, target_filename=target_filename)
     return parse_env_text(raw_text) if raw_text is not None else None
 
+def _reads_factory_api_bundle(age_key: str | None) -> bool:
+    """True for a sandbox with no age key and no key file: its bundle comes from the Factory API (ADR 0208).
+
+    A Factory Host or Local Factory always decrypts locally. A key file counts as a key, because
+    ``decrypt_sops_payload`` falls back to it, so a machine that decrypts from that file keeps doing so.
+    """
+    return not _on_factory_host() and resolve_age_key(age_key) is None and not DEFAULT_KEY_FILE.is_file()
+
+def _factory_api_bundle(repo_name: str) -> dict[str, Any] | None:
+    """This sandbox's own bundle, decrypted by the Factory Host through ``GET /api/project-records/bundle``."""
+    from sandbox.projects._remote_store import open_project_record_store
+
+    clean_repo = repo_name.strip().rstrip("/")
+    bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
+    return open_project_record_store().read_bundle(bare_repo)
+
 def fetch_vault_env_bundle(
     repo_name: str,
     org_name: str | None = None,
@@ -222,7 +237,13 @@ def fetch_vault_env_bundle(
     age_key: str | None = None,
     env_repo_name: str = DEFAULT_VAULT_REPO,
 ) -> dict[str, Any] | None:
-    """Fetches environment bundle (mapped files + manifest) for a repository from the Project Store."""
+    """Fetches environment bundle (mapped files + manifest) for a repository from the Project Store.
+
+    A sandbox with no age key takes the bundle from the Factory Host instead of decrypting it (ADR 0208).
+    """
+    if _reads_factory_api_bundle(age_key):
+        bundle = _factory_api_bundle(repo_name)
+        return None if bundle is None else {key: bundle[key] for key in ("env_map_content", "mappings", "files")}
     clean_repo = repo_name.strip().rstrip("/")
     bare_repo = clean_repo.split("/", 1)[1] if "/" in clean_repo else clean_repo
     resolved_org = resolve_gh_org(org_name)
@@ -230,7 +251,7 @@ def fetch_vault_env_bundle(
     resolved_age_key = resolve_age_key(age_key)
 
     env_map_path = f"{ENV_STORE_PREFIX}/{bare_repo}/env.map"
-    raw_env_map = fetch_github_file(resolved_org, env_repo_name, env_map_path, token=resolved_token)
+    raw_env_map = read_project_record(resolved_org, env_repo_name, env_map_path, token=resolved_token)
     mappings = [(s, d) for s, d in (parse_env_map(raw_env_map) if raw_env_map else []) if not is_staging_env_name(s)]
     raw_env_map = env_map_without_staging(raw_env_map) if raw_env_map else raw_env_map
     files: dict[str, str] = {}
@@ -259,7 +280,12 @@ def fetch_vault_git_identity(
     age_key: str | None = None,
     env_repo_name: str = DEFAULT_VAULT_REPO,
 ) -> dict[str, str] | None:
-    """Fetches and decrypts repository-specific git authorship from env/<repo>/git.env in the Project Store."""
+    """Fetches and decrypts repository-specific git authorship from env/<repo>/git.env in the Project Store.
+
+    A sandbox with no age key takes the identity from its bundle instead (ADR 0208).
+    """
+    if _reads_factory_api_bundle(age_key):
+        return (_factory_api_bundle(repo_name) or {}).get("git_identity") or None
     return fetch_vault_env(repo_name=repo_name, org_name=org_name, gh_token=gh_token, age_key=age_key, env_repo_name=env_repo_name, target_filename="git.env")
 
 
@@ -362,7 +388,7 @@ def detect_repo_name(repo_dir: Path | str | None = None) -> tuple[str | None, st
 from sandbox.env_store_push import (
     PushFileOutcome,
     PushResult,
-    commit_to_env_store,
+    write_project_record,
     ensure_gitignore,
     push_repo_env,
     push_repo_git_identity,

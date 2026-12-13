@@ -49,6 +49,13 @@ def test_missing_recipient_configuration_fails_loudly(monkeypatch):
         resolve_age_recipient()
 
 
+def test_configured_recipient_wins_over_a_private_key_in_the_environment(monkeypatch):
+    configured, private = Identity.generate(), Identity.generate()
+    monkeypatch.setenv("AGE_RECIPIENT", str(configured.to_public()))
+    monkeypatch.setenv("AGE_PRIVATE_KEY", str(private))
+    assert resolve_age_recipient() == str(configured.to_public())
+
+
 def test_malformed_private_key_error_does_not_include_secret(monkeypatch):
     secret = "not-a-valid-age-private-key"
     monkeypatch.delenv("AGE_RECIPIENT", raising=False)

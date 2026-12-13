@@ -12,8 +12,8 @@ def run_push(text: str, destination: str = "default.env"):
     root = Path(temp.name)
     source = root / ".env"
     source.write_text(text)
-    with patch("scripts.push_repo_env.fetch_github_file", return_value=None) as fetch, \
-         patch("scripts.push_repo_env.commit_to_env_store") as commit, \
+    with patch("scripts.push_repo_env.read_project_record", return_value=None) as fetch, \
+         patch("scripts.push_repo_env.write_project_record") as commit, \
          patch("scripts.push_repo_env.run_sops_encrypt") as encrypt, \
          patch.dict("os.environ", {"RESOURCE_PLANE_DOMAIN": "resources.example.test"}):
         result = push_repo_env(
@@ -42,8 +42,8 @@ def test_unmapped_root_dotenv_is_guarded_before_its_default_env_push():
     temp = tempfile.TemporaryDirectory()
     root = Path(temp.name)
     (root / ".env").write_text("DATABASE_URL=postgresql://u:p@resources.example.test:54320/app\n")
-    with patch("scripts.push_repo_env.fetch_github_file", return_value=None), \
-         patch("scripts.push_repo_env.commit_to_env_store") as commit, \
+    with patch("scripts.push_repo_env.read_project_record", return_value=None), \
+         patch("scripts.push_repo_env.write_project_record") as commit, \
          patch("scripts.push_repo_env.run_sops_encrypt") as encrypt, \
          patch.dict("os.environ", {"RESOURCE_PLANE_DOMAIN": "resources.example.test"}):
         result = push_repo_env(repo_dir=root, repo_name="my-app", org_name="sFactory0", gh_token="fake-token", recipient="age1test")
