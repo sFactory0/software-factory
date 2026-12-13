@@ -241,10 +241,11 @@ export function GitHubAccessCard() {
             <div>
               <h5 className="text-sm font-semibold text-ink">Sandbox repository access</h5>
               <p className="text-xs text-muted">
-                A Factory-owned GitHub App gives an OpenShell sandbox read access to exactly one repository.
-                Create an App with <strong>Contents: read-only</strong>, install it on the organization, then save its
-                App ID, installation ID, and private key here. The key stays on the Factory Host and is never given to a
-                sandbox.
+                A Factory-owned GitHub App gives an OpenShell sandbox read and write access to exactly one repository.
+                Create an App with <strong>Contents: Read and write</strong> and <strong>Metadata: Read-only</strong>,
+                install it on the organization, then save its App ID, installation ID, and private key here. Pushes
+                still follow the repository&apos;s branch protection. The key stays on the Factory Host and is never
+                given to a sandbox.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">

@@ -12,7 +12,7 @@ from typing import Any, Sequence
 
 import modal
 
-from sandbox.apps._sqlite import resolve_state_paths
+from sandbox.apps._sqlite import resolve_cli_db_path
 from sandbox.age_passphrase import NotDecryptable, looks_encrypted
 from sandbox.apps._sqlite_io import is_encrypted_backup
 from sandbox.apps._store import FactoryStateStore
@@ -22,7 +22,6 @@ from sandbox.profiles import get_client_for_profile
 from sandbox.t3_usage import T3UsageStore
 
 LEGACY_STATE_VOLUME_NAME = "factory-state-v1"
-DEFAULT_HOST_DB_PATH = Path("/opt/sandbox-dashboard/.data/factory.db")
 PASSPHRASE_ENV = "FACTORY_BACKUP_PASSPHRASE"
 PLAIN_BACKUP_WARNING = (
     "Warning: this backup is not encrypted. It contains every credential in the Factory Backend store (Modal tokens, the "
@@ -61,13 +60,7 @@ def export_modal_volume_to_dir(volume: Any, dest_dir: Path | str) -> int:
 
 
 def _default_db_path(explicit: str | None) -> Path:
-    if explicit:
-        return Path(explicit)
-    if os.environ.get("FACTORY_STATE_DB_PATH") or os.environ.get("FACTORY_STATE_DIR"):
-        return resolve_state_paths()[1]
-    if DEFAULT_HOST_DB_PATH.parent.is_dir():
-        return DEFAULT_HOST_DB_PATH
-    return resolve_state_paths()[1]
+    return resolve_cli_db_path(explicit)
 
 
 def _passphrase(args: argparse.Namespace, *, confirm: bool) -> str:

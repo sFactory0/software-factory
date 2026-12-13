@@ -9,12 +9,12 @@ from sandbox.openshell import _cancel, _control, _launch_store
 
 
 def _record(store, **fields):
+    values = {"sandbox_name": "box-1", **fields}
     _launch_store.create(store, _launch_store.OpenShellLaunchRecord(
         launch_id="launch-1",
         device_id="device-1",
         device_name="operator-laptop",
-        sandbox_name="box-1",
-        **fields,
+        **values,
     ))
 
 
@@ -59,6 +59,24 @@ def test_cancel_reports_pending_cleanup_when_the_device_cannot_be_reached(tmp_pa
     assert record is not None and record.status == "cleanup_pending"
     assert "device offline" in (record.error or "")
     _control.unregister("launch-1")
+
+
+def test_cancel_before_a_sandbox_name_still_revokes_github_access(tmp_path, monkeypatch):
+    store = FactoryStateStore(tmp_path)
+    _record(store, status="running", sandbox_name=None, sandbox_id="openshell-device-1-box")
+    revoked: list[str] = []
+    monkeypatch.setattr("sandbox.openshell._launch._revoke_access", lambda value: revoked.append(value))
+
+    _cancel.request(store, "launch-1")
+
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        record = _launch_store.get(store, "launch-1")
+        if record and record.status == "cancelled":
+            break
+        time.sleep(0.05)
+    assert revoked == ["openshell-device-1-box"]
+    assert record is not None and record.status == "cancelled"
 
 
 def test_a_finished_launch_is_not_cancelled(tmp_path):

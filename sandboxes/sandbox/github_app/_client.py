@@ -1,10 +1,11 @@
-"""A Factory-owned GitHub App mints one-repository, read-only installation tokens (ADR 0202).
+"""A Factory-owned GitHub App mints one-repository, read-write installation tokens (ADR 0202).
 
 The App private key never leaves the Factory Host. The App is installed on the
-organization, and every token request names exactly one repository and only
-`contents: read` (plus the mandatory `metadata: read`). Tokens expire after one
-hour and are revoked when the launch ends; a failed revocation is recorded so
-the Dashboard can show it instead of silently keeping access alive.
+organization, and every token request names exactly one repository with
+`contents: write` (plus the mandatory `metadata: read`), so the sandbox can clone,
+fetch, and push to branches that repository's own protection rules allow. Tokens
+expire after one hour and are revoked when the launch ends; a failed revocation is
+recorded so the Dashboard can show it instead of silently keeping access alive.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import httpx
 GITHUB_API = "https://api.github.com"
 _API_VERSION = "2022-11-28"
 _ACCEPT = "application/vnd.github+json"
-_PERMISSIONS = {"contents": "read", "metadata": "read"}
+_PERMISSIONS = {"contents": "write", "metadata": "read"}
 
 
 class GitHubAppError(RuntimeError):
@@ -77,13 +78,14 @@ def mint_repository_token(
     app: GitHubAppCredentials | None = None,
     http_client: httpx.Client | None = None,
 ) -> InstallationToken:
-    """Mint one read-only installation token scoped to exactly one repository."""
+    """Mint one read-write installation token scoped to exactly one repository."""
     app = app or credentials()
     if app is None:
         raise GitHubAppError("GitHub App access is not configured in Factory Settings.", status=409)
-    owner, separator, name = repository.partition("/")
-    if not separator or not owner or not name:
+    parts = repository.split("/")
+    if len(parts) != 2 or not all(part.strip() for part in parts):
         raise GitHubAppError("A GitHub installation token needs a fully qualified owner/repository.", status=400)
+    name = parts[1].strip()
     own_client = http_client is None
     client = http_client or httpx.Client(timeout=30)
     try:

@@ -67,6 +67,9 @@ class _Recorder:
     def phase(self, phase: str, label: str, *, transport: str | None = None) -> None:
         self.log(label)
 
+    def sandbox_id(self, sandbox_id: str) -> None:
+        return None
+
     def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
         return None
 
@@ -125,7 +128,7 @@ def workstation_context(
         manifest_digest=manifest_digest(),
         capabilities=tuple(sorted(set(capabilities))),
         access={
-            "github": "repository-read-only" if repository_access else "none",
+            "github": "repository-read-write" if repository_access else "none",
             "factory_host": "none",
         },
     )
@@ -234,6 +237,11 @@ def launch(
         recorder.phase("image", "Checking the published development sandbox environment image")
         digest = _published_digest(image_repository, published_tag(layers=layers))
         repository_name = repository.full_name if repository is not None else None
+        # Persist the launch id before any capability exists, so cancellation can revoke it
+        # even when the device never reported a sandbox name.
+        record_sandbox_id = getattr(recorder, "sandbox_id", None)
+        if callable(record_sandbox_id):
+            record_sandbox_id(response_id)
         access_env = _repository_access(repository_name, response_id, recorder)
         context = workstation_context(
             req, device, sandbox_name, repository_name, repository_access=bool(access_env)
@@ -476,6 +484,7 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
     device = _device(store, device_ref, require_ready=False)
     name = getattr(record, "sandbox_name", None) or ""
     if not name:
+        _revoke_access(getattr(record, "sandbox_id", None) or f"openshell-{device.id}-")
         raise OpenShellError("The OpenShell sandbox name is missing from its record.")
     port = getattr(record, "device_port", None)
     try:

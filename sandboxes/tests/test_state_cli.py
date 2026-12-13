@@ -83,3 +83,17 @@ def test_state_cli_default_db_path_respects_env(tmp_path, monkeypatch):
     target = tmp_path / "env-override" / "factory.db"
     monkeypatch.setenv("FACTORY_STATE_DB_PATH", str(target))
     assert _default_db_path(None) == target
+
+
+def test_cli_db_path_uses_the_live_host_directory_when_present(tmp_path, monkeypatch):
+    from sandbox.apps import _sqlite
+
+    host = tmp_path / "sandbox-dashboard" / ".data" / "factory.db"
+    host.parent.mkdir(parents=True)
+    monkeypatch.delenv("FACTORY_STATE_DB_PATH", raising=False)
+    monkeypatch.delenv("FACTORY_STATE_DIR", raising=False)
+    monkeypatch.setattr(_sqlite, "HOST_CLI_DB_PATH", host)
+
+    assert _sqlite.resolve_cli_db_path() == host
+    explicit = tmp_path / "explicit.db"
+    assert _sqlite.resolve_cli_db_path(str(explicit)) == explicit

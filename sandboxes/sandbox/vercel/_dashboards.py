@@ -3,14 +3,19 @@
 Pages and bounded API handlers move to Vercel, while the stateful Factory Backend
 stays on the host. Submission and readiness are separate: a deploy call creates the
 two pinned deployments and returns; only an operator Refresh checks the provider and
-the live health endpoints. No push, timer, or page read creates a deployment.
+the live production domains. No push, timer, or page read creates a deployment.
+
+The dashboards are not connected to GitHub (ADR 0203). A release exports the pinned
+commit with ``git archive`` and hands that clean tree to the Vercel CLI, so no
+credential or working-tree file is uploaded and no Git link is required.
 """
 
 from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -18,6 +23,7 @@ import httpx
 from sandbox.provider_snapshots import ProviderSnapshotStore
 from sandbox.vercel._client import VercelApi, VercelApiError
 from sandbox.vercel._service import VercelError
+from sandbox.vercel._source import VercelCliSource
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DATASET = "vercel-dashboards"
@@ -27,12 +33,43 @@ _PROJECT_ENV = {
     "dashboard": "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
     "deployer": "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
 }
-_HEALTH_KEY = {"dashboard": "dashboard_commit", "deployer": "deployer_commit"}
+# The live production origin, the health path, and the JSON field naming the built commit.
+_PRODUCTION = {
+    "dashboard": ("", "/api/health", "dashboard_commit"),
+    "deployer": ("deploy.", "/api/status", "deployer_commit"),
+}
 
 
 def project_ids(env: dict[str, str] | None = None) -> dict[str, str]:
     values = env if env is not None else os.environ
     return {kind: (values.get(name) or "").strip() for kind, name in _PROJECT_ENV.items()}
+
+
+def basic_auth(env: Mapping[str, str] | None = None) -> tuple[str, str] | None:
+    """The Factory's Basic-auth pair when both values are available, never a partial pair."""
+    from sandbox.config import resolve_web_ui_credentials
+
+    credentials = resolve_web_ui_credentials(
+        env=dict(env) if env is not None else None,
+        enforce=False,
+    )
+    username = (credentials.get("WEB_UI_USERNAME") or "").strip()
+    password = credentials.get("WEB_UI_PASSWORD") or ""
+    return (username, password) if username and password else None
+
+
+def production_endpoints(env: Mapping[str, str]) -> dict[str, tuple[str, str, str]]:
+    """The public origins a Refresh verifies, derived from the one base domain."""
+    base = str(env.get("APPS_BASE_DOMAIN") or "").strip().strip(".")
+    if not base:
+        raise VercelError(
+            "Set APPS_BASE_DOMAIN so a refresh can verify the live dashboard domains.",
+            status=503,
+        )
+    return {
+        kind: (f"https://{prefix}{base}", path, commit_key)
+        for kind, (prefix, path, commit_key) in _PRODUCTION.items()
+    }
 
 
 class VercelDashboardsService:
@@ -46,7 +83,10 @@ class VercelDashboardsService:
         *,
         env: dict[str, str] | None = None,
         api_factory: Callable[..., VercelApi] = VercelApi,
-        health: Callable[[str], dict[str, Any]] | None = None,
+        health: Callable[[str, tuple[str, str] | None], dict[str, Any]] | None = None,
+        source_upload: Callable[[str, str], Any] | None = None,
+        repository_root: Path | None = None,
+        auth: tuple[str, str] | None = None,
     ):
         self.snapshots = snapshots
         self.connection = connection
@@ -54,6 +94,9 @@ class VercelDashboardsService:
         self.env = env if env is not None else os.environ
         self.api_factory = api_factory
         self.health = health or _http_health
+        self.source_upload = source_upload
+        self.repository_root = repository_root
+        self.auth = auth if auth is not None else basic_auth(self.env)
 
     def status(self) -> dict[str, Any]:
         row = self.snapshots.read(DATASET, SCOPE)
@@ -71,40 +114,54 @@ class VercelDashboardsService:
         }
 
     def deploy(self, commit: str) -> dict[str, Any]:
-        clean = (commit or "").strip()
-        if not _COMMIT.fullmatch(clean):
-            raise VercelError("A full 40-character commit is required for a dashboard release.", status=400)
+        clean = _valid_commit(commit)
         connection = self.connection()
         if connection is None:
             raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
-        ids = project_ids(self.env)
-        missing = [name for name, value in ids.items() if not value]
-        if missing:
-            raise VercelError(
-                "Set FACTORY_DASHBOARD_VERCEL_PROJECT_ID and FACTORY_DEPLOYER_VERCEL_PROJECT_ID first.",
-                status=503,
-            )
+        ids = _configured_projects(self.env)
+        token = self.token()
+        api = self.api_factory(token, team_id=connection.get("team_id"))
+        upload = self._upload(token, connection)
+        deployments: dict[str, Any] = {}
+        try:
+            # The project keeps the marker, so a later build without --build-env still names its commit.
+            for project_id in ids.values():
+                api.set_project_env(project_id, "NEXT_PUBLIC_DASHBOARD_COMMIT", clean)
+            for kind, project_id in ids.items():
+                deployments[kind] = _deployment_record(upload(clean, project_id))
+        except VercelApiError as exc:
+            raise VercelError(str(exc), status=exc.status or 502) from None
+        payload = {
+            "commit": clean,
+            "deployments": deployments,
+            "complete": False,
+            "submitted_at": _now(),
+        }
+        self.snapshots.save_success(DATASET, SCOPE, payload, _now())
+        return self.status()
+
+    def record(self, commit: str) -> dict[str, Any]:
+        """Save an existing production release, for a CLI deployment made outside this command."""
+        clean = _valid_commit(commit)
+        connection = self.connection()
+        if connection is None:
+            raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
+        ids = _configured_projects(self.env)
         api = self.api_factory(self.token(), team_id=connection.get("team_id"))
         deployments: dict[str, Any] = {}
         try:
             for kind, project_id in ids.items():
-                project = api.project(project_id)
-                link = project.get("link") if isinstance(project.get("link"), dict) else {}
-                repo_id = link.get("repoId")
-                if repo_id is None:
-                    raise VercelError(f"Vercel project {project_id} is not connected to a GitHub repository.", status=409)
-                branch = str(link.get("productionBranch") or "main")
-                api.set_project_env(project_id, "NEXT_PUBLIC_DASHBOARD_COMMIT", clean)
-                created = api.create_deployment(
-                    project={"id": project_id, "name": project.get("name")},
-                    commit=clean,
-                    branch=branch,
-                    repo_id=str(repo_id),
-                )
+                found = _matching_deployment(api.deployments(project_id), clean)
+                if found is None:
+                    raise VercelError(
+                        f"No production deployment of {project_id} records factoryCommit {clean}. "
+                        "Deploy it first, then record it.",
+                        status=404,
+                    )
                 deployments[kind] = {
-                    "id": created.get("id"),
-                    "url": _absolute_url(created.get("url")),
-                    "state": created.get("readyState"),
+                    "id": str(found.get("uid") or found.get("id") or ""),
+                    "url": _absolute_url(found.get("url")),
+                    "state": found.get("readyState"),
                     "verified": False,
                     "health_commit": None,
                 }
@@ -130,6 +187,7 @@ class VercelDashboardsService:
         ids = project_ids(self.env)
         if any(not ids.get(kind) for kind in payload.get("deployments", {})):
             raise VercelError("Dashboard Vercel project IDs are not configured.", status=503)
+        endpoints = production_endpoints(self.env)
         api = self.api_factory(self.token(), team_id=connection.get("team_id"))
         deployments = {key: dict(value) for key, value in payload.get("deployments", {}).items()}
         try:
@@ -139,10 +197,18 @@ class VercelDashboardsService:
                 deployment = api.deployment(str(saved["id"]))
                 saved["url"] = _absolute_url(deployment.get("url") or saved.get("url"))
                 saved["state"] = deployment.get("readyState") or saved.get("state")
-                if saved["state"] == "READY" and saved.get("url"):
-                    health = self.health(str(saved["url"]))
-                    saved["health_commit"] = health.get(_HEALTH_KEY.get(kind, "dashboard_commit"))
+                endpoint = endpoints.get(kind)
+                if endpoint is None:
+                    raise VercelError(f"Dashboard kind {kind!r} has no production endpoint.", status=500)
+                origin, path, commit_key = endpoint
+                saved["production_url"] = origin
+                if saved["state"] == "READY":
+                    health = self.health(f"{origin}{path}", self.auth)
+                    saved["health_commit"] = health.get(commit_key)
                     saved["verified"] = saved["health_commit"] == payload.get("commit")
+                else:
+                    saved["health_commit"] = None
+                    saved["verified"] = False
         except VercelApiError as exc:
             self.snapshots.save_failure(DATASET, SCOPE, str(exc), _now())
             return self.status()
@@ -154,6 +220,55 @@ class VercelDashboardsService:
                        item.get("state") == "READY" and item.get("verified") for item in deployments.values())}
         self.snapshots.save_success(DATASET, SCOPE, payload, _now())
         return self.status()
+
+    def _upload(self, token: str, connection: dict[str, Any]) -> Callable[[str, str], Any]:
+        if self.source_upload is not None:
+            return self.source_upload
+        from sandbox.config import resolve_factory_root
+
+        root = self.repository_root or resolve_factory_root()
+        scope = str(connection.get("team_id") or "").strip() or None
+        return VercelCliSource(root, token, scope=scope).deploy
+
+
+def _valid_commit(commit: str) -> str:
+    clean = (commit or "").strip()
+    if not _COMMIT.fullmatch(clean):
+        raise VercelError("A full 40-character commit is required for a dashboard release.", status=400)
+    return clean
+
+
+def _configured_projects(env: Mapping[str, str]) -> dict[str, str]:
+    ids = project_ids(dict(env))
+    missing = [name for name, value in ids.items() if not value]
+    if missing:
+        raise VercelError(
+            "Set FACTORY_DASHBOARD_VERCEL_PROJECT_ID and FACTORY_DEPLOYER_VERCEL_PROJECT_ID first.",
+            status=503,
+        )
+    return ids
+
+
+def _matching_deployment(rows: list[dict[str, Any]], commit: str) -> dict[str, Any] | None:
+    for row in rows:
+        meta = row.get("meta") if isinstance(row.get("meta"), dict) else {}
+        if str(meta.get("factoryCommit") or "") == commit:
+            return row
+    return None
+
+
+def _deployment_record(created: Any) -> dict[str, Any]:
+    if hasattr(created, "id"):
+        identifier = str(created.id or "").strip()
+        url = _absolute_url(getattr(created, "url", None))
+        state = getattr(created, "state", None)
+    else:
+        identifier = str((created or {}).get("id") or "").strip()
+        url = _absolute_url((created or {}).get("url"))
+        state = (created or {}).get("state")
+    if not identifier:
+        raise VercelError("The Vercel CLI reported a deployment without an id.")
+    return {"id": identifier, "url": url, "state": state, "verified": False, "health_commit": None}
 
 
 def _absolute_url(value: Any) -> str | None:
@@ -169,8 +284,8 @@ def _now() -> str:
     return utc_now_iso()
 
 
-def _http_health(url: str) -> dict[str, Any]:
-    response = httpx.get(f"{url.rstrip('/')}/api/health", timeout=10, follow_redirects=False)
+def _http_health(url: str, auth: tuple[str, str] | None = None) -> dict[str, Any]:
+    response = httpx.get(url, timeout=15, follow_redirects=False, auth=auth)
     response.raise_for_status()
     data = response.json()
     return data if isinstance(data, dict) else {}

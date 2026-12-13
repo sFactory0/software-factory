@@ -13,20 +13,26 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="modal-sandbox infra dashboards",
         description=(
-            "Submit the two Factory dashboards to Vercel at one pinned commit, or refresh the saved "
-            "submission. A page load never creates or refreshes a deployment."
+            "Submit the two Factory dashboards to Vercel at one pinned commit, record a manual CLI "
+            "release, or refresh the saved submission. A page load never creates or refreshes a deployment."
         ),
     )
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--status", action="store_true", help="Print the saved release record only.")
     action.add_argument("--deploy", action="store_true", help="Create both deployments at --commit.")
-    action.add_argument("--refresh", action="store_true", help="Check the submitted deployments and health.")
-    parser.add_argument("--commit", help="Full 40-character commit for --deploy.")
+    action.add_argument(
+        "--record",
+        action="store_true",
+        help="Save an existing production release found by --commit's factoryCommit metadata, without deploying.",
+    )
+    action.add_argument("--refresh", action="store_true", help="Check the submitted deployments and production health.")
+    parser.add_argument("--commit", help="Full 40-character commit for --deploy or --record.")
     return parser
 
 
 def _services():
-    from sandbox.apps._store import get_default_store
+    from sandbox.apps._sqlite import resolve_cli_db_path
+    from sandbox.apps._store import FactoryStateStore
     from sandbox.config import parse_env_file, resolve_factory_root
     from sandbox.projects._record_store import default_project_record_store
     from sandbox.provider_snapshots import ProviderSnapshotStore
@@ -34,13 +40,15 @@ def _services():
     root = resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     env = {**dotenv, **__import__("os").environ}
-    store = VercelStore(get_default_store().database)
+    database = FactoryStateStore(db_path=resolve_cli_db_path()).database
+    store = VercelStore(database)
     service = VercelService(store, VercelHostingStore(default_project_record_store()))
     dashboards = VercelDashboardsService(
-        ProviderSnapshotStore(get_default_store().database),
+        ProviderSnapshotStore(database),
         lambda: store.connection(),
         service.access_token,
         env=env,
+        repository_root=root,
     )
     return dashboards
 
@@ -59,6 +67,11 @@ def main(argv: list[str] | None = None) -> int:
             result = dashboards.status()
         elif args.refresh:
             result = dashboards.refresh()
+        elif args.record:
+            if not args.commit:
+                print("--record requires --commit with the full 40-character revision.")
+                return 2
+            result = dashboards.record(args.commit)
         else:
             if not args.commit:
                 print("--deploy requires --commit with the full 40-character revision.")

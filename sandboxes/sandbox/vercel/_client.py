@@ -108,6 +108,15 @@ class VercelApi:
             payload={"key": key, "value": value, "type": "plain", "target": ["production"]},
         )
 
+    def deployments(self, project_id: str, *, limit: int = 20, target: str = "production") -> list[dict[str, Any]]:
+        body = self._call(
+            "GET",
+            "/v6/deployments",
+            params={"projectId": project_id, "limit": str(limit), "target": target},
+        )
+        rows = body.get("deployments")
+        return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
     def deployment(self, deployment_id: str) -> dict[str, Any]:
         return self._call(
             "GET", f"/v13/deployments/{urllib.parse.quote(deployment_id, safe='')}",

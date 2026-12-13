@@ -197,6 +197,12 @@ class LaunchRecorder:
         update(self._store, self._launch_id, **fields)
         self.log(label)
 
+    def sandbox_id(self, sandbox_id: str) -> None:
+        """Record the launch id before any capability is issued, so cancel can revoke it."""
+        if sandbox_id:
+            self.flush()
+            update(self._store, self._launch_id, sandbox_id=sandbox_id)
+
     def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
         self.flush()
         update(
