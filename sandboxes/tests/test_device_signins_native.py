@@ -23,6 +23,7 @@ from sandbox.device_signins import create_router
 from sandbox.device_signins._models import DeviceRecord
 from sandbox.t3_connect import _state as connect_state
 from sandbox.t3_device_client import DeviceClient
+from shared.image import T3_VERSION
 
 NATIVE_T3 = "/opt/t3/t3" if Path("/opt/t3/t3").is_file() else shutil.which("t3")
 FIXTURE = Path(__file__).parent / "fixtures/device_signins_tls_proxy.mjs"
@@ -67,8 +68,8 @@ def test_factory_device_refresh_uses_real_node_transport_and_isolated_native_t3(
     isolated_home.mkdir()
     monkeypatch.setenv("HOME", str(isolated_home))
     version = _run([NATIVE_T3, "--version"], dict(os.environ))
-    if "0.1.11" not in version:
-        pytest.skip(f"native T3 0.1.11 required, found {version}")
+    if T3_VERSION not in version:
+        pytest.skip(f"native T3 {T3_VERSION}, the pinned version, required; found {version}")
 
     base = tmp_path / "t3"
     (base / "userdata").mkdir(parents=True)
