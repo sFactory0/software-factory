@@ -64,15 +64,6 @@ def _run(commands: Iterable[str]) -> str:
     return "RUN set -eux; " + "; \\\n    ".join(steps)
 
 
-def _sandbox_path(path: str) -> str:
-    """The sandbox user's home path for a manifest path rooted at root's home."""
-    if path == ROOT_HOME:
-        return SANDBOX_HOME
-    if path.startswith(f"{ROOT_HOME}/"):
-        return SANDBOX_HOME + path[len(ROOT_HOME) :]
-    return path
-
-
 def _home_path(command: str) -> str:
     """Rewrite root-home paths in a rendered manifest command."""
     pattern = re.compile(r"(?<![\w/])/root(?=[/\s;|&]|$)")
