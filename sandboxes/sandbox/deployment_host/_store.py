@@ -232,6 +232,40 @@ class DeploymentStore:
             db.commit()
             return len(rows)
 
+    def heartbeat(self, kind: str, pid: str, *, free_bytes: int | None = None):
+        """Records that one kind's worker process is alive and how much disk it can see."""
+        with connect(self.db_path) as db:
+            db.execute(
+                "INSERT INTO workers(kind,pid,heartbeat_at,free_bytes) VALUES(?,?,?,?) "
+                "ON CONFLICT(kind) DO UPDATE SET pid=excluded.pid,heartbeat_at=excluded.heartbeat_at,free_bytes=excluded.free_bytes",
+                (kind, pid, _now(), free_bytes),
+            )
+            db.commit()
+
+    def worker_status(self, *, stale_after: float = 30.0, now: datetime | None = None) -> dict[str, dict]:
+        """Reports each kind's last heartbeat. A missing or stale heartbeat means the queue is stalled."""
+        current = now or datetime.now(timezone.utc)
+        with connect(self.db_path) as db:
+            rows = {row["kind"]: row for row in db.execute("SELECT kind,pid,heartbeat_at,free_bytes FROM workers")}
+        status = {}
+        for kind in KINDS:
+            row = rows.get(kind)
+            if row is None:
+                status[kind] = {"alive": False, "pid": None, "last_seen": None, "free_bytes": None}
+                continue
+            try:
+                seen = datetime.fromisoformat(row["heartbeat_at"])
+                alive = (current - seen).total_seconds() <= stale_after
+            except ValueError:
+                alive = False
+            status[kind] = {
+                "alive": alive,
+                "pid": row["pid"],
+                "last_seen": row["heartbeat_at"],
+                "free_bytes": row["free_bytes"],
+            }
+        return status
+
     def control_status(self):
         with connect(self.db_path) as db:
             control = dict(db.execute("SELECT key,value FROM control").fetchall())

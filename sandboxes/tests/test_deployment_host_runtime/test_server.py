@@ -18,6 +18,16 @@ class Store:
     def list_jobs(self, _kind=None):
         return []
 
+    def worker_status(self):
+        return {
+            "dashboard": {"alive": True, "pid": "pid-dash",
+                          "last_seen": "2026-12-13T12:00:00+00:00", "free_bytes": 40 * 1024**3},
+            "resources": {"alive": False, "pid": "pid-res",
+                          "last_seen": "2026-12-13T11:00:00+00:00", "free_bytes": 2 * 1024**3},
+            "docs": {"alive": True, "pid": "pid-docs",
+                     "last_seen": "2026-12-13T12:00:00+00:00", "free_bytes": 40 * 1024**3},
+        }
+
     def enqueue(self, kind, commit=None):
         value = {
             "kind": kind,
@@ -52,6 +62,29 @@ def test_enqueue_rejects_unpinned_short_commit(monkeypatch):
         "/api/resources/deploy", auth=("operator", "secret"), json={"commit": "abc"}
     )
     assert response.status_code == 422
+
+
+def test_status_reports_worker_liveness_and_live_free_space(monkeypatch):
+    monkeypatch.setattr(_server, "_store", Store)
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    response = TestClient(_server.app).get("/api/status", auth=("operator", "secret"))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["enabled"] is True
+    assert body["workers"]["dashboard"]["alive"] is True
+    assert body["workers"]["resources"]["alive"] is False
+    # A dead worker's last reading is not presented as the current disk state.
+    assert body["disk_free_bytes"] == 40 * 1024**3
+    assert body["min_free_bytes"] == 8 * 1024**3
+    assert "active_config" not in body
+
+
+def test_status_requires_authentication(monkeypatch):
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    assert TestClient(_server.app).get("/api/status").status_code == 401
 
 
 def test_authentication_is_required(monkeypatch):

@@ -82,7 +82,17 @@ def test_document_is_json_serializable_and_environment_drops_empty_values():
 def test_access_survives_the_environment_contract():
     context = WorkstationContext(
         kind="modal-sandbox", backend="modal", isolation="gvisor",
-        access={"github": "available", "factory_host": "none"},
+        access={
+            "github": "available",
+            "factory_host": "none",
+            "codex": "host-sign-in",
+            "claude": "manual",
+        },
     )
     restored = detect(context.environment(), home=Path("/tmp/nonexistent-home"))
-    assert restored.access == {"github": "available", "factory_host": "none"}
+    assert restored.access == {
+        "github": "available",
+        "factory_host": "none",
+        "codex": "host-sign-in",
+        "claude": "manual",
+    }

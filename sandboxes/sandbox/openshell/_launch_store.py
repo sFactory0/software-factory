@@ -56,6 +56,7 @@ class OpenShellLaunchRecord(BaseModel):
     sandbox_name: str | None = None
     sandbox_id: str | None = None
     device_port: int | None = None
+    provider_leases: list[dict[str, Any]] = Field(default_factory=list)
     created_at: str = Field(default_factory=now_iso)
     updated_at: str = Field(default_factory=now_iso)
 
@@ -212,6 +213,11 @@ class LaunchRecorder:
             device_port=port,
             **({"sandbox_id": sandbox_id} if sandbox_id else {}),
         )
+
+    def provider_leases(self, leases: list[dict[str, Any]]) -> None:
+        """Persist the Sign-in reservations before any credentials reach the sandbox."""
+        self.flush()
+        update(self._store, self._launch_id, provider_leases=leases)
 
     def succeed(self, response: Any) -> None:
         self.flush()

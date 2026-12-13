@@ -34,7 +34,10 @@ from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
 from ._ghcr import build_stack_images, ensure_stack_images, ghcr_registry_env
-from ._host_storage import MIN_FREE_BYTES, factory_image_cleanup_script, keep_image_refs, parse_cleanup_output
+from ._host_storage import (
+    MIN_FREE_BYTES, factory_free_space_script, factory_image_cleanup_script, keep_image_refs,
+    parse_cleanup_output,
+)
 from ._source import checkout, validate_commit
 from ._usage_canary import verify_public_usage
 
@@ -95,7 +98,13 @@ class DeploymentRuntime:
         data = response.json()
         validate_commit(data.get("commit"))
         if data.get("dirty") or not data.get("maintenance_tracking"):
-            raise RuntimeError("Bootstrap a clean Factory Backend with maintenance tracking through the CLI first.")
+            commit = str(data.get("commit") or "")
+            state = "a dirty working tree" if data.get("dirty") else "maintenance tracking disabled"
+            raise RuntimeError(
+                f"Live Factory Backend {commit[:7] or 'unknown'} reports {state}, so Deployment Backend cannot "
+                f"take it over. Deploy it cleanly from the operator machine or Factory Host with "
+                f"`modal-sandbox infra dashboard --commit {commit or '<commit>'}` and retry."
+            )
         return data
 
     def snapshot(self, values: dict[str, str]) -> str:
@@ -134,6 +143,26 @@ class DeploymentRuntime:
         )
         self._image_vars[commit] = imgs
         return imgs
+
+    def require_free_space(self) -> None:
+        """Refuses image pulls the Factory Host cannot hold, before the previous stack is touched."""
+        with tempfile.TemporaryDirectory(prefix="factory-storage-") as tmp:
+            cfg = self._vps_config(Path(tmp) / "vps-key")
+            res = self._run_ssh(cfg, factory_free_space_script(), timeout=30)
+        if res.returncode != 0:
+            self.log("Warning: could not read the Factory Host's free disk space before pulling images.")
+            return
+        _, free_bytes = parse_cleanup_output(res.stdout)
+        if free_bytes is None:
+            self.log("Warning: could not read the Factory Host's free disk space before pulling images.")
+            return
+        free_gib = free_bytes / 1024**3
+        if free_bytes < MIN_FREE_BYTES:
+            raise RuntimeError(
+                f"Factory Host has only {free_gib:.1f} GiB free before image pulls. "
+                "Free disk space on the Factory Host before deploying."
+            )
+        self.log(f"✓ Factory Host has {free_gib:.1f} GiB free before image pulls.")
 
     def reclaim_host_storage(self, commit: str) -> None:
         """Remove this stack's unused image tags and refuse a pull that cannot fit.

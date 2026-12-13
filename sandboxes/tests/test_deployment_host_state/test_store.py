@@ -1,5 +1,6 @@
 import pytest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import zipfile
@@ -89,6 +90,23 @@ def test_legacy_manifest_defaults_and_historical_claims_import_idempotently(tmp_
     assert restored.config_secret is None
     assert restored.commit_short is None
     assert not restored.claimed_by
+
+
+def test_worker_heartbeats_report_liveness_and_fresh_disk_space(tmp_path):
+    store = DeploymentStore(root_dir=tmp_path)
+    assert {kind: item["alive"] for kind, item in store.worker_status().items()} == {
+        "dashboard": False, "resources": False, "docs": False,
+    }
+
+    store.heartbeat("dashboard", "pid-1", free_bytes=12 * 1024**3)
+
+    fresh = store.worker_status()
+    assert fresh["dashboard"]["alive"] is True
+    assert fresh["dashboard"]["free_bytes"] == 12 * 1024**3
+    assert fresh["resources"]["alive"] is False
+    seen = datetime.fromisoformat(fresh["dashboard"]["last_seen"])
+    stale = store.worker_status(stale_after=5, now=seen + timedelta(seconds=6))
+    assert stale["dashboard"]["alive"] is False
 
 
 def test_interrupted_job_requires_explicit_recovery(tmp_path):

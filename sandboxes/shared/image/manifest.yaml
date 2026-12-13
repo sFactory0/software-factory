@@ -249,6 +249,11 @@ base:
     - name: writing-model
       source: shared/writing_model.py
       install: /usr/local/lib/factory/writing_model.py
+    - name: provider-setup
+      source: shared/provider_setup.py
+      install: /usr/local/lib/factory/provider_setup.py
+      chmod: group
+      bin_aliases: [factory-provider-setup]
     - name: post-checkout
       source: shared/git-hooks/post-checkout
       install: /root/.git-hooks/post-checkout

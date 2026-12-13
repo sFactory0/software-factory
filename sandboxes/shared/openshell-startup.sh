@@ -15,6 +15,8 @@ export IS_SANDBOX="${IS_SANDBOX:-1}"
 export GIT_TERMINAL_PROMPT=0
 # OpenShell's non-root container cannot load an AppArmor profile, so let T3's browser run without Chrome's sandbox.
 export T3CODE_SERVER_BROWSER_SANDBOX="${T3CODE_SERVER_BROWSER_SANDBOX:-0}"
+# Keep Antigravity's self-updater from replacing the image's pinned CLI.
+export AGY_CLI_DISABLE_AUTO_UPDATE=true
 
 log() {
 	printf 'factory: %s\n' "$*" >>"$STARTUP_LOG"
@@ -71,6 +73,36 @@ checkout_repository() {
 	fi
 }
 
+apply_provider_plan() {
+	[ -n "${FACTORY_PROVIDER_PLAN_B64:-}" ] || return 0
+	if command -v factory-provider-setup >/dev/null 2>&1; then
+		factory-provider-setup || return 1
+	elif [ -f /usr/local/lib/factory/provider_setup.py ]; then
+		python3 /usr/local/lib/factory/provider_setup.py || return 1
+	else
+		log "provider setup helper is missing from the image"
+		return 1
+	fi
+}
+
+wait_for_providers() {
+	[ "${FACTORY_PROVIDER_STAGE:-0}" = "1" ] || return 0
+	for _ in $(seq 1 120); do
+		[ -f "$HOME/.factory-providers-ready" ] && return 0
+		sleep 1
+	done
+	log "provider credential staging did not finish"
+	return 1
+}
+
+load_provider_env() {
+	[ -f "$HOME/.config/opencode/opencode.env" ] || return 0
+	set -a
+	# shellcheck source=/dev/null
+	. "$HOME/.config/opencode/opencode.env"
+	set +a
+}
+
 start_t3() {
 	local workspace port base
 	workspace="$(workspace_dir)"
@@ -98,6 +130,12 @@ start_t3() {
 }
 
 write_context
+apply_provider_plan || {
+	log "provider setup failed; T3 Code will not start"
+	exit 1
+}
 checkout_repository
+wait_for_providers || exit 1
+load_provider_env
 start_t3
 exec sleep infinity

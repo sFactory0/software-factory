@@ -4,38 +4,33 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import re
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
 
-from shared.image import manifest_digest
-
+from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
-from sandbox.provenance import LaunchRepository, resolve_launch_repository
 from sandbox.trusted_devices import _state, _transport
 from sandbox.trusted_devices._models import DeviceRecord, public_device
-from sandbox.workstation import WorkstationContext
 
-from . import _control, _output, _scripts
+from . import _control, _output, _providers, _scripts
 from ._errors import OpenShellCancelled, OpenShellError
-from ._image import (
-    DEFAULT_LAYERS,
-    local_image_tag,
-    policy_text,
-    published_repository,
-    published_tag,
+from ._image import local_image_tag, policy_text, published_repository, published_tag
+from ._launch_request import (
+    default_name as _default_name,
+    layers as _layers,
+    owner as _owner,
+    provider_environment as _provider_environment,
+    repository as _repository,
+    sandbox_name as _sandbox_name,
+    workstation_context,
 )
 from ._launch_store import LaunchRecorder, redact
 from ._registry import RegistryError, published_digest
 
 T3_PORT = _scripts.T3_PORT
-# OpenShell rejects a sandbox name longer than 19 characters or outside the
-# DNS-1123 label shape ("name exceeds maximum length (25 > 19)").
-_SANDBOX_NAME_LIMIT = 19
-_SANDBOX_NAME_SUFFIX = 6
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 
 
@@ -73,6 +68,9 @@ class _Recorder:
     def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
         return None
 
+    def provider_leases(self, leases: list[dict[str, Any]]) -> None:
+        return None
+
     def succeed(self, response: Any) -> None:
         return None
 
@@ -100,84 +98,6 @@ def _device(store, reference: str, *, require_ready: bool = True) -> DeviceRecor
     if not readiness["ready"]:
         raise OpenShellError(readiness["reason"] or "OpenShell is not ready on the selected Trusted Device.")
     return row
-
-
-def workstation_context(
-    req: LaunchRequest,
-    device: DeviceRecord,
-    name: str,
-    repository: str | None,
-    *,
-    repository_access: bool = False,
-) -> WorkstationContext:
-    capabilities = ["browser", "docker-isolation", "openshell", "t3"]
-    if req.modal:
-        capabilities.append("modal")
-    if req.react_native:
-        capabilities.append("react-native")
-    return WorkstationContext(
-        kind="openshell-sandbox",
-        backend="openshell",
-        isolation="docker",
-        parent_device=device.name,
-        device_id=device.id,
-        sandbox_id=name,
-        hostname=device.device.get("hostname"),
-        repository=repository,
-        manifest_version=1,
-        manifest_digest=manifest_digest(),
-        capabilities=tuple(sorted(set(capabilities))),
-        access={
-            "github": "repository-read-write" if repository_access else "none",
-            "factory_host": "none",
-        },
-    )
-
-
-def _layers(req: LaunchRequest) -> tuple[str, ...]:
-    layers = list(DEFAULT_LAYERS)
-    if req.modal:
-        layers.append("modal_tooling")
-    if req.react_native:
-        layers.append("react_native")
-    return tuple(dict.fromkeys(layers))
-
-
-def _sandbox_name(base: str) -> str:
-    """A DNS-1123 label no longer than OpenShell's sandbox-name limit."""
-    stem = re.sub(r"[^a-z0-9]+", "-", (base or "").strip().lower()).strip("-") or "sandbox"
-    room = _SANDBOX_NAME_LIMIT - _SANDBOX_NAME_SUFFIX - 1
-    stem = stem[:room].rstrip("-") or "sandbox"
-    return f"{stem}-{uuid4().hex[:_SANDBOX_NAME_SUFFIX]}"
-
-
-def _owner() -> str:
-    from sandbox.deployments._ghcr import resolve_ghcr_coordinates
-
-    return resolve_ghcr_coordinates()[0]
-
-
-def _default_org() -> str:
-    """The organization a bare repository name belongs to, as the Modal launcher resolves it."""
-    from sandbox import host_config
-
-    if host_config.on_factory_host():
-        return host_config.github_org() or ""
-    return os.environ.get("GH_ORG_NAME", "")
-
-
-def _repository(req: LaunchRequest) -> LaunchRepository | None:
-    try:
-        return resolve_launch_repository(req.repo, default_org=_default_org(), testing=req.testing)
-    except ValueError as exc:
-        raise OpenShellError(str(exc)) from None
-
-
-def _default_name(repository: LaunchRepository | None) -> str:
-    """The name a sandbox takes from its repository; the testing baseline prefixes the app, not the repo."""
-    if repository is None:
-        return ""
-    return f"test-{repository.name}" if repository.testing_baseline else repository.name
 
 
 def _published_digest(repository: str, tag: str) -> str:
@@ -218,6 +138,9 @@ def launch(
     response_id: str | None = None
     device: DeviceRecord | None = None
     created = False
+    provider_plan: _providers.ProviderPlan | None = None
+    provider_leases: list[Any] = []
+    leases_recorded = False
     try:
         device = _device(store, req.backend_device or "")
         if client is None:
@@ -243,11 +166,25 @@ def launch(
         if callable(record_sandbox_id):
             record_sandbox_id(response_id)
         access_env = _repository_access(repository_name, response_id, recorder)
+        provider_env = _provider_environment(repository, recorder.log)
+        leases = _providers.claim_host_signins(
+            store, response_id, TIMEOUT_SECS + 300, log=recorder.log
+        )
+        provider_leases = leases
+        recorder.provider_leases(_providers.attachment_records(leases))
+        leases_recorded = True
+        provider_access = _providers.attachments_for(provider_env, leases)
         context = workstation_context(
-            req, device, sandbox_name, repository_name, repository_access=bool(access_env)
+            req, device, sandbox_name, repository_name,
+            repository_access=bool(access_env), provider_access=provider_access,
+        )
+        provider_plan = _providers.build_plan(
+            store=store, owner=response_id, ttl_seconds=TIMEOUT_SECS + 300,
+            provider_env=provider_env, workstation=context, leases=leases, log=recorder.log,
         )
         env_args, labels = _create_arguments(
-            context, req, repository_name, sandbox_name, device.id, access_env=access_env
+            context, req, repository_name, sandbox_name, device.id,
+            access_env=access_env, provider_env=provider_plan.env,
         )
         recorder.sandbox(sandbox_name, None, sandbox_id=response_id)
         command = _scripts.prepare(
@@ -286,6 +223,10 @@ def launch(
                 "The Trusted Device's OpenShell gateway returned a device-local T3 URL. "
                 "Enable Tailscale on the device or configure the OpenShell gateway service domain, then retry."
             )
+        if provider_plan.waits_for_staging:
+            recorder.phase("providers", "Staging Provider credentials")
+            _providers.stage_signins(device, sandbox_name, provider_plan, client=client)
+            recorder.log("factory: Provider credentials are ready")
         recorder.sandbox(sandbox_name, device_port)
         pair = _scripts.pair(
             name=sandbox_name,
@@ -308,6 +249,8 @@ def launch(
             t3_port=T3_PORT,
             t3_pair_url=_output.pairing_url(pairing, t3_url),
             device_port=device_port,
+            providers=provider_plan.access() if provider_plan is not None else {},
+            provider_leases=_providers.attachment_records(provider_plan.leases) if provider_plan is not None else [],
             cloudflare_enabled=False,
             is_vm=False,
         )
@@ -316,17 +259,32 @@ def launch(
         return OpenShellRunning(response=response, device=device)
     except OpenShellCancelled:
         # The cancel service owns the terminal state and cleanup, so a killed worker
-        # never reports failure or overwrites a pending-cleanup record.
+        # never reports failure or overwrites a pending-cleanup record. A cancellation
+        # before the reservation is persisted releases it here.
+        if not leases_recorded:
+            _providers.release_host_signins(provider_leases)
         raise
     except Exception as exc:
         if control.cancelled.is_set():
             raise OpenShellCancelled from None
         recorder.fail(str(exc))
+        leases = provider_plan.leases if provider_plan is not None else provider_leases
         if created and sandbox_name and device is not None:
+            save_result = {"saved": [], "held": []}
+            try:
+                save_result = _providers.save_signins(
+                    device, sandbox_name, leases, client=client, release=False, log=recorder.log
+                )
+            except Exception:  # noqa: BLE001 - keep the reservation if the read failed
+                _providers.hold_all(leases)
             try:
                 cleanup(device, sandbox_name, None, client=client)
-            except Exception:  # noqa: BLE001, S110
-                pass
+            except Exception:  # noqa: BLE001 - the device may be gone; keep every lease reserved
+                _providers.hold_all(leases)
+            else:
+                _providers.release_saved(leases, save_result["saved"], save_result["held"])
+        else:
+            _providers.release_host_signins(leases)
         if response_id:
             _revoke_access(response_id, recorder)
         raise
@@ -379,6 +337,7 @@ def _create_arguments(
     device_id: str,
     *,
     access_env: dict[str, str] | None = None,
+    provider_env: dict[str, str] | None = None,
 ) -> tuple[str, str]:
     import shlex
 
@@ -398,6 +357,8 @@ def _create_arguments(
     })
     if access_env:
         env.update(access_env)
+    if provider_env:
+        env.update(provider_env)
     if repository:
         env["GH_REPO"] = repository
         env["GITHUB_BRANCH"] = req.github_branch or "main"
@@ -487,10 +448,48 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
         _revoke_access(getattr(record, "sandbox_id", None) or f"openshell-{device.id}-")
         raise OpenShellError("The OpenShell sandbox name is missing from its record.")
     port = getattr(record, "device_port", None)
+    warnings: list[str] = []
+    providers = {"saved": [], "held": []}
+    leases = _reattach_signins(store, record, warnings.append)
+    if leases:
+        providers = _providers.save_signins(
+            device, name, leases, client=client, release=False, log=warnings.append
+        )
     try:
         output = cleanup(device, name, port, client=client)
+    except Exception:
+        _providers.hold_all(leases)
+        raise
     finally:
         _revoke_access(getattr(record, "sandbox_id", None) or f"openshell-{device.id}-{name}")
     if "error" in output.casefold() and name in output:
+        _providers.hold_all(leases)
         raise OpenShellError(output.strip()[-400:] or "OpenShell did not confirm deletion.")
-    return {"sandbox_id": record.sandbox_id, "terminated": True}
+    _providers.release_saved(leases, providers["saved"], providers["held"])
+    result: dict[str, Any] = {
+        "sandbox_id": record.sandbox_id,
+        "terminated": True,
+        "providers": providers,
+    }
+    if warnings:
+        result["provider_warnings"] = warnings
+    return result
+
+
+def _reattach_signins(store, record, log) -> list[Any]:
+    """Rebuild the leases recorded at launch without storing the reservation token."""
+    service = _providers.host_signin_service(store)
+    owner = getattr(record, "sandbox_id", "") or ""
+    if service is None or not owner:
+        return []
+    leases: list[Any] = []
+    for entry in getattr(record, "provider_leases", None) or []:
+        if not isinstance(entry, dict) or not entry.get("sign_in_id"):
+            continue
+        try:
+            leases.append(
+                service.claim(str(entry["sign_in_id"]), owner, TIMEOUT_SECS + 300)
+            )
+        except Exception as exc:  # noqa: BLE001 - termination must still remove the sandbox
+            log(f"factory: {entry.get('provider', 'Provider')} Sign-in could not be reattached for save-back ({exc})")
+    return leases

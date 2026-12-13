@@ -41,6 +41,18 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "CLAUDE_PROFILE_VOLUME_PREFIX",
 )
 
+# The credentials a Provider needs inside a sandbox, independent of the Sandbox Backend.
+_PROVIDER_LAUNCH_KEYS: frozenset[str] = frozenset(
+    {
+        "OPENCODE_GO_API_KEY",
+        "EXA_API_KEY",
+        "CONTEXT7_API_KEY",
+        "ANTIGRAVITY_TOKENS",
+        "ANTIGRAVITY_CLIENT_ID",
+        "ANTIGRAVITY_CLIENT_SECRET",
+    }
+)
+
 # A repository's own environment file may carry application settings, but never a factory operator credential.
 _OPERATOR_ONLY_ENV_KEYS: frozenset[str] = frozenset(
     {
@@ -82,7 +94,7 @@ def filter_repository_env(values: dict[str, str]) -> dict[str, str]:
     return {key: value for key, value in values.items() if key not in _OPERATOR_ONLY_ENV_KEYS}
 
 
-def build_sandbox_secrets(
+def provider_launch_env(
     dotenv_file: Path,
     *,
     target_repository_name: str | None = None,
@@ -91,9 +103,15 @@ def build_sandbox_secrets(
     host_antigravity: bool = False,
     host_opencode: bool = False,
     host_config: bool = False,
+    provider_only: bool = False,
     log_cb=None,
-) -> list[modal.Secret]:
-    """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars."""
+) -> dict[str, str]:
+    """Resolves the Provider credentials a development sandbox receives.
+
+    Modal wraps this result in a Secret; OpenShell passes the provider-only subset as launch
+    environment. Both backends therefore read the same Host Configuration, Antigravity accounts,
+    and OpenCode sign-in instead of keeping separate copies.
+    """
     from sandbox.host_config import REGISTRY
     from sandbox.host_config._registry import launch_scope_allows
     from sandbox.provenance import factory_repository_identity, is_factory_repository
@@ -172,4 +190,31 @@ def build_sandbox_secrets(
     else:
         filtered.pop("ANTIGRAVITY_CLIENT_ID", None)
         filtered.pop("ANTIGRAVITY_CLIENT_SECRET", None)
+    if provider_only:
+        filtered = {key: value for key, value in filtered.items() if key in _PROVIDER_LAUNCH_KEYS and value}
+    return filtered
+
+
+def build_sandbox_secrets(
+    dotenv_file: Path,
+    *,
+    target_repository_name: str | None = None,
+    factory_repository: str | None = None,
+    launch_api_env: dict[str, str] | None = None,
+    host_antigravity: bool = False,
+    host_opencode: bool = False,
+    host_config: bool = False,
+    log_cb=None,
+) -> list[modal.Secret]:
+    """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars."""
+    filtered = provider_launch_env(
+        dotenv_file,
+        target_repository_name=target_repository_name,
+        factory_repository=factory_repository,
+        launch_api_env=launch_api_env,
+        host_antigravity=host_antigravity,
+        host_opencode=host_opencode,
+        host_config=host_config,
+        log_cb=log_cb,
+    )
     return [modal.Secret.from_dict(filtered)] if filtered else []

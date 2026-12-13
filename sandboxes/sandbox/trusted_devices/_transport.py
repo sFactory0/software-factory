@@ -50,10 +50,45 @@ def run(
     *,
     client=None,
     timeout: int = 120,
+    stdin: str | None = None,
 ) -> dict:
-    """Run one command on the device, preferring Tailscale SSH."""
+    """Run one command on the device, preferring Tailscale SSH.
+
+    A command that carries stdin (credential staging) requires the Tailscale SSH
+    path; the T3 terminal transport does not carry a byte stream.
+    """
     if client is None and _ssh.available(device):
-        return {"output": _ssh.run(device, command, timeout=timeout), "session": None, "transport": "tailscale-ssh"}
+        options = {"timeout": timeout}
+        if stdin is not None:
+            options["stdin"] = stdin
+        return {"output": _ssh.run(device, command, **options), "session": None, "transport": "tailscale-ssh"}
+    if stdin is not None:
+        if client is None:
+            raise TrustedDeviceError(
+                "Credential staging requires Tailscale SSH on the Trusted Device. Connect the device through "
+                "the Tailscale scan, then retry.",
+                409,
+                "ssh",
+            )
+        # An injected client owns its transport contract (the OpenShell tests use one that
+        # accepts stdin); the production T3 terminal transport does not carry a byte stream.
+        try:
+            result = client.run(
+                device.origin,
+                device.identity,
+                device.session,
+                command,
+                timeout=timeout,
+                stdin=stdin,
+            )
+        except TypeError:
+            raise TrustedDeviceError(
+                "Credential staging requires Tailscale SSH on the Trusted Device. Connect the device through "
+                "the Tailscale scan, then retry.",
+                409,
+                "ssh",
+            ) from None
+        return {**result, "transport": "t3"}
     tailnet = _tailnet.verified_origin(device.origin)
     try:
         from sandbox.t3_device_client import AccessClient

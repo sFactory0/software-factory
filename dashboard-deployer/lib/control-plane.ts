@@ -1,10 +1,12 @@
 import { loadWorkspaceEnv } from "./env";
 import {
   DashboardDeployStatusResponseSchema,
+  DeploymentBackendStatusSchema,
   DocsDeployStatusResponseSchema,
   ResourcesDeployStatusResponseSchema,
   VersionInfoSchema,
   type DashboardDeployRecord,
+  type DeploymentBackendStatus,
   type DeployerStatusPayload,
   type DocsDeployRecord,
   type ResourcesDeployRecord,
@@ -344,11 +346,12 @@ export async function gatherDeployerStatus(
     if (!origin || !authHeader) return null;
     return fetchImpl(`${origin}${path}`, { headers, cache: "no-store", signal: AbortSignal.timeout(5000) });
   }
-  const [versionResult, deploymentResult, resourcesResult, docsResult, liveHealth, liveResources, liveDocs] = await Promise.all([
+  const [versionResult, deploymentResult, resourcesResult, docsResult, backendStatusResult, liveHealth, liveResources, liveDocs] = await Promise.all([
     probe(backendOrigin, "/api/version").catch(() => null),
     probe(deployOrigin, `${deployBasePath}/api/dashboard/deploy`).catch(() => null),
     probe(deployOrigin, `${deployBasePath}/api/resources/deploy`).catch(() => null),
     probe(deployOrigin, `${deployBasePath}/api/docs/deploy`).catch(() => null),
+    probe(deployOrigin, `${deployBasePath}/api/status`).catch(() => null),
     fetchLiveDashboardHealth(targetUrl, fetchImpl),
     fetchLiveResourcesHealth(resourcesTargetUrl, fetchImpl),
     fetchLiveDocsInfo(docsTargetUrl, fetchImpl),
@@ -357,6 +360,7 @@ export async function gatherDeployerStatus(
   let latestDeploy: DashboardDeployRecord | null = null;
   let latestResourcesDeploy: ResourcesDeployRecord | null = null;
   let latestDocsDeploy: DocsDeployRecord | null = null;
+  let backendStatus: DeploymentBackendStatus | null = null;
   if (versionResult?.ok) {
     controlPlaneVersion = VersionInfoSchema.safeParse(await versionResult.json().catch(() => null)).data ?? null;
   } else if (backendOrigin) { backendError ??= "Factory Backend is unavailable or in maintenance."; }
@@ -369,6 +373,10 @@ export async function gatherDeployerStatus(
   if (docsResult?.ok) {
     latestDocsDeploy = DocsDeployStatusResponseSchema.safeParse(await docsResult.json().catch(() => null)).data?.deploy ?? null;
   } else if (deployOrigin) { deploymentError ??= "Deployment Backend documentation status is unavailable."; }
+  // A 404 means an older Deployment Backend: worker health is simply unknown, not an error.
+  if (backendStatusResult?.ok) {
+    backendStatus = DeploymentBackendStatusSchema.safeParse(await backendStatusResult.json().catch(() => null)).data ?? null;
+  }
   return {
     apps_base_domain: baseDomain, target_url: targetUrl, resources_target_url: resourcesTargetUrl, docs_target_url: docsTargetUrl,
     deployer_commit: deployerCommit,
@@ -379,5 +387,8 @@ export async function gatherDeployerStatus(
     live_resources_commit: liveResources.commit, live_resources_reachable: liveResources.reachable,
     live_docs_commit: liveDocs.commit, live_docs_reachable: liveDocs.reachable,
     latest_deploy: latestDeploy, latest_resources_deploy: latestResourcesDeploy, latest_docs_deploy: latestDocsDeploy,
+    workers: backendStatus?.workers ?? null,
+    disk_free_bytes: backendStatus?.disk_free_bytes ?? null,
+    min_free_bytes: backendStatus?.min_free_bytes ?? 8 * 1024 ** 3,
   };
 }

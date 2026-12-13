@@ -9,6 +9,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
 from sandbox.dashboard_self_deploy import DashboardDeployRecord, DashboardDeployStatusResponse
+from sandbox.deployments._host_storage import MIN_FREE_BYTES
 from sandbox.deployments._kinds import DEPLOY_KINDS
 from sandbox.docs_deploy import DocsDeployStatusResponse
 from sandbox.factory_reservations import ReservationConflict, ReservationLedger, deploy_kind_scope
@@ -41,6 +42,22 @@ class ConnectionConfigRequest(BaseModel):
 class CommitRefreshRequest(BaseModel):
     live_commit: str | None = Field(default=None, max_length=100)
     live_commits: dict[str, str | None] | None = None
+
+
+class WorkerStatusResponse(BaseModel):
+    alive: bool
+    pid: str | None = None
+    last_seen: str | None = None
+    free_bytes: int | None = None
+
+
+class DeploymentBackendStatusResponse(BaseModel):
+    enabled: bool
+    submissions: bool
+    maintenance_owner: str | None = None
+    workers: dict[str, WorkerStatusResponse]
+    disk_free_bytes: int | None = None
+    min_free_bytes: int
 
 
 _COMMIT_COMPARISONS = CommitComparisons()
@@ -144,6 +161,21 @@ def refresh_commit_comparison(payload: CommitRefreshRequest | None = None):
         return public_comparison(_commits().refresh(_live_commits(payload)))
     except CommitLookupNotConfigured as exc:
         raise HTTPException(503, str(exc)) from exc
+
+
+@app.get("/api/status", response_model=DeploymentBackendStatusResponse, dependencies=[Depends(authenticate)])
+def backend_status():
+    """Worker liveness and host disk space, so a stalled queue is visible before a job is submitted."""
+    store = _store()
+    control = store.control_status()
+    workers = store.worker_status()
+    alive_free = [item["free_bytes"] for item in workers.values() if item["alive"] and item["free_bytes"] is not None]
+    return {
+        **control,
+        "workers": workers,
+        "disk_free_bytes": alive_free[0] if alive_free else None,
+        "min_free_bytes": MIN_FREE_BYTES,
+    }
 
 
 @app.get("/health")

@@ -90,6 +90,8 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                         raise RuntimeError("Pinned backend deployment definition is missing.")
                     runtime.preflight_backend(directory)
                 if hasattr(runtime, "ensure_images"):
+                    if hasattr(runtime, "require_free_space"):
+                        runtime.require_free_space()
                     update(status="building", current_label=f"Preparing GHCR images ({record.commit_short})")
                     runtime.ensure_images(record.commit)
                 _reclaim_host_storage(runtime, record.commit, update)

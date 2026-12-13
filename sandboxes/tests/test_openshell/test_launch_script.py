@@ -179,6 +179,17 @@ def test_a_failed_pull_stops_the_launch_before_openshell_creates_a_sandbox(tmp_p
     assert harness.calls("openshell") == []
 
 
+def test_startup_applies_the_provider_plan_and_waits_for_staged_credentials():
+    script = (Path(__file__).resolve().parents[2] / "shared" / "openshell-startup.sh").read_text(encoding="utf-8")
+    assert "factory-provider-setup" in script
+    assert "FACTORY_PROVIDER_PLAN_B64" in script
+    assert "FACTORY_PROVIDER_STAGE" in script
+    assert "factory-providers-ready" in script
+    tail = script.rsplit("write_context", 1)[1]
+    assert tail.index("apply_provider_plan") < tail.index("wait_for_providers")
+    assert tail.index("wait_for_providers") < tail.index("start_t3")
+
+
 def test_startup_logs_come_from_the_sandbox_container_after_it_leaves_ready(tmp_path):
     from sandbox.openshell import _scripts
 

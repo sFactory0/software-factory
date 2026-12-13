@@ -62,6 +62,12 @@ CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(kind,status,created_at);
 CREATE TABLE IF NOT EXISTS control (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS admission (singleton INTEGER PRIMARY KEY CHECK(singleton=1), owner TEXT);
 INSERT OR IGNORE INTO admission(singleton,owner) VALUES(1,NULL);
+CREATE TABLE IF NOT EXISTS workers (
+  kind TEXT PRIMARY KEY CHECK(kind IN ('dashboard','resources','docs')),
+  pid TEXT NOT NULL,
+  heartbeat_at TEXT NOT NULL,
+  free_bytes INTEGER
+);
 """
 
 

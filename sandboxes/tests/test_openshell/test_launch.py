@@ -81,6 +81,9 @@ class RecordingRecorder:
     def sandbox(self, name: str, port: int | None = None, *, sandbox_id: str | None = None) -> None:
         return None
 
+    def provider_leases(self, leases: list[dict]) -> None:
+        return None
+
     def succeed(self, response) -> None:
         return None
 
@@ -168,7 +171,9 @@ def test_terminate_stops_the_recorded_forward_and_deletes_the_sandbox():
     ):
         result = terminate(record, store=FakeStore(_device()), client=client)
 
-    assert result == {"sandbox_id": "openshell-device-1-box-1234", "terminated": True}
+    assert result["sandbox_id"] == "openshell-device-1-box-1234"
+    assert result["terminated"] is True
+    assert result["providers"] == {"saved": [], "held": []}
     commands = "\n".join(client.commands)
     assert "openshell forward stop 18001 box-1234" in commands
     assert "openshell-forwards/box-1234.pid" in commands
@@ -305,7 +310,8 @@ def test_terminate_revokes_the_launch_capability(monkeypatch):
 
     result = terminate(record, store=FakeStore(_device()))
 
-    assert result == {"sandbox_id": "openshell-device-1-box-1", "terminated": True}
+    assert result["sandbox_id"] == "openshell-device-1-box-1"
+    assert result["terminated"] is True
     assert revoked == ["openshell-device-1-box-1"]
 
 

@@ -51,8 +51,13 @@ except Exception:
         export OPENCODE_API_KEY="$OPENCODE_GO_API_KEY"
     fi
 
-    # Pre-authenticate Antigravity and OpenCode providers in T3 Code
-    python3 -c '
+    # New launches carry a secret-free Provider Plan and use the shared interpreter. Older
+    # snapshots and pinned images have no plan, so they keep the inline fallback below.
+    if [ -n "${FACTORY_PROVIDER_PLAN_B64:-}" ] && command -v factory-provider-setup >/dev/null 2>&1; then
+        factory-provider-setup
+    else
+        # Pre-authenticate Antigravity and OpenCode providers in T3 Code
+        python3 -c '
 import hashlib, json, os, re
 
 tokens_raw = os.environ.get("ANTIGRAVITY_TOKENS", "[]")
@@ -330,6 +335,7 @@ with open(t3_settings_path, "w") as fp:
 os.chmod(t3_settings_path, 0o644)
 print("✨ Pre-authenticated Antigravity providers in T3 Code")
 ' 2>/dev/null || true
+    fi
 
     # Install T3 CLI wrapper that ensures t3 pair uses the Modal HTTPS public URL
     cat << 'EOF' > /usr/local/bin/t3.wrapper
