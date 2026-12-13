@@ -31,6 +31,7 @@ import {
 } from "@/lib/deploy-types";
 import {
   getDeploymentBlockers,
+  getHostHealthWarnings,
   type DeploymentTarget,
 } from "@/lib/deployment-controls";
 import { useDeploymentWebMcp } from "@/lib/webmcp/use-deployment-webmcp";
@@ -482,6 +483,11 @@ export function DeployerConsole() {
     resources: activeResourcesDeploy,
     docs: activeDocsDeploy,
   };
+  const hostWarnings = Array.from(new Set([
+    ...getHostHealthWarnings(status, "dashboard"),
+    ...getHostHealthWarnings(status, "resources"),
+    ...getHostHealthWarnings(status, "docs"),
+  ]));
   const deploymentBlockers = (target: DeploymentTarget) =>
     getDeploymentBlockers(target, status, latestDeployments, {
       loading,
@@ -552,6 +558,18 @@ export function DeployerConsole() {
           <div className="rounded-xl border border-error/40 bg-error/10 p-4 text-sm text-error flex items-start gap-3">
             <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
             <div className="min-w-0 break-words">{bannerError || status?.deployment_backend_error}</div>
+          </div>
+        )}
+
+        {hostWarnings.length > 0 && (
+          <div className="rounded-xl border border-error/40 bg-error/10 p-4 text-sm text-error flex items-start gap-3">
+            <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <div className="min-w-0 space-y-1">
+              <div className="font-medium">Deployment Backend health</div>
+              {hostWarnings.map((warning) => (
+                <div key={warning} className="break-words">{warning}</div>
+              ))}
+            </div>
           </div>
         )}
 

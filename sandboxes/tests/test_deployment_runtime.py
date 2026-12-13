@@ -158,6 +158,34 @@ def test_keep_image_refs_includes_the_target_and_the_deployed_automation_runtime
     assert not any("t3-host" in ref for ref in refs)
 
 
+def test_require_free_space_refuses_a_pull_below_the_minimum():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.log = Mock()
+    runtime._vps_config = Mock(return_value=SimpleNamespace(host="factory-host.test"))
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess(
+        [], 0, f"FREE_BYTES={MIN_FREE_BYTES - 1}\n", ""
+    ))
+
+    with pytest.raises(RuntimeError, match="free before image pulls"):
+        runtime.require_free_space()
+
+
+def test_require_free_space_logs_the_available_space():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.log = Mock()
+    runtime._vps_config = Mock(return_value=SimpleNamespace(host="factory-host.test"))
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess(
+        [], 0, f"FREE_BYTES={MIN_FREE_BYTES + 1024**3}\n", ""
+    ))
+
+    runtime.require_free_space()
+
+    script = runtime._run_ssh.call_args.args[1]
+    assert "FREE_BYTES=" in script
+    assert "docker image rm" not in script
+    runtime.log.assert_called_once_with("✓ Factory Host has 9.0 GiB free before image pulls.")
+
+
 def test_reclaim_host_storage_logs_reclaimed_tags_and_checks_free_space():
     runtime = object.__new__(DeploymentRuntime)
     runtime.values = {"GH_ORG_NAME": "Acme", "GHCR_REPO": "software-factory"}

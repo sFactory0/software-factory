@@ -101,6 +101,9 @@ function status(
     latest_deploy: dashboardRecord(),
     latest_resources_deploy: resourcesRecord(),
     latest_docs_deploy: docsRecord(),
+    workers: null,
+    disk_free_bytes: null,
+    min_free_bytes: 8 * 1024 ** 3,
     ...overrides,
   };
 }

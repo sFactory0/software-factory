@@ -16,6 +16,40 @@ export interface LatestDeployments {
   docs: DocsDeployRecord | null;
 }
 
+const WORKER_LABELS: Record<DeploymentTarget, string> = {
+  dashboard: "Factory Dashboard",
+  resources: "Resources Dashboard",
+  docs: "Factory Docs",
+};
+
+/**
+ * Conditions that would make a submitted job sit in the queue or fail before it starts.
+ * The backend reports them separately from a job, so an operator sees them before submitting.
+ */
+export function getHostHealthWarnings(
+  status: DeployerStatusPayload | null,
+  target: DeploymentTarget,
+): string[] {
+  const warnings: string[] = [];
+  if (!status) return warnings;
+
+  const worker = status.workers?.[target];
+  if (worker && !worker.alive) {
+    warnings.push(
+      `${WORKER_LABELS[target]} worker is not running; a submitted ${target} deployment will stay queued.`,
+    );
+  }
+
+  if (target !== "docs" && status.disk_free_bytes !== null && status.disk_free_bytes < status.min_free_bytes) {
+    const free = (status.disk_free_bytes / 1024 ** 3).toFixed(1);
+    const required = Math.ceil(status.min_free_bytes / 1024 ** 3);
+    warnings.push(
+      `Factory Host has ${free} GiB free; a ${target} deployment needs at least ${required} GiB.`,
+    );
+  }
+  return warnings;
+}
+
 export interface DeploymentBlockerOptions {
   /** The page is still loading its first status payload. */
   loading?: boolean;
@@ -51,6 +85,7 @@ export function getDeploymentBlockers(
     if (options.submitting?.docs || isActiveDocsDeploy(latest.docs)) {
       blockers.push("A Factory Docs deployment is already running.");
     }
+    blockers.push(...getHostHealthWarnings(status, target));
     return blockers;
   }
 
@@ -66,6 +101,7 @@ export function getDeploymentBlockers(
   if (options.submitting?.resources || isActiveResourcesDeploy(latest.resources)) {
     blockers.push("A Resources Dashboard deployment is already running.");
   }
+  blockers.push(...getHostHealthWarnings(status, target));
 
   return blockers;
 }

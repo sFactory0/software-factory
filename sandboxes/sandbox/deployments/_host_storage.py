@@ -95,6 +95,16 @@ echo "FREE_BYTES=$(( ${{avail_kb:-0}} * 1024 ))"
 """
 
 
+def factory_free_space_script() -> str:
+    """Renders the read-only host probe run before an image pull."""
+    return """#!/bin/sh
+set -u
+root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || root=/
+avail_kb=$(df -Pk "$root" 2>/dev/null | awk 'NR==2 {print $4}')
+echo "FREE_BYTES=$(( ${avail_kb:-0} * 1024 ))"
+"""
+
+
 def parse_cleanup_output(stdout: str) -> tuple[int | None, int | None]:
     """Return (removed tags, free bytes) reported by :func:`factory_image_cleanup_script`."""
     values: dict[str, int] = {}

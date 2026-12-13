@@ -34,7 +34,11 @@ def _dashboard_state(values: dict[str, str], commit: str) -> tuple[dict, dict]:
     if backend.get("commit") != commit:
         raise RuntimeError(f"Factory Backend reports {backend.get('commit')!r}; expected {commit!r}.")
     if backend.get("dirty") or not backend.get("maintenance_tracking"):
-        raise RuntimeError("Factory Backend health/provenance checks failed.")
+        state = "a dirty working tree" if backend.get("dirty") else "maintenance tracking disabled"
+        raise RuntimeError(
+            f"Factory Backend reports {state}; deploy it cleanly from the operator machine or Factory Host "
+            f"with `modal-sandbox infra dashboard --commit {commit}` before recovering."
+        )
     if health.get("dashboard_commit") != commit:
         raise RuntimeError(f"Factory Dashboard reports {health.get('dashboard_commit')!r}; expected {commit!r}.")
     return backend, health
