@@ -766,7 +766,7 @@ modal-sandbox infra dashboards --refresh
 modal-sandbox infra dashboards --status
 ```
 
-Set each Vercel project's **Root Directory** to `dashboard/apps/web` and `dashboard-deployer`, with **Include files outside the root directory in the Build Step** enabled so the pnpm workspace install/build commands in `vercel.json` work. The Vercel projects need `SANDBOX_CONTROL_PLANE_URL=https://api.<APPS_BASE_DOMAIN>`, `DEPLOYMENT_BACKEND_URL=https://api.<APPS_BASE_DOMAIN>` with `DEPLOYMENT_BACKEND_PATH_PREFIX=/deployment-api`, `FACTORY_HOST_API_ORIGIN=https://api.<APPS_BASE_DOMAIN>`, `NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN=https://api.<APPS_BASE_DOMAIN>`, `APPS_BASE_DOMAIN`, and the Dashboard Basic-auth pair. Each app's `vercel.json` disables automatic Git deployments.
+Set each Vercel project's **Root Directory** to `dashboard/apps/web` and `dashboard-deployer`, with **Include files outside the root directory in the Build Step** enabled so the pnpm workspace install/build commands in `vercel.json` work. The Vercel projects need `SANDBOX_CONTROL_PLANE_URL=https://api.<APPS_BASE_DOMAIN>`, `DEPLOYMENT_BACKEND_URL=https://api.<APPS_BASE_DOMAIN>` with `DEPLOYMENT_BACKEND_PATH_PREFIX=/deployment-api`, `FACTORY_HOST_API_ORIGIN=https://api.<APPS_BASE_DOMAIN>`, `NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN=https://api.<APPS_BASE_DOMAIN>`, `APPS_BASE_DOMAIN`, and the Dashboard Basic-auth pair. Each app's `vercel.json` disables automatic Git deployments. The quota and limits of this source upload are recorded in [Vercel dashboard releases](vercel-dashboards.md), verified 2026-12-13.
 
 ---
 
