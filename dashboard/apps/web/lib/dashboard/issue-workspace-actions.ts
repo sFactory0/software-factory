@@ -66,10 +66,6 @@ export function updatePreview(
   return preview;
 }
 
-export function hasReviewedUpdate(session: VerificationSession | null) {
-  return updatePreview(session, null).some((item) => item.after.trim().length > 0);
-}
-
 export function hasUpdateChange(
   session: VerificationSession | null,
   issue: IssueDetail | null,

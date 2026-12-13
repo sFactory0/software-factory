@@ -14,10 +14,6 @@ export function hostApiOrigin(): string | null {
   return configuredOrigin || null;
 }
 
-export function isDirectHostTransferConfigured(): boolean {
-  return Boolean(configuredOrigin);
-}
-
 async function requestGrant(path: string, method: string, signal?: AbortSignal): Promise<GrantResponse> {
   const response = await fetch("/api/host-grants", {
     method: "POST",
