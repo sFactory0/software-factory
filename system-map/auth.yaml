@@ -1,5 +1,5 @@
 section: auth
-description: "Every flow by which a person, operator, sandbox, automation or service proves its identity to the factory."
+description: "Every login, token and credential flow the factory runs or relies on: who proves identity to the factory, and which provider, host and backup credentials it obtains and holds."
 entries:
   - id: auth-dashboard-login
     name: "Dashboard login"
@@ -7,7 +7,7 @@ entries:
     summary: "The shared HTTP Basic login from WEB_UI_USERNAME and WEB_UI_PASSWORD, checked by Next.js middleware in the Factory Dashboard, Deployment Dashboard and Resources Dashboard and by the Factory Backend and Deployment Backend."
     code: [dashboard/apps/web/middleware.ts, dashboard/apps/web/lib/auth.ts, dashboard/apps/web/lib/control-plane.ts, dashboard-deployer/middleware.ts, resource-plane/apps/web/middleware.ts, resource-plane/apps/web/lib/auth-middleware.ts, sandboxes/sandbox/_auth.py, sandboxes/sandbox/deployment_host/_server.py]
     docs: [docs/guides/control-plane.md, docs/reference/environment.md, dashboard/README.md, dashboard-deployer/README.md, resource-plane/README.md]
-    adrs: ["0046", "0060", "0103", "0107", "0200", "0203"]
+    adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
     terms: [Factory Dashboard, Deployment Dashboard, Resources Dashboard, Factory Backend, Deployment Backend]
     related: [auth-host-direct-transfer-grant, auth-sandbox-project-record-credential, auth-credentials-transfer]
 
@@ -37,7 +37,7 @@ entries:
     summary: "A stateless HMAC grant, valid for at most five minutes and bound to one method and one bulk path, that the dashboard BFF mints for a browser and the Factory Host API accepts only on its allowlisted bulk routes."
     code: [sandboxes/sandbox/host_api/_grants.py, sandboxes/sandbox/host_api/_routes.py, sandboxes/sandbox/_auth.py, dashboard/apps/web/lib/host-direct.ts]
     docs: [docs/guides/control-plane.md, dashboard/README.md]
-    adrs: ["0199", "0200", "0203"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
     terms: [Direct-transfer grant, Host API origin]
     related: [auth-dashboard-login]
 
@@ -260,3 +260,12 @@ entries:
     adrs: ["0132", "0185"]
     terms: [Credentials Transfer, Connection, Settings Export]
     related: [auth-dashboard-login, auth-resource-plane-admin-token]
+  - id: auth-google-drive-backup-connection
+    name: Google Drive backup connection
+    kind: oauth-flow
+    summary: "Google OAuth connection for off-host T3 usage backups, which keeps its pending authorization verifier and the backup passphrase encrypted in the drive backup state."
+    code: ["sandboxes/sandbox/drive_backup/_connection.py", "sandboxes/sandbox/drive_backup/_state.py"]
+    docs: ["docs/guides/control-plane.md"]
+    adrs: ["0172"]
+    terms: ["T3 Usage Backup"]
+    related: ["run-factory-backend"]
