@@ -108,7 +108,7 @@ entries:
       - "dashboard/apps/web/components/settings/providers-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0117", "0125", "0126", "0204"]
+    adrs: ["0117", "0125", "0126", "0204", "0206"]
     terms: ["Providers", "Provider Registry", "Sign-in"]
     related: ["ui-provider-sign-in-components", "ui-device-sign-in-components", "ui-settings-section-components"]
 
@@ -335,7 +335,7 @@ entries:
       - "dashboard/apps/web/components/provider-ui.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0117", "0125", "0126", "0204"]
+    adrs: ["0117", "0125", "0126", "0204", "0206"]
     terms: ["Sign-in", "Codex Sign-in", "Claude Sign-in", "Antigravity Sign-in", "OpenCode Sign-in", "Factory Host Sign-in", "Sign-in Pool"]
     related: ["ui-factory-providers-route"]
 

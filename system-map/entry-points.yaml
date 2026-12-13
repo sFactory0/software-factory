@@ -8,7 +8,7 @@ entries:
     summary: "Python sandbox engine and CLI that launch and manage Development Sandboxes on Modal and OpenShell, run from the operator machine and the Factory Host."
     code: ["sandboxes"]
     docs: ["docs/architecture/overview.md", "docs/architecture/runtimes.md"]
-    adrs: ["0081", "0189"]
+    adrs: ["0081", "0189", "0206"]
     terms: ["Execution Plane"]
     related: ["modal-sandbox-cli", "factory-backend-api", "sandbox-startup", "openshell-startup", "automation-worker"]
 
@@ -288,7 +288,7 @@ entries:
     summary: "In-process background run, started per Codex Login Attempt by the Factory Backend, that stages the new credential for the Sign-in authority to publish."
     code: ["sandboxes/sandbox/codex_login/_worker.py"]
     docs: ["docs/guides/control-plane.md", "docs/guides/ai-tooling.md"]
-    adrs: ["0077", "0117", "0204"]
+    adrs: ["0077", "0117", "0204", "0206"]
     terms: ["Codex Login Attempt", "Codex Sign-in"]
 
   - id: quota-refresher-worker
@@ -353,7 +353,7 @@ entries:
     summary: "Non-root startup script that runs as the sandbox user in an OpenShell Sandbox on a Trusted Device, starting the Workstation Context, the repository checkout and the T3 Code Server."
     code: ["sandboxes/shared/openshell-startup.sh", "sandboxes/sandbox/openshell/_scripts.py"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0205"]
+    adrs: ["0189", "0201", "0205", "0206"]
     terms: ["OpenShell Sandbox", "Workstation Context"]
 
   - id: git-credential-helper
@@ -524,7 +524,7 @@ entries:
     summary: "Compose project for the Factory Host's own T3 Code Server container, whose entrypoint writes the host's Workstation Context before T3 starts."
     code: ["sandboxes/t3-host/docker-compose.prod.yml", "sandboxes/t3-host/entrypoint.sh"]
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
-    adrs: ["0168", "0189"]
+    adrs: ["0168", "0189", "0206"]
     terms: ["Factory Host T3 Code Server", "Workstation Context"]
 
   - id: local-environment-compose

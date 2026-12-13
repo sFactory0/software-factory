@@ -179,7 +179,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0077", "0117", "0124", "0204"]
+    adrs: ["0077", "0117", "0124", "0204", "0206"]
     terms: ["Sign-in Pool", "Codex Sign-in", "Claude Sign-in", "Sandbox Claim", "Modal Profile"]
     related: ["store-factory-state-db"]
 
