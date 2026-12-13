@@ -121,6 +121,8 @@ class TestSandboxLauncher(unittest.TestCase):
         self.assertIsNotNone(running.ssh_config)
         self.assertIn(f"Host {running.sandbox_name}", running.ssh_config)
         self.assertEqual(running.response.ssh_config, running.ssh_config)
+        # The key setup creates is ~/.ssh/modal-sandbox (docs/getting-started/prerequisites.md).
+        self.assertEqual(running.ssh_command, "ssh -i ~/.ssh/modal-sandbox -o StrictHostKeyChecking=no -p 2200 root@10.0.0.1")
 
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")
