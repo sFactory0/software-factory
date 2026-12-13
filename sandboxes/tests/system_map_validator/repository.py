@@ -6,7 +6,8 @@ import re
 
 GLOSSARIES = ("GLOSSARY.md", "resource-plane/GLOSSARY.md")
 EXCLUDED_DIRS = frozenset({".git", "node_modules", ".next", ".venv", "__pycache__"})
-GLOB_CHARACTERS = frozenset("*?[]")
+# Next.js route segments such as [id] are literal folder names; only these two make a path a glob.
+GLOB_CHARACTERS = frozenset("*?")
 TERM_HEADING = re.compile(r"^\*\*([^*\n]+)\*\*:", re.MULTILINE)
 AVOID_LINE = re.compile(r"^_Avoid_:[ \t]*(.+)$", re.MULTILINE)
 AMENDED_BY = re.compile(r"amended by", re.IGNORECASE)

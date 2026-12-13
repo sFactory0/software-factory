@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from system_map_validator import build_tree, check_system_map, drop_entry, find_entry, valid_model
-from system_map_validator.repository import Repository
+from system_map_validator.repository import Repository, path_problem
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED_FIELDS = ("id", "name", "kind", "summary", "code", "docs", "adrs", "terms")
@@ -366,3 +366,9 @@ def test_glossary_term_names_are_removed_before_retired_words_are_matched(tmp_pa
     )
     scanned = Repository(tmp_path).without_terms("The T3 Code Server answers.")
     assert "server" not in scanned.casefold()
+
+
+def test_next_js_dynamic_segment_is_an_exact_path_while_a_star_is_a_glob():
+    """'[projectId]' is a literal Next.js folder name; a '*' in a code path is still a glob and is refused."""
+    assert path_problem("resource-plane/apps/web/app/projects/[projectId]/page.tsx") is None
+    assert path_problem("resource-plane/apps/web/app/projects/*/page.tsx")[0] == "path-glob"
