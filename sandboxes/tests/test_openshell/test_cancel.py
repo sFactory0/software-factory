@@ -61,6 +61,39 @@ def test_cancel_reports_pending_cleanup_when_the_device_cannot_be_reached(tmp_pa
     _control.unregister("launch-1")
 
 
+def test_cancel_saves_and_releases_provider_leases_after_the_sandbox_is_gone(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    store = FactoryStateStore(tmp_path)
+    record = _launch_store.OpenShellLaunchRecord(
+        launch_id="launch-1",
+        device_id="device-1",
+        device_name="operator-laptop",
+        sandbox_name="box-1",
+        sandbox_id="openshell-device-1-box-1",
+        provider_leases=[{"provider": "codex", "sign_in_id": "sign-in-1"}],
+    )
+    _launch_store.create(store, record)
+    lease = SimpleNamespace(provider="codex", sign_in_id="sign-in-1")
+    released: list[tuple[list[str], list[str]]] = []
+    monkeypatch.setattr("sandbox.openshell._launch._device", lambda *args, **kwargs: object())
+    monkeypatch.setattr("sandbox.openshell._launch._reattach_signins", lambda *args, **kwargs: [lease])
+    monkeypatch.setattr(
+        "sandbox.openshell._providers.save_signins",
+        lambda *args, **kwargs: {"saved": ["codex"], "held": []},
+    )
+    monkeypatch.setattr("sandbox.openshell._launch.cleanup", lambda *args, **kwargs: "deleted")
+    monkeypatch.setattr("sandbox.openshell._launch._revoke_access", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        "sandbox.openshell._providers.release_saved",
+        lambda leases, saved, held: released.append((saved, held)),
+    )
+
+    _cancel._delete(store, record)
+
+    assert released == [(["codex"], [])]
+
+
 def test_cancel_before_a_sandbox_name_still_revokes_github_access(tmp_path, monkeypatch):
     store = FactoryStateStore(tmp_path)
     _record(store, status="running", sandbox_name=None, sandbox_id="openshell-device-1-box")

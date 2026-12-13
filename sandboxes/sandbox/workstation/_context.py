@@ -167,9 +167,9 @@ def _from_environment(env: Mapping[str, str], home: Path) -> WorkstationContext 
     if kind not in KINDS:
         return None
     access = {
-        name.removeprefix("WORKSTATION_ACCESS_").lower(): env[name]
-        for name in ("WORKSTATION_ACCESS_FACTORY_HOST", "WORKSTATION_ACCESS_GITHUB", "WORKSTATION_ACCESS_ORGANIZATION")
-        if _clean(env.get(name))
+        name.removeprefix("WORKSTATION_ACCESS_").lower(): value
+        for name, value in env.items()
+        if name.startswith("WORKSTATION_ACCESS_") and _clean(value)
     }
     return WorkstationContext(
         kind=kind,

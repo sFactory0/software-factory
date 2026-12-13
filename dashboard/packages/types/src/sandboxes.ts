@@ -214,6 +214,12 @@ export const LaunchResponseSchema = z.object({
   t3_qr_code: z.string().nullable().optional(),
   codex_profile: z.string().nullable().optional(),
   claude_profile: z.string().nullable().optional(),
+  providers: z.record(z.string(), z.string()).optional(),
+  provider_leases: z.array(z.object({
+    provider: z.string(),
+    sign_in_id: z.string(),
+    name: z.string().optional(),
+  })).optional(),
   t3_persist: z.boolean().optional().default(false),
   t3_connect: T3ConnectLinkSchema.nullable().optional(),
   xfce_url: z.string().nullable().optional(),
@@ -227,6 +233,18 @@ export const LaunchResponseSchema = z.object({
   launch_config_warning: z.string().nullable().optional(),
 });
 export type LaunchResponse = z.infer<typeof LaunchResponseSchema>;
+
+export const ProviderAttachmentSchema = z.object({
+  attachment: z.enum(["host-sign-in", "host-accounts", "host-key", "manual"]),
+  name: z.string().nullable().optional(),
+  accounts: z.number().int().optional(),
+});
+export type ProviderAttachment = z.infer<typeof ProviderAttachmentSchema>;
+
+export const ProviderPlanPreviewSchema = z.object({
+  providers: z.record(z.string(), ProviderAttachmentSchema),
+});
+export type ProviderPlanPreview = z.infer<typeof ProviderPlanPreviewSchema>;
 
 export const FreshLaunchStreamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("started"), launch_id: z.string() }),

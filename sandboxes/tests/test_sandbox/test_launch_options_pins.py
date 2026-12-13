@@ -21,7 +21,7 @@ from sandbox.launcher import SandboxLauncher
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "launch_options"
 BASE_ENV_KEYS = frozenset({
     "SSH_AUTHORIZED_KEY", "PORT", "HOSTNAME", "APP_NAME", "MODAL_APP_NAME", "SANDBOX_NAME",
-    "TZ", "DEFAULT_TIMEZONE", "OPENCODE_ENV_PATH",
+    "TZ", "DEFAULT_TIMEZONE", "OPENCODE_ENV_PATH", "FACTORY_PROVIDER_PLAN_B64",
 })
 
 CASES: dict[str, dict] = {

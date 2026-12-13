@@ -54,6 +54,20 @@ def test_preview_is_authenticated_scoped_and_does_not_claim_profiles(environment
     assert environment.client.get("/api/sandboxes/launch-profiles?profile=missing").status_code == 400
 
 
+def test_provider_preview_is_authenticated_and_reports_manual_fallbacks(environment):
+    assert environment.client.get("/api/sandboxes/launch-providers").status_code == 401
+    authenticate(environment)
+    response = environment.client.get("/api/sandboxes/launch-providers")
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    providers = response.json()["providers"]
+    assert set(providers) == {"antigravity", "opencode", "codex", "claude"}
+    assert providers["antigravity"]["attachment"] in {"host-accounts", "manual"}
+    assert providers["opencode"]["attachment"] in {"host-key", "manual"}
+    assert providers["codex"] == {"attachment": "manual"}
+    assert providers["claude"] == {"attachment": "manual"}
+
+
 def test_preview_outage_is_actionable_and_does_not_leak_details(environment, monkeypatch):
     authenticate(environment)
     monkeypatch.setattr(environment.backend, "open_volume", MagicMock(side_effect=OSError("secret detail")))

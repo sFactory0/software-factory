@@ -4,6 +4,8 @@ import {
   FactoryAppViewSchema,
   FreshLaunchStreamEventSchema,
   FreshSandboxLaunchPayloadSchema,
+  LaunchResponseSchema,
+  ProviderPlanPreviewSchema,
   SnapshotLaunchPayloadSchema,
   LaunchStatusResponseSchema,
   RepositoryCatalogCacheSchema,
@@ -191,6 +193,25 @@ describe("@dashboard/types Zod contracts", () => {
       expect(doneEvt.response.claude_profile).toBe("C");
     }
     expect(() => FreshLaunchStreamEventSchema.parse({ type: "unknown" })).toThrow();
+
+    const providerPlan = ProviderPlanPreviewSchema.parse({
+      providers: {
+        antigravity: { attachment: "host-accounts", accounts: 2 },
+        opencode: { attachment: "host-key" },
+        codex: { attachment: "host-sign-in", name: "Work" },
+        claude: { attachment: "manual" },
+      },
+    });
+    expect(providerPlan.providers.codex.name).toBe("Work");
+    const response = LaunchResponseSchema.parse({
+      sandbox_id: "sb-1",
+      app_name: "app",
+      sandbox_name: "box-1",
+      providers: { codex: "host-sign-in" },
+      provider_leases: [{ provider: "codex", sign_in_id: "sign-in-1", name: "Work" }],
+    });
+    expect(response.providers?.codex).toBe("host-sign-in");
+    expect(response.provider_leases?.[0].sign_in_id).toBe("sign-in-1");
 
     const cost = SandboxCostSchema.parse({
       sandbox_id: "sb-1",

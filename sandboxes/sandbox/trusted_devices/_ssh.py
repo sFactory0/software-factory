@@ -63,10 +63,17 @@ def command(device: DeviceRecord, remote: str) -> str:
     )
 
 
-def run(device: DeviceRecord, remote: str, *, timeout: int = 120) -> str:
-    """Run one command on the device and return its combined output."""
+def run(device: DeviceRecord, remote: str, *, timeout: int = 120, stdin: str | None = None) -> str:
+    """Run one command on the device and return its combined output.
+
+    ``stdin`` travels through the Factory Host's SSH channel, so a credential file
+    never appears in a process argument on the host or the device.
+    """
+    options = {"timeout": timeout}
+    if stdin is not None:
+        options["stdin"] = stdin
     try:
-        output = _host_access.run(command(device, remote), timeout=timeout)
+        output = _host_access.run(command(device, remote), **options)
     except (Rejected, Unavailable) as exc:
         raise TrustedDeviceError(_message(str(exc)), 502, "ssh") from None
     if MISSING_SSH in output:

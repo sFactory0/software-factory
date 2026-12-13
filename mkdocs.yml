@@ -265,6 +265,7 @@ nav:
     - '0203: The Vercel Dashboards Are Not Connected to GitHub and Release Through the Vercel CLI': adr/0203-vercel-dashboards-deploy-through-the-vercel-cli.md
     - '0204: Provider Sign-ins Share One Lifecycle and Storage Contract': adr/0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md
     - '0205: Trusted Devices Connect and Run Commands over Tailscale': adr/0205-trusted-devices-connect-and-run-commands-over-tailscale.md
+    - '0206: OpenShell Sandboxes Attach Provider Credentials Through a Provider Plan': adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

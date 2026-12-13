@@ -24,20 +24,28 @@ class HostSignIns:
     def remove(self, sign_in_id: str) -> bool:
         return self.store.remove(sign_in_id)
 
-    @contextmanager
-    def reserve(self, sign_in_id, owner, ttl_seconds=300):
+    def claim(self, sign_in_id, owner, ttl_seconds=300) -> "_Lease":
+        """Reserve one Sign-in until the caller saves it or releases it.
+
+        A long-lived caller (an OpenShell sandbox) owns the lease across requests, so this
+        returns the lease itself instead of a context manager. ``reserve`` keeps the
+        automation-runtime contract by releasing on exit.
+        """
         token, data, ready, reattached = self.store.credentials(sign_in_id, ttl_seconds, str(owner))
         if not ready:
             self.store.release(sign_in_id, token)
             raise RuntimeError("Sign-in is not ready")
         entry = self.store.get(sign_in_id)
         files = {name: value.encode("utf-8") for name, value in data.items()}
-        lease = _Lease(self.store, sign_in_id, token, entry["provider"], str(owner), files, ttl_seconds, reattached)
+        return _Lease(self.store, sign_in_id, token, entry["provider"], str(owner), files, ttl_seconds, reattached, entry["name"])
+
+    @contextmanager
+    def reserve(self, sign_in_id, owner, ttl_seconds=300):
+        lease = self.claim(sign_in_id, owner, ttl_seconds)
         try:
             yield lease
         finally:
-            if lease.release_allowed:
-                self.store.release(sign_in_id, token)
+            lease.release()
 
 
 @dataclass
@@ -50,6 +58,7 @@ class _Lease:
     files: dict[str, bytes]
     ttl_seconds: int
     reattached: bool = False
+    sign_in_name: str | None = None
     release_allowed: bool = True
 
     def save(self, files):
@@ -58,3 +67,14 @@ class _Lease:
             raise ValueError("Credential files do not match provider")
         self.store.save_reserved(self.sign_in_id, self.token, files, self.ttl_seconds)
         self.files = dict(files)
+
+    def release(self) -> None:
+        """Give the reservation back; a released lease can never save."""
+        if self.release_allowed:
+            self.store.release(self.sign_in_id, self.token)
+            self.release_allowed = False
+
+    def hold(self) -> None:
+        """Keep the reservation after an unconfirmed save so the credential is never reused blindly."""
+        self.store.hold_reserved(self.sign_in_id, self.token)
+        self.release_allowed = False

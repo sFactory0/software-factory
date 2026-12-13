@@ -329,6 +329,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/launches/{request_id}` | Basic | Poll Launch Request progress and logs |
 | `GET` | `/api/sandboxes` | Basic | Active sandbox discovery, each with its recorded Sandbox Features and workspace count, plus sandboxes the Builder is still booting (`booting: true`) |
 | `GET` | `/api/sandboxes/launch-profiles` | Basic | Preview Claude/Codex A/C selections and Provider Account metadata for `profile`, without placing claims; responses are not cached |
+| `GET` | `/api/sandboxes/launch-providers` | Basic | Preview OpenShell Provider Attachments (host-held keys, ready Factory Host Sign-ins, or manual fallback) without reserving a Sign-in; responses are not cached |
 | `POST` | `/api/sandboxes` | Basic | Launch with dashboard payload (`mode`, repo/name, options) |
 | `GET` | `/api/sandboxes/costs` | Basic | Query per-sandbox accrued Modal spend with TTL caching |
 | `GET` | `/api/billing/summary` | Basic | Modal-reported Workspace usage and applied credits for a Modal Profile or distinct workspaces with `profile=all` |

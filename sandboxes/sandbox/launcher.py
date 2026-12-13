@@ -356,6 +356,17 @@ class SandboxLauncher:
         if enabled and t3_persist_enabled:
             env.update(self.mint_usage_env_fn(config, sandbox_name, self._emit_log))
         with self.sandbox_claims_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
+            # A secret-free plan lets the shared interpreter configure Providers for new images;
+            # older snapshots and pinned images keep the inline startup fallback.
+            env["FACTORY_PROVIDER_PLAN_B64"] = base64.b64encode(json.dumps(
+                {
+                    "home": "/root",
+                    "t3_base": "/root/.t3",
+                    "opencode_env": "/root/.config/opencode/opencode.env",
+                    "t3_defaults_path": "/run/factory/t3-defaults.json",
+                },
+                separators=(",", ":"),
+            ).encode("utf-8")).decode("ascii")
             self._emit_log("🚀 Instantiating Modal Sandbox container...")
             startup_args = sandbox_startup_args(
                 req.github_branch, REMOTE_STARTUP_SCRIPT, from_snapshot=bool(req.from_snapshot), defaults=compiled_defaults,

@@ -24,6 +24,7 @@ import { createSignInPreviewObserver, emptySignInPreview, reviewedSignInPreview 
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
+import { ProviderPlanPreview } from "./provider-plan-preview";
 import { FreshDialogLaunchOptions, ProfileOptionSelect, SandboxBackendSelect } from "./launch-option-controls";
 import { trustedDevicesApi } from "@/lib/trusted-devices-api";
 
@@ -636,10 +637,10 @@ function FreshSandboxModalContent({
 
             <BlockedNotice featureId="central-config-store" />
 
-            {!openShell && (
-              <LaunchSignInPreview view={signInView} profile={profile}
-                disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />
-            )}
+            {openShell
+              ? <ProviderPlanPreview disabled={submitting} />
+              : <LaunchSignInPreview view={signInView} profile={profile}
+                  disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />}
 
             {(logs.length > 0 || submitting) && (
               <div className="space-y-1.5 pt-1">

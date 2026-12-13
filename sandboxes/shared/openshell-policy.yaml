@@ -50,9 +50,15 @@ network_policies:
       - {host: auth.openai.com, port: 443, protocol: rest, enforcement: enforce, access: full}
       - {host: api.anthropic.com, port: 443, protocol: rest, enforcement: enforce, access: full}
       - {host: claude.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
+      # Claude Code's OAuth authorize and token endpoints, separate from the Anthropic API.
+      - {host: claude.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: platform.claude.com, port: 443, protocol: rest, enforcement: enforce, access: full}
       - {host: openrouter.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
       - {host: generativelanguage.googleapis.com, port: 443, protocol: rest, enforcement: enforce, access: full}
       - {host: storage.googleapis.com, port: 443, protocol: rest, enforcement: enforce, access: read-only}
+      # Antigravity refreshes its Google OAuth token through these endpoints.
+      - {host: oauth2.googleapis.com, port: 443, protocol: rest, enforcement: enforce, access: full}
+      - {host: accounts.google.com, port: 443, protocol: rest, enforcement: enforce, access: full}
       - {host: opencode.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
       - {host: api.opencode.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
       - {host: api.exa.ai, port: 443, protocol: rest, enforcement: enforce, access: full}
@@ -65,3 +71,11 @@ network_policies:
       - {path: /sandbox/.opencode/bin/opencode}
       - {path: /usr/bin/curl}
       - {path: /usr/bin/python3.12}
+      # Codex is a Node launcher that execs this native vendor binary.
+      - {path: '/usr/lib/node_modules/@openai/codex/**'}
+      - {path: /usr/bin/codex}
+      # Claude Code ships a native executable behind its symlinked command.
+      - {path: '/usr/lib/node_modules/@anthropic-ai/claude-code/**'}
+      - {path: /usr/bin/claude}
+      # T3 Code installs the pinned Antigravity CLI under the sandbox home.
+      - {path: '/sandbox/.t3/tools/antigravity-acp/**'}
