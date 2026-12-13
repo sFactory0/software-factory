@@ -327,6 +327,7 @@ export async function gatherDeployerStatus(
 
   let backendOrigin: string | null = null;
   let deployOrigin: string | null = null;
+  let deployBasePath = "";
   let authHeader: string | null = null;
   let backendError: string | null = null;
   let deploymentError: string | null = null;
@@ -334,6 +335,7 @@ export async function gatherDeployerStatus(
   catch (error) { backendError = String(error instanceof Error ? error.message : error); }
   try {
     deployOrigin = resolveDeploymentBackendOrigin(env);
+    deployBasePath = resolveDeploymentBackendBasePath(env);
     authHeader = resolveControlPlaneAuthHeader(env);
   } catch (error) { deploymentError = String(error instanceof Error ? error.message : error); }
 
@@ -344,9 +346,9 @@ export async function gatherDeployerStatus(
   }
   const [versionResult, deploymentResult, resourcesResult, docsResult, liveHealth, liveResources, liveDocs] = await Promise.all([
     probe(backendOrigin, "/api/version").catch(() => null),
-    probe(deployOrigin, "/api/dashboard/deploy").catch(() => null),
-    probe(deployOrigin, "/api/resources/deploy").catch(() => null),
-    probe(deployOrigin, "/api/docs/deploy").catch(() => null),
+    probe(deployOrigin, `${deployBasePath}/api/dashboard/deploy`).catch(() => null),
+    probe(deployOrigin, `${deployBasePath}/api/resources/deploy`).catch(() => null),
+    probe(deployOrigin, `${deployBasePath}/api/docs/deploy`).catch(() => null),
     fetchLiveDashboardHealth(targetUrl, fetchImpl),
     fetchLiveResourcesHealth(resourcesTargetUrl, fetchImpl),
     fetchLiveDocsInfo(docsTargetUrl, fetchImpl),
