@@ -208,11 +208,7 @@ def _home_commands(layers: Iterable[str]) -> list[str]:
 
 def _sandbox_home_commands() -> list[str]:
     """Create the OpenShell home from the root home after every optional layer has run."""
-    copies = [
-        name
-        for name in (".agents", ".scripts", ".git-hooks", ".config", ".local", ".t3")
-        if True
-    ]
+    copies = (".agents", ".scripts", ".git-hooks", ".config", ".local", ".t3")
     shell_files = (".bash_aliases", ".gitconfig")
     quoted = " ".join(f"{ROOT_HOME}/{name}" for name in copies)
     shell = " ".join(f"{ROOT_HOME}/{name}" for name in shell_files)
