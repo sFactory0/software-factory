@@ -1,6 +1,6 @@
 # The Dashboards Use an Authenticated Host API and Saved Provider Snapshots
 
-**Status**: Accepted 2026-12-13. Code implemented; the live origin cutover is a separate operator deployment. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)'s implementation gaps and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md)'s dashboard serving assumption.
+**Status**: Accepted and implemented 2026-12-13; live cutover verified 2026-12-13. The release submission used Vercel CLI source upload because the connected Vercel account had no GitHub Login Connection; see Live verification. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md)'s implementation gaps and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md)'s dashboard serving assumption.
 
 ## Context
 
@@ -17,6 +17,16 @@ The existing dashboards call a private Docker origin (`http://factory-backend:80
 5. **Provider data is saved, not live.** A new SQLite table stores one payload per `dataset` and exact scope. A read returns the last successful payload and timestamp; a cache miss shows a not-yet-refreshed state. `refresh` calls the provider once, retains the previous payload on failure, and records the error and attempt time separately. The GitHub open-issue pages and Vercel account/team usage use this contract. The Vercel project panel no longer lists projects on mount, loads commits on focus, or polls active deployments.
 6. **Vercel usage is authoritative and bounded.** The backend reads the FOCUS `/v1/billing/charges` JSONL for the current month, aggregates billed and effective cost by charge category and service, and exposes only fields the provider returned. A missing metric is `null`, never zero. Daily billing records are not presented as a live quota counter.
 7. **Vercel dashboard releases are explicit and verified separately.** Two project IDs (`FACTORY_DASHBOARD_VERCEL_PROJECT_ID`, `FACTORY_DEPLOYER_VERCEL_PROJECT_ID`) name the projects linked to this repository. `infra dashboards --deploy --commit <sha>` creates both production deployments at that full commit with `NEXT_PUBLIC_DASHBOARD_COMMIT`; the saved record is awaiting verification. `--refresh` checks both provider states and both live `/api/health` commits before marking the release complete. `--status` reads only the saved record. No push, timer, or page read creates or refreshes a deployment.
+
+## Live verification
+
+On 2026-12-13 the apex and Deployment Dashboard subdomains were cut over to Vercel at source commit `9c030d12`:
+
+- `https://sf.mahesh0.dev` serves the Vercel Factory Dashboard; `/api/health` reports `dashboard_commit=9c030d12`.
+- `https://deploy.sf.mahesh0.dev` serves the Vercel Deployment Dashboard; `/api/status` reports `deployer_commit=9c030d12` and no Deployment Backend error.
+- `https://api.sf.mahesh0.dev` and `https://staging.sf.mahesh0.dev` remain on the Factory Host. The host API reports the deployed host backend revision and accepted a direct-transfer grant from the apex origin.
+- The host Factory Backend, host dashboard fallback, and host Deployment Dashboard fallback remain deployed at `ecd9e2c`.
+- The two Vercel projects are not Git-linked: the connected Vercel account had no GitHub Login Connection, so the explicit source upload used `vercel deploy` from `/opt/vercel-source`. `infra dashboards` remains the Git-linked path and was not the live release path. A future release must either add the Login Connection or use the same pinned source-upload procedure.
 
 ## Consequences
 
