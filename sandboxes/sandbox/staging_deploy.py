@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
-from typing import Callable
+from typing import Any, Callable, Literal
+import uuid
 
+import httpx
+from pydantic import BaseModel, Field
+
+from sandbox._deploy_state import utc_now_iso
 from sandbox._dashboard_env import (
     DEFAULT_STAGING_APP_SLUG,
     DEFAULT_STAGING_BACKEND_CONTAINER,
@@ -18,8 +25,18 @@ from sandbox._dashboard_env import (
     STAGING_TARGET,
 )
 from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_route
-from sandbox.caddy_wildcard import render_dashboard_split_route
-from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
+from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
+from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
+from sandbox.deployments._configuration import configuration
+from sandbox.deployments._source import checkout, validate_commit
+from sandbox.infra_deploy import (
+    VpsSshConfig,
+    build_ssh_cmd,
+    check_remote_docker,
+    check_ssh_connection,
+    resolve_vps_ssh_config,
+)
+from sandbox.resources_deploy import redact_deploy_log_line
 from sandbox.dashboard_stack_deploy import (
     deploy_vps_nextjs_stack,
     find_dashboard_source_dir,
@@ -202,3 +219,148 @@ def teardown_staging(
         else "✅ Staging Factory stopped and its state purged."
     )
     return 0
+
+
+# --- Deployment Backend job kind `staging` (ADR 0212) -------------------------------------------------------------
+
+StagingDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
+
+
+class StagingDeployRecord(BaseModel):
+    """Durable state record for a Deployment-Backend-triggered Staging Factory deploy."""
+
+    deploy_id: str
+    status: StagingDeployStatus = "queued"
+    current_label: str = "Queued Staging Factory deployment"
+    target_url: str | None = None
+    commit: str | None = None
+    commit_short: str | None = None
+    logs: list[str] = Field(default_factory=list)
+    error: str | None = None
+    config_secret: str | None = None
+    recovery_required: bool = False
+    recovery_command: str | None = None
+    created_at: str = Field(default_factory=utc_now_iso)
+    updated_at: str = Field(default_factory=utc_now_iso)
+    with_testing_worker: bool = False
+
+
+class StagingDeployStatusResponse(BaseModel):
+    """Response returned by GET /api/staging/deploy."""
+
+    deploy: StagingDeployRecord | None = None
+
+
+def read_staging_health(base_domain: str, *, timeout: float = 15.0) -> dict[str, Any]:
+    """The public /api/health of the Staging Factory. Raises when it cannot be read."""
+    response = httpx.get(
+        f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}/api/health", timeout=timeout, follow_redirects=False,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    return payload if isinstance(payload, dict) else {}
+
+
+def staging_revision(base_domain: str) -> str:
+    """The commit the Staging Factory reports, after confirming its role. Empty when it reports none."""
+    try:
+        payload = read_staging_health(base_domain)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise RuntimeError(f"Staging Factory health could not be read: {exc}") from exc
+    if payload.get("instance_role") != "staging":
+        raise RuntimeError(f"Staging health reported instance_role={payload.get('instance_role')!r}.")
+    revision = payload.get("dashboard_commit")
+    return revision if isinstance(revision, str) else ""
+
+
+def execute_staging_deploy(
+    deploy_id: str,
+    store: Any,
+    *,
+    config_fn: Callable[[], dict[str, str]] = configuration,
+    checkout_fn: Callable[[Path, str, dict[str, str]], Path] = checkout,
+    ssh_check_fn: Callable[[VpsSshConfig], bool] = check_ssh_connection,
+    docker_check_fn: Callable[[VpsSshConfig], tuple[bool, str]] = check_remote_docker,
+    deploy_fn: Callable[..., int] = deploy_staging,
+    revision_fn: Callable[[str], str] = staging_revision,
+) -> StagingDeployRecord:
+    """Runs one queued Staging Factory job through `deploy_staging()`, the path `infra dashboard --staging` uses."""
+    jobs = store.jobs("staging")
+    if not jobs.claim(deploy_id, uuid.uuid4().hex):
+        return jobs.get(deploy_id)
+    record = jobs.get(deploy_id)
+    secret_values: list[str] = []
+
+    def update(**fields: Any) -> StagingDeployRecord:
+        nonlocal record
+        record = jobs.update(deploy_id, **fields)
+        return record
+
+    def log(message: str) -> None:
+        update(append_logs=[redact_deploy_log_line(message, secret_values)])
+
+    try:
+        values = config_fn()
+        secret_values = [v for v in values.values() if isinstance(v, str) and len(v) >= 8]
+        required = (
+            "GH_TOKEN", "GH_ORG_NAME", "WEB_UI_USERNAME", "WEB_UI_PASSWORD",
+            "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "APPS_BASE_DOMAIN",
+        )
+        missing = [key for key in required if not values.get(key, "").strip()]
+        if missing:
+            raise ValueError("Missing required deployment settings: " + ", ".join(missing))
+
+        validate_commit(record.commit)
+        domain = resolve_apps_base_domain(values["APPS_BASE_DOMAIN"], dotenv=values)
+        target_url = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{domain}"
+        update(status="cloning", target_url=target_url, current_label=f"Checking out {record.commit_short}")
+
+        with tempfile.TemporaryDirectory(prefix="staging-deploy-") as tmp_dir:
+            root = Path(tmp_dir)
+            source = checkout_fn(root / "release", record.commit, values)
+            log(f"Checked out {record.commit_short} ({record.commit}).")
+
+            ensure_headless_ssh_config()
+            key_file = root / "vps-key"
+            key_file.write_text(values["RESOURCE_PLANE_SSH_PRIVATE_KEY"].rstrip() + "\n", encoding="utf-8")
+            key_file.chmod(0o600)
+            raw_port = values.get("RESOURCE_PLANE_SSH_PORT", "").strip()
+            vps_config = resolve_vps_ssh_config(
+                host=values["RESOURCE_PLANE_SSH_HOST"],
+                user=values.get("RESOURCE_PLANE_SSH_USER") or None,
+                port=int(raw_port) if raw_port else None,
+                key_path=key_file,
+                dotenv=values,
+            )
+            if not ssh_check_fn(vps_config):
+                raise RuntimeError(f"Cannot connect via SSH to {vps_config.user}@{vps_config.host}:{vps_config.port}.")
+            docker_ok, docker_msg = docker_check_fn(vps_config)
+            if not docker_ok:
+                raise RuntimeError(docker_msg)
+
+            update(status="deploying", current_label=f"Deploying Staging Factory ({record.commit_short})")
+            code = deploy_fn(
+                vps_config,
+                factory_root=source,
+                dotenv=values,
+                dashboard_commit=record.commit,
+                with_testing_worker=record.with_testing_worker,
+                stream=False,
+                log_cb=log,
+            )
+            if code != 0:
+                raise RuntimeError(f"Staging Factory deploy failed with exit code {code}.")
+
+            live = revision_fn(domain)
+            if live != record.commit:
+                raise RuntimeError(f"Staging Factory reports {live or 'no commit'}; expected {record.commit}.")
+            log(f"✅ Staging Factory live at {target_url} ({record.commit_short}).")
+            return update(status="ready", target_url=target_url, current_label=f"Live at {target_url}", error=None)
+    except Exception as exc:
+        err_msg = redact_deploy_log_line(str(exc), secret_values)
+        return update(
+            status="failed",
+            current_label="Deployment failed",
+            error=err_msg,
+            append_logs=[f"❌ {err_msg}"],
+        )

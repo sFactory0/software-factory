@@ -1,6 +1,6 @@
 # ADR 0184: A Staging Factory Runs Beside the Live Factory on the Factory Host
 
-**Status**: Accepted; implementation delivered (amends [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md); builds on [ADR 0131](0131-local-factory.md), [ADR 0175](0175-factory-db-has-one-owner.md), [ADR 0179](0179-github-workflows-run-only-by-manual-dispatch.md) and [ADR 0183](0183-test-runs-execute-on-a-dedicated-testing-worker.md)).
+**Status**: Accepted; implementation delivered (amends [ADR 0099](0099-standalone-dashboard-deployer-and-staging-removal.md); builds on [ADR 0131](0131-local-factory.md), [ADR 0175](0175-factory-db-has-one-owner.md), [ADR 0179](0179-github-workflows-run-only-by-manual-dispatch.md) and [ADR 0183](0183-test-runs-execute-on-a-dedicated-testing-worker.md)); **Amended by**: [ADR 0212](0212-staging-factory-deploys-from-the-deployment-dashboard.md), which decides browser-triggered staging deploys.
 
 Operators and AI agents can test uncommitted changes on a Local Factory, but the next step was a deploy straight to the **Live Factory** on the Factory Host at `https://<APPS_BASE_DOMAIN>`. Nothing exercised the real containerized Factory Host environment before that cutover. This decision adds a second, isolated control-plane stack on the same host, served at `https://staging.<APPS_BASE_DOMAIN>`.
 
@@ -20,7 +20,7 @@ Operators and AI agents can test uncommitted changes on a Local Factory, but the
 - Staging costs the host a second backend, web container, and worker set while it runs; `--down` releases them and keeps `.data` for the next session.
 - A staging deploy cannot change `/opt/sandbox-dashboard`, live containers, live `factory.db`, or apex routes. The reverse is also true: a live deploy does not touch staging.
 - Credentials are not shared automatically. Testing against real providers requires a staging-specific Sign-in, a dedicated Modal Profile, or an explicit Credentials Transfer.
-- Per-PR Preview Factories and browser-triggered staging deploys from the Deployment Dashboard remain deferred; this decision covers one operator-triggered Staging Factory.
+- Per-PR Preview Factories remain deferred. Browser-triggered staging deploys from the Deployment Dashboard were deferred here and are decided by [ADR 0212](0212-staging-factory-deploys-from-the-deployment-dashboard.md); this decision covers one operator-triggered Staging Factory.
 
 ## Verification
 

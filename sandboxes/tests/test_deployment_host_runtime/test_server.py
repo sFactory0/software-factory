@@ -195,7 +195,7 @@ def test_refresh_rejects_an_unknown_deploy_kind(monkeypatch):
     _auth(monkeypatch)
     response = TestClient(_server.app).post(
         "/api/commits/refresh", auth=("operator", "secret"),
-        json={"live_commits": {"staging": "a" * 40}},
+        json={"live_commits": {"nonexistent": "a" * 40}},
     )
     assert response.status_code == 422
     assert comparisons.calls == []

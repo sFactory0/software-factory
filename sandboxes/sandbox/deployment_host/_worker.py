@@ -11,6 +11,7 @@ import time
 from sandbox.factory_reservations import ReservationConflict, ReservationLedger, deploy_kind_scope, held
 from sandbox.host_key import HostKeyError
 from ._sqlite import deployment_root
+from sandbox.deployments._kinds import DEPLOY_KINDS
 from ._store import DeploymentStore
 from ._execution import execute_job
 from ._locks import target_lock
@@ -110,7 +111,7 @@ def run(kind: str, *, store=None, stop=lambda: False, idle_seconds: float = 1.0,
 
 def main():
     parser = argparse.ArgumentParser(description="Run a Factory Host deployment worker")
-    parser.add_argument("--kind", choices=("dashboard", "resources", "docs"), required=True)
+    parser.add_argument("--kind", choices=[kind.name for kind in DEPLOY_KINDS], required=True)
     args = parser.parse_args()
     run(args.kind)
 

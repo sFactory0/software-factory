@@ -139,7 +139,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0112", "0184", "0185", "0188", "0211"]
+    adrs: ["0112", "0184", "0185", "0188", "0211", "0212"]
     terms: ["Factory Reservation", "Live Factory", "Staging Factory", "Factory Host"]
     related: ["store-deployment-backend-db"]
 

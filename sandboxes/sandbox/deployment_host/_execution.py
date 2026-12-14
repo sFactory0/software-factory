@@ -10,6 +10,7 @@ from sandbox.host_key import write_job_known_hosts
 from sandbox.deployments._pipeline import execute as execute_dashboard
 from sandbox.docs_deploy import execute_docs_deploy
 from sandbox.resources_deploy import execute_resources_deploy
+from sandbox.staging_deploy import execute_staging_deploy
 from ._locks import remote_target_lock, target_lock
 
 
@@ -51,6 +52,8 @@ def execute_job(store, kind: str, deploy_id: str, *, config_loader=load_snapshot
                 return result
             if kind == "resources":
                 return execute_resources_deploy(deploy_id, store, config_fn=lambda: values)
+            if kind == "staging":
+                return execute_staging_deploy(deploy_id, store, config_fn=lambda: values)
             if kind == "docs":
                 if not store.claim(kind, deploy_id, f"pid-{os.getpid()}"):
                     return store.get(kind, deploy_id)

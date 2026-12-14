@@ -5,6 +5,7 @@ import {
   DashboardDeployRecordSchema,
   DocsDeployRecordSchema,
   ResourcesDeployRecordSchema,
+  StagingDeployRecordSchema,
   type AnyDeployRecord,
   type DeployerStatusPayload,
 } from "../deploy-types";
@@ -36,6 +37,7 @@ const DEPLOY_PATHS: Record<DeploymentTarget, string> = {
   dashboard: "/api/deploy",
   resources: "/api/resources/deploy",
   docs: "/api/docs/deploy",
+  staging: "/api/staging/deploy",
 };
 
 function parseRecord(target: DeploymentTarget, raw: unknown): AnyDeployRecord {
@@ -44,7 +46,9 @@ function parseRecord(target: DeploymentTarget, raw: unknown): AnyDeployRecord {
       ? DashboardDeployRecordSchema
       : target === "resources"
         ? ResourcesDeployRecordSchema
-        : DocsDeployRecordSchema;
+        : target === "staging"
+          ? StagingDeployRecordSchema
+          : DocsDeployRecordSchema;
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     throw new ToolExecutionError(
@@ -100,7 +104,9 @@ async function readDeployment(
       ? status.latest_deploy
       : input.target === "resources"
         ? status.latest_resources_deploy
-        : status.latest_docs_deploy;
+        : input.target === "staging"
+          ? status.latest_staging_deploy
+          : status.latest_docs_deploy;
 
   if (!record) {
     return ok({ target: input.target, deploy: null });
@@ -152,7 +158,7 @@ export function buildDeploymentTools(
       name: "get_deployment_status",
       title: "Get deployment status",
       description:
-        "Read the Deployment Dashboard's current state: configured domains, deployer and Factory Backend versions, live commits and reachability for the Factory Dashboard, Resources Dashboard, and Factory Docs, each target's latest deployment summary, and whether each target can currently be deployed. Read-only; does not contact GitHub.",
+        "Read the Deployment Dashboard's current state: configured domains, deployer and Factory Backend versions, live commits and reachability for the Factory Dashboard, Resources Dashboard, Factory Docs, and Staging Factory, each target's latest deployment summary, and whether each target can currently be deployed. Read-only; does not contact GitHub.",
       inputSchema: GET_DEPLOYMENT_STATUS_INPUT_SCHEMA,
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       execute: executeStatus,
@@ -170,7 +176,7 @@ export function buildDeploymentTools(
       name: "get_commit_comparison",
       title: "Get commit comparison",
       description:
-        "Read the saved comparisons between each live target commit (Factory Dashboard, Resources Dashboard, and Factory Docs) and the latest main commit, including when it was last refreshed and any last lookup failure. This never contacts GitHub; the dashboard's Refresh from GitHub button updates it.",
+        "Read the saved comparisons between each live target commit (Factory Dashboard, Resources Dashboard, Factory Docs, and Staging Factory) and the latest main commit, including when it was last refreshed and any last lookup failure. This never contacts GitHub; the dashboard's Refresh from GitHub button updates it.",
       inputSchema: GET_COMMIT_COMPARISON_INPUT_SCHEMA,
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       execute: executeCommitComparison,

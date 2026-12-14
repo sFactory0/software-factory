@@ -42,6 +42,7 @@ def test_every_deploy_kind_declares_the_scope_it_changes():
     assert deploy_kind_scope("dashboard") == "live"
     assert deploy_kind_scope("resources") == "host"
     assert deploy_kind_scope("docs") is None
+    assert deploy_kind_scope("staging") == "staging"
 
 
 def test_an_unknown_deploy_kind_is_rejected():

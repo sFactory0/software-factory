@@ -34,7 +34,7 @@ entries:
   - id: reg-deploy-kinds
     name: Deploy Kinds
     kind: factory-registry
-    summary: "The table of Deployment Backend job kinds (dashboard, docs and resources) that the Deployment Backend workers read, each with its record class and identifier prefix, checked when the module imports."
+    summary: "The table of Deployment Backend job kinds (dashboard, docs, resources and staging) that the Deployment Backend workers read, each with its record class, identifier prefix and host slot, checked when the module imports."
     code: ["sandboxes/sandbox/deployments/_kinds.py"]
     docs: ["docs/guides/deployment-backend.md"]
     adrs: ["0148", "0151", "0207"]

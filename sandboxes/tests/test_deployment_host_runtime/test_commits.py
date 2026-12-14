@@ -74,7 +74,7 @@ def test_current_never_contacts_github_and_starts_empty(tmp_path):
     assert github.requests == []
     assert (record.repository, record.configured) == (REPO, True)
     assert record.last_success_at is None and record.main is None
-    assert set(record.targets) == {"dashboard", "docs", "resources"}
+    assert set(record.targets) == {"dashboard", "docs", "resources", "staging"}
     assert record.targets["dashboard"].deployed is None
 
 
@@ -134,7 +134,7 @@ def test_cache_file_is_private_valid_json(tmp_path):
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     payload = json.loads(path.read_text())
     assert payload["repository"] == REPO
-    assert set(payload["targets"]) == {"dashboard", "docs", "resources"}
+    assert set(payload["targets"]) == {"dashboard", "docs", "resources", "staging"}
     assert [p.name for p in tmp_path.iterdir()] == [CACHE_FILE]
 
 

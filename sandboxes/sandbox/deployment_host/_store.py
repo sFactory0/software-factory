@@ -9,7 +9,7 @@ import sqlite3
 import uuid
 from typing import Any
 
-from sandbox.deployments._kinds import DEPLOY_KINDS, kind as declared_kind
+from sandbox.deployments._kinds import DEPLOY_KINDS, conflicting_kinds, kind as declared_kind
 from ._jobs import HostJobs
 from ._sqlite import database_path, initialize, connect
 from ._models import MODELS
@@ -54,7 +54,8 @@ class DeploymentStore:
         model = MODELS[row["kind"]].model_validate(data)
         return DeploymentRecord(model.model_dump())
 
-    def enqueue(self, kind: str, commit: str | None = None, config_id: str | None = None) -> DeploymentRecord:
+    def enqueue(self, kind: str, commit: str | None = None, config_id: str | None = None, *,
+                with_testing_worker: bool = False) -> DeploymentRecord:
         if kind not in KINDS:
             raise ValueError(f"Unknown deployment kind: {kind}")
         now, identity = _now(), f"{KINDS[kind]}-{uuid.uuid4().hex[:12]}"
@@ -69,7 +70,7 @@ class DeploymentStore:
             if owner and (kind != "docs" or owner == "deployment-backend-upgrade"):
                 db.rollback()
                 raise RuntimeError(f"Maintenance is owned by deployment {owner}.")
-            conflicts = ("dashboard", "resources") if kind in ("dashboard", "resources") else ("docs",)
+            conflicts = conflicting_kinds(kind)
             marks = ",".join("?" for _ in conflicts)
             blocked = db.execute(
                 f"SELECT id,status,recovery_required FROM jobs WHERE kind IN ({marks}) AND (status NOT IN ('ready','failed','partial') OR recovery_required=1) LIMIT 1",
@@ -86,7 +87,9 @@ class DeploymentStore:
                                control_plane_url=None, target_url=None)
             if kind == "docs":
                 payload.update(project_name=None, branch=None, target_url=None)
-            payload.update(commit_short=None, target_url=None, config_secret=config_id)
+            if kind == "staging":
+                payload.update(with_testing_worker=with_testing_worker)
+            payload.update(commit_short=commit[:7] if commit else None, target_url=None, config_secret=config_id)
             payload.update(commit=commit)
             db.execute("INSERT INTO jobs(kind,id,status,created_at,updated_at,config_id,commit_hash,payload) VALUES(?,?, 'queued',?,?,?,?,?)",
                        (kind, identity, now, now, config_id, commit, json.dumps(payload)))
@@ -162,7 +165,7 @@ class DeploymentStore:
             if enabled != "true":
                 db.rollback()
                 return False
-            conflicts = ("dashboard", "resources") if kind in ("dashboard", "resources") else ("docs",)
+            conflicts = conflicting_kinds(kind)
             marks = ",".join("?" for _ in conflicts)
             busy = db.execute(
                 f"SELECT 1 FROM jobs WHERE kind IN ({marks}) AND (status NOT IN ('ready','failed','partial') OR recovery_required=1) AND id<>? LIMIT 1",

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.app_deploy._config import serialize_dotenv
+from sandbox.deployments._kinds import DEPLOY_KINDS
 from sandbox.factory_reservations import deploy_kind_scope
 from sandbox.factory_reservations._remote import run_reserved
 from sandbox.host_key import HostKeyError, explain_ssh_failure
@@ -43,7 +44,7 @@ def _parser() -> argparse.ArgumentParser:
         if name == "refresh-config":
             command.add_argument("--env-file", type=Path, default=Path(".env"))
         if name == "recover":
-            command.add_argument("kind", choices=("dashboard", "resources", "docs"), nargs="?")
+            command.add_argument("kind", choices=[kind.name for kind in DEPLOY_KINDS], nargs="?")
             command.add_argument("job_id", nargs="?")
             command.add_argument("--outcome", choices=("finalized", "restored", "failed", "published", "not_published"))
         if name == "export-modal":

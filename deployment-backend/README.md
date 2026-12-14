@@ -44,7 +44,9 @@ and activates a fresh host configuration from `--env-file`. Restore and import
 keep job execution disabled pending deliberate validation and enablement.
 Recovery requires `deployment recover KIND JOB_ID --outcome VERIFIED_OUTCOME`;
 for Factory Docs, inspect Cloudflare Pages before selecting `published` or
-`not_published`.
+`not_published`. For the Staging Factory, select `finalized` only when its public
+health reports the pinned commit, and `failed` only when it reports another healthy
+commit.
 
 If the Factory Host is unavailable, use SSH or the VPS provider console to
 inspect `/opt/deployment-backend`, `.data/state`, and `.data/snapshots`. Start
