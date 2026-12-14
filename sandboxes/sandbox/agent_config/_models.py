@@ -24,9 +24,24 @@ class T3Favorite(StrictModel):
     model: str = Field(description="Model identifier as T3 lists it, such as opencode-go/deepseek-v4.1-flash.")
 
 
+class T3AutoSettle(StrictModel):
+    inactive_days: int | None = Field(
+        ge=1,
+        description="Days without activity before a sidebar thread settles automatically; null never settles inactive threads.",
+    )
+    on_merge: bool = Field(description="Settle a thread when its pull request merges.")
+    keep_pull_requests: bool = Field(
+        description="While inactivity settling is on, keep threads that have a pull request."
+    )
+
+
 class T3(StrictModel):
     default_thread_env_mode: str = Field(description="Default environment mode for new T3 threads.")
     driver_order: list[str] = Field(description="Ordered T3 provider drivers.")
+    auto_settle: T3AutoSettle | None = Field(
+        default=None,
+        description="T3 Code's automatic settling of inactive and merged sidebar threads. Omit it to leave T3 Code's own defaults (7 days and settle on merge).",
+    )
     models: list[T3Model] = Field(description="Curated Automation model choices and effort defaults.")
     favorites: list[T3Favorite] = Field(
         default_factory=list, description="Models starred in the T3 Code model menu of a new sandbox."
