@@ -40,4 +40,6 @@ The operator froze decision 5 so that deploying a Factory Project is as fast as 
 
 **Implementation.** `verify` reports the step as `skipped` with the detail `frozen (ADR 0144 amendment)`, runs no Docker command and has no Docker preflight. `projects/_clean_room.py`, `projects/_clean_room_env.py` and their tests are unchanged. `docs/guides/cli.md`, `docs/guides/connecting-projects.md` and the Clean-Room Run entry of `GLOSSARY.md` describe the frozen state.
 
+**Tests (2026-12-14).** The sandbox check (`pnpm check`, [ADR 0187](0187-developer-checks-and-prepared-test-run-builds.md)) leaves `sandboxes/tests/test_projects/test_clean_room_docker.py` out by name, because that file needs real Docker and exercises the frozen step. The exclusion is declared as `FROZEN_TESTS` in `scripts/checks/registry.mjs`, and the check output names the file. The file stays in the repository, and the fake-based Clean-Room tests still run. The exclusion is not a skip. Re-enabling the Clean-Room Run removes it.
+
 **Re-enabling.** Only by an operator decision. If the deploy later pulls an image built once from the commit, the Clean-Room Run could test that image instead of building its own, which would remove the extra build; that is not decided.
