@@ -228,15 +228,25 @@ entries:
     adrs: ["0184", "0188"]
     terms: ["Staging Factory"]
     related: ["run-live-factory", "run-factory-dashboard-host"]
+  - id: run-installed-local-factory
+    name: Installed Local Factory
+    kind: local-service
+    summary: "The Factory Dashboard and Factory Backend running as Docker Compose services on a user's Linux x64 computer, installed and operated by the Factory Installer with state in ~/.software-factory."
+    code: ["installer/install.sh", "installer/docker-compose.local.yml"]
+    docs: ["docs/guides/local-factory.md", "installer/README.md"]
+    adrs: ["0131", "0209"]
+    terms: ["Local Factory", "Factory Installer"]
+    related: ["run-local-factory", "run-live-factory", "installed-local-factory-stack"]
+
   - id: run-local-factory
-    name: Local Factory
+    name: Contributor Local Factory
     kind: local-service
     summary: "The Factory Dashboard and Factory Backend running on an operator's own machine through pnpm run dev, with settings and credentials kept in that operator's data directory."
     code: ["scripts/dev.mjs", "scripts/dev"]
-    docs: ["readme.md"]
-    adrs: ["0131"]
+    docs: ["readme.md", "docs/guides/local-factory.md"]
+    adrs: ["0131", "0209"]
     terms: ["Local Factory"]
-    related: ["run-live-factory"]
+    related: ["run-installed-local-factory", "run-live-factory"]
   - id: run-host-ingress-proxy
     name: Host Ingress Proxy
     kind: factory-host-service

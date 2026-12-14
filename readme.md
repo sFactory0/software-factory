@@ -5,6 +5,8 @@ Provision development sandboxes on Modal or NVIDIA OpenShell, manage persistent 
 | Subsystem | Purpose |
 | :--- | :--- |
 | `sandboxes/` | Python CLI, Factory Backend, independent Deployment Backend, images, snapshots, and deployment tools |
+| [`installer/`](installer/README.md) | Linux x64 installer, `software-factory` launcher, and Local Factory Compose stack |
+| [`landing/`](landing/index.html) | Static public landing page with the installation link, purpose, and features |
 | [`dashboard/`](dashboard/README.md) | Next.js 16 / React 19 Factory Dashboard and same-origin BFF proxy fronting the Factory Backend |
 | [`dashboard-deployer/`](dashboard-deployer/README.md) | Independent Next.js Deployment Dashboard for Factory Dashboard, Resources Dashboard, and Factory Docs upgrades |
 | [`deployment-backend/`](deployment-backend/README.md) | Independent Factory Host deployment HTTP interface and workers with durable SQLite jobs and protected configuration snapshots |
@@ -32,7 +34,17 @@ flowchart LR
     App --> Resources
 ```
 
-## Install
+## Install on your computer
+
+Install a **Local Factory** on a Linux x64 computer with one command. It needs **Docker Engine with Compose v2** and internet; you need no Node, Python, Git, or `.env`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/YoungMahesh/software-factory/main/installer/install.sh | bash
+```
+
+The installer starts the same Factory Backend and Factory Dashboard images the Factory Host runs, with both services bound to `127.0.0.1`, then opens `http://127.0.0.1:3000/setup`. Connect Modal, a GitHub token, and Provider Sign-ins there. Credentials stay on your computer, and Development Sandboxes still run on Modal. The `software-factory` launcher starts, stops, upgrades, and diagnoses the stack; the [Local Factory guide](docs/guides/local-factory.md) covers the full lifecycle, data, backup, tunnel, and troubleshooting. The [installer README](installer/README.md) and [landing page guide](docs/guides/landing-page.md) describe the installer and what the landing page publishes.
+
+## Install the contributor CLI
 
 Use **Python 3.11+**, **Git**, and **OpenSSH** on Linux, macOS, or WSL2, with an authenticated [Modal](https://modal.com) account:
 
@@ -54,9 +66,11 @@ If you plan to run `create-app`, the Factory Dashboard (`dashboard/`), the Deplo
 pnpm install
 ```
 
-## Local development
+## Local development (contributor checkout)
 
-Run the whole factory on your own machine as a **Local Factory**: the Factory Dashboard, the Factory Backend, and a local SQLite database. Development Sandboxes still launch on Modal by default; a Trusted Device registered to the Local Factory can also host an OpenShell sandbox, and the VPS **Factory Host** stays the way to run the factory always-on. You need **Python 3.11+**, **Node.js 20+**, **pnpm 10.31.0**, and **Git**; no `.env` is needed.
+<a id="local-development" name="local-development"></a>
+
+This path is for changing the factory: it runs the code from your checkout instead of the published images. Run the whole factory on your own machine as a **Local Factory**: the Factory Dashboard, the Factory Backend, and a local SQLite database. Development Sandboxes still launch on Modal by default; a Trusted Device registered to the Local Factory can also host an OpenShell sandbox, and the VPS **Factory Host** stays the way to run the factory always-on. You need **Python 3.11+**, **Node.js 20+**, **pnpm 10.31.0**, and **Git**; no `.env` is needed.
 
 ```bash
 git clone https://github.com/YoungMahesh/software-factory.git
@@ -73,7 +87,7 @@ pnpm run dev
 - **Tools**: *required* are Python 3.11+, Node, and `git`. `codex` and `claude-code` are pinned workspace dev dependencies installed by `pnpm install`, and `sops` is downloaded into the data directory with a checksum. `antigravity` (Linux x64 only) and `opencode` are detected; when missing, the report says how to install them and their features stay gated.
 - **External downloads**: [`downloads.yaml`](downloads.yaml) is the registry of official image and archive sources. Before a large download, run `python sandboxes/scripts/check_downloads.py --id <id>`; a slow or broken source is reported to the operator rather than replaced with an untrusted mirror. See [`docs/agents/downloads.md`](docs/agents/downloads.md).
 - **Platforms**: Linux x64, macOS, and WSL2. Native Windows is not supported.
-- **Limits**: the in-sandbox `codexprofile` and `claudeprofile` status commands need a public HTTPS backend URL, so a Local Factory reports that pool status needs a public endpoint. Deploying a Factory Host from the dashboard is not available locally.
+- **Limits**: a `localhost` backend has no address a sandbox or device can call back to, so GitHub App repository access, Trusted Device access, in-sandbox Codex and Claude pool status (`codexprofile status`, `claudeprofile status`), and any other feature that reads `FACTORY_PUBLIC_URL` need the optional Cloudflare tunnel. Deploying a Factory Host from the dashboard is not available locally.
 
 Local Automation execution and runtime checks additionally require Docker, an available automation base image, and the separate worker using the same data directory. `pnpm run dev` starts the API and dashboard; start the worker as described in the [dashboard local-development guide](dashboard/README.md#local-development).
 
@@ -81,7 +95,7 @@ Local Automation execution and runtime checks additionally require Docker, an av
 
 ## Bootstrap Configuration
 
-The root `.env.example` is only for deploying a Factory Host: dashboard login, App Base Domain, explicit SSH host/key, deployment GitHub access, DNS certificate token, and Factory Docs publishing credentials. `GHCR_TOKEN` is optional. Runtime Connections and Provider Sign-ins are managed in the Factory Dashboard; their variable names are listed in `.env.example` only for a one-time import. The [credentials map in AGENTS.md](AGENTS.md#factory-host-credentials) says what each Factory Host credential is for, where it lives, and who may hold it, and `modal-sandbox doctor credentials` prints each name as `set` or `unset` without a value. A Local Factory needs no `.env`.
+The root `.env.example` is only for deploying a Factory Host: dashboard login, App Base Domain, explicit SSH host/key, deployment GitHub access, DNS certificate token, and Factory Docs publishing credentials. `GHCR_TOKEN` is optional. Runtime Connections and Provider Sign-ins are managed in the Factory Dashboard; their variable names are listed in `.env.example` only for a one-time import. The [credentials map in AGENTS.md](AGENTS.md#factory-host-credentials) says what each Factory Host credential is for, where it lives, and who may hold it, and `modal-sandbox doctor credentials` prints each name as `set` or `unset` without a value. A Local Factory needs no root `.env`.
 
 Deployment workers receive an allowlisted snapshot of deployment configuration; [Bootstrap Configuration](docs/reference/environment.md#bootstrap-configuration) lists what workers and the Factory Backend receive and what they never see.
 
@@ -186,7 +200,7 @@ Before deploying a release that retires `quota-cron`, upgrade **Deployment Backe
 
 The [deployment guide](docs/guides/deployment-backend.md) gives bootstrap, independent upgrades, encrypted backup/restore, migration from the legacy Modal controller, and explicit recovery for interrupted jobs. Deployment history and snapshots move together; execution stays disabled during import and restore. Recovery from a Factory Host outage uses SSH or the VPS provider's console.
 
-You can run the Factory Backend and Next.js **Factory Dashboard** together with `pnpm run dev` (see [Local development](#local-development)), or run the standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both stacks to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
+You can run the Factory Backend and Next.js **Factory Dashboard** together with `pnpm run dev` (see [contributor Local development](#local-development)), or run the standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both stacks to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
 
 ```bash
 # Local Factory: Factory Backend and Factory Dashboard

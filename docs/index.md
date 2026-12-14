@@ -11,6 +11,7 @@ Software Factory combines development environments, persistent application resou
 
 ## Choose a workflow
 
+- [Install on your computer](guides/local-factory.md): run one command on Linux x64, connect your own accounts in the browser, and use a Local Factory on that machine while Development Sandboxes run on Modal.
 - [Choose a Factory Project workflow](guides/project-workflows.md): start from `projects status`, then select a skill to create, adopt, run, modify, maintain, or deploy a project and understand where it runs and what happens next.
 - [Prerequisites and setup](getting-started/prerequisites.md): install the CLI and prepare Modal authentication and SSH access.
 - [First sandbox](getting-started/quickstart.md): launch a standalone workspace and use its printed connection details.

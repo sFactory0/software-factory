@@ -1,0 +1,92 @@
+# Local Factory Compose file. installer/install.sh embeds this exact file, so keep the two copies
+# identical (scripts/installer/installer.test.mjs compares them). Run it from the app directory,
+# which holds the installer-managed .env (mode 0600).
+name: software-factory
+
+services:
+  factory-backend:
+    # ADR 0131: the Local Factory backend serves the dashboard on loopback only.
+    image: ${FACTORY_BACKEND_IMAGE:-ghcr.io/youngmahesh/software-factory-factory-backend:${FACTORY_VERSION:-latest}}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FACTORY_BACKEND_LOCAL: "1"
+      FACTORY_LOCAL_FACTORY: "1"
+      FACTORY_MAINTENANCE_TRACKING: "1"
+      FACTORY_DATA_DIR: /app/.data
+      FACTORY_STATE_DIR: /app/.data
+      FACTORY_STATE_DB_PATH: /app/.data/factory.db
+      FACTORY_BACKEND_HOST: 0.0.0.0
+      FACTORY_BACKEND_PORT: "8000"
+      # Empty unless `tunnel set` saved a public origin; see the tunnel service below.
+      FACTORY_PUBLIC_URL: ${FACTORY_PUBLIC_URL:-}
+    ports:
+      - "127.0.0.1:${FACTORY_BACKEND_PORT:-8000}:8000"
+    volumes:
+      - "${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR in .env}/data:/app/.data"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  web:
+    # The dashboard BFF reaches the backend over the Compose network, never through a published port.
+    image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:${FACTORY_VERSION:-latest}}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      SANDBOX_CONTROL_PLANE_URL: http://factory-backend:8000
+    ports:
+      - "127.0.0.1:${FACTORY_DASHBOARD_PORT:-3000}:3000"
+    depends_on:
+      factory-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  tunnel:
+    # Optional Cloudflare Tunnel, started by `software-factory tunnel set`. The tunnel's public
+    # hostname ingress must point at http://factory-backend:8000, not at the dashboard: Trusted
+    # Devices fetch the Factory Host access bundle from the backend (ADR 0186, decision 8).
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
+
+  automation-worker:
+    # Optional automation worker, started by `software-factory automations enable`.
+    image: ${FACTORY_AUTOMATION_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-worker:${FACTORY_VERSION:-latest}}
+    profiles: ["automations"]
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FACTORY_DATA_DIR: /app/.data
+      FACTORY_STATE_DIR: /app/.data
+      FACTORY_STATE_DB_PATH: /app/.data/factory.db
+      FACTORY_AUTOMATION_DOCKER_WORKER: "1"
+      FACTORY_AUTOMATION_HOST_STATE_DIR: ${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR in .env}/data
+    volumes:
+      - "${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR in .env}/data:/app/.data"
+      # Docker access is root-equivalent; the worker is the only service that gets it.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      factory-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s

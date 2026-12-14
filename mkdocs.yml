@@ -74,6 +74,7 @@ nav:
   - Filesystem Snapshots: architecture/snapshots.md
   - Secrets & Security: architecture/secrets.md
 - User Guides:
+  - Local Factory (installed): guides/local-factory.md
   - Factory Project Workflows: guides/project-workflows.md
   - CLI Reference: guides/cli.md
   - Application Creation & Deployment: guides/applications.md
@@ -87,6 +88,7 @@ nav:
   - AI Developer Tooling: guides/ai-tooling.md
   - Model Fallback: guides/model-fallback.md
   - Deploying Documentation: guides/deploying-documentation.md
+  - Landing Page: guides/landing-page.md
 - Architecture Decisions (ADRs):
   - ADR Index & Summary: adr/index.md
   - All Decision Records:
@@ -269,6 +271,7 @@ nav:
     - '0206: OpenShell Sandboxes Attach Provider Credentials Through a Provider Plan': adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md
     - '0207: Data Files Are Also Read by People and Agents': adr/0207-data-files-are-read-by-people-and-agents.md
     - '0208: Project Sandboxes Hold No Age Key': adr/0208-project-sandboxes-hold-no-age-key.md
+    - '0209: The Factory Installs as a Local Factory on Linux': adr/0209-installed-local-factory-on-linux.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

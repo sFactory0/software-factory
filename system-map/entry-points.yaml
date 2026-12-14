@@ -136,12 +136,24 @@ entries:
   - id: local-factory-cli
     name: Local Factory runner (pnpm run dev)
     kind: cli
-    summary: "Root `pnpm run dev` command that starts the Factory Backend and Factory Dashboard on the operator's machine as a Local Factory."
+    summary: "Root `pnpm run dev` command that starts the Factory Backend and Factory Dashboard on the operator's machine as a contributor Local Factory."
     code: ["scripts/dev.mjs", "scripts/dev"]
-    docs: ["docs/guides/cli.md", "docs/getting-started/prerequisites.md"]
-    adrs: ["0131"]
+    docs: ["docs/guides/cli.md", "docs/getting-started/prerequisites.md", "docs/guides/local-factory.md"]
+    adrs: ["0131", "0209"]
     terms: ["Local Factory"]
     commands: ["pnpm run dev"]
+    related: ["factory-installer"]
+
+  - id: factory-installer
+    name: Factory Installer
+    kind: cli
+    summary: "One-command installer and `software-factory` launcher that installs, starts, upgrades, tunnels and removes an installed Local Factory on Linux x64."
+    code: ["installer/install.sh", "installer/docker-compose.local.yml"]
+    docs: ["installer/README.md", "docs/guides/local-factory.md"]
+    adrs: ["0131", "0209"]
+    terms: ["Factory Installer", "Local Factory"]
+    commands: ["software-factory"]
+    related: ["installed-local-factory-stack", "local-factory-cli"]
 
   # HTTP APIs
   - id: factory-backend-api
@@ -395,6 +407,16 @@ entries:
     terms: ["Factory Docs", "Live Docs Commit"]
     related: ["docs-workflow", "deployment-backend"]
 
+  - id: factory-landing-page
+    name: Software Factory landing page
+    kind: cloudflare
+    summary: "Static landing page published to Cloudflare Pages with Wrangler, describing the Factory and linking to the installer, Factory Docs and source."
+    code: ["landing", "scripts/deploy-landing.sh"]
+    docs: ["docs/guides/landing-page.md"]
+    adrs: ["0100", "0112", "0179", "0185", "0209"]
+    terms: ["Factory Installer", "Factory Docs"]
+    related: ["factory-installer", "factory-docs-pages"]
+
   - id: sandbox-cloudflare-tunnel
     name: Cloudflare Tunnel
     kind: cloudflare
@@ -462,6 +484,16 @@ entries:
     terms: ["Development Sandbox Environment Image"]
 
   # Compose stacks
+  - id: installed-local-factory-stack
+    name: Installed Local Factory stack
+    kind: compose-stack
+    summary: "Compose project on a user's Linux x64 computer with the Factory Backend and Factory Dashboard bound to loopback, plus opt-in Cloudflare Tunnel and automation profiles."
+    code: ["installer/docker-compose.local.yml", "installer/install.sh"]
+    docs: ["docs/guides/local-factory.md", "installer/README.md"]
+    adrs: ["0131", "0209"]
+    terms: ["Local Factory", "Factory Installer"]
+    related: ["factory-backend-api", "factory-dashboard", "factory-installer"]
+
   - id: live-factory-stack
     name: Live Factory stack
     kind: compose-stack
