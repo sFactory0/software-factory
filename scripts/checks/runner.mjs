@@ -4,12 +4,22 @@
 //   incomplete  a declared prerequisite is missing, or tests were skipped; the evidence is missing, not passing
 //   covered     complete mode only: another check already runs these tests, so they are not repeated
 import {spawn} from "node:child_process";
-import {createWriteStream, mkdirSync, writeFileSync} from "node:fs";
+import {createWriteStream, existsSync, mkdirSync, writeFileSync} from "node:fs";
 import path from "node:path";
 import {checksFor, SUBSYSTEMS} from "./registry.mjs";
 import {prerequisiteCache, unmetPrerequisites} from "./prerequisites.mjs";
 
 export const EXIT = Object.freeze({passed: 0, failed: 1, incomplete: 2});
+
+/**
+ * Makes `directory` a Docker configuration with no credentials (`config.json` holds `{}`), so pulls are anonymous. The
+ * directory is created if needed; an existing configuration is left as it is (ADR 0187 decision 5).
+ */
+export function ensureAnonymousDockerConfig(directory) {
+  mkdirSync(directory, {recursive: true});
+  const file = path.join(directory, "config.json");
+  if (!existsSync(file)) writeFileSync(file, "{}\n");
+}
 
 export class UnknownSubsystemError extends Error {}
 
@@ -106,7 +116,12 @@ export async function runChecks({checks, mode, repoRoot, logDir, probes = {}, ex
     }
     mkdirSync(path.dirname(logPath), {recursive: true});
     // Each check starts its log fresh so the file holds only the run that produced the result.
-    writeFileSync(logPath, `${check.label}\n`);
+    const exclusions = (check.excluded ?? []).map((item) => `excluded ${item.path}: ${item.reason}`);
+    writeFileSync(logPath, [check.label, ...exclusions].map((line) => `${line}\n`).join(""));
+    for (const line of exclusions) log(`  ${line}`);
+    for (const step of check.steps) {
+      if (step.env?.DOCKER_CONFIG) ensureAnonymousDockerConfig(step.env.DOCKER_CONFIG);
+    }
     let output = "";
     let failure = null;
     for (const [index, step] of check.steps.entries()) {

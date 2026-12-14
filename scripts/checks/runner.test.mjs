@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  ensureAnonymousDockerConfig,
   EXIT,
   runChecks,
   selectChecks,
@@ -133,4 +134,46 @@ test("a step environment adds its values and a null value removes an inherited v
   assert.deepEqual(stepEnvironment(inherited, {TZ: null, DEFAULT_TIMEZONE: null, EXTRA: "1"}), {PATH: "/bin", EXTRA: "1"});
   assert.deepEqual(stepEnvironment(inherited), inherited);
   assert.equal(inherited.TZ, "Asia/Kolkata", "the inherited environment is not modified");
+});
+
+test("an excluded test file is named in the check's output and log before its steps run", async () => {
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "check-runner-"));
+  try {
+    const checks = fixtureChecks().slice(0, 1).map((check) => ({...check, excluded: [{path: "tests/frozen_test.py", reason: "frozen by the ADR 0144 amendment"}]}));
+    const {exec, calls} = recordingExec();
+    const lines = [];
+    await runChecks({checks, mode: "complete", repoRoot: "/repo", logDir, probes: {node: okProbe}, exec, log: (line) => lines.push(line)});
+    assert.ok(lines.includes("  excluded tests/frozen_test.py: frozen by the ADR 0144 amendment"), "the check output must name the excluded file");
+    assert.match(fs.readFileSync(path.join(logDir, "tool--unit.log"), "utf8"), /excluded tests\/frozen_test\.py/);
+    assert.deepEqual(calls, ["unit-a", "unit-b"], "the check still runs its own steps");
+  } finally {
+    fs.rmSync(logDir, {recursive: true, force: true});
+  }
+});
+
+test("an anonymous Docker configuration is created empty, and an existing configuration is left as it is", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "docker-config-"));
+  try {
+    const directory = path.join(root, "nested", "docker-anonymous");
+    ensureAnonymousDockerConfig(directory);
+    assert.equal(fs.readFileSync(path.join(directory, "config.json"), "utf8"), "{}\n");
+    fs.writeFileSync(path.join(directory, "config.json"), '{"auths":{"registry.example":{}}}');
+    ensureAnonymousDockerConfig(directory);
+    assert.equal(fs.readFileSync(path.join(directory, "config.json"), "utf8"), '{"auths":{"registry.example":{}}}');
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a step that names an anonymous Docker configuration gets one before it runs", async () => {
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "check-runner-"));
+  try {
+    const directory = path.join(logDir, "docker-anonymous");
+    const checks = [{id: "tool:docker", subsystem: "tool", label: "docker", requires: ["node"], steps: [{cwd: "/repo", argv: ["docker-step"], env: {DOCKER_CONFIG: directory}}]}];
+    const {exec} = recordingExec();
+    await runChecks({checks, mode: "complete", repoRoot: "/repo", logDir, probes: {node: okProbe}, exec});
+    assert.equal(fs.readFileSync(path.join(directory, "config.json"), "utf8"), "{}\n");
+  } finally {
+    fs.rmSync(logDir, {recursive: true, force: true});
+  }
 });

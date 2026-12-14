@@ -52,3 +52,8 @@ Measured on the working tree of this change, before any commit:
 - A real prepared build of the dashboard: the first call built it in about 25 s; the second call reused it without running `next build`. Its standalone server started through the suite's own start helper and answered `/api/health`, `/testing`, and an authenticated automation route.
 
 Not verified here: a live Test Run. The GitHub fixture, the OpenCode sign-in, the automation base image, Chromium and ffmpeg are operator resources. The time a prepared build saves is measured only as build versus reuse in the run above, not as a Test Run's total.
+
+## Amendment (2026-12-14): anonymous Docker pulls, and frozen tests named in the output
+
+- The Docker steps (the sandbox suite, and the App Template packages and integration steps) run with `DOCKER_CONFIG` set to `.cache/checks/docker-anonymous`, an empty Docker configuration that the runner creates. Public image pulls are then anonymous, and the operator's Docker login cannot change a result. This extends decision 5.
+- While the Clean-Room Run is frozen ([ADR 0144](0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md) amendment), the sandbox suite leaves `sandboxes/tests/test_projects/test_clean_room_docker.py` out by name (`FROZEN_TESTS` in `scripts/checks/registry.mjs`). The check log and output name each excluded file. An exclusion is not a skip, so decision 3 still holds.

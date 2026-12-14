@@ -29,6 +29,14 @@ export const PREREQUISITES = Object.freeze({
   "resource-plane-dependencies": "Resource Plane dependencies (`pnpm install` at the repository root)",
 });
 
+/**
+ * Test files that the frozen Clean-Room Run (ADR 0144 amendment) keeps out of the sandbox suite. Each file stays in the
+ * repository, and the check output names it. It is not skipped, because a skip makes the check incomplete (ADR 0187 decision 3).
+ */
+export const FROZEN_TESTS = Object.freeze([
+  {path: "sandboxes/tests/test_projects/test_clean_room_docker.py", reason: "frozen by the ADR 0144 amendment; not run while the Clean-Room Run is frozen"},
+]);
+
 /** Expands `dir/*suffix` patterns (one `*` in the final segment) to sorted repository-relative paths. */
 export function expandPattern(repoRoot, pattern) {
   const directory = path.dirname(pattern);
@@ -65,6 +73,9 @@ export function developerChecks(repoRoot) {
   const python = path.join(venvBin, "python");
   const zensical = path.join(venvBin, "zensical");
   const at = (...parts) => path.join(repoRoot, ...parts);
+  // Docker steps pull through an empty Docker configuration, so the operator's Docker Hub login cannot change a result
+  // (ADR 0187 decision 5). The runner creates that configuration with no credentials.
+  const anonymousDocker = {DOCKER_CONFIG: at(".cache", "checks", "docker-anonymous")};
   // Every scripts/<directory>/*.test.mjs, the same set the sandbox pytest run covers (sandboxes/tests/test_dev_runner.py).
   const nodeTestFiles = scriptDirectories(repoRoot).flatMap((directory) => expandPattern(repoRoot, `${directory}/*.test.mjs`));
   const appTemplatePackages = ["web", "db", "auth", "styling", "storage"];
@@ -75,6 +86,7 @@ export function developerChecks(repoRoot) {
   const appTemplateEnv = {
     PATH: [pnpm12Bin, venvBin, process.env.PATH ?? ""].join(path.delimiter),
     REQUIRE_DOCKER_INTEGRATION: "1",
+    ...anonymousDocker,
   };
 
   return [
@@ -84,7 +96,13 @@ export function developerChecks(repoRoot) {
       label: "Sandbox Python suite (also runs the dev runner's Node tests and the documentation contracts)",
       requires: ["python-venv"],
       // The suite pins the factory's default timezone, so an operator's TZ or DEFAULT_TIMEZONE is removed for this step.
-      steps: [{cwd: repoRoot, argv: [python, "-m", "pytest", "-q", "-rs"], env: {TZ: null, DEFAULT_TIMEZONE: null}}],
+      // The frozen Clean-Room test file is left out by name and named in the output; a skip would make the check incomplete.
+      steps: [{
+        cwd: repoRoot,
+        argv: [python, "-m", "pytest", "-q", "-rs", ...FROZEN_TESTS.map((item) => `--ignore=${item.path}`)],
+        env: {TZ: null, DEFAULT_TIMEZONE: null, ...anonymousDocker},
+      }],
+      excluded: FROZEN_TESTS,
       reportsSkips: true,
     },
     {
