@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
@@ -52,9 +53,18 @@ def _state() -> dict:
 
 def _start() -> dict:
     pending = _auth.public_pending().get("pending")
-    if pending and float(pending.get("expires_at") or 0) > time.time():
-        return _auth.public_pending()
-    return _auth.start_device_flow()
+    if pending and _expires_later(pending.get("expires_at")):
+        return _state()
+    _auth.start_device_flow()
+    return _state()
+
+
+def _expires_later(value) -> bool:
+    """Compare the public ISO expiry without trusting a raw epoch."""
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp() > time.time()
+    except ValueError:
+        return False
 
 
 def _cancel() -> dict:

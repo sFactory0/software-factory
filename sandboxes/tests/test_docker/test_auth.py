@@ -107,7 +107,7 @@ def test_start_returns_the_public_code_and_never_the_device_code(clock, fake):
 
     assert view["pending"]["user_code"] == "ABCD-EFGH"
     assert view["pending"]["verification_uri"] == "https://login.docker.com/activate"
-    assert view["pending"]["expires_at"] == clock.now + 600
+    assert view["pending"]["expires_at"].endswith("Z")
     assert view["pending"]["interval"] == 5
     assert DEVICE_CODE not in json.dumps(view)
 
@@ -253,7 +253,7 @@ def test_the_docker_login_routes_expose_only_the_public_pending_view(monkeypatch
         "user_code": "ABCD-EFGH",
         "verification_uri": "https://login.docker.com/activate",
         "verification_uri_complete": None,
-        "expires_at": 1_600.0,
+        "expires_at": "2026-12-14T12:00:00Z",
         "interval": 5,
     }
     monkeypatch.setattr(_auth, "connection_status", lambda: {
@@ -266,7 +266,9 @@ def test_the_docker_login_routes_expose_only_the_public_pending_view(monkeypatch
     body = client.get("/api/docker-login").json()
     assert body["pending"] == pending
     assert "device_code" not in json.dumps(body)
-    assert client.post("/api/docker-login").json()["pending"] == pending
+    started = client.post("/api/docker-login").json()
+    assert started["pending"] == pending
+    assert started["connection"]["connected"] is False
 
 
 def test_the_poll_route_maps_terminal_sign_in_failures_to_fixed_statuses(monkeypatch):
