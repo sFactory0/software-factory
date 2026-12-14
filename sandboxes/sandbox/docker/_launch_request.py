@@ -52,8 +52,22 @@ def owner() -> str:
 
 
 def image_repository() -> str:
-    """The public GHCR repository that holds this Factory's environment images."""
-    return published_repository(_owner())
+    """The registry repository Docker Cloud may pull, defaulting to the published GHCR image.
+
+    Docker Cloud accepts only Docker Hub and ``dhi.io`` inline references, so a Factory
+    that runs there configures the Docker Hub mirror produced by the image workflow.
+    """
+    from sandbox.host_config import resolve
+
+    override = (resolve("docker_image_repository") or "").strip().rstrip("/")
+    if not override:
+        return published_repository(_owner())
+    if not (override.startswith("docker.io/") or override.startswith("ghcr.io/")):
+        raise DockerError(
+            "docker_image_repository must be a docker.io/<owner>/<repository> or "
+            "ghcr.io/<owner>/<repository> reference."
+        )
+    return override
 
 
 def image_tag(req: LaunchRequest) -> str:
