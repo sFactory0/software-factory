@@ -22,6 +22,7 @@
       "SWAP_GB": "4",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,docker,modal,react-native,sops,t3,xfce",
@@ -64,7 +65,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": 6080
+      "xfce_port": 6080,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -89,6 +91,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,modal,t3",
@@ -130,7 +133,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -153,6 +157,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,modal,sops,t3",
@@ -194,7 +199,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -216,6 +222,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,t3",
@@ -257,7 +264,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -278,6 +286,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
@@ -319,7 +328,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -341,6 +351,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
@@ -382,7 +393,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -406,6 +418,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,react-native,t3",
@@ -447,7 +460,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -474,6 +488,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,react-native,t3",
@@ -515,7 +530,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -541,6 +557,7 @@
       "GH_REPO": "owner/repo",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "repo-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
@@ -583,7 +600,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -605,6 +623,7 @@
       "RESUME_SNAPSHOT": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
@@ -641,7 +660,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -663,6 +683,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,sops,t3",
@@ -704,7 +725,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -725,6 +747,7 @@
       "NO_REPO": "1",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,t3",
@@ -766,7 +789,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -789,6 +813,7 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3",
@@ -830,7 +855,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -853,6 +879,7 @@
       "SWAP_GB": "8",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3",
@@ -894,7 +921,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -918,6 +946,7 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3,xfce",
@@ -960,7 +989,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": 3000
+      "xfce_port": 3000,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -985,6 +1015,7 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3,xfce",
@@ -1028,7 +1059,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": "pw",
-      "xfce_port": 6080
+      "xfce_port": 6080,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -1052,6 +1084,7 @@
       "SWAP_GB": "2",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
+      "WORKSTATION_ACCESS_FACTORY_HOST": "none",
       "WORKSTATION_ACCESS_GITHUB": "available",
       "WORKSTATION_BACKEND": "modal",
       "WORKSTATION_CAPABILITIES": "browser,cloudflare,docker,t3,xfce",
@@ -1095,7 +1128,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": "pw",
-      "xfce_port": 3000
+      "xfce_port": 3000,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [

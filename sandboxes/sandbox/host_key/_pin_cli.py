@@ -3,7 +3,7 @@
 The keys are fetched without being trusted. Confirmation is interactive (type ``yes``) or ``--confirm SHA256:...``,
 which must equal a fingerprint that was just fetched (the same idea as ``projects compare file --confirm``). Only
 confirmed public keys are stored. This machine's ``known_hosts`` is written first, so a fresh Factory Host can be
-pinned before its backend exists; then the Factory Config Store gets the same pin when it is reachable (ADR 0210).
+pinned before its backend exists; then the Factory Config Store gets the same pin when it is reachable (ADR 0211).
 """
 
 from __future__ import annotations

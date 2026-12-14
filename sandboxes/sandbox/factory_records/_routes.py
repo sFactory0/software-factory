@@ -1,4 +1,4 @@
-"""Operator-only Factory Config Record API: the pinned Factory Host key for CLI commands (ADR 0210).
+"""Operator-only Factory Config Record API: the pinned Factory Host key for CLI commands (ADR 0211).
 
 Sandbox credentials never reach these routes. A factory-repository sandbox receives the pin at launch, and a
 project sandbox has no access to the Factory Config Store.

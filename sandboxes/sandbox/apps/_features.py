@@ -40,12 +40,13 @@ class SandboxFeatures(BaseModel):
     testing: bool = False
     origin: FeaturesOrigin = "sandboxes"
     status: FeaturesStatus = "ready"
-    backend: Literal["modal", "openshell"] = "modal"
+    backend: Literal["modal", "openshell", "docker"] = "modal"
     device_id: str | None = None
     device_name: str | None = None
     t3: bool = False
     t3_url: str | None = None
     t3_pair_url: str | None = None
+    expires_at: str | None = None
     device_port: int | None = None
     providers: dict[str, str] = Field(default_factory=dict)
     provider_leases: list[dict[str, Any]] = Field(default_factory=list)
@@ -142,6 +143,7 @@ def features_from_launch(
         t3=t3,
         t3_url=response.t3_url,
         t3_pair_url=response.t3_pair_url,
+        expires_at=response.expires_at,
         device_port=response.device_port,
         providers=dict(response.providers),
         provider_leases=list(response.provider_leases),

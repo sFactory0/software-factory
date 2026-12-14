@@ -46,11 +46,14 @@ export function SandboxBackendSelect({
         >
           <option value="modal">Modal (cloud)</option>
           <option value="openshell">OpenShell (Trusted Device)</option>
+          <option value="docker">Docker Cloud (24h)</option>
         </select>
         <p className="text-[11px] text-muted mt-1">
           {backend === "openshell"
             ? "Runs the same Image Manifest on a Linux x86_64 Trusted Device using Docker."
-            : "Runs in a Modal gVisor or VM sandbox in the cloud."}
+            : backend === "docker"
+              ? "Docker Cloud uses the shared environment image, expires after 24 hours, and deletes the sandbox."
+              : "Runs in a Modal gVisor or VM sandbox in the cloud."}
         </p>
       </div>
       {backend === "openshell" && (
@@ -131,12 +134,13 @@ export function FreshDialogLaunchOptions({
   backend?: string;
   onChange: (next: LaunchOptionValues) => void;
 }) {
+  const nonModalBackend = backend === "openshell" || backend === "docker";
   const topLevel = FRESH_DIALOG_OPTIONS.filter(
     (option) =>
       option.name !== "profile" &&
       option.name !== "backend" &&
       option.name !== "backend_device" &&
-      (backend !== "openshell" || !MODAL_ONLY_OPTIONS.has(option.name)) &&
+      (!nonModalBackend || !MODAL_ONLY_OPTIONS.has(option.name)) &&
       option.dashboard.fresh_scope === scope &&
       !option.dashboard.applies_when,
   );

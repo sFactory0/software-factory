@@ -8,7 +8,7 @@ import pytest
 from connection_support import TUNNEL_TOKEN, age_key
 from host_config_support import ED25519, OTHER_ED25519, SECRET
 from sandbox import host_config
-from sandbox._launcher_secrets import build_sandbox_secrets
+from sandbox._launcher_secrets import LaunchSecrets, build_sandbox_secrets
 from sandbox.apps._store import set_default_store
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
@@ -37,7 +37,7 @@ def dotenv(tmp_path):
 
 def secrets(dotenv, **options):
     built = build_sandbox_secrets(dotenv, **options)
-    return built[0] if built else {}
+    return built.env
 
 
 def test_host_launch_secrets_use_store_values_over_dotenv_and_environment(host, dotenv, monkeypatch):
@@ -129,7 +129,7 @@ def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, **args
         raise RuntimeError("stop after secrets")
     monkeypatch.setattr("modal.Sandbox.create", stop_create)
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or LaunchSecrets(env={}, secrets=[]))
     if args.get("from_snapshot"):
         monkeypatch.setattr(
             "sandbox.snapshots.get_snapshot",

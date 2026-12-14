@@ -271,7 +271,7 @@ def import_records(request: Request) -> dict:
     config = CentralConfigStore(owner, token)
     try:
         report = _store().import_from(config)
-        # The Factory Config Store's Raw Notes and pinned key come from the same GitHub repository (ADR 0210).
+        # The Factory Config Store's Raw Notes and pinned key come from the same GitHub repository (ADR 0211).
         config_report = default_config_record_store().import_from(config)
         decisions = DecisionStore(get_default_store().database)
         imported = report.imported + config_report.imported

@@ -1,4 +1,4 @@
-"""The Factory Host's path and SHA-256 compare-and-swap store over one `factory.db` table (ADR 0180, ADR 0210).
+"""The Factory Host's path and SHA-256 compare-and-swap store over one `factory.db` table (ADR 0180, ADR 0211).
 
 Every Factory record is a file path with content and a content hash. Each area of the factory (the Project Store,
 the Factory Config Store) is a `FactoryRecordStore` over its own roots, so the two areas share one implementation

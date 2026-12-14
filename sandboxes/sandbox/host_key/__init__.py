@@ -1,4 +1,4 @@
-"""The Factory Host's SSH key is pinned once, kept in the Factory Config Store, and checked strictly (ADR 0143, ADR 0210).
+"""The Factory Host's SSH key is pinned once, kept in the Factory Config Store, and checked strictly (ADR 0143, ADR 0211).
 
 ``ensure_known_hosts`` is what ``build_ssh_cmd`` calls. ``host pin`` (``_pin_cli``) and ``doctor credentials``
 (``_doctor``) are imported on demand, because they import the deploy modules that import this package.

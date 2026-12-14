@@ -36,7 +36,7 @@ class RemoteProjectRecordStore:
     """A thin, allowlisted client for a Factory record API on a Factory Host or Local Factory.
 
     `api` names the route family: the Project Store (`/api/project-records`, the default) or the Factory
-    Config Store (`/api/config-records`, ADR 0210). Both keep the same read/write/delete contract.
+    Config Store (`/api/config-records`, ADR 0211). Both keep the same read/write/delete contract.
     """
 
     def __init__(

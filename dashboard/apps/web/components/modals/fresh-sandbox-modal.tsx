@@ -28,7 +28,21 @@ import { ProviderPlanPreview } from "./provider-plan-preview";
 import { FreshDialogLaunchOptions, ProfileOptionSelect, SandboxBackendSelect } from "./launch-option-controls";
 import { trustedDevicesApi } from "@/lib/trusted-devices-api";
 
-const ACTIVE_LAUNCH_KEY = "factory.openshell.active-launch";
+const ACTIVE_LAUNCH_KEYS = {
+  openshell: "factory.openshell.active-launch",
+  docker: "factory.docker.active-launch",
+} as const;
+
+type TrackedBackend = keyof typeof ACTIVE_LAUNCH_KEYS;
+
+const LAUNCH_APIS: Record<TrackedBackend, string> = {
+  openshell: "/api/sandbox-launches",
+  docker: "/api/docker-launches",
+};
+
+function trackedBackendName(backend: string): TrackedBackend | null {
+  return backend === "openshell" || backend === "docker" ? backend : null;
+}
 
 function activeLaunchStorage(): Storage | null {
   try {
@@ -38,16 +52,34 @@ function activeLaunchStorage(): Storage | null {
   }
 }
 
-function readActiveLaunch(): string | null {
-  return activeLaunchStorage()?.getItem(ACTIVE_LAUNCH_KEY) ?? null;
+function readActiveLaunch(backend: TrackedBackend): string | null {
+  return activeLaunchStorage()?.getItem(ACTIVE_LAUNCH_KEYS[backend]) ?? null;
 }
 
-function writeActiveLaunch(launchId: string): void {
-  activeLaunchStorage()?.setItem(ACTIVE_LAUNCH_KEY, launchId);
+function writeActiveLaunch(backend: TrackedBackend, launchId: string): void {
+  activeLaunchStorage()?.setItem(ACTIVE_LAUNCH_KEYS[backend], launchId);
 }
 
-function clearActiveLaunch(): void {
-  activeLaunchStorage()?.removeItem(ACTIVE_LAUNCH_KEY);
+function clearActiveLaunch(backend: TrackedBackend): void {
+  activeLaunchStorage()?.removeItem(ACTIVE_LAUNCH_KEYS[backend]);
+}
+
+/** Build the launch-option payload and force Docker/OpenShell onto their fixed shared-image defaults. */
+export function buildBackendOptionPayload(
+  values: LaunchOptionValues,
+  mode: "repo" | "standalone",
+  backend: string,
+  backendDevice: string,
+): LaunchOptionValues {
+  const payload = buildFreshOptionPayload(values, mode);
+  if (backend === "openshell" || backend === "docker") {
+    payload.vm = false;
+    payload.memory = null;
+    payload.profile = null;
+    payload.backend = backend;
+    payload.backend_device = backend === "openshell" ? backendDevice : null;
+  }
+  return payload;
 }
 
 function browserLaunchId(): string {
@@ -94,7 +126,13 @@ function FreshSandboxModalContent({
   const backend = typeof optionValues.backend === "string" ? optionValues.backend : "modal";
   const backendDevice = typeof optionValues.backend_device === "string" ? optionValues.backend_device : "";
   const openShell = backend === "openshell";
-  const launchBlocked = !openShell && modalLaunchBlocked;
+  const docker = backend === "docker";
+  // Docker Cloud and OpenShell are durable, non-Modal backends: no Modal launch gate, profile, or sign-in preview.
+  const nonModalBackend = openShell || docker;
+  const trackedBackend = trackedBackendName(backend);
+  const launchBlocked = !nonModalBackend && modalLaunchBlocked;
+  const [launchApi, setLaunchApi] = useState<string | null>(null);
+  const launchApiBase = launchApi ?? (trackedBackend ? LAUNCH_APIS[trackedBackend] : null);
   const [devices, setDevices] = useState<TrustedDevice[]>([]);
   const [devicesError, setDevicesError] = useState<string | null>(null);
   const [devicesLoading, setDevicesLoading] = useState(false);
@@ -163,16 +201,17 @@ function FreshSandboxModalContent({
   }, [openShell]);
 
   useEffect(() => {
-    if (!openShell) return;
-    const saved = readActiveLaunch();
+    if (!trackedBackend) return;
+    const saved = readActiveLaunch(trackedBackend);
     if (!saved) return;
+    const reconnectLabel = `Reconnecting to the ${trackedBackend === "docker" ? "Docker Cloud" : "OpenShell"} launch…`;
     let mounted = true;
     setLaunchId(saved);
     setSubmitting(true);
-    setLogs(["Reconnecting to the OpenShell launch…"]);
+    setLogs([reconnectLabel]);
     void (async () => {
       try {
-        const response = await fetch(`/api/sandbox-launches/${saved}`, { cache: "no-store" });
+        const response = await fetch(`${LAUNCH_APIS[trackedBackend]}/${saved}`, { cache: "no-store" });
         if (!response.ok) throw new Error("This launch is no longer available.");
         const record = (await response.json()) as {
           status: string;
@@ -182,30 +221,30 @@ function FreshSandboxModalContent({
         };
         if (!mounted) return;
         const seen = record.logs ?? [];
-        setLogs(seen.length ? seen : ["Reconnecting to the OpenShell launch…"]);
+        setLogs(seen.length ? seen : [reconnectLabel]);
         if (record.status === "ready" && record.response) {
-          clearActiveLaunch();
+          clearActiveLaunch(trackedBackend);
           setSubmitting(false);
           onLaunched(record.response, seen);
           return;
         }
         if (record.status === "failed") {
-          clearActiveLaunch();
+          clearActiveLaunch(trackedBackend);
           setSubmitting(false);
           setLogs([...seen, `❌ ${record.error || "The launch failed."}`]);
           return;
         }
         if (record.status === "cancelled" || record.status === "cleanup_pending") {
-          clearActiveLaunch();
+          clearActiveLaunch(trackedBackend);
           setSubmitting(false);
           setCancelled(true);
           setLogs([...seen, `🛑 ${record.error || "Launch cancelled."}`]);
           return;
         }
-        await followLaunchStream(saved, seen);
+        await followLaunchStream(LAUNCH_APIS[trackedBackend], saved, seen);
       } catch (error) {
         if (!mounted) return;
-        clearActiveLaunch();
+        clearActiveLaunch(trackedBackend);
         setSubmitting(false);
         setLogs((current) => [...current, `❌ ${error instanceof Error ? error.message : "Reconnect failed."}`]);
       }
@@ -215,14 +254,18 @@ function FreshSandboxModalContent({
     };
     // The stream is followed once per mount; handleLaunch follows its own request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openShell]);
+  }, [trackedBackend]);
 
-  async function followLaunchStream(id: string, initial: string[]) {
-    const response = await hostDirectFetch(`/api/sandbox-launches/${id}/stream`);
+  async function followLaunchStream(launchApi: string, id: string, initial: string[]) {
+    const response = await hostDirectFetch(`${launchApi}/${id}/stream`);
     if (!response.ok) throw new Error("The launch log could not be reopened.");
     const lines = [...initial];
     let finished = false;
     await consumeSseStream(response, (event) => {
+      if (event.type === "started") {
+        if (event.launch_api) setLaunchApi(event.launch_api);
+        return;
+      }
       if (event.type === "log") {
         lines.push(event.message);
         setLogs([...lines]);
@@ -230,14 +273,14 @@ function FreshSandboxModalContent({
       }
       if (event.type === "done") {
         finished = true;
-        clearActiveLaunch();
+        if (trackedBackend) clearActiveLaunch(trackedBackend);
         setSubmitting(false);
         onLaunched(event.response, [...lines]);
         return;
       }
       if (event.type === "cancelled") {
         finished = true;
-        clearActiveLaunch();
+        if (trackedBackend) clearActiveLaunch(trackedBackend);
         setSubmitting(false);
         setCancelling(false);
         setCancelled(true);
@@ -246,7 +289,7 @@ function FreshSandboxModalContent({
       }
       if (event.type === "cleanup_pending") {
         finished = true;
-        clearActiveLaunch();
+        if (trackedBackend) clearActiveLaunch(trackedBackend);
         setSubmitting(false);
         setCancelling(false);
         setCancelled(true);
@@ -256,7 +299,7 @@ function FreshSandboxModalContent({
       }
       if (event.type === "error") {
         finished = true;
-        clearActiveLaunch();
+        if (trackedBackend) clearActiveLaunch(trackedBackend);
         setSubmitting(false);
         setCancelling(false);
         setLogs([...lines, `❌ ${event.detail || "The launch failed."}`]);
@@ -275,7 +318,7 @@ function FreshSandboxModalContent({
     allProfilesState.data,
     profileState.data,
   );
-  const usageOverLimit = !openShell && isProfileUsageOverThreshold(recordedUsage);
+  const usageOverLimit = !nonModalBackend && isProfileUsageOverThreshold(recordedUsage);
   const acceptedUsage = acceptedProfile === profile;
   const [repo, setRepo] = useState(defaultRepository);
   const [githubBranch, setGithubBranch] = useState("main");
@@ -298,14 +341,14 @@ function FreshSandboxModalContent({
     acceptedUsage,
     submitting,
     launchBlocked,
-    openShell || Boolean(reviewedSignIns),
+    nonModalBackend || Boolean(reviewedSignIns),
   );
 
   useEffect(() => {
-    if (openShell) return;
+    if (nonModalBackend) return;
     void signInObserver.load(profile);
     return () => signInObserver.cancel();
-  }, [signInObserver, profile, openShell]);
+  }, [signInObserver, profile, nonModalBackend]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -330,24 +373,22 @@ function FreshSandboxModalContent({
       return;
     }
 
-    const requestId = openShell ? browserLaunchId() : null;
+    const requestBackend = trackedBackend;
+    const requestId = requestBackend ? browserLaunchId() : null;
+    const clearRequestedLaunch = () => {
+      if (requestBackend) clearActiveLaunch(requestBackend);
+    };
     setSubmitting(true);
     setCancelling(false);
     setCancelled(false);
-    if (requestId) {
+    setLaunchApi(null);
+    if (requestId && requestBackend) {
       setLaunchId(requestId);
-      writeActiveLaunch(requestId);
+      writeActiveLaunch(requestBackend, requestId);
     }
     const streamLogs: string[] = ["Initiating sandbox launch pipeline..."];
     setLogs(streamLogs);
-    const optionPayload = buildFreshOptionPayload(optionValues, mode);
-    if (openShell) {
-      optionPayload.vm = false;
-      optionPayload.memory = null;
-      optionPayload.profile = null;
-      optionPayload.backend = "openshell";
-      optionPayload.backend_device = backendDevice;
-    }
+    const optionPayload = buildBackendOptionPayload(optionValues, mode, backend, backendDevice);
 
     try {
       const res = await hostDirectFetch("/api/sandboxes/stream", {
@@ -367,7 +408,7 @@ function FreshSandboxModalContent({
       });
 
       if (!res.ok) {
-        clearActiveLaunch();
+        clearRequestedLaunch();
         const err = await extractApiError(res);
         throw new Error(err.message);
       }
@@ -377,36 +418,37 @@ function FreshSandboxModalContent({
       await consumeSseStream(res, (evt) => {
         if (evt.type === "started") {
           setLaunchId(evt.launch_id);
-          writeActiveLaunch(evt.launch_id);
+          if (requestBackend) writeActiveLaunch(requestBackend, evt.launch_id);
+          setLaunchApi(evt.launch_api || (requestBackend ? LAUNCH_APIS[requestBackend] : null));
         } else if (evt.type === "log") {
           streamLogs.push(evt.message);
           setLogs([...streamLogs]);
         } else if (evt.type === "done") {
           completed = true;
-          clearActiveLaunch();
+          clearRequestedLaunch();
           onLaunched(evt.response, [...streamLogs]);
         } else if (evt.type === "cancelled") {
           completed = true;
           wasCancelled = true;
-          clearActiveLaunch();
+          clearRequestedLaunch();
           setCancelled(true);
           streamLogs.push(`🛑 ${evt.detail || "Launch cancelled."}`);
           setLogs([...streamLogs]);
         } else if (evt.type === "cleanup_pending") {
           completed = true;
           wasCancelled = true;
-          clearActiveLaunch();
+          clearRequestedLaunch();
           setCancelled(true);
           streamLogs.push(`⚠️ ${evt.detail || "Cancellation requested; cleanup is pending on the device."}`);
           setLogs([...streamLogs]);
         } else if (evt.type === "error") {
-          clearActiveLaunch();
+          clearRequestedLaunch();
           throw new Error(evt.detail || "Fresh sandbox launch failed");
         }
       });
 
       if (!completed) {
-        if (openShell) {
+        if (requestBackend) {
           setLogs([...streamLogs, "⚠️ Connection closed. Reopen this dialog to resume the launch log."]);
         } else {
           throw new Error("Connection closed before provisioning completed.");
@@ -417,7 +459,7 @@ function FreshSandboxModalContent({
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
-      if (!openShell) await signInObserver.load(profile);
+      if (!requestBackend) await signInObserver.load(profile);
     } finally {
       setSubmitting(false);
       setCancelling(false);
@@ -425,11 +467,11 @@ function FreshSandboxModalContent({
   }
 
   async function handleCancelLaunch() {
-    if (!launchId || cancelling) return;
+    if (!launchId || !launchApiBase || cancelling) return;
     setCancelling(true);
     setLogs((current) => [...current, "Cancellation requested; stopping the launch and cleaning up…"]);
     try {
-      const response = await fetch(`/api/sandbox-launches/${launchId}/cancel`, { method: "POST" });
+      const response = await fetch(`${launchApiBase}/${launchId}/cancel`, { method: "POST" });
       if (!response.ok) {
         const err = await extractApiError(response);
         throw new Error(err.message);
@@ -522,7 +564,7 @@ function FreshSandboxModalContent({
               <p className="-mt-2 text-[11px] text-error" role="alert">{devicesError}</p>
             )}
 
-            {!openShell && (
+            {!nonModalBackend && (
               <>
                 <ProfileOptionSelect
                   profiles={profiles}
@@ -628,7 +670,7 @@ function FreshSandboxModalContent({
               onChange={setOptionValues}
             />
 
-            {!openShell && t3Connect.status === "signed_in" && (
+            {!nonModalBackend && t3Connect.status === "signed_in" && (
               <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">
                 <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => setT3ConnectChoice(event.currentTarget.checked)} />
                 <span><span className="font-medium text-ink">Link to T3 Connect</span><span className="block text-muted">Request an account link when this sandbox starts.</span></span>
@@ -637,7 +679,7 @@ function FreshSandboxModalContent({
 
             <BlockedNotice featureId="central-config-store" />
 
-            {openShell
+            {nonModalBackend
               ? <ProviderPlanPreview disabled={submitting} />
               : <LaunchSignInPreview view={signInView} profile={profile}
                   disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />}
@@ -719,7 +761,7 @@ function FreshSandboxModalContent({
         )}
 
         <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-hairline flex-shrink-0">
-          {openShell && submitting ? (
+          {nonModalBackend && submitting ? (
             <button
               type="button"
               disabled={cancelling}

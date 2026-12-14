@@ -1,0 +1,5 @@
+interface:
+  display_name: "Save Changes"
+  short_description: "Commit, open a PR, and merge the current work"
+policy:
+  allow_implicit_invocation: false

@@ -115,6 +115,14 @@ def test_the_launch_scope_delivers_only_to_the_factory_repository(config):
         assert all("SSH" not in key for key in project)
 
 
+def test_only_a_delivered_connection_counts_as_factory_host_access():
+    assert _factory_host.factory_host_delivered({
+        "RESOURCE_PLANE_SSH_HOST": HOST, "RESOURCE_PLANE_SSH_PRIVATE_KEY": PRIVATE_KEY,
+    })
+    assert not _factory_host.factory_host_delivered({"RESOURCE_PLANE_SSH_HOST": HOST})
+    assert not _factory_host.factory_host_delivered({"RESOURCE_PLANE_SSH_KEY": "/a/path"})
+
+
 def test_the_saved_connection_outranks_the_bootstrap_environment(config, monkeypatch):
     monkeypatch.setenv("RESOURCE_PLANE_SSH_HOST", "stale.example.com")
     monkeypatch.setenv("RESOURCE_PLANE_SSH_KEY", "/does/not/exist")

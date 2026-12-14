@@ -1,4 +1,4 @@
-"""The Factory Config Store on the Factory Host: roots, compare-and-swap, one-time import, operator-only API (ADR 0210)."""
+"""The Factory Config Store on the Factory Host: roots, compare-and-swap, one-time import, operator-only API (ADR 0211)."""
 
 from __future__ import annotations
 

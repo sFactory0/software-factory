@@ -1,4 +1,4 @@
-"""Unit and API tests for the Dashboard Scratchpad Raw Notes, held in the Factory Config Store (ADR 0095, ADR 0210)."""
+"""Unit and API tests for the Dashboard Scratchpad Raw Notes, held in the Factory Config Store (ADR 0095, ADR 0211)."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ class TestScratchpadHelpers(unittest.TestCase):
 
 
 class TestRawNoteStore(unittest.TestCase):
-    """Raw Notes are read, listed, committed and deleted on the Factory Host, never through GitHub (ADR 0210)."""
+    """Raw Notes are read, listed, committed and deleted on the Factory Host, never through GitHub (ADR 0211)."""
 
     def setUp(self):
         self.store = default_config_record_store()

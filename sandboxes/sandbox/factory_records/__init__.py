@@ -1,4 +1,4 @@
-"""The Factory Host's file records: the Project Store and the Factory Config Store (ADR 0180, ADR 0210).
+"""The Factory Host's file records: the Project Store and the Factory Config Store (ADR 0180, ADR 0211).
 
 Both areas share one path and SHA-256 compare-and-swap implementation over `factory.db`. Each area keeps its own
 roots: the Project Store holds `projects/` and `env/`, and the Factory Config Store holds `raw/` and

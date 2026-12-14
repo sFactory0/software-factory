@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from shared.t3_usage_sync import T3UsageSync
+from sandbox._launcher_secrets import LaunchSecrets
 from sandbox._sandbox_startup import CLAUDE_MANAGED_MEMORY, sandbox_defaults
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
@@ -118,7 +119,7 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     volume, bound = MagicMock(), []
 
     @contextmanager
@@ -156,7 +157,7 @@ def test_launcher_leaves_claude_subagent_model_unforced_for_fresh_and_restored_s
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     if from_snapshot:
         monkeypatch.setattr(
             "sandbox.snapshots.get_snapshot",

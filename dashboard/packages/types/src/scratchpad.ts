@@ -14,7 +14,7 @@ export const ScratchpadNoteSummaryViewSchema = z.object({
 });
 export type ScratchpadNoteSummaryView = z.infer<typeof ScratchpadNoteSummaryViewSchema>;
 
-/** The Raw Notes in the Factory Config Store (ADR 0210); there is no cached catalog to refresh. */
+/** The Raw Notes in the Factory Config Store (ADR 0211); there is no cached catalog to refresh. */
 export const ScratchpadCatalogResponseSchema = z.object({
   raw_directory: z.string().optional().default("raw"),
   raw: z.array(ScratchpadNoteSummaryViewSchema).optional().default([]),

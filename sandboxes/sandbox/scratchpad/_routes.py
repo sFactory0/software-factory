@@ -1,4 +1,4 @@
-"""FastAPI REST router for Dashboard Scratchpad Raw Notes, held in the Factory Config Store (ADR 0095, ADR 0210)."""
+"""FastAPI REST router for Dashboard Scratchpad Raw Notes, held in the Factory Config Store (ADR 0095, ADR 0211)."""
 
 from __future__ import annotations
 

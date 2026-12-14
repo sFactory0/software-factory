@@ -1,4 +1,4 @@
-"""The Factory Config Store: Raw Notes and the pinned Factory Host key, kept on the Factory Host (ADR 0210).
+"""The Factory Config Store: Raw Notes and the pinned Factory Host key, kept on the Factory Host (ADR 0211).
 
 The GitHub `config` repository keeps only the Caddy backup and the pre-migration archive. Nothing reads
 `raw/` or `factory-host/` from GitHub after the one-time import, which `POST /api/project-records/import` runs.

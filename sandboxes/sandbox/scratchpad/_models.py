@@ -1,4 +1,4 @@
-"""Raw Note values for the Dashboard Scratchpad, held in the Factory Config Store (ADR 0095, ADR 0210).
+"""Raw Note values for the Dashboard Scratchpad, held in the Factory Config Store (ADR 0095, ADR 0211).
 
 Only Raw Notes exist. The Scratchpad Catalog Cache of ADR 0095 is retired: the list and the bodies are read
 straight from the Factory Host, so there is no cached copy to refresh.

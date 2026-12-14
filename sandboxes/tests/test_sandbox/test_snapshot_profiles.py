@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from profile_pool_support import ABSENT, OWNER, MemoryBackend
+from sandbox._launcher_secrets import LaunchSecrets
 from sandbox.apps._store import FactoryStateStore
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
@@ -27,7 +28,7 @@ def launch_profiles(tmp_path, monkeypatch):
     monkeypatch.setattr("modal.Sandbox.create", create)
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     monkeypatch.setattr(
         "sandbox.snapshots.get_snapshot",
         lambda image_id, **_kw: {

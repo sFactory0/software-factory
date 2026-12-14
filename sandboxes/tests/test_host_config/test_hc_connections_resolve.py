@@ -108,13 +108,13 @@ def test_launch_secrets_use_the_store_and_derive_the_domain_only_when_a_token_is
     dotenv = tmp_path / ".env"
     dotenv.write_text(f"CLOUDFLARE_TUNNEL_TOKEN={OTHER_TUNNEL_TOKEN}\nSOPS_AGE_KEY={OTHER_AGE_KEY}\nDB_HOST_DOMAIN=stale.example.com\nKEPT=yes\n")
     monkeypatch.setenv("APPS_BASE_DOMAIN", "apps.example.com")
-    nothing = build_sandbox_secrets(dotenv, host_config=True)[0]
+    nothing = build_sandbox_secrets(dotenv, host_config=True).env
     # A store without these Connections removes their .env copies and any dead alias.
     assert "KEPT" not in nothing and not set(nothing) & {"CLOUDFLARE_TUNNEL_TOKEN", "SOPS_AGE_KEY", "AGE_PRIVATE_KEY", "DB_HOST_DOMAIN", "RESOURCE_PLANE_DOMAIN"}
     host.save("tunnel_token", TUNNEL_TOKEN)
     host.save("age_private_key", AGE_KEY)
     host.save("resource_plane_admin_token", ADMIN_TOKEN)
-    data = build_sandbox_secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")[0]
+    data = build_sandbox_secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory").env
     assert data["CLOUDFLARE_TUNNEL_TOKEN"] == TUNNEL_TOKEN and data["AGE_PRIVATE_KEY"] == AGE_KEY
     assert data["RESOURCE_PLANE_ADMIN_TOKEN"] == ADMIN_TOKEN and data["RESOURCE_PLANE_DOMAIN"] == "resources.apps.example.com"
     sources = json.loads(data["FACTORY_CREDENTIAL_SOURCES"])
@@ -122,7 +122,7 @@ def test_launch_secrets_use_the_store_and_derive_the_domain_only_when_a_token_is
     assert sources["AGE_PRIVATE_KEY"] == "dashboard"
     assert ADMIN_TOKEN not in data["FACTORY_CREDENTIAL_SOURCES"]
     host.save("resource_plane_domain", "rp.example.com")
-    assert build_sandbox_secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory")[0]["RESOURCE_PLANE_DOMAIN"] == "rp.example.com"
+    assert build_sandbox_secrets(dotenv, host_config=True, target_repository_name="example-org/software-factory", factory_repository="example-org/software-factory").env["RESOURCE_PLANE_DOMAIN"] == "rp.example.com"
     assert "SOPS_AGE_KEY" not in data and "DB_HOST_DOMAIN" not in data
 
 
@@ -132,4 +132,4 @@ def test_a_local_cli_launch_does_not_touch_the_store(config, tmp_path, monkeypat
     dotenv.write_text(f"AGE_PRIVATE_KEY={AGE_KEY}\nSOPS_AGE_KEY={AGE_KEY}\n")
     config.save("age_private_key", OTHER_AGE_KEY)
     # A project sandbox gets the recipient of the key the run holds, never the private key (ADR 0208 decision 1).
-    assert build_sandbox_secrets(dotenv)[0] == {"AGE_RECIPIENT": str(Identity.from_str(AGE_KEY).to_public())}
+    assert build_sandbox_secrets(dotenv).env == {"AGE_RECIPIENT": str(Identity.from_str(AGE_KEY).to_public())}

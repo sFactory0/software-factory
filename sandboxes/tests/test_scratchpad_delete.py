@@ -1,4 +1,4 @@
-"""Scratchpad Raw Note deletion through the Factory Config Store (ADR 0210)."""
+"""Scratchpad Raw Note deletion through the Factory Config Store (ADR 0211)."""
 
 from __future__ import annotations
 

@@ -26,8 +26,8 @@ options:
   -b GITHUB_BRANCH, --github-branch GITHUB_BRANCH
                         Git branch to checkout. Only branches are supported (not tags or commits).
                         Default: main
-  --backend BACKEND     Sandbox Backend to launch in: modal (default) or openshell on a qualified
-                        Trusted Device.
+  --backend BACKEND     Sandbox Backend to launch in: modal (default), openshell on a qualified
+                        Trusted Device, or docker in Docker Cloud.
   --backend-device BACKEND_DEVICE
                         Trusted Device id (or exact name) for --backend openshell.
   --full-clone          Clone complete Git commit history instead of default shallow clone

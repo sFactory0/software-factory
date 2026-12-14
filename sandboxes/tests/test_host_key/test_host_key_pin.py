@@ -113,7 +113,7 @@ def test_one_unmatched_confirm_refuses_the_whole_command():
 
 
 def test_an_unreachable_store_still_pins_this_machine_and_writes_nothing_to_the_store(capsys):
-    # The local file is written first, so a fresh Factory Host can be pinned before its backend exists (ADR 0210).
+    # The local file is written first, so a fresh Factory Host can be pinned before its backend exists (ADR 0211).
     code, store, calls = pin(["--confirm", ED.fingerprint], store=unreachable_store())
     assert code == 0 and calls["scan"] == 1 and store.writes == []
     assert known_hosts_path().read_text().splitlines() == [f"[{HOST}]:2222 {ED.key_type} {ED.key}"]

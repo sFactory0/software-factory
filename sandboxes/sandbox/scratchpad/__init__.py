@@ -1,4 +1,4 @@
-"""Dashboard Scratchpad: Raw Notes in the Factory Config Store (ADR 0095, ADR 0210). Issue Drafts live in ``sandbox.issues``."""
+"""Dashboard Scratchpad: Raw Notes in the Factory Config Store (ADR 0095, ADR 0211). Issue Drafts live in ``sandbox.issues``."""
 
 from ._github import resolve_github_context
 from ._models import ScratchpadNoteDetail, ScratchpadNoteSummary, ScratchpadSaveResult, ScratchpadSection

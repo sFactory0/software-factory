@@ -205,7 +205,7 @@ def test_malformed_json_and_http_error_details_are_consistent():
 
 
 def test_caddy_backup_uses_the_config_store_http_seam():
-    """Raw Notes and the pinned key left GitHub (ADR 0210); the Caddy backup still uses this transport."""
+    """Raw Notes and the pinned key left GitHub (ADR 0211); the Caddy backup still uses this transport."""
     from sandbox.caddy_store import commit_caddy_store_file, fetch_caddy_store_bundle
 
     remote = GitHubMemory()

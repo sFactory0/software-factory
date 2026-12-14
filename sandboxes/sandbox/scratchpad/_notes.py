@@ -1,4 +1,4 @@
-"""Raw Note reads, commits and deletes over the Factory Config Store (ADR 0095, ADR 0210)."""
+"""Raw Note reads, commits and deletes over the Factory Config Store (ADR 0095, ADR 0211)."""
 
 from __future__ import annotations
 

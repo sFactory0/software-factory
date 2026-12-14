@@ -2,7 +2,7 @@
 
 Project Feature Manifests, Comparison Reports, and Pending Decisions used to be files in the Central
 Config Store. Project environments (`env/<repo>/`) used to be there too. This module is the Project Store's
-view of the shared Factory record store (ADR 0210): it keeps the same file paths and compare-and-swap contract,
+view of the shared Factory record store (ADR 0211): it keeps the same file paths and compare-and-swap contract,
 so the existing manifest, comparison, decision, and environment stores keep their schemas and behavior while
 the Factory Host becomes the single source of truth. Encrypted environment files stay age ciphertext; only the
 Factory Host holds the keys that decrypt them.

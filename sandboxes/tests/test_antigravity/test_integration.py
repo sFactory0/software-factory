@@ -50,19 +50,19 @@ def test_host_overrides_old_dotenv_tokens_including_after_removal(service, signe
     dotenv = tmp_path / ".env"
     dotenv.write_text('ANTIGRAVITY_TOKENS=old-dotenv-token\nFACTORY_STATE_DB_PATH=private-host-path\n')
     try:
-        data = build_sandbox_secrets(dotenv, host_antigravity=True)[0]
+        data = build_sandbox_secrets(dotenv, host_antigravity=True).env
         account = json.loads(data["ANTIGRAVITY_TOKENS"])[0]
         assert account["instance_id"] == "antigravity"
         assert account["token"] == "private-refresh"
         assert "FACTORY_STATE_DB_PATH" not in data
         service.remove(account_id)
         logs = []
-        assert build_sandbox_secrets(dotenv, host_antigravity=True, log_cb=logs.append)[0]["ANTIGRAVITY_TOKENS"] == "[]"
+        assert build_sandbox_secrets(dotenv, host_antigravity=True, log_cb=logs.append).env["ANTIGRAVITY_TOKENS"] == "[]"
         assert "sign-in required" in logs[0]
         # Non-host/local and snapshot paths retain their existing configuration.
-        assert build_sandbox_secrets(dotenv)[0]["ANTIGRAVITY_TOKENS"] == "old-dotenv-token"
+        assert build_sandbox_secrets(dotenv).env["ANTIGRAVITY_TOKENS"] == "old-dotenv-token"
         monkeypatch.delenv("FACTORY_BACKEND_LOCAL")
-        assert build_sandbox_secrets(dotenv, host_antigravity=True)[0]["ANTIGRAVITY_TOKENS"] == "old-dotenv-token"
+        assert build_sandbox_secrets(dotenv, host_antigravity=True).env["ANTIGRAVITY_TOKENS"] == "old-dotenv-token"
     finally:
         set_default_store(None)
 

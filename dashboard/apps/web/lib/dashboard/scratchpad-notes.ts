@@ -29,7 +29,7 @@ export type SaveRawOutcome = { ok: true } | { ok: false; error: string };
 /**
  * Raw Notes in the Scratchpad: the listed notes, the selected note, the draft being typed, and
  * every flow that changes them (reload, select, delete, commit). Raw Notes live in the Factory
- * Config Store on the Factory Host, so a reload reads the host directly (ADR 0210). Callers edit
+ * Config Store on the Factory Host, so a reload reads the host directly (ADR 0211). Callers edit
  * the draft through `editRawDraft`; nothing outside the module writes the selection.
  */
 export interface ScratchpadNotes extends Observable<ScratchpadNotesState> {

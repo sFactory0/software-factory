@@ -17,6 +17,7 @@ KINDS = (
     "modal-vm-sandbox",
     "trusted-device",
     "openshell-sandbox",
+    "docker-sandbox",
     "factory-host",
     "unknown",
 )
@@ -26,12 +27,13 @@ KIND_LABELS = {
     "modal-vm-sandbox": "Modal VM Sandbox",
     "trusted-device": "Trusted Device",
     "openshell-sandbox": "OpenShell Development Sandbox",
+    "docker-sandbox": "Docker Cloud Development Sandbox",
     "factory-host": "Factory Host",
     "unknown": "Unknown workstation",
 }
 
-BACKENDS = ("modal", "native", "openshell", "host")
-ISOLATIONS = ("gvisor", "vm", "none", "docker")
+BACKENDS = ("modal", "native", "openshell", "docker", "host")
+ISOLATIONS = ("gvisor", "vm", "none", "docker", "container")
 
 DEVICE_CONFIG = Path(".config/software-factory/device.env")
 DEFAULT_CONTEXT_PATH = Path("/etc/factory/workstation.json")
@@ -130,8 +132,8 @@ class WorkstationContext:
             lines.append(f"- Unknown here: {', '.join(self.unknown)}")
         lines += [
             "",
-            "This identity describes where you run, not what you may access: a sandbox's "
-            "access is separate from its parent device's access.",
+            "Access lists what this workstation itself was given; nothing is inherited "
+            "from its parent device.",
         ]
         return "\n".join(lines) + "\n"
 
