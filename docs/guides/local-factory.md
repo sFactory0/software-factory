@@ -130,6 +130,10 @@ software-factory automations enable
 
 `autostart enable` installs a systemd **user** unit and enables lingering, so the stack starts when you sign in without root. `automations enable` starts the optional automation worker as a Compose profile; it needs the host Docker socket and the automation runtime image. Neither is part of the first-run path, and automation runs stop when the computer sleeps or shuts down.
 
+## Publishing the images
+
+Maintainers release the installed path from a merged `main` commit. Run the **Container Images** workflow for that commit, then the **Promote Local Factory Images** workflow with an immutable version and `latest=true`. Promotion retags the existing `sha-<commit>` digests; it does not rebuild, and its `require_public` gate fails the release unless the version tag pulls without a GHCR login. The [installer README](https://github.com/YoungMahesh/software-factory/blob/main/installer/README.md#release-images) has the exact `gh workflow run` commands, including the development-repository image overrides used for pre-release testing.
+
 ## Troubleshooting
 
 | Symptom | Check |
