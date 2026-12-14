@@ -475,11 +475,12 @@ print_install_banner() {
 }
 
 cmd_install() {
-	local dry_run=0 start_at_login=0
+	local dry_run=0 start_at_login=0 skip_pull="${FACTORY_SKIP_PULL:-0}"
 	while (($# > 0)); do
 		case $1 in
 		--dry-run) dry_run=1 ;;
 		--no-open) NO_OPEN=1 ;;
+		--skip-pull) skip_pull=1 ;;
 		--start-at-login) start_at_login=1 ;;
 		-h | --help)
 			cmd_help
@@ -523,9 +524,13 @@ cmd_install() {
 	install_self
 	link_command
 
-	info "Pulling images for tag ${VERSION}..."
-	if ! compose pull; then
-		die "Could not pull the images. Check network access and GHCR access (docker login ghcr.io), then re-run."
+	if [[ $skip_pull == 1 ]]; then
+		info "Skipping image pull; using local images (--skip-pull or FACTORY_SKIP_PULL=1)."
+	else
+		info "Pulling images for tag ${VERSION}..."
+		if ! compose pull; then
+			die "Could not pull the images. Check network access and GHCR access (docker login ghcr.io), then re-run."
+		fi
 	fi
 	compose up -d
 
@@ -634,6 +639,17 @@ cmd_status() {
 }
 
 cmd_open() {
+	while (($# > 0)); do
+		case $1 in
+		--no-open) NO_OPEN=1 ;;
+		-h | --help)
+			cmd_help
+			return 0
+			;;
+		*) die "Unknown open option '$1'. Run 'software-factory help'." ;;
+		esac
+		shift
+	done
 	require_platform
 	resolve_config
 	validate_ports
@@ -1024,6 +1040,9 @@ cmd_uninstall() {
 		else
 			rm -rf -- "$APP_DIR" "$DATA_DIR"
 		fi
+		if [[ -d $BIN_DIR ]]; then
+			rmdir -- "$BIN_DIR" 2>/dev/null || true
+		fi
 		info "Uninstalled Software Factory. Deleted ${APP_DIR} and ${DATA_DIR}."
 	else
 		info "Uninstalled Software Factory. Data is kept in ${DATA_DIR}."
@@ -1072,7 +1091,7 @@ Commands:
   stop               Stop the stack and keep data
   restart            Restart the stack and wait for the dashboard health check
   status             Show paths, URLs, login, tunnel, autostart and automations
-  open               Open the dashboard setup page, or print its URL
+  open [--no-open]   Open the dashboard setup page, or print its URL
   logs [service]     Follow container logs (all services by default)
   upgrade [--version <tag>]   Move to latest, or to one published tag
                      Pull and run another image tag, restore the old tag if health fails
@@ -1093,6 +1112,7 @@ Commands:
 
 Install options:
   --no-open          Do not open the browser
+  --skip-pull        Do not run 'docker compose pull' (use locally built images)
   --start-at-login   Enable the systemd user unit after a successful install
   --dry-run          Write the environment and Compose files, run no Docker commands
   --help             Show this help
@@ -1105,6 +1125,7 @@ Environment:
   FACTORY_DASHBOARD_PORT  Dashboard port (default: 3000)
   FACTORY_BACKEND_IMAGE / DASHBOARD_WEB_IMAGE / FACTORY_AUTOMATION_WORKER_IMAGE
                           Image overrides
+  FACTORY_SKIP_PULL=1     Skip 'docker compose pull' during install (local images)
   FACTORY_NO_OPEN=1       Do not open the browser
   XDG_BIN_HOME            Where the 'software-factory' command is linked (default: ~/.local/bin)
 
@@ -1137,7 +1158,7 @@ main() {
 	stop) cmd_stop ;;
 	restart) cmd_restart ;;
 	status) cmd_status ;;
-	open) cmd_open ;;
+	open) cmd_open "$@" ;;
 	logs) cmd_logs "$@" ;;
 	upgrade) cmd_upgrade "$@" ;;
 	tunnel) cmd_tunnel "$@" ;;

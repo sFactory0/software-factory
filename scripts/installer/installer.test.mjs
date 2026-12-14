@@ -174,6 +174,54 @@ test("install --dry-run writes 0600 files, 0700 directories, and reuses the pass
   });
 });
 
+test("install --skip-pull runs compose up without pulling, and the default still pulls", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    const log = fakeDocker(dirs);
+    writeShim(dirs, "curl", "exit 0");
+    const localImages = {
+      FACTORY_VERSION: "test",
+      FACTORY_BACKEND_IMAGE: "sf-local-backend:test",
+      DASHBOARD_WEB_IMAGE: "sf-local-dashboard:test",
+      FACTORY_DASHBOARD_PORT: "3100",
+      FACTORY_BACKEND_PORT: "8100",
+    };
+
+    const skipped = run(dirs, ["install", "--skip-pull", "--no-open"], localImages);
+    assert.equal(skipped.status, 0, combined(skipped));
+    assert.match(skipped.stdout, /Skipping image pull/);
+    let dockerCalls = fs.readFileSync(log, "utf8");
+    assert.ok(!dockerCalls.includes(" pull"), "install --skip-pull must not call compose pull");
+    assert.match(dockerCalls, / up -d/);
+    assert.ok(fs.readFileSync(dirs.envFile, "utf8").includes("FACTORY_BACKEND_IMAGE=sf-local-backend:test"));
+
+    const normal = run(dirs, ["install", "--no-open"], localImages);
+    assert.equal(normal.status, 0, combined(normal));
+    dockerCalls = fs.readFileSync(log, "utf8");
+    assert.ok(dockerCalls.includes(" pull"), "a normal install still pulls");
+
+    fs.rmSync(log, { force: true });
+    const skippedByEnv = run(dirs, ["install", "--no-open"], { ...localImages, FACTORY_SKIP_PULL: "1" });
+    assert.equal(skippedByEnv.status, 0, combined(skippedByEnv));
+    assert.match(skippedByEnv.stdout, /Skipping image pull/);
+    assert.ok(!fs.readFileSync(log, "utf8").includes(" pull"), "FACTORY_SKIP_PULL=1 must not call compose pull");
+  });
+});
+
+test("open --no-open prints the URL and unknown options are rejected", LINUX_ONLY, () => {
+  withSandbox((dirs) => {
+    fakeDocker(dirs);
+    writeShim(dirs, "xdg-open", "exit 0");
+    const opened = run(dirs, ["open", "--no-open"], { DISPLAY: ":99", FACTORY_NO_OPEN: "0" });
+    assert.equal(opened.status, 0, combined(opened));
+    assert.match(opened.stdout, /Open http:\/\/127\.0\.0\.1:3000\/setup to finish setup\./);
+    assert.ok(!opened.stdout.includes("Opening "), "open --no-open must not launch a browser");
+
+    const unknown = run(dirs, ["open", "--bogus"]);
+    assert.notEqual(unknown.status, 0);
+    assert.match(combined(unknown), /Unknown open option '--bogus'/);
+  });
+});
+
 test("a non-x86_64 machine is refused with a clear message", LINUX_ONLY, () => {
   withSandbox((dirs) => {
     writeShim(dirs, "uname", 'case "$1" in\n-m) echo aarch64 ;;\n-s) echo Linux ;;\n*) echo Linux ;;\nesac');

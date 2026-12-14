@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/YoungMahesh/software-factory/main/i
 
 The installer pulls `${FACTORY_VERSION:-latest}` images, waits up to 180 seconds for `GET /api/health`, then opens `http://127.0.0.1:3000/setup` when a graphical session exists. `--no-open` or `FACTORY_NO_OPEN=1` prints the URL instead. It installs itself at `$FACTORY_APP_DIR/install.sh` and links `software-factory` into `${XDG_BIN_HOME:-$HOME/.local/bin}`. When piped, it saves a copy of the published script (or `FACTORY_INSTALLER_URL`) so later commands keep working.
 
-Install options: `--no-open`, `--start-at-login`, `--dry-run` (writes the environment and Compose files, runs no Docker command and touches no network), `--help`.
+Install options: `--no-open`, `--skip-pull` (use locally built images without `docker compose pull`), `--start-at-login`, `--dry-run` (writes the environment and Compose files, runs no Docker command and touches no network), `--help`.
 
 ## Commands
 
@@ -35,7 +35,7 @@ Install options: `--no-open`, `--start-at-login`, `--dry-run` (writes the enviro
 | `software-factory` / `install` | Install and start, generating the login once. |
 | `start`, `stop`, `restart` | Lifecycle of the core stack. `stop` keeps data. |
 | `status` | Paths, URLs, login, tunnel, autostart, and automation state. |
-| `open` | Open (or print) the setup page. |
+| `open [--no-open]` | Open (or print) the setup page. |
 | `logs [service]` | Follow container logs. |
 | `upgrade [--version <tag>]` | Move to `latest` or one published tag, pull, restart, wait for health; restore the previous tag if health fails. |
 | `tunnel set\|clear\|status` | Cloudflare Tunnel configuration. |
@@ -93,5 +93,18 @@ node --test scripts/installer/installer.test.mjs
 ```
 
 The tests use temporary HOME/XDG trees and PATH shims; they need no Docker daemon, network, or root, and the `docker compose config` check is skipped when the Compose CLI is absent. `installer/docker-compose.local.yml` is the readable copy of the Compose file embedded in `install.sh`. Change both together: the test compares them byte for byte and validates the checked-in copy with `docker compose config`.
+
+To run the installed stack from images built in this checkout, set the image overrides and skip the registry pull:
+
+```sh
+docker build -f sandboxes/Dockerfile --target api -t sf-local-backend:test .
+docker build -f dashboard/Dockerfile --target runner -t sf-local-dashboard:test dashboard
+FACTORY_VERSION=test \
+FACTORY_BACKEND_IMAGE=sf-local-backend:test \
+DASHBOARD_WEB_IMAGE=sf-local-dashboard:test \
+  bash installer/install.sh install --skip-pull --no-open
+```
+
+`--skip-pull` (or `FACTORY_SKIP_PULL=1`) skips only `docker compose pull`; a normal install still pulls the published images.
 
 Deliberately out of scope: macOS and native Windows, deploying a Factory Host, the Resources Dashboard, the Deployment Dashboard, Hosted Apps, the VPS Caddy ingress, the external `dbhost-network`, the T3 host, and the testing worker.
