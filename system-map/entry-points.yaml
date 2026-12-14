@@ -474,6 +474,16 @@ entries:
     adrs: ["0112", "0179", "0185"]
     terms: ["Factory Backend", "Factory Dashboard"]
 
+  - id: local-factory-images-release-workflow
+    name: Local Factory Images Release workflow
+    kind: ci-workflow
+    summary: "Manual GitHub Actions workflow that promotes verified commit-tagged Local Factory images to an immutable version tag and latest on GHCR, with an optional anonymous-pull gate."
+    code: [".github/workflows/images-release.yml"]
+    docs: ["installer/README.md", "docs/guides/local-factory.md"]
+    adrs: ["0179", "0209"]
+    terms: ["Factory Installer", "Local Factory"]
+    related: ["images-workflow", "factory-installer"]
+
   - id: openshell-image-workflow
     name: Development Sandbox Environment Image workflow
     kind: ci-workflow

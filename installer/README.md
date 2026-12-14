@@ -107,4 +107,20 @@ DASHBOARD_WEB_IMAGE=sf-local-dashboard:test \
 
 `--skip-pull` (or `FACTORY_SKIP_PULL=1`) skips only `docker compose pull`; a normal install still pulls the published images.
 
+## Release images
+
+The installer defaults to `ghcr.io/youngmahesh/software-factory-factory-backend:latest` and `ghcr.io/youngmahesh/software-factory-dashboard-web:latest`, with the optional automation worker at the same tag. Publish a release in two manual steps:
+
+1. Run the **Container Images** workflow (`.github/workflows/images.yml`) for the full commit and `stack=dashboard`. It builds `sha-<commit>` images for the backend, dashboard, automation worker and the other dashboard-stack services.
+2. Run the **Promote Local Factory Images** workflow (`.github/workflows/images-release.yml`) with that commit, an immutable version such as `v0.1.0`, and `latest=true`. It retags the existing digests; it does not rebuild. Keep `require_public=true` for a user-facing release: the workflow fails unless the version tag pulls anonymously, because the installer never asks for a GHCR login.
+
+Run both from the repository that owns the images: `YoungMahesh/software-factory` publishes the `youngmahesh` images, and `sFactory0/software-factory` publishes `sfactory0` images for pre-release testing. The `sfactory0` packages must be made public in GitHub → Packages for an anonymous pull, or the test computer needs `docker login ghcr.io`; set `FACTORY_BACKEND_IMAGE` and `DASHBOARD_WEB_IMAGE` to the `sfactory0` references in that case.
+
+```sh
+gh workflow run images.yml --repo YoungMahesh/software-factory \
+  -f commit=<full-commit-sha> -f stack=dashboard
+gh workflow run images-release.yml --repo YoungMahesh/software-factory \
+  -f commit=<full-commit-sha> -f version=v0.1.0 -f latest=true -f require_public=true
+```
+
 Deliberately out of scope: macOS and native Windows, deploying a Factory Host, the Resources Dashboard, the Deployment Dashboard, Hosted Apps, the VPS Caddy ingress, the external `dbhost-network`, the T3 host, and the testing worker.
