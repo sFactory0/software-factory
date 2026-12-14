@@ -65,7 +65,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": 6080
+      "xfce_port": 6080,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -132,7 +133,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -197,7 +199,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -261,7 +264,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -324,7 +328,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -388,7 +393,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -454,7 +460,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -523,7 +530,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -592,7 +600,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -651,7 +660,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -715,7 +725,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -778,7 +789,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "gvisor",
     "unencrypted_ports": [
@@ -843,7 +855,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -908,7 +921,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": null
+      "xfce_port": null,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -975,7 +989,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": null,
-      "xfce_port": 3000
+      "xfce_port": 3000,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -1044,7 +1059,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": "pw",
-      "xfce_port": 6080
+      "xfce_port": 6080,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [
@@ -1112,7 +1128,8 @@
       "t3_persist": true,
       "t3_port": 3775,
       "xfce_password": "pw",
-      "xfce_port": 3000
+      "xfce_port": 3000,
+      "expires_at": null
     },
     "runtime": "vm",
     "unencrypted_ports": [

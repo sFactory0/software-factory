@@ -18,6 +18,8 @@ def include_routers(router) -> None:
     from sandbox.decisions import decisions_router
     from sandbox.deployments._api import router as dashboard_deploy_router
     from sandbox.device_signins import create_router as create_device_signins_router
+    from sandbox.docker._api import router as docker_launches_router
+    from sandbox.docker._login_routes import router as docker_login_router
     from sandbox.docs_deploy import docs_deploy_router
     from sandbox.host_config import modal_profiles_router
     from sandbox.github_app._routes import management_router as github_app_router
@@ -102,6 +104,8 @@ def include_routers(router) -> None:
         antigravity_router,
         opencode_router,
         openshell_launches_router,
+        docker_launches_router,
+        docker_login_router,
         context7_login_router,
         modal_profiles_router,
         host_config_router,

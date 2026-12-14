@@ -26,7 +26,7 @@ SECTION_KINDS = {
         "host-file", "sandbox-file",
     ),
     "runtimes": (
-        "modal-runtime", "openshell-backend", "factory-host-service", "vercel-project",
+        "modal-runtime", "openshell-backend", "docker-backend", "factory-host-service", "vercel-project",
         "cloudflare-pages", "vps-service", "container-image", "agent-provider", "local-service",
     ),
     "registries": ("factory-registry", "recorded-yaml", "data-file"),
