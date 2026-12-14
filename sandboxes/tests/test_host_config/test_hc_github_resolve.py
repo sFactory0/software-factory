@@ -10,7 +10,7 @@ from sandbox.apps._github_repos import CachedGitHubRepo
 from sandbox.apps._store import set_default_store
 from sandbox.config import default_org
 from sandbox.host_config import _github_verify
-from sandbox.scratchpad import resolve_config_repo_context
+from sandbox.scratchpad import resolve_github_context
 
 
 @pytest.fixture(autouse=True)
@@ -103,13 +103,13 @@ def test_scratchpad_and_issues_resolve_the_saved_access_and_explain_a_gap(host, 
     monkeypatch.setenv("GH_ORG_NAME", "stale")
     monkeypatch.setenv("GITHUB_TOKEN", OTHER_TOKEN)
     with pytest.raises(ValueError, match="organization is not configured.*Factory Settings > Connections"):
-        resolve_config_repo_context()
+        resolve_github_context()
     host.save("gh_org_name", "acme")
     with pytest.raises(ValueError, match="GitHub is not connected.*Factory Settings > Connections"):
-        resolve_config_repo_context()
+        resolve_github_context()
     host.save("gh_token", TOKEN)
-    assert resolve_config_repo_context() == ("acme", TOKEN)
-    assert resolve_config_repo_context(org_name="other", gh_token="explicit") == ("other", "explicit")
+    assert resolve_github_context() == ("acme", TOKEN)
+    assert resolve_github_context(org_name="other", gh_token="explicit") == ("other", "explicit")
 
 
 def test_sandboxes_launched_from_a_host_receive_the_saved_token_and_organization(host, tmp_path, monkeypatch):

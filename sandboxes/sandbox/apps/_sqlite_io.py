@@ -13,7 +13,6 @@ from pydantic import BaseModel
 
 from ._github_repos import RepositoryCatalogCache
 from ._models import FactoryAppRecord, LaunchRequestRecord
-from ._scratchpad_cache import ScratchpadCatalogCache
 
 if TYPE_CHECKING:
     from ._sqlite import SqlStateMixin
@@ -170,7 +169,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
 
         singleton_specs = (
             ("github_repos", root / "github-repos.json", RepositoryCatalogCache, ""),
-            ("scratchpad_catalog", root / "scratchpad-catalog.json", ScratchpadCatalogCache, ""),
             ("quotas", root / "quotas.json", QuotaState, ""),
         )
         for name, file_path, model_cls, fallback_ts in singleton_specs:

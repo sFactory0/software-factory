@@ -7,7 +7,7 @@ entries:
     summary: "The shared HTTP Basic login from WEB_UI_USERNAME and WEB_UI_PASSWORD, checked by Next.js middleware in the Factory Dashboard, Deployment Dashboard and Resources Dashboard and by the Factory Backend and Deployment Backend; the Factory Installer generates the Local Factory pair once and reuses it."
     code: [dashboard/apps/web/middleware.ts, dashboard/apps/web/lib/auth.ts, dashboard/apps/web/lib/control-plane.ts, dashboard-deployer/middleware.ts, resource-plane/apps/web/middleware.ts, resource-plane/apps/web/lib/auth-middleware.ts, sandboxes/sandbox/_auth.py, sandboxes/sandbox/deployment_host/_server.py]
     docs: [docs/guides/control-plane.md, docs/guides/local-factory.md, docs/reference/environment.md, dashboard/README.md, dashboard-deployer/README.md, resource-plane/README.md]
-    adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0209"]
+    adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0209", "0210"]
     terms: [Factory Dashboard, Deployment Dashboard, Resources Dashboard, Factory Backend, Deployment Backend]
     related: [auth-host-direct-transfer-grant, auth-sandbox-project-record-credential, auth-credentials-transfer]
 
@@ -37,7 +37,7 @@ entries:
     summary: "A stateless HMAC grant, valid for at most five minutes and bound to one method and one bulk path, that the dashboard BFF mints for a browser and the Factory Host API accepts only on its allowlisted bulk routes."
     code: [sandboxes/sandbox/host_api/_grants.py, sandboxes/sandbox/host_api/_routes.py, sandboxes/sandbox/_auth.py, dashboard/apps/web/lib/host-direct.ts]
     docs: [docs/guides/control-plane.md, dashboard/README.md]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0210"]
     terms: [Direct-transfer grant, Host API origin]
     related: [auth-dashboard-login]
 
@@ -47,7 +47,7 @@ entries:
     summary: "The global bearer credential that authorizes Resource Plane MCP and stdio administration, checked by the Resource Plane web app and kept on the Factory Host as a Connection."
     code: [resource-plane/apps/web/services/admin-token.ts, resource-plane/apps/web/lib/auth-middleware.ts, resource-plane/apps/web/routes/mcp.ts, resource-plane/apps/web/mcp/stdio.ts, resource-plane/apps/web/app/mcp/route.ts, resource-plane/apps/web/app/api/mcp/route.ts]
     docs: [resource-plane/README.md, resource-plane/docs/adr/0008-global-admin-token-for-mcp.md, docs/reference/environment.md]
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0210"]
     terms: [Admin Token, Connection, Resource Plane]
     related: [auth-credentials-transfer, auth-dashboard-login]
 
@@ -57,7 +57,7 @@ entries:
     summary: "The SSH client key and the operator-confirmed Pinned Host Key that factory tooling uses for every SSH command to the Factory Host, checking the host key strictly on each connection."
     code: [sandboxes/sandbox/host_key/, sandboxes/sandbox/_infra_helpers.py]
     docs: [docs/guides/cli.md, docs/guides/deployment-backend.md, docs/reference/environment.md]
-    adrs: ["0003", "0083", "0143", "0185"]
+    adrs: ["0003", "0083", "0143", "0185", "0210"]
     terms: [Pinned Host Key, Factory Host, Factory Host Connection]
     related: [auth-sandbox-ssh-key, auth-tailnet-host-sign-in, auth-trusted-device-enrollment]
 
@@ -257,7 +257,7 @@ entries:
     summary: "The passphrase-encrypted age file that moves Connections and host-held Sign-ins, which needs the dashboard login typed again and a passphrase for each direction."
     code: [sandboxes/sandbox/credentials_transfer/, sandboxes/sandbox/age_passphrase.py]
     docs: [docs/guides/control-plane.md, docs/reference/environment.md]
-    adrs: ["0132", "0185"]
+    adrs: ["0132", "0185", "0210"]
     terms: [Credentials Transfer, Connection, Settings Export]
     related: [auth-dashboard-login, auth-resource-plane-admin-token]
   - id: auth-google-drive-backup-connection

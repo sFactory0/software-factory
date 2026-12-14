@@ -1,0 +1,131 @@
+"""The Factory Config Store on the Factory Host: roots, compare-and-swap, one-time import, operator-only API (ADR 0210)."""
+
+from __future__ import annotations
+
+import base64
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sandbox.config_store import ConfigStoreHTTPError, StoredFile
+from sandbox.factory_db import FactoryDatabase
+from sandbox.factory_records import KNOWN_HOSTS_PATH, ConfigRecordStore
+from sandbox.projects._record_store import ProjectRecordStore
+from sandbox.web import app
+
+
+class FakeConfigRepository:
+    """The old GitHub config repository as the one-time import reads it."""
+
+    def __init__(self, files: dict[str, bytes], listings: dict[str, list[dict]]):
+        self.files, self.listings = files, listings
+
+    def list_directory(self, path: str) -> list[dict]:
+        return list(self.listings.get(path, []))
+
+    def read(self, path: str) -> StoredFile | None:
+        content = self.files.get(path)
+        return None if content is None else StoredFile(path, content, "github-sha")
+
+
+@pytest.fixture
+def database(tmp_path) -> FactoryDatabase:
+    return FactoryDatabase(tmp_path / "factory.db")
+
+
+@pytest.fixture
+def config(database) -> ConfigRecordStore:
+    return ConfigRecordStore(database)
+
+
+def test_each_area_sees_only_its_own_roots(database, config):
+    projects = ProjectRecordStore(database)
+    config.write("raw/note.md", b"raw", "add")
+    config.write(KNOWN_HOSTS_PATH, b"pin", "add")
+    projects.write("projects/app/features.yml", b"features", "create")
+
+    assert sorted(entry["path"] for entry in config.list_tree()) == ["factory-host/known_hosts", "raw/note.md"]
+    assert [entry["path"] for entry in projects.list_tree()] == ["projects/app/features.yml"]
+    assert config.list_directory("raw") == [{"name": "note.md", "type": "file"}]
+    assert projects.list_directory("projects") == [{"name": "app", "type": "dir"}]
+
+
+@pytest.mark.parametrize("path", ["projects/app/features.yml", "env/app/default.env", "../raw/x.md", "raw/../x.md", "/raw/x.md", "raw"])
+def test_paths_outside_the_config_roots_are_refused(config, path):
+    with pytest.raises(ValueError):
+        config.write(path, b"x", "add")
+
+
+def test_compare_and_swap_refuses_a_second_create_a_stale_write_and_a_stale_delete(config):
+    first = config.write("raw/note.md", b"one", "add")
+    with pytest.raises(ConfigStoreHTTPError) as exists:
+        config.write("raw/note.md", b"two", "add")
+    assert exists.value.status == 409
+    with pytest.raises(ConfigStoreHTTPError):
+        config.write("raw/note.md", b"two", "update", expected_sha="not-the-sha")
+    config.write("raw/note.md", b"two", "update", expected_sha=first.sha)
+    with pytest.raises(ConfigStoreHTTPError):
+        config.delete("raw/note.md", first.sha, "delete")
+    assert config.read("raw/note.md").content == b"two"
+
+
+def test_one_time_import_copies_raw_notes_and_the_pin_then_reports_conflicts(config):
+    github = FakeConfigRepository(
+        files={
+            "raw/a.md": b"alpha",
+            "raw/b.md": b"bravo",
+            KNOWN_HOSTS_PATH: b"host line\n",
+        },
+        listings={"raw": [{"name": "a.md", "type": "file"}, {"name": "b.md", "type": "file"}]},
+    )
+    first = config.import_from(github)
+    assert (first.imported, first.skipped, first.conflicts) == (3, 0, ())
+    assert config.read("raw/a.md").content == b"alpha"
+
+    again = config.import_from(github)
+    assert (again.imported, again.skipped, again.conflicts) == (0, 3, ())
+
+    config.write("raw/b.md", b"edited on the host", "edit", expected_sha=config.read("raw/b.md").sha)
+    github.files["raw/b.md"] = b"changed in GitHub"
+    conflicted = config.import_from(github)
+    assert conflicted.conflicts == ("raw/b.md",)
+    assert config.read("raw/b.md").content == b"edited on the host"
+
+
+@pytest.fixture
+def operator(monkeypatch, tmp_path):
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "private-password")
+    token = base64.b64encode(b"operator:private-password").decode("ascii")
+    return TestClient(app, headers={"Authorization": f"Basic {token}"})
+
+
+def test_the_config_api_round_trips_a_pin_for_the_operator(operator):
+    content = base64.b64encode(b"host line\n").decode("ascii")
+    created = operator.put(f"/api/config-records/{KNOWN_HOSTS_PATH}", json={"content": content})
+    assert created.status_code == 200, created.text
+    sha = created.json()["sha"]
+
+    listed = operator.get("/api/config-records", params={"directory": "factory-host"})
+    assert listed.json() == {"entries": [{"name": "known_hosts", "type": "file"}]}
+    read = operator.get(f"/api/config-records/{KNOWN_HOSTS_PATH}")
+    assert base64.b64decode(read.json()["content"]) == b"host line\n"
+
+    stale = operator.put(f"/api/config-records/{KNOWN_HOSTS_PATH}", json={"content": content, "expected_sha": "old"})
+    assert stale.status_code == 409
+    assert operator.request("DELETE", f"/api/config-records/{KNOWN_HOSTS_PATH}", json={"expected_sha": sha}).status_code == 204
+    assert operator.get(f"/api/config-records/{KNOWN_HOSTS_PATH}").status_code == 404
+
+
+def test_the_config_api_refuses_paths_outside_its_roots(operator):
+    content = base64.b64encode(b"x").decode("ascii")
+    response = operator.put("/api/config-records/projects/app/features.yml", json={"content": content})
+    assert response.status_code == 400
+    assert operator.get("/api/config-records", params={"directory": "env"}).status_code == 400
+
+
+def test_the_config_api_needs_operator_credentials(monkeypatch):
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "private-password")
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/config-records", params={"directory": "raw"}).status_code == 401

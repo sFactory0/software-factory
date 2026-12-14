@@ -29,7 +29,7 @@ function dashboardWithDefaultRepository(default_repository: string | null) {
     initial: {
       factorySettings: { settings: { default_repository } as never, catalog },
       scratchpadNotes: {
-        catalog: { config_repo: "sFactory0/config", refreshed_at: null, raw_directory: "raw", raw: [{}, {}] as never },
+        catalog: { raw_directory: "raw", raw: [{}, {}] as never },
       },
     },
   });

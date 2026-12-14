@@ -29,10 +29,15 @@ from sandbox.config_store import (
 
 Request = Callable[[str, str, dict[str, Any] | None], tuple[int, Any]]
 _TIMEOUT_SECONDS = 20.0
+PROJECT_RECORD_API = "/api/project-records"
 
 
 class RemoteProjectRecordStore:
-    """A thin, allowlisted client for `/api/project-records` on a Factory Host or Local Factory."""
+    """A thin, allowlisted client for a Factory record API on a Factory Host or Local Factory.
+
+    `api` names the route family: the Project Store (`/api/project-records`, the default) or the Factory
+    Config Store (`/api/config-records`, ADR 0210). Both keep the same read/write/delete contract.
+    """
 
     def __init__(
         self,
@@ -42,10 +47,12 @@ class RemoteProjectRecordStore:
         *,
         token: str | None = None,
         request: Request | None = None,
+        api: str = PROJECT_RECORD_API,
     ):
         self.endpoint = endpoint.rstrip("/")
         self.username, self.password = username, password
         self.token = token
+        self.api = api
         self._request = request or self._http_request
 
     def _http_request(
@@ -62,7 +69,7 @@ class RemoteProjectRecordStore:
                 response = client.request(method, url, json=payload)
         except httpx.HTTPError as exc:
             raise ConfigStoreError(
-                f"Factory Project API request failed: {type(exc).__name__}"
+                f"Factory record API request failed: {type(exc).__name__}"
             ) from None
         try:
             body = response.json() if response.content else {}
@@ -83,7 +90,7 @@ class RemoteProjectRecordStore:
                 raise ConfigStoreHTTPError(status, body, path)
             message = body.get("detail") if isinstance(body, dict) else None
             raise ConfigStoreError(
-                f"Factory Project API request failed ({status}): {message or 'no detail'}"
+                f"Factory record API request failed ({status}): {message or 'no detail'}"
             )
         return body
 
@@ -93,7 +100,7 @@ class RemoteProjectRecordStore:
 
     def read(self, path: str) -> StoredFile | None:
         try:
-            body = self._call("GET", f"/api/project-records/{self._record_path(path)}")
+            body = self._call("GET", f"{self.api}/{self._record_path(path)}")
         except ConfigStoreHTTPError as exc:
             if exc.status == 404:
                 return None
@@ -121,7 +128,7 @@ class RemoteProjectRecordStore:
         del message
         body = self._call(
             "PUT",
-            f"/api/project-records/{self._record_path(path)}",
+            f"{self.api}/{self._record_path(path)}",
             {
                 "content": base64.b64encode(content).decode("ascii"),
                 "expected_sha": expected_sha,
@@ -145,7 +152,7 @@ class RemoteProjectRecordStore:
         del message
         self._call(
             "DELETE",
-            f"/api/project-records/{self._record_path(path)}",
+            f"{self.api}/{self._record_path(path)}",
             {"expected_sha": expected_sha},
             accepted=(200, 204),
         )
@@ -153,12 +160,12 @@ class RemoteProjectRecordStore:
     def list_directory(self, path: str) -> list[dict]:
         body = self._call(
             "GET",
-            f"/api/project-records?directory={urllib.parse.quote(path, safe='')}",
+            f"{self.api}?directory={urllib.parse.quote(path, safe='')}",
         )
         return list(body.get("entries") or []) if isinstance(body, dict) else []
 
     def list_tree(self) -> list[dict]:
-        body = self._call("GET", "/api/project-records/tree")
+        body = self._call("GET", f"{self.api}/tree")
         return list(body.get("entries") or []) if isinstance(body, dict) else []
 
     def read_bundle(self, repository: str) -> dict[str, Any] | None:
@@ -168,7 +175,7 @@ class RemoteProjectRecordStore:
         """
         query = urllib.parse.urlencode({"repository": repository})
         try:
-            body = self._call("GET", f"/api/project-records/bundle?{query}")
+            body = self._call("GET", f"{self.api}/bundle?{query}")
         except ConfigStoreHTTPError as exc:
             if exc.status == 404:
                 return None

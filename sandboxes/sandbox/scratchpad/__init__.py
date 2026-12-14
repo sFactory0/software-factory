@@ -1,23 +1,14 @@
-"""Dashboard Scratchpad deep module interface (Raw notes; Issue Drafts live in ``sandbox.issues``)."""
+"""Dashboard Scratchpad: Raw Notes in the Factory Config Store (ADR 0095, ADR 0210). Issue Drafts live in ``sandbox.issues``."""
 
-from sandbox.apps._scratchpad_cache import (
-    CachedScratchpadBody,
-    CachedScratchpadNote,
-    ScratchpadCatalogCache,
-    ScratchpadSection,
-)
-
-from ._github import (
-    ScratchpadNoteDetail,
-    ScratchpadNoteSummary,
-    ScratchpadSaveResult,
+from ._github import resolve_github_context
+from ._models import ScratchpadNoteDetail, ScratchpadNoteSummary, ScratchpadSaveResult, ScratchpadSection
+from ._notes import (
     commit_scratchpad_note,
     delete_scratchpad_note,
     list_scratchpad_notes,
     read_scratchpad_note,
-    resolve_config_repo_context,
 )
-from ._routes import scratchpad_router, set_scratchpad_overrides
+from ._routes import scratchpad_router
 from ._slug import (
     RAW_SCRATCHPAD_DIR,
     derive_title_from_body,
@@ -28,10 +19,7 @@ from ._slug import (
 )
 
 __all__ = [
-    "CachedScratchpadBody",
-    "CachedScratchpadNote",
     "RAW_SCRATCHPAD_DIR",
-    "ScratchpadCatalogCache",
     "ScratchpadNoteDetail",
     "ScratchpadNoteSummary",
     "ScratchpadSaveResult",
@@ -41,11 +29,10 @@ __all__ = [
     "derive_title_from_body",
     "list_scratchpad_notes",
     "read_scratchpad_note",
-    "resolve_config_repo_context",
+    "resolve_github_context",
     "resolve_section_dir",
     "resolve_unique_slug",
     "scratchpad_router",
-    "set_scratchpad_overrides",
     "slugify_title",
     "validate_note_filename",
 ]

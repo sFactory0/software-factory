@@ -195,7 +195,7 @@ def test_nothing_set_says_unset_for_each_and_does_not_call_the_resource_plane(ca
     "status, expected",
     [
         ("local", "pinned  (from the local known_hosts file)"),
-        ("store", "pinned  (from the Central Config Store"),
+        ("store", "pinned  (from the Factory Config Store"),
         ("unpinned", "unpinned  (run: modal-sandbox host pin)"),
         ("unreachable", "unknown  (the store said no)"),
     ],
@@ -217,7 +217,7 @@ def test_the_real_pin_check_reads_the_store_without_writing_the_local_file(
     monkeypatch.setattr(_store, "open_store", lambda: store)
     code = _doctor.main(["credentials"], dotenv={}, client=plane())
     text = capsys.readouterr().out
-    assert code == 0 and "from the Central Config Store" in text
+    assert code == 0 and "from the Factory Config Store" in text
     assert store.writes == [] and not known_hosts_path().exists()
     monkeypatch.setattr(_store, "open_store", unreachable_store)
     _doctor.main(["credentials"], dotenv={}, client=plane())

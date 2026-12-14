@@ -272,6 +272,7 @@ nav:
     - '0207: Data Files Are Also Read by People and Agents': adr/0207-data-files-are-read-by-people-and-agents.md
     - '0208: Project Sandboxes Hold No Age Key': adr/0208-project-sandboxes-hold-no-age-key.md
     - '0209: The Factory Installs as a Local Factory on Linux': adr/0209-installed-local-factory-on-linux.md
+    - '0210: The Factory Config Store Lives on the Factory Host': adr/0210-factory-config-store-lives-on-the-factory-host.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

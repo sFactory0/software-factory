@@ -1,65 +1,24 @@
-"""FastAPI REST router for Dashboard Scratchpad Raw notes and catalog cache."""
+"""FastAPI REST router for Dashboard Scratchpad Raw Notes, held in the Factory Config Store (ADR 0095, ADR 0210)."""
 
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Literal
+from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
-from sandbox.apps._models import utc_now_iso
-from sandbox.apps._scratchpad_cache import (
-    CachedScratchpadNote,
-    ScratchpadCatalogCache,
-    ScratchpadSection,
-)
-from sandbox.apps._store import get_default_store
-from sandbox.env_store import DEFAULT_CONFIG_REPO
+from sandbox.config_store import ConfigStoreError, ConfigStoreHTTPError
+from sandbox.factory_records import ConfigRecordStore, default_config_record_store
 
-from ._github import (
-    commit_scratchpad_note,
-    delete_scratchpad_note,
-    list_scratchpad_notes,
-    read_scratchpad_note,
-    resolve_config_repo_context,
-)
-from ._slug import (
-    RAW_SCRATCHPAD_DIR,
-    derive_title_from_body,
-    resolve_section_dir,
-    validate_note_filename,
-)
+from ._models import ScratchpadNoteDetail, ScratchpadNoteSummary, ScratchpadSaveResult, ScratchpadSection
+from ._notes import commit_scratchpad_note, delete_scratchpad_note, list_scratchpad_notes, read_scratchpad_note
+from ._slug import RAW_SCRATCHPAD_DIR, derive_title_from_body
 
 logger = logging.getLogger(__name__)
 
 scratchpad_router = APIRouter(prefix="/api/scratchpad", tags=["scratchpad"])
-
-_LIST_NOTES_FN: Callable[..., Any] | None = None
-_READ_NOTE_FN: Callable[..., Any] | None = None
-_COMMIT_NOTE_FN: Callable[..., Any] | None = None
-_DELETE_NOTE_FN: Callable[..., Any] | None = None
-_CONTEXT_FN: Callable[..., tuple[str, str]] | None = None
-_STORE_FN: Callable[[], Any] | None = None
-
-
-def set_scratchpad_overrides(
-    *,
-    list_notes_fn: Callable[..., Any] | None = None,
-    read_note_fn: Callable[..., Any] | None = None,
-    commit_note_fn: Callable[..., Any] | None = None,
-    delete_note_fn: Callable[..., Any] | None = None,
-    context_fn: Callable[..., tuple[str, str]] | None = None,
-    store_fn: Callable[[], Any] | None = None,
-) -> None:
-    """Overrides backend collaborators and state store for unit testing."""
-    global _LIST_NOTES_FN, _READ_NOTE_FN, _COMMIT_NOTE_FN, _DELETE_NOTE_FN, _CONTEXT_FN, _STORE_FN
-    _LIST_NOTES_FN = list_notes_fn
-    _READ_NOTE_FN = read_note_fn
-    _COMMIT_NOTE_FN = commit_note_fn
-    _DELETE_NOTE_FN = delete_note_fn
-    _CONTEXT_FN = context_fn
-    _STORE_FN = store_fn
 
 
 class ScratchpadSaveRequest(BaseModel):
@@ -72,7 +31,7 @@ class ScratchpadSaveRequest(BaseModel):
 
 
 class ScratchpadNoteSummaryView(BaseModel):
-    """Serializable Raw note summary entry."""
+    """Serializable Raw Note summary entry."""
 
     section: ScratchpadSection = "raw"
     filename: str
@@ -81,14 +40,11 @@ class ScratchpadNoteSummaryView(BaseModel):
     title: str
     sha: str
     size: int
-    html_url: str | None = None
 
 
-class ScratchpadCatalogResponse(BaseModel):
-    """Persisted Scratchpad catalog of Raw notes (raw/)."""
+class ScratchpadNoteListResponse(BaseModel):
+    """The Raw Notes under raw/, read from the Factory Config Store."""
 
-    config_repo: str = ""
-    refreshed_at: str | None = None
     raw_directory: str = RAW_SCRATCHPAD_DIR
     raw: list[ScratchpadNoteSummaryView] = Field(default_factory=list)
 
@@ -103,7 +59,6 @@ class ScratchpadNoteDetailView(BaseModel):
     title: str
     content: str
     sha: str
-    html_url: str | None = None
 
 
 class ScratchpadSaveResponse(BaseModel):
@@ -117,93 +72,43 @@ class ScratchpadSaveResponse(BaseModel):
     sha: str
     content: str
     size: int = 0
-    html_url: str | None = None
-    config_repo: str
 
 
-def _resolve_context() -> tuple[str, str]:
-    ctx_fn = _CONTEXT_FN or resolve_config_repo_context
-    return ctx_fn()
+def _store() -> ConfigRecordStore:
+    return default_config_record_store()
 
 
-def _get_store():
-    return _STORE_FN() if _STORE_FN is not None else get_default_store()
-
-
-def _to_summary_view(item: CachedScratchpadNote) -> ScratchpadNoteSummaryView:
+def _summary_view(note: ScratchpadNoteSummary) -> ScratchpadNoteSummaryView:
     return ScratchpadNoteSummaryView(
-        section=item.section,
-        filename=item.filename,
-        slug=item.slug,
-        path=item.path,
-        title=item.title,
-        sha=item.sha,
-        size=item.size,
-        html_url=item.html_url,
+        section=note.section,
+        filename=note.filename,
+        slug=note.slug,
+        path=note.path,
+        title=note.title,
+        sha=note.sha,
+        size=note.size,
     )
 
 
-def _to_cached_note(item: Any, section: ScratchpadSection) -> CachedScratchpadNote:
-    return CachedScratchpadNote(
-        section=getattr(item, "section", section) or section,
-        filename=item.filename,
-        slug=item.slug,
-        path=item.path,
-        title=item.title,
-        sha=item.sha,
-        size=int(getattr(item, "size", 0) or 0),
-        html_url=getattr(item, "html_url", None),
-    )
+def _storage_error(exc: Exception) -> HTTPException:
+    """A conflict is 409, a Factory Config Store failure is 502, and anything else is a bad request."""
+    if isinstance(exc, ConfigStoreHTTPError):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Raw Note changed.")
+    if isinstance(exc, ConfigStoreError):
+        logger.error("Factory Config Store failed for a Raw Note: %s", exc)
+        return HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="The Factory Config Store could not be used.")
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
-def _catalog_to_response(catalog: ScratchpadCatalogCache, fallback_repo: str = "") -> ScratchpadCatalogResponse:
-    return ScratchpadCatalogResponse(
-        config_repo=catalog.config_repo or fallback_repo,
-        refreshed_at=catalog.refreshed_at,
-        raw=[_to_summary_view(item) for item in catalog.raw],
-    )
-
-
-def _configured_repo_label() -> str:
-    try:
-        owner, _ = _resolve_context()
-        return f"{owner}/{DEFAULT_CONFIG_REPO}"
-    except ValueError:
-        return ""
-
-
-@scratchpad_router.get("/notes", response_model=ScratchpadCatalogResponse)
-def get_scratchpad_notes(response: Response) -> ScratchpadCatalogResponse:
-    """Returns the cached Raw list from SQLite state without querying GitHub."""
-    response.headers["Cache-Control"] = "no-store"
-    catalog = _get_store().get_scratchpad_catalog()
-    fallback_repo = "" if catalog.config_repo else _configured_repo_label()
-    return _catalog_to_response(catalog, fallback_repo=fallback_repo)
-
-
-@scratchpad_router.post("/notes/refresh", response_model=ScratchpadCatalogResponse)
-def refresh_scratchpad_notes(response: Response) -> ScratchpadCatalogResponse:
-    """Refreshes the cached Raw list (config/raw/) from GitHub."""
+@scratchpad_router.get("/notes", response_model=ScratchpadNoteListResponse)
+def get_scratchpad_notes(response: Response) -> ScratchpadNoteListResponse:
+    """Lists the Raw Notes straight from the Factory Host; there is no cache to refresh."""
     response.headers["Cache-Control"] = "no-store"
     try:
-        owner, token = _resolve_context()
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-
-    list_fn = _LIST_NOTES_FN or list_scratchpad_notes
-    try:
-        raw_items = list_fn(owner, token, section="raw")
-    except Exception as exc:
-        logger.error("Failed refreshing scratchpad notes: %s", exc)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-
-    config_repo = f"{owner}/{DEFAULT_CONFIG_REPO}"
-    catalog = _get_store().save_scratchpad_catalog(
-        config_repo,
-        utc_now_iso(),
-        [_to_cached_note(item, "raw") for item in raw_items],
-    )
-    return _catalog_to_response(catalog)
+        notes = list_scratchpad_notes(_store())
+    except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
+        raise _storage_error(exc) from None
+    return ScratchpadNoteListResponse(raw=[_summary_view(note) for note in notes])
 
 
 @scratchpad_router.get("/notes/{filename}", response_model=ScratchpadNoteDetailView)
@@ -211,124 +116,49 @@ def get_scratchpad_note(
     filename: str,
     section: ScratchpadSection = Query("raw", description="Scratchpad section (only 'raw')"),
 ) -> ScratchpadNoteDetailView:
-    """Reads a Raw Note from cache when fresh, else lazily fetches from GitHub."""
+    """Reads one Raw Note from the Factory Config Store."""
     try:
-        clean_section, directory = resolve_section_dir(section)
-        clean_filename = validate_note_filename(filename)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
-    store = _get_store()
-    catalog = store.get_scratchpad_catalog()
-    summary = catalog.find_note(clean_section, clean_filename)
-    rel_path = f"{directory}/{clean_filename}"
-    cached_body = catalog.bodies.get(rel_path)
-
-    if summary is not None and cached_body is not None and cached_body.sha == summary.sha:
-        return ScratchpadNoteDetailView(
-            section=clean_section,
-            filename=summary.filename,
-            slug=summary.slug,
-            path=summary.path,
-            title=cached_body.title or summary.title,
-            content=cached_body.content,
-            sha=summary.sha,
-            html_url=cached_body.html_url or summary.html_url,
-        )
-
-    try:
-        owner, token = _resolve_context()
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-
-    read_fn = _READ_NOTE_FN or read_scratchpad_note
-    try:
-        note = read_fn(owner, clean_filename, token, section=clean_section)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        note: ScratchpadNoteDetail = read_scratchpad_note(_store(), filename, section=section)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except Exception as exc:
-        logger.error("Failed reading %s note %s: %s", clean_section, filename, exc)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-
-    config_repo = f"{owner}/{DEFAULT_CONFIG_REPO}"
-    encoded_size = len(note.content.encode("utf-8"))
-    cached_note = CachedScratchpadNote(
-        section=clean_section,
-        filename=note.filename,
-        slug=note.slug,
-        path=note.path,
-        title=note.title,
-        sha=note.sha,
-        size=summary.size if summary and summary.size else encoded_size,
-        html_url=note.html_url,
-    )
-    store.cache_scratchpad_body(config_repo, cached_note, note.content)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
+        raise _storage_error(exc) from None
     return ScratchpadNoteDetailView(
-        section=clean_section,
+        section=note.section,
         filename=note.filename,
         slug=note.slug,
         path=note.path,
         title=note.title,
         content=note.content,
         sha=note.sha,
-        html_url=note.html_url,
     )
 
 
 @scratchpad_router.post("/notes", response_model=ScratchpadSaveResponse, status_code=status.HTTP_201_CREATED)
 def post_scratchpad_note(payload: ScratchpadSaveRequest) -> ScratchpadSaveResponse:
-    """Commits a verbatim Raw Note (config/raw/) and updates the cache."""
-    clean_section, _ = resolve_section_dir(payload.section)
-    raw_content = payload.content or ""
-    if not raw_content.strip():
+    """Commits a verbatim Raw Note to the Factory Config Store."""
+    if not (payload.content or "").strip():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Note content cannot be empty.")
-
-    body = raw_content
-    raw_title = " ".join((payload.title or "").strip().splitlines()).strip()
-    if not raw_title:
-        raw_title = derive_title_from_body(body)
-
+    raw_title = " ".join((payload.title or "").strip().splitlines()).strip() or derive_title_from_body(payload.content)
     try:
-        owner, token = _resolve_context()
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-
-    commit_fn = _COMMIT_NOTE_FN or commit_scratchpad_note
-    try:
-        saved = commit_fn(owner, title=raw_title, content=body, token=token, section=clean_section)
+        saved: ScratchpadSaveResult = commit_scratchpad_note(
+            _store(), title=raw_title, content=payload.content, section=payload.section
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except Exception as exc:
-        logger.error("Failed saving %s note: %s", clean_section, exc)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-
-    config_repo = f"{owner}/{DEFAULT_CONFIG_REPO}"
-    note_size = saved.size or len(saved.content.encode("utf-8"))
-    cached_note = CachedScratchpadNote(
-        section=clean_section,
-        filename=saved.filename,
-        slug=saved.slug,
-        path=saved.path,
-        title=saved.title,
-        sha=saved.sha,
-        size=note_size,
-        html_url=saved.html_url,
-    )
-    _get_store().record_scratchpad_commit(config_repo, cached_note, saved.content)
-
+    except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
+        raise _storage_error(exc) from None
     return ScratchpadSaveResponse(
-        section=clean_section,
+        section=saved.section,
         filename=saved.filename,
         slug=saved.slug,
         path=saved.path,
         title=saved.title,
         sha=saved.sha,
         content=saved.content,
-        size=note_size,
-        html_url=saved.html_url,
-        config_repo=config_repo,
+        size=saved.size,
     )
 
 
@@ -337,34 +167,18 @@ def delete_scratchpad_note_route(
     filename: str,
     section: ScratchpadSection = Query("raw", description="Scratchpad section (only 'raw')"),
 ) -> dict[str, Any]:
-    """Deletes a Raw Note (config/raw/) and removes it from cache."""
+    """Deletes one Raw Note from the Factory Config Store."""
     try:
-        clean_section, _ = resolve_section_dir(section)
-        clean_filename = validate_note_filename(filename)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
-    try:
-        owner, token = _resolve_context()
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-
-    delete_fn = _DELETE_NOTE_FN or delete_scratchpad_note
-    try:
-        deleted_path = delete_fn(owner, filename=clean_filename, token=token, section=clean_section)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        deleted_path = delete_scratchpad_note(_store(), filename=filename, section=section)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except Exception as exc:
-        logger.error("Failed deleting %s note %s: %s", clean_section, clean_filename, exc)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-
-    config_repo = f"{owner}/{DEFAULT_CONFIG_REPO}"
-    _get_store().delete_scratchpad_note_cache(config_repo, clean_section, clean_filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
+        raise _storage_error(exc) from None
     return {
-        "section": clean_section,
-        "filename": clean_filename,
+        "section": section,
+        "filename": Path(deleted_path).name,
         "path": deleted_path,
         "deleted": True,
     }
