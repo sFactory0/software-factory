@@ -1,8 +1,16 @@
 # Launch Your First Sandbox
 
-Complete [setup](prerequisites.md) first, including Modal authentication. SSH access also requires the private key matching the launch host's `sandboxes/shared/ssh-key.pub`.
+Complete [setup](prerequisites.md) first, including Modal authentication. SSH access also needs the private key matching the public key you save under Factory Settings → Host Defaults, or `sandboxes/shared/ssh-key.pub` for CLI launches.
 
-## Launch and connect
+## Launch from the Factory Dashboard
+
+Open the Factory Dashboard. On an installed [Local Factory](../guides/local-factory.md), that is `http://127.0.0.1:3000`. Start a new sandbox from **Sandboxes**. The Builder's **Launch new sandbox** option also starts one, with T3 Code; press **Open** on the workspace when it is ready.
+
+The dashboard displays each sandbox's connection details, and the Sandboxes page has a terminate action for when you are finished.
+
+## Launch from the CLI (contributor alternative)
+
+Installed Local Factory users can skip this section. Contributors can launch directly from a checkout:
 
 ```bash
 modal-sandbox --name dev-box --no-cloudflare
