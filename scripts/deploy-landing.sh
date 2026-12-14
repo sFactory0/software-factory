@@ -21,10 +21,10 @@ Options:
   -h, --help  Show this help
 
 Environment:
-  CLOUDFLARE_PAGES_PROJECT  Pages project (default: software-factory-landing)
-  CLOUDFLARE_PAGES_BRANCH   Pages branch (default: main)
-  CLOUDFLARE_ACCOUNT_ID     Cloudflare account ID (required without --dry-run)
-  CLOUDFLARE_API_TOKEN      Cloudflare Pages edit token (required without --dry-run)
+  CLOUDFLARE_LANDING_PAGES_PROJECT  Pages project (default: software-factory-landing)
+  CLOUDFLARE_LANDING_PAGES_BRANCH   Pages branch (default: main)
+  CLOUDFLARE_ACCOUNT_ID             Cloudflare account ID (required without --dry-run)
+  CLOUDFLARE_API_TOKEN              Cloudflare Pages edit token (required without --dry-run)
 EOF
 }
 
@@ -48,9 +48,11 @@ if [[ ! -f "${LANDING_DIR}/index.html" ]]; then
 	exit 1
 fi
 
-# Exported values win over .env, which wins over the defaults.
-PROJECT_NAME="${CLOUDFLARE_PAGES_PROJECT:-}"
-BRANCH="${CLOUDFLARE_PAGES_BRANCH:-}"
+# Exported values win over .env, which wins over the defaults. Factory Docs owns
+# CLOUDFLARE_PAGES_PROJECT; landing has its own key so a docs deploy value can
+# never redirect this upload into the documentation project.
+PROJECT_NAME="${CLOUDFLARE_LANDING_PAGES_PROJECT:-}"
+BRANCH="${CLOUDFLARE_LANDING_PAGES_BRANCH:-}"
 
 if [[ -f "${ROOT_DIR}/.env" ]]; then
 	set -a
@@ -59,8 +61,12 @@ if [[ -f "${ROOT_DIR}/.env" ]]; then
 	set +a
 fi
 
-PROJECT_NAME="${PROJECT_NAME:-${CLOUDFLARE_PAGES_PROJECT:-software-factory-landing}}"
-BRANCH="${BRANCH:-${CLOUDFLARE_PAGES_BRANCH:-main}}"
+if [[ -z "${PROJECT_NAME}" && -z "${CLOUDFLARE_LANDING_PAGES_PROJECT:-}" && -n "${CLOUDFLARE_PAGES_PROJECT:-}" ]]; then
+	echo "⚠️  CLOUDFLARE_PAGES_PROJECT configures Factory Docs. Landing uses CLOUDFLARE_LANDING_PAGES_PROJECT; ignoring CLOUDFLARE_PAGES_PROJECT." >&2
+fi
+
+PROJECT_NAME="${PROJECT_NAME:-${CLOUDFLARE_LANDING_PAGES_PROJECT:-software-factory-landing}}"
+BRANCH="${BRANCH:-${CLOUDFLARE_LANDING_PAGES_BRANCH:-main}}"
 
 # Locate Wrangler, falling back to npx when it is not installed globally.
 if command -v wrangler >/dev/null 2>&1; then
