@@ -84,6 +84,27 @@ class TestSandboxFeatureRecords(unittest.TestCase):
                          ("openshell-device-1-box-1", "openshell", "laptop", True))
         self.assertEqual(row["t3_pair_url"], "https://sandbox.example/pair#token=x")
 
+    def test_a_docker_record_appears_running_until_its_expiry(self):
+        from datetime import UTC, datetime, timedelta
+
+        from sandbox.apps._sandbox_listing import enrich_sandbox_listing
+
+        def iso(delta):
+            return (datetime.now(UTC) + delta).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+        future = iso(timedelta(hours=1))
+        self.store.record_sandbox_features(_features(
+            "docker-box-1", backend="docker", expires_at=future,
+            t3_url="https://sandbox.example", t3_pair_url="https://sandbox.example/pair#token=x",
+        ))
+        self.store.record_sandbox_features(_features(
+            "docker-expired", backend="docker", expires_at=iso(timedelta(hours=-1)),
+        ))
+        listed = enrich_sandbox_listing(self.store, [])
+        self.assertEqual([row["id"] for row in listed], ["docker-box-1"])
+        self.assertEqual((listed[0]["backend"], listed[0]["running"]), ("docker", True))
+        self.assertEqual(listed[0]["expires_at"], future)
+
     def test_deleting_apps_for_a_terminated_sandbox_also_drops_its_record(self):
         self.store.record_sandbox_features(_features("sb-1"))
         self.store.record_sandbox_features(_features("sb-2"))

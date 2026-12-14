@@ -22,6 +22,7 @@ import modal
 
 from sandbox import launcher, profiles, snapshots
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
+from sandbox.docker._errors import DockerAuthError, DockerError, DockerUnavailable
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.launch_options import (
     SandboxLaunchConfiguration,
@@ -56,7 +57,7 @@ def launch(
     profile or launch options, 404 for a missing file, 409 for an existing
     sandbox, or 500 for missing Factory Backend credentials and other failures.
     """
-    client = None if req.backend == "openshell" else _resolve_client(profile)
+    client = None if req.backend in {"openshell", "docker"} else _resolve_client(profile)
     source_config: SandboxLaunchConfiguration | None = None
     if req.from_snapshot:
         try:
@@ -68,7 +69,7 @@ def launch(
     except Exception as exc:
         raise _launch_failure(exc) from exc
     _record_features(
-        req, response, profile=None if req.backend == "openshell" else profile,
+        req, response, profile=None if req.backend in {"openshell", "docker"} else profile,
         origin=origin, source_config=source_config, log_cb=log_cb,
     )
     return response
@@ -188,6 +189,19 @@ class FailureRule:
 _LAUNCH_FAILURE_RULES: tuple[FailureRule, ...] = (
     FailureRule(ProfilePreviewChanged, status.HTTP_409_CONFLICT),
     FailureRule(SnapshotFrozenError, status.HTTP_409_CONFLICT),
+    FailureRule(
+        DockerAuthError,
+        status.HTTP_401_UNAUTHORIZED,
+        detail="Docker Cloud access is unavailable: {message}",
+        log="Docker Cloud access is unavailable: {message}",
+    ),
+    FailureRule(
+        DockerUnavailable,
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Docker Cloud is unavailable: {message}",
+        log="Docker Cloud is unavailable: {message}",
+    ),
+    FailureRule(DockerError, status.HTTP_400_BAD_REQUEST),
     FailureRule(ValueError, status.HTTP_400_BAD_REQUEST),
     FailureRule(
         FileNotFoundError,

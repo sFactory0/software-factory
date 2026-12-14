@@ -257,7 +257,9 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
     values = launch_values(payload)
     repository = payload.repo if payload.mode == "repo" else None
     for name, default in factory_tooling_defaults(repository).items():
-        if name not in payload.model_fields_set and not (payload.backend == "openshell" and name == "sops"):
+        if name not in payload.model_fields_set and not (
+            payload.backend in {"openshell", "docker"} and name == "sops"
+        ):
             values[name] = default
     return LaunchRequest(
         **{**values, "memory": resolved_memory},
@@ -289,12 +291,15 @@ def api_launch_fresh_sandbox_stream(
 ) -> StreamingResponse:
     """Launches a fresh sandbox and streams provisioning progress via SSE.
 
-    OpenShell launches are tracked durably, so the transcript and cancellation stay
-    available after the Dashboard refreshes or the first stream disconnects. Modal
-    launches keep their in-process stream.
+    OpenShell and Docker Cloud launches are tracked durably, so the transcript and
+    cancellation stay available after the Dashboard refreshes or the first stream
+    disconnects. Modal launches keep their in-process stream.
     """
-    if payload.backend == "openshell":
-        return _tracked_openshell_stream(payload)
+    if payload.backend in {"openshell", "docker"}:
+        from sandbox.docker import _api as docker_api
+        from sandbox.openshell import _api as openshell_api
+
+        return _tracked_stream(payload, openshell_api if payload.backend == "openshell" else docker_api)
 
     def event_stream():
         q: queue.Queue[dict[str, Any] | None] = queue.Queue()
@@ -338,23 +343,22 @@ def api_launch_fresh_sandbox_stream(
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
-def _tracked_openshell_stream(payload: FreshSandboxLaunchPayload) -> StreamingResponse:
-    """Start a durable OpenShell launch and replay its transcript as SSE."""
+def _tracked_stream(payload: FreshSandboxLaunchPayload, api) -> StreamingResponse:
+    """Start a durable launch in the backend's tracked API and replay its transcript as SSE."""
     store = get_default_store()
-    from sandbox.openshell import _api as openshell_api
 
     def event_stream():
         try:
             req = _build_fresh_launch_request(payload)
-            launch_id = openshell_api.start(store, req, launch_id=payload.launch_id)
+            launch_id = api.start(store, req, launch_id=payload.launch_id)
         except HTTPException as exc:
             yield f"data: {json.dumps({'type': 'error', 'detail': exc.detail})}\n\n"
             return
         except Exception as exc:
-            logger.error("OpenShell launch could not start: %s", exc)
+            logger.error("Tracked launch could not start: %s", exc)
             yield f"data: {json.dumps({'type': 'error', 'detail': f'Failed to launch sandbox: {exc}'})}\n\n"
             return
-        yield from openshell_api.event_lines(store, launch_id)
+        yield from api.event_lines(store, launch_id)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
@@ -374,6 +378,17 @@ def api_terminate_sandbox(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OpenShell sandbox not found.")
         try:
             result = terminate_openshell(record, store=get_default_store())
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        get_default_store().delete_sandbox_features(sandbox_id)
+    elif sandbox_id.startswith("docker-"):
+        from sandbox.docker._launch import terminate as terminate_docker
+
+        record = get_default_store().get_sandbox_features(sandbox_id)
+        if record is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Docker sandbox not found.")
+        try:
+            result = terminate_docker(record, store=get_default_store())
         except Exception as exc:
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
         get_default_store().delete_sandbox_features(sandbox_id)
@@ -397,10 +412,11 @@ def api_create_snapshot(sandbox_id: str, payload: SnapshotCreatePayload) -> Snap
 
     Raises HTTPException with status 500 when capture fails.
     """
-    if sandbox_id.startswith("openshell-"):
+    if sandbox_id.startswith(("openshell-", "docker-")):
+        backend = "OpenShell" if sandbox_id.startswith("openshell-") else "Docker Cloud"
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="OpenShell sandboxes do not support filesystem snapshots in the initial scope.",
+            detail=f"{backend} sandboxes do not support filesystem snapshots in the initial scope.",
         )
     return _outcomes.capture_snapshot(
         sandbox_id,

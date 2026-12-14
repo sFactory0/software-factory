@@ -276,6 +276,14 @@ CREDENTIALS: tuple[Credential, ...] = (
     ),
     Credential(
         group=GROUPS[3],
+        names=("DOCKER_ID", "DOCKER_PAT"),
+        purpose="Optional local fallback for Docker Cloud Sandboxes. The Factory Host uses Sign in with Docker instead.",
+        location="Local `.env` only. On a Factory Host the Docker Connection is a write-only OAuth session in Factory Settings > Connections; the PAT is exchanged and never stored.",
+        holders="Operator machine or a local sandbox only. The Factory Host holds the OAuth session; no Development Sandbox receives either value.",
+        note="optional; Sign in with Docker in Settings > Connections is preferred",
+    ),
+    Credential(
+        group=GROUPS[3],
         names=("CLOUDFLARE_TUNNEL_TOKEN",),
         purpose="Token for the preconfigured sandbox application tunnel.",
         location="Host Configuration key `tunnel_token`; an existing `.env` value seeds it once.",

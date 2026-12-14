@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import type { SandboxCost } from "@dashboard/types";
+import type { SandboxCost, SandboxSummary } from "@dashboard/types";
 import { Camera, Copy, Link2, Power, RefreshCw } from "lucide-react";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useInstanceRole } from "@/components/instance-role";
@@ -85,6 +85,95 @@ function SandboxCostDisplay({
   return <span className="font-mono text-xs text-muted">—</span>;
 }
 
+function isDeviceOrCloudBackend(sandbox: SandboxSummary): boolean {
+  return sandbox.backend === "openshell" || sandbox.backend === "docker";
+}
+
+function snapshotUnavailableReason(sandbox: SandboxSummary): string | null {
+  if (sandbox.backend === "docker") {
+    return "Docker Cloud does not support filesystem snapshots";
+  }
+  if (sandbox.backend === "openshell") {
+    return "OpenShell does not support filesystem snapshots in the initial scope";
+  }
+  if (!sandbox.running) {
+    return "Sandbox is not running";
+  }
+  if (!sandbox.features?.launch_config) {
+    return "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)";
+  }
+  return null;
+}
+
+function sshUnavailableTitle(sandbox: SandboxSummary): string | undefined {
+  if (sandbox.backend === "docker") {
+    return "Docker Cloud sandboxes are reached through their T3 Code link";
+  }
+  if (sandbox.backend === "openshell") {
+    return "OpenShell sandboxes are reached through their T3 Pairing URL";
+  }
+  return undefined;
+}
+
+function SandboxBackendLabel({ sandbox }: { sandbox: SandboxSummary }) {
+  if (sandbox.backend === "docker") {
+    return <>Docker Cloud</>;
+  }
+  if (sandbox.backend === "openshell") {
+    return <>{sandbox.device_name || "Trusted Device"}</>;
+  }
+  return <>{sandbox.profile || "default"}</>;
+}
+
+function SandboxCostCell({
+  sandbox,
+  cost,
+  loading,
+}: {
+  sandbox: SandboxSummary;
+  cost: SandboxCost | undefined;
+  loading: boolean;
+}) {
+  if (sandbox.backend === "openshell") {
+    return <span className="font-mono text-xs text-muted">Local device</span>;
+  }
+  if (sandbox.backend === "docker") {
+    return <span className="font-mono text-xs text-muted">Docker Cloud</span>;
+  }
+  return <SandboxCostDisplay cost={cost} loading={loading} />;
+}
+
+/** Docker Cloud lifetime: count down to `expires_at`, falling back to a compact end date. */
+function DockerExpiry({
+  createdAt,
+  expiresAt,
+  compact = false,
+}: {
+  createdAt: string | null | undefined;
+  expiresAt: string | null | undefined;
+  compact?: boolean;
+}) {
+  if (!expiresAt) return null;
+  const expiry = new Date(expiresAt);
+  if (Number.isNaN(expiry.getTime())) return null;
+  if (createdAt) {
+    const start = new Date(createdAt);
+    const timeoutSecs = Math.floor((expiry.getTime() - start.getTime()) / 1000);
+    if (!Number.isNaN(start.getTime()) && timeoutSecs > 0) {
+      return <SandboxLifespan createdAt={createdAt} timeoutSecs={timeoutSecs} compact={compact} />;
+    }
+  }
+  return (
+    <div
+      data-testid="docker-expiry"
+      className={compact ? "flex items-center justify-between gap-2" : "space-y-0.5"}
+    >
+      <span className="text-muted">Ends</span>
+      <span className="text-body tabular-nums">{formatDate(expiresAt)}</span>
+    </div>
+  );
+}
+
 export default function SandboxesPage() {
   const { openSnapshot, openT3Links, openHostT3Links } = useDialogs();
   const instanceRole = useInstanceRole();
@@ -128,7 +217,7 @@ export default function SandboxesPage() {
   }, [sandboxes, searchQuery]);
 
   const costSummary = useMemo(
-    () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => sandbox.backend !== "openshell"), sandboxCosts),
+    () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => !isDeviceOrCloudBackend(sandbox)), sandboxCosts),
     [filteredSandboxes, sandboxCosts],
   );
 
@@ -225,7 +314,7 @@ export default function SandboxesPage() {
                 </span>
               )}
               <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary-active border border-primary/25 font-mono truncate max-w-[50%]">
-                {sb.backend === "openshell" ? (sb.device_name || "Trusted Device") : (sb.profile || "default")}
+                <SandboxBackendLabel sandbox={sb} />
               </span>
             </div>
 
@@ -257,7 +346,13 @@ export default function SandboxesPage() {
                 </div>
               </div>
               <div className="w-full text-body">
-                {sb.running && sb.created_at && sb.timeout_secs ? (
+                {sb.running && sb.backend === "docker" && (sb.expires_at || sb.features?.expires_at) ? (
+                  <DockerExpiry
+                    createdAt={sb.created_at}
+                    expiresAt={sb.expires_at ?? sb.features?.expires_at}
+                    compact
+                  />
+                ) : sb.running && sb.created_at && sb.timeout_secs ? (
                   <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} compact />
                 ) : (
                   <div className="flex items-center justify-between gap-2">
@@ -271,16 +366,12 @@ export default function SandboxesPage() {
               </div>
               <div className="flex items-start justify-between gap-2 text-body">
                 <span className="text-muted flex-shrink-0">Cost</span>
-                {sb.backend === "openshell" ? (
-                  <span className="font-mono text-xs text-muted">Local device</span>
-                ) : (
-                  <SandboxCostDisplay cost={sandboxCosts[sb.id]} loading={costsLoading} />
-                )}
+                <SandboxCostCell sandbox={sb} cost={sandboxCosts[sb.id]} loading={costsLoading} />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
-              {sb.backend !== "openshell" && (() => {
+              {!isDeviceOrCloudBackend(sb) && (() => {
                 const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
                 const desired = link?.desired ?? false;
                 const connectBlocked = t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!desired && t3Connect.status !== "signed_in");
@@ -288,17 +379,9 @@ export default function SandboxesPage() {
               })()}
               <button
                 type="button"
-                disabled={!sb.running || !sb.features?.launch_config || sb.backend === "openshell"}
+                disabled={!sb.running || !sb.features?.launch_config || isDeviceOrCloudBackend(sb)}
                 onClick={() => openSnapshot(sb)}
-                title={
-                  sb.backend === "openshell"
-                    ? "OpenShell does not support filesystem snapshots in the initial scope"
-                    : !sb.running
-                      ? "Sandbox is not running"
-                      : !sb.features?.launch_config
-                        ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
-                        : "Capture a filesystem snapshot"
-                }
+                title={snapshotUnavailableReason(sb) ?? "Capture a filesystem snapshot"}
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
               >
                 <Camera className="w-3.5 h-3.5 mr-1.5" />
@@ -307,15 +390,15 @@ export default function SandboxesPage() {
 
               <button
                 type="button"
-                disabled={!sb.running || sb.backend === "openshell"}
+                disabled={!sb.running || isDeviceOrCloudBackend(sb)}
                 onClick={() => void handleCopySsh(sb)}
-                title={sb.backend === "openshell" ? "OpenShell sandboxes are reached through their T3 Pairing URL" : undefined}
+                title={sshUnavailableTitle(sb)}
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-40"
               >
                 Copy SSH
               </button>
 
-              {sb.backend === "openshell" ? (
+              {isDeviceOrCloudBackend(sb) ? (
                 <a
                   href={sb.t3_pair_url || sb.t3_url || "#"}
                   target="_blank"
@@ -407,7 +490,7 @@ export default function SandboxesPage() {
 
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary-active border border-primary/25">
-                      {sb.backend === "openshell" ? (sb.device_name || "Trusted Device") : (sb.profile || "default")}
+                      <SandboxBackendLabel sandbox={sb} />
                     </span>
                   </td>
 
@@ -436,7 +519,9 @@ export default function SandboxesPage() {
                   </td>
 
                   <td className="px-6 py-4 font-sans text-xs text-body">
-                    {sb.running && sb.created_at && sb.timeout_secs ? (
+                    {sb.running && sb.backend === "docker" && (sb.expires_at || sb.features?.expires_at) ? (
+                      <DockerExpiry createdAt={sb.created_at} expiresAt={sb.expires_at ?? sb.features?.expires_at} />
+                    ) : sb.running && sb.created_at && sb.timeout_secs ? (
                       <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} />
                     ) : (
                       <>
@@ -447,32 +532,20 @@ export default function SandboxesPage() {
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right">
-                    {sb.backend === "openshell" ? (
-                      <span className="font-mono text-xs text-muted">Local device</span>
-                    ) : (
-                      <SandboxCostDisplay cost={sandboxCosts[sb.id]} loading={costsLoading} />
-                    )}
+                    <SandboxCostCell sandbox={sb} cost={sandboxCosts[sb.id]} loading={costsLoading} />
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right font-sans space-x-2">
-                    {sb.backend !== "openshell" && (() => {
+                    {!isDeviceOrCloudBackend(sb) && (() => {
                       const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
                       const disabled = !sb.running || t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!(link?.desired ?? false) && t3Connect.status !== "signed_in");
                       return <div className="inline-flex items-center gap-1.5"><T3ConnectSandboxControl sandboxId={sb.id} status={link?.status ?? "unlinked"} desired={link?.desired ?? false} disabled={disabled} message={link?.status === "capacity" || link?.status === "error" ? link.error || (link.status === "capacity" ? "Account machine limit reached. Remove an unused host or check account eligibility." : "Connect link failed.") : null} onChange={(enabled) => void setSandboxLink(sb.id, enabled, sb.profile)} />{(link?.status === "capacity" || link?.status === "error") && <button type="button" disabled={disabled || t3Connect.status !== "signed_in"} onClick={() => void setSandboxLink(sb.id, true, sb.profile)} className="text-xs text-warning underline disabled:opacity-50">Retry</button>}</div>;
                     })()}
                     <button
                       type="button"
-                      disabled={!sb.running || !sb.features?.launch_config || sb.backend === "openshell"}
+                      disabled={!sb.running || !sb.features?.launch_config || isDeviceOrCloudBackend(sb)}
                       onClick={() => openSnapshot(sb)}
-                      title={
-                        sb.backend === "openshell"
-                          ? "OpenShell does not support filesystem snapshots in the initial scope"
-                          : !sb.running
-                            ? "Sandbox is not running"
-                            : !sb.features?.launch_config
-                              ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
-                              : "Capture a filesystem snapshot"
-                      }
+                      title={snapshotUnavailableReason(sb) ?? "Capture a filesystem snapshot"}
                       className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                     >
                       <Camera className="w-3.5 h-3.5 mr-1" />
@@ -481,21 +554,20 @@ export default function SandboxesPage() {
 
                     <button
                       type="button"
-                      disabled={!sb.running || sb.backend === "openshell"}
+                      disabled={!sb.running || isDeviceOrCloudBackend(sb)}
                       onClick={() => void handleCopySsh(sb)}
                       title={
-                        sb.backend === "openshell"
-                          ? "OpenShell sandboxes are reached through their T3 Pairing URL"
-                          : sb.ssh_config
+                        sshUnavailableTitle(sb)
+                          ?? (sb.ssh_config
                             ? "Copy ~/.ssh/config snippet"
-                            : "Copy SSH command"
+                            : "Copy SSH command")
                       }
                       className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-surface-soft hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-40"
                     >
                       SSH
                     </button>
 
-                    {sb.backend === "openshell" ? (
+                    {isDeviceOrCloudBackend(sb) ? (
                       <a
                         href={sb.t3_pair_url || sb.t3_url || "#"}
                         target="_blank"

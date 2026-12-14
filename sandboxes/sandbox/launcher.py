@@ -485,11 +485,13 @@ def launch_sandbox(
     **kwargs: Any,
 ) -> Any:
     """Convenience functional seam dispatching to the selected Sandbox Backend."""
-    if req.backend == "openshell":
-        from sandbox.apps._store import get_default_store
-        from sandbox.openshell._launch import launch as launch_openshell
+    if req.backend in {"openshell", "docker"}:
+        from importlib import import_module
 
-        return launch_openshell(req, store=get_default_store(), log_cb=kwargs.get("log_cb"))
+        from sandbox.apps._store import get_default_store
+
+        launch_backend = import_module(f"sandbox.{req.backend}._launch").launch
+        return launch_backend(req, store=get_default_store(), log_cb=kwargs.get("log_cb"))
     return SandboxLauncher.run(
         req=req,
         repo_root=repo_root,

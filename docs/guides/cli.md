@@ -34,7 +34,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 <!-- generated:launch-options - edit the registry, then run python -m sandbox.docgen -->
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `--backend` | string | `modal` | Choose the Sandbox Backend: `modal` or `openshell`. OpenShell uses the same Image Manifest on a Trusted Device. |
+| `--backend` | string | `modal` | Choose the Sandbox Backend: `modal`, `openshell`, or `docker`. Docker Cloud uses the shared environment image with a 24-hour lifetime. |
 | `--backend-device` | string | `None` | Target Trusted Device for an `openshell` launch. |
 | `--full-clone` | flag | `False` | Perform a full Git clone (default is shallow clone with depth 50). |
 | `--react-native` | flag | `False` | Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel. |
@@ -56,6 +56,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 
 `--backend openshell --backend-device <id-or-name>` launches on a qualified Trusted Device instead of Modal. OpenShell pulls the same published environment image as Modal, published by the manually dispatched Development Sandbox Environment Image workflow, and starts T3 Code as the non-root sandbox user; snapshots, VM, XFCE, React Native, SOPS, and Modal Profiles remain Modal-only and are refused. Provider access matches Modal: Antigravity accounts and the OpenCode Go, Exa, and Context7 keys arrive from the Factory Host, and the launch leases the first ready Factory Host Sign-in for Codex and Claude, stages it over stdin, and saves rotated credentials back before deleting the sandbox; without a ready Sign-in, T3 offers manual sign-in and the Fresh Launch dialog shows the Provider Plan ([ADR 0206](../adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md)). A private repository needs the Factory-owned GitHub App in **Factory Settings → Connections**; the sandbox receives a launch capability and exchanges it for a one-repository read-write installation token, so it can clone, fetch, and push to branches the repository's protection rules allow ([ADR 0202](../adr/0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md)). Settings → Devices shows whether a device is Linux x86_64 with Docker, the OpenShell CLI, Landlock, and Tailscale SSH ready. Launches and cancellation use Tailscale SSH from the Factory Host, with a durable redacted transcript in the Dashboard ([ADR 0205](../adr/0205-trusted-devices-connect-and-run-commands-over-tailscale.md)). The session receives a Workstation Context describing the sandbox, its parent device, the manifest revision, and its actual access; `modal-sandbox workstation` prints the same context on demand. See [ADR 0189](../adr/0189-workstation-context-and-openshell-sandboxes.md).
 
+`--backend docker` launches a Docker Cloud Sandbox managed by Docker's Agentic Platform. It needs no Trusted Device and no `--backend-device`: sign in with Docker once under **Factory Settings → Connections**, and the Factory Host keeps and refreshes that Docker Connection without delivering it to the sandbox. The launch pulls the same published environment image by digest and starts T3 Code, so repository checkout, T3 access, status, the durable redacted transcript, cancellation, and termination behave as they do on the other backends, and the Provider Plan and repository-scoped GitHub App capability are reused ([ADR 0206](../adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md), [ADR 0202](../adr/0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md)). A Docker sandbox deletes itself 24 hours after launch: the deadline is shown before launch and while the sandbox runs, there is no renewal, and unpushed files are lost. The Builder, snapshots, pause and resume, local Docker sandboxes, and cross-backend migration are not offered ([ADR 0210](../adr/0210-docker-cloud-sandboxes-are-a-third-sandbox-backend.md)).
 
 ---
 
@@ -92,12 +93,18 @@ modal-sandbox --remote --backend openshell --backend-device operator-laptop --re
 modal-sandbox workstation --json
 ```
 
-### 5. Capture a Snapshot and Terminate
+### 6. Launch a Docker Cloud Sandbox
+```bash
+modal-sandbox --remote --backend docker --repo my-app   # deletes itself 24 hours after launch
+modal-sandbox --remote --backend docker --name scratch-box
+```
+
+### 7. Capture a Snapshot and Terminate
 ```bash
 modal-sandbox --snapshot sb-abcdef123456 --terminate
 ```
 
-### 6. Resume from Snapshot
+### 8. Resume from Snapshot
 ```bash
 modal-sandbox --from-snapshot im-9876543210 --name resumed-dev
 ```

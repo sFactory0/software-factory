@@ -17,11 +17,11 @@ MEMORY_ERROR = "--memory must be positive GB and can only be used with --vm."
 LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
     LaunchOption(
         "backend", "--backend", "value", "modal",
-        "Sandbox Backend to launch in: modal (default) or openshell on a qualified Trusted Device.",
-        doc='Choose the Sandbox Backend: `modal` or `openshell`. OpenShell uses the same Image Manifest on a Trusted Device.',
+        "Sandbox Backend to launch in: modal (default), openshell on a qualified Trusted Device, or docker in Docker Cloud.",
+        doc='Choose the Sandbox Backend: `modal`, `openshell`, or `docker`. Docker Cloud uses the shared environment image with a 24-hour lifetime.',
         dashboard=DashboardControl(
             label="Sandbox Backend",
-            description="Modal runs in the cloud. OpenShell runs on a qualified Trusted Device.",
+            description="Modal runs in the cloud. OpenShell runs on a qualified Trusted Device. Docker runs in Docker Cloud for 24 hours.",
             order=0,
             fresh="editable",
             snapshot="omitted",

@@ -269,3 +269,13 @@ entries:
     adrs: ["0172"]
     terms: ["T3 Usage Backup"]
     related: ["run-factory-backend"]
+
+  - id: auth-docker-connection
+    name: Docker Connection
+    kind: oauth-flow
+    summary: "The Docker device flow on `login.docker.com` that the Factory Backend runs for **Sign in with Docker**: it requests a device code, polls the token endpoint, verifies Cloud Sandboxes access, and saves the refreshable session as the hidden Host Configuration secret `docker_connection`, which is refreshed on the Factory Host and never returned to the browser or delivered to a sandbox."
+    code: ["sandboxes/sandbox/docker/_auth.py", "sandboxes/sandbox/docker/_login_routes.py", "dashboard/apps/web/lib/docker-connection.ts"]
+    docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
+    adrs: ["0210"]
+    terms: ["Docker Connection", "Docker Cloud Sandbox"]
+    related: ["auth-dashboard-login", "docker-cloud-backend"]

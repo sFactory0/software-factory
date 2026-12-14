@@ -108,9 +108,10 @@ describe("which sandboxes the Builder offers", () => {
     expect(eligibleSandboxes([booting], required()).map((s) => s.id)).toEqual(["booting-req_1"]);
   });
 
-  it("never offers an OpenShell sandbox to the Builder's Modal launch flow", () => {
+  it("never offers a non-Modal sandbox to the Builder's Modal launch flow", () => {
     const list = [
       sandbox("openshell:device:one", { backend: "openshell", features: { backend: "openshell" } }),
+      sandbox("docker-one", { backend: "docker", features: { backend: "docker" } }),
       sandbox("sb-modal"),
     ];
     expect(eligibleSandboxes(list, required()).map((s) => s.id)).toEqual(["sb-modal"]);
