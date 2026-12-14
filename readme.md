@@ -99,7 +99,7 @@ The root `.env.example` is only for deploying a Factory Host: dashboard login, A
 
 Deployment workers receive an allowlisted snapshot of deployment configuration; [Bootstrap Configuration](docs/reference/environment.md#bootstrap-configuration) lists what workers and the Factory Backend receive and what they never see.
 
-Defaulted deployment overrides still work outside the template: `RESOURCE_PLANE_SSH_USER=root`, `RESOURCE_PLANE_SSH_PORT=22`, `CADDY_STORE_PROFILE=default`, `CLOUDFLARE_PAGES_PROJECT=modal-sandboxes-docs`, and `CLOUDFLARE_PAGES_BRANCH=main`. The Factory Host derives its public endpoint from `APPS_BASE_DOMAIN`; `FACTORY_PUBLIC_URL` overrides it for Trusted Device delivery on an isolated or staging host, and the private Deployment Backend defaults to `http://deployment-backend-api:8000`.
+Defaulted deployment overrides still work outside the template: `RESOURCE_PLANE_SSH_USER=root`, `RESOURCE_PLANE_SSH_PORT=22`, `CADDY_STORE_PROFILE=default`, `CLOUDFLARE_PAGES_PROJECT=modal-sandboxes-docs`, `CLOUDFLARE_PAGES_BRANCH=main`, `CLOUDFLARE_LANDING_PAGES_PROJECT=software-factory-landing`, and `CLOUDFLARE_LANDING_PAGES_BRANCH=main`. The Factory Host derives its public endpoint from `APPS_BASE_DOMAIN`; `FACTORY_PUBLIC_URL` overrides it for Trusted Device delivery on an isolated or staging host, and the private Deployment Backend defaults to `http://deployment-backend-api:8000`.
 
 ## Launch a sandbox (contributor CLI)
 

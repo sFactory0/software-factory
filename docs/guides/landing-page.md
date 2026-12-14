@@ -38,8 +38,10 @@ Defaults and overrides:
 
 | Setting | Default | Environment variable |
 | :--- | :--- | :--- |
-| Pages project | `software-factory-landing` | `CLOUDFLARE_PAGES_PROJECT` |
-| Pages branch | `main` | `CLOUDFLARE_PAGES_BRANCH` |
+| Pages project | `software-factory-landing` | `CLOUDFLARE_LANDING_PAGES_PROJECT` |
+| Pages branch | `main` | `CLOUDFLARE_LANDING_PAGES_BRANCH` |
+
+`CLOUDFLARE_PAGES_PROJECT` and `CLOUDFLARE_PAGES_BRANCH` belong to Factory Docs and are ignored by this script. If a custom landing project was previously selected with the docs key, set `CLOUDFLARE_LANDING_PAGES_PROJECT` before the next deploy.
 
 `./scripts/deploy-landing.sh --dry-run` prints the exact upload command and exits without checking credentials or uploading.
 
