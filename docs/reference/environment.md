@@ -51,6 +51,7 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 | `exa_api_key` | Exa API key | credential | `EXA_API_KEY` | `EXA_API_KEY` | no | Connections |
 | `context7_api_key` | Context7 API key | credential | `CONTEXT7_API_KEY` | `CONTEXT7_API_KEY` | no | Connections |
 | `docker_connection` | Docker Connection | credential | none | none | no | Connections |
+| `docker_image_repository` | Docker image repository | setting | none | none | yes | Connections |
 | `tunnel_token` | Cloudflare tunnel token | credential | `CLOUDFLARE_TUNNEL_TOKEN` | `CLOUDFLARE_TUNNEL_TOKEN` | no | Host Defaults |
 | `age_private_key` | Configuration-store decryption key | credential | `AGE_PRIVATE_KEY`, `SOPS_AGE_KEY` | `AGE_PRIVATE_KEY` | no | Host Defaults |
 | `staging_age_private_key` | Staging decryption key | credential | none | `STAGING_AGE_PRIVATE_KEY` | no | Host Defaults |

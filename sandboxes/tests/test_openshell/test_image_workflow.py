@@ -35,3 +35,11 @@ def test_a_published_tag_is_never_overwritten():
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "docker manifest inspect" in text
     assert "if: steps.existing.outputs.published != 'true'" in text
+
+
+def test_the_same_image_is_mirrored_to_docker_hub_for_docker_cloud():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    assert "Mirror to Docker Hub" in text
+    assert "docker buildx imagetools create" in text
+    assert "docker.io/$DOCKERHUB_USERNAME/software-factory-environment" in text
+    assert "DOCKERHUB_TOKEN" in text
