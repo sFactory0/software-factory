@@ -1,7 +1,10 @@
-// Declared developer checks: the one list that focused and complete runs read (ADR 0187).
-// Each check names its subsystem, the prerequisites it needs, and the commands it runs. The commands are the existing
-// tools (pytest, node --test, pnpm scripts, zensical, the App Template package scripts); this file only declares them.
+// Declared developer checks: the one list that every run reads (ADR 0187, amended for tiers and sections).
+// Each check names its subsystem, its tier, the prerequisites it needs and the commands it runs. The commands are the
+// existing tools (pytest, `node --test`, pnpm scripts, zensical, the App Template package scripts); this file only declares them.
+//   tier `regular`   runs on every check and must fit the regular budget (about a minute on a prepared sandbox)
+//   tier `ondemand`  runs when a changed file falls under its `paths`, or when it is named (selection.mjs)
 // `coveredBy` marks a check whose tests another check already executes, so a complete run does not repeat them.
+// `group` names a shared resource: checks in one group never run at the same time.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -14,6 +17,30 @@ export const SUBSYSTEMS = Object.freeze({
   "resource-plane": "Resource Plane console tests",
   "app-template": "App Template packages and integration suite (Docker and pnpm 12 required)",
 });
+
+/** The directories each subsystem owns. A changed file under one of them, which no narrower check claims, selects that subsystem's on-demand checks. */
+export const SUBSYSTEM_ROOTS = Object.freeze({
+  sandboxes: ["sandboxes/"],
+  scripts: ["scripts/"],
+  docs: ["docs/"],
+  dashboard: ["dashboard/"],
+  "dashboard-deployer": ["dashboard-deployer/"],
+  "resource-plane": ["resource-plane/"],
+  "app-template": ["app-template/"],
+});
+
+/** Changes that can alter every check. A change to one of them selects every on-demand check (the complete check is the wider net). */
+export const SHARED_PATHS = Object.freeze([
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "pyproject.toml",
+  "scripts/check.mjs",
+  "scripts/checks/",
+]);
+
+/** Pytest markers of the on-demand Python sections. pyproject.toml declares them; the regular run leaves them out. */
+export const ONDEMAND_MARKERS = Object.freeze(["native_t3", "docker_daemon"]);
 
 /** What a check needs before it can run. Each key is probed once per run by prerequisites.mjs. */
 export const PREREQUISITES = Object.freeze({
@@ -64,6 +91,16 @@ export function scriptDirectories(repoRoot) {
     .sort();
 }
 
+/** The App Template checks also depend on the factory CLI that packages the template and the Python code that scaffolds projects. */
+const appTemplatePaths = Object.freeze([
+  "app-template/",
+  "sandboxes/sandbox/app_scaffolder/",
+  "sandboxes/sandbox/projects/",
+  "sandboxes/sandbox/template_node.py",
+  "sandboxes/tests/test_app_template",
+  "sandboxes/tests/test_app_scaffolder/",
+]);
+
 /**
  * The developer checks of this repository. Paths are absolute so each step runs from a stated directory.
  * @param {string} repoRoot
@@ -88,26 +125,78 @@ export function developerChecks(repoRoot) {
     REQUIRE_DOCKER_INTEGRATION: "1",
     ...anonymousDocker,
   };
+  // The sandbox suite pins the factory's default timezone, so an operator's TZ or DEFAULT_TIMEZONE is removed for its steps.
+  // The frozen Clean-Room test file is left out by name and named in the output; a skip would make the check incomplete.
+  const sandboxEnv = {TZ: null, DEFAULT_TIMEZONE: null, ...anonymousDocker};
+  const sandboxIgnores = FROZEN_TESTS.map((item) => `--ignore=${item.path}`);
+  const pytestStep = (markerExpression) => ({
+    cwd: repoRoot,
+    argv: [python, "-m", "pytest", "-q", "-rs", "-m", markerExpression, ...sandboxIgnores],
+    env: sandboxEnv,
+  });
+  // The regular sandbox run is every test that no on-demand section marks, so the sections and the regular run partition the suite.
+  const regularExpression = `not (${ONDEMAND_MARKERS.join(" or ")})`;
+  // The sandbox suite reads the App Template packages' build output (its environment fingerprint walks each `dist`), and the
+  // App Template checks rebuild that output. They therefore never run together: every sandbox check holds this group too.
+  const sandboxGroup = ["sandboxes", "app-template"];
+  const section = (id, marker, label, requires, paths, group = sandboxGroup) => ({
+    id: `sandboxes:${id}`,
+    subsystem: "sandboxes",
+    tier: "ondemand",
+    group,
+    label,
+    requires,
+    steps: [pytestStep(marker)],
+    excluded: FROZEN_TESTS,
+    reportsSkips: true,
+    paths,
+  });
 
   return [
     {
       id: "sandboxes:pytest",
       subsystem: "sandboxes",
-      label: "Sandbox Python suite (also runs the dev runner's Node tests and the documentation contracts)",
+      tier: "regular",
+      group: "sandboxes",
+      label: "Sandbox Python suite, regular tier (also runs the dev runner's Node tests and the documentation contracts)",
       requires: ["python-venv"],
-      // The suite pins the factory's default timezone, so an operator's TZ or DEFAULT_TIMEZONE is removed for this step.
-      // The frozen Clean-Room test file is left out by name and named in the output; a skip would make the check incomplete.
-      steps: [{
-        cwd: repoRoot,
-        argv: [python, "-m", "pytest", "-q", "-rs", ...FROZEN_TESTS.map((item) => `--ignore=${item.path}`)],
-        env: {TZ: null, DEFAULT_TIMEZONE: null, ...anonymousDocker},
-      }],
+      group: sandboxGroup,
+      steps: [pytestStep(regularExpression)],
       excluded: FROZEN_TESTS,
       reportsSkips: true,
     },
+    section(
+      "native-t3",
+      "native_t3",
+      "Native T3 Code journeys: the real T3 binary and its Node protocol suites",
+      ["python-venv"],
+      [
+        "sandboxes/sandbox/t3",
+        "sandboxes/sandbox/_t3_snapshot.py",
+        "sandboxes/tests/test_t3",
+        "sandboxes/tests/test_sandbox/test_t3",
+        "sandboxes/tests/test_model_fallback_t3_protocol.py",
+        "sandboxes/tests/test_automation_subagent_t3_protocol.py",
+        "sandboxes/tests/test_device_signins_native.py",
+      ],
+    ),
+    section(
+      "docker-daemon",
+      "docker_daemon",
+      "Shipped automation runtime image: builds or reuses it, then runs bootstrap and the tool preflight",
+      ["python-venv", "docker"],
+      [
+        "sandboxes/automation-runtime/",
+        "sandboxes/sandbox/automation_runtime/",
+        "sandboxes/sandbox/bootstrap_config.py",
+        "sandboxes/tests/test_issue_verification_tooling.py",
+      ],
+      [...sandboxGroup, "docker"],
+    ),
     {
       id: "scripts:node-tests",
       subsystem: "scripts",
+      tier: "regular",
       label: "Node tests of the dev runner and this check runner",
       requires: ["node"],
       steps: [{cwd: repoRoot, argv: ["node", "--test", ...nodeTestFiles]}],
@@ -116,13 +205,17 @@ export function developerChecks(repoRoot) {
     {
       id: "docs:build",
       subsystem: "docs",
+      tier: "ondemand",
       label: "Documentation build in strict mode",
       requires: ["zensical"],
       steps: [{cwd: repoRoot, argv: [zensical, "build", "--strict"]}],
+      paths: ["docs/", "mkdocs.yml"],
     },
     {
       id: "dashboard:test",
       subsystem: "dashboard",
+      tier: "regular",
+      group: "dashboard",
       label: "Factory Dashboard tests",
       requires: ["pnpm", "dashboard-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard", "test"]}],
@@ -130,6 +223,8 @@ export function developerChecks(repoRoot) {
     {
       id: "dashboard:typecheck",
       subsystem: "dashboard",
+      tier: "regular",
+      group: "dashboard",
       label: "Factory Dashboard typecheck",
       requires: ["pnpm", "dashboard-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard", "typecheck"]}],
@@ -137,13 +232,18 @@ export function developerChecks(repoRoot) {
     {
       id: "dashboard:build",
       subsystem: "dashboard",
+      tier: "ondemand",
+      group: "dashboard",
       label: "Factory Dashboard production build",
       requires: ["pnpm", "dashboard-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard", "build"]}],
+      paths: ["dashboard/"],
     },
     {
       id: "dashboard-deployer:test",
       subsystem: "dashboard-deployer",
+      tier: "regular",
+      group: "dashboard-deployer",
       label: "Deployment Dashboard tests",
       requires: ["pnpm", "dashboard-deployer-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard-deployer", "test"]}],
@@ -151,6 +251,8 @@ export function developerChecks(repoRoot) {
     {
       id: "dashboard-deployer:typecheck",
       subsystem: "dashboard-deployer",
+      tier: "regular",
+      group: "dashboard-deployer",
       label: "Deployment Dashboard typecheck",
       requires: ["pnpm", "dashboard-deployer-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard-deployer", "typecheck"]}],
@@ -158,20 +260,28 @@ export function developerChecks(repoRoot) {
     {
       id: "dashboard-deployer:build",
       subsystem: "dashboard-deployer",
+      tier: "ondemand",
+      group: "dashboard-deployer",
       label: "Deployment Dashboard production build",
       requires: ["pnpm", "dashboard-deployer-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard-deployer", "build"]}],
+      paths: ["dashboard-deployer/"],
     },
     {
       id: "resource-plane:test",
       subsystem: "resource-plane",
-      label: "Resource Plane tests",
-      requires: ["pnpm", "resource-plane-dependencies"],
+      tier: "ondemand",
+      label: "Resource Plane tests (Docker-backed Postgres and SeaweedFS containers)",
+      requires: ["pnpm", "resource-plane-dependencies", "docker"],
+      group: "docker",
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "resource-plane", "test"]}],
+      paths: ["resource-plane/"],
     },
     {
       id: "app-template:packages",
       subsystem: "app-template",
+      tier: "ondemand",
+      group: ["app-template", "docker"],
       label: `App Template packages (${appTemplatePackages.join(", ")}): install, typecheck, test`,
       requires: ["pnpm-12", "docker"],
       steps: appTemplatePackages.flatMap((name) => {
@@ -183,10 +293,13 @@ export function developerChecks(repoRoot) {
         ];
       }),
       probeDir: at("app-template", "packages", "web"),
+      paths: appTemplatePaths,
     },
     {
       id: "app-template:integration",
       subsystem: "app-template",
+      tier: "ondemand",
+      group: ["app-template", "docker"],
       label: "App Template integration suite (packs, installs, builds, migrates and health-checks an app)",
       requires: ["pnpm-12", "npm-11", "docker", "python-venv"],
       steps: [
@@ -195,6 +308,7 @@ export function developerChecks(repoRoot) {
         {cwd: at("app-template", "integration"), argv: ["pnpm", "test"], env: appTemplateEnv},
       ],
       probeDir: at("app-template", "integration"),
+      paths: appTemplatePaths,
     },
   ];
 }

@@ -70,11 +70,16 @@ Follow the [testing policy](testing.md#keep-tests-isolated-and-parallel-safe) fo
 
 ## 4. Testing Your Changes
 
-Read and follow [testing.md](testing.md) when designing, changing, or reviewing tests. It defines when coverage is useful, how to choose a test seam, and how to preserve security and integration checks while controlling runtime. Before submitting a Pull Request, run the complete developer check locally ([ADR 0187](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0187-developer-checks-and-prepared-test-run-builds.md)):
+Read and follow [testing.md](testing.md) when designing, changing, or reviewing tests. It defines when coverage is useful, how to choose a test seam, and how to preserve security and integration checks while controlling runtime. Before submitting a Pull Request, run the regular tier and the on-demand checks your change touches ([ADR 0187](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0187-developer-checks-and-prepared-test-run-builds.md)):
 
 ```bash
-# Every required automated check, each run once (sandbox Python suite, Node tests, documentation build,
-# Factory Dashboard, Deployment Dashboard, Resource Plane, App Template):
+# Regular tier: inexpensive logic, contract checks and typechecks, about a minute on a prepared sandbox:
+pnpm check --regular
+
+# On-demand checks whose paths the branch changed (against origin/main), section by section:
+pnpm check --on-demand
+
+# Every check, each run once, for a broad or uncertain change (shared config, the check runner):
 pnpm check
 
 # While you work, one subsystem, or the declared checks and their missing prerequisites:
