@@ -129,7 +129,7 @@ export function GitHubAccessCard() {
       <div>
         <h4 className="text-base font-semibold text-ink">GitHub access</h4>
         <p className="text-xs sm:text-sm text-muted">
-          Used by the Repository Catalog, the Scratchpad, Issues, repository clones, and the Central Config Store. The
+          Used by the Repository Catalog, Issues, repository clones, and the Caddy backup in the Central Config Store. The
           token is checked with GitHub before it is saved and is never shown again. Deployments use their own copy in{" "}
           <code>.env</code>.
         </p>

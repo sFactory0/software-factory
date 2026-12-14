@@ -5,7 +5,7 @@ Standalone Next.js 16 + React 19 deployment console for independently triggering
 - **Factory Backend and Factory Dashboard** (`dashboard/`) to the **App Base Domain** (`https://<APPS_BASE_DOMAIN>`)
 - **Resources Dashboard and Resources API** (`resource-plane/`) to `https://resources.<APPS_BASE_DOMAIN>`
 - **Factory Docs** (`docs/` built with Zensical) to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>`
-- **Staging Factory** (`dashboard/`, isolated at `/opt/factory-staging`) to `https://staging.<APPS_BASE_DOMAIN>`, from the latest `main` commit pinned when the job is created ([ADR 0211](../docs/adr/0211-staging-factory-deploys-from-the-deployment-dashboard.md))
+- **Staging Factory** (`dashboard/`, isolated at `/opt/factory-staging`) to `https://staging.<APPS_BASE_DOMAIN>`, from the latest `main` commit pinned when the job is created ([ADR 0212](../docs/adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md))
 
 ## Routes & BFF
 

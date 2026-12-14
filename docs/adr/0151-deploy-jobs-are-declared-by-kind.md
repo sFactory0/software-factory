@@ -1,6 +1,6 @@
 # Deploy Jobs Are Declared by Kind
 
-**Status**: Accepted and implemented; **Extended by**: [ADR 0211](0211-staging-factory-deploys-from-the-deployment-dashboard.md), which adds the `staging` kind to the table. Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) to deployment jobs. Builds on [ADR 0112](0112-factory-host-deployment-backend.md) and [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md).
+**Status**: Accepted and implemented; **Extended by**: [ADR 0212](0212-staging-factory-deploys-from-the-deployment-dashboard.md), which adds the `staging` kind to the table. Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) to deployment jobs. Builds on [ADR 0112](0112-factory-host-deployment-backend.md) and [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md).
 
 The Deployment Backend runs three kinds of job: the Factory Dashboard, the Factory Docs and the Resources Dashboard. Each has its own record model, conflict error, state mixin (`create`, `get`, `latest`, `update`) and, in `deployments/_state.py`, its own `claim_*_deployment` and dispatch-failure methods. A comparison of the Docs and Resources mixins shows that only the labels, identifier prefix, storage subdirectory, conflict wording and a few extra record fields differ. The shared mechanics already live in `_deploy_state.py` (`create_deploy_job`, `get_deploy_job`, `get_latest_deploy_job`, `update_deploy_job`), so each kind adds a thin wrapper around the same calls.
 

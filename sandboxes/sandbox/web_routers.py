@@ -29,6 +29,7 @@ def include_routers(router) -> None:
     from sandbox.host_signins import create_router as create_host_signins_router
     from sandbox.issues import issue_router
     from sandbox.launch_options import launch_options_router
+    from sandbox.factory_records import config_records_router
     from sandbox.model_fallback._routes import router as fallback_router
     from sandbox.opencode import router as opencode_router
     from sandbox.openshell._api import router as openshell_launches_router
@@ -93,6 +94,7 @@ def include_routers(router) -> None:
         launch_options_router,
         decisions_router,
         project_records_router,
+        config_records_router,
         project_method_router,
         project_provision_router,
         project_comparison_router,

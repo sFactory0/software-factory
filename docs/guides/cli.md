@@ -551,9 +551,9 @@ modal-sandbox t3-usage prune --days 92
 
 ## Factory Host SSH Key and Credentials Check (`modal-sandbox host`, `modal-sandbox doctor`)
 
-Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine and sandbox then gets the pin from the Central Config Store.
+Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine then gets the pin from the Factory Config Store on the Factory Host (ADR 0211).
 
-Deployment Backend jobs and explicit recovery use the Factory Host key carried in their immutable configuration snapshot. `deployment refresh-config` reads the pin from the local copy or Central Config Store; jobs use strict verification and fail without changing the pin if the host key differs.
+Deployment Backend jobs and explicit recovery use the Factory Host key carried in their immutable configuration snapshot. `deployment refresh-config` reads the pin from the local copy or the Factory Config Store; jobs use strict verification and fail without changing the pin if the host key differs.
 
 ### `modal-sandbox host pin`
 
@@ -567,16 +567,16 @@ modal-sandbox host pin --confirm SHA256:<fingerprint>
 
 It reads `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_PORT` and `RESOURCE_PLANE_SSH_USER` (the same settings as `infra deploy`), fetches the host's public keys with `ssh-keyscan` **without trusting them**, and prints each key's type and SHA256 fingerprint with the host and port (and the key currently pinned, if any). Compare a fingerprint with one you get another way, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host or the provider's console. Nothing is written until you confirm: type `yes` at the prompt (pins every key listed), or pass `--confirm SHA256:<fingerprint>`, which must equal a fingerprint fetched by that same run and pins that key only (repeat the flag for several keys). A fingerprint that was not just fetched writes nothing.
 
-On confirmation it stores the public key lines in the Central Config Store at `factory-host/known_hosts` (conditional write; only this host's lines change) and copies them to `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`, mode `0600` in a `0700` directory). It needs `GH_TOKEN` and `GH_ORG_NAME`; if the store cannot be reached it says so and writes nothing. Only public keys are stored.
+On confirmation it writes the public key lines to `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`, mode `0600` in a `0700` directory) first, then stores them in the Factory Config Store on the Factory Host at `factory-host/known_hosts` (conditional write; only this host's lines change) when that store is reachable. From a machine that is not the Factory Host, the store is reached with `MODAL_SANDBOX_ENDPOINT_URL` or `APPS_BASE_DOMAIN` and the operator login, `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`. If the store cannot be reached, the pin stays on this machine, the command says so, and running it again stores the pin. Only public keys are stored.
 
-`modal-sandbox deployment refresh-config` also requires this pin. It copies the configured Factory Host's lines into the Deployment Backend snapshot from the local pin or Central Config Store, and fails with `modal-sandbox host pin` guidance when neither has a pin. Each deployment job checks SSH strictly against its snapshot and never refreshes a changed key.
+`modal-sandbox deployment refresh-config` also requires this pin. It copies the configured Factory Host's lines into the Deployment Backend snapshot from the local pin or the Factory Config Store, and fails with `modal-sandbox host pin` guidance when neither has a pin. Each deployment job checks SSH strictly against its snapshot and never refreshes a changed key.
 
 - **`--confirm SHA256:<fingerprint>`**: confirm without a prompt. May be repeated.
 - **`--timeout SECONDS`**: key scan timeout (default 10).
 
 Exit status: `0` pinned (or already pinned), `1` refused or failed, `2` not interactive and no `--confirm` given.
 
-**First time on a new machine or sandbox**: nothing needs pinning again if the key is already in the store. The first SSH command copies it to the machine (needs `GH_TOKEN` and `GH_ORG_NAME`). If no one has pinned it yet, the command stops before connecting and names `modal-sandbox host pin`. If the host key changed (the host was rebuilt, or someone is intercepting the connection), the command stops with a message saying so and does **not** refresh the pin; check the new fingerprint another way, then run `modal-sandbox host pin` again.
+**First time on a new machine or sandbox**: nothing needs pinning again if the key is already in the Factory Config Store. The first SSH command copies it to the machine (needs the Factory Host address and the operator login, `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`). A factory-repository sandbox receives the pin at launch instead, and a project sandbox has no access to the store. If no one has pinned it yet, the command stops before connecting and names `modal-sandbox host pin`. If the host key changed (the host was rebuilt, or someone is intercepting the connection), the command stops with a message saying so and does **not** refresh the pin; check the new fingerprint another way, then run `modal-sandbox host pin` again.
 
 ### `modal-sandbox doctor credentials`
 
@@ -723,7 +723,7 @@ modal-sandbox infra dashboard --staging --local-build
 modal-sandbox infra dashboard --staging --down
 ```
 
-`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--with-testing-worker` starts the opt-in testing worker; `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md). The Deployment Dashboard's **Deploy Staging Factory** card runs the same stack path through the Deployment Backend from the latest `main` commit, with an opt-in **Include Testing Worker** box ([ADR 0211](../adr/0211-staging-factory-deploys-from-the-deployment-dashboard.md)).
+`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--with-testing-worker` starts the opt-in testing worker; `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md). The Deployment Dashboard's **Deploy Staging Factory** card runs the same stack path through the Deployment Backend from the latest `main` commit, with an opt-in **Include Testing Worker** box ([ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md)).
 
 #### `infra dashboard` Options
 

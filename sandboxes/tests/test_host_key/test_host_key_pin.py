@@ -112,18 +112,23 @@ def test_one_unmatched_confirm_refuses_the_whole_command():
     assert code != 0 and store.writes == []
 
 
-def test_an_unreachable_store_stops_before_the_scan_and_writes_nothing(capsys):
-    code, store, calls = pin([], store=unreachable_store(), tty=True)
-    assert code != 0 and calls["scan"] == 0 and not known_hosts_path().exists()
-    assert "Central Config Store" in capsys.readouterr().err
+def test_an_unreachable_store_still_pins_this_machine_and_writes_nothing_to_the_store(capsys):
+    # The local file is written first, so a fresh Factory Host can be pinned before its backend exists (ADR 0211).
+    code, store, calls = pin(["--confirm", ED.fingerprint], store=unreachable_store())
+    assert code == 0 and calls["scan"] == 1 and store.writes == []
+    assert known_hosts_path().read_text().splitlines() == [f"[{HOST}]:2222 {ED.key_type} {ED.key}"]
+    err = capsys.readouterr().err
+    assert "not reachable" in err and "on this machine only" in err and "host pin --confirm" in err
 
 
-def test_a_missing_token_is_reported_as_such(capsys):
+def test_a_store_that_is_not_configured_still_pins_this_machine(capsys):
     def not_configured():
-        raise _store.StoreNotConfigured("the Central Config Store needs GH_TOKEN, which is not set")
+        raise _store.StoreNotConfigured("the Factory Config Store needs WEB_UI_USERNAME and WEB_UI_PASSWORD")
 
-    code = _pin_cli.main(["pin"], resolve_config=lambda: CONFIG, open_store=not_configured, scan=lambda *a: DEFAULT_KEYS)
-    assert code != 0 and "needs GH_TOKEN" in capsys.readouterr().err
+    code = _pin_cli.main(["pin", "--confirm", ED.fingerprint], resolve_config=lambda: CONFIG, open_store=not_configured,
+                         scan=lambda *a: DEFAULT_KEYS)
+    assert code == 0 and known_hosts_path().exists()
+    assert "needs WEB_UI_USERNAME" in capsys.readouterr().err
 
 
 def test_a_failed_scan_writes_nothing(capsys):
@@ -131,10 +136,10 @@ def test_a_failed_scan_writes_nothing(capsys):
     assert code != 0 and store.writes == [] and "no answer" in capsys.readouterr().err
 
 
-def test_a_store_that_refuses_the_write_leaves_this_machine_unchanged(capsys):
+def test_a_store_that_refuses_the_write_keeps_the_local_pin_and_says_so(capsys):
     code, store, _ = pin(["--confirm", ED.fingerprint], store=FakeStore(fail_write=ConfigStoreError("conflict")))
-    assert code != 0 and not known_hosts_path().exists()
-    assert "Nothing was changed on this machine" in capsys.readouterr().err
+    assert code == 0 and store.writes == [] and known_hosts_path().exists()
+    assert "did not accept it" in capsys.readouterr().err
 
 
 def test_repinning_shows_the_current_pin_and_keeps_other_hosts():
@@ -157,7 +162,7 @@ def test_pinning_again_with_the_same_keys_is_a_no_op_in_the_store_but_refreshes_
     code, store, _ = pin([], store=FakeStore(text), tty=True)
     assert code == 0 and store.writes == []
     assert known_hosts_path().read_text() == text
-    assert "Already pinned" in capsys.readouterr().out
+    assert "already has this pin" in capsys.readouterr().out
 
 
 def test_scan_output_that_is_not_a_public_key_is_dropped():

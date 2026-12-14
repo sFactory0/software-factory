@@ -7,7 +7,7 @@ entries:
     summary: "The typed table of Host Configuration keys that the Factory Backend and CLI read, stating what each holds, whether it is secret and where its first value is imported from."
     code: ["sandboxes/sandbox/host_config/_registry.py", "sandboxes/sandbox/host_config/_docs.py"]
     docs: ["docs/reference/environment.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211"]
     terms: ["Factory Registry", "Connection"]
     related: ["reg-generated-blocks", "reg-credentials-map", "reg-settings-sections"]
 
@@ -47,7 +47,7 @@ entries:
     summary: "The typed map of Factory Host and Resource Plane credential names that the doctor reads, each with its owning surface and a set or unset state, rendered into the credentials reference."
     code: ["sandboxes/sandbox/credentials_map.py"]
     docs: ["docs/reference/credentials.md"]
-    adrs: ["0143", "0148", "0185", "0207"]
+    adrs: ["0143", "0148", "0185", "0207", "0211"]
     terms: ["Connection", "Factory Host Connection"]
     related: ["reg-host-configuration", "run-resource-plane"]
 
@@ -107,7 +107,7 @@ entries:
     summary: "The ordered table of Factory Settings sections and their groups, read by the Factory Dashboard sidebar with each section's search entries; the first section is the default."
     code: ["dashboard/apps/web/components/settings/sections.ts", "dashboard/apps/web/components/settings/settings-sidebar.tsx"]
     docs: ["dashboard/README.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211"]
     terms: ["Factory Settings"]
     related: ["reg-setup-checklist-rules", "reg-host-configuration"]
 
@@ -117,7 +117,7 @@ entries:
     summary: "The ordered list of Setup Checklist items, each a rule the Factory Dashboard evaluates over Host Configuration, Modal Profile and tool facts for the Builder."
     code: ["dashboard/apps/web/lib/dashboard/setup-checklist/rules.ts", "dashboard/apps/web/lib/dashboard/setup-checklist/index.ts"]
     docs: ["dashboard/README.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211"]
     terms: ["Setup Checklist", "Modal Profile"]
     related: ["reg-settings-sections", "reg-host-configuration"]
 
@@ -127,7 +127,7 @@ entries:
     summary: "The JSON manifest of the App Template's Factory Features, each with its package, source, version and requirements, read by its integration tests and release workflow."
     code: ["app-template/features.json", "sandboxes/sandbox/app_scaffolder/_release.py"]
     docs: ["app-template/README.md"]
-    adrs: ["0135", "0137", "0141", "0142", "0180", "0181", "0182", "0194", "0208"]
+    adrs: ["0135", "0137", "0141", "0142", "0180", "0181", "0182", "0194", "0208", "0211"]
     terms: ["App Template", "Factory Feature", "Feature Version"]
 
   - id: reg-downloads-registry

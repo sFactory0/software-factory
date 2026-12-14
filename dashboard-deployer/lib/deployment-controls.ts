@@ -26,7 +26,7 @@ const WORKER_LABELS: Record<DeploymentTarget, string> = {
   staging: "Staging Factory",
 };
 
-/** Targets that share the VPS host slot (ADR 0151, ADR 0184, ADR 0211): one runs at a time. */
+/** Targets that share the VPS host slot (ADR 0151, ADR 0184, ADR 0212): one runs at a time. */
 const VPS_SLOT: readonly DeploymentTarget[] = ["dashboard", "resources", "staging"];
 
 /**

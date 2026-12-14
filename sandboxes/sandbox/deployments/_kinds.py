@@ -1,4 +1,4 @@
-"""Declared Deployment Backend job kinds (ADR 0151, ADR 0211).
+"""Declared Deployment Backend job kinds (ADR 0151, ADR 0212).
 
 ``DEPLOY_KINDS`` is the table: one entry per kind of job. Record and status classes stay in each kind's module,
 because they are the persisted and API contracts. Every list of kinds in the host code derives from this table.

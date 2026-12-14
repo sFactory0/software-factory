@@ -1,4 +1,4 @@
-"""The `staging` Deploy Kind: slot conflicts, the one-time SQLite rebuild, the job executor, recovery and submission (ADR 0211)."""
+"""The `staging` Deploy Kind: slot conflicts, the one-time SQLite rebuild, the job executor, recovery and submission (ADR 0212)."""
 
 from __future__ import annotations
 

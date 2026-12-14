@@ -245,7 +245,7 @@ export interface DeployerStatusPayload {
   live_resources_reachable: boolean;
   live_docs_commit: string | null;
   live_docs_reachable: boolean;
-  /** Staging Factory (ADR 0211); null when the Deployment Backend predates the kind. */
+  /** Staging Factory (ADR 0212); null when the Deployment Backend predates the kind. */
   staging_target_url: string | null;
   live_staging_commit: string | null;
   live_staging_reachable: boolean;

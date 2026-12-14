@@ -1,6 +1,6 @@
 # ADR 0093: Central Config Store (`config`) and Dashboard Scratchpad
 
-**Status**: Accepted (Supersedes the separate `env-store`/`caddy-store` repository naming of [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) and the retired Host Ingress Store repository; amends [ADR 0065](0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md), [ADR 0066](0066-multi-tier-git-identity-and-env-store-separation.md), [ADR 0067](0067-git-worktree-environment-propagation-and-central-env-map.md), [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md), and [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md))
+**Status**: Accepted (Supersedes the separate `env-store`/`caddy-store` repository naming of [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md) and the retired Host Ingress Store repository; amends [ADR 0065](0065-retire-in-repo-env-map-and-standardize-ghclone-on-env-store.md), [ADR 0066](0066-multi-tier-git-identity-and-env-store-separation.md), [ADR 0067](0067-git-worktree-environment-propagation-and-central-env-map.md), [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md), and [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md)); **Amended by** [ADR 0211](0211-factory-config-store-lives-on-the-factory-host.md) (Raw Notes and the pinned Factory Host key left the GitHub `config` repository, which keeps the Caddy backup and the archive).
 
 ## Context
 

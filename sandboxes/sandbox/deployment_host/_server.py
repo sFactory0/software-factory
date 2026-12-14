@@ -35,7 +35,7 @@ class StagingEnqueueRequest(EnqueueRequest):
     with_testing_worker: bool = False
 
 
-# Kinds that take submission options beyond the commit (ADR 0211).
+# Kinds that take submission options beyond the commit (ADR 0212).
 REQUEST_MODELS = {"staging": StagingEnqueueRequest}
 
 

@@ -14,10 +14,10 @@ export interface RawDraft {
 }
 
 export interface ScratchpadNotesState {
-  /** The Scratchpad Catalog: the saved index of Raw Notes. */
+  /** The Raw Notes as the Factory Config Store last listed them. */
   catalog: ScratchpadCatalogResponse;
   loaded: boolean;
-  /** A catalog refresh from the Central Config Store is in flight. */
+  /** A reload from the Factory Config Store is in flight. */
   loading: boolean;
   selectedNotes: Record<ScratchpadSection, ScratchpadNoteDetailView | null>;
   /** The Raw Note being typed; kept while the operator visits other pages. */
@@ -27,15 +27,16 @@ export interface ScratchpadNotesState {
 export type SaveRawOutcome = { ok: true } | { ok: false; error: string };
 
 /**
- * Raw Notes in the Scratchpad: the saved catalog, the selected note, the draft being typed, and
- * every flow that changes them (refresh from the config store, select, delete, commit). Callers
- * edit the draft through `editRawDraft`; nothing outside the module writes the selection.
+ * Raw Notes in the Scratchpad: the listed notes, the selected note, the draft being typed, and
+ * every flow that changes them (reload, select, delete, commit). Raw Notes live in the Factory
+ * Config Store on the Factory Host, so a reload reads the host directly (ADR 0211). Callers edit
+ * the draft through `editRawDraft`; nothing outside the module writes the selection.
  */
 export interface ScratchpadNotes extends Observable<ScratchpadNotesState> {
-  /** Load the saved catalog. Quiet on failure. */
+  /** Load the Raw Notes. Quiet on failure. */
   load(): Promise<void>;
-  /** Re-read the Central Config Store, then reconcile the selected note with what changed. */
-  refresh(): Promise<void>;
+  /** Re-read the Raw Notes from the Factory Config Store, then reconcile the selected note with what changed. */
+  reload(): Promise<void>;
   select(section: ScratchpadSection, filename: string): Promise<void>;
   /** Ask first, then delete a note and drop it from the catalog and selection. */
   remove(section: ScratchpadSection, filename: string, title?: string): Promise<void>;
@@ -51,7 +52,7 @@ export function createScratchpadNotes(
   initial: Partial<ScratchpadNotesState> = {},
 ): ScratchpadNotes {
   const store = createStore<ScratchpadNotesState>({
-    catalog: { config_repo: "", refreshed_at: null, raw_directory: "raw", raw: [] },
+    catalog: { raw_directory: "raw", raw: [] },
     loaded: false,
     loading: false,
     selectedNotes: { raw: null },
@@ -68,7 +69,7 @@ export function createScratchpadNotes(
       if (!res.ok) throw new Error((await extractApiError(res)).message);
       store.set({ catalog: (await res.json()) as ScratchpadCatalogResponse, loaded: true });
     } catch (err) {
-      console.error("Failed loading cached Scratchpad notes:", err);
+      console.error("Failed loading Scratchpad notes:", err);
     }
   }
 
@@ -86,11 +87,11 @@ export function createScratchpadNotes(
     }
   }
 
-  async function refresh() {
+  async function reload() {
     if (store.snapshot().loading) return;
     store.set({ loading: true });
     try {
-      const res = await fetch("/api/scratchpad/notes/refresh", { method: "POST", cache: "no-store" });
+      const res = await fetch("/api/scratchpad/notes", { cache: "no-store" });
       if (!res.ok) throw new Error((await extractApiError(res)).message);
       const data = (await res.json()) as ScratchpadCatalogResponse;
       store.set({ catalog: data, loaded: true });
@@ -104,7 +105,7 @@ export function createScratchpadNotes(
       }
       notify(`Loaded ${(data.raw || []).length} Raw note(s).`);
     } catch (err) {
-      notify(`Scratchpad refresh failed: ${message(err)}`, "error");
+      notify(`Scratchpad reload failed: ${message(err)}`, "error");
     } finally {
       store.set({ loading: false });
     }
@@ -114,7 +115,7 @@ export function createScratchpadNotes(
     const displayTitle = title || filename;
     const accepted = await confirm({
       title: "Delete Note",
-      message: `Permanently delete "${displayTitle}" from config/raw?`,
+      message: `Permanently delete "${displayTitle}" from the Raw notes?`,
       confirmLabel: "Delete",
       destructive: true,
     });
@@ -163,10 +164,9 @@ export function createScratchpadNotes(
         title: saved.title,
         sha: saved.sha,
         content: saved.content,
-        html_url: saved.html_url,
       });
       await load();
-      notify(`Committed ${saved.path} to ${saved.config_repo}.`, "success");
+      notify(`Committed ${saved.path} to the Factory Config Store.`, "success");
       return { ok: true };
     } catch (err) {
       const error = `Failed committing raw note: ${message(err)}`;
@@ -179,7 +179,7 @@ export function createScratchpadNotes(
     snapshot: store.snapshot,
     subscribe: store.subscribe,
     load,
-    refresh,
+    reload,
     select,
     remove,
     editRawDraft: (patch) => store.update((s) => ({ ...s, rawDraft: { ...s.rawDraft, ...patch } })),

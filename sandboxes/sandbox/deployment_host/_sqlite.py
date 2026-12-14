@@ -82,7 +82,7 @@ INSERT OR IGNORE INTO admission(singleton,owner) VALUES(1,NULL);
 {WORKERS_TABLE};
 """
 
-# ADR 0211: the kinds are declared in code (DEPLOY_KINDS), not in the schema. Databases created before that carry a
+# ADR 0212: the kinds are declared in code (DEPLOY_KINDS), not in the schema. Databases created before that carry a
 # CHECK over the original three kinds, so the two tables are rebuilt once without it.
 _LEGACY_KIND_CHECK = "CHECK(kind IN"
 

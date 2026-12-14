@@ -38,7 +38,7 @@ function backend(overrides: Record<string, () => Response | Promise<Response>> =
     if (url === "/api/host-config") return Response.json({ settings: [], credentials: [] });
     if (url === "/api/settings") return Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] });
     if (url === "/api/github/repos") return Response.json({ org: "sFactory0", refreshed_at: null, repos: [{ full_name: "sFactory0/software-factory", name: "software-factory", owner: "sFactory0", private: false, default_branch: "develop" }] });
-    if (url === "/api/scratchpad/notes") return Response.json({ config_repo: "c", refreshed_at: null, raw_directory: "raw", raw: [] });
+    if (url === "/api/scratchpad/notes") return Response.json({ raw_directory: "raw", raw: [] });
     if (url.startsWith("/api/launches/")) return Response.json(launchStatus("failed"));
     return Response.json([]);
   }));

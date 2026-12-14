@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import unicodedata
 
-from sandbox.apps._scratchpad_cache import ScratchpadSection
+from ._models import ScratchpadSection
 
 RAW_SCRATCHPAD_DIR = "raw"
 MAX_SLUG_LENGTH = 80

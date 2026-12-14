@@ -15,7 +15,7 @@ from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 
 
 def target_group(kind: str) -> str:
-    """The host slot a kind runs in (ADR 0151, ADR 0211): kinds in one group share one lock."""
+    """The host slot a kind runs in (ADR 0151, ADR 0212): kinds in one group share one lock."""
     return declared_kind(kind).group
 
 

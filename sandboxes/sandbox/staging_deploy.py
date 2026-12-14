@@ -221,7 +221,7 @@ def teardown_staging(
     return 0
 
 
-# --- Deployment Backend job kind `staging` (ADR 0211) -------------------------------------------------------------
+# --- Deployment Backend job kind `staging` (ADR 0212) -------------------------------------------------------------
 
 StagingDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
 
