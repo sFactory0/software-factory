@@ -12,6 +12,7 @@ from uuid import uuid4
 from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
+from sandbox.host_config import sandbox_limits
 from sandbox.trusted_devices import _state, _transport
 from sandbox.trusted_devices._models import DeviceRecord, public_device
 
@@ -196,6 +197,7 @@ def launch(
             name=sandbox_name,
             env_args=env_args,
             labels=labels,
+            resource_flags=_scripts.limit_flags(sandbox_limits("openshell")),
         )
         output = _run_stream(device, command, recorder, control, client=client, timeout=1500)
         created = True

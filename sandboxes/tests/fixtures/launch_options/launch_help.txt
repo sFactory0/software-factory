@@ -48,7 +48,7 @@ options:
   --vm                  Launch as a full Linux VM Sandbox (virtualization, Docker daemon, custom
                         kernel privileges, swapfile allocation).
   --memory GB           With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is
-                        burstable up to 16 GB.
+                        burstable up to the VM memory limit in Host Defaults (16 GB by default).
   --no-cloudflare       Disable the default Cloudflare Tunnel for this sandbox.
   --no-ssh-config       Do not automatically append SSH connection details to ~/.ssh/config.
   --sops                Retain SOPS age private key and credentials in ~/.config/sops for

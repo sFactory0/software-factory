@@ -193,3 +193,32 @@ def api_key(value: str) -> str:
     if not value.isascii() or any(char.isspace() for char in value):
         raise Rejected("An API key has no spaces. Paste only the key.")
     return value
+
+
+_WHOLE_NUMBER = re.compile(r"[0-9]{1,6}")
+
+
+def _whole_number(label: str, low: int, high: int):
+    def check(value: str) -> str:
+        value = _single_line(value, label, 16)
+        if not _WHOLE_NUMBER.fullmatch(value) or not low <= int(value) <= high:
+            raise Rejected(f"Enter a whole number from {low} to {high}.")
+        return str(int(value))
+
+    return check
+
+
+# The upper bounds are sanity limits for a typed value; a backend still refuses a limit it cannot provide.
+cpu_count = _whole_number("a CPU count", 1, 1024)
+memory_gib = _whole_number("a memory size in GiB", 1, 1024)
+
+
+def choice(options: tuple[str, ...]):
+    """A value that must be one of ``options``."""
+    def check(value: str) -> str:
+        value = _single_line(value, "a choice", 64)
+        if value not in options:
+            raise Rejected(f"Choose one of: {', '.join(options)}.")
+        return value
+
+    return check

@@ -29,6 +29,27 @@ const HELP: Record<string, { description: string; placeholder: string }> = {
       "The public key sandboxes accept for SSH. Without one saved, sandboxes accept the repository's built-in key.",
     placeholder: "ssh-ed25519 AAAA… you@laptop",
   },
+  modal_gvisor_cpu_limit: { description: "The most CPU cores a new Modal gVisor sandbox may use.", placeholder: "8" },
+  modal_gvisor_memory_limit_gib: { description: "The most memory, in GiB, a new Modal gVisor sandbox may use.", placeholder: "16" },
+  modal_vm_cpu_limit: { description: "The most CPU cores a new Modal VM sandbox may use.", placeholder: "8" },
+  modal_vm_memory_limit_gib: { description: "The most memory, in GiB, a new Modal VM sandbox may use.", placeholder: "16" },
+  openshell_cpu_limit: {
+    description: "Leave unset to use the Trusted Device's or gateway's default for new OpenShell sandboxes.",
+    placeholder: "Device default",
+  },
+  openshell_memory_limit_gib: {
+    description: "Leave unset to use the Trusted Device's or gateway's default for new OpenShell sandboxes.",
+    placeholder: "Device default",
+  },
+  docker_cloud_size: { description: "CPU and memory come as one pair for each new Docker Cloud sandbox.", placeholder: "" },
+};
+
+/** Presentation of the sandbox types the registry declares; the types themselves come from the saved view. */
+const SANDBOX_TYPE_LABELS: Record<string, string> = {
+  "modal-gvisor": "Modal gVisor",
+  "modal-vm": "Modal VM",
+  openshell: "OpenShell (Trusted Device)",
+  "docker-cloud": "Docker Cloud",
 };
 
 const SOURCE_LABELS = { imported: "Imported from the environment", saved: "Saved", default: "Built-in default" } as const;
@@ -55,6 +76,7 @@ function SettingRow({ item }: { item: HostConfigItem }) {
   const dirty = shown.trim() !== "" && shown.trim() !== (item.value ?? "");
   const removable = item.source === "saved" || item.source === "imported";
   const multiline = item.type === "ssh-public-key";
+  const numeric = item.type === "cpu-count" || item.type === "memory-gib";
   const Input = multiline ? "textarea" : "input";
 
   async function run(action: "save" | "remove") {
@@ -72,16 +94,27 @@ function SettingRow({ item }: { item: HostConfigItem }) {
         {item.label}
       </label>
       {help && <p className="text-xs text-muted">{help.description}</p>}
-      <Input
-        id={id}
-        className={`${field} ${multiline ? "font-mono resize-y min-h-[4.5rem]" : ""}`}
-        value={shown}
-        placeholder={help?.placeholder}
-        spellCheck={false}
-        autoComplete="off"
-        {...(multiline ? { rows: 3 } : {})}
-        onChange={(e: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => setDraft(e.target.value)}
-      />
+      {item.type === "sandbox-size" ? (
+        <select id={id} className={field} value={shown} onChange={(e) => setDraft(e.target.value)}>
+          {(item.options ?? []).map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <Input
+          id={id}
+          className={`${field} ${multiline ? "font-mono resize-y min-h-[4.5rem]" : ""}`}
+          value={shown}
+          placeholder={help?.placeholder}
+          spellCheck={false}
+          autoComplete="off"
+          {...(multiline ? { rows: 3 } : {})}
+          {...(numeric ? { type: "number", inputMode: "numeric", min: 1, step: 1 } : {})}
+          onChange={(e: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => setDraft(e.target.value)}
+        />
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <button
           type="button"
@@ -125,6 +158,7 @@ function SettingRow({ item }: { item: HostConfigItem }) {
 export function HostDefaultsSection() {
   const { settings, status, load } = useHostConfig();
   const meta = settingsSectionMeta("host-defaults");
+  const sandboxItems = settings.filter((item) => item.sandbox_type);
   return (
     <SettingsSection
       id={HOST_DEFAULTS_SECTION_ID}
@@ -147,15 +181,65 @@ export function HostDefaultsSection() {
           </div>
         )}
         {status === "ready" && (
-          <ul className="space-y-5" aria-label="Host defaults">
-            {settings
-              .filter((item) => (item.section ?? "general") === "general" && !CONNECTION_SETTING_KEYS.includes(item.key))
-              .map((item) => (
-                <SettingRow key={item.key} item={item} />
-              ))}
-          </ul>
+          <>
+            <ul className="space-y-5" aria-label="Host defaults">
+              {settings
+                .filter(
+                  (item) =>
+                    (item.section ?? "general") === "general" &&
+                    !item.sandbox_type &&
+                    !CONNECTION_SETTING_KEYS.includes(item.key),
+                )
+                .map((item) => (
+                  <SettingRow key={item.key} item={item} />
+                ))}
+            </ul>
+            {sandboxItems.length > 0 && <SandboxResources items={sandboxItems} />}
+          </>
         )}
       </div>
     </SettingsSection>
+  );
+}
+
+/**
+ * Sandbox resources (ADR 0148): one dropdown chooses the sandbox type, and its limits are edited in place. Each value
+ * saves on its own, like every Host Default, and applies to that type's next launch, including a snapshot restore.
+ */
+function SandboxResources({ items }: { items: HostConfigItem[] }) {
+  const types = [...new Set(items.map((item) => item.sandbox_type ?? ""))];
+  const [chosen, setChosen] = useState<string | null>(null);
+  const current = chosen && types.includes(chosen) ? chosen : types[0];
+  return (
+    <div id="settings-host-sandbox-resources" className="space-y-4 border-t border-hairline pt-5">
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold text-ink">Sandbox resources</h3>
+        <p className="text-xs text-muted">
+          CPU and memory limits for each sandbox type. Running sandboxes keep what they started with.
+        </p>
+      </div>
+      <label htmlFor="sandbox-resource-type" className="block text-sm font-semibold text-ink">
+        Sandbox type
+      </label>
+      <select
+        id="sandbox-resource-type"
+        className={field}
+        value={current}
+        onChange={(e) => setChosen(e.target.value)}
+      >
+        {types.map((type) => (
+          <option key={type} value={type}>
+            {SANDBOX_TYPE_LABELS[type] ?? type}
+          </option>
+        ))}
+      </select>
+      <ul className="space-y-5" aria-label="Sandbox resources for the selected type">
+        {items
+          .filter((item) => item.sandbox_type === current)
+          .map((item) => (
+            <SettingRow key={item.key} item={item} />
+          ))}
+      </ul>
+    </div>
   );
 }

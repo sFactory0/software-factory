@@ -123,7 +123,7 @@ modal-sandbox workstation --json
 
 `--backend docker` launches a Docker Cloud Sandbox managed by Docker's Agentic Platform, with no Trusted Device. Sign in with Docker once in **Factory Settings → Connections**; the Factory Host keeps that Docker Connection, refreshes it, and never delivers it to a sandbox. The launch pulls the same published environment image by digest from the public Docker Hub mirror named by `docker_image_repository`, starts T3 Code in the sandbox, and reuses the Provider Plan and the repository-scoped GitHub App capability. Every Docker sandbox deletes itself 24 hours after launch: the Fresh Launch dialog states the deadline before you confirm, the Sandboxes list shows it while the sandbox runs, there is no renewal, and unpushed files are lost. The Builder, snapshots, pause and resume, local Docker sandboxes, and cross-backend migration are not offered ([ADR 0210](docs/adr/0210-docker-cloud-sandboxes-are-a-third-sandbox-backend.md)).
 
-With `--vm`, `--memory N` sizes the swapfile to 2 x N GB (2 GB by default); VM RAM is burstable up to 16 GB.
+With `--vm`, `--memory N` sizes the swapfile to 2 x N GB (2 GB by default); VM RAM is burstable up to the VM memory limit saved under Factory Settings → Host Defaults (16 GB by default).
 
 Standalone launches (`--name`) require only `modal setup`. Repository launches (`--repo`) require `GH_TOKEN`; shorthand repository names also require `GH_ORG_NAME`. These direct launches are contributor-only; configure their environment using the [local development variables](docs/reference/environment.md#local-development-and-migration-seeds). The root `.env.example` is for Factory Host deployment.
 
