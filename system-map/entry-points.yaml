@@ -136,12 +136,12 @@ entries:
   - id: developer-checks-cli
     name: Developer Check runner (pnpm check)
     kind: cli
-    summary: "Root `pnpm check` command that runs every declared Developer Check, or only the checks of the subsystems it names."
+    summary: "Root `pnpm check` command: the complete run, the regular tier (`--regular`), the on-demand checks a change touches (`--on-demand`), or the checks of the subsystems it names."
     code: ["scripts/check.mjs", "scripts/checks"]
     docs: ["readme.md", "AGENTS.md"]
     adrs: ["0183", "0187"]
     terms: ["Developer Check"]
-    commands: ["pnpm check"]
+    commands: ["pnpm check", "pnpm check --regular", "pnpm check --on-demand"]
 
   - id: local-factory-cli
     name: Local Factory runner (pnpm run dev)

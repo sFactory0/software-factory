@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {developerChecks, expandPattern, FROZEN_TESTS, PREREQUISITES, SUBSYSTEMS} from "./registry.mjs";
+import {developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, SUBSYSTEMS} from "./registry.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const checks = developerChecks(repoRoot);
@@ -101,5 +101,61 @@ test("the Docker steps pull through the anonymous Docker configuration, and no o
       if (pullsThroughDocker) assert.equal(step.env?.DOCKER_CONFIG, anonymous, `${check.id} must pull anonymously`);
       else assert.equal(step.env?.DOCKER_CONFIG, undefined, `${check.id} must not set a Docker configuration`);
     }
+  }
+});
+
+test("every check has a declared tier, and every on-demand check declares paths that exist in the repository", () => {
+  for (const check of checks) {
+    assert.ok(["regular", "ondemand"].includes(check.tier), `${check.id} must declare tier regular or ondemand`);
+    if (check.tier !== "ondemand") continue;
+    assert.ok(check.paths?.length > 0, `${check.id} must declare the paths that select it`);
+    for (const pattern of check.paths) {
+      const directory = path.join(repoRoot, path.dirname(pattern));
+      const stem = path.basename(pattern);
+      const found = pattern.endsWith("/")
+        ? fs.existsSync(path.join(repoRoot, pattern))
+        : fs.existsSync(directory) && fs.readdirSync(directory).some((name) => name.startsWith(stem));
+      assert.ok(found, `${check.id} declares path ${pattern}, which matches nothing`);
+    }
+  }
+});
+
+test("the regular sandbox run excludes every on-demand section, and each section runs exactly one marker", () => {
+  const sandboxRegular = byId.get("sandboxes:pytest");
+  assert.equal(sandboxRegular.tier, "regular");
+  const argv = sandboxRegular.steps[0].argv;
+  const expression = argv[argv.lastIndexOf("-m") + 1];
+  for (const marker of ONDEMAND_MARKERS) assert.match(expression, new RegExp(`not \\(.*\\b${marker}\\b`), `the regular run must leave out ${marker}`);
+  const sections = checks.filter((check) => check.tier === "ondemand" && check.id.startsWith("sandboxes:"));
+  assert.ok(sections.length === ONDEMAND_MARKERS.length, "each on-demand Python marker has one section");
+  for (const marker of ONDEMAND_MARKERS) {
+    const section = sections.filter((check) => check.steps[0].argv.includes(marker));
+    assert.equal(section.length, 1, `${marker} must belong to exactly one section`);
+    assert.ok([section[0].group].flat().includes("sandboxes"), "sections share the sandbox suite's group so they never overlap");
+  }
+});
+
+test("every on-demand marker is declared in pyproject.toml, so pytest knows the section names", () => {
+  const pyproject = fs.readFileSync(path.join(repoRoot, "pyproject.toml"), "utf8");
+  for (const marker of ONDEMAND_MARKERS) assert.match(pyproject, new RegExp(`"${marker}: `), `${marker} must be declared under [tool.pytest.ini_options] markers`);
+});
+
+test("every sandbox check holds the sandbox suite's group, so the Python runs never overlap", () => {
+  for (const check of checks.filter((item) => item.subsystem === "sandboxes")) {
+    assert.ok([check.group].flat().includes("sandboxes"), `${check.id} runs the sandbox Python suite and must hold its group`);
+  }
+});
+
+test("every sandbox check also holds the App Template group, because the sandbox suite reads the packages' build output", () => {
+  for (const check of checks.filter((item) => item.subsystem === "sandboxes")) {
+    assert.ok([check.group].flat().includes("app-template"), `${check.id} reads App Template build output and must hold the app-template group`);
+  }
+});
+
+test("every check that requires Docker holds the docker group, so Docker-backed checks never overlap", () => {
+  const dockerChecks = checks.filter((check) => check.requires.includes("docker"));
+  assert.ok(dockerChecks.length >= 3, "the sandbox image, App Template and Resource Plane checks need Docker");
+  for (const check of dockerChecks) {
+    assert.ok([check.group].flat().includes("docker"), `${check.id} requires Docker and must hold the docker group`);
   }
 });

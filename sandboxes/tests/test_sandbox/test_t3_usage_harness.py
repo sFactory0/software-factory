@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 _HARNESS_PATH = Path(__file__).resolve().parents[2] / "scripts/t3_usage_harness.py"
 _SPEC = importlib.util.spec_from_file_location("t3_usage_harness", _HARNESS_PATH)
 harness = importlib.util.module_from_spec(_SPEC)
@@ -26,6 +28,7 @@ class TestT3UsageHarness(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 harness.usage_totals()
 
+    @pytest.mark.native_t3
     @unittest.skipUnless(harness.T3_BINARY.is_file(), "T3 Code binary is not installed")
     def test_synthetic_transcript_totals_survive_removal_without_host_cache(self):
         with tempfile.TemporaryDirectory(prefix="t3-usage-synth-", ignore_cleanup_errors=True) as temporary:
@@ -50,6 +53,7 @@ class TestT3UsageHarness(unittest.TestCase):
                 parity["codexCache"]["entriesWithoutTranscripts"],
             )
 
+    @pytest.mark.native_t3
     @unittest.skipUnless(harness.T3_BINARY.is_file(), "T3 Code binary is not installed")
     def test_a_saved_scan_cache_answers_the_same_totals_without_transcripts(self):
         with tempfile.TemporaryDirectory(prefix="t3-usage-cache-fixture-", ignore_cleanup_errors=True) as temporary:

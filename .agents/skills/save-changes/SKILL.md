@@ -21,9 +21,12 @@ Land the work already in this worktree; no planning, implementation, or review.
    `git merge --abort`, and ask one numbered question per conflict with your
    recommendation. Stop.
 
-3. **Verify.** Run `pnpm check`; fix a failure this change caused, commit the
-   fix, and re-run. A failed or incomplete run (missing prerequisite or skipped
-   test) still opens the PR but never merges.
+3. **Verify.** Run `pnpm check --regular --on-demand`, or the complete
+   `pnpm check` when the change is broad (shared config, the check runner, or an
+   uncertain impact). Fix a failure this change caused, commit the fix, and
+   re-run. A failed or incomplete run (missing prerequisite or skipped test)
+   still opens the PR but never merges. Report the on-demand time line the run
+   prints, or `On-demand tests: none (0s).`
 
 4. **PR.** Push the branch, write the body with the `pr` skill, and run
    `gh pr create --base main --body-file <path>`. Record the verdict in

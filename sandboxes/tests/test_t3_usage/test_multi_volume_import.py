@@ -172,6 +172,7 @@ def test_import_modal_volumes_merges_multi_profile_collisions_without_mutating_s
         assert db.execute("SELECT idx FROM steps").fetchall() == [(2,)]
 
 
+@pytest.mark.native_t3
 @pytest.mark.skipif(not t3_usage_harness.T3_BINARY.is_file(), reason="T3 binary is not installed")
 def test_import_usage_dirs_and_verify_with_t3_binary_and_cli(tmp_path, capsys):
     src_a = tmp_path / "export-a"
