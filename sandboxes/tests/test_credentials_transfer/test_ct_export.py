@@ -5,7 +5,7 @@ import json
 import pytest
 
 from ct_support import (AGE_AVAILABLE, AGY_CLIENT_SECRET, EVERY_SECRET, GITHUB, MODAL_ID, MODAL_SECRET, OPENCODE, PASSPHRASE, REFRESH,
-                        TEST_TOKEN, FAST_CRYPTO, REAL_CRYPTO, age_decrypt)
+                        TEST_TOKEN, FAST_CRYPTO, age_decrypt)
 from sandbox import age_passphrase as age
 from sandbox.credentials_transfer import EXCLUDED_SECRET_KEYS, NothingToTransfer, carried_keys
 
@@ -14,8 +14,8 @@ def contents(file: bytes) -> dict:
     return json.loads(FAST_CRYPTO.decrypt(file, PASSPHRASE))
 
 
-def test_the_file_holds_no_plaintext_credential(source):
-    file = source.transfer(REAL_CRYPTO).export_file(PASSPHRASE)
+def test_the_file_holds_no_plaintext_credential(shared_export):
+    file = shared_export
     assert file.startswith(b"-----BEGIN AGE ENCRYPTED FILE-----")
     for secret in EVERY_SECRET:
         assert secret.encode() not in file
@@ -95,9 +95,9 @@ def test_an_empty_factory_has_nothing_to_transfer(target):
 
 
 @pytest.mark.skipif(not AGE_AVAILABLE, reason="the age command is not installed")
-def test_the_file_opens_with_the_age_command(source, tmp_path):
+def test_the_file_opens_with_the_age_command(shared_export, tmp_path):
     path = tmp_path / "transfer.age"
-    path.write_bytes(source.transfer(REAL_CRYPTO).export_file(PASSPHRASE))
+    path.write_bytes(shared_export)
     assert age_decrypt(path, PASSPHRASE, tmp_path / "plain.json") == 0
     document = json.loads((tmp_path / "plain.json").read_text())
     assert document["kind"] == "software-factory-credentials-transfer" and document["schema_version"] == 1

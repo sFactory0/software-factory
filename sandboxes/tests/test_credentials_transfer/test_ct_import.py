@@ -35,8 +35,8 @@ def test_round_trip_restores_every_item_on_a_fresh_factory(source, target):
     assert target.modal.default_name() == "side"
 
 
-def test_a_wrong_passphrase_fails_and_stores_nothing(source, target):
-    file = source.transfer(REAL_CRYPTO).export_file(PASSPHRASE)
+def test_a_wrong_passphrase_fails_and_stores_nothing(shared_export, target):
+    file = shared_export
     with pytest.raises(age.NotDecryptable):
         target.transfer(REAL_CRYPTO).import_file(file, "not the passphrase at all")
     assert stored_everything(target) == {"modal": {}, "github": None, "test": None, "opencode": None, "antigravity": []}

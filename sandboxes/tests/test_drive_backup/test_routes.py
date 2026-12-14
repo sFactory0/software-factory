@@ -114,17 +114,14 @@ def test_backup_endpoint_starts_a_run_and_reveals_the_recovery_passphrase(
 
 
 def test_uploaded_restore_preview_pauses_writer_uploads_until_confirm_or_cancel(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, restored_archive
 ):
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "secret-pw")
     monkeypatch.setenv("APPS_BASE_DOMAIN", "factory.example")
     app, _fake, _service = make_app(tmp_path)
     with TestClient(app) as client:
-        source = seed_usage(tmp_path / "source", "restored")
-        archive = tmp_path / "restore.tar.gz.age"
-        source.backup_archive(archive, PASSPHRASE)
-        body = archive.read_bytes()
+        body = restored_archive
 
         token_response = client.post(
             "/api/t3-usage/tokens",

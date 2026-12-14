@@ -23,9 +23,10 @@ def test_the_minimum_length_is_enforced_and_nothing_is_trimmed():
         age.encrypt(b"x", "y" * (age.MAX_PASSPHRASE_LENGTH + 1))
     # Spaces count: a passphrase of padding is accepted exactly as typed and must be typed again exactly.
     padded = " " * age.MIN_PASSPHRASE_LENGTH
-    assert age.decrypt(age.encrypt(b"x", padded), padded) == b"x"
+    sealed = age.encrypt(b"x", padded)
+    assert age.decrypt(sealed, padded) == b"x"
     with pytest.raises(age.NotDecryptable):
-        age.decrypt(age.encrypt(b"x", padded), padded.strip() or "a")
+        age.decrypt(sealed, padded.strip() or "a")
 
 
 def test_a_wrong_passphrase_and_a_damaged_file_answer_alike():

@@ -121,23 +121,21 @@ def test_scheduler_is_due_after_three_utc_and_catches_up_after_downtime(tmp_path
     assert len(fake.files) == 1
 
 
-def test_restore_preview_pauses_writes_and_confirm_replaces_only_after_review(tmp_path):
+def test_restore_preview_pauses_writes_and_confirm_replaces_only_after_review(
+    tmp_path, restored_archive
+):
     _store, fake, service = configured(tmp_path)
     live = seed_usage(tmp_path, "live")
 
-    source_root = tmp_path / "source"
-    source = seed_usage(source_root, "restored")
-    archive = tmp_path / "restore.tar.gz.age"
-    source.backup_archive(archive, PASSPHRASE)
     fake.files = [
         {
             "id": "restore-1",
             "name": archive_name(FIXED),
-            "size": archive.stat().st_size,
+            "size": len(restored_archive),
             "created_time": "2026-12-01T00:00:00Z",
         }
     ]
-    fake.data["restore-1"] = archive.read_bytes()
+    fake.data["restore-1"] = restored_archive
 
     preview = service.preview_from_drive("restore-1", PASSPHRASE)
     assert preview["summary"]["file_count"] >= 2
@@ -159,7 +157,9 @@ def test_restore_preview_pauses_writes_and_confirm_replaces_only_after_review(tm
     )
 
 
-def test_invalid_or_cancelled_restore_leaves_live_usage_untouched(tmp_path):
+def test_invalid_or_cancelled_restore_leaves_live_usage_untouched(
+    tmp_path, restored_archive
+):
     _store, fake, service = configured(tmp_path)
     live = seed_usage(tmp_path, "live")
     fake.files = [
@@ -181,19 +181,15 @@ def test_invalid_or_cancelled_restore_leaves_live_usage_untouched(tmp_path):
         json.dumps({"version": 17, "value": "after-invalid", "files": {}}).encode(),
     )
 
-    source_root = tmp_path / "source"
-    source = seed_usage(source_root, "restored")
-    archive = tmp_path / "restore.tar.gz.age"
-    source.backup_archive(archive, PASSPHRASE)
     fake.files = [
         {
             "id": "restore-1",
             "name": archive_name(FIXED),
-            "size": archive.stat().st_size,
+            "size": len(restored_archive),
             "created_time": "2026-12-01T00:00:00Z",
         }
     ]
-    fake.data["restore-1"] = archive.read_bytes()
+    fake.data["restore-1"] = restored_archive
     preview = service.preview_from_drive("restore-1", PASSPHRASE)
     service.cancel_restore(preview["token"])
     assert (
