@@ -20,7 +20,9 @@ from ._errors import DockerAuthError, DockerError, DockerNotFound, DockerUnavail
 
 CLOUD_BASE_URL = "https://connect.docker.com/sandboxes"
 API_PREFIX = "/v1"
-REQUEST_TIMEOUT_SECONDS = 30
+# Docker pulls a large image before it answers a create request; a short timeout loses
+# the accepted sandbox. Readiness and pairing still poll with short calls.
+REQUEST_TIMEOUT_SECONDS = 600
 DEFAULT_WAIT_SECONDS = 900
 DEFAULT_POLL_SECONDS = 2.0
 _ENDPOINT_TTL_SECONDS = 300

@@ -229,6 +229,7 @@ def launch(
             image_ref=f"{image_repository}@{digest}",
             timeout_seconds=TIMEOUT_SECS,
             labels=labels,
+            idempotency_key=launch_id,
         )
         sandbox = _handle(created_resource)
         created = True
