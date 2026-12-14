@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {developerChecks, expandPattern, PREREQUISITES, SUBSYSTEMS} from "./registry.mjs";
+import {developerChecks, expandPattern, FROZEN_TESTS, PREREQUISITES, SUBSYSTEMS} from "./registry.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const checks = developerChecks(repoRoot);
@@ -79,6 +79,27 @@ test("only App Template steps put the pnpm 12 shim first on PATH, so the sandbox
   for (const check of checks.filter((check) => check.subsystem !== "app-template")) {
     for (const step of check.steps) {
       assert.equal(step.env?.PATH, undefined, `${check.id} must leave PATH to the operator`);
+    }
+  }
+});
+
+test("the sandbox suite leaves each frozen test file out by name, names it in the check output, and keeps the file", () => {
+  const sandbox = byId.get("sandboxes:pytest");
+  assert.ok(FROZEN_TESTS.length > 0, "the frozen Clean-Room test file must be declared");
+  for (const item of FROZEN_TESTS) {
+    assert.ok(sandbox.steps[0].argv.includes(`--ignore=${item.path}`), `${item.path} must be ignored by name`);
+    assert.ok(sandbox.excluded.some((entry) => entry.path === item.path), `${item.path} must be named in the check output`);
+    assert.ok(fs.existsSync(path.join(repoRoot, item.path)), `${item.path} is frozen but missing`);
+  }
+});
+
+test("the Docker steps pull through the anonymous Docker configuration, and no other step sets one", () => {
+  const anonymous = path.join(repoRoot, ".cache", "checks", "docker-anonymous");
+  for (const check of checks) {
+    const pullsThroughDocker = check.subsystem === "sandboxes" || check.subsystem === "app-template";
+    for (const step of check.steps) {
+      if (pullsThroughDocker) assert.equal(step.env?.DOCKER_CONFIG, anonymous, `${check.id} must pull anonymously`);
+      else assert.equal(step.env?.DOCKER_CONFIG, undefined, `${check.id} must not set a Docker configuration`);
     }
   }
 });
