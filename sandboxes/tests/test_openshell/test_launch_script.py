@@ -229,3 +229,25 @@ esac
     assert "fatal: repository not found" in done.stdout
     assert "== /sandbox/.factory-startup.log" in done.stdout
     assert "supervisor noise" not in done.stdout
+
+
+def test_saved_openshell_limits_are_passed_to_the_create_command(tmp_path):
+    from sandbox.host_config import HostConfig
+
+    HostConfig().save("openshell_cpu_limit", "4")
+    HostConfig().save("openshell_memory_limit_gib", "8")
+    harness = _Harness(tmp_path)
+
+    harness.launch()
+
+    creates = harness.calls("openshell sandbox create")
+    assert len(creates) == 1 and "--cpu 4 --memory 8192Mi " in creates[0]
+
+
+def test_unset_openshell_limits_leave_the_create_command_to_the_device_default(tmp_path):
+    harness = _Harness(tmp_path)
+
+    harness.launch()
+
+    creates = harness.calls("openshell sandbox create")
+    assert len(creates) == 1 and "--cpu" not in creates[0] and "--memory" not in creates[0]

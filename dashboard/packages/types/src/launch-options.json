@@ -263,7 +263,7 @@
     "aliases": [],
     "kind": "value",
     "default": null,
-    "help": "With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is burstable up to 16 GB.",
+    "help": "With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).",
     "value_type": "integer",
     "matched": false,
     "feature": null,
@@ -275,7 +275,7 @@
     "conflicts": [],
     "dashboard": {
       "label": "Swap base (GB)",
-      "description": "The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.",
+      "description": "The swapfile is 2 x this value. VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).",
       "order": 40,
       "fresh": "editable",
       "snapshot": "readonly",

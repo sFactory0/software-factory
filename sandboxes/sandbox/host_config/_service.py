@@ -34,6 +34,7 @@ class HostConfig:
         view = {
             "key": key.name, "label": key.label, "type": key.type, "secret": key.secret,
             "exportable": key.exportable, "section": key.section, "configured": False, "source": None, "updated_at": None,
+            "sandbox_type": key.sandbox_type, "options": [{"value": value, "label": label} for value, label in key.choices],
         }
         if entry is not None:
             view.update(configured=True, source="imported" if entry.imported else "saved", updated_at=entry.updated_at)

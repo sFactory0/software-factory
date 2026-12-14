@@ -131,6 +131,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         description: "Public key sandboxes accept for SSH access.",
         keywords: ["ssh", "key", "public", "ed25519", "authorized"],
       },
+      {
+        id: "settings-host-sandbox-resources",
+        label: "Sandbox resources",
+        description: "CPU and memory limits for new Modal gVisor, Modal VM, OpenShell and Docker Cloud sandboxes.",
+        keywords: ["cpu", "memory", "ram", "gib", "limit", "resources", "size", "gvisor", "vm", "openshell", "docker"],
+      },
     ],
   },
   {

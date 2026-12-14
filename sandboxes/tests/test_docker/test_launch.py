@@ -407,3 +407,14 @@ def test_terminate_refuses_a_record_without_a_handle(monkeypatch):
 
     assert released == [[]]
     assert revoked == ["docker-"]
+
+
+def test_a_docker_sandbox_is_created_at_the_saved_size(monkeypatch):
+    from sandbox.host_config import HostConfig
+
+    HostConfig().save("docker_cloud_size", "medium")
+    client, _lease, _calls = _wire(monkeypatch)
+
+    launch(_request(), store=object(), client=client, recorder=RecordingRecorder())
+
+    assert (client.create_body["cpus"], client.create_body["memory_mib"]) == (4, 8192)

@@ -139,14 +139,14 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
     ),
     LaunchOption(
         "memory", "--memory", "value", None,
-        "With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is burstable up to 16 GB.",
+        "With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).",
         metavar="GB", type=int, requires=("vm",),
         requires_error=MEMORY_ERROR,
         check_rank=-1,
-        doc='With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to 16 GB.',
+        doc='With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).',
         dashboard=DashboardControl(
             label="Swap base (GB)",
-            description="The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.",
+            description="The swapfile is 2 x this value. VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).",
             order=40,
             fresh="editable",
             snapshot="readonly",
