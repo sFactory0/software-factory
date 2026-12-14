@@ -152,6 +152,9 @@ class TestSandboxCliArgs(unittest.TestCase):
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
                 -e 's|/etc/software-factory-version.json|{tmpdir}/etc-software-factory-version.json|g' \
+                -e 's|/etc/environment|{tmpdir}/etc-environment|g' \
+                -e 's|/etc/timezone|{tmpdir}/etc-timezone|g' \
+                -e 's|/etc/localtime|{tmpdir}/etc-localtime|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{startup_sh}" > "{tmpdir}/run_startup.sh"
