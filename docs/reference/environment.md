@@ -43,6 +43,13 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 | `claude_status_secret` | Claude status secret | credential | `CLAUDE_STATUS_SECRET` | none | no | Host Defaults |
 | `t3_usage_secret` | T3 usage sync secret | credential | `T3_USAGE_SECRET` | none | no | Host Defaults |
 | `ssh_public_key` | Sandbox SSH public key | setting | none | `SSH_AUTHORIZED_KEY` | yes | Host Defaults |
+| `modal_gvisor_cpu_limit` | Modal gVisor CPU limit | setting | none | none | yes | Host Defaults |
+| `modal_gvisor_memory_limit_gib` | Modal gVisor memory limit | setting | none | none | yes | Host Defaults |
+| `modal_vm_cpu_limit` | Modal VM CPU limit | setting | none | none | yes | Host Defaults |
+| `modal_vm_memory_limit_gib` | Modal VM memory limit | setting | none | none | yes | Host Defaults |
+| `openshell_cpu_limit` | OpenShell CPU limit | setting | none | none | yes | Host Defaults |
+| `openshell_memory_limit_gib` | OpenShell memory limit | setting | none | none | yes | Host Defaults |
+| `docker_cloud_size` | Docker Cloud size | setting | none | none | yes | Host Defaults |
 | `gh_org_name` | GitHub organization | setting | `GH_ORG_NAME`, `GH_ORG` | `GH_ORG_NAME` | yes | Host Defaults |
 | `gh_token` | GitHub token | credential | `GH_TOKEN`, `GITHUB_TOKEN` | `GH_TOKEN` | no | Host Defaults |
 | `github_app_id` | GitHub App ID | setting | none | none | yes | Connections |

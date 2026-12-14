@@ -38,7 +38,7 @@ class Key:
         "volume-prefix", "text", "email", "timezone", "domain", "ssh-public-key", "github-org", "github-token",
         "github-app-id", "github-app-installation", "github-app-private-key",
         "tunnel-token", "age-private-key", "resource-plane-token", "resource-plane-domain",
-        "factory-host-connection",
+        "factory-host-connection", "cpu-count", "memory-gib", "sandbox-size",
     ] = "text"
     secret: bool = False
     # Environment variables imported once, in order, on the first read with no stored value.
@@ -70,6 +70,10 @@ class Key:
     connection: bool = False
     # A launch variable with a scope is delivered only when its launch context matches.
     launch_scope: Literal["factory-repository"] | None = None
+    # The sandbox type whose launches this resource limit sets (Host Defaults → Sandbox resources); None otherwise.
+    sandbox_type: str | None = None
+    # The (value, label) pairs a "sandbox-size" key accepts, in the order the dashboard lists them.
+    choices: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if self.generated and not self.secret:
@@ -153,6 +157,11 @@ def validate_registry(registry: Registry) -> Registry:
     return registry
 
 
+# Docker Cloud's supported CPU and memory pairs: (size name, CPUs, memory in MiB), as its compute sizes table lists them.
+DOCKER_CLOUD_SIZES: tuple[tuple[str, int, int], ...] = (
+    ("micro", 1, 2048), ("small", 2, 4096), ("medium", 4, 8192), ("large", 8, 16384), ("xl", 16, 32768),
+)
+
 REGISTRY = validate_registry(Registry((
     Key("git_name", "Git name", type="text", seed_env=("DEFAULT_GIT_NAME",), launch_env="DEFAULT_GIT_NAME", validate=validators.person_name),
     Key("git_email", "Git email", type="email", seed_env=("DEFAULT_GIT_EMAIL",), launch_env="DEFAULT_GIT_EMAIL", validate=validators.email),
@@ -171,6 +180,18 @@ REGISTRY = validate_registry(Registry((
     Key("t3_usage_secret", "T3 usage sync secret", secret=True, generated=True, seed_env=("T3_USAGE_SECRET",)),
     # SSH_AUTHORIZED_KEY in the environment never had an effect, so nothing is imported for it.
     Key("ssh_public_key", "Sandbox SSH public key", type="ssh-public-key", launch_env="SSH_AUTHORIZED_KEY", default=_tracked_ssh_public_key, validate=validators.ssh_public_key),
+    # Sandbox resource limits (Host Defaults → Sandbox resources). Each sandbox type keeps its own values; a launch of
+    # that type reads them, so a snapshot restore does too. Modal keeps its fixed request minimums. An unset OpenShell
+    # limit adds no flag, so the device or gateway default applies.
+    Key("modal_gvisor_cpu_limit", "Modal gVisor CPU limit", type="cpu-count", default="8", validate=validators.cpu_count, sandbox_type="modal-gvisor"),
+    Key("modal_gvisor_memory_limit_gib", "Modal gVisor memory limit", type="memory-gib", default="16", validate=validators.memory_gib, sandbox_type="modal-gvisor"),
+    Key("modal_vm_cpu_limit", "Modal VM CPU limit", type="cpu-count", default="8", validate=validators.cpu_count, sandbox_type="modal-vm"),
+    Key("modal_vm_memory_limit_gib", "Modal VM memory limit", type="memory-gib", default="16", validate=validators.memory_gib, sandbox_type="modal-vm"),
+    Key("openshell_cpu_limit", "OpenShell CPU limit", type="cpu-count", validate=validators.cpu_count, sandbox_type="openshell"),
+    Key("openshell_memory_limit_gib", "OpenShell memory limit", type="memory-gib", validate=validators.memory_gib, sandbox_type="openshell"),
+    Key("docker_cloud_size", "Docker Cloud size", type="sandbox-size", default="small", sandbox_type="docker-cloud",
+        validate=validators.choice(tuple(name for name, _, _ in DOCKER_CLOUD_SIZES)),
+        choices=tuple((name, f"{cpus} CPU, {memory_mib // 1024} GiB ({name})") for name, cpus, memory_mib in DOCKER_CLOUD_SIZES)),
     # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.
     Key("gh_org_name", "GitHub organization", type="github-org", seed_env=("GH_ORG_NAME", "GH_ORG"), launch_env="GH_ORG_NAME", validate=validators.github_org),
     Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),

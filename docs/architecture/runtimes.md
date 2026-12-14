@@ -10,7 +10,7 @@ Development Sandboxes support two Modal runtimes — Standard Sandbox and VM San
 | **CLI Flag** | Default | `--vm` | `--xfce` (implies `--vm`) |
 | **Docker-in-Docker** | No (restricted permissions) | **Yes** (dockerd pre-configured) | **Yes** (dockerd pre-configured) |
 | **Kernel Privileges** | Restricted container namespace | Full Linux kernel privileges | Full Linux kernel privileges |
-| **RAM Configuration** | Burstable `(128, 16384)` MiB | Burstable `(128, 16384)` MiB | Burstable `(128, 16384)` MiB |
+| **CPU and RAM Configuration** | Burstable `(128, limit)` MiB with `0.125` to `limit` CPU; the limit defaults to 8 CPU and 16 GiB and is set per type under Host Defaults → Sandbox resources | Same as Standard, with its own saved limit under Host Defaults | Same as VM Sandbox |
 | **Display Server** | None (headless) | None (headless) | **X11 Display :1 (TigerVNC + noVNC)** |
 | **Desktop / Browser** | Headless Playwright Chromium and browser tooling (always present) | Headless Playwright Chromium and browser tooling (always present) | **XFCE 4 Desktop + Google Chrome** |
 | **Swapfile Support** | Disabled | Automatically allocated | Automatically allocated |
@@ -92,7 +92,7 @@ ssh <printed-instance-alias> "docker --version && docker run hello-world"
 
 When `--xfce` is specified, the launcher automatically provisions an XFCE Desktop Sandbox backed by a VM Sandbox, with a full XFCE 4 graphical desktop, TigerVNC X11 server, noVNC web client, and Google Chrome (see [ADR 0070](../adr/0070-xfce-desktop-and-chrome-in-vm-sandboxes.md)).
 
-Passing `--xfce` automatically enforces VM Sandbox mode (`vm=True`) because graphical desktop environments, IPC message buses (`dbus-x11`), and modern web browsers require full `/dev/shm` shared memory access and burstable RAM up to 16 GiB.
+Passing `--xfce` automatically enforces VM Sandbox mode (`vm=True`) because graphical desktop environments, IPC message buses (`dbus-x11`), and modern web browsers require full `/dev/shm` shared memory access and burstable RAM up to the VM Sandbox memory limit saved under Host Defaults (16 GiB by default).
 
 ### Architecture
 

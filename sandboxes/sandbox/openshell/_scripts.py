@@ -18,6 +18,16 @@ LOGS = "__SF_OPENSHELL_LOGS__"
 _PATH = 'export PATH="$HOME/.local/bin:$HOME/bin:$PATH:/usr/local/bin:/usr/bin:/bin"; '
 
 
+def limit_flags(limits) -> str:
+    """The ``openshell sandbox create`` limit flags; an unset limit adds no flag, so the device or gateway default applies."""
+    flags = []
+    if limits.cpu is not None:
+        flags.append(f"--cpu {limits.cpu}")
+    if limits.memory_mib is not None:
+        flags.append(f"--memory {limits.memory_mib}Mi")
+    return " ".join(flags)
+
+
 def prepare(
     *,
     image_ref: str,
@@ -26,6 +36,7 @@ def prepare(
     name: str,
     env_args: str,
     labels: str,
+    resource_flags: str = "",
 ) -> str:
     """Pull or reuse the published image, create the sandbox, and report a device-local T3 URL."""
     return f"""set -euo pipefail
@@ -47,7 +58,7 @@ printf '%s create\\n' {PHASE!r}
 printf 'factory: creating the OpenShell sandbox\\n'
 printf '%s\\n' {CREATE_BEGIN!r}
 openshell sandbox create --name {shlex.quote(name)} --from {shlex.quote(local_image)} --detach \\
-  --policy "$tmp/openshell-policy.yaml" {env_args} {labels} --expose {T3_PORT} --output json \\
+  --policy "$tmp/openshell-policy.yaml" {env_args} {labels} {resource_flags} --expose {T3_PORT} --output json \\
   -- /sandbox/.startup/openshell-startup.sh 2>&1 | tee "$tmp/create.log"
 printf '%s\\n' {CREATE_END!r}
 create_json="$(cat "$tmp/create.log")"

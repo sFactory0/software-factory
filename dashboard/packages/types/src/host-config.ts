@@ -23,6 +23,10 @@ export const HostConfigItemSchema = z.object({
   hint: z.string().nullable().optional(),
   /** A non-secret value derived from a saved secret, such as an age public key. */
   public_key: z.string().nullable().optional(),
+  /** The sandbox type a resource limit applies to (Host Defaults → Sandbox resources); null for other settings. */
+  sandbox_type: z.string().nullable().optional(),
+  /** The values a choice setting accepts, in display order. */
+  options: z.array(z.object({ value: z.string(), label: z.string() })).optional(),
 });
 export type HostConfigItem = z.infer<typeof HostConfigItemSchema>;
 

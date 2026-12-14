@@ -347,8 +347,8 @@ class SandboxLauncher:
             "timeout": TIMEOUT_SECS, "idle_timeout": IDLE_TIMEOUT_SECS, "image": image,
             "app": app, "name": sandbox_name, "tags": tags,
             "volumes": volumes, "unencrypted_ports": [22], "encrypted_ports": encrypted_ports,
-            "cpu": (0.125, 4.0), "env": env, "runtime": "vm" if req.vm else "gvisor",
-            "memory": (128, 16384),
+            "env": env, "runtime": "vm" if req.vm else "gvisor",
+            **host_config.modal_resource_kwargs(req.vm),
             "readiness_probe": modal.Probe.with_exec("python3", "-c", STARTUP_READY_CHECK, interval_ms=500),
         }
         if target_client is not None:
