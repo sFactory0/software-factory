@@ -13,8 +13,8 @@ Software Factory combines development environments, persistent application resou
 
 - [Install on your computer](guides/local-factory.md): run one command on Linux x64, connect your own accounts in the browser, and use a Local Factory on that machine while Development Sandboxes run on Modal.
 - [Choose a Factory Project workflow](guides/project-workflows.md): start from `projects status`, then select a skill to create, adopt, run, inspect, modify, maintain, or deploy a project and understand where it runs and what happens next.
-- [Prerequisites and setup](getting-started/prerequisites.md): install the CLI and prepare Modal authentication and SSH access.
-- [First sandbox](getting-started/quickstart.md): launch a standalone workspace and use its printed connection details.
+- [Prerequisites and setup](getting-started/prerequisites.md): install the Factory on Linux x64 or the Modal Sandbox CLI for contributors, and prepare Modal authentication and SSH access.
+- [First sandbox](getting-started/quickstart.md): launch a standalone workspace from the Factory Dashboard or the CLI and use its connection details.
 - [Application creation and deployment](guides/applications.md): scaffold locally, wire cloud resources, and deploy to wildcard HTTPS.
 - [Adopting existing projects](guides/connecting-projects.md): adopt an existing repository, review the Implementation Comparison, integrate approved Factory Features, and verify after merge.
 - [Resource Plane deployment](guides/resource-plane-deployment.md): run persistence services locally or deploy them over SSH.
