@@ -204,9 +204,9 @@ def test_malformed_json_and_http_error_details_are_consistent():
     assert transport.requests[0].headers["Authorization"] == "Bearer token"
 
 
-def test_config_store_and_scratchpad_workflows_use_the_same_http_persistence_seam():
+def test_caddy_backup_uses_the_config_store_http_seam():
+    """Raw Notes and the pinned key left GitHub (ADR 0211); the Caddy backup still uses this transport."""
     from sandbox.caddy_store import commit_caddy_store_file, fetch_caddy_store_bundle
-    from sandbox.scratchpad import commit_scratchpad_note, read_scratchpad_note
 
     remote = GitHubMemory()
     with route_config_store(remote):
@@ -224,18 +224,6 @@ def test_config_store_and_scratchpad_workflows_use_the_same_http_persistence_sea
         assert fetch_caddy_store_bundle("owner", "prod", "test-token") == {
             "conf/Caddyfile": "plain ingress"
         }
-        saved = commit_scratchpad_note(
-            "owner", title="Note", content="Body", token="test-token"
-        )
-        second = commit_scratchpad_note(
-            "owner", title="Note", content="Other", token="test-token"
-        )
-        assert saved.filename == "note.md"
-        assert second.filename == "note-2.md"
-        assert (
-            read_scratchpad_note("owner", saved.filename, "test-token").content
-            == "Body"
-        )
     assert all("/repos/owner/config/" in url for url, *_ in remote.calls)
 
 

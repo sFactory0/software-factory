@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Database,
   ExternalLink,
+  FlaskConical,
   GitBranch,
   Globe,
   Loader2,
@@ -22,12 +23,14 @@ import {
   isActiveDeployStatus,
   isActiveDocsDeploy,
   isActiveResourcesDeploy,
+  isActiveStagingDeploy,
   type AnyDeployRecord,
   type AnyDeployStatus,
   type DashboardDeployRecord,
   type DeployerStatusPayload,
   type DocsDeployRecord,
   type ResourcesDeployRecord,
+  type StagingDeployRecord,
 } from "@/lib/deploy-types";
 import {
   getDeploymentBlockers,
@@ -37,7 +40,7 @@ import {
 import { useDeploymentWebMcp } from "@/lib/webmcp/use-deployment-webmcp";
 import { CommitComparisonPanel } from "./commit-comparison-panel";
 
-type ConfirmTarget = "dashboard" | "resources" | "docs" | "retry" | null;
+type ConfirmTarget = "dashboard" | "resources" | "docs" | "staging" | "retry" | null;
 
 function useDeployPolling<T extends AnyDeployRecord>(
   runningId: string | null,
@@ -335,10 +338,13 @@ export function DeployerConsole() {
   const [activeDeploy, setActiveDeploy] = useState<DashboardDeployRecord | null>(null);
   const [activeResourcesDeploy, setActiveResourcesDeploy] = useState<ResourcesDeployRecord | null>(null);
   const [activeDocsDeploy, setActiveDocsDeploy] = useState<DocsDeployRecord | null>(null);
+  const [activeStagingDeploy, setActiveStagingDeploy] = useState<StagingDeployRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [submittingDashboard, setSubmittingDashboard] = useState(false);
   const [submittingResources, setSubmittingResources] = useState(false);
   const [submittingDocs, setSubmittingDocs] = useState(false);
+  const [submittingStaging, setSubmittingStaging] = useState(false);
+  const [includeTestingWorker, setIncludeTestingWorker] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
@@ -356,6 +362,7 @@ export function DeployerConsole() {
       setActiveDeploy(data.latest_deploy);
       setActiveResourcesDeploy(data.latest_resources_deploy);
       setActiveDocsDeploy(data.latest_docs_deploy);
+      setActiveStagingDeploy(data.latest_staging_deploy);
       setBannerError(data.control_plane_error);
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : String(err));
@@ -379,6 +386,7 @@ export function DeployerConsole() {
         setActiveDeploy(data.latest_deploy);
         setActiveResourcesDeploy(data.latest_resources_deploy);
         setActiveDocsDeploy(data.latest_docs_deploy);
+        setActiveStagingDeploy(data.latest_staging_deploy);
         setBannerError(data.control_plane_error);
       })
       .catch((err) => {
@@ -410,6 +418,10 @@ export function DeployerConsole() {
     ? (activeDocsDeploy?.deploy_id ?? null)
     : null;
 
+  const runningStagingDeployId = !activeStagingDeploy?.recovery_required && isActiveStagingDeploy(activeStagingDeploy)
+    ? (activeStagingDeploy?.deploy_id ?? null)
+    : null;
+
   useDeployPolling<DashboardDeployRecord>(runningDeployId, "/api/deploy", setActiveDeploy, refreshAfterComplete);
   useDeployPolling<ResourcesDeployRecord>(
     runningResourcesDeployId,
@@ -418,6 +430,12 @@ export function DeployerConsole() {
     refreshAfterComplete,
   );
   useDeployPolling<DocsDeployRecord>(runningDocsDeployId, "/api/docs/deploy", setActiveDocsDeploy, refreshAfterComplete);
+  useDeployPolling<StagingDeployRecord>(
+    runningStagingDeployId,
+    "/api/staging/deploy",
+    setActiveStagingDeploy,
+    refreshAfterComplete,
+  );
 
   const triggerDashboardDeploy = useCallback(async (retry = false) => {
     setConfirmTarget(null);
@@ -475,18 +493,44 @@ export function DeployerConsole() {
     }
   }, []);
 
+  const triggerStagingDeploy = useCallback(async (withTestingWorker: boolean) => {
+    setConfirmTarget(null);
+    setSubmittingStaging(true);
+    setBannerError(null);
+    try {
+      // The browser names no commit: Deployment Backend pins main when the job is created.
+      const res = await fetch("/api/staging/deploy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ with_testing_worker: withTestingWorker }),
+      });
+      if (!res.ok) {
+        throw new Error(await extractApiError(res));
+      }
+      const record = (await res.json()) as StagingDeployRecord;
+      setActiveStagingDeploy(record);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmittingStaging(false);
+    }
+  }, []);
+
   const dashboardDeployRunning = submittingDashboard || isActiveDashboardDeploy(activeDeploy);
   const resourcesDeployRunning = submittingResources || isActiveResourcesDeploy(activeResourcesDeploy);
   const docsDeployRunning = submittingDocs || isActiveDocsDeploy(activeDocsDeploy);
+  const stagingDeployRunning = submittingStaging || isActiveStagingDeploy(activeStagingDeploy);
   const latestDeployments = {
     dashboard: activeDeploy,
     resources: activeResourcesDeploy,
     docs: activeDocsDeploy,
+    staging: activeStagingDeploy,
   };
   const hostWarnings = Array.from(new Set([
     ...getHostHealthWarnings(status, "dashboard"),
     ...getHostHealthWarnings(status, "resources"),
     ...getHostHealthWarnings(status, "docs"),
+    ...getHostHealthWarnings(status, "staging"),
   ]));
   const deploymentBlockers = (target: DeploymentTarget) =>
     getDeploymentBlockers(target, status, latestDeployments, {
@@ -495,6 +539,7 @@ export function DeployerConsole() {
         dashboard: submittingDashboard,
         resources: submittingResources,
         docs: submittingDocs,
+        staging: submittingStaging,
       },
     });
   const targetDomain = status?.apps_base_domain ?? "App Base Domain";
@@ -504,9 +549,13 @@ export function DeployerConsole() {
   const docsDomain = status?.apps_base_domain
     ? `docs.${status.apps_base_domain}`
     : "docs.<APPS_BASE_DOMAIN>";
+  const stagingDomain = status?.apps_base_domain
+    ? `staging.${status.apps_base_domain}`
+    : "staging.<APPS_BASE_DOMAIN>";
   const targetUrl = status?.target_url ?? activeDeploy?.target_url ?? null;
   const resourcesTargetUrl = status?.resources_target_url ?? activeResourcesDeploy?.target_url ?? null;
   const docsTargetUrl = status?.docs_target_url ?? activeDocsDeploy?.target_url ?? null;
+  const stagingTargetUrl = status?.staging_target_url ?? activeStagingDeploy?.target_url ?? null;
   const cpVersion = status?.control_plane_version;
 
   return (
@@ -698,6 +747,50 @@ export function DeployerConsole() {
             ) : null
           }
         />
+        <DeployStackSection
+          eyebrowIcon={<FlaskConical className="w-3.5 h-3.5" />}
+          eyebrow="Target Staging Factory Stack"
+          title="Staging Factory"
+          description={
+            <>
+              Deploys the isolated Staging Factory from the latest{" "}
+              <span className="font-mono text-ink">main</span> commit to{" "}
+              <span className="font-mono text-ink">{stagingDomain}</span>. Its own data and factory.db
+              are kept, and the Live Factory is not touched. Factory Dashboard and Resources Dashboard
+              wait while it runs.
+            </>
+          }
+          buttonLabel="Deploy Staging Factory"
+          buttonDisabled={deploymentBlockers("staging").length > 0}
+          deployRunning={stagingDeployRunning}
+          activeDeploy={activeStagingDeploy}
+          onDeployClick={() => {
+            setIncludeTestingWorker(false);
+            setConfirmTarget("staging");
+          }}
+          domainTileLabel="Staging Domain"
+          domainText={status?.apps_base_domain ? stagingDomain : null}
+          targetUrl={stagingTargetUrl}
+          liveCommitLabel="Live Staging Commit"
+          liveCommit={status?.live_staging_commit ?? null}
+          liveReachable={status?.live_staging_reachable ?? false}
+          loading={loading}
+          latestTitle="Latest Staging Deployment"
+          emptyText="No staging deployments recorded yet."
+          openLabel="Open Staging Factory"
+          commitPanel={
+            status ? (
+              <CommitComparisonPanel
+                target="staging"
+                targetLabel="Staging Factory"
+                liveCommit={status.live_staging_commit}
+                liveReachable={status.live_staging_reachable}
+                reloadSignal={status}
+                onRefreshed={reloadStatus}
+              />
+            ) : null
+          }
+        />
       </main>
 
       {confirmTarget && (
@@ -718,6 +811,8 @@ export function DeployerConsole() {
                   ? "Deploy Factory Docs"
                   : confirmTarget === "resources"
                     ? "Deploy Resources Dashboard"
+                    : confirmTarget === "staging"
+                      ? "Deploy Staging Factory"
                     : confirmTarget === "retry"
                       ? "Retry Factory Dashboard"
                       : "Deploy Factory Dashboard"}
@@ -743,10 +838,28 @@ export function DeployerConsole() {
               ) : confirmTarget === "resources" ? (
                 <>Deploy Resources Dashboard and Resources API from main to {resourcesDomain}?
                   Existing .env and .data/ persistence stay intact; Factory Backend remains online.</>
+              ) : confirmTarget === "staging" ? (
+                <>Deploy main to the Staging Factory at {stagingDomain}? Its containers are replaced; its own
+                  .data and factory.db stay. The Live Factory is not touched.</>
               ) : (
                 <>Build Factory Docs from main and publish to {docsDomain}?</>
               )}
             </p>
+
+            {confirmTarget === "staging" && (
+              <label className="flex items-start gap-3 rounded-lg border border-hairline bg-surface-soft p-3 text-sm text-body">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-primary"
+                  checked={includeTestingWorker}
+                  onChange={(e) => setIncludeTestingWorker(e.target.checked)}
+                />
+                <span>
+                  <span className="font-medium text-ink">Include Testing Worker</span>. Leave it off to stop a
+                  Testing Worker that an operator started earlier on the Staging Factory.
+                </span>
+              </label>
+            )}
 
             <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-hairline">
               <button
@@ -763,7 +876,9 @@ export function DeployerConsole() {
                     ? triggerDocsDeploy()
                     : confirmTarget === "resources"
                       ? triggerResourcesDeploy()
-                      : triggerDashboardDeploy(confirmTarget === "retry"))
+                      : confirmTarget === "staging"
+                        ? triggerStagingDeploy(includeTestingWorker)
+                        : triggerDashboardDeploy(confirmTarget === "retry"))
                 }
                 className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-semibold text-on-primary"
               >

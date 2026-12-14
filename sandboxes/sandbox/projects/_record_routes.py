@@ -24,6 +24,7 @@ from sandbox.env_store import (
     resolve_gh_org,
     resolve_gh_token,
 )
+from sandbox.factory_records import default_config_record_store
 from sandbox.projects._record_store import default_project_record_store
 from sandbox.staging_env import is_staging_env_name
 
@@ -270,10 +271,12 @@ def import_records(request: Request) -> dict:
     config = CentralConfigStore(owner, token)
     try:
         report = _store().import_from(config)
+        # The Factory Config Store's Raw Notes and pinned key come from the same GitHub repository (ADR 0211).
+        config_report = default_config_record_store().import_from(config)
         decisions = DecisionStore(get_default_store().database)
-        imported = report.imported
-        skipped = report.skipped
-        conflicts = list(report.conflicts)
+        imported = report.imported + config_report.imported
+        skipped = report.skipped + config_report.skipped
+        conflicts = [*report.conflicts, *config_report.conflicts]
         for entry in config.list_directory("decisions"):
             name = str(entry.get("name") or "")
             if entry.get("type", "file") != "file" or not name.endswith(".yml"):

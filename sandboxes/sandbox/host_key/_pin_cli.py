@@ -2,7 +2,8 @@
 
 The keys are fetched without being trusted. Confirmation is interactive (type ``yes``) or ``--confirm SHA256:...``,
 which must equal a fingerprint that was just fetched (the same idea as ``projects compare file --confirm``). Only
-confirmed public keys are stored, in the Central Config Store, then copied to the local ``known_hosts``.
+confirmed public keys are stored. This machine's ``known_hosts`` is written first, so a fresh Factory Host can be
+pinned before its backend exists; then the Factory Config Store gets the same pin when it is reachable (ADR 0211).
 """
 
 from __future__ import annotations
@@ -16,7 +17,8 @@ from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.config_store import ConfigStoreError
 
 from . import _store
-from ._known_hosts import host_pattern, known_hosts_path, lines_for, merged_text, write_local, fingerprint
+from ._errors import PIN_COMMAND
+from ._known_hosts import host_pattern, lines_for, merged_text, read_local, write_local, fingerprint
 from ._scan import ScanError, ScannedKey, scan_host_keys
 
 _PREFERRED = "ssh-ed25519"
@@ -34,7 +36,8 @@ def create_parser() -> argparse.ArgumentParser:
         description=(
             "Fetches the public SSH host keys of the Factory Host (RESOURCE_PLANE_SSH_HOST and _PORT) without trusting "
             "them and prints each one's SHA256 fingerprint. Nothing is written until you confirm. The confirmed keys "
-            "are stored in the Central Config Store, so every machine and sandbox gets them without asking again."
+            "are saved on this machine and stored in the Factory Config Store, so every machine gets them without "
+            "asking again."
         ),
     )
     pin.add_argument(
@@ -81,6 +84,17 @@ def _next_command(keys: list[ScannedKey]) -> str:
     return f"modal-sandbox host pin --confirm {best.fingerprint}"
 
 
+def _open_store_or_problem(open_store: Callable[[], Any]) -> tuple[Any | None, str | None, str | None]:
+    """``(store, its text, None)`` when the Factory Config Store answers, else ``(None, None, reason)``."""
+    try:
+        store = open_store()
+        return store, _store.read_text(store), None
+    except _store.StoreNotConfigured as exc:
+        return None, None, str(exc)
+    except ConfigStoreError as exc:
+        return None, None, f"the Factory Config Store could not be read ({exc})"
+
+
 def run_pin(
     args: argparse.Namespace,
     *,
@@ -97,21 +111,14 @@ def run_pin(
         print(f"❌ Cannot find the Factory Host to pin: {exc}", file=err)
         return 1
     host, port = config.host, int(config.port)
-    try:
-        store = (open_store or _store.open_store)()
-        existing = _store.read_text(store)
-    except _store.StoreNotConfigured as exc:
-        print(f"❌ Cannot reach the Central Config Store: {exc}. Nothing was pinned.", file=err)
-        return 1
-    except ConfigStoreError as exc:
-        print(f"❌ Cannot reach the Central Config Store ({exc}). Nothing was pinned.", file=err)
-        return 1
+    local_text = read_local() or ""
+    store, store_text, store_problem = _open_store_or_problem(open_store or _store.open_store)
     try:
         keys = scan(host, port, args.timeout)
     except ScanError as exc:
         print(f"❌ {exc} Nothing was pinned.", file=err)
         return 1
-    _print_keys(host, port, keys, lines_for(existing or "", host, port), stream=sys.stdout)
+    _print_keys(host, port, keys, lines_for(local_text, host, port) or lines_for(store_text or "", host, port), stream=sys.stdout)
 
     if args.confirm:
         chosen, unmatched = _selected(keys, args.confirm)
@@ -133,25 +140,32 @@ def run_pin(
               f"checked a fingerprint, pin that key with:\n  {_next_command(keys)}", file=err)
         return 2
 
-    updated = merged_text(existing or "", host, port, [(key.key_type, key.key) for key in chosen])
+    pairs = [(key.key_type, key.key) for key in chosen]
     try:
-        if updated == existing:
-            print(f"Already pinned in the Central Config Store ({_store.STORE_PATH}); nothing to change there.")
-        else:
-            _store.write_text(store, updated, f"chore(factory-host): pin SSH host key of {host_pattern(host, port)}")
-            print(f"Stored {len(chosen)} public key(s) in the Central Config Store ({_store.STORE_PATH}).")
-    except ConfigStoreError as exc:
-        print(f"❌ The Central Config Store did not accept the pin ({exc}). Nothing was changed on this machine.", file=err)
-        return 1
-    try:
-        write_local(updated)
+        path = write_local(merged_text(local_text, host, port, pairs))
     except OSError as exc:
-        print(f"⚠ The pin is stored, but this machine's copy could not be written ({type(exc).__name__}); "
-              "the next SSH command will copy it from the store.", file=err)
-        return 0
+        print(f"❌ This machine's known_hosts file could not be written ({type(exc).__name__}). Nothing was pinned.", file=err)
+        return 1
     for key in chosen:
         print(f"  pinned {key.key_type:<22} {key.fingerprint}")
-    print(f"Local copy: {known_hosts_path()} (mode 0600). Every machine and sandbox now gets this pin from the store.")
+    print(f"Local copy: {path} (mode 0600).")
+
+    if store is None:
+        print(f"⚠ The Factory Config Store is not reachable ({store_problem}), so the pin is saved on this machine "
+              f"only. Run `{PIN_COMMAND} --confirm <fingerprint>` again when the Factory Host is reachable, so other "
+              "machines and sandboxes get it from the store.", file=err)
+        return 0
+    updated = merged_text(store_text or "", host, port, pairs)
+    if updated == store_text:
+        print(f"The Factory Config Store already has this pin ({_store.STORE_PATH}).")
+        return 0
+    try:
+        _store.write_text(store, updated, f"chore(factory-host): pin SSH host key of {host_pattern(host, port)}")
+    except ConfigStoreError as exc:
+        print(f"⚠ The pin is saved on this machine, but the Factory Config Store did not accept it ({exc}). "
+              f"Run `{PIN_COMMAND} --confirm <fingerprint>` again to store it.", file=err)
+        return 0
+    print(f"Stored {len(chosen)} public key(s) in the Factory Config Store ({_store.STORE_PATH}).")
     return 0
 
 

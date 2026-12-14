@@ -89,7 +89,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[0],
         label="Factory Host SSH host key",
         purpose="Public host key checked strictly on every SSH command; pin it once on the CLI or confirm it when activating the Factory Host connection.",
-        location="Central Config Store at `factory-host/known_hosts`, or the Factory Host connection in Factory Settings; copied to "
+        location="Factory Config Store at `factory-host/known_hosts` on the Factory Host, or the Factory Host connection in Factory Settings; copied to "
         "`~/.config/software-factory/known_hosts` and delivered to factory-repository sandboxes.",
         holders="Public key only; every machine and factory-repository sandbox that runs SSH commands to the Factory Host.",
         check="host-key",
@@ -114,7 +114,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[1],
         names=("STAGING_WEB_UI_USERNAME",),
         purpose="Optional Basic-auth user for the Staging Factory; falls back to `WEB_UI_USERNAME`.",
-        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host.",
+        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot.",
         holders="Operator machine and Factory Host. Never a project's deployed runtime.",
         note="optional; staging-specific override",
     ),
@@ -122,7 +122,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         group=GROUPS[1],
         names=("STAGING_WEB_UI_PASSWORD",),
         purpose="Optional Basic-auth password for the Staging Factory; falls back to `WEB_UI_PASSWORD`.",
-        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host.",
+        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot.",
         holders="Operator machine and Factory Host. Never a project's deployed runtime.",
         note="optional; staging-specific override",
     ),
@@ -146,7 +146,7 @@ CREDENTIALS: tuple[Credential, ...] = (
     Credential(
         group=GROUPS[1],
         names=("GH_TOKEN", "GITHUB_TOKEN"),
-        purpose="GitHub and Central Config Store access for clones, pushes, issues and deployment workers.",
+        purpose="GitHub access for clones, pushes, issues and deployment workers, and the Caddy backup in the Central Config Store.",
         location="Factory-root `.env` for the deployment copy; Host Configuration key `gh_token` for the runtime copy.",
         holders="Operator machine, Factory Host and Development Sandboxes that work on repositories. Never a "
         "project's deployed runtime.",

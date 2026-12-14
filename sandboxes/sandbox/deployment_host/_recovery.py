@@ -16,7 +16,9 @@ from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.deployments._configuration import load_snapshot
 from sandbox.deployments._runtime import DeploymentRuntime
 from sandbox.deployments._source import validate_commit
+from sandbox.deployments._kinds import DEPLOY_KINDS
 from sandbox.resources_deploy import verify_resources_health
+from sandbox.staging_deploy import staging_revision
 from ._locks import remote_target_lock, target_lock
 
 
@@ -129,6 +131,21 @@ def _recover_resources(record, values, outcome):
     raise ValueError("Resources recovery supports finalized or failed")
 
 
+def _recover_staging(record, values, outcome):
+    """A staging job has no rollback: finalize it at its commit, or record it failed while another revision serves."""
+    domain = resolve_apps_base_domain(None, dotenv=values)
+    expected = record.commit
+    validate_commit(expected)
+    live = staging_revision(domain)
+    if outcome == "finalized":
+        if live != expected:
+            raise RuntimeError(f"Staging Factory reports {live or 'no commit'}; expected {expected}.")
+        return "finalized"
+    if not re.fullmatch(r"[0-9a-f]{40}", live or "") or live == expected:
+        raise RuntimeError("Failed outcome requires a healthy Staging Factory at a different revision than this job.")
+    return "failed"
+
+
 def _recover_docs(record, values, outcome):
     domain = resolve_apps_base_domain(None, dotenv=values)
     payload = _http_json(f"https://docs.{domain}/deploy-info.json")
@@ -153,6 +170,8 @@ def recover(kind: str, deploy_id: str, outcome: str, *, store=None):
             raise ValueError("This deployment does not require recovery")
         if kind == "docs" and outcome not in {"published", "not_published"}:
             raise ValueError("Docs recovery requires --outcome published|not_published")
+        if kind == "staging" and outcome not in {"finalized", "failed"}:
+            raise ValueError("Staging recovery requires --outcome finalized|failed")
         if kind == "resources" and outcome not in {"finalized", "failed"}:
             raise ValueError("Resources recovery requires --outcome finalized|failed")
         if kind == "dashboard" and outcome not in {"finalized", "restored", "failed"}:
@@ -169,6 +188,7 @@ def recover(kind: str, deploy_id: str, outcome: str, *, store=None):
                 "dashboard": _recover_dashboard,
                 "resources": _recover_resources,
                 "docs": _recover_docs,
+                "staging": _recover_staging,
             }[kind](record, values, outcome)
             if kind == "dashboard":
                 owner = runtime.maintenance_status().get("owner")
@@ -192,7 +212,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="List deployments requiring recovery")
     command = sub.add_parser("recover")
-    command.add_argument("kind", choices=("dashboard", "resources", "docs"))
+    command.add_argument("kind", choices=[kind.name for kind in DEPLOY_KINDS])
     command.add_argument("deploy_id")
     command.add_argument("--outcome", required=True, help="Verified final outcome; docs: published|not_published")
     args = parser.parse_args(argv)

@@ -1,4 +1,4 @@
-"""Fake keys, a fake Central Config Store and a fake key scan, so no test touches a host, GitHub or the network."""
+"""Fake keys, a fake Factory Config Store and a fake key scan, so no test touches a host or the network."""
 
 import base64
 import struct
@@ -24,7 +24,7 @@ DEFAULT_KEYS = scanned(("ssh-ed25519", 1), ("ecdsa-sha2-nistp256", 2), ("ssh-rsa
 
 
 class FakeStore:
-    """Stands in for CentralConfigStore: ``read`` and ``upsert`` on one in-memory file, and a record of every write."""
+    """Stands in for the Factory Config Store: ``read`` and ``upsert`` on one in-memory file, and a record of every write."""
 
     def __init__(self, text: str | None = None, *, fail_read: Exception | None = None, fail_write: Exception | None = None):
         self.text = text
@@ -46,7 +46,7 @@ class FakeStore:
 
 
 def unreachable_store() -> FakeStore:
-    return FakeStore(fail_read=ConfigStoreError("Central Config Store request failed: URLError"))
+    return FakeStore(fail_read=ConfigStoreError("Factory record API request failed: URLError"))
 
 
 def known_hosts_line(host: str, key_type: str, seed: int, port: int = 22) -> str:

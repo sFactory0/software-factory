@@ -45,6 +45,13 @@ services:
     environment: *worker-env
     volumes: *worker-volumes
     networks: [deployment-private]
+  staging-worker:
+    image: ${DEPLOYMENT_BACKEND_WORKER_IMAGE:?set DEPLOYMENT_BACKEND_WORKER_IMAGE}
+    restart: unless-stopped
+    command: ["--kind", "staging"]
+    environment: *worker-env
+    volumes: *worker-volumes
+    networks: [deployment-private]
   docs-worker:
     image: ${DEPLOYMENT_BACKEND_WORKER_IMAGE:?set DEPLOYMENT_BACKEND_WORKER_IMAGE}
     restart: unless-stopped

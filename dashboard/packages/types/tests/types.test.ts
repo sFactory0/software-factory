@@ -94,7 +94,6 @@ describe("@dashboard/types Zod contracts", () => {
     expect(repos.repos[0].default_branch).toBe("main");
 
     const catalog = ScratchpadCatalogResponseSchema.parse({
-      config_repo: "sFactory0/config",
       raw_directory: "raw",
       // Legacy Idea Notes (ADR 0115) are not part of the catalog any more.
       ideas: [{ section: "ideas", filename: "my-idea.md", slug: "my-idea", path: "scratchpad/my-idea.md" }],

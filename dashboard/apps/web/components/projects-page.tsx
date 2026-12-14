@@ -539,8 +539,9 @@ function ProjectsWorkspace({
             {importingRecords ? "Importing…" : "Import existing project records"}
           </button>
           <p className="text-[11px]">
-            Copies the old <code className="font-mono">projects/</code>, <code className="font-mono">env/</code>, and{" "}
-            <code className="font-mono">decisions/</code> files from the Central Config Store once. Existing host records are never overwritten.
+            Copies the old <code className="font-mono">projects/</code>, <code className="font-mono">env/</code>,{" "}
+            <code className="font-mono">decisions/</code>, <code className="font-mono">raw/</code> notes, and the pinned
+            host key from the GitHub config repository once. Existing host records are never overwritten.
           </p>
         </div>
       ) : (

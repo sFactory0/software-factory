@@ -8,15 +8,15 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
-from sandbox.dashboard_self_deploy import DashboardDeployRecord, DashboardDeployStatusResponse
+from sandbox.dashboard_self_deploy import DashboardDeployRecord
 from sandbox.deployments._host_storage import MIN_FREE_BYTES
 from sandbox.deployments._kinds import DEPLOY_KINDS
-from sandbox.docs_deploy import DocsDeployStatusResponse
+from sandbox.deployments._source import resolve_main
 from sandbox.factory_reservations import ReservationConflict, ReservationLedger, deploy_kind_scope
-from sandbox.resources_deploy import ResourcesDeployStatusResponse
 from ._commits import (
     CommitComparisonResponse, CommitComparisons, CommitLookupNotConfigured, public_comparison,
 )
+from ._snapshots import SnapshotStore
 from ._store import DeploymentStore
 
 app = FastAPI(title="Factory Host Deployment Backend")
@@ -24,11 +24,19 @@ security = HTTPBasic()
 COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 KINDS = {kind.name for kind in DEPLOY_KINDS}
 RECORD_MODELS = {kind.name: kind.record for kind in DEPLOY_KINDS}
-STATUS_MODELS = {"dashboard": DashboardDeployStatusResponse, "resources": ResourcesDeployStatusResponse, "docs": DocsDeployStatusResponse}
+STATUS_MODELS = {kind.name: kind.status for kind in DEPLOY_KINDS}
 
 
 class EnqueueRequest(BaseModel):
     commit: str | None = None
+
+
+class StagingEnqueueRequest(EnqueueRequest):
+    with_testing_worker: bool = False
+
+
+# Kinds that take submission options beyond the commit (ADR 0212).
+REQUEST_MODELS = {"staging": StagingEnqueueRequest}
 
 
 class ConnectionConfigRequest(BaseModel):
@@ -91,6 +99,16 @@ def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials", headers={"WWW-Authenticate": "Basic"})
 
 
+def _resolve_main_for_submission() -> str:
+    """Pins main at submission for the Staging Factory, so the card shows the commit the job will deploy."""
+    active = _store().control_status().get("active_config")
+    try:
+        values = SnapshotStore().get(active)
+        return resolve_main(values)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        raise HTTPException(503, f"Could not pin main for the Staging Factory: {exc}") from exc
+
+
 def _enqueue(kind: str, payload: EnqueueRequest | None):
     commit = payload.commit if payload else None
     if commit is not None and not COMMIT_RE.fullmatch(commit):
@@ -108,8 +126,12 @@ def _enqueue(kind: str, payload: EnqueueRequest | None):
             ReservationLedger().check(scope=scope)
         except ReservationConflict as exc:
             raise HTTPException(409, str(exc)) from exc
+    options = {}
+    if kind == "staging":
+        commit = commit or _resolve_main_for_submission()
+        options["with_testing_worker"] = bool(getattr(payload, "with_testing_worker", False))
     try:
-        return _public_record(kind, _store().enqueue(kind, commit=commit))
+        return _public_record(kind, _store().enqueue(kind, commit=commit, **options))
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -121,8 +143,10 @@ def _public_record(kind: str, record):
 
 for _kind in KINDS:
     def _install_routes(kind):
+        request_model = REQUEST_MODELS.get(kind, EnqueueRequest)
+
         @app.post(f"/api/{kind}/deploy", status_code=202, response_model=RECORD_MODELS[kind], dependencies=[Depends(authenticate)])
-        def submit(payload: EnqueueRequest | None = None):
+        def submit(payload: request_model | None = None):
             return _enqueue(kind, payload)
 
         @app.get(f"/api/{kind}/deploy", response_model=STATUS_MODELS[kind], dependencies=[Depends(authenticate)])
