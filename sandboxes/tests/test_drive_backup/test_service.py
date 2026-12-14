@@ -24,10 +24,11 @@ def test_connect_stores_encrypted_connection_and_reveals_recovery_passphrase(tmp
     assert status["recovery_passphrase_set"] is True
 
     record = _state.read(store)
+    passphrase = service.recovery_passphrase()
     assert "refresh-token" not in (record.refresh_token_encrypted or "")
-    assert "correct horse" not in (record.passphrase_encrypted or "")
+    assert passphrase not in (record.passphrase_encrypted or "")
     assert (tmp_path / ".drive-backup.key").stat().st_mode & 0o777 == 0o600
-    assert len(service.recovery_passphrase()) >= 12
+    assert len(passphrase) >= 12
     assert fake.refresh_token == "refresh-token"
 
 
@@ -66,7 +67,7 @@ def test_backup_uploads_an_encrypted_complete_archive_and_updates_status(tmp_pat
     assert ".usage-layout" in names
 
 
-def test_retention_keeps_only_thirty_successful_snapshots(tmp_path):
+def test_retention_keeps_only_thirty_successful_snapshots(tmp_path, fast_archives):
     _store, fake, service = configured(tmp_path)
     fake.files = [
         {
@@ -85,7 +86,7 @@ def test_retention_keeps_only_thirty_successful_snapshots(tmp_path):
     assert service.status()["archive_count"] == 30
 
 
-def test_failure_preserves_previous_backups_and_schedules_a_retry(tmp_path):
+def test_failure_preserves_previous_backups_and_schedules_a_retry(tmp_path, fast_archives):
     _store, fake, service = configured(tmp_path)
     fake.files = [
         {
@@ -106,7 +107,7 @@ def test_failure_preserves_previous_backups_and_schedules_a_retry(tmp_path):
     assert fake.deleted == []
 
 
-def test_scheduler_is_due_after_three_utc_and_catches_up_after_downtime(tmp_path):
+def test_scheduler_is_due_after_three_utc_and_catches_up_after_downtime(tmp_path, fast_archives):
     store, fake, service = configured(tmp_path)
     seed_usage(tmp_path)
 

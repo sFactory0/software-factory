@@ -6,13 +6,20 @@ from ct_support import AGE_AVAILABLE, age_decrypt
 from sandbox import age_passphrase as age
 
 PASSPHRASE = "correct horse battery staple"
+PLAIN = b"secret-payload-123"
+
+
+@pytest.fixture(scope="module")
+def sealed_files() -> dict:
+    """One real armored and one real binary age file of PLAIN, each encrypted once per module. The bytes are immutable."""
+    return {True: age.encrypt(PLAIN, PASSPHRASE, armored=True), False: age.encrypt(PLAIN, PASSPHRASE)}
 
 
 @pytest.mark.parametrize("armored", [True, False])
-def test_round_trip(armored):
-    data = age.encrypt(b"secret-payload-123", PASSPHRASE, armored=armored)
-    assert b"secret-payload-123" not in data and age.looks_encrypted(data)
-    assert age.decrypt(data, PASSPHRASE) == b"secret-payload-123"
+def test_round_trip(sealed_files, armored):
+    data = sealed_files[armored]
+    assert PLAIN not in data and age.looks_encrypted(data)
+    assert age.decrypt(data, PASSPHRASE) == PLAIN
 
 
 def test_the_minimum_length_is_enforced_and_nothing_is_trimmed():
@@ -25,13 +32,13 @@ def test_the_minimum_length_is_enforced_and_nothing_is_trimmed():
     padded = " " * age.MIN_PASSPHRASE_LENGTH
     sealed = age.encrypt(b"x", padded)
     assert age.decrypt(sealed, padded) == b"x"
+    # The trimmed form is empty, which decrypt refuses before it opens the file.
     with pytest.raises(age.NotDecryptable):
-        age.decrypt(sealed, padded.strip() or "a")
+        age.decrypt(sealed, padded.strip())
 
 
-def test_a_wrong_passphrase_and_a_damaged_file_answer_alike():
-    good = age.encrypt(b"payload", PASSPHRASE, armored=True)
-    binary = age.encrypt(b"payload", PASSPHRASE)
+def test_a_wrong_passphrase_and_a_damaged_file_answer_alike(sealed_files):
+    good, binary = sealed_files[True], sealed_files[False]
     messages = set()
     for data, passphrase in [(good, "another passphrase!"), (binary, "another passphrase!"), (binary[:-6], PASSPHRASE),
                              (binary[:40], PASSPHRASE), (good[:-60], PASSPHRASE), (good[:90] + b"QUJD" + good[94:], PASSPHRASE),
@@ -51,9 +58,9 @@ def test_something_that_is_not_an_age_file_is_said_so():
 
 @pytest.mark.skipif(not AGE_AVAILABLE, reason="the age command is not installed")
 @pytest.mark.parametrize("armored", [True, False])
-def test_the_standard_age_command_opens_the_file(tmp_path, armored):
+def test_the_standard_age_command_opens_the_file(tmp_path, sealed_files, armored):
     path = tmp_path / "file.age"
-    path.write_bytes(age.encrypt(b"hello from the factory", PASSPHRASE, armored=armored))
+    path.write_bytes(sealed_files[armored])
     assert age_decrypt(path, PASSPHRASE, tmp_path / "out") == 0
-    assert (tmp_path / "out").read_bytes() == b"hello from the factory"
+    assert (tmp_path / "out").read_bytes() == PLAIN
     assert age_decrypt(path, "not the passphrase", tmp_path / "out2") != 0

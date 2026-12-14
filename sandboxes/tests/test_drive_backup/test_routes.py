@@ -84,7 +84,7 @@ def test_management_routes_require_basic_auth_and_callback_uses_oauth_state(
 
 
 def test_backup_endpoint_starts_a_run_and_reveals_the_recovery_passphrase(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, fast_archives
 ):
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "secret-pw")

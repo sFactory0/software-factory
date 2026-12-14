@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import unittest
+
+import pytest
 
 from sandbox.app_scaffolder import (
     AppScaffoldRequest,
@@ -23,6 +27,10 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
     def setUp(self):
         self.factory_root = _repo_root()
         self.template_dir = self.factory_root / "app-template"
+
+    @pytest.fixture(autouse=True)
+    def _app_template(self, app_template):
+        self.app_template = app_template
 
     def test_skills_manifest_matches_root_lockfile_and_excludes_factory_skills(self):
         manifest = load_skills_manifest(self.template_dir)
@@ -78,7 +86,7 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
                     skills=True,
                     install=False,
                     git=False,
-                    template_dir=self.template_dir,
+                    template_dir=self.app_template,
                     skills_source_dir=fake_source,
                 )
             )
@@ -98,7 +106,14 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
                 self.assertTrue((target / "docs" / "agents" / doc).is_file())
 
     def test_no_repohorizon_branding_remains_in_app_template(self):
-        for file_path in self.template_dir.rglob("*"):
+        # The files git would commit (tracked or not ignored). Installed node_modules and build output are not template content.
+        listing = subprocess.run(
+            ["git", "-C", str(self.factory_root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "app-template"],
+            capture_output=True,
+            check=True,
+        ).stdout
+        for name in filter(None, listing.split(b"\0")):
+            file_path = self.factory_root / os.fsdecode(name)
             if not file_path.is_file() or file_path.suffix == ".png":
                 continue
             content = file_path.read_text(encoding="utf-8", errors="ignore").lower()

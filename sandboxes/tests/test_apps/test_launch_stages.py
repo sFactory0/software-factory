@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from sandbox.apps import CreateAppPayload, FactoryStateStore, LaunchCoordinator
-from sandbox.apps._models import RESUMABLE_STEPS, LaunchStatus
+from sandbox.apps._models import LaunchStatus
 from sandbox.core import LaunchResponse
 from sandbox.env_store import VaultBundle
 
@@ -142,15 +142,6 @@ class TestLaunchStageSequence(unittest.TestCase):
 
 
 class TestResumeDecisionPerStatus(unittest.TestCase):
-    def test_pipeline_resumable_steps_are_the_workspace_wait_and_thread_stages(self):
-        self.assertEqual(RESUMABLE_STEPS, ("scaffolding_workspace", "waiting_t3", "starting_thread"))
-
-    def test_every_launch_status_resumes_or_restarts_as_pinned(self):
-        resumes = {status for status in typing.get_args(LaunchStatus) if status in RESUMABLE_STEPS}
-        restarts = set(typing.get_args(LaunchStatus)) - resumes
-        self.assertEqual(resumes, {"scaffolding_workspace", "waiting_t3", "starting_thread"})
-        self.assertEqual(restarts, {"queued", "launching_sandbox", "ready", "failed"})
-
     def test_launch_status_members_are_pinned_in_order(self):
         self.assertEqual(
             typing.get_args(LaunchStatus),

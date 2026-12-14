@@ -19,24 +19,30 @@ TEMPLATE = ROOT / "app-template"
 REGISTRY = load_registry(TEMPLATE)
 
 
-def scaffold(tmp_path: Path, name: str = "my-app", **options):
-    options = {"install": False, "git": False, "skills": False, **options}
-    return scaffold_app(
-        AppScaffoldRequest(
-            project_name=name,
-            project_dir=tmp_path / name,
-            template_dir=TEMPLATE,
-            **options,
+@pytest.fixture
+def scaffold(tmp_path: Path, app_template: Path):
+    """Scaffolds project `name` under tmp_path from the session's read-only App Template copy."""
+
+    def create(name: str = "my-app", **options):
+        options = {"install": False, "git": False, "skills": False, **options}
+        return scaffold_app(
+            AppScaffoldRequest(
+                project_name=name,
+                project_dir=tmp_path / name,
+                template_dir=app_template,
+                **options,
+            )
         )
-    )
+
+    return create
 
 
 def web_manifest(project: Path) -> dict:
     return json.loads((project / "apps" / "web" / "package.json").read_text(encoding="utf-8"))
 
 
-def test_dependencies_are_the_release_urls_the_registry_computes(tmp_path):
-    result = scaffold(tmp_path, mobile_app=True)
+def test_dependencies_are_the_release_urls_the_registry_computes(scaffold):
+    result = scaffold(mobile_app=True)
     dependencies = web_manifest(result.project_dir)["dependencies"]
     for feature_id, alias in (
         ("web", "@repo/web"),
@@ -56,8 +62,8 @@ def test_dependencies_are_the_release_urls_the_registry_computes(tmp_path):
     assert mobile["dependencies"]["@repo/web"] == REGISTRY.tarball_url("web", REGISTRY.features["web"].version)
 
 
-def test_no_registry_file_token_or_vendored_package_is_written(tmp_path):
-    project = scaffold(tmp_path, mobile_app=True).project_dir
+def test_no_registry_file_token_or_vendored_package_is_written(scaffold):
+    project = scaffold(mobile_app=True).project_dir
     assert not (project / ".npmrc").exists()
     assert not (project / "packages").exists(), "theme and types are packages now, not copied directories"
     assert not list(project.rglob("*.tgz"))
@@ -65,14 +71,14 @@ def test_no_registry_file_token_or_vendored_package_is_written(tmp_path):
     assert "NODE_AUTH_TOKEN" not in text and "workspace:" not in text
 
 
-def test_the_web_app_does_not_share_the_name_of_the_web_package_alias(tmp_path):
-    manifest = web_manifest(scaffold(tmp_path, "My Cool App!").project_dir)
+def test_the_web_app_does_not_share_the_name_of_the_web_package_alias(scaffold):
+    manifest = web_manifest(scaffold("My Cool App!").project_dir)
     assert manifest["name"] == "my-cool-app-web"
     assert "@repo/web" in manifest["dependencies"]
 
 
-def test_glue_files_are_written_once_from_the_templates(tmp_path):
-    web = scaffold(tmp_path, db=True, auth=True).project_dir / "apps" / "web"
+def test_glue_files_are_written_once_from_the_templates(scaffold):
+    web = scaffold(db=True, auth=True).project_dir / "apps" / "web"
     assert 'import { createDb } from "@repo/db"' in (web / "db" / "index.ts").read_text(encoding="utf-8")
     assert "createAuth({ db, schema: authSchema })" in (web / "lib" / "auth.ts").read_text(encoding="utf-8")
     assert "toNextJsHandler" in (web / "app" / "api" / "auth" / "[...all]" / "route.ts").read_text(encoding="utf-8")
@@ -82,27 +88,27 @@ def test_glue_files_are_written_once_from_the_templates(tmp_path):
     assert "factoryMigrations: [dbMigrations, authMigrations]" in migrate
 
 
-def test_database_without_auth_migrates_only_the_database_tables(tmp_path):
-    web = scaffold(tmp_path, db=True, auth=False).project_dir / "apps" / "web"
+def test_database_without_auth_migrates_only_the_database_tables(scaffold):
+    web = scaffold(db=True, auth=False).project_dir / "apps" / "web"
     migrate = (web / "scripts" / "migrate.mjs").read_text(encoding="utf-8")
     assert "factoryMigrations: [dbMigrations]," in migrate and "authMigrations" not in migrate
     assert not (web / "lib" / "auth.ts").exists()
     assert "@repo/auth" not in web_manifest(web.parent.parent)["dependencies"]
 
 
-def test_web_only_health_route_has_no_checks(tmp_path):
-    web = scaffold(tmp_path, db=False, auth=False).project_dir / "apps" / "web"
+def test_web_only_health_route_has_no_checks(scaffold):
+    web = scaffold(db=False, auth=False).project_dir / "apps" / "web"
     assert "createHealthHandler()" in (web / "app" / "api" / "health" / "route.ts").read_text(encoding="utf-8")
     assert not (web / "db").exists() and not (web / "scripts").exists()
 
 
-def test_the_starter_imports_the_styling_package_instead_of_an_inline_theme(tmp_path):
-    css = (scaffold(tmp_path).project_dir / "apps" / "web" / "app" / "globals.css").read_text(encoding="utf-8")
+def test_the_starter_imports_the_styling_package_instead_of_an_inline_theme(scaffold):
+    css = (scaffold().project_dir / "apps" / "web" / "app" / "globals.css").read_text(encoding="utf-8")
     assert '@import "@repo/styling/theme.css";' in css and "@theme" not in css
 
 
-def test_payload_files_are_the_packages_files_and_nothing_else_is_copied(tmp_path):
-    project = scaffold(tmp_path, db=True, auth=True).project_dir
+def test_payload_files_are_the_packages_files_and_nothing_else_is_copied(scaffold):
+    project = scaffold(db=True, auth=True).project_dir
     expected = {
         path: TEMPLATE / feature.source / "payload" / path
         for feature in REGISTRY.features.values()
@@ -115,9 +121,9 @@ def test_payload_files_are_the_packages_files_and_nothing_else_is_copied(tmp_pat
     assert not (project / "docker-compose.storage.yml").exists()
 
 
-def test_auth_requires_the_database_feature(tmp_path):
+def test_auth_requires_the_database_feature(scaffold, tmp_path):
     with pytest.raises(ValueError, match="--auth requires --db"):
-        scaffold(tmp_path, db=False, auth=True)
+        scaffold(db=False, auth=True)
     assert not (tmp_path / "my-app").exists(), "nothing is written for an invalid selection"
 
 
@@ -144,7 +150,7 @@ def test_selection_follows_the_options():
     }["database"] == "1.2.0"
 
 
-def test_install_runs_the_payload_sync_against_the_installed_packages(tmp_path, monkeypatch):
+def test_install_runs_the_payload_sync_against_the_installed_packages(scaffold, tmp_path, monkeypatch):
     project = tmp_path / "my-app"
     commands = []
 
@@ -162,7 +168,7 @@ def test_install_runs_the_payload_sync_against_the_installed_packages(tmp_path, 
 
     monkeypatch.setattr("sandbox.app_scaffolder._install.shutil.which", lambda name: "/usr/bin/pnpm")
     monkeypatch.setattr("sandbox.app_scaffolder._install.subprocess.run", run)
-    result = scaffold(tmp_path, db=True, auth=True, install=True)
+    result = scaffold(db=True, auth=True, install=True)
     assert commands == [["pnpm", "install", "--prefer-offline"]]
     assert result.installed_deps and result.install_message is None
     # The installed package decides: its Dockerfile replaced the local template's copy.
@@ -174,11 +180,11 @@ def _pnpm_fails(command, **kwargs):
     return subprocess.CompletedProcess(command, 1) if command[0] == "pnpm" else REAL_RUN(command, **kwargs)
 
 
-def test_github_unreachable_leaves_a_complete_local_scaffold_and_says_why(tmp_path, monkeypatch):
+def test_github_unreachable_leaves_a_complete_local_scaffold_and_says_why(scaffold, monkeypatch):
     monkeypatch.setattr("sandbox.app_scaffolder._install.shutil.which", lambda name: "/usr/bin/pnpm")
     monkeypatch.setattr("sandbox.app_scaffolder._install.subprocess.run", _pnpm_fails)
     monkeypatch.setattr("sandbox.app_scaffolder._install.github_reachable", lambda: False)
-    result = scaffold(tmp_path, db=True, auth=True, install=True)
+    result = scaffold(db=True, auth=True, install=True)
     assert not result.installed_deps
     assert "github.com cannot be reached" in result.install_message
     assert "no registry and no token" in result.install_message
@@ -195,15 +201,15 @@ def test_github_unreachable_leaves_a_complete_local_scaffold_and_says_why(tmp_pa
     assert not (project / "pnpm-lock.yaml").exists()
 
 
-def test_a_failed_install_with_github_reachable_is_reported_as_an_install_failure(tmp_path, monkeypatch):
+def test_a_failed_install_with_github_reachable_is_reported_as_an_install_failure(scaffold, monkeypatch):
     monkeypatch.setattr("sandbox.app_scaffolder._install.shutil.which", lambda name: "/usr/bin/pnpm")
     monkeypatch.setattr("sandbox.app_scaffolder._install.subprocess.run", _pnpm_fails)
     monkeypatch.setattr("sandbox.app_scaffolder._install.github_reachable", lambda: True)
-    message = scaffold(tmp_path, install=True).install_message
+    message = scaffold(install=True).install_message
     assert "`pnpm install` failed" in message and "cannot be reached" not in message
 
 
-def test_without_install_the_project_is_complete_and_no_message_is_printed(tmp_path):
-    result = scaffold(tmp_path, db=True, install=False)
+def test_without_install_the_project_is_complete_and_no_message_is_printed(scaffold):
+    result = scaffold(db=True, install=False)
     assert result.install_message is None and not result.installed_deps
     assert (result.project_dir / "Dockerfile").is_file()

@@ -110,6 +110,8 @@ def test_the_passphrase_may_come_from_the_environment(db, tmp_path, monkeypatch,
 
 
 def test_the_passphrase_may_be_prompted_for_twice(db, tmp_path, monkeypatch):
+    # The prompt is the subject; the real encryption is covered by the round-trip tests above, so this skips its scrypt step.
+    monkeypatch.setattr("sandbox.age_passphrase.encrypt", lambda data, passphrase, **kwargs: b"opaque-backup")
     answers = iter([PASSPHRASE, PASSPHRASE])
     monkeypatch.delenv(PASSPHRASE_ENV, raising=False)
     monkeypatch.setattr("getpass.getpass", lambda prompt="": next(answers))

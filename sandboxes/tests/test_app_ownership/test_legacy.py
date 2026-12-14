@@ -12,7 +12,7 @@ from sandbox.app_deploy import deploy_app, teardown_app
 @pytest.mark.parametrize("operation", ["deploy", "down"])
 def test_legacy_app_with_matching_container_is_adopted(apps, operation):
     local = apps.project("demo")
-    deploy_app(apps.request(local), repo_root=apps.factory)
+    apps.seed(local)
     (apps.registry / "demo.json").unlink()
     action = deploy_app if operation == "deploy" else teardown_app
     action(apps.request(local), repo_root=apps.factory)
@@ -25,7 +25,7 @@ def test_legacy_app_with_matching_container_is_adopted(apps, operation):
 def test_legacy_slug_collision_is_rejected_using_container_labels(apps, operation):
     original = apps.project("notes_api")
     other = apps.project("notes-api")
-    deploy_app(apps.request(original), repo_root=apps.factory)
+    apps.seed(original)
     (apps.registry / "notes-api.json").unlink()
     action = deploy_app if operation == "deploy" else teardown_app
     with pytest.raises(ValueError, match="owned by another deployment|already owned"):
@@ -36,7 +36,7 @@ def test_legacy_slug_collision_is_rejected_using_container_labels(apps, operatio
 
 def test_available_repository_evidence_must_agree_with_legacy_app(apps):
     local = apps.project("demo")
-    deploy_app(apps.request(local), repo_root=apps.factory)
+    apps.seed(local)
     (apps.registry / "demo.json").unlink()
     remote = apps.remote_base / "demo"
     subprocess.run(["git", "init", "-q", str(remote)], check=True)
@@ -59,7 +59,7 @@ def test_orphaned_directory_without_verifiable_evidence_is_ambiguous(apps):
 
 def test_invalid_ownership_directory_cannot_redirect_purge(apps):
     local = apps.project("demo")
-    deploy_app(apps.request(local), repo_root=apps.factory)
+    apps.seed(local)
     receipt = apps.registry / "demo.json"
     record = json.loads(receipt.read_text())
     record["remote_dir"] = str(apps.remote_base / "../victim")
@@ -71,7 +71,7 @@ def test_invalid_ownership_directory_cannot_redirect_purge(apps):
 
 def test_ownership_in_restored_route_allows_redeployment_on_a_rebuilt_host(apps):
     local = apps.project("demo")
-    deploy_app(apps.request(local), repo_root=apps.factory)
+    apps.seed(local)
     (apps.registry / "demo.json").unlink()
     shutil.rmtree(apps.remote_base / "demo")
     apps.ingress.state(apps={})

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from .support import PASSPHRASE, seed_usage
+from .support import PASSPHRASE, fast_archive_encrypt, seed_usage
 
 
 @pytest.fixture(autouse=True)
@@ -13,6 +13,12 @@ def _factory_url(monkeypatch):
     monkeypatch.delenv("MODAL_SANDBOX_ENDPOINT_URL", raising=False)
     monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
     yield
+
+
+@pytest.fixture
+def fast_archives(monkeypatch):
+    """Archive encryption is the scrypt step. Tests about retention, retries, the schedule or the route wiring use the opaque stand-in."""
+    monkeypatch.setattr("sandbox.t3_usage._store.encrypt", fast_archive_encrypt)
 
 
 @pytest.fixture(scope="session")

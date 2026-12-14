@@ -1,6 +1,7 @@
 """Deploy real app workflows using the local SSH and Docker test adapters."""
 
 import json
+from pathlib import Path
 import shutil
 from types import SimpleNamespace
 
@@ -8,7 +9,8 @@ import pytest
 
 from sandboxes.tests.test_host_ingress.conftest import ingress
 from sandbox.app_deploy import _caddy, _deploy
-from sandbox.app_deploy._config import AppDeployRequest
+from sandbox.app_deploy._compose import HOST_OVERLAY, HOST_OVERLAY_NAME
+from sandbox.app_deploy._config import AppDeployRequest, resolve_deploy_target
 
 
 @pytest.fixture
@@ -97,7 +99,43 @@ def apps(ingress, monkeypatch):
             repo=repo, remote_base_dir=str(remote_base), **kwargs,
         )
 
+    def seed(local, *, owner="test-org"):
+        """Writes the host state a completed deployment of `local` leaves behind, without deploying.
+
+        A deploy costs about a second of SSH and Docker adapter calls, and these tests need an app
+        that already exists, not the deploy that built it. The files, registry record, route
+        receipt and container labels use the formats the deploy writes; the operation under test
+        still runs through the real code.
+        """
+        target = resolve_deploy_target(repo=f"{owner}/{local.name}")
+        remote = Path(target.remote_directory(str(remote_base)))
+        remote.mkdir(parents=True, exist_ok=True)
+        (remote / "docker-compose.yml").write_text((local / "docker-compose.yml").read_text())
+        (remote / ".env").write_text("NODE_ENV=production\n")
+        (remote / HOST_OVERLAY_NAME).write_text(HOST_OVERLAY)
+        record = {
+            "version": 1, "repo_name": target.bare_repo, "owner": target.org_name,
+            "app_slug": target.app_slug, "remote_dir": str(remote),
+            "container_name": f"{target.app_slug}-web",
+        }
+        registry.mkdir(parents=True, exist_ok=True)
+        (registry / f"{target.app_slug}.json").write_text(json.dumps(record))
+        (ingress.root / "conf/apps").mkdir(parents=True, exist_ok=True)
+        (ingress.root / "conf/apps" / f"{target.app_slug}.caddy").write_text(_caddy.render_app_route(
+            target.app_slug, f"{target.app_slug}.apps.example.com", f"{target.app_slug}-web:3000", ownership=record,
+        ))
+        apps_state = ingress.state().get("apps", {})
+        apps_state[f"{target.app_slug}-web"] = {
+            "labels": {
+                "com.docker.compose.project": target.app_slug,
+                "com.docker.compose.project.working_dir": str(remote),
+            },
+            "running": True,
+        }
+        ingress.state(apps=apps_state)
+        return remote
+
     return SimpleNamespace(
         ingress=ingress, factory=factory, remote_base=remote_base,
-        registry=registry, project=project, request=request,
+        registry=registry, project=project, request=request, seed=seed,
     )

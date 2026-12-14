@@ -9,6 +9,21 @@ import unittest
 from startup_support import inlined_startup
 
 
+def _host_etc_state():
+    """What the startup script writes on the host: the environment file and the timezone files. A running Docker daemon's log is left out, because it changes whether or not this test runs."""
+    state = {}
+    for name in ("/etc/environment", "/etc/timezone", "/etc/localtime"):
+        path = Path(name)
+        if path.is_symlink():
+            state[name] = ("link", os.readlink(path))
+        elif path.exists():
+            info = path.stat()
+            state[name] = ("file", info.st_size, info.st_mtime_ns)
+        else:
+            state[name] = None
+    return state
+
+
 class TestT3PairWrapper(unittest.TestCase):
     def setUp(self):
         self.repo_root = Path(__file__).resolve().parents[2]
@@ -163,6 +178,7 @@ class TestT3PairWrapper(unittest.TestCase):
             self.skipTest("/usr/local/bin/t3 does not exist in test runner environment")
         initial_stat = real_t3_bin.stat()
         initial_mtime = initial_stat.st_mtime_ns
+        host_before = _host_etc_state()
 
         with tempfile.TemporaryDirectory() as tmpdir:
             fake_root = Path(tmpdir) / "root"
@@ -182,12 +198,20 @@ class TestT3PairWrapper(unittest.TestCase):
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
                 -e 's|/etc/software-factory-version.json|{tmpdir}/etc-software-factory-version.json|g' \
+                -e 's|/etc/environment|{tmpdir}/etc-environment|g' \
+                -e 's|/etc/timezone|{tmpdir}/etc-timezone|g' \
+                -e 's|/etc/localtime|{tmpdir}/etc-localtime|g' \
+                -e 's|/var/log/dockerd.log|{tmpdir}/dockerd.log|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{self.startup_sh}" > "{tmpdir}/run_startup.sh"
             bash "{tmpdir}/run_startup.sh"
             """
-            res = subprocess.run(["bash", "-c", test_script], capture_output=True, text=True)
+            # Only PATH is inherited. The sandbox's own ENABLE_* switches (Docker, Modal, SOPS, browser) would otherwise
+            # run those stages here, so the result would depend on the machine. The script exports every switch it needs.
+            res = subprocess.run(
+                ["bash", "-c", test_script], capture_output=True, text=True, env={"PATH": os.environ["PATH"]}
+            )
             self.assertEqual(res.returncode, 0, f"Simulated startup failed: {res.stderr}")
 
         current_stat = real_t3_bin.stat()
@@ -195,4 +219,9 @@ class TestT3PairWrapper(unittest.TestCase):
             current_stat.st_mtime_ns,
             initial_mtime,
             "/usr/local/bin/t3 was unexpectedly mutated by startup simulation!",
+        )
+        self.assertEqual(
+            _host_etc_state(),
+            host_before,
+            "startup simulation wrote a host timezone, environment or daemon log file",
         )

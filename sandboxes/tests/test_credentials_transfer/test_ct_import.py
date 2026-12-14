@@ -172,5 +172,6 @@ def test_a_file_that_is_not_a_readable_transfer_stores_nothing(target, document)
 
 
 def test_bad_json_inside_the_envelope_is_not_a_transfer(target):
+    # The JSON check is application behavior, so an opaque envelope stands in for the real one; real envelopes are covered above.
     with pytest.raises(InvalidTransfer):
-        target.transfer(REAL_CRYPTO).import_file(age.encrypt(b"\xff not json", PASSPHRASE), PASSPHRASE)
+        target.transfer().import_file(FAST_CRYPTO.encrypt(b"\xff not json", PASSPHRASE), PASSPHRASE)
