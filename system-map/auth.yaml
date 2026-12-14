@@ -4,10 +4,10 @@ entries:
   - id: auth-dashboard-login
     name: "Dashboard login"
     kind: basic-auth
-    summary: "The shared HTTP Basic login from WEB_UI_USERNAME and WEB_UI_PASSWORD, checked by Next.js middleware in the Factory Dashboard, Deployment Dashboard and Resources Dashboard and by the Factory Backend and Deployment Backend."
+    summary: "The shared HTTP Basic login from WEB_UI_USERNAME and WEB_UI_PASSWORD, checked by Next.js middleware in the Factory Dashboard, Deployment Dashboard and Resources Dashboard and by the Factory Backend and Deployment Backend; the Factory Installer generates the Local Factory pair once and reuses it."
     code: [dashboard/apps/web/middleware.ts, dashboard/apps/web/lib/auth.ts, dashboard/apps/web/lib/control-plane.ts, dashboard-deployer/middleware.ts, resource-plane/apps/web/middleware.ts, resource-plane/apps/web/lib/auth-middleware.ts, sandboxes/sandbox/_auth.py, sandboxes/sandbox/deployment_host/_server.py]
-    docs: [docs/guides/control-plane.md, docs/reference/environment.md, dashboard/README.md, dashboard-deployer/README.md, resource-plane/README.md]
-    adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    docs: [docs/guides/control-plane.md, docs/guides/local-factory.md, docs/reference/environment.md, dashboard/README.md, dashboard-deployer/README.md, resource-plane/README.md]
+    adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0209"]
     terms: [Factory Dashboard, Deployment Dashboard, Resources Dashboard, Factory Backend, Deployment Backend]
     related: [auth-host-direct-transfer-grant, auth-sandbox-project-record-credential, auth-credentials-transfer]
 

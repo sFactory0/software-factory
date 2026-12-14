@@ -1,6 +1,8 @@
 # Local Factory
 
-**Status**: Accepted; implemented by the Host Configuration migration (S0–S7). Adds a second way to run the Factory Dashboard and Factory Backend beside the Factory Host of [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md), and supersedes the `quota-cron` sidecar scheduling of [ADR 0104](0104-quota-refresher-and-vps-cron.md) and [ADR 0127](0127-configurable-quota-refresher-settings.md). The bodies of those ADRs are unchanged.
+**Status**: Accepted; implemented by the Host Configuration migration (S0–S7); **Extended by**: [ADR 0209](0209-installed-local-factory-on-linux.md).
+
+ADR 0209 adds the installed Linux x64 distribution and implements the tunnel option decision 6 deferred. Adds a second way to run the Factory Dashboard and Factory Backend beside the Factory Host of [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) and [ADR 0111](0111-factory-host-backend-and-sqlite-state.md), and supersedes the `quota-cron` sidecar scheduling of [ADR 0104](0104-quota-refresher-and-vps-cron.md) and [ADR 0127](0127-configurable-quota-refresher-settings.md). The bodies of those ADRs are unchanged.
 
 A user can clone the repository, run `pnpm install` and `pnpm run dev`, and get the whole Factory on their own machine: the Factory Dashboard, the Factory Backend, and a local SQLite database. They configure Modal, GitHub, and provider Sign-ins in the browser and launch Development Sandboxes, which still run on Modal. No `.env` is needed. This is the **Local Factory**; the VPS **Factory Host** stays the way to run the factory always-on with Resources Dashboard, Deployment Dashboard, and Hosted Apps.
 

@@ -25,7 +25,7 @@ modal-sandbox state backup --output ./factory-backup.db
 modal-sandbox state restore --input ./factory-backup.db --yes
 ```
 
-To run the Factory Backend and Factory Dashboard on your own machine, use `pnpm run dev` from the repository root (a **Local Factory**; see [Local development](https://github.com/YoungMahesh/software-factory#local-development)). It starts `uvicorn sandbox.server:app` bound to `127.0.0.1` with `FACTORY_BACKEND_LOCAL=1`, a state database in `~/.software-factory/` (`FACTORY_DATA_DIR`), and a generated login. To run only the backend by hand:
+To run the Factory Backend and Factory Dashboard on your own machine, install the [Local Factory](local-factory.md) on Linux x64, or use `pnpm run dev` from a repository checkout (see [contributor Local development](https://github.com/YoungMahesh/software-factory#local-development)). Both run the backend with `FACTORY_BACKEND_LOCAL=1`, keep it reachable only on `127.0.0.1`, store state in `~/.software-factory/` (`FACTORY_DATA_DIR`), and use a generated login. To run only the backend by hand from a checkout:
 
 ```bash
 FACTORY_BACKEND_LOCAL=1 uvicorn sandbox.server:app --host 127.0.0.1 --port 8000 --workers 1

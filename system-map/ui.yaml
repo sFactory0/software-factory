@@ -22,6 +22,20 @@ entries:
     terms: ["Builder", "Builder Workspace", "Setup Checklist"]
     related: ["ui-builder-components", "ui-model-fallback-components"]
 
+  - id: ui-factory-setup-page
+    name: Setup page
+    kind: page-family
+    summary: "The Factory Dashboard's `/setup` route, the first-run page the Factory Installer opens; it reuses the Connections, Providers and Setup Checklist components so a new user connects accounts before opening the Builder."
+    code:
+      - "dashboard/apps/web/app/setup/page.tsx"
+      - "dashboard/apps/web/components/setup/setup-page.tsx"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/local-factory.md"
+    adrs: ["0131", "0145", "0204", "0206", "0209"]
+    terms: ["Local Factory", "Setup Checklist", "Connection", "Providers"]
+    related: ["ui-factory-builder-page", "ui-factory-settings-page", "ui-settings-connection-components"]
+
   - id: ui-factory-sandboxes-page
     name: Sandboxes page
     kind: page-family

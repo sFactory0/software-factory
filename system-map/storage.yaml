@@ -17,6 +17,18 @@ entries:
     terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection"]
     related: ["store-project-store", "store-deployment-backend-db"]
 
+  - id: store-installed-local-factory-data
+    name: Installed Local Factory data directory
+    kind: host-file
+    summary: "The `~/.software-factory` directory on an installed Local Factory's Linux computer, holding the state database under `data/`, the generated `login.env`, and backups; the Compose env file lives in the separate app directory."
+    code:
+      - "installer/install.sh"
+    docs:
+      - "docs/guides/local-factory.md"
+    adrs: ["0131", "0209"]
+    terms: ["Local Factory", "Factory Installer", "Factory State Store"]
+    related: ["store-factory-state-db"]
+
   - id: store-project-store
     name: Project Store
     kind: sqlite

@@ -100,15 +100,19 @@ An isolated copy of the Factory Dashboard, Factory Backend, and workers at `stag
 _Avoid_: staging dashboard, preview factory, staging environment (for this host-level stack)
 
 **Local Factory**:
-The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, or Hosted Apps.
+The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, Deployment Backend, or Hosted Apps. The **installed** Local Factory comes from the Factory Installer and runs the Factory Host images under Docker; the **contributor** Local Factory is the `pnpm run dev` checkout of ADR 0131.
 _Avoid_: Dev server, local host, local mode
+
+**Factory Installer**:
+The one-command installer and `software-factory` launcher that installs, starts, upgrades, and removes an installed Local Factory on a Linux x64 computer. It owns the Compose stack, the generated login, the optional callback tunnel, and the optional login autostart; it is not the contributor setup and does not deploy a Factory Host.
+_Avoid_: Setup wizard, bootstrap script, local CLI
 
 **Factory Reservation**:
 A time-limited, token-protected claim on one part of the Factory Host: the Live Factory, the Staging Factory, or the whole Factory Host. An agent or operator holds it while it deploys, verifies, restores, or changes that part. Live and Staging reservations coexist; a Factory Host reservation conflicts with both. A reservation whose heartbeat has lapsed is **stale**: it still blocks other work until its previous work is confirmed stopped and it is taken over.
 _Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for this coordination; a deployment lock serializes one target's remote commands)
 
 **Setup Checklist**:
-The list at the top of the Builder showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
+The list at the top of the Builder and on the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 **Factory State Store**:
 The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Host Sign-ins, the runtime check queue, and Decisions. A Local Factory keeps its own copy in its data directory.
