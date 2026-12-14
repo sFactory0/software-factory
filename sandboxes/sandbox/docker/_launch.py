@@ -18,7 +18,7 @@ from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
 from sandbox.openshell._launch_store import redact
-from sandbox.openshell._registry import RegistryError, published_digest
+from ._registry import RegistryError, published_digest
 
 from . import _control, _providers, _startup
 from ._client import DockerClient
