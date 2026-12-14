@@ -15,6 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any, Callable, Mapping
 
 from ._client import DockerClient
@@ -88,9 +89,16 @@ class DockerConnection:
         return {
             "connected": True,
             "account": self.account,
-            "expires_at": self.expires_at,
+            "expires_at": _iso_time(self.expires_at),
             "scope": self.scope,
         }
+
+
+def _iso_time(timestamp: float | None) -> str | None:
+    """The API's expiry shape; never expose a raw epoch or a token."""
+    if not timestamp or timestamp <= 0:
+        return None
+    return datetime.fromtimestamp(timestamp, UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def _jwt_claims(token: str) -> dict[str, Any]:
@@ -340,7 +348,7 @@ def public_pending() -> dict[str, Any]:
                 "user_code": _PENDING["user_code"],
                 "verification_uri": _PENDING["verification_uri"],
                 "verification_uri_complete": _PENDING.get("verification_uri_complete"),
-                "expires_at": _PENDING["expires_at"],
+                "expires_at": _iso_time(_PENDING["expires_at"]),
                 "interval": _PENDING["interval"],
             }
         }
