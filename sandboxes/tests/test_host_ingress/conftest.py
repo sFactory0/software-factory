@@ -26,8 +26,9 @@ def ingress(tmp_path, monkeypatch):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     docker_fixture = Path(__file__).with_name("_docker.py")
+    # The stub is started once per Docker call and uses only the standard library: -I -S skips site-packages and PYTHON* hooks.
     (bin_dir / "docker").write_text(
-        f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(docker_fixture))} \"$@\"\n"
+        f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -I -S {shlex.quote(str(docker_fixture))} \"$@\"\n"
     )
     (bin_dir / "ss").write_text("#!/bin/sh\nexit 0\n")
     for executable in bin_dir.iterdir():

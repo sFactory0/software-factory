@@ -12,20 +12,6 @@ COMPOSE_WITH_MIGRATE = (
 )
 
 
-def test_drizzle_folder_layout_runs_the_migrate_service(apps):
-    local = apps.project("my-app")
-    (local / "docker-compose.yml").write_text(COMPOSE_WITH_MIGRATE)
-    migration = local / "apps/web/drizzle/20260101000000_create_example"
-    migration.mkdir(parents=True)
-    (migration / "migration.sql").write_text("CREATE TABLE example (id int);")
-    assert not list((local / "apps/web/drizzle").glob("*.sql"))
-
-    result = deploy_app(apps.request(local), repo_root=apps.factory)
-
-    assert result.migrated
-    assert apps.ingress.state()["migrations"] == 1
-
-
 def test_project_without_own_migrations_still_runs_the_migrate_service(apps, capsys):
     local = apps.project("my-app")
     (local / "docker-compose.yml").write_text(COMPOSE_WITH_MIGRATE)

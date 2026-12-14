@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from scripts import t3_usage_harness, t3_usage_volume_migrate as migrate
 from shared import t3_usage_slim
 from shared.t3_usage_sync import T3UsageSync
@@ -110,7 +112,16 @@ class TestT3UsageSlimAndPrune(unittest.TestCase):
             lock_con.execute("PRAGMA locking_mode=EXCLUSIVE")
             lock_con.execute("BEGIN EXCLUSIVE")
             lock_con.execute("INSERT INTO steps(rowid, idx, step_type, metadata, step_payload) VALUES (99, 9, 1, X'01', X'02')")
-            with patch.dict(os.environ, {"SANDBOX_NAME": "sb1"}):
+            # The production reader waits 1 s on a locked database. This lock never releases, so a 0.1 s busy
+            # timeout takes the same "database is locked" path; testing.md allows the shortest real timeout.
+            real_connect = sqlite3.connect
+
+            def short_busy_connect(*args, **kwargs):
+                return real_connect(*args, **{**kwargs, "timeout": 0.1})
+
+            with patch.dict(os.environ, {"SANDBOX_NAME": "sb1"}), patch.object(
+                sqlite3, "connect", side_effect=short_busy_connect
+            ):
                 first = syncer.sync()
                 self.assertEqual(first["conversations"], 1)
                 self.assertTrue((self.storage / "conversations/partial.db").is_file())
@@ -327,6 +338,12 @@ class TestT3UsageVolumeMigration(unittest.TestCase):
         ):
             migrate.backup_modal_volume("t3code-usage-v1", "t3code-usage-v1-backup")
 
+    def test_verify_cli_maps_a_usage_difference_to_exit_one(self):
+        """The real verifier proves a difference in the native test below; the regular run keeps the CLI's exit code."""
+        with patch.object(migrate, "verify_volume_dirs", side_effect=migrate.UsageVerificationError("seeded")):
+            self.assertEqual(migrate.main(["verify", str(self.root / "full-v"), str(self.root / "built-v")]), 1)
+
+    @pytest.mark.native_t3
     @unittest.skipUnless(t3_usage_harness.T3_BINARY.is_file(), "T3 0.1.11 binary is not installed")
     def test_verify_matches_full_and_built_and_catches_seeded_difference(self):
         full_dir = self.root / "full-v"
@@ -367,10 +384,6 @@ class TestT3UsageVolumeMigration(unittest.TestCase):
         cache_path.write_text(json.dumps(bad_cache), encoding="utf-8")
         with self.assertRaises(migrate.UsageVerificationError):
             migrate.verify_volume_dirs(full_dir, built_dir)
-        # The seeded difference is proven above with the real verifier; the CLI only
-        # maps UsageVerificationError to exit 1, so stub it instead of two more T3 boots.
-        with patch.object(migrate, "verify_volume_dirs", side_effect=migrate.UsageVerificationError("seeded")):
-            self.assertEqual(migrate.main(["verify", str(full_dir), str(built_dir)]), 1)
 
 
 if __name__ == "__main__":

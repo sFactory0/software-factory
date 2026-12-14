@@ -2,7 +2,7 @@
 
 import pytest
 
-from ct_support import FAST_CRYPTO, Host, registry
+from ct_support import FAST_CRYPTO, PASSPHRASE, REAL_CRYPTO, Host, registry
 from sandbox.apps._store import set_default_store
 from sandbox.credentials_transfer import LOGIN_GATE
 
@@ -46,3 +46,18 @@ def target(tmp_path, keys):
 @pytest.fixture
 def make_host(tmp_path, keys):
     return lambda name: Host(tmp_path / name, keys)
+
+
+@pytest.fixture(scope="session")
+def shared_export(tmp_path_factory):
+    """The real export of one filled source host, made once per session. Only the immutable ciphertext is shared."""
+    built = registry()
+    with pytest.MonkeyPatch.context() as patch:
+        for variable in SEED_VARIABLES:
+            # Set then delete, as clean_env does, so the restore at exit also removes anything the export sets.
+            patch.setenv(variable, "x")
+            patch.delenv(variable)
+        patch.setenv("ANTIGRAVITY_TOKENS", "[]")
+        patch.setattr("sandbox.host_config._service.REGISTRY", built)
+        host = Host(tmp_path_factory.mktemp("shared-export") / "source", built).fill()
+        return host.transfer(REAL_CRYPTO).export_file(PASSPHRASE)

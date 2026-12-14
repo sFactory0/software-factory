@@ -29,11 +29,15 @@ OPTIONS = [
 ]
 
 
-def scaffold(tmp_path: Path, tmp_name: str, options: dict):
-    return scaffold_app(AppScaffoldRequest(
-        project_name="my-app", project_dir=tmp_path / tmp_name, install=False, git=False,
-        template_dir=TEMPLATE, skills_source_dir=ROOT, **options,
-    ))
+@pytest.fixture
+def scaffold(tmp_path: Path, app_template: Path):
+    def create(tmp_name: str, options: dict):
+        return scaffold_app(AppScaffoldRequest(
+            project_name="my-app", project_dir=tmp_path / tmp_name, install=False, git=False,
+            template_dir=app_template, skills_source_dir=ROOT, **options,
+        ))
+
+    return create
 
 
 def record(result, tmp_path: Path) -> ProjectManifestStore:
@@ -48,8 +52,8 @@ def record(result, tmp_path: Path) -> ProjectManifestStore:
 
 
 @pytest.mark.parametrize("options", OPTIONS)
-def test_detect_reports_the_scaffold_clean_against_the_manifest_the_scaffolder_records(tmp_path, options):
-    result = scaffold(tmp_path, "project", options)
+def test_detect_reports_the_scaffold_clean_against_the_manifest_the_scaffolder_records(scaffold, tmp_path, options):
+    result = scaffold("project", options)
     manifests = record(result, tmp_path)
     report = detect_project(
         owner="org", repo="my-app", revision=RemoteProjectRevision("main", SHA), manifests=manifests, registry=REGISTRY,
@@ -65,8 +69,8 @@ def test_detect_reports_the_scaffold_clean_against_the_manifest_the_scaffolder_r
 
 
 @pytest.mark.parametrize("options", OPTIONS)
-def test_sync_check_is_clean_for_the_scaffold_and_detects_a_later_edit(tmp_path, options):
-    result = scaffold(tmp_path, "project", options)
+def test_sync_check_is_clean_for_the_scaffold_and_detects_a_later_edit(scaffold, options):
+    result = scaffold("project", options)
     install_scaffold_packages(result.project_dir, REGISTRY, TEMPLATE)
     report = sync_project(result.project_dir, REGISTRY, check=True)
     assert report.differing == ()

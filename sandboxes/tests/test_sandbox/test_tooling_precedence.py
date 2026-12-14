@@ -152,6 +152,9 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
                 -e 's|/etc/software-factory-version.json|{tmp}/etc-software-factory-version.json|g' \
+                -e 's|/etc/environment|{tmp}/etc-environment|g' \
+                -e 's|/etc/timezone|{tmp}/etc-timezone|g' \
+                -e 's|/etc/localtime|{tmp}/etc-localtime|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{self.startup_sh}" > "{tmp}/run_startup.sh"
@@ -208,6 +211,9 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
                 -e 's|/etc/software-factory-version.json|{tmp}/etc-software-factory-version.json|g' \
+                -e 's|/etc/environment|{tmp}/etc-environment|g' \
+                -e 's|/etc/timezone|{tmp}/etc-timezone|g' \
+                -e 's|/etc/localtime|{tmp}/etc-localtime|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{self.startup_sh}" > "{tmp}/run_startup.sh"
@@ -261,6 +267,9 @@ class TestToolingPrecedenceInStartupScript(unittest.TestCase):
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
                 -e 's|/etc/software-factory-version.json|{tmp}/etc-software-factory-version.json|g' \
+                -e 's|/etc/environment|{tmp}/etc-environment|g' \
+                -e 's|/etc/timezone|{tmp}/etc-timezone|g' \
+                -e 's|/etc/localtime|{tmp}/etc-localtime|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{self.startup_sh}" > "{tmp}/run_startup.sh"

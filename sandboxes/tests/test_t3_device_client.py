@@ -134,6 +134,7 @@ def test_only_native_operations_are_forwarded(monkeypatch):
         DeviceClient().operate("token", "env-1", {}, None, "managed_handoff")
 
 
+@pytest.mark.native_t3
 @pytest.mark.skipif(
     not (Path("/opt/t3/t3").is_file() or shutil.which("t3")),
     reason="pinned T3 binary is not installed",

@@ -29,6 +29,10 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    @pytest.fixture(autouse=True)
+    def _app_template(self, app_template):
+        self.app_template = app_template
+
     def test_create_app_help_and_modal_sandbox_alias(self):
         res_app = subprocess.run(
             [
@@ -207,6 +211,7 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
                     failed if cmd[0] == "pnpm" else real_run(cmd, **kw)
                 ),
             ),
+            patch.dict("os.environ", {"APP_TEMPLATE_DIR": str(self.app_template)}),
             redirect_stdout(out),
         ):
             status = create_app_main([str(target), "-y", "--no-git", "--no-skills"])

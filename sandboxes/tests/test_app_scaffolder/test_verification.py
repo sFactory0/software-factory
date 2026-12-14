@@ -130,13 +130,12 @@ def test_dirty_worktree_prevents_verification(tmp_path):
 
 
 @pytest.mark.parametrize("field,value", [("name", "unrelated-package"), ("version", "0.9.0")])
-def test_mismatched_installed_package_cannot_claim_the_selected_feature_version(tmp_path, field, value):
-    from pathlib import Path
+def test_mismatched_installed_package_cannot_claim_the_selected_feature_version(tmp_path, app_template, field, value):
     from projects_support import install_scaffold_packages
     from sandbox.app_scaffolder import AppScaffoldRequest, scaffold_app
     from sandbox.projects._registry import load_registry
 
-    template = Path(__file__).resolve().parents[3] / "app-template"
+    template = app_template
     registry = load_registry(template)
     project = tmp_path / "my-app"
     scaffold_app(

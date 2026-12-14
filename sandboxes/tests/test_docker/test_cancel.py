@@ -31,17 +31,15 @@ def test_cancel_marks_the_launch_then_deletes_and_settles(tmp_path, monkeypatch)
     store = FactoryStateStore(tmp_path)
     _record(store, status="running", sandbox_id="docker-uid-1", sandbox_name="box-abc123")
     deleted: list[str] = []
-    released: list[tuple[list[str], list[str]]] = []
     monkeypatch.setattr("sandbox.docker._launch._client", lambda: object())
     monkeypatch.setattr("sandbox.docker._launch._reattach_signins", lambda *args, **kwargs: [])
-    monkeypatch.setattr(_cancel, "_delete", lambda store, record: deleted.append(record.sandbox_id) or released.append(([], [])))
+    monkeypatch.setattr(_cancel, "_delete", lambda store, record: deleted.append(record.sandbox_id))
 
     result = _cancel.request(store, "launch-1")
 
     assert result.status == "cancelling"
     record = _wait(store, "cancelled")
     assert deleted == ["docker-uid-1"]
-    assert released == [([], [])]
     assert record is not None and record.status == "cancelled"
 
 
@@ -136,9 +134,11 @@ def test_cancel_is_idempotent_after_a_terminal_state(tmp_path):
     assert result.status == "cancelled"
 
 
-def test_cancel_registered_control_is_signalled(tmp_path):
+def test_cancel_registered_control_is_signalled(tmp_path, monkeypatch):
     store = FactoryStateStore(tmp_path)
     _record(store, status="running", sandbox_id="docker-uid-1", sandbox_name="box-abc123")
+    # The cleanup thread must not reach the real Docker client from a unit test; a settled status ends the wait.
+    monkeypatch.setattr(_cancel, "_delete", lambda store, record: None)
     control = _control.register("launch-1")
     try:
         _cancel.request(store, "launch-1")

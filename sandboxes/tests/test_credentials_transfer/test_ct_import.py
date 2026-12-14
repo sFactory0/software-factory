@@ -35,8 +35,8 @@ def test_round_trip_restores_every_item_on_a_fresh_factory(source, target):
     assert target.modal.default_name() == "side"
 
 
-def test_a_wrong_passphrase_fails_and_stores_nothing(source, target):
-    file = source.transfer(REAL_CRYPTO).export_file(PASSPHRASE)
+def test_a_wrong_passphrase_fails_and_stores_nothing(shared_export, target):
+    file = shared_export
     with pytest.raises(age.NotDecryptable):
         target.transfer(REAL_CRYPTO).import_file(file, "not the passphrase at all")
     assert stored_everything(target) == {"modal": {}, "github": None, "test": None, "opencode": None, "antigravity": []}
@@ -172,5 +172,6 @@ def test_a_file_that_is_not_a_readable_transfer_stores_nothing(target, document)
 
 
 def test_bad_json_inside_the_envelope_is_not_a_transfer(target):
+    # The JSON check is application behavior, so an opaque envelope stands in for the real one; real envelopes are covered above.
     with pytest.raises(InvalidTransfer):
-        target.transfer(REAL_CRYPTO).import_file(age.encrypt(b"\xff not json", PASSPHRASE), PASSPHRASE)
+        target.transfer().import_file(FAST_CRYPTO.encrypt(b"\xff not json", PASSPHRASE), PASSPHRASE)

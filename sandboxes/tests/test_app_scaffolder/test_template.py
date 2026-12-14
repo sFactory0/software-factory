@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import unittest
 
+import pytest
+
 from sandbox.app_scaffolder import (
     AppScaffoldRequest,
     sanitize_identifiers,
@@ -26,7 +28,10 @@ class TestAppScaffolderTemplate(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.tmp_path = Path(self.temp_dir.name)
         self.factory_root = _repo_root()
-        self.template_dir = self.factory_root / "app-template"
+
+    @pytest.fixture(autouse=True)
+    def _app_template(self, app_template):
+        self.template_dir = app_template
 
     def tearDown(self):
         self.temp_dir.cleanup()

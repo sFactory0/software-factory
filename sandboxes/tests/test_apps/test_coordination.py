@@ -25,9 +25,13 @@ def db_path(tmp_path):
     return str(path)
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def workers():
-    """Real spawned OS processes: each opens its own FactoryStateStore on the shared db_path."""
+    """Real spawned OS processes: each opens its own FactoryStateStore on the shared db_path.
+
+    Module scope pays the spawn-and-import cost once per module. Every task gets its own db_path
+    and no task depends on what an earlier task left in its process.
+    """
     with ProcessPoolExecutor(max_workers=4, mp_context=_SPAWN) as pool:
         yield pool
 

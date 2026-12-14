@@ -28,6 +28,15 @@ class MemoryCipher:
         return base64.urlsafe_b64decode(value.removeprefix("mem:")).decode()
 
 
+def fast_archive_encrypt(data: bytes, passphrase: str, *, armored: bool = False) -> bytes:
+    """An opaque stand-in for the archive's age encryption, for tests about retention, retries or the schedule.
+
+    The real encryption stays covered by test_service.py::test_backup_uploads_an_encrypted_complete_archive_and_updates_status
+    and by the restore tests, which open real archives.
+    """
+    return b"opaque-archive"
+
+
 class FakeDrive:
     def __init__(self) -> None:
         self.folder = {

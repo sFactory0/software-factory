@@ -4,6 +4,7 @@ import tarfile
 import io
 from pathlib import Path
 
+import pytest
 import yaml
 
 from sandbox.openshell._image import (
@@ -95,9 +96,14 @@ def test_the_policy_can_reach_the_factory_token_endpoint():
     assert "factory.example.com" not in policy_text()
 
 
-def test_build_context_carries_the_dockerfile_and_every_staged_tree():
-    payload = build_context(layers=("t3_runtime",))
-    with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as archive:
+@pytest.fixture(scope="module")
+def build_context_payload() -> bytes:
+    """One real build context for this module. The archive tests check its file set, which no layer selection changes."""
+    return build_context()
+
+
+def test_build_context_carries_the_dockerfile_and_every_staged_tree(build_context_payload):
+    with tarfile.open(fileobj=io.BytesIO(build_context_payload), mode="r:gz") as archive:
         names = set(archive.getnames())
     assert "Dockerfile" in names
     assert "factory/shared/startup.sh" in names
@@ -113,8 +119,8 @@ def test_a_local_tag_is_named_by_the_registry_digest():
     assert local_image_tag("sha256:" + "ab" * 32) == "software-factory-environment:" + "ab" * 32
 
 
-def test_the_build_context_holds_no_bytecode_or_os_metadata():
-    with tarfile.open(fileobj=io.BytesIO(build_context()), mode="r:gz") as archive:
+def test_the_build_context_holds_no_bytecode_or_os_metadata(build_context_payload):
+    with tarfile.open(fileobj=io.BytesIO(build_context_payload), mode="r:gz") as archive:
         names = archive.getnames()
     assert not [name for name in names if "__pycache__" in name or name.endswith((".pyc", ".DS_Store"))]
 
@@ -140,15 +146,15 @@ def test_the_fingerprint_follows_content_and_permissions_and_ignores_bytecode(tm
     assert environment_fingerprint(sources=sources) != changed
 
 
-def test_the_fingerprint_names_the_layer_set_so_a_modal_variant_is_a_different_image():
-    assert environment_fingerprint(layers=DEFAULT_LAYERS) != environment_fingerprint(layers=(*DEFAULT_LAYERS, "modal_tooling"))
-    assert environment_fingerprint() == environment_fingerprint(layers=DEFAULT_LAYERS)
+def test_the_fingerprint_names_the_layer_set_so_a_modal_variant_is_a_different_image(repository_fingerprint):
+    assert repository_fingerprint(layers=DEFAULT_LAYERS) != repository_fingerprint(layers=(*DEFAULT_LAYERS, "modal_tooling"))
+    assert repository_fingerprint() == repository_fingerprint(layers=DEFAULT_LAYERS)
 
 
-def test_published_names_use_the_lowercase_owner_and_the_fingerprint():
+def test_published_names_use_the_lowercase_owner_and_the_fingerprint(repository_fingerprint):
     assert published_repository("Example-Owner") == "ghcr.io/example-owner/software-factory-environment"
     tag = published_tag()
-    assert tag == f"env-{environment_fingerprint()}"
+    assert tag == f"env-{repository_fingerprint()}"
     assert len(tag) == len("env-") + 64
 
 

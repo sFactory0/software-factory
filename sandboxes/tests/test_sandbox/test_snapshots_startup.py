@@ -48,7 +48,7 @@ class TestStartupScriptResume(unittest.TestCase):
             export PATH="{fake_bin}:$PATH"
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g' \
+                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g; s|/etc/environment|{fake_root}/etc-environment|g; s|/etc/timezone|{fake_root}/etc-timezone|g; s|/etc/localtime|{fake_root}/etc-localtime|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{self.startup_sh}" > "{tmpdir}/run_startup.sh"
@@ -107,7 +107,7 @@ class TestStartupScriptResume(unittest.TestCase):
             export PATH="{fake_bin}:$PATH"
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g' \
+                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g; s|/etc/environment|{fake_root}/etc-environment|g; s|/etc/timezone|{fake_root}/etc-timezone|g; s|/etc/localtime|{fake_root}/etc-localtime|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{self.startup_sh}" > "{tmpdir}/run_startup.sh"
@@ -157,7 +157,7 @@ class TestStartupScriptResume(unittest.TestCase):
             export PATH="{fake_bin}:$PATH"
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
-                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g' \
+                -e 's|/etc/workspace-target-dir|{fake_root}/etc-workspace-target-dir|g; s|/etc/software-factory-version.json|{fake_root}/etc-software-factory-version.json|g; s|/etc/environment|{fake_root}/etc-environment|g; s|/etc/timezone|{fake_root}/etc-timezone|g; s|/etc/localtime|{fake_root}/etc-localtime|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{self.startup_sh}" > "{tmpdir}/run_startup.sh"

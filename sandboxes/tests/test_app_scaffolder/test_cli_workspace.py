@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock
+
+import pytest
 
 from shared.image import stage_app_template_into_image
 from startup_support import inlined_startup
@@ -26,6 +29,10 @@ class TestCreateAppWorkspace(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    @pytest.fixture(autouse=True)
+    def _app_template(self, app_template):
+        self.app_template = app_template
+
     def test_stage_app_template_into_image_stages_blueprint_and_filtered_skills(self):
         mock_img = MagicMock()
         mock_img.add_local_dir.return_value = mock_img
@@ -33,7 +40,7 @@ class TestCreateAppWorkspace(unittest.TestCase):
 
         out = stage_app_template_into_image(
             mock_img,
-            template_dir=self.factory_root / "app-template",
+            template_dir=self.app_template,
             factory_root=self.factory_root,
         )
         self.assertIs(out, mock_img)
@@ -86,6 +93,7 @@ class TestCreateAppWorkspace(unittest.TestCase):
             capture_output=True,
             text=True,
             check=False,
+            env={**os.environ, "APP_TEMPLATE_DIR": str(self.app_template)},
         )
         self.assertEqual(res.returncode, 0, f"stderr:\n{res.stderr}\nstdout:\n{res.stdout}")
         self.assertTrue((target_app / "apps" / "web" / "package.json").is_file())
