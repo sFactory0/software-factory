@@ -168,9 +168,9 @@ class IssueService:
 def get_issue_service():
     """Resolve production collaborators lazily to avoid state-store import cycles."""
     from sandbox.apps._store import get_default_store
-    from sandbox.scratchpad import resolve_config_repo_context
+    from sandbox.scratchpad import resolve_github_context
     from sandbox.writing_model import run_writing_json
 
-    owner, token = resolve_config_repo_context()
+    owner, token = resolve_github_context()
     store = get_default_store()
     return IssueService(store, owner, IssueGitHub(token), lambda prompt: run_writing_json(prompt, store=store))

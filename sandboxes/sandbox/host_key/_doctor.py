@@ -152,7 +152,7 @@ def _host_key_line(
     if status.state == "store":
         return (
             "pinned",
-            "from the Central Config Store; the first SSH command copies it to this machine",
+            "from the Factory Config Store; the first SSH command copies it to this machine",
         )
     if status.state == "unreachable":
         return "unknown", status.detail

@@ -11,13 +11,11 @@ export const ScratchpadNoteSummaryViewSchema = z.object({
   title: z.string(),
   sha: z.string(),
   size: z.number().int().optional().default(0),
-  html_url: z.string().nullable().optional(),
 });
 export type ScratchpadNoteSummaryView = z.infer<typeof ScratchpadNoteSummaryViewSchema>;
 
+/** The Raw Notes in the Factory Config Store (ADR 0211); there is no cached catalog to refresh. */
 export const ScratchpadCatalogResponseSchema = z.object({
-  config_repo: z.string().optional().default(""),
-  refreshed_at: z.string().nullable().optional(),
   raw_directory: z.string().optional().default("raw"),
   raw: z.array(ScratchpadNoteSummaryViewSchema).optional().default([]),
 });
@@ -31,7 +29,6 @@ export const ScratchpadNoteDetailViewSchema = z.object({
   title: z.string(),
   content: z.string(),
   sha: z.string(),
-  html_url: z.string().nullable().optional(),
 });
 export type ScratchpadNoteDetailView = z.infer<typeof ScratchpadNoteDetailViewSchema>;
 
@@ -44,8 +41,6 @@ export const ScratchpadSaveResponseSchema = z.object({
   sha: z.string(),
   content: z.string(),
   size: z.number().int().optional().default(0),
-  html_url: z.string().nullable().optional(),
-  config_repo: z.string(),
 });
 export type ScratchpadSaveResponse = z.infer<typeof ScratchpadSaveResponseSchema>;
 

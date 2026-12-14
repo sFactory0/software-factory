@@ -83,11 +83,11 @@ def test_a_key_pinned_for_another_port_is_named_in_the_message(monkeypatch):
 
 
 def test_an_unconfigured_store_names_the_settings_to_set(monkeypatch):
-    monkeypatch.setattr("sandbox.host_key._store.resolve_gh_token", lambda extra=None: None)
-    monkeypatch.setattr("sandbox.host_key._store.resolve_gh_org", lambda extra=None: None)
+    monkeypatch.setattr("sandbox.host_key._store.resolve_factory_endpoint", lambda extra=None: "")
+    monkeypatch.setattr("sandbox.host_key._store.resolve_web_ui_credentials", lambda **kwargs: {})
     with pytest.raises(_store.StoreNotConfigured) as raised:
         REAL_OPEN_STORE()  # the real function, captured before the autouse fixture replaced it
-    assert "GH_TOKEN" in str(raised.value) and "GH_ORG_NAME" in str(raised.value) and ".env" in str(raised.value)
+    assert "WEB_UI_USERNAME" in str(raised.value) and "APPS_BASE_DOMAIN" in str(raised.value) and ".env" in str(raised.value)
 
 
 def test_an_unreachable_store_says_so_instead_of_unpinned(monkeypatch):
@@ -95,18 +95,18 @@ def test_an_unreachable_store_says_so_instead_of_unpinned(monkeypatch):
     with pytest.raises(host_key.HostKeyStoreUnreachable) as raised:
         host_key.ensure_known_hosts(CONFIG)
     message = str(raised.value)
-    assert "Central Config Store" in message and "GH_TOKEN" in message
+    assert "Factory Config Store" in message and "WEB_UI_USERNAME" in message
     assert "is not pinned" not in message
 
 
 def test_no_token_says_the_store_needs_one(monkeypatch):
     def not_configured():
-        raise _store.StoreNotConfigured("the Central Config Store needs GH_TOKEN, which is not set")
+        raise _store.StoreNotConfigured("the Factory Config Store needs WEB_UI_USERNAME, which is not set")
 
     monkeypatch.setattr(_store, "open_store", not_configured)
     with pytest.raises(host_key.HostKeyStoreUnreachable) as raised:
         host_key.ensure_known_hosts(CONFIG)
-    assert "needs GH_TOKEN" in str(raised.value)
+    assert "needs WEB_UI_USERNAME" in str(raised.value)
     assert "is not pinned" not in str(raised.value)
 
 
@@ -182,7 +182,7 @@ def test_pin_status_reports_where_the_pin_came_from(monkeypatch):
     assert host_key.pin_status("never.pinned.test", 22).state == "unpinned"
     use_store(monkeypatch, unreachable_store())
     status = host_key.pin_status("never.pinned.test", 22)
-    assert status.state == "unreachable" and "Central Config Store" in status.detail
+    assert status.state == "unreachable" and "Factory Config Store" in status.detail
 
 
 def test_merge_replaces_only_this_hosts_lines():

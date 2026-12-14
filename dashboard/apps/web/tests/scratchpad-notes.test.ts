@@ -15,7 +15,6 @@ const summary = (filename: string, sha = "sha-1"): ScratchpadNoteSummaryView => 
   title: filename.replace(/\.md$/, ""),
   sha,
   size: 10,
-  html_url: null,
 });
 const detail = (filename: string, sha = "sha-1", content = "body"): ScratchpadNoteDetailView => ({
   section: "raw",
@@ -25,11 +24,8 @@ const detail = (filename: string, sha = "sha-1", content = "body"): ScratchpadNo
   title: filename.replace(/\.md$/, ""),
   sha,
   content,
-  html_url: null,
 });
 const catalog = (...raw: ScratchpadNoteSummaryView[]): ScratchpadCatalogResponse => ({
-  config_repo: "sFactory0/config",
-  refreshed_at: "2026-11-30T10:00:00Z",
   raw_directory: "raw",
   raw,
 });
@@ -58,14 +54,14 @@ describe("Scratchpad catalog", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it("refreshes from the config store once at a time and reports how many notes loaded", async () => {
+  it("reloads the Raw Notes from the Factory Config Store once at a time and reports how many loaded", async () => {
     const reply = deferred<Response>();
     const fetchMock = vi.fn(() => reply.promise);
     vi.stubGlobal("fetch", fetchMock);
     const { notes, notify } = setup();
-    const first = notes.refresh();
+    const first = notes.reload();
     expect(notes.snapshot().loading).toBe(true);
-    await notes.refresh();
+    await notes.reload();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     reply.resolve(Response.json(catalog(summary("a.md"), summary("b.md"))));
@@ -83,25 +79,25 @@ describe("Scratchpad catalog", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const gone = setup({ selectedNotes: { raw: detail("gone.md") } });
-    await gone.notes.refresh();
+    await gone.notes.reload();
     expect(gone.notes.snapshot().selectedNotes.raw).toBeNull();
 
     const changed = setup({ selectedNotes: { raw: detail("changed.md", "sha-1", "old body") } });
-    await changed.notes.refresh();
+    await changed.notes.reload();
     expect(changed.notes.snapshot().selectedNotes.raw?.content).toBe("new body");
 
     const same = setup({ selectedNotes: { raw: detail("same.md", "sha-1", "kept") } });
-    await same.notes.refresh();
+    await same.notes.reload();
     expect(same.notes.snapshot().selectedNotes.raw?.content).toBe("kept");
   });
 
-  it("reports a failed refresh and leaves the catalog alone", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "Config repo unreachable" }, { status: 502 })));
+  it("reports a failed reload and leaves the notes alone", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "The Factory Config Store could not be used." }, { status: 502 })));
     const { notes, notify } = setup({ catalog: catalog(summary("a.md")) });
-    await notes.refresh();
+    await notes.reload();
     expect(notes.snapshot().catalog.raw).toHaveLength(1);
     expect(notes.snapshot().loading).toBe(false);
-    expect(notify).toHaveBeenCalledWith("Scratchpad refresh failed: Config repo unreachable", "error");
+    expect(notify).toHaveBeenCalledWith("Scratchpad reload failed: The Factory Config Store could not be used.", "error");
   });
 });
 
@@ -125,7 +121,7 @@ describe("selecting and deleting notes", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { notes, confirm } = setup({ catalog: catalog(summary("a.md")) }, false);
     await notes.remove("raw", "a.md", "My note");
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true, message: 'Permanently delete "My note" from config/raw?' }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true, message: 'Permanently delete "My note" from the Raw notes?' }));
     expect(fetchMock).not.toHaveBeenCalled();
     expect(notes.snapshot().catalog.raw).toHaveLength(1);
   });
@@ -170,7 +166,7 @@ describe("the Raw Note draft", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
       if (init?.method === "POST") {
-        return Response.json({ ...detail("idea.md", "sha-9", "  raw body\n"), size: 11, config_repo: "sFactory0/config" });
+        return Response.json({ ...detail("idea.md", "sha-9", "  raw body\n"), size: 11 });
       }
       return Response.json(catalog(summary("idea.md", "sha-9")));
     }));
@@ -183,7 +179,7 @@ describe("the Raw Note draft", () => {
       selectedNotes: { raw: { filename: "idea.md", sha: "sha-9" } },
       catalog: { raw: [expect.objectContaining({ filename: "idea.md" })] },
     });
-    expect(notify).toHaveBeenCalledWith("Committed raw/idea.md to sFactory0/config.", "success");
+    expect(notify).toHaveBeenCalledWith("Committed raw/idea.md to the Factory Config Store.", "success");
   });
 
   it("keeps the draft and returns the failure when the commit fails", async () => {

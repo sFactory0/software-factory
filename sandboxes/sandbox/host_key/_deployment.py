@@ -12,7 +12,7 @@ FACTORY_HOST_KNOWN_HOSTS = "FACTORY_HOST_KNOWN_HOSTS"
 
 
 def pin_for_snapshot(config) -> str:
-    """Read a confirmed pin from the local copy or Central Config Store for one target."""
+    """Read a confirmed pin from the local copy or the Factory Config Store for one target."""
     from ._resolve import ensure_known_hosts
 
     path = ensure_known_hosts(config)

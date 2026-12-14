@@ -115,7 +115,7 @@ _Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for t
 The list at the top of the Builder and on the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 **Factory State Store**:
-The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Host Sign-ins, the runtime check queue, and Decisions. A Local Factory keeps its own copy in its data directory.
+The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Host Sign-ins, the runtime check queue, Decisions, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
 _Avoid_: Factory store (unqualified), state volume
 
 **Decision**:
@@ -674,11 +674,15 @@ A separate, passphrase-encrypted file that moves Connections and the host-held A
 _Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
-The factory's shared repository for Host Ingress Proxy configuration, Raw Notes, the Pinned Host Key, and the pre-migration archive of repository environments. Project environments themselves live in the Project Store.
+The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211), and project environments live in the Project Store.
 _Avoid_: Central secrets repo, env-store, caddy-store, project store
 
+**Factory Config Store**:
+The Factory Host's record of Raw Notes (`raw/`) and the Pinned Host Key (`factory-host/known_hosts`), kept in `factory.db` with the same path and compare-and-swap contract as the Project Store (ADR 0211). The Scratchpad and the CLI read these records from the Factory Host; nothing reads them from GitHub after the one-time import.
+_Avoid_: Central Config Store (for these records), config repo, config store
+
 **Pinned Host Key**:
-The Factory Host's public SSH host key, confirmed once by the operator with `modal-sandbox host pin` or by activating the Factory Host connection in Settings, and kept in the Central Config Store or that connection. Every SSH command to the Factory Host checks strictly against it; a changed key is refused and never refreshed automatically, except when the operator deliberately confirms a replacement in the Dashboard.
+The Factory Host's public SSH host key, confirmed once by the operator with `modal-sandbox host pin` or by activating the Factory Host connection in Settings, and kept in the Factory Config Store or that connection. Every SSH command to the Factory Host checks strictly against it; a changed key is refused and never refreshed automatically, except when the operator deliberately confirms a replacement in the Dashboard.
 _Avoid_: trusted key, accepted host key, known host
 
 **Environment Mapping Manifest**:
@@ -723,7 +727,7 @@ The browser access path to an XFCE Desktop Sandbox's graphical desktop.
 The area of the Factory Dashboard for capturing Raw Notes, preparing Issue Drafts, and choosing published GitHub issues of one repository to work on through the Builder.
 
 **Raw Note**:
-A Scratchpad note saved verbatim without AI refinement.
+A Scratchpad note saved verbatim without AI refinement, held in the Factory Config Store (ADR 0211).
 
 **Issue Draft**:
 An unpublished bug report or feature request prepared in the Scratchpad for user review before becoming a GitHub issue.
@@ -739,7 +743,3 @@ _Avoid_: Work on Issues skill, issue skill
 **Repository Catalog**:
 The factory's saved list of accessible GitHub repositories available for selection in the Builder, Launch Sandbox form, Scratchpad, and Factory Settings.
 _Avoid_: Repository Catalog Cache
-
-**Scratchpad Catalog**:
-The factory's saved index of Raw Notes available for browsing in the Scratchpad.
-_Avoid_: Scratchpad Catalog Cache
