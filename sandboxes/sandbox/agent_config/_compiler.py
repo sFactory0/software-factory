@@ -119,8 +119,13 @@ def compile_claude(
 
 
 def compile_t3_defaults(spec: dict[str, Any]) -> dict[str, Any]:
-    """What T3's startup fills into settings.json: the thread mode, Favorites, and the selected Writing Model."""
+    """What T3's startup fills into settings.json: the thread mode, auto-settle, Favorites, and the Writing Model."""
     defaults: dict[str, Any] = {"defaultThreadEnvMode": spec["t3"]["default_thread_env_mode"]}
+    auto_settle = spec["t3"].get("auto_settle")
+    if auto_settle is not None:
+        defaults["sidebarAutoSettleAfterDays"] = auto_settle["inactive_days"]
+        defaults["sidebarAutoSettleOnMerge"] = auto_settle["on_merge"]
+        defaults["sidebarAutoSettleKeepPullRequests"] = auto_settle["keep_pull_requests"]
     favorites = [
         {"provider": entry["provider"], "model": entry["model"]}
         for entry in spec["t3"].get("favorites", [])
