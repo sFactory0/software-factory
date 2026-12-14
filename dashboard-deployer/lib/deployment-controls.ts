@@ -2,25 +2,32 @@ import {
   isActiveDashboardDeploy,
   isActiveDocsDeploy,
   isActiveResourcesDeploy,
+  isActiveStagingDeploy,
   type DashboardDeployRecord,
   type DeployerStatusPayload,
   type DocsDeployRecord,
   type ResourcesDeployRecord,
+  type StagingDeployRecord,
 } from "./deploy-types";
 
-export type DeploymentTarget = "dashboard" | "resources" | "docs";
+export type DeploymentTarget = "dashboard" | "resources" | "docs" | "staging";
 
 export interface LatestDeployments {
   dashboard: DashboardDeployRecord | null;
   resources: ResourcesDeployRecord | null;
   docs: DocsDeployRecord | null;
+  staging: StagingDeployRecord | null;
 }
 
 const WORKER_LABELS: Record<DeploymentTarget, string> = {
   dashboard: "Factory Dashboard",
   resources: "Resources Dashboard",
   docs: "Factory Docs",
+  staging: "Staging Factory",
 };
+
+/** Targets that share the VPS host slot (ADR 0151, ADR 0184, ADR 0211): one runs at a time. */
+const VPS_SLOT: readonly DeploymentTarget[] = ["dashboard", "resources", "staging"];
 
 /**
  * Conditions that would make a submitted job sit in the queue or fail before it starts.
@@ -57,11 +64,24 @@ export interface DeploymentBlockerOptions {
   submitting?: Partial<Record<DeploymentTarget, boolean>>;
 }
 
+function deployIsActive(target: DeploymentTarget, latest: LatestDeployments): boolean {
+  switch (target) {
+    case "dashboard":
+      return isActiveDashboardDeploy(latest.dashboard);
+    case "resources":
+      return isActiveResourcesDeploy(latest.resources);
+    case "staging":
+      return isActiveStagingDeploy(latest.staging);
+    case "docs":
+      return isActiveDocsDeploy(latest.docs);
+  }
+}
+
 /**
  * The single source of truth for whether a deploy button is disabled, shared by
  * the console and the read-only WebMCP status view. The rules mirror the
- * Deployment Backend's own conflict rules: Factory Dashboard and Resources
- * Dashboard share the VPS build slot, while Factory Docs is independent.
+ * Deployment Backend's own conflict rules: Factory Dashboard, Resources Dashboard
+ * and Staging Factory share the VPS host slot, while Factory Docs is independent.
  */
 export function getDeploymentBlockers(
   target: DeploymentTarget,
@@ -89,17 +109,15 @@ export function getDeploymentBlockers(
     return blockers;
   }
 
-  if (latest.dashboard?.recovery_required) {
-    blockers.push("Factory Dashboard deployment requires recovery.");
+  for (const member of VPS_SLOT) {
+    if (latest[member]?.recovery_required) {
+      blockers.push(`${WORKER_LABELS[member]} deployment requires recovery.`);
+    }
   }
-  if (latest.resources?.recovery_required) {
-    blockers.push("Resources Dashboard deployment requires recovery.");
-  }
-  if (options.submitting?.dashboard || isActiveDashboardDeploy(latest.dashboard)) {
-    blockers.push("A Factory Dashboard deployment is already running.");
-  }
-  if (options.submitting?.resources || isActiveResourcesDeploy(latest.resources)) {
-    blockers.push("A Resources Dashboard deployment is already running.");
+  for (const member of VPS_SLOT) {
+    if (options.submitting?.[member] || deployIsActive(member, latest)) {
+      blockers.push(`A ${WORKER_LABELS[member]} deployment is already running.`);
+    }
   }
   blockers.push(...getHostHealthWarnings(status, target));
 

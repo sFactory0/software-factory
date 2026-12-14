@@ -13,9 +13,16 @@ def is_unconfigured_local_factory() -> bool:
     return os.environ.get("FACTORY_LOCAL_FACTORY") == "1" and not os.environ.get("DEPLOYMENT_BACKEND_URL")
 
 
+def _kind_names() -> str:
+    # Imported here: the kind modules import this module, so a module-level import would be circular.
+    from sandbox.deployments._kinds import DEPLOY_KINDS
+
+    return "|".join(kind.name for kind in DEPLOY_KINDS)
+
+
 def forward_deployment(path: str, *, method: str = "GET", payload=None):
     """Preserves public deployment routes without exposing a remote state RPC."""
-    if not re.fullmatch(r"/api/(dashboard|resources|docs)/deploy(?:/[A-Za-z0-9_-]+(?:/retry)?)?", path):
+    if not re.fullmatch(rf"/api/({_kind_names()})/deploy(?:/[A-Za-z0-9_-]+(?:/retry)?)?", path):
         raise HTTPException(400, "Invalid deployment path")
     if is_unconfigured_local_factory():
         raise HTTPException(

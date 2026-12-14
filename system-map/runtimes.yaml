@@ -216,7 +216,7 @@ entries:
     summary: "The Factory Dashboard and Factory Backend that serve the bare App Base Domain on the Factory Host, and the host-wide background work they own."
     code: ["dashboard/docker-compose.prod.yml", "sandboxes/sandbox/server.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0184", "0188"]
+    adrs: ["0184", "0188", "0211"]
     terms: ["Live Factory"]
     related: ["run-factory-dashboard-host", "run-factory-backend", "run-staging-factory"]
   - id: run-staging-factory
@@ -225,7 +225,7 @@ entries:
     summary: "An isolated copy of the Factory Dashboard, Factory Backend and workers on the same Factory Host, deployed and torn down by its own tool so a candidate change runs against the real host."
     code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml", "sandboxes/sandbox/staging_deploy.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0184", "0188"]
+    adrs: ["0184", "0188", "0211"]
     terms: ["Staging Factory"]
     related: ["run-live-factory", "run-factory-dashboard-host"]
   - id: run-installed-local-factory

@@ -34,6 +34,16 @@ export const ResourcesDeployStatusSchema = z.enum([
 ]);
 export type ResourcesDeployStatus = z.infer<typeof ResourcesDeployStatusSchema>;
 
+export const StagingDeployStatusSchema = z.enum([
+  "queued",
+  "cloning",
+  "building",
+  "deploying",
+  "ready",
+  "failed",
+]);
+export type StagingDeployStatus = z.infer<typeof StagingDeployStatusSchema>;
+
 export const DashboardDeployRecordSchema = z.object({
   deploy_id: z.string(),
   target: z.literal("apex").default("apex"),
@@ -87,6 +97,30 @@ export const ResourcesDeployRecordSchema = z.object({
   updated_at: z.string(),
 });
 export type ResourcesDeployRecord = z.infer<typeof ResourcesDeployRecordSchema>;
+
+export const StagingDeployRecordSchema = z.object({
+  deploy_id: z.string(),
+  status: StagingDeployStatusSchema,
+  current_label: z.string(),
+  target_url: z.string().nullable().optional().default(null),
+  commit: z.string().nullable().optional().default(null),
+  commit_short: z.string().nullable().optional().default(null),
+  with_testing_worker: z.boolean().optional().default(false),
+  logs: z.array(z.string()).optional().default([]),
+  error: z.string().nullable().optional().default(null),
+  recovery_required: z.boolean().optional().default(false),
+  recovery_command: z.string().nullable().optional().default(null),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+export type StagingDeployRecord = z.infer<typeof StagingDeployRecordSchema>;
+
+export const StagingDeployStatusResponseSchema = z.object({
+  deploy: StagingDeployRecordSchema.nullable().optional().default(null),
+});
+export type StagingDeployStatusResponse = z.infer<
+  typeof StagingDeployStatusResponseSchema
+>;
 
 export const DashboardDeployStatusResponseSchema = z.object({
   deploy: DashboardDeployRecordSchema.nullable().optional().default(null),
@@ -211,17 +245,30 @@ export interface DeployerStatusPayload {
   live_resources_reachable: boolean;
   live_docs_commit: string | null;
   live_docs_reachable: boolean;
+  /** Staging Factory (ADR 0211); null when the Deployment Backend predates the kind. */
+  staging_target_url: string | null;
+  live_staging_commit: string | null;
+  live_staging_reachable: boolean;
   latest_deploy: DashboardDeployRecord | null;
   latest_resources_deploy: ResourcesDeployRecord | null;
   latest_docs_deploy: DocsDeployRecord | null;
+  latest_staging_deploy: StagingDeployRecord | null;
   /** Per-kind worker liveness. Null means the Deployment Backend predates `/api/status`. */
   workers: Record<string, WorkerStatus> | null;
   disk_free_bytes: number | null;
   min_free_bytes: number;
 }
 
-export type AnyDeployStatus = DashboardDeployStatus | ResourcesDeployStatus | DocsDeployStatus;
-export type AnyDeployRecord = DashboardDeployRecord | ResourcesDeployRecord | DocsDeployRecord;
+export type AnyDeployStatus =
+  | DashboardDeployStatus
+  | ResourcesDeployStatus
+  | DocsDeployStatus
+  | StagingDeployStatus;
+export type AnyDeployRecord =
+  | DashboardDeployRecord
+  | ResourcesDeployRecord
+  | DocsDeployRecord
+  | StagingDeployRecord;
 
 export function isActiveDeployStatus(status: AnyDeployStatus | null | undefined): boolean {
   return Boolean(status && !["ready", "failed", "partial"].includes(status));
@@ -241,6 +288,12 @@ export function isActiveResourcesDeploy(
 
 export function isActiveDocsDeploy(
   deploy: DocsDeployRecord | null | undefined,
+): boolean {
+  return Boolean(deploy && isActiveDeployStatus(deploy.status));
+}
+
+export function isActiveStagingDeploy(
+  deploy: StagingDeployRecord | null | undefined,
 ): boolean {
   return Boolean(deploy && isActiveDeployStatus(deploy.status));
 }

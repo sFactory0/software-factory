@@ -95,7 +95,7 @@ def test_legacy_manifest_defaults_and_historical_claims_import_idempotently(tmp_
 def test_worker_heartbeats_report_liveness_and_fresh_disk_space(tmp_path):
     store = DeploymentStore(root_dir=tmp_path)
     assert {kind: item["alive"] for kind, item in store.worker_status().items()} == {
-        "dashboard": False, "resources": False, "docs": False,
+        "dashboard": False, "resources": False, "docs": False, "staging": False,
     }
 
     store.heartbeat("dashboard", "pid-1", free_bytes=12 * 1024**3)

@@ -5,6 +5,8 @@ from collections.abc import Mapping
 DEPLOYMENT_KEYS = frozenset({
     "WEB_UI_USERNAME",
     "WEB_UI_PASSWORD",
+    "STAGING_WEB_UI_USERNAME",
+    "STAGING_WEB_UI_PASSWORD",
     "APPS_BASE_DOMAIN",
     "RESOURCE_PLANE_SSH_HOST",
     "RESOURCE_PLANE_SSH_USER",

@@ -641,7 +641,7 @@ The commands below reserve automatically for their own duration. A session reser
 | Scope | Commands |
 | :--- | :--- |
 | `live` | `infra dashboard`; `state migrate`, `import-decisions`, and `restore` on the Live Factory database; Deployment Backend `dashboard` jobs; `deployment recover dashboard`. |
-| `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Staging database. |
+| `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Staging database; Deployment Backend `staging` jobs; `deployment recover staging`. |
 | `host` | `infra deploy`, `deployer`, `caddy` (including `caddy restore`), `deployment-backend`, and `t3-host`; `deployment restore` and `import`; Deployment Backend `resources` jobs; `deployment recover resources`. |
 
 Backups, status, logs, docs deployments, sandbox launches, and a Local Factory database take no reservation.
@@ -716,7 +716,7 @@ modal-sandbox infra dashboard --staging --local-build
 modal-sandbox infra dashboard --staging --down
 ```
 
-`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--with-testing-worker` starts the opt-in testing worker; `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md).
+`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--with-testing-worker` starts the opt-in testing worker; `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md). The Deployment Dashboard's **Deploy Staging Factory** card runs the same stack path through the Deployment Backend from the latest `main` commit, with an opt-in **Include Testing Worker** box ([ADR 0211](../adr/0211-staging-factory-deploys-from-the-deployment-dashboard.md)).
 
 #### `infra dashboard` Options
 
@@ -805,7 +805,7 @@ Operates the independent Deployment Backend over SSH. Global `--host`, `--user`,
 | `backup <archive> --recipient <age-recipient>` | Save encrypted state and configuration outside the Factory Host. |
 | `restore <archive> --identity <identity-file>` | Validate and restore a backup, leaving execution disabled. |
 | `import <archive> --env-file <file>` | Import verified migration state and activate the new host configuration; execution remains disabled. |
-| `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, or docs job after inspecting target state. |
+| `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, docs, or staging job after inspecting target state. Staging takes `finalized` or `failed`. |
 | `export-modal --output <archive> --recipient <recipient> --identity <file>` | Export drained legacy Modal deployment history and actual configuration snapshot contents, encrypted for migration. |
 
 See [deployment operations](deployment-backend.md) for fencing the old controller, backup/restore rehearsal, supported recovery outcomes, and verified cutover. This runtime has no public hostname; local development uses an SSH tunnel to `127.0.0.1:18001`.
