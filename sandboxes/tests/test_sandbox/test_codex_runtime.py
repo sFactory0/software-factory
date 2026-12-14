@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from sandbox._launcher_secrets import LaunchSecrets
 from sandbox._sandbox_startup import (
     CLAUDE_MANAGED_MEMORY, CODEX_SYSTEM_CONFIG, sandbox_defaults, sandbox_startup_args,
 )
@@ -131,7 +132,7 @@ def test_launcher_provisions_agent_system_defaults_for_fresh_and_restored_sandbo
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     if from_snapshot:
         monkeypatch.setattr(
             "sandbox.snapshots.get_snapshot",

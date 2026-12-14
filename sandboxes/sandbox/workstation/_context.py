@@ -130,8 +130,8 @@ class WorkstationContext:
             lines.append(f"- Unknown here: {', '.join(self.unknown)}")
         lines += [
             "",
-            "This identity describes where you run, not what you may access: a sandbox's "
-            "access is separate from its parent device's access.",
+            "Access lists what this workstation itself was given; nothing is inherited "
+            "from its parent device.",
         ]
         return "\n".join(lines) + "\n"
 

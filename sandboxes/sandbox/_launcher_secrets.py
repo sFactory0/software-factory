@@ -5,11 +5,21 @@ from __future__ import annotations
 import json
 import logging
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import modal
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class LaunchSecrets:
+    """The filtered launch environment and the Modal Secret built from it."""
+
+    env: dict[str, str]
+    secrets: list[modal.Secret]
+
 
 _FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (
     "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
@@ -267,11 +277,12 @@ def build_sandbox_secrets(
     modal_requested: bool = False,
     tunnel_requested: bool = True,
     log_cb=None,
-) -> list[modal.Secret]:
-    """Resolves Modal Secrets injected into child sandboxes while excluding host-only backend vars.
+) -> LaunchSecrets:
+    """Resolves the launch environment and the Modal Secret injected into child sandboxes.
 
     ``modal_requested`` (``--modal``) and ``tunnel_requested`` (the Cloudflare tunnel is enabled) decide whether
-    the Modal Profiles and the tunnel token are delivered at all (ADR 0208 decision 4).
+    the Modal Profiles and the tunnel token are delivered at all (ADR 0208 decision 4). The filtered
+    environment is returned as well, so the Workstation Context declares the same delivered access.
     """
     filtered = provider_launch_env(
         dotenv_file,
@@ -285,4 +296,4 @@ def build_sandbox_secrets(
         tunnel_requested=tunnel_requested,
         log_cb=log_cb,
     )
-    return [modal.Secret.from_dict(filtered)] if filtered else []
+    return LaunchSecrets(env=filtered, secrets=[modal.Secret.from_dict(filtered)] if filtered else [])

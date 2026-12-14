@@ -143,5 +143,5 @@ def test_secret_composition_honors_a_scope_on_an_unrelated_registry_key(tmp_path
     dotenv.write_text("UNRELATED_SCOPED_VALUE=present\n")
 
     factory = "example-org/software-factory"
-    assert build_sandbox_secrets(dotenv, target_repository_name="example-org/some-project", factory_repository=factory) == []
-    assert build_sandbox_secrets(dotenv, target_repository_name=factory, factory_repository=factory)[0] == {"UNRELATED_SCOPED_VALUE": "present"}
+    assert build_sandbox_secrets(dotenv, target_repository_name="example-org/some-project", factory_repository=factory).secrets == []
+    assert build_sandbox_secrets(dotenv, target_repository_name=factory, factory_repository=factory).env == {"UNRELATED_SCOPED_VALUE": "present"}

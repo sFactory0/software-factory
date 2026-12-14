@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import json
 import tomllib
+from types import SimpleNamespace
+
+import pytest
 
 from sandbox.agent_config._compiler import (
     CLAUDE_PATH,
     CODEX_PATH,
     OPENCODE_PATH,
     compile_files,
+    install_modal_context,
 )
 from sandbox.agent_config._core import load_default
 from sandbox.workstation import WorkstationContext
@@ -51,3 +55,21 @@ def test_compile_files_without_a_workstation_keeps_the_existing_managed_paths():
         OPENCODE_PATH,
     }
     assert "instructions" not in json.loads(files[OPENCODE_PATH])
+
+
+@pytest.mark.parametrize(("delivered", "expected"), [(True, "available"), (False, "none")])
+def test_modal_context_declares_the_factory_host_access_the_launch_delivered(delivered, expected):
+    request = SimpleNamespace(
+        vm=False, from_snapshot=None, no_cloudflare=True,
+        modal=False, react_native=False, sops=False, xfce=False,
+    )
+    env: dict[str, str] = {}
+    files = install_modal_context(
+        env, load_default(), request=request, sandbox_name="box-1",
+        repository="sFactory0/software-factory", has_github=True,
+        effects_env={}, has_t3=True, has_factory_host=delivered,
+    )
+    assert env["WORKSTATION_ACCESS_FACTORY_HOST"] == expected
+    document = json.loads(files["/etc/factory/workstation.json"])
+    assert document["access"]["factory_host"] == expected
+    assert f"factory_host={expected}" in files["/etc/factory/workstation.md"]

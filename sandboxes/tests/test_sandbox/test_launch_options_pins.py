@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from sandbox._launcher_secrets import LaunchSecrets
 from sandbox.cli import create_parser
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
@@ -48,7 +49,7 @@ CASES: dict[str, dict] = {
 }
 
 
-def run_case(kwargs: dict) -> dict:
+def run_case(kwargs: dict, *, launch_secrets: LaunchSecrets | None = None) -> dict:
     """Launches one request against fakes and returns what the launcher computed."""
     kwargs = {"name": "box", **kwargs}
     sandbox = MagicMock()
@@ -66,7 +67,8 @@ def run_case(kwargs: dict) -> dict:
         patch("modal.Volume.from_name", side_effect=lambda name, **_: f"volume:{name}"),
         patch("sandbox.profiles.get_client_for_profile"),
         patch("sandbox.profiles.parse_modal_tokens_env", return_value={"p": "t"}),
-        patch("sandbox._launcher_secrets.build_sandbox_secrets", return_value=[]),
+        patch("sandbox._launcher_secrets.build_sandbox_secrets",
+              return_value=launch_secrets or LaunchSecrets(env={}, secrets=[])),
         patch(
             "sandbox.snapshots.get_snapshot",
             side_effect=lambda image_id, **_: {
@@ -112,6 +114,15 @@ def test_launcher_computes_the_pinned_environment_ports_and_volumes(case):
 
 def test_the_pinned_matrix_covers_exactly_the_cases_listed_here():
     assert set(json.loads((FIXTURES / "launcher_matrix.json").read_text())) == set(CASES)
+
+
+def test_a_delivered_factory_host_connection_is_declared_as_workstation_access():
+    delivered = LaunchSecrets(
+        env={"RESOURCE_PLANE_SSH_HOST": "factory.example.com", "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key"},
+        secrets=[],
+    )
+    computed = run_case({"repo": "owner/software-factory"}, launch_secrets=delivered)
+    assert computed["env"]["WORKSTATION_ACCESS_FACTORY_HOST"] == "available"
 
 
 def test_vm_memory_sizes_swapfile_to_twice_the_value_or_two_gb_by_default():
