@@ -164,6 +164,7 @@ def install_modal_context(
     has_github: bool,
     effects_env: dict[str, str],
     has_t3: bool,
+    has_factory_host: bool = False,
 ) -> dict[str, str]:
     """Set a Modal sandbox's Workstation Context and compile the files its agents read."""
     from shared.image._manifest import manifest_digest
@@ -191,7 +192,10 @@ def install_modal_context(
         manifest_version=None if from_snapshot else 1,
         manifest_digest=None if from_snapshot else manifest_digest(),
         capabilities=tuple(sorted(capabilities)),
-        access={"github": "available" if has_github else "unavailable"},
+        access={
+            "factory_host": "available" if has_factory_host else "none",
+            "github": "available" if has_github else "unavailable",
+        },
         unknown=("image manifest (snapshot)",) if from_snapshot else (),
     )
     env.update(context.environment())

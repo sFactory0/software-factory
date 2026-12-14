@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from profile_pool_support import ABSENT, OWNER
+from sandbox._launcher_secrets import LaunchSecrets
 from sandbox.apps._store import set_default_store
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.launcher import SandboxLauncher
@@ -115,7 +116,7 @@ def test_changed_second_provider_releases_first_claim_before_creating_any_sandbo
     create = MagicMock()
     monkeypatch.setattr("modal.Sandbox.create", create)
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     launcher = SandboxLauncher(
         repo_root=tmp_path, build_image_fn=MagicMock(), load_pubkey_fn=lambda: "key", resolve_provenance_fn=lambda _: {},
         sandbox_claims_fn=lambda *args, **kwargs: sandbox_claims(*args, backend=environment.backend,

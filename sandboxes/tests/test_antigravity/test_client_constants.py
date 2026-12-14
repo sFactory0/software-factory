@@ -65,8 +65,8 @@ def test_a_sandbox_receives_the_repository_client_not_the_operators(monkeypatch,
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     dotenv = tmp_path / ".env"
     dotenv.write_text('ANTIGRAVITY_TOKENS=[]\nANTIGRAVITY_CLIENT_ID=operator-client\nANTIGRAVITY_CLIENT_SECRET=operator-secret\n')
-    [secret] = build_sandbox_secrets(dotenv)
+    [secret] = build_sandbox_secrets(dotenv).secrets
     assert (secret["ANTIGRAVITY_CLIENT_ID"], secret["ANTIGRAVITY_CLIENT_SECRET"]) == _state.oauth_client()
     dotenv.write_text("GH_TOKEN=token\nANTIGRAVITY_CLIENT_ID=operator-client\n")
-    [secret] = build_sandbox_secrets(dotenv)
+    [secret] = build_sandbox_secrets(dotenv).secrets
     assert "ANTIGRAVITY_CLIENT_ID" not in secret

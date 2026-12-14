@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
 import httpx
 from pydantic import BaseModel, Field
@@ -390,3 +390,8 @@ def apply_launch_secrets(
         "RESOURCE_PLANE_SSH_PRIVATE_KEY": connection.private_key,
         "FACTORY_HOST_KNOWN_HOSTS": known_hosts_text(connection),
     })
+
+
+def factory_host_delivered(env: Mapping[str, str]) -> bool:
+    """Whether this launch's filtered environment carries the Factory Host SSH connection (ADR 0194)."""
+    return bool(env.get("RESOURCE_PLANE_SSH_HOST") and env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY"))
