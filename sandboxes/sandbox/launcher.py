@@ -494,9 +494,4 @@ def launch_sandbox(
 
         launch_backend = import_module(f"sandbox.{req.backend}._launch").launch
         return launch_backend(req, store=get_default_store(), log_cb=kwargs.get("log_cb"))
-    return SandboxLauncher.run(
-        req=req,
-        repo_root=repo_root,
-        register_ssh_config=register_ssh_config,
-        **kwargs,
-    )
+    return SandboxLauncher.run(req=req, repo_root=repo_root, register_ssh_config=register_ssh_config, **kwargs)
