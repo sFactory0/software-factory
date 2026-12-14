@@ -32,6 +32,7 @@ DEPLOY_KIND_SCOPES: dict[str, str | None] = {
     "dashboard": "live",
     "resources": "host",
     "docs": None,
+    "staging": "staging",
 }
 
 

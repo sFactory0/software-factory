@@ -12,8 +12,10 @@ from sandbox.deployments._kinds import DEPLOY_KINDS, DISPATCH_FAILURE, _validate
 
 
 def test_table_names_each_kind_once_and_keeps_the_stored_prefixes():
-    assert [k.name for k in DEPLOY_KINDS] == ["dashboard", "docs", "resources"]
-    assert {k.name: k.prefix for k in DEPLOY_KINDS} == {"dashboard": "dash", "docs": "docs", "resources": "res"}
+    assert [k.name for k in DEPLOY_KINDS] == ["dashboard", "docs", "resources", "staging"]
+    assert {k.name: k.prefix for k in DEPLOY_KINDS} == {
+        "dashboard": "dash", "docs": "docs", "resources": "res", "staging": "stg",
+    }
 
 
 def test_registry_rejects_duplicate_names_and_prefixes():

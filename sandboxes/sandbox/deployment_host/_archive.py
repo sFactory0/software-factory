@@ -9,7 +9,10 @@ import subprocess
 import tempfile
 import zipfile
 
-KINDS = {"dashboard", "resources", "docs"}
+from sandbox.deployments._kinds import DEPLOY_KINDS
+
+PREFIXES = {kind.name: f"{kind.prefix}-" for kind in DEPLOY_KINDS}
+KINDS = set(PREFIXES)
 TERMINAL = {"ready", "failed", "partial"}
 SECRET_FIELDS = {"config_secret", "previous_config_secret", "config_id"}
 
@@ -82,7 +85,7 @@ def import_archive(store, snapshots, path: str | Path):
     seen = set()
     for job in jobs:
         kind, identity = job.get("kind"), job.get("deploy_id")
-        if kind not in KINDS or not isinstance(identity, str) or not identity.startswith({"dashboard":"dash-","resources":"res-","docs":"docs-"}[kind]):
+        if kind not in KINDS or not isinstance(identity, str) or not identity.startswith(PREFIXES[kind]):
             raise ValueError("Archive contains an invalid job identity or kind.")
         if (kind, identity) in seen: raise ValueError(f"Duplicate job: {identity}")
         seen.add((kind, identity))

@@ -270,11 +270,11 @@ entries:
   - id: deployment-worker
     name: Deployment Backend worker
     kind: worker
-    summary: "Queue consumer for one Deploy Kind per container (dashboard, resources and docs), running each job under a Factory Reservation."
+    summary: "Queue consumer for one Deploy Kind per container (dashboard, resources, docs and staging), running each job under a Factory Reservation."
     code: ["sandboxes/sandbox/deployment_host/_worker.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
     adrs: ["0112", "0151", "0185", "0188", "0211"]
-    terms: ["Deploy Kind", "Factory Reservation"]
+    terms: ["Deploy Kind", "Factory Reservation", "Staging Factory"]
     related: ["deployment-backend", "deployment-backend-stack"]
 
   - id: automation-worker
@@ -540,7 +540,7 @@ entries:
     summary: "Compose project for the Live Factory: the Factory Backend, its automation worker, an opt-in testing worker and the Factory Dashboard fallback container."
     code: ["dashboard/docker-compose.prod.yml", "dashboard/docker-compose.build.yml"]
     docs: ["dashboard/README.md", "docs/guides/control-plane.md"]
-    adrs: ["0105", "0112", "0184", "0185", "0211"]
+    adrs: ["0105", "0112", "0184", "0185", "0211", "0212"]
     terms: ["Live Factory"]
     related: ["factory-backend-api", "automation-worker", "testing-worker", "factory-dashboard"]
 
@@ -550,7 +550,7 @@ entries:
     summary: "Compose project for the Staging Factory, a separate copy of the same services with its own state and Docker labels."
     code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml"]
     docs: ["dashboard/README.md"]
-    adrs: ["0131", "0184"]
+    adrs: ["0131", "0184", "0212"]
     terms: ["Staging Factory"]
 
   - id: deployment-backend-stack

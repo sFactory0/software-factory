@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class StoredRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["dashboard", "resources", "docs"]
+    kind: Literal["dashboard", "resources", "docs", "staging"]
     deploy_id: str
     status: str
     current_label: str
@@ -50,4 +50,10 @@ class DocsRecord(StoredRecord):
     branch: str | None = None
 
 
-MODELS = {"dashboard": DashboardRecord, "resources": ResourcesRecord, "docs": DocsRecord}
+class StagingRecord(StoredRecord):
+    kind: Literal["staging"] = "staging"
+    status: Literal["queued", "cloning", "building", "deploying", "ready", "failed"] = "queued"
+    with_testing_worker: bool = False
+
+
+MODELS = {"dashboard": DashboardRecord, "resources": ResourcesRecord, "docs": DocsRecord, "staging": StagingRecord}

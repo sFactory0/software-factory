@@ -43,9 +43,9 @@ def connect(path: Path):
         connection.close()
 
 
-SCHEMA = """
+JOBS_TABLE = """
 CREATE TABLE IF NOT EXISTS jobs (
-  kind TEXT NOT NULL CHECK(kind IN ('dashboard','resources','docs')),
+  kind TEXT NOT NULL,
   id TEXT NOT NULL,
   status TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -57,23 +57,68 @@ CREATE TABLE IF NOT EXISTS jobs (
   recovery_command TEXT,
   payload TEXT NOT NULL,
   PRIMARY KEY(kind,id)
-);
-CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(kind,status,created_at);
-CREATE TABLE IF NOT EXISTS control (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS admission (singleton INTEGER PRIMARY KEY CHECK(singleton=1), owner TEXT);
-INSERT OR IGNORE INTO admission(singleton,owner) VALUES(1,NULL);
+)
+"""
+JOBS_INDEX = "CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(kind,status,created_at)"
+JOB_COLUMNS = (
+    "kind,id,status,created_at,updated_at,config_id,commit_hash,claimed_by,recovery_required,recovery_command,payload"
+)
+WORKERS_TABLE = """
 CREATE TABLE IF NOT EXISTS workers (
-  kind TEXT PRIMARY KEY CHECK(kind IN ('dashboard','resources','docs')),
+  kind TEXT PRIMARY KEY,
   pid TEXT NOT NULL,
   heartbeat_at TEXT NOT NULL,
   free_bytes INTEGER
-);
+)
 """
+WORKER_COLUMNS = "kind,pid,heartbeat_at,free_bytes"
+
+SCHEMA = f"""
+{JOBS_TABLE};
+{JOBS_INDEX};
+CREATE TABLE IF NOT EXISTS control (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS admission (singleton INTEGER PRIMARY KEY CHECK(singleton=1), owner TEXT);
+INSERT OR IGNORE INTO admission(singleton,owner) VALUES(1,NULL);
+{WORKERS_TABLE};
+"""
+
+# ADR 0212: the kinds are declared in code (DEPLOY_KINDS), not in the schema. Databases created before that carry a
+# CHECK over the original three kinds, so the two tables are rebuilt once without it.
+_LEGACY_KIND_CHECK = "CHECK(kind IN"
+
+
+def _table_sql(db, table: str) -> str | None:
+    row = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+    return row["sql"] if row else None
+
+
+def _drop_legacy_kind_checks(db) -> None:
+    """Rebuilds jobs and workers without the legacy kind CHECK, in one transaction. Idempotent."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if _LEGACY_KIND_CHECK in (_table_sql(db, "jobs") or ""):
+            db.execute("DROP INDEX IF EXISTS jobs_queue")
+            db.execute("ALTER TABLE jobs RENAME TO jobs_legacy")
+            db.execute(JOBS_TABLE)
+            db.execute(f"INSERT INTO jobs ({JOB_COLUMNS}) SELECT {JOB_COLUMNS} FROM jobs_legacy")
+            db.execute("DROP TABLE jobs_legacy")
+            db.execute(JOBS_INDEX)
+        if _LEGACY_KIND_CHECK in (_table_sql(db, "workers") or ""):
+            db.execute("ALTER TABLE workers RENAME TO workers_legacy")
+            db.execute(WORKERS_TABLE)
+            db.execute(f"INSERT INTO workers ({WORKER_COLUMNS}) SELECT {WORKER_COLUMNS} FROM workers_legacy")
+            db.execute("DROP TABLE workers_legacy")
+        db.commit()
+    except BaseException:
+        if db.in_transaction:
+            db.rollback()
+        raise
 
 
 def initialize(path: Path) -> None:
     with connect(path) as db:
         db.executescript(SCHEMA)
+        _drop_legacy_kind_checks(db)
         db.execute("INSERT OR IGNORE INTO control(key,value) VALUES('enabled','false')")
         db.execute("INSERT OR IGNORE INTO control(key,value) VALUES('submissions','false')")
         db.execute("INSERT OR IGNORE INTO control(key,value) VALUES('active_config','')")

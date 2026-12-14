@@ -27,10 +27,10 @@ The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible 
 _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
 
 **Deployment Backend**:
-The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
+The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, Factory Docs, and Staging Factory, with deployment progress and outcomes retained independently of the services it deploys.
 
 **Deploy Kind**:
-One entry of the table of deployment jobs the Deployment Backend runs (the Factory Dashboard, the Factory Docs, and the Resources Dashboard). It declares the job's record, storage subdirectory, identifier prefix and conflict wording once, so adding a deploy target is one entry and one executor (ADR 0151).
+One entry of the table of deployment jobs the Deployment Backend runs (the Factory Dashboard, the Factory Docs, the Resources Dashboard, and the Staging Factory). It declares the job's record, identifier prefix, host slot and status once, so adding a deploy target is one entry and one executor (ADR 0151, ADR 0212).
 _Avoid_: Deploy type, Deploy target (for the table entry)
 
 **Factory Dashboard**:
@@ -52,7 +52,7 @@ _Avoid_: Preferences, Config page
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
 **Deployment Dashboard**:
-The browser interface to the Deployment Backend for updating the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs.
+The browser interface to the Deployment Backend for updating the Factory Backend, Factory Dashboard, Resources Dashboard, Factory Docs, and Staging Factory.
 _Avoid_: Dashboard Deployer, deployer dashboard, staging dashboard, self-deploy UI
 
 **Factory Docs**:
@@ -96,7 +96,7 @@ The Factory Dashboard and Factory Backend that serve the bare App Base Domain on
 _Avoid_: production factory, main factory, primary instance
 
 **Staging Factory**:
-An isolated copy of the Factory Dashboard, Factory Backend, and workers at `staging.<APPS_BASE_DOMAIN>` on the same Factory Host, with its own `factory.db`, state directories, Docker labels, and Caddy route. It exists to test a candidate change against the real host environment without touching the Live Factory. A Staging Factory is not a Factory Project's **Staging Environment**.
+An isolated copy of the Factory Dashboard, Factory Backend, and workers at `staging.<APPS_BASE_DOMAIN>` on the same Factory Host, with its own `factory.db`, state directories, Docker labels, and Caddy route. It exists to test a candidate change against the real host environment without touching the Live Factory. It deploys from the CLI (`modal-sandbox infra dashboard --staging`) or the Deployment Dashboard's Deploy Staging Factory card, which deploys the latest `main` commit through the Deployment Backend (ADR 0212). A Staging Factory is not a Factory Project's **Staging Environment**.
 _Avoid_: staging dashboard, preview factory, staging environment (for this host-level stack)
 
 **Local Factory**:
