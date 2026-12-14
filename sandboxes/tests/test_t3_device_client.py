@@ -13,6 +13,7 @@ import pytest
 from sandbox.t3_device_client import DeviceClient, RemoteError
 
 
+@pytest.mark.native_t3
 @pytest.mark.skipif(not shutil.which("node"), reason="Node.js is required")
 def test_node_transport_unit_and_native_protocol_suite():
     test_file = Path(__file__).parent / "test_t3_device_transport.mjs"

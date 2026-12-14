@@ -17,6 +17,9 @@ NATIVE_T3 = "/opt/t3/t3" if Path("/opt/t3/t3").is_file() else shutil.which("t3")
 BRIDGE = Path(__file__).resolve().parents[1] / "shared/model_fallback/bridge.mjs"
 
 
+pytestmark = pytest.mark.native_t3
+
+
 @pytest.mark.skipif(not NATIVE_T3, reason="T3 binary is not installed")
 def test_quota_continuation_handoff_reset_cancellation_and_idempotency(tmp_path):
     base = tmp_path / "t3"
