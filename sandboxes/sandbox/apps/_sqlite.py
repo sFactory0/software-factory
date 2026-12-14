@@ -122,6 +122,15 @@ CREATE TABLE IF NOT EXISTS openshell_launches (
 CREATE INDEX IF NOT EXISTS idx_openshell_launches_status ON openshell_launches(status);
 CREATE INDEX IF NOT EXISTS idx_openshell_launches_updated_at ON openshell_launches(updated_at);
 
+CREATE TABLE IF NOT EXISTS docker_launches (
+    launch_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    data_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_docker_launches_status ON docker_launches(status);
+CREATE INDEX IF NOT EXISTS idx_docker_launches_updated_at ON docker_launches(updated_at);
+
 CREATE TABLE IF NOT EXISTS maintenance (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     owner TEXT,

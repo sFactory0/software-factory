@@ -183,6 +183,9 @@ REGISTRY = validate_registry(Registry((
     # every host launch, including a snapshot restore, so a captured copy is replaced or cleared before startup.
     Key("exa_api_key", "Exa API key", secret=True, seed_env=("EXA_API_KEY",), launch_env="EXA_API_KEY", validate=validators.api_key, connection=True, section="connections"),
     Key("context7_api_key", "Context7 API key", secret=True, seed_env=("CONTEXT7_API_KEY",), launch_env="CONTEXT7_API_KEY", validate=validators.api_key, connection=True, section="connections"),
+    # Docker Cloud Sandboxes (ADR 0210): one browser-approved OAuth session, refreshed on the Host and never
+    # delivered to a sandbox. The dedicated Docker Connect panel reads and writes it; no generic field is shown.
+    Key("docker_connection", "Docker Connection", secret=True, hidden=True, section="connections"),
     # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
     Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token, connection=True),
     # Delivered only to factory-repository sandboxes (ADR 0208 decision 1). Every sandbox receives AGE_RECIPIENT, derived from it.

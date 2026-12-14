@@ -13,6 +13,7 @@ EXCLUDED_SECRET_KEYS: dict[str, str] = {
     "claude_status_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
     "t3_usage_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
     "factory_host_connection": "Host-specific: verify the target Factory Host connection in Settings → Connections on this Factory.",
+    "docker_connection": "Host-specific: the browser-approved OAuth session must be reconnected in Settings → Connections on the target Factory.",
 }
 
 

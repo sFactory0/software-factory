@@ -141,4 +141,32 @@ describe("Sandboxes page", () => {
     expect(enabledBtns.length).toBeGreaterThanOrEqual(2);
     for (const btn of enabledBtns) expect(btn).not.toMatch(/\sdisabled=/);
   });
+
+  it("renders a Docker Cloud sandbox with expiry, no SSH or snapshots, and a T3Code link", () => {
+    const dockerSandbox = {
+      id: "docker-1",
+      name: "Docker One",
+      running: true,
+      backend: "docker",
+      app_name: "docker-app",
+      t3_url: "https://t3.docker.test",
+      expires_at: "2027-01-02T12:00:00Z",
+    } as never;
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes: [dockerSandbox] } } }),
+    );
+
+    expect(html).toContain("Docker Cloud");
+    expect(html.match(/data-testid="docker-expiry"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain("Ends");
+    expect(html).toContain('href="https://t3.docker.test"');
+    expect(html).toContain("T3Code");
+
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Docker Cloud does not support filesystem snapshots"/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Docker Cloud sandboxes are reached through their T3 Code link"/);
+    expect(html).not.toMatch(/<button[^>]*title="Capture a filesystem snapshot"[^>]*>/);
+    expect(html).not.toMatch(/<button[^>]*title="Copy SSH command"[^>]*>/);
+    expect(html).not.toContain("Link docker-1 to T3 Connect");
+  });
 });

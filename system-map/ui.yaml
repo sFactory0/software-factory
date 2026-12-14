@@ -495,7 +495,7 @@ entries:
   - id: ui-settings-connection-components
     name: Factory Settings connection cards
     kind: component-family
-    summary: "Connection cards in Factory Settings for Modal Profiles, GitHub, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys and transfers."
+    summary: "Connection cards in Factory Settings for Modal Profiles, GitHub, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys and transfers."
     code:
       - "dashboard/apps/web/components/settings/modal-profiles-card.tsx"
       - "dashboard/apps/web/components/settings/github-access-card.tsx"
@@ -509,6 +509,7 @@ entries:
       - "dashboard/apps/web/components/settings/tailscale-policy-example.tsx"
       - "dashboard/apps/web/components/settings/opencode-connections-card.tsx"
       - "dashboard/apps/web/components/settings/context7-connect.tsx"
+      - "dashboard/apps/web/components/settings/docker-connection-card.tsx"
       - "dashboard/apps/web/components/settings/staging-key-card.tsx"
       - "dashboard/apps/web/components/settings/connection-fields.tsx"
       - "dashboard/apps/web/components/settings/credentials-transfer-card.tsx"
@@ -516,8 +517,8 @@ entries:
       - "dashboard/apps/web/components/settings/restore-usage-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205"]
-    terms: ["Connection", "Modal Profile", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210"]
+    terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
   - id: ui-projects-components

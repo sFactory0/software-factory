@@ -1,5 +1,5 @@
 section: runtimes
-description: "Where code runs: Modal and OpenShell Development Sandboxes, the Factory Host Compose stacks, the Vercel and Cloudflare Pages hosts, the Resource Plane, the container images and the agent providers. Entries point to the code and docs that define each surface rather than restating them."
+description: "Where code runs: Modal, Docker Cloud and OpenShell Development Sandboxes, the Factory Host Compose stacks, the Vercel and Cloudflare Pages hosts, the Resource Plane, the container images and the agent providers. Entries point to the code and docs that define each surface rather than restating them."
 entries:
   - id: run-modal-standard-sandbox
     name: Standard Sandbox
@@ -39,7 +39,17 @@ entries:
     docs: ["docs/architecture/runtimes.md"]
     adrs: ["0189", "0201", "0202", "0206"]
     terms: ["OpenShell Sandbox", "Sandbox Backend", "Trusted Device"]
-    related: ["run-development-sandbox-environment-image", "run-shared-base-image", "reg-launch-options"]
+    related: ["run-development-sandbox-environment-image", "run-shared-base-image", "run-docker-cloud-sandbox", "reg-launch-options"]
+
+  - id: run-docker-cloud-sandbox
+    name: Docker Cloud Sandbox
+    kind: docker-backend
+    summary: "A Development Sandbox that Docker's Agentic Platform runs in Docker's cloud, selected with `--backend docker`; Docker deletes it at a fixed 24-hour deadline, and the Factory Host reaches it through Docker's REST API."
+    code: ["sandboxes/sandbox/docker", "sandboxes/sandbox/launcher.py"]
+    docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
+    adrs: ["0189", "0201", "0202", "0206", "0210"]
+    terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection"]
+    related: ["run-development-sandbox-environment-image", "run-shared-base-image", "run-openshell-sandbox", "reg-launch-options"]
 
   - id: run-factory-backend
     name: Factory Backend
@@ -144,7 +154,7 @@ entries:
   - id: run-shared-base-image
     name: Shared Base Image
     kind: container-image
-    summary: "The factory-maintained starting filesystem that Standard, VM and OpenShell Development Sandboxes all launch from, declared in the Image Manifest."
+    summary: "The factory-maintained starting filesystem that Standard, VM, OpenShell and Docker Cloud Development Sandboxes all launch from, declared in the Image Manifest."
     code: ["sandboxes/shared/image", "sandboxes/shared/startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
     adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207"]
@@ -154,12 +164,12 @@ entries:
   - id: run-development-sandbox-environment-image
     name: Development Sandbox Environment Image
     kind: container-image
-    summary: "The one published OCI image that Modal and OpenShell Development Sandboxes pull by digest, built by a manual workflow dispatch."
+    summary: "The one published OCI image that Modal, Docker Cloud and OpenShell Development Sandboxes pull by digest, built by a manual workflow dispatch."
     code: [".github/workflows/openshell-image.yml", "sandboxes/sandbox/openshell/_image.py", "sandboxes/shared/image"]
     docs: ["docs/architecture/runtimes.md"]
     adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207"]
     terms: ["Development Sandbox Environment Image"]
-    related: ["run-openshell-sandbox", "run-shared-base-image", "reg-image-manifest"]
+    related: ["run-openshell-sandbox", "run-docker-cloud-sandbox", "run-shared-base-image", "reg-image-manifest"]
 
   - id: run-t3-code-server
     name: T3 Code Server

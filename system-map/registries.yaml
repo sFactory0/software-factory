@@ -7,7 +7,7 @@ entries:
     summary: "The typed table of Host Configuration keys that the Factory Backend and CLI read, stating what each holds, whether it is secret and where its first value is imported from."
     code: ["sandboxes/sandbox/host_config/_registry.py", "sandboxes/sandbox/host_config/_docs.py"]
     docs: ["docs/reference/environment.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210"]
     terms: ["Factory Registry", "Connection"]
     related: ["reg-generated-blocks", "reg-credentials-map", "reg-settings-sections"]
 
@@ -27,9 +27,9 @@ entries:
     summary: "The table of every Launch Option a Development Sandbox can be launched with, read by the CLI and Factory Backend, from which the launcher and CLI reference are derived."
     code: ["sandboxes/sandbox/launch_options/_table.py", "sandboxes/sandbox/launch_options/_option.py", "sandboxes/sandbox/launch_options/_docs.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0148", "0150", "0189", "0206", "0207"]
+    adrs: ["0148", "0150", "0189", "0206", "0207", "0210"]
     terms: ["Launch Option", "Sandbox Backend"]
-    related: ["run-modal-vm-sandbox", "run-modal-xfce-sandbox", "run-openshell-sandbox"]
+    related: ["run-modal-vm-sandbox", "run-modal-xfce-sandbox", "run-openshell-sandbox", "run-docker-cloud-sandbox"]
 
   - id: reg-deploy-kinds
     name: Deploy Kinds

@@ -64,6 +64,7 @@ class LaunchResponse(BaseModel):
     provider_leases: list[dict[str, Any]] = []
     t3_persist: bool = False
     t3_connect: dict[str, Any] | None = None
+    expires_at: str | None = None
     xfce_url: str | None = None
     xfce_port: int | None = None
     xfce_password: str | None = None
@@ -103,11 +104,14 @@ def validate_launch_request(req: LaunchRequest) -> None:
     if "vm" in active_options(values):  # --xfce implies --vm
         req.vm = True
         values["vm"] = True
-    if req.backend not in {"modal", "openshell"}:
-        raise ValueError("--backend must be 'modal' or 'openshell'.")
+    if req.backend not in {"modal", "openshell", "docker"}:
+        raise ValueError("--backend must be 'modal', 'openshell' or 'docker'.")
     if req.backend == "openshell":
         if not (req.backend_device or "").strip():
             raise ValueError("--backend openshell requires --backend-device naming a qualified Trusted Device.")
+    elif req.backend_device:
+        raise ValueError("--backend-device can only be used with --backend openshell.")
+    if req.backend in {"openshell", "docker"}:
         unsupported = [
             flag for flag, enabled in (
                 ("--from-snapshot", bool(req.from_snapshot)), ("--vm", bool(req.vm)),
@@ -117,12 +121,11 @@ def validate_launch_request(req: LaunchRequest) -> None:
             ) if enabled
         ]
         if unsupported:
+            scope = "the initial OpenShell scope" if req.backend == "openshell" else "the initial Docker scope"
             raise ValueError(
-                f"--backend openshell does not support {', '.join(unsupported)}. "
-                "These features remain Modal-only in the initial OpenShell scope."
+                f"--backend {req.backend} does not support {', '.join(unsupported)}. "
+                f"These features remain Modal-only in {scope}."
             )
-    elif req.backend_device:
-        raise ValueError("--backend-device can only be used with --backend openshell.")
     if req.memory is not None and req.memory < 1:
         raise ValueError(MEMORY_ERROR)
     message = option_error(values)
