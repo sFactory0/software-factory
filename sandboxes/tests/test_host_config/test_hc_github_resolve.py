@@ -117,19 +117,19 @@ def test_sandboxes_launched_from_a_host_receive_the_saved_token_and_organization
     dotenv.write_text("GH_TOKEN=old-dotenv-token\nGH_ORG_NAME=old-dotenv-org\n")
     host.save("gh_token", TOKEN)
     host.save("gh_org_name", "acme")
-    data = build_sandbox_secrets(dotenv, host_config=True)[0]
+    data = build_sandbox_secrets(dotenv, host_config=True).env
     assert (data["GH_TOKEN"], data["GH_ORG_NAME"]) == (TOKEN, "acme")
     host.remove("gh_token")
     host.remove("gh_org_name")
     data = build_sandbox_secrets(dotenv, host_config=True)
-    assert not data or ("GH_TOKEN" not in data[0] and "GH_ORG_NAME" not in data[0])
+    assert not data.secrets or ("GH_TOKEN" not in data.env and "GH_ORG_NAME" not in data.env)
 
 
 def test_local_cli_launches_keep_the_dotenv(host, tmp_path, monkeypatch):
     dotenv = tmp_path / ".env"
     dotenv.write_text("GH_TOKEN=old-dotenv-token\nGH_ORG_NAME=old-dotenv-org\n")
     host.save("gh_token", TOKEN)
-    data = build_sandbox_secrets(dotenv)[0]
+    data = build_sandbox_secrets(dotenv).env
     assert (data["GH_TOKEN"], data["GH_ORG_NAME"]) == ("old-dotenv-token", "old-dotenv-org")
 
 

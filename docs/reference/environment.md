@@ -8,7 +8,7 @@ The root `.env.example` is only for deploying a Factory Host: dashboard login, A
 
 Deployment workers receive an allowlisted snapshot of deployment configuration, never Modal Profiles, provider Sign-ins, tunnel tokens, the configuration-store decryption key, generated status secrets, or runtime settings. Their GitHub deployment copy remains separate from the runtime Connection. The Factory Backend receives only the GitHub seed, deployment service URL, login and derived host metadata; its persisted `factory.db` is authoritative for runtime values.
 
-Defaulted deployment overrides still work outside the template: `RESOURCE_PLANE_SSH_USER=root`, `RESOURCE_PLANE_SSH_PORT=22`, `CADDY_STORE_PROFILE=default`, `CLOUDFLARE_PAGES_PROJECT=modal-sandboxes-docs`, and `CLOUDFLARE_PAGES_BRANCH=main`. The Factory Host derives its public endpoint from `APPS_BASE_DOMAIN`; the private Deployment Backend defaults to `http://deployment-backend-api:8000`.
+Defaulted deployment overrides still work outside the template: `RESOURCE_PLANE_SSH_USER=root`, `RESOURCE_PLANE_SSH_PORT=22`, `CADDY_STORE_PROFILE=default`, `CLOUDFLARE_PAGES_PROJECT=modal-sandboxes-docs`, `CLOUDFLARE_PAGES_BRANCH=main`, `CLOUDFLARE_LANDING_PAGES_PROJECT=software-factory-landing`, and `CLOUDFLARE_LANDING_PAGES_BRANCH=main`. The Factory Host derives its public endpoint from `APPS_BASE_DOMAIN`; the private Deployment Backend defaults to `http://deployment-backend-api:8000`.
 
 ## Installed Local Factory
 
@@ -200,6 +200,8 @@ The Testing Worker reads these variables; the full table with defaults is in the
 ## Documentation publishing variables
 
 Both **Deployment Dashboard** (`POST /api/docs/deploy`) and `sandboxes/scripts/deploy-docs.sh` use `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, plus `APPS_BASE_DOMAIN` (`https://docs.<APPS_BASE_DOMAIN>`) and optional `CLOUDFLARE_PAGES_PROJECT` (default `modal-sandboxes-docs`) and `CLOUDFLARE_PAGES_BRANCH` (default `main`). See [documentation deployment](../guides/deploying-documentation.md).
+
+The landing page uses separate keys: `CLOUDFLARE_LANDING_PAGES_PROJECT` (default `software-factory-landing`) and `CLOUDFLARE_LANDING_PAGES_BRANCH` (default `main`). `scripts/deploy-landing.sh` ignores `CLOUDFLARE_PAGES_PROJECT`/`CLOUDFLARE_PAGES_BRANCH`, so a documentation project value cannot redirect the landing deploy. See [landing page](../guides/landing-page.md).
 
 ## Provenance
 

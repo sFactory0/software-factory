@@ -6,6 +6,7 @@
     "adopt-project",
     "create-pr",
     "create-project",
+    "current-state",
     "deploy-project",
     "maintain-project",
     "modify-project",

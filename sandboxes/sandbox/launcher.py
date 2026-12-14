@@ -228,7 +228,7 @@ class SandboxLauncher:
         launch_api_env = mint_launch_credential(
             target_repo, {**os.environ, **creds.extra_env}
         )
-        sandbox_secrets = build_sandbox_secrets(
+        launch_secrets = build_sandbox_secrets(
             dotenv_file,
             target_repository_name=target_repo_name,
             factory_repository=factory_repository or factory_repository_identity(
@@ -238,6 +238,7 @@ class SandboxLauncher:
             modal_requested=req.modal, tunnel_requested=cloudflare_active,
             **secret_options,
         )
+        sandbox_secrets = launch_secrets.secrets
 
         target_tz = host_config.timezone(lambda: resolve_timezone(repo_root))
         env: dict[str, str | None] = {
@@ -313,6 +314,7 @@ class SandboxLauncher:
             env, effective_spec, request=req, sandbox_name=sandbox_name,
             repository=bare_repo, has_github=has_gh_token,
             effects_env=effects.env, has_t3=snapshot_t3 is not False,
+            has_factory_host=host_config.factory_host_delivered(launch_secrets.env),
         )
         if "MODAL_PROFILE" not in env and os.environ.get("MODAL_PROFILE"): env["MODAL_PROFILE"] = os.environ["MODAL_PROFILE"]
         encrypted_ports, volumes, memory_gb = effects.encrypted_ports, effects.volumes, effects.memory_gb

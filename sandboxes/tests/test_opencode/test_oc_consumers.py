@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from opencode_support import KEY, OTHER
-from sandbox._launcher_secrets import build_sandbox_secrets
+from sandbox._launcher_secrets import LaunchSecrets, build_sandbox_secrets
 from sandbox.apps import LaunchCoordinator
 from sandbox.apps._store import set_default_store
 from sandbox.core import LaunchRequest
@@ -33,7 +33,7 @@ def dotenv(tmp_path):
 
 def secrets(dotenv, **options):
     built = build_sandbox_secrets(dotenv, **options)
-    return built[0] if built else {}
+    return built.env
 
 
 def test_host_launch_overrides_dotenv_and_environment_with_the_store_key(host, dotenv, monkeypatch):
@@ -57,7 +57,7 @@ def test_host_launch_removes_a_stale_key_after_removal_and_logs_a_warning(host, 
     assert len(logs) == 1 and "OpenCode sign-in required" in logs[0] and "continue" in logs[0]
     only_key = dotenv.with_name("only.env")
     only_key.write_text("OPENCODE_GO_API_KEY=old-dotenv-key\n")
-    assert build_sandbox_secrets(only_key, host_opencode=True) == []
+    assert build_sandbox_secrets(only_key, host_opencode=True).secrets == []
     environment = secrets(dotenv.with_name("absent.env"), host_opencode=True)
     assert "OPENCODE_GO_API_KEY" not in environment
 
@@ -82,7 +82,7 @@ def launch_options(monkeypatch, tmp_path, request, *, on_host):
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
     monkeypatch.setattr("modal.Sandbox.create", MagicMock(side_effect=RuntimeError("stop after secrets")))
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or LaunchSecrets(env={}, secrets=[]))
     if request.from_snapshot:
         monkeypatch.setattr(
             "sandbox.snapshots.get_snapshot",
