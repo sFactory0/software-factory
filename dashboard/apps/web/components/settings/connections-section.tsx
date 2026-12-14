@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CloudflareTunnelCard } from "@/components/settings/cloudflare-tunnel-card";
 import { ConfigStoreCard } from "@/components/settings/config-store-card";
+import { DockerConnectionCard } from "@/components/settings/docker-connection-card";
 import { FactoryHostCard } from "@/components/settings/factory-host-card";
 import { GitHubAccessCard } from "@/components/settings/github-access-card";
 import { ModalProfilesCard } from "@/components/settings/modal-profiles-card";
@@ -14,7 +15,7 @@ import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
 /**
  * Connections: saved credentials for external services (ADR 0130, decision 14). Modal Profiles, GitHub access, the
  * Cloudflare tunnel, the configuration store, the Staging Key, the Resource Plane, and OpenCode (Go, Exa, Context7)
- * live here; the other Provider Sign-ins have their own Providers section beside this one.
+ * live here with the Docker account sign-in; the other Provider Sign-ins have their own Providers section beside this one.
  */
 export function ConnectionsSection() {
   return (
@@ -26,6 +27,7 @@ export function ConnectionsSection() {
     >
       <VercelCard />
       <OpenCodeConnectionsCard />
+      <DockerConnectionCard />
       <FactoryHostCard />
       <ModalProfilesCard />
       <GitHubAccessCard />

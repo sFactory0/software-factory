@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from shared import t3_usage_layout, t3_usage_roots as roots
 from shared.t3_usage_sync import T3UsageSync
 
@@ -178,6 +180,7 @@ def _codex_records(totals: dict) -> int:
 
 
 @unittest.skipUnless(harness.T3_BINARY.is_file(), "T3 0.1.11 binary is not installed")
+@pytest.mark.native_t3
 class TestRealT3WithAResolvedSignInRoot(unittest.TestCase):
     """The S2/S3 harness scans real directories, so it could not show a root that resolves through a symlink."""
 

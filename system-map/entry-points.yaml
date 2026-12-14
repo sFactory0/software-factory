@@ -5,12 +5,22 @@ entries:
   - id: execution-plane
     name: Execution Plane
     kind: subsystem
-    summary: "Python sandbox engine and CLI that launch and manage Development Sandboxes on Modal and OpenShell, run from the operator machine and the Factory Host."
+    summary: "Python sandbox engine and CLI that launch and manage Development Sandboxes on Modal, Docker Cloud, and OpenShell, run from the operator machine and the Factory Host."
     code: ["sandboxes"]
     docs: ["docs/architecture/overview.md", "docs/architecture/runtimes.md"]
-    adrs: ["0081", "0189", "0206"]
+    adrs: ["0081", "0189", "0206", "0210"]
     terms: ["Execution Plane"]
-    related: ["modal-sandbox-cli", "factory-backend-api", "sandbox-startup", "openshell-startup", "automation-worker"]
+    related: ["modal-sandbox-cli", "factory-backend-api", "sandbox-startup", "openshell-startup", "docker-cloud-backend", "automation-worker"]
+
+  - id: docker-cloud-backend
+    name: Docker Cloud Sandbox backend
+    kind: subsystem
+    summary: "Python adapter in `sandboxes/sandbox/docker/` that launches, tracks, cancels, and terminates Docker Cloud Sandboxes through Docker's REST API, and holds the Docker Connection sign-in."
+    code: ["sandboxes/sandbox/docker"]
+    docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
+    adrs: ["0189", "0201", "0202", "0206", "0210"]
+    terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection"]
+    related: ["docker-login-routes", "docker-launch-routes", "run-docker-cloud-sandbox", "execution-plane"]
 
   - id: deployment-backend
     name: Deployment Backend
@@ -126,12 +136,12 @@ entries:
   - id: developer-checks-cli
     name: Developer Check runner (pnpm check)
     kind: cli
-    summary: "Root `pnpm check` command that runs every declared Developer Check, or only the checks of the subsystems it names."
+    summary: "Root `pnpm check` command: the complete run, the regular tier (`--regular`), the on-demand checks a change touches (`--on-demand`), or the checks of the subsystems it names."
     code: ["scripts/check.mjs", "scripts/checks"]
     docs: ["readme.md", "AGENTS.md"]
     adrs: ["0183", "0187"]
     terms: ["Developer Check"]
-    commands: ["pnpm check"]
+    commands: ["pnpm check", "pnpm check --regular", "pnpm check --on-demand"]
 
   - id: local-factory-cli
     name: Local Factory runner (pnpm run dev)
@@ -164,7 +174,27 @@ entries:
     docs: ["docs/guides/control-plane.md", "docs/architecture/overview.md"]
     adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
     terms: ["Factory Backend"]
-    related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker"]
+    related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker", "docker-login-routes", "docker-launch-routes"]
+
+  - id: docker-login-routes
+    name: Docker sign-in routes
+    kind: http-api
+    summary: "Factory Backend routes under `/api/docker-login` that start Docker's device flow, publish the user code, poll the approval, report the Docker Connection, and disconnect it without returning a token."
+    code: ["sandboxes/sandbox/docker/_login_routes.py", "sandboxes/sandbox/docker/_auth.py"]
+    docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
+    adrs: ["0210"]
+    terms: ["Docker Connection", "Docker Cloud Sandbox"]
+    related: ["docker-cloud-backend", "auth-docker-connection", "factory-backend-api"]
+
+  - id: docker-launch-routes
+    name: Docker launch routes
+    kind: http-api
+    summary: "Factory Backend routes under `/api/docker-launches` that list active Docker Cloud launches, read a launch record and its redacted transcript, replay the transcript stream, and cancel a launch; starting and terminating use the shared sandbox routes."
+    code: ["sandboxes/sandbox/docker/_api.py", "sandboxes/sandbox/docker/_launch.py"]
+    docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
+    adrs: ["0210"]
+    terms: ["Docker Cloud Sandbox", "Launch Request"]
+    related: ["docker-cloud-backend", "factory-backend-api", "auth-docker-connection"]
 
   - id: host-api-origin
     name: Host API origin
@@ -362,19 +392,19 @@ entries:
   - id: openshell-startup
     name: OpenShell Sandbox startup
     kind: sandbox-entrypoint
-    summary: "Non-root startup script that runs as the sandbox user in an OpenShell Sandbox on a Trusted Device, starting the Workstation Context, the repository checkout and the T3 Code Server."
+    summary: "Non-root startup script that runs as the sandbox user in an OpenShell or Docker Cloud Sandbox, starting the Workstation Context, the repository checkout and the T3 Code Server."
     code: ["sandboxes/shared/openshell-startup.sh", "sandboxes/sandbox/openshell/_scripts.py"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0205", "0206"]
-    terms: ["OpenShell Sandbox", "Workstation Context"]
+    adrs: ["0189", "0201", "0205", "0206", "0210"]
+    terms: ["OpenShell Sandbox", "Docker Cloud Sandbox", "Workstation Context"]
 
   - id: git-credential-helper
     name: Git credential helper
     kind: sandbox-entrypoint
-    summary: "Git credential helper that, inside an OpenShell Sandbox, exchanges its Launch Capability for a short-lived GitHub App installation token it never writes to disk; elsewhere it prints nothing and the next helper applies."
+    summary: "Git credential helper that, inside a repository-scoped OpenShell or Docker Cloud Sandbox, exchanges its Launch Capability for a short-lived GitHub App installation token it never writes to disk; elsewhere it prints nothing and the next helper applies."
     code: ["sandboxes/shared/git_credential_factory.py"]
     docs: ["docs/architecture/secrets.md"]
-    adrs: ["0202"]
+    adrs: ["0202", "0210"]
     terms: ["GitHub App Access", "Launch Capability"]
 
   - id: worktree-env-hook

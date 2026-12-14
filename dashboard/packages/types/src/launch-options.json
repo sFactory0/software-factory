@@ -5,7 +5,7 @@
     "aliases": [],
     "kind": "value",
     "default": "modal",
-    "help": "Sandbox Backend to launch in: modal (default) or openshell on a qualified Trusted Device.",
+    "help": "Sandbox Backend to launch in: modal (default), openshell on a qualified Trusted Device, or docker in Docker Cloud.",
     "value_type": "string",
     "matched": false,
     "feature": null,
@@ -15,7 +15,7 @@
     "conflicts": [],
     "dashboard": {
       "label": "Sandbox Backend",
-      "description": "Modal runs in the cloud. OpenShell runs on a qualified Trusted Device.",
+      "description": "Modal runs in the cloud. OpenShell runs on a qualified Trusted Device. Docker runs in Docker Cloud for 24 hours.",
       "order": 0,
       "fresh": "editable",
       "snapshot": "omitted",

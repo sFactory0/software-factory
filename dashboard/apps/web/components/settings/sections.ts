@@ -164,6 +164,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         keywords: ["context7", "documentation", "docs", "mcp", "api key"],
       },
       {
+        id: "settings-docker",
+        label: "Docker",
+        description: "Docker Cloud Sandboxes use a browser-approved Docker account. The session stays on the Factory Host.",
+        keywords: ["docker", "cloud sandbox", "sign-in", "login", "account", "session", "browser", "approval"],
+      },
+      {
         id: "settings-modal-profiles",
         label: "Modal Profiles",
         description: "Modal workspaces and tokens sandboxes run in.",
@@ -376,6 +382,7 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-opencode-go": "connections",
   "settings-exa": "connections",
   "settings-context7": "connections",
+  "settings-docker": "connections",
   "settings-modal-profiles": "connections",
   "settings-github-access": "connections",
   "settings-cloudflare-tunnel": "connections",

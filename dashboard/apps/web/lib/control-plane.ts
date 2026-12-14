@@ -5,6 +5,7 @@ const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
 const BULK_BFF_PATHS = [
   /^\/sandboxes\/stream$/,
   /^\/sandbox-launches\/[^/]+\/stream$/,
+  /^\/docker-launches\/[^/]+\/stream$/,
   /^\/testing\/runs\/[^/]+\/artifacts\//,
   /^\/drive-backup\/archives\/[^/]+\/download$/,
   /^\/drive-backup\/restore\/upload$/,

@@ -1,6 +1,10 @@
 t3:
   default_thread_env_mode: worktree
   driver_order: [antigravity, opencode, claudeAgent, codex]
+  auto_settle:
+    inactive_days: null
+    on_merge: false
+    keep_pull_requests: false
   favorites:
     - {provider: opencode, model: opencode-go/deepseek-v4.1-flash}
     - {provider: codex, model: gpt-6.1-sol}

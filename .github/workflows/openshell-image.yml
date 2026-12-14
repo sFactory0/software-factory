@@ -24,6 +24,9 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,3 +102,14 @@ jobs:
             'test -x /usr/local/bin/t3 && test -f /sandbox/.startup/openshell-startup.sh && test -f /root/.startup/startup.sh && test -f /opt/sandboxes/sandbox/__init__.py && test -f /opt/app-template/base/package.json'
           docker run --rm --entrypoint /bin/bash "$REF" -c 'test "$(id -u)" = 1000'
           echo "Published $REF at ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Mirror to Docker Hub
+        if: env.DOCKERHUB_TOKEN != ''
+        env:
+          REF: ${{ steps.reference.outputs.ref }}
+        run: |
+          set -euo pipefail
+          tag="${REF##*:}"
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          docker buildx imagetools create \
+            --tag "docker.io/$DOCKERHUB_USERNAME/software-factory-environment:$tag" "$REF"
+          echo "Mirrored $REF to docker.io/$DOCKERHUB_USERNAME/software-factory-environment:$tag" >> "$GITHUB_STEP_SUMMARY"

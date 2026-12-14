@@ -7,6 +7,7 @@ from typing import Any
 
 from ._coordination import _stale
 from ._hosting import SANDBOX_BOOT_STALE_SECS
+from ._models import utc_now_iso
 from ._store import FactoryStateStore
 
 
@@ -34,13 +35,20 @@ def enrich_sandbox_listing(
         }
         for sandbox in sandboxes
     ]
+    now = utc_now_iso()
     for record in records.values():
-        if record.backend == "openshell" and record.status != "booting":
+        # Docker deletes the sandbox at its deadline, so an expired record is no longer running.
+        if record.backend == "docker" and record.expires_at and record.expires_at <= now:
+            continue
+        if record.backend in {"openshell", "docker"} and record.status != "booting":
             listed.append({
-                "id": record.sandbox_id, "name": record.sandbox_name or "OpenShell sandbox", "running": True,
-                "exit_code": None, "app_name": record.app_name, "profile": None,
-                "backend": "openshell", "device_id": record.device_id, "device_name": record.device_name,
-                "t3_url": record.t3_url, "t3_pair_url": record.t3_pair_url,
+                "id": record.sandbox_id,
+                "name": record.sandbox_name or (
+                    "Docker sandbox" if record.backend == "docker" else "OpenShell sandbox"
+                ),
+                "running": True, "exit_code": None, "app_name": record.app_name, "profile": None,
+                "backend": record.backend, "device_id": record.device_id, "device_name": record.device_name,
+                "t3_url": record.t3_url, "t3_pair_url": record.t3_pair_url, "expires_at": record.expires_at,
                 "created_at": record.created_at, "features": record.model_dump(),
                 "workspace_count": hosted[record.sandbox_id],
             })

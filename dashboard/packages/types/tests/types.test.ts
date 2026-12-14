@@ -234,6 +234,42 @@ describe("@dashboard/types Zod contracts", () => {
     expect(costsResponse.costs["sb-2"].cost_usd).toBeNull();
     expect(costsResponse.costs["sb-2"].cost_by_resource_usd).toEqual({});
 
+    const dockerSandbox = SandboxSummarySchema.parse({
+      id: "docker-1",
+      running: true,
+      backend: "docker",
+      expires_at: "2026-12-15T10:00:00Z",
+      features: {
+        sandbox_id: "docker-1",
+        backend: "docker",
+        expires_at: "2026-12-15T10:00:00Z",
+      },
+    });
+    expect(dockerSandbox.backend).toBe("docker");
+    expect(dockerSandbox.expires_at).toBe("2026-12-15T10:00:00Z");
+    expect(dockerSandbox.features?.backend).toBe("docker");
+    expect(SandboxSummarySchema.safeParse({ id: "sb-1", running: true, backend: "unknown" }).success).toBe(false);
+
+    const dockerResponse = LaunchResponseSchema.parse({
+      sandbox_id: "docker-1",
+      app_name: "app",
+      sandbox_name: "docker-1",
+      backend: "docker",
+      expires_at: "2026-12-15T10:00:00Z",
+    });
+    expect(dockerResponse.backend).toBe("docker");
+    expect(dockerResponse.expires_at).toBe("2026-12-15T10:00:00Z");
+
+    const startedEvt = FreshLaunchStreamEventSchema.parse({
+      type: "started",
+      launch_id: "launch-1",
+      launch_api: "/api/docker-launches",
+    });
+    expect(startedEvt.type).toBe("started");
+    if (startedEvt.type === "started") {
+      expect(startedEvt.launch_api).toBe("/api/docker-launches");
+    }
+
     const linkEntry = T3PairingLinkEntrySchema.parse({
       id: "link-1",
       url: "https://t3.modal.host/pair#token=ABC123",

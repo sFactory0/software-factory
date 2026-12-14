@@ -33,6 +33,7 @@ Unknown facts are printed under **Unknowns** rather than guessed. A missing laun
 Every new Development Sandbox includes the T3 Code server:
 - Starts the T3 Code server (`t3 serve`) on internal port `3775`.
 - Defaults new threads to isolated Git worktrees (`"defaultThreadEnvMode": "worktree"` in `/root/.t3/userdata/settings.json` when unset, and in the repository's root `t3.json`).
+- Ships T3 Code's Auto-settle off: when the Orchestration Spec's `t3.auto_settle` is present, its values fill `sidebarAutoSettleAfterDays`, `sidebarAutoSettleOnMerge`, and `sidebarAutoSettleKeepPullRequests` in a new or restored sandbox. A value already saved in `settings.json` wins, and omitting `t3.auto_settle` leaves T3 Code's own defaults (7 days and settle on merge).
 - Stars the Orchestration Spec's `t3.favorites` entries in the T3 Code model menu when a new sandbox has no saved Favorites. A restored sandbox keeps the Favorites already saved in its `settings.json`.
 - Uses `/root/.t3-storage` synced with the Factory Host (`<state_root>/t3-usage/`) over writer-scoped HTTPS credentials (`T3_USAGE_URL`, `T3_USAGE_TOKEN`, `T3_USAGE_WRITER_ID`) and synchronizes usage records only: per-writer usage-cache deltas, slim Antigravity usage data, and per-writer OpenCode databases. Claude/Codex transcripts and Antigravity message content are not copied. `--testing` launches synchronize usage too, so their quota is counted; a snapshot without T3 synchronizes nothing. Arbitrary repository files and worktrees require Git or filesystem snapshots.
 - Generates an encrypted pairing URL and prints an ASCII QR code in your terminal on launch.
@@ -88,6 +89,10 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | --- | --- | --- |
 | **T3** (`t3`) | `default_thread_env_mode` | Default environment mode for new T3 threads. |
 | **T3** (`t3`) | `driver_order` | Ordered T3 provider drivers. |
+| **T3** (`t3`) | `auto_settle` | T3 Code's automatic settling of inactive and merged sidebar threads. Omit it to leave T3 Code's own defaults (7 days and settle on merge). |
+| **T3** (`t3`) | `auto_settle.inactive_days` | Days without activity before a sidebar thread settles automatically; null never settles inactive threads. |
+| **T3** (`t3`) | `auto_settle.on_merge` | Settle a thread when its pull request merges. |
+| **T3** (`t3`) | `auto_settle.keep_pull_requests` | While inactivity settling is on, keep threads that have a pull request. |
 | **T3** (`t3`) | `models` | Curated Automation model choices and effort defaults. |
 | **T3** (`t3`) | `models.*.provider` | Configured provider value. |
 | **T3** (`t3`) | `models.*.model` | Configured model value. |

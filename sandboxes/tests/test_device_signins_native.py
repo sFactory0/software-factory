@@ -54,6 +54,9 @@ def _run(command: list[str], env: dict[str, str], *, input: str | None = None) -
     return result.stdout.strip()
 
 
+pytestmark = pytest.mark.native_t3
+
+
 @pytest.mark.skipif(not NATIVE_T3, reason="native T3 Code binary is not installed")
 @pytest.mark.skipif(not shutil.which("node") or not shutil.which("openssl"), reason="Node and OpenSSL are required")
 def test_factory_device_refresh_uses_real_node_transport_and_isolated_native_t3(tmp_path, monkeypatch):

@@ -73,6 +73,41 @@ describe("Orchestration Spec controls", () => {
     expect(html).toContain("claude-haiku-5-5");
   });
 
+  it("renders the optional T3 Auto-settle block from its referenced schema", () => {
+    const html = renderToStaticMarkup(createElement(SchemaField, {
+      name: "t3",
+      isRoot: true,
+      schema: {
+        type: "object",
+        properties: {
+          auto_settle: {
+            anyOf: [{ $ref: "#/$defs/T3AutoSettle" }, { type: "null" }],
+            default: null,
+          },
+        },
+      },
+      definitions: {
+        T3AutoSettle: {
+          type: "object",
+          properties: {
+            inactive_days: { anyOf: [{ type: "integer" }, { type: "null" }] },
+            on_merge: { type: "boolean" },
+            keep_pull_requests: { type: "boolean" },
+          },
+        },
+      },
+      value: { auto_settle: { inactive_days: 14, on_merge: true, keep_pull_requests: false } },
+      path: ["t3"],
+      onChange: vi.fn(),
+    }));
+
+    expect(html).toContain("Auto settle");
+    expect(html).toContain("Inactive days");
+    expect(html).toContain("On merge");
+    expect(html).toContain("Keep pull requests");
+    expect(html).toContain('value="14"');
+  });
+
   it("scaffolds nested required object values cleanly from schema", () => {
     const skeleton = scaffoldSchemaValue(
       {

@@ -341,22 +341,25 @@ A production build of the Factory Dashboard named by a fingerprint of its inputs
 _Avoid_: dashboard cache, dev server build
 
 **Developer Check**:
-One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another check in the same complete run already runs its tests).
+One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Each check is in the **regular** tier (run by every check, within a one-minute target) or the **on-demand** tier (run section by section when the paths it declares change, or when it is named). Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another check in the same complete run already runs its tests).
 _Avoid_: CI job, test script
 
 ### Development sandboxes
 
 **Development Sandbox**:
-An isolated execution environment for working on source code and running development tools. It runs in the cloud on Modal (`modal` Sandbox Backend) or locally on a qualified Trusted Device (`openshell` Sandbox Backend). Several Builder Workspaces can share one, and then share its resources and lifetime.
+An isolated execution environment for working on source code and running development tools. It runs in the cloud on Modal (`modal` Sandbox Backend), in Docker's cloud (`docker` Sandbox Backend), or locally on a qualified Trusted Device (`openshell` Sandbox Backend). Several Builder Workspaces can share one, and then share its resources and lifetime.
 _Avoid_: Prime Sandbox, Persistent container
 
 **Sandbox Backend**:
-The system that executes a Development Sandbox: Modal (gVisor or VM) or OpenShell on a Trusted Device. The choice is a Launch Option; the same published environment image is shared, but access, isolation, and supported runtime features differ.
+The system that executes a Development Sandbox: Modal (gVisor or VM), Docker Cloud, or OpenShell on a Trusted Device. The choice is a Launch Option; the same published environment image is shared, but access, isolation, and supported runtime features differ.
 _Avoid_: Sandbox provider, runtime
 
 **OpenShell Sandbox**:
 A Development Sandbox created by OpenShell's Docker driver on a Linux x86_64 Trusted Device. It starts from the same published environment image as a Modal sandbox, runs its `/sandbox` home as a non-root user, starts T3 Code there, and reports the parent Trusted Device in its Workstation Context. A launch, its complete redacted log, and cancellation use Tailscale SSH from the Factory Host, so they do not depend on the parent device's T3 server. ARM64, MicroVMs, snapshots, Docker-in-sandbox, XFCE, and React Native are outside its initial scope.
 _Avoid_: Local sandbox, device sandbox
+
+**Docker Cloud Sandbox**:
+A Development Sandbox managed by Docker's Agentic Platform in Docker's cloud, with no Trusted Device. It pulls the same published environment image as a Modal or OpenShell sandbox by digest, starts T3 Code, and reports the Workstation Context kind `docker-sandbox`; launching, status, the redacted transcript, cancellation, and termination go through Docker's REST API from the Factory Host. It deletes itself 24 hours after launch, and that deadline is shown before launch and while running. Snapshots, the Builder, pause and resume, local Docker sandboxes, and cross-backend migration are outside its scope.
 
 **Workstation Context**:
 The identity an agent session receives describing where it runs: workstation kind, Sandbox Backend, isolation, parent Trusted Device where applicable, repository, Image Manifest revision and digest, capabilities, access, and explicit unknowns. It is written as `workstation.json` and `workstation.md`, exported as `WORKSTATION_*`, and compiled into managed agent instructions; a sandbox's access is separate from its parent device's access.
@@ -369,7 +372,7 @@ A Development Sandbox with a lightweight container runtime for workloads that do
 A Development Sandbox with a virtual machine runtime that supports Docker and workloads requiring virtual machine capabilities.
 
 **Standalone Sandbox**:
-A Development Sandbox launched without a selected Target Repository. It can use either runtime and can host Builder Workspaces.
+A Development Sandbox launched without a selected Target Repository. It can use any Sandbox Backend and can host Builder Workspaces when that backend offers them.
 _Avoid_: Empty sandbox, blank runner
 
 **Sandbox Features**:
@@ -390,11 +393,11 @@ A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
 The factory-maintained starting filesystem shared by Standard Sandboxes, VM Sandboxes, and OpenShell Sandboxes. It is published as the Development Sandbox Environment Image (ADR 0201).
 
 **Image Manifest**:
-The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and one generated Dockerfile compiles it into the published environment image both backends pull (ADR 0162, ADR 0201).
+The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and one generated Dockerfile compiles it into the published environment image every backend pulls (ADR 0162, ADR 0201).
 _Avoid_: Dockerfile, image config
 
 **Development Sandbox Environment Image**:
-The one OCI image built from the Image Manifest for both Modal and OpenShell, published to GHCR by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
+The one OCI image built from the Image Manifest for Modal, Docker Cloud, and OpenShell, published to GHCR by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
 _Avoid_: OpenShell image, Sandbox image, device build, build context
 
 **GitHub App Access**:
@@ -493,7 +496,7 @@ The external identity (a ChatGPT account, an Anthropic subscription, or a Google
 _Avoid_: Unqualified account
 
 **Provider Attachment**:
-The binding of one Provider for one Development Sandbox to a credential source: a claimed Sign-in Pool profile on Modal, a leased Factory Host Sign-in on OpenShell, host-held Antigravity accounts or an OpenCode key, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206).
+The binding of one Provider for one Development Sandbox to a credential source: a claimed Sign-in Pool profile on Modal, a leased Factory Host Sign-in on OpenShell or Docker Cloud, host-held Antigravity accounts or an OpenCode key, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206).
 _Avoid_: Profile mount, credential copy
 
 **Provider Plan**:
@@ -651,12 +654,16 @@ A region of a documentation page between `<!-- generated:name -->` and `<!-- /ge
 _Avoid_: Auto-generated docs, template section
 
 **Connection**:
-One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, GitHub access, the Cloudflare tunnel token, the configuration-store decryption key, the Resource Plane admin token, or the Factory Host connection. Managed in Factory Settings and never shown again after saving.
+One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, GitHub access, the Cloudflare tunnel token, the configuration-store decryption key, the Resource Plane admin token, the Docker Connection, or the Factory Host connection. Managed in Factory Settings and never shown again after saving.
 _Avoid_: Unqualified credential, secret setting
 
 **Factory Host Connection**:
 The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to sandboxes launched for the software-factory repository, and new deployment jobs receive it through their protected snapshot. `.env` remains the source for first installation and explicit recovery.
 _Avoid_: Host SSH config, VPS connection
+
+**Docker Connection**:
+The one refreshable Docker OAuth session the Factory Host holds for Docker Cloud Sandboxes, established by **Sign in with Docker** in Factory Settings → Connections through Docker's device flow. The access and refresh tokens live in the hidden Host Configuration secret `docker_connection`; the Factory Host refreshes them on demand, and they are never delivered to a sandbox. A revoked or expired session is restored by signing in again (ADR 0210).
+_Avoid_: Docker token, Docker profile
 
 **Settings Export**:
 A portable file of an operator's Factory Settings that another Factory Dashboard can import. It never contains a Connection or a Sign-in, so it is safe to share.

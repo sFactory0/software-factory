@@ -219,6 +219,7 @@ def test_merge_cli_writes_an_archive_without_verification(tmp_path):
         assert "cache/usage-scan-cache-v17.json" in archive.getnames()
 
 
+@pytest.mark.native_t3
 @pytest.mark.skipif(
     not t3_usage_harness.T3_BINARY.is_file(), reason="T3 binary is not installed"
 )
