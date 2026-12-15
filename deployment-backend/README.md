@@ -7,8 +7,8 @@ Docker network at `deployment-backend-api:8000` and on host loopback at
 
 ## Bootstrap and upgrade
 
-Use the existing `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`,
-`RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` settings in the root
+Use the existing `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`,
+`FACTORY_HOST_SSH_PORT`, and `FACTORY_HOST_SSH_KEY` settings in the root
 Bootstrap Configuration. Then run `modal-sandbox infra
 deployment-backend bootstrap`. Bootstrap installs Compose files and writes a
 mode 0600 `.env` using the root shared Basic Auth credentials and verified,

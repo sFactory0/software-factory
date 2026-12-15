@@ -39,7 +39,7 @@ Deployment Backend must be bootstrapped before automated **Deployment Dashboard*
 
 ## Next.js Dashboard & Custom Base Domain via Caddy
 
-After bootstrapping the independent `deployment-backend/` host stack and configuring `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) in root `.env`, deploy the combined **Factory Backend & Dashboard** stack (`dashboard/` + `factory-backend`) and standalone **Deployment Dashboard** (`dashboard-deployer/`) to the VPS:
+After bootstrapping the independent `deployment-backend/` host stack and configuring `FACTORY_HOST_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` (or `CLOUDFLARE_API_TOKEN`) in root `.env`, deploy the combined **Factory Backend & Dashboard** stack (`dashboard/` + `factory-backend`) and standalone **Deployment Dashboard** (`dashboard-deployer/`) to the VPS:
 
 ```bash
 # Deploy Factory Backend and Factory Dashboard to /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)

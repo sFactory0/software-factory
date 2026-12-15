@@ -146,7 +146,8 @@ def test_the_full_checkout_enforces_a_size_budget(tmp_path, monkeypatch):
 
 def test_the_gate_environment_carries_tooling_and_no_credentials(tmp_path):
     source = {"PATH": "/usr/bin", "HOME": "/home/operator", "GH_TOKEN": "t", "AGE_PRIVATE_KEY": "k",
-              "RESOURCE_PLANE_SSH_KEY": "/k", "NPM_TOKEN": "n", "HTTPS_PROXY": "http://proxy", "LANG": "C"}
+              "FACTORY_HOST_SSH_KEY": "/k", "RESOURCE_PLANE_SSH_KEY": "/legacy-k",
+              "NPM_TOKEN": "n", "HTTPS_PROXY": "http://proxy", "LANG": "C"}
     cache = tmp_path / "cache"
     env = gate_environment(tmp_path / "home", {**source, "XDG_CACHE_HOME": str(cache)})
     assert env == {"PATH": "/usr/bin", "HTTPS_PROXY": "http://proxy", "LANG": "C", "HOME": str(tmp_path / "home"),

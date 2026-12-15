@@ -28,18 +28,18 @@ Add your VPS connection details to your local `.env` file:
 # ------------------------------------------------------------------------------
 # Resource Plane VPS Deployment Automation
 # ------------------------------------------------------------------------------
-RESOURCE_PLANE_SSH_HOST=203.0.113.10
-RESOURCE_PLANE_SSH_USER=root
-RESOURCE_PLANE_SSH_PORT=22
-RESOURCE_PLANE_SSH_KEY=.secrets/resource_plane_ssh
+FACTORY_HOST_SSH_HOST=203.0.113.10
+FACTORY_HOST_SSH_USER=root
+FACTORY_HOST_SSH_PORT=22
+FACTORY_HOST_SSH_KEY=.secrets/resource_plane_ssh
 ```
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `RESOURCE_PLANE_SSH_HOST` | *(Required)* | IP address or hostname of the target Linux VPS. |
-| `RESOURCE_PLANE_SSH_USER` | `root` | SSH user with permissions to run Docker. |
-| `RESOURCE_PLANE_SSH_PORT` | `22` | Remote SSH port. |
-| `RESOURCE_PLANE_SSH_KEY` | *(Required)* | Path to private SSH key file (canonically placed in `.secrets/resource_plane_ssh`). Ambient fallbacks are disabled. |
+| `FACTORY_HOST_SSH_HOST` | *(Required)* | IP address or hostname of the target Linux VPS. |
+| `FACTORY_HOST_SSH_USER` | `root` | SSH user with permissions to run Docker. |
+| `FACTORY_HOST_SSH_PORT` | `22` | Remote SSH port. |
+| `FACTORY_HOST_SSH_KEY` | *(Required)* | Path to private SSH key file (canonically placed in `.secrets/resource_plane_ssh`). Ambient fallbacks are disabled. |
 
 #### Pin the Factory Host's SSH key (first time on a new machine)
 

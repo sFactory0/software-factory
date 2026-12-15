@@ -20,7 +20,8 @@ from sandbox.projects._health import HealthError, fetch_health
 
 CREDENTIALS = {
     "GH_TOKEN": "ghp_sentinel_token_value", "GITHUB_TOKEN": "ghs_sentinel_token_value", "AGE_PRIVATE_KEY": "AGE-SECRET-KEY-1SENTINEL",
-    "RESOURCE_PLANE_SSH_KEY": "/keys/sentinel", "RESOURCE_PLANE_ADMIN_TOKEN": "sentinel-admin", "SSH_AUTH_SOCK": "/tmp/sentinel.sock",
+    "FACTORY_HOST_SSH_KEY": "/keys/sentinel", "RESOURCE_PLANE_SSH_KEY": "/legacy/keys/sentinel",
+    "RESOURCE_PLANE_ADMIN_TOKEN": "sentinel-admin", "SSH_AUTH_SOCK": "/tmp/sentinel.sock",
     "SSH_PRIVATE_KEY": "sentinel-ssh-key", "HTTPS_PROXY": "http://user:sentinel-pass@proxy:3128", "NPM_TOKEN": "sentinel-npm",
 }
 EXAMPLE = (

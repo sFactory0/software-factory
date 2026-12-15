@@ -31,7 +31,7 @@ def test_refresh_pin_reader_copies_only_the_configured_host_and_port():
 
 def test_job_materializes_snapshot_pin_with_private_permissions(monkeypatch, tmp_path):
     monkeypatch.setenv("FACTORY_DEPLOYMENT_HOST", "1")
-    values = {"RESOURCE_PLANE_SSH_HOST": HOST, "RESOURCE_PLANE_SSH_PORT": "2222", FACTORY_HOST_KNOWN_HOSTS: PIN}
+    values = {"FACTORY_HOST_SSH_HOST": HOST, "FACTORY_HOST_SSH_PORT": "2222", FACTORY_HOST_KNOWN_HOSTS: PIN}
     known_hosts = write_job_known_hosts(values, tmp_path / "job" / "known_hosts")
     monkeypatch.setenv("FACTORY_DEPLOYMENT_KNOWN_HOSTS_FILE", str(known_hosts))
     cmd = build_ssh_cmd(CONFIG)
@@ -43,13 +43,21 @@ def test_job_materializes_snapshot_pin_with_private_permissions(monkeypatch, tmp
 
 def test_missing_or_wrong_target_snapshot_pin_fails_with_host_pin_guidance(tmp_path):
     with pytest.raises(HostKeyNotPinned, match="modal-sandbox host pin"):
-        write_job_known_hosts({"RESOURCE_PLANE_SSH_HOST": HOST, "RESOURCE_PLANE_SSH_PORT": "2222"},
+        write_job_known_hosts({"FACTORY_HOST_SSH_HOST": HOST, "FACTORY_HOST_SSH_PORT": "2222"},
                               tmp_path / "known_hosts")
+
+
+def test_legacy_snapshot_names_still_materialize_the_pin(tmp_path):
+    known_hosts = write_job_known_hosts(
+        {"RESOURCE_PLANE_SSH_HOST": HOST, "RESOURCE_PLANE_SSH_PORT": "2222", FACTORY_HOST_KNOWN_HOSTS: PIN},
+        tmp_path / "known_hosts",
+    )
+    assert known_hosts.read_text() == PIN
 
 
 def test_snapshot_pin_is_never_replaced_from_a_new_key(monkeypatch, tmp_path):
     known_hosts = write_job_known_hosts(
-        {"RESOURCE_PLANE_SSH_HOST": HOST, "RESOURCE_PLANE_SSH_PORT": "2222", FACTORY_HOST_KNOWN_HOSTS: PIN},
+        {"FACTORY_HOST_SSH_HOST": HOST, "FACTORY_HOST_SSH_PORT": "2222", FACTORY_HOST_KNOWN_HOSTS: PIN},
         tmp_path / "known_hosts",
     )
     monkeypatch.setenv("FACTORY_DEPLOYMENT_HOST", "1")

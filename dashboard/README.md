@@ -234,7 +234,7 @@ Staging never receives `DEPLOYMENT_BACKEND_URL`, the Factory Host T3 state direc
 
 ## Production Deployment
 
-Deploy the production **Factory Dashboard** and standalone **Deployment Dashboard** from `.env` configuration (`RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, Cloudflare DNS-01 token):
+Deploy the production **Factory Dashboard** and standalone **Deployment Dashboard** from `.env` configuration (`FACTORY_HOST_SSH_*`, `APPS_BASE_DOMAIN`, Cloudflare DNS-01 token):
 
 ```bash
 # Pull GHCR images and deploy /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)

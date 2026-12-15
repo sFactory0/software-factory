@@ -232,10 +232,11 @@ def test_a_factory_host_connection_updates_only_the_active_snapshot(monkeypatch,
     assert active != old
     values = snapshots.get(active)
     assert values["GH_TOKEN"] == "token" and values["GH_ORG_NAME"] == "acme"
-    assert values["RESOURCE_PLANE_SSH_HOST"] == "new.example.com"
-    assert values["RESOURCE_PLANE_SSH_USER"] == "deploy" and values["RESOURCE_PLANE_SSH_PORT"] == "2222"
-    assert values["RESOURCE_PLANE_SSH_PRIVATE_KEY"] == "new-key\n"
+    assert values["FACTORY_HOST_SSH_HOST"] == "new.example.com"
+    assert values["FACTORY_HOST_SSH_USER"] == "deploy" and values["FACTORY_HOST_SSH_PORT"] == "2222"
+    assert values["FACTORY_HOST_SSH_PRIVATE_KEY"] == "new-key\n"
     assert values["FACTORY_HOST_KNOWN_HOSTS"] == "new-pin\n"
+    assert not {"RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "DEPLOYMENT_HOST_SSH_KEY"} & values.keys()
     # The old snapshot is untouched, so a running job that captured it keeps its configuration.
     assert snapshots.get(old)["RESOURCE_PLANE_SSH_HOST"] == "old.example.com"
 
