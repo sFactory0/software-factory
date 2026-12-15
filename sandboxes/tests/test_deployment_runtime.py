@@ -399,3 +399,17 @@ def test_run_ssh_translates_a_changed_host_key_instead_of_returning_stderr():
     ):
         with pytest.raises(HostKeyError, match="modal-sandbox host pin"):
             runtime._run_ssh(cfg, "true")
+
+
+def test_run_ssh_timeout_never_echoes_the_command_or_registry_token():
+    runtime = object.__new__(DeploymentRuntime)
+    cfg = SimpleNamespace(host="factory-host.test", port=2222)
+    expired = subprocess.TimeoutExpired(["ssh", "printf ghp_secret | docker login"], 900)
+    with (
+        patch("sandbox.deployments._runtime.build_ssh_cmd", return_value=["ssh", "printf ghp_secret | docker login"]),
+        patch("sandbox.deployments._runtime.subprocess.run", side_effect=expired),
+    ):
+        with pytest.raises(RuntimeError) as error:
+            runtime._run_ssh(cfg, "printf ghp_secret | docker login", timeout=900)
+    assert str(error.value) == "Factory Host command timed out after 900s."
+    assert "ghp_secret" not in str(error.value)

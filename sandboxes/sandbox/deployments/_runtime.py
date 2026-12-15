@@ -80,13 +80,16 @@ class DeploymentRuntime:
         )
 
     def _run_ssh(self, cfg: VpsSshConfig, script: str, *, timeout: int = 180) -> subprocess.CompletedProcess[str]:
-        result = subprocess.run(
-            build_ssh_cmd(cfg, script),
-            timeout=timeout,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            result = subprocess.run(
+                build_ssh_cmd(cfg, script),
+                timeout=timeout,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"Factory Host command timed out after {timeout}s.") from None
         if result.returncode != 0:
             explanation = explain_ssh_failure(result.stderr or "", cfg.host, cfg.port)
             if explanation:
@@ -329,7 +332,7 @@ class DeploymentRuntime:
             login_prefix = (
                 f"printf '%s' {shlex.quote(gh_token)} | docker login ghcr.io -u {shlex.quote(gh_user)} --password-stdin >/dev/null && "
             )
-            res = self._run_ssh(cfg, login_prefix + pull_up, timeout=300)
+            res = self._run_ssh(cfg, login_prefix + pull_up, timeout=900)
             if res.returncode != 0:
                 raise RuntimeError(f"Failed starting factory-backend on VPS: {res.stderr.strip() or res.stdout.strip()}")
 
