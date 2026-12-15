@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 import shlex
 import subprocess
@@ -364,10 +365,36 @@ class DeploymentRuntime:
             )
             if code:
                 raise RuntimeError("Factory Dashboard start failed; retry the dashboard from the pinned commit.")
+        reported = self.host_dashboard_commit()
+        if reported != commit:
+            raise RuntimeError(
+                "Live dashboard does not report the pinned deployment revision: the Factory Host's "
+                f"Factory Dashboard reports {reported or 'no commit'}, expected {commit}."
+            )
         origin = f"https://{self.domain}"
-        response = httpx.get(f"{origin}/api/health", timeout=30)
-        response.raise_for_status()
-        if response.json().get("dashboard_commit") != commit:
-            raise RuntimeError("Live dashboard does not report the pinned deployment revision.")
         verify_public_usage(origin, self.auth)
         return origin
+
+    def host_dashboard_commit(self) -> str | None:
+        """Returns the revision the Factory Host's own Factory Dashboard container reports.
+
+        The public apex is not the target: ADR 0200 serves it from Vercel, so it reports the Vercel release
+        rather than the host fallback this job just replaced.
+        """
+        with tempfile.TemporaryDirectory(prefix="factory-web-health-") as tmp:
+            cfg = self._vps_config(Path(tmp) / "vps-key")
+            res = self._run_ssh(
+                cfg,
+                f"docker exec {shlex.quote(DASHBOARD_TARGET.container_name)} "
+                "curl -fsS http://127.0.0.1:3000/api/health",
+                timeout=30,
+            )
+        if res.returncode != 0:
+            detail = res.stderr.strip() or res.stdout.strip() or "no output"
+            raise RuntimeError(f"Factory Dashboard health check failed on the Factory Host: {detail}")
+        try:
+            payload = json.loads(res.stdout)
+        except ValueError as exc:
+            raise RuntimeError("Factory Dashboard health check on the Factory Host returned no JSON.") from exc
+        commit = payload.get("dashboard_commit") if isinstance(payload, dict) else None
+        return commit if isinstance(commit, str) and commit else None
