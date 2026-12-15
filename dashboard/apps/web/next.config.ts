@@ -10,6 +10,15 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@dashboard/types"],
   // A Test Run's prepared build names its own directory inside the app so it never replaces the `.next` of a dev server (ADR 0187).
   distDir: process.env.FACTORY_DASHBOARD_DIST_DIR || ".next",
+  async headers() {
+    return [
+      {
+        // Browsers revalidate this script when they check for a worker update, so a new offline-page version is not held back by HTTP caching (ADR 0213).
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

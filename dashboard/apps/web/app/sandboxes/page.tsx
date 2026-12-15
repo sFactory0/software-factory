@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { SandboxCost, SandboxSummary } from "@dashboard/types";
-import { Camera, Copy, Link2, Power, RefreshCw } from "lucide-react";
+import { Camera, Copy, FileText, Link2, Power, RefreshCw } from "lucide-react";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useInstanceRole } from "@/components/instance-role";
 import { useSearchQuery } from "@/components/search-query";
@@ -10,6 +10,7 @@ import { useInventory, useModalProfile, useNotify, useT3Connect } from "@/hooks/
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
 import { T3ConnectDevicesPanel } from "@/components/t3-connect-devices-panel";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
+import { supportsSandboxContext } from "@/lib/sandbox-context";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
 import { MonthlyCredits } from "@/components/monthly-credits";
 import {
@@ -175,7 +176,7 @@ function DockerExpiry({
 }
 
 export default function SandboxesPage() {
-  const { openSnapshot, openT3Links, openHostT3Links } = useDialogs();
+  const { openSnapshot, openT3Links, openSandboxContext, openHostT3Links } = useDialogs();
   const instanceRole = useInstanceRole();
   const { selected: selectedProfile, loaded: profilesLoaded } = useModalProfile();
   const {
@@ -430,6 +431,18 @@ export default function SandboxesPage() {
                 <Power className="w-3.5 h-3.5 mr-1" />
                 Terminate
               </button>
+
+              {supportsSandboxContext(sb) && (
+                <button
+                  type="button"
+                  onClick={() => openSandboxContext(sb)}
+                  title="View the Workstation Context this sandbox holds"
+                  className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  View context
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -585,6 +598,17 @@ export default function SandboxesPage() {
                         className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                       >
                         T3Code
+                      </button>
+                    )}
+
+                    {supportsSandboxContext(sb) && (
+                      <button
+                        type="button"
+                        onClick={() => openSandboxContext(sb)}
+                        title="View the Workstation Context this sandbox holds"
+                        className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors"
+                      >
+                        View context
                       </button>
                     )}
 

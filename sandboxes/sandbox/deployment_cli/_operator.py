@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 from dotenv import dotenv_values
+from sandbox import host_ssh
 from sandbox.deployment_host import DeploymentStore, SnapshotStore, create_backup, import_archive, restore_backup
 
 
@@ -44,9 +45,13 @@ def main(argv: list[str] | None = None) -> int:
         store.set_submissions(True)
     elif args.command == "refresh-config":
         values = {key: value for key, value in dotenv_values(args.path, interpolate=False).items() if value is not None}
-        encoded_key = values.pop("RESOURCE_PLANE_SSH_PRIVATE_KEY_B64", None)
+        encoded_key = None
+        for name in host_ssh.names(host_ssh.PRIVATE_KEY_B64):
+            candidate = values.pop(name, None)
+            if encoded_key is None and candidate:
+                encoded_key = candidate
         if encoded_key:
-            values["RESOURCE_PLANE_SSH_PRIVATE_KEY"] = base64.b64decode(encoded_key, validate=True).decode("utf-8")
+            values[host_ssh.PRIVATE_KEY] = base64.b64decode(encoded_key, validate=True).decode("utf-8")
         values["DEPLOYMENT_BACKEND_URL"] = "http://deployment-backend-api:8000"
         from sandbox.bootstrap_config import deployment_values
         identity = snapshots.put(deployment_values(values))

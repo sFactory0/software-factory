@@ -10,6 +10,8 @@ from pathlib import Path
 
 import modal
 
+from sandbox import host_ssh
+
 logger = logging.getLogger(__name__)
 
 
@@ -21,11 +23,7 @@ class LaunchSecrets:
     secrets: list[modal.Secret]
 
 
-_FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (
-    "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
-    "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
-    "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER", "DEPLOYMENT_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_KEY",
-)
+_FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (*host_ssh.LAUNCH_NAMES, "FACTORY_HOST_KNOWN_HOSTS")
 
 # The age private key and its SOPS name are not here: a launch delivers them only to factory-repository sandboxes
 # (ADR 0208 decision 1). Every sandbox gets AGE_RECIPIENT instead, derived from the same key.
@@ -92,16 +90,8 @@ _OPERATOR_ONLY_ENV_KEYS: frozenset[str] = frozenset(
         "STAGING_AGE_PRIVATE_KEY",
         "MODAL_TOKENS",
         "RESOURCE_PLANE_ADMIN_TOKEN",
-        "RESOURCE_PLANE_SSH_HOST",
-        "RESOURCE_PLANE_SSH_USER",
-        "RESOURCE_PLANE_SSH_PORT",
-        "RESOURCE_PLANE_SSH_KEY",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY",
+        *host_ssh.ALL_NAMES,
         "FACTORY_HOST_KNOWN_HOSTS",
-        "DEPLOYMENT_HOST_SSH_HOST",
-        "DEPLOYMENT_HOST_SSH_USER",
-        "DEPLOYMENT_HOST_SSH_PORT",
-        "DEPLOYMENT_HOST_SSH_KEY",
         "FACTORY_API_TOKEN",
         "FACTORY_API_URL",
         "FACTORY_CREDENTIAL_SOURCES",

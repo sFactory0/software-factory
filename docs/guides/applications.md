@@ -72,9 +72,9 @@ The `create-project` shared skill guides an agent through the description-to-res
 Run `deploy-app` from the deployment host with the explicit VPS SSH key. A developer working in a sandbox can push code and vault updates, then deploy that repository from the host. The factory checkout's `.env` supplies deployment settings:
 
 ```env
-RESOURCE_PLANE_SSH_HOST=203.0.113.10
-RESOURCE_PLANE_SSH_USER=root
-RESOURCE_PLANE_SSH_KEY=.secrets/resource_plane_ssh
+FACTORY_HOST_SSH_HOST=203.0.113.10
+FACTORY_HOST_SSH_USER=root
+FACTORY_HOST_SSH_KEY=.secrets/resource_plane_ssh
 APPS_BASE_DOMAIN=apps.example.com
 CLOUDFLARE_DNS_API_TOKEN=your-dns-token
 ```

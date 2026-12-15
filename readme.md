@@ -100,7 +100,7 @@ The root `.env.example` is only for deploying a Factory Host: dashboard login, A
 
 Deployment workers receive an allowlisted snapshot of deployment configuration; [Bootstrap Configuration](docs/reference/environment.md#bootstrap-configuration) lists what workers and the Factory Backend receive and what they never see.
 
-Defaulted deployment overrides still work outside the template: `RESOURCE_PLANE_SSH_USER=root`, `RESOURCE_PLANE_SSH_PORT=22`, `CADDY_STORE_PROFILE=default`, `CLOUDFLARE_PAGES_PROJECT=modal-sandboxes-docs`, `CLOUDFLARE_PAGES_BRANCH=main`, `CLOUDFLARE_LANDING_PAGES_PROJECT=software-factory-landing`, and `CLOUDFLARE_LANDING_PAGES_BRANCH=main`. The Factory Host derives its public endpoint from `APPS_BASE_DOMAIN`; `FACTORY_PUBLIC_URL` overrides it for Trusted Device delivery on an isolated or staging host, and the private Deployment Backend defaults to `http://deployment-backend-api:8000`.
+Defaulted deployment overrides still work outside the template: `FACTORY_HOST_SSH_USER=root`, `FACTORY_HOST_SSH_PORT=22`, `CADDY_STORE_PROFILE=default`, `CLOUDFLARE_PAGES_PROJECT=modal-sandboxes-docs`, `CLOUDFLARE_PAGES_BRANCH=main`, `CLOUDFLARE_LANDING_PAGES_PROJECT=software-factory-landing`, and `CLOUDFLARE_LANDING_PAGES_BRANCH=main`. The Factory Host derives its public endpoint from `APPS_BASE_DOMAIN`; `FACTORY_PUBLIC_URL` overrides it for Trusted Device delivery on an isolated or staging host, and the private Deployment Backend defaults to `http://deployment-backend-api:8000`.
 
 ## Launch a sandbox (contributor CLI)
 
@@ -162,7 +162,7 @@ In **Snapshots → Launch Sandbox**, the editable name starts with the recorded 
 
 ## Factory Backend
 
-Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, the Bootstrap Configuration, and `RESOURCE_PLANE_SSH_*` in root `.env`. Vercel-hosted dashboards also need the two project IDs and the `https://api.<APPS_BASE_DOMAIN>` origin; Factory Docs needs `FACTORY_DOCS_VERCEL_PROJECT_ID` and a connected Vercel account in Factory Settings; see [ADR 0200](docs/adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md) and [documentation deployment](docs/guides/deploying-documentation.md). Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images. Development Sandboxes never receive the shared Dashboard login; each launch receives one revocable credential limited to its own Project Records. On a fresh Factory Host this is the first step; the full order is in [Fresh Factory Host order](docs/guides/cli.md#fresh-factory-host-order):
+Set shared `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`, the Bootstrap Configuration, and `FACTORY_HOST_SSH_*` in root `.env`. Vercel-hosted dashboards also need the two project IDs and the `https://api.<APPS_BASE_DOMAIN>` origin; Factory Docs needs `FACTORY_DOCS_VERCEL_PROJECT_ID` and a connected Vercel account in Factory Settings; see [ADR 0200](docs/adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md) and [documentation deployment](docs/guides/deploying-documentation.md). Bootstrap **Deployment Backend** on the Factory Host from a clean, committed checkout with published GHCR images. Development Sandboxes never receive the shared Dashboard login; each launch receives one revocable credential limited to its own Project Records. On a fresh Factory Host this is the first step; the full order is in [Fresh Factory Host order](docs/guides/cli.md#fresh-factory-host-order):
 
 ```bash
 modal-sandbox infra deployment-backend bootstrap
@@ -204,7 +204,7 @@ Before deploying a release that retires `quota-cron`, upgrade **Deployment Backe
 
 The [deployment guide](docs/guides/deployment-backend.md) gives bootstrap, independent upgrades, encrypted backup/restore, migration from the legacy Modal controller, and explicit recovery for interrupted jobs. Deployment history and snapshots move together; execution stays disabled during import and restore. Recovery from a Factory Host outage uses SSH or the VPS provider's console.
 
-You can run the Factory Backend and Next.js **Factory Dashboard** together with `pnpm run dev` (see [contributor Local development](#local-development)), or run the standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both stacks to the VPS once `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
+You can run the Factory Backend and Next.js **Factory Dashboard** together with `pnpm run dev` (see [contributor Local development](#local-development)), or run the standalone **Deployment Dashboard** (`dashboard-deployer/`) locally (set `SANDBOX_CONTROL_PLANE_URL`, `DEPLOYMENT_BACKEND_URL`, `APPS_BASE_DOMAIN`, `WEB_UI_USERNAME`, and `WEB_UI_PASSWORD` in `.env` or the app's `.env`) or deploy both stacks to the VPS once `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_KEY`, `APPS_BASE_DOMAIN`, and a Cloudflare DNS-01 token (`CLOUDFLARE_DNS_API_TOKEN` or `CLOUDFLARE_API_TOKEN`) are configured:
 
 ```bash
 # Local Factory: Factory Backend and Factory Dashboard
@@ -337,7 +337,7 @@ Scaffold a new Next.js (and optional Expo) application locally with zero cloud p
 create-app my-app -y
 ```
 
-To provision persistent PostgreSQL 16 and SeaweedFS S3 on a Linux VPS with Docker and wire cloud apps, configure `.env` with `RESOURCE_PLANE_SSH_HOST` and an explicit `RESOURCE_PLANE_SSH_KEY` (canonically `.secrets/resource_plane_ssh`):
+To provision persistent PostgreSQL 16 and SeaweedFS S3 on a Linux VPS with Docker and wire cloud apps, configure `.env` with `FACTORY_HOST_SSH_HOST` and an explicit `FACTORY_HOST_SSH_KEY` (canonically `.secrets/resource_plane_ssh`):
 
 ```bash
 modal-sandbox infra deploy --check-only

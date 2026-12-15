@@ -53,3 +53,9 @@ The operator can load candidate connection values from the Project Store instead
 Loading is not activation. The probe, fingerprint confirmation, and strict SSH test are unchanged. `POST /api/factory-host/activate` accepts `use_project_store_key`; it uses the stored key only when the requested host, user, and port equal the loaded candidate, and refuses a pasted key and the stored key together. A pasted key remains the path for a different host or a rotation. The saved connection stays authoritative. Manual entry remains the fallback when the Project Store has no environment or no readable key.
 
 This is a separate typed consumer from the Projects page: decision 5 of [ADR 0182](0182-project-environments-live-in-the-project-store.md) still returns only names and masks there. Tests cover the allowlist, the masked hint, a missing environment, a missing key, a mismatched host, the route's no-key response, and activation with the stored key.
+
+## Amendment (2026-12-15): canonical Factory Host SSH variable names
+
+**Status**: Accepted. Amends decision 4.
+
+The Factory Host connection's launch and deployment fields use `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`, `FACTORY_HOST_SSH_PORT`, and `FACTORY_HOST_SSH_PRIVATE_KEY`. The saved `factory_host_connection` record is unchanged. New launches and deployment snapshots use the canonical names; the older `RESOURCE_PLANE_SSH_*` names and `DEPLOYMENT_HOST_SSH_*` overrides remain accepted compatibility aliases during migration, with canonical names taking precedence. Existing immutable snapshots stay readable, and activating or refreshing configuration writes canonical fields.

@@ -15,6 +15,7 @@ import uuid
 import httpx
 from pydantic import BaseModel, Field
 
+from sandbox import host_ssh
 from sandbox._deploy_state import utc_now_iso
 from sandbox._dashboard_env import (
     DEFAULT_STAGING_APP_SLUG,
@@ -304,9 +305,9 @@ def execute_staging_deploy(
         secret_values = [v for v in values.values() if isinstance(v, str) and len(v) >= 8]
         required = (
             "GH_TOKEN", "GH_ORG_NAME", "WEB_UI_USERNAME", "WEB_UI_PASSWORD",
-            "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "APPS_BASE_DOMAIN",
+            host_ssh.HOST, host_ssh.PRIVATE_KEY, "APPS_BASE_DOMAIN",
         )
-        missing = [key for key in required if not values.get(key, "").strip()]
+        missing = [key for key in required if not host_ssh.setting(values, key).strip()]
         if missing:
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
 
@@ -322,12 +323,12 @@ def execute_staging_deploy(
 
             ensure_headless_ssh_config()
             key_file = root / "vps-key"
-            key_file.write_text(values["RESOURCE_PLANE_SSH_PRIVATE_KEY"].rstrip() + "\n", encoding="utf-8")
+            key_file.write_text(host_ssh.setting(values, host_ssh.PRIVATE_KEY).rstrip() + "\n", encoding="utf-8")
             key_file.chmod(0o600)
-            raw_port = values.get("RESOURCE_PLANE_SSH_PORT", "").strip()
+            raw_port = host_ssh.setting(values, host_ssh.PORT).strip()
             vps_config = resolve_vps_ssh_config(
-                host=values["RESOURCE_PLANE_SSH_HOST"],
-                user=values.get("RESOURCE_PLANE_SSH_USER") or None,
+                host=host_ssh.setting(values, host_ssh.HOST),
+                user=host_ssh.setting(values, host_ssh.USER).strip() or None,
                 port=int(raw_port) if raw_port else None,
                 key_path=key_file,
                 dotenv=values,

@@ -10,6 +10,7 @@ import shlex
 import subprocess
 import sys
 
+from sandbox import host_ssh
 from sandbox.factory_reservations import ReservationError
 from sandbox.factory_reservations._remote import report_refusal, reserve_scope
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
@@ -77,16 +78,16 @@ def main(argv: list[str] | None = None) -> int:
         dotenv = parse_env_file(root / ".env")
         env = {**dotenv, **os.environ}
         settings = _require_github_org(env)
-        host = args.host or env.get("DEPLOYMENT_HOST_SSH_HOST") or env.get("RESOURCE_PLANE_SSH_HOST")
+        host = args.host or host_ssh.read(env, host_ssh.HOST)
         if not host:
-            raise ValueError("Set RESOURCE_PLANE_SSH_HOST or pass --host.")
-        private_key = env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY")
-        key_path = args.key or env.get("DEPLOYMENT_HOST_SSH_KEY") or env.get("RESOURCE_PLANE_SSH_KEY")
+            raise ValueError("Set FACTORY_HOST_SSH_HOST or pass --host.")
+        private_key = host_ssh.read(env, host_ssh.PRIVATE_KEY)
+        key_path = args.key or host_ssh.read(env, host_ssh.KEY)
         if key_path and not Path(key_path).expanduser().is_absolute():
             key_path = str(root / Path(key_path).expanduser())
         config = resolve_vps_ssh_config(host=host,
-            user=args.user or env.get("DEPLOYMENT_HOST_SSH_USER") or env.get("RESOURCE_PLANE_SSH_USER"),
-            port=args.port or int(env.get("DEPLOYMENT_HOST_SSH_PORT") or env.get("RESOURCE_PLANE_SSH_PORT", "22")),
+            user=args.user or host_ssh.read(env, host_ssh.USER),
+            port=args.port or int(host_ssh.read(env, host_ssh.PORT, "22") or "22"),
             key_path=key_path,
             private_key=private_key, dotenv=env, remote_dir=REMOTE_DIR)
         commit = args.commit or subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()

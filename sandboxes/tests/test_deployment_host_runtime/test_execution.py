@@ -8,9 +8,9 @@ from sandbox.deployment_host._snapshots import SnapshotStore
 from sandbox.host_key import HostKeyNotPinned
 
 VALUES = {
-    "RESOURCE_PLANE_SSH_HOST": "factory-host.test",
-    "RESOURCE_PLANE_SSH_PORT": "2222",
-    "RESOURCE_PLANE_SSH_PRIVATE_KEY": "private-key",
+    "FACTORY_HOST_SSH_HOST": "factory-host.test",
+    "FACTORY_HOST_SSH_PORT": "2222",
+    "FACTORY_HOST_SSH_PRIVATE_KEY": "private-key",
 }
 
 

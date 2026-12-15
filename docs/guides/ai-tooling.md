@@ -28,6 +28,10 @@ Credential entries show names, `set`/`unset`, and the owning surface, never valu
 
 Unknown facts are printed under **Unknowns** rather than guessed. A missing launch record, a checkout outside Git, or an old record without `target_dir` appears there. A Filesystem Snapshot captured before this tool was staged keeps its older `check-sf`; the new report is available in shells from images built after the change.
 
+### View context in the Factory Dashboard
+
+On the Sandboxes page, each running Modal sandbox has a **View context** action (`GET /api/sandboxes/{id}/context`). It shows what that sandbox holds now: the installed `workstation.json` and `workstation.md`; the Workstation Context block in each managed agent instruction file (`/etc/claude-code/CLAUDE.md` for Claude and `/etc/codex/config.toml` for Codex), marked as matching, differing from, or missing relative to the stored context; and this report, run as `check-sf --context --json` from the sandbox's main checkout. It is read again on **Refresh** and is never polled. Nothing is written in the sandbox. A sandbox launched before these files were written shows them as not installed. Docker Cloud, OpenShell and Trusted Device sandboxes do not offer the action.
+
 ## 1. T3 Code Server
 
 Every new Development Sandbox includes the T3 Code server:
