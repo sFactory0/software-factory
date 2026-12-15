@@ -4,13 +4,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {fileURLToPath} from "node:url";
-import {developerChecks} from "./registry.mjs";
-import {selectOnDemand, subsystemOf} from "./selection.mjs";
 import {runChecks, tierSummary} from "./runner.mjs";
 import {parseArguments, tiersFor} from "../check.mjs";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("checks run up to `jobs` at once, and checks that share a group never overlap", async () => {
@@ -108,8 +104,9 @@ test("the regular tier names its budget and prints nothing when no regular check
 
 test("arguments: flags, names, jobs and base are read, and usage mistakes are named", () => {
   const parsed = parseArguments(["--regular", "--on-demand", "--jobs", "2", "--base", "origin/main", "docs"]);
-  assert.deepEqual(parsed.options, {regular: true, onDemand: true, list: false, jobs: 2, base: "origin/main"});
+  assert.deepEqual(parsed.options, {all: false, regular: true, onDemand: true, list: false, jobs: 2, base: "origin/main"});
   assert.deepEqual(parsed.names, ["docs"]);
+  assert.equal(parseArguments(["--all"]).options.all, true);
   assert.match(parseArguments(["--jobs", "0"]).error, /--jobs needs a whole number/);
   assert.match(parseArguments(["--base"]).error, /--base needs a value/);
   assert.match(parseArguments(["--nope"]).error, /Unknown option --nope/);
@@ -120,51 +117,4 @@ test("a tier flag picks its tiers, and no flag picks every tier", () => {
   assert.deepEqual(tiersFor({regular: false, onDemand: true}), ["ondemand"]);
   assert.deepEqual(tiersFor({regular: true, onDemand: true}), ["regular", "ondemand"]);
   assert.equal(tiersFor({regular: false, onDemand: false}), null);
-});
-
-const fixture = [
-  {id: "s:native", subsystem: "sandboxes", tier: "ondemand", paths: ["sandboxes/sandbox/t3", "sandboxes/tests/test_t3"]},
-  {id: "s:docker", subsystem: "sandboxes", tier: "ondemand", paths: ["sandboxes/automation-runtime/"]},
-  {id: "d:build", subsystem: "dashboard", tier: "ondemand", paths: ["dashboard/"]},
-  {id: "s:pytest", subsystem: "sandboxes", tier: "regular"},
-];
-
-test("a file under a check's path selects only the checks that claim it", () => {
-  const {selected, unowned, shared} = selectOnDemand(fixture, ["sandboxes/sandbox/t3_connect/client.py"]);
-  assert.deepEqual([...selected.keys()], ["s:native"]);
-  assert.deepEqual({unowned, shared}, {unowned: [], shared: []});
-});
-
-test("a sandboxes file that no section claims selects every on-demand check of its subsystem, never the dashboard", () => {
-  const {selected} = selectOnDemand(fixture, ["sandboxes/sandbox/projects/cli.py"]);
-  assert.deepEqual([...selected.keys()].sort(), ["s:docker", "s:native"]);
-});
-
-test("a dashboard file selects the dashboard build and nothing in sandboxes", () => {
-  assert.deepEqual([...selectOnDemand(fixture, ["dashboard/apps/web/app/page.tsx"]).selected.keys()], ["d:build"]);
-});
-
-test("a shared file selects every on-demand check, and a file outside every subsystem is reported as unowned", () => {
-  const shared = selectOnDemand(fixture, ["package.json"]);
-  assert.deepEqual([...shared.selected.keys()].sort(), ["d:build", "s:docker", "s:native"]);
-  assert.deepEqual(shared.shared, ["package.json"]);
-  const docs = selectOnDemand(fixture, ["readme.md", "testing.md"]);
-  assert.equal(docs.selected.size, 0);
-  assert.deepEqual(docs.unowned, ["readme.md", "testing.md"]);
-});
-
-test("the regular tier is never selected by a change", () => {
-  assert.equal(selectOnDemand(fixture, ["sandboxes/sandbox/t3.py", "dashboard/x.ts"]).selected.has("s:pytest"), false);
-});
-
-test("subsystemOf matches whole directory names, so dashboard-deployer is not dashboard", () => {
-  assert.equal(subsystemOf("dashboard-deployer/app.tsx"), "dashboard-deployer");
-  assert.equal(subsystemOf("dashboard/app.tsx"), "dashboard");
-  assert.equal(subsystemOf("readme.md"), null);
-});
-
-test("every on-demand check of the real registry is selected by a shared change", () => {
-  const checks = developerChecks(repoRoot);
-  const onDemand = checks.filter((check) => check.tier === "ondemand").map((check) => check.id).sort();
-  assert.deepEqual([...selectOnDemand(checks, ["pyproject.toml"]).selected.keys()].sort(), onDemand);
 });

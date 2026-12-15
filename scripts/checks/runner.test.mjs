@@ -61,6 +61,19 @@ test("a focused run executes a covered check", async () => {
   assert.deepEqual(results.map((result) => result.status), ["passed", "passed"]);
 });
 
+test("an affected run skips a covered check only when its covering check confirms it runs the covering tests", async () => {
+  const checks = fixtureChecks().map((check) => (check.id === "tool:covered" ? {...check, coverageTests: ["tests/cover.py"]} : check));
+  const covered = checks.map((check) => (check.id === "tool:covered" ? {...check, coveredByConfirmed: true} : check));
+  const confirmed = recordingExec();
+  const confirmedResults = await run(covered, {mode: "affected", exec: confirmed.exec});
+  assert.equal(confirmedResults.find((result) => result.id === "tool:covered").status, "covered");
+  assert.ok(!confirmed.calls.includes("covered"));
+  const unconfirmed = recordingExec();
+  const unconfirmedResults = await run(checks, {mode: "affected", exec: unconfirmed.exec});
+  assert.equal(unconfirmedResults.find((result) => result.id === "tool:covered").status, "passed");
+  assert.ok(unconfirmed.calls.includes("covered"), "without confirmation the covered check must execute");
+});
+
 test("a missing prerequisite is incomplete and its commands never run", async () => {
   const {exec, calls} = recordingExec();
   const results = await run(fixtureChecks(), {probes: {node: okProbe, docker: missingProbe}, exec});

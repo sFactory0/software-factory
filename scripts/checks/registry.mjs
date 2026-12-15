@@ -1,10 +1,12 @@
 // Declared developer checks: the one list that every run reads (ADR 0187, amended for tiers and sections).
 // Each check names its subsystem, its tier, the prerequisites it needs and the commands it runs. The commands are the
 // existing tools (pytest, `node --test`, pnpm scripts, zensical, the App Template package scripts); this file only declares them.
-//   tier `regular`   runs on every check and must fit the regular budget (about a minute on a prepared sandbox)
-//   tier `ondemand`  runs when a changed file falls under its `paths`, or when it is named (selection.mjs)
-// `coveredBy` marks a check whose tests another check already executes, so a complete run does not repeat them.
-// `group` names a shared resource: checks in one group never run at the same time.
+//   tier `regular`   inexpensive logic, contract checks and typechecks
+//   tier `ondemand`  Docker services, builds, fresh installs and native journeys
+// A check with `unitTests` can be narrowed to the test files the change reaches; any other check declares `paths` and
+// runs whole when one of them changes (selection.mjs). `coveredBy` marks a check whose tests another check executes;
+// `coverageTests` names the test files that make that coverage real. `group` names a shared resource: checks in one group
+// never run at the same time.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -41,6 +43,24 @@ export const SHARED_PATHS = Object.freeze([
 
 /** Pytest markers of the on-demand Python sections. pyproject.toml declares them; the regular run leaves them out. */
 export const ONDEMAND_MARKERS = Object.freeze(["native_t3", "docker_daemon"]);
+
+/**
+ * Repository reads that no path literal shows (DECLARED_READS, ADR 0187 amendment "Affected checks"). Patterns are exact
+ * paths, directory prefixes ending in `/`, `.` for the whole repository, or `*` / `**` globs. Selection uses them to
+ * reach the listed test from any matching changed file.
+ */
+export const DECLARED_READS = Object.freeze([
+  {test: "sandboxes/tests/test_standards.py", reads: ["**/*.py", "**/AGENTS.md"]},
+  {test: "sandboxes/tests/test_system_map.py", reads: ["."]},
+  {
+    test: "sandboxes/tests/test_compose_files.py",
+    reads: ["**/docker-compose*.yml", "**/docker-compose*.yaml", "**/compose.yml", "**/compose.yaml"],
+  },
+  {
+    test: "sandboxes/tests/test_pnpm_lockfiles.py",
+    reads: ["**/package.json", "**/pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/*.yml"],
+  },
+]);
 
 /** What a check needs before it can run. Each key is probed once per run by prerequisites.mjs. */
 export const PREREQUISITES = Object.freeze({
@@ -150,6 +170,7 @@ export function developerChecks(repoRoot) {
     excluded: FROZEN_TESTS,
     reportsSkips: true,
     paths,
+    unitTests: {kind: "pytest", marker},
   });
 
   return [
@@ -157,13 +178,13 @@ export function developerChecks(repoRoot) {
       id: "sandboxes:pytest",
       subsystem: "sandboxes",
       tier: "regular",
-      group: "sandboxes",
       label: "Sandbox Python suite, regular tier (also runs the dev runner's Node tests and the documentation contracts)",
       requires: ["python-venv"],
       group: sandboxGroup,
       steps: [pytestStep(regularExpression)],
       excluded: FROZEN_TESTS,
       reportsSkips: true,
+      unitTests: {kind: "pytest", marker: null},
     },
     section(
       "native-t3",
@@ -201,6 +222,8 @@ export function developerChecks(repoRoot) {
       requires: ["node"],
       steps: [{cwd: repoRoot, argv: ["node", "--test", ...nodeTestFiles]}],
       coveredBy: "sandboxes:pytest",
+      coverageTests: ["sandboxes/tests/test_dev_runner.py"],
+      unitTests: {kind: "node"},
     },
     {
       id: "docs:build",
@@ -219,6 +242,7 @@ export function developerChecks(repoRoot) {
       label: "Factory Dashboard tests",
       requires: ["pnpm", "dashboard-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard", "test"]}],
+      paths: ["dashboard/"],
     },
     {
       id: "dashboard:typecheck",
@@ -228,6 +252,7 @@ export function developerChecks(repoRoot) {
       label: "Factory Dashboard typecheck",
       requires: ["pnpm", "dashboard-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard", "typecheck"]}],
+      paths: ["dashboard/"],
     },
     {
       id: "dashboard:build",
@@ -247,6 +272,7 @@ export function developerChecks(repoRoot) {
       label: "Deployment Dashboard tests",
       requires: ["pnpm", "dashboard-deployer-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard-deployer", "test"]}],
+      paths: ["dashboard-deployer/"],
     },
     {
       id: "dashboard-deployer:typecheck",
@@ -256,6 +282,7 @@ export function developerChecks(repoRoot) {
       label: "Deployment Dashboard typecheck",
       requires: ["pnpm", "dashboard-deployer-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard-deployer", "typecheck"]}],
+      paths: ["dashboard-deployer/"],
     },
     {
       id: "dashboard-deployer:build",
