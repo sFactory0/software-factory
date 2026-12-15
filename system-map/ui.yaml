@@ -246,7 +246,7 @@ entries:
   - id: ui-factory-shell
     name: Factory Dashboard shell
     kind: shell
-    summary: "The root layout, header with page navigation, search and service links, and the Basic-auth middleware that wrap every Factory Dashboard page."
+    summary: "The root layout, header with page navigation, search, service links and install affordance, the PWA manifest, icons and offline service worker, and the Basic-auth middleware that wrap every Factory Dashboard page."
     code:
       - "dashboard/apps/web/app/layout.tsx"
       - "dashboard/apps/web/components/dashboard-shell.tsx"
@@ -254,14 +254,20 @@ entries:
       - "dashboard/apps/web/components/quota-indicator.tsx"
       - "dashboard/apps/web/components/quota-provider.tsx"
       - "dashboard/apps/web/components/instance-role.tsx"
+      - "dashboard/apps/web/components/pwa"
       - "dashboard/apps/web/lib/factory-links.ts"
+      - "dashboard/apps/web/lib/pwa"
       - "dashboard/apps/web/hooks/use-factory-versions.ts"
       - "dashboard/apps/web/lib/env.ts"
       - "dashboard/apps/web/middleware.ts"
+      - "dashboard/apps/web/app/manifest.ts"
+      - "dashboard/apps/web/public/sw.js"
+      - "dashboard/apps/web/public/offline.html"
+      - "dashboard/apps/web/public/icons"
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213"]
     terms: ["Factory Dashboard", "Resources Dashboard", "Deployment Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
