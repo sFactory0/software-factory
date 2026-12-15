@@ -111,7 +111,7 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
     parser.add_argument(
         "--endpoint-url",
         metavar="URL",
-        help="Factory Backend endpoint for --remote (default https://<APPS_BASE_DOMAIN>; MODAL_SANDBOX_ENDPOINT_URL overrides it).",
+        help="Factory Backend endpoint for --remote (default https://api.<APPS_BASE_DOMAIN>, the host API; MODAL_SANDBOX_ENDPOINT_URL overrides it).",
         **_d(None),
     )
 

@@ -314,6 +314,27 @@ class TestConfigModule(unittest.TestCase):
         self.assertEqual(cfg.codex_status_secret, "status_sec_abc")
         self.assertEqual(cfg.claude_status_secret, "claude_sec_xyz")
 
+    def test_factory_endpoint_defaults_to_the_host_api_not_the_vercel_apex(self):
+        from sandbox.config import resolve_factory_endpoint
+
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(
+                resolve_factory_endpoint({"APPS_BASE_DOMAIN": "apps.example.com"}),
+                "https://api.apps.example.com",
+            )
+
+    def test_explicit_factory_endpoint_still_wins_over_the_default(self):
+        from sandbox.config import resolve_factory_endpoint
+
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(
+                resolve_factory_endpoint({
+                    "APPS_BASE_DOMAIN": "apps.example.com",
+                    "MODAL_SANDBOX_ENDPOINT_URL": "https://factory.example.net/",
+                }),
+                "https://factory.example.net",
+            )
+
 class TestSandboxLifetime(unittest.TestCase):
     def test_idle_timeout_equals_the_24_hour_lifetime(self):
         from sandbox.config import IDLE_TIMEOUT_SECS, TIMEOUT_SECS
