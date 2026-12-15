@@ -203,14 +203,20 @@ def default_org() -> str:
 
 
 def resolve_factory_endpoint(extra: dict[str, str] | None = None) -> str:
-    """Public Factory URL from the App Base Domain; direct contributor CLI callers may override it."""
+    """Public Factory Backend URL: the host API origin for the App Base Domain (ADR 0200).
+
+    The apex is served by the Vercel dashboard, which does not route `/launch`, so it is not the endpoint.
+    Direct contributor CLI callers may still override it.
+    """
     values = {**os.environ, **(extra or {})}
     explicit = values.get("MODAL_SANDBOX_ENDPOINT_URL", "").strip()
     if explicit and (values.get("FACTORY_BACKEND_LOCAL") != "1" or values.get("FACTORY_LOCAL_FACTORY") == "1"):
         return explicit.rstrip("/")
     from sandbox.caddy_wildcard import resolve_apps_base_domain
+    from sandbox.host_api import resolve_host_api_origin
     try:
-        return "https://" + resolve_apps_base_domain(values.get("APPS_BASE_DOMAIN"), dotenv=values)
+        base = resolve_apps_base_domain(values.get("APPS_BASE_DOMAIN"), dotenv=values)
+        return resolve_host_api_origin(base, dotenv=values)
     except ValueError:
         return ""
 

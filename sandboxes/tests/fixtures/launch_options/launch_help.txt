@@ -11,8 +11,9 @@ Launch a repository in a Modal Sandbox (Standard Container or Linux VM) with SSH
 options:
   -h, --help            show this help message and exit
   --remote              Delegate execution to the Factory Backend.
-  --endpoint-url URL    Factory Backend endpoint for --remote (default https://<APPS_BASE_DOMAIN>;
-                        MODAL_SANDBOX_ENDPOINT_URL overrides it).
+  --endpoint-url URL    Factory Backend endpoint for --remote (default
+                        https://api.<APPS_BASE_DOMAIN>, the host API; MODAL_SANDBOX_ENDPOINT_URL
+                        overrides it).
   --snapshot SANDBOX_ID
                         Capture a root filesystem snapshot of an active sandbox by ID.
   --from-snapshot IMAGE_ID

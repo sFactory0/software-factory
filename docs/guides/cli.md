@@ -26,7 +26,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | `--from-snapshot <img-id>` | string | `None` | Launch a fresh sandbox from an existing filesystem snapshot image ID. |
 | `--snapshot-ttl <days>` | integer | `30` | Snapshot retention period in days (used with `--snapshot`). |
 | `--terminate` | flag | `False` | Terminate the sandbox immediately after taking a snapshot. |
-| `--endpoint-url` | URL | `https://<APPS_BASE_DOMAIN>` | Factory Backend endpoint for `--remote`; `MODAL_SANDBOX_ENDPOINT_URL` overrides the default for contributor CLI callers, and `--endpoint-url` takes precedence. |
+| `--endpoint-url` | URL | `https://api.<APPS_BASE_DOMAIN>` (host API) | Factory Backend endpoint for `--remote`; `MODAL_SANDBOX_ENDPOINT_URL` overrides the default for contributor CLI callers, and `--endpoint-url` takes precedence. |
 | `--snapshot-timeout` | integer | `180` | Capture timeout in seconds; only valid with `--snapshot`, must be positive. |
 
 ### Launch options

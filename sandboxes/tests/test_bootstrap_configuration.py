@@ -30,7 +30,7 @@ def test_host_endpoint_is_derived_and_local_factory_keeps_its_loopback_url(monke
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     monkeypatch.delenv("FACTORY_LOCAL_FACTORY", raising=False)
     config = {"APPS_BASE_DOMAIN": "apps.example.com", "MODAL_SANDBOX_ENDPOINT_URL": "https://stale.example.com"}
-    assert resolve_factory_endpoint(config) == "https://apps.example.com"
+    assert resolve_factory_endpoint(config) == "https://api.apps.example.com"
     monkeypatch.setenv("FACTORY_LOCAL_FACTORY", "1")
     assert resolve_factory_endpoint({**config, "MODAL_SANDBOX_ENDPOINT_URL": "http://127.0.0.1:8000"}) == "http://127.0.0.1:8000"
 

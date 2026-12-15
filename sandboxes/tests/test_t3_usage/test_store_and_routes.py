@@ -99,7 +99,7 @@ def test_mint_launch_usage_env_supports_host_secret_and_basic_auth_endpoint(monk
         {"APPS_BASE_DOMAIN": "example.com", "T3_USAGE_SECRET": "sec-abc"},
         "alpha-1",
     )
-    assert creds["T3_USAGE_URL"] == "https://example.com/api/t3-usage"
+    assert creds["T3_USAGE_URL"] == "https://api.example.com/api/t3-usage"
     assert decode_usage_token(creds["T3_USAGE_TOKEN"], "sec-abc") == creds["T3_USAGE_WRITER_ID"]
 
     # Off-host Basic auth minting over injected urlopen mock.

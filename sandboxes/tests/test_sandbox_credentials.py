@@ -114,5 +114,6 @@ def test_local_launch_mints_a_credential_for_the_target_repository(monkeypatch, 
         "example-org/my-app", {"FACTORY_BACKEND_LOCAL": "1", "APPS_BASE_DOMAIN": "factory.example.com"}
     )
 
-    assert env["FACTORY_API_URL"] == "https://factory.example.com"
+    # The sandbox reaches the Factory Backend through the host API origin (ADR 0200).
+    assert env["FACTORY_API_URL"] == "https://api.factory.example.com"
     assert store.verify(env["FACTORY_API_TOKEN"]).repository == "example-org/my-app"
