@@ -247,7 +247,12 @@ def build_factory_backend_remote_env(
         if val:
             env_vars[key] = val
 
-    env_vars.setdefault("MODAL_SANDBOX_ENDPOINT_URL", f"https://{base_domain}")
+    # ADR 0200: the apex is the Vercel dashboard, not the Factory Backend. Sandboxes launched from the
+    # host callback the host API origin; staging overrides this with its own host-served origin below.
+    env_vars.setdefault(
+        "MODAL_SANDBOX_ENDPOINT_URL",
+        env_vars.get("FACTORY_HOST_API_ORIGIN") or f"https://api.{base_domain}",
+    )
     prov = resolve_host_software_factory_provenance(root)
     resolved_full = (full_commit or prov.get("SOFTWARE_FACTORY_COMMIT") or "").strip()
     if resolved_full and resolved_full != "unknown":

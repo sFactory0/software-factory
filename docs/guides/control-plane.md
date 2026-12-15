@@ -83,7 +83,7 @@ modal-sandbox --remote --endpoint-url https://<factory-backend-url> \
   --name dev-box --no-cloudflare
 ```
 
-With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://<APPS_BASE_DOMAIN>`. Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI run by the operator authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard. A Development Sandbox never receives that login; Project Record commands use the launch-minted, repository-scoped `FACTORY_API_TOKEN` instead.
+With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://api.<APPS_BASE_DOMAIN>` (the host API). Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI run by the operator authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard. A Development Sandbox never receives that login; Project Record commands use the launch-minted, repository-scoped `FACTORY_API_TOKEN` instead.
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 

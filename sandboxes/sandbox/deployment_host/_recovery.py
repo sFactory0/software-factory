@@ -17,6 +17,7 @@ from sandbox.deployments._configuration import load_snapshot
 from sandbox.deployments._runtime import DeploymentRuntime
 from sandbox.deployments._source import validate_commit
 from sandbox.deployments._kinds import DEPLOY_KINDS
+from sandbox.host_api import resolve_host_api_origin
 from sandbox.resources_deploy import verify_resources_health
 from sandbox.staging_deploy import staging_revision
 from ._locks import remote_target_lock, target_lock
@@ -28,11 +29,12 @@ def _http_json(url: str, auth=None):
     return response.json()
 
 
-def _dashboard_state(values: dict[str, str], commit: str) -> tuple[dict, dict]:
+def _dashboard_state(values: dict[str, str], commit: str, *, runtime=None) -> tuple[dict, dict]:
     domain = resolve_apps_base_domain(None, dotenv=values)
     auth = (values["WEB_UI_USERNAME"], values["WEB_UI_PASSWORD"])
-    backend = _http_json(f"https://{domain}/api/version", auth=auth)
-    health = _http_json(f"https://{domain}/api/health")
+    api_origin = resolve_host_api_origin(domain, dotenv=values)
+    runtime = runtime or DeploymentRuntime(lambda _line: None)
+    backend = _http_json(f"{api_origin}/api/version", auth=auth)
     if backend.get("commit") != commit:
         raise RuntimeError(f"Factory Backend reports {backend.get('commit')!r}; expected {commit!r}.")
     if backend.get("dirty") or not backend.get("maintenance_tracking"):
@@ -41,17 +43,19 @@ def _dashboard_state(values: dict[str, str], commit: str) -> tuple[dict, dict]:
             f"Factory Backend reports {state}; deploy it cleanly from the operator machine or Factory Host "
             f"with `modal-sandbox infra dashboard --commit {commit}` before recovering."
         )
-    if health.get("dashboard_commit") != commit:
-        raise RuntimeError(f"Factory Dashboard reports {health.get('dashboard_commit')!r}; expected {commit!r}.")
-    return backend, health
+    # The apex is the Vercel dashboard (ADR 0200); read the host fallback container the job replaced.
+    reported = runtime.host_dashboard_commit()
+    if reported != commit:
+        raise RuntimeError(f"Factory Dashboard reports {reported!r}; expected {commit!r}.")
+    return backend, {"dashboard_commit": reported}
 
 
-def _wait_dashboard(values: dict[str, str], commit: str, timeout: float = 180):
+def _wait_dashboard(values: dict[str, str], commit: str, timeout: float = 180, *, runtime=None):
     end = time.monotonic() + timeout
     last_error = None
     while time.monotonic() < end:
         try:
-            return _dashboard_state(values, commit)
+            return _dashboard_state(values, commit, runtime=runtime)
         except (httpx.HTTPError, RuntimeError, ValueError) as exc:
             last_error = exc
             time.sleep(3)
@@ -71,20 +75,20 @@ def _recover_dashboard(record, values, outcome):
             raise RuntimeError("Finalization requires the desired Factory Backend revision to be live.")
         runtime.verify_backend(desired)
         try:
-            _dashboard_state(values, desired)
+            _dashboard_state(values, desired, runtime=runtime)
         except (httpx.HTTPError, RuntimeError, ValueError):
             with tempfile.TemporaryDirectory(prefix="factory-recover-") as tmp:
                 source = runtime.checkout(Path(tmp) / "release", desired)
                 runtime.ensure_images(desired)
                 runtime.deploy_dashboard(source, desired)
-        _wait_dashboard(values, desired)
+        _wait_dashboard(values, desired, runtime=runtime)
         return "finalized"
 
     previous = record.previous_commit
     if not previous and record.status in {"queued", "cloning", "building", "draining"} and outcome == "failed":
         if current is None:
             raise RuntimeError("Verify or restore the existing backend before clearing this interrupted job.")
-        _wait_dashboard(values, current)
+        _wait_dashboard(values, current, runtime=runtime)
         return "failed"
     if not previous or record.dashboard_only:
         raise RuntimeError("This record lacks a complete previous-release checkpoint for automatic restoration.")
@@ -102,13 +106,13 @@ def _recover_dashboard(record, values, outcome):
                 runtime.verify_backend(previous)
             runtime.ensure_images(previous)
             runtime.deploy_dashboard(source, previous)
-        _wait_dashboard(values, previous)
+        _wait_dashboard(values, previous, runtime=runtime)
         return "restored"
 
     if outcome == "failed":
         if current != previous:
             raise RuntimeError("A failed outcome is safe only when the prior Factory Backend revision is live.")
-        _wait_dashboard(values, previous)
+        _wait_dashboard(values, previous, runtime=runtime)
         return "failed"
     raise ValueError("Unsupported dashboard recovery outcome")
 
