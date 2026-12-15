@@ -624,7 +624,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/ai-tooling.md"
-    adrs: ["0189", "0190", "0206"]
+    adrs: ["0189", "0190", "0206", "0214"]
     terms: ["Workstation Context", "Development Sandbox"]
     related: ["ui-factory-sandboxes-page", "ui-sandbox-dialog-components"]
 
