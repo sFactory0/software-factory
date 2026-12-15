@@ -119,6 +119,12 @@ Tick issues to select them; the selection survives **Load more** and **Refresh**
 
 The template lives in **Factory Settings → Prompts → Work on Issues**, shared by every operator and every repository. `{{issues}}` becomes one `- #N Title — URL` line per issue (appended at the end when the placeholder is missing); issue bodies are left for the agent to read with `gh`. The default asks the agent to handle the issues in order, one commit each, skip unclear ones with a reason, and open one pull request with a `Closes #N` line per finished issue. **Reset to default** restores it, and an empty template cannot be saved. See [ADR 0123](../docs/adr/0123-scratchpad-issue-selection-and-work-on-issues-template.md).
 
+## Installable App (PWA)
+
+The Factory Dashboard installs to a phone or desktop home screen with its own icon and a standalone window ([ADR 0213](../docs/adr/0213-factory-dashboard-installs-as-a-pwa.md)). The header's **Install app** button starts the browser's install prompt where one is offered, and shows the Share sheet steps on iPhone and iPad Safari or **File → Add to Dock** on macOS Safari. Installation requires HTTPS or localhost, so the Factory Host's plain-HTTP fallback works as a tab only.
+
+The manifest, service worker, offline page, and icons carry no Factory data and are the only paths exempt from Basic Auth. The service worker handles one case: a page navigation that cannot reach the network shows **Connection unavailable** with a **Retry** link, and it caches only `/offline.html`. It never caches dashboard pages, `/api/` responses, or assets, and registers no push, background sync, or periodic sync handlers, so reconnecting contacts no provider ([ADR 0199](../docs/adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md)). Installed-window CSS keeps the header and content inside the iOS safe areas.
+
 ## Testing
 
 The **Testing** page runs a recorded live end-to-end suite of a factory component and keeps each report until an operator deletes it (ADR 0183). Version 1 offers one suite: **Automations · Live Issues**, the same journey as `pnpm --dir dashboard/apps/web verify:automation-e2e`.

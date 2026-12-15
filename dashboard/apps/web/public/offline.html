@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <meta name="robots" content="noindex" />
+    <title>Connection unavailable - Factory Dashboard</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        box-sizing: border-box;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+          max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        background: #faf9f5;
+        color: #141413;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main {
+        max-width: 28rem;
+        text-align: center;
+      }
+      .logo {
+        width: 56px;
+        height: 56px;
+        display: block;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 1.25rem 0 0.5rem;
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        color: #6c6a64;
+        line-height: 1.5;
+      }
+      .retry {
+        display: inline-block;
+        padding: 0.625rem 1.25rem;
+        border-radius: 0.5rem;
+        background: #cc785c;
+        color: #ffffff;
+        font-weight: 500;
+        text-decoration: none;
+      }
+      .retry:hover {
+        background: #a9583e;
+      }
+      .retry:focus-visible {
+        outline: 2px solid #cc785c;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg class="logo" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+        <rect width="32" height="32" rx="8" fill="#cc785c" />
+        <path d="M16 7.5 7.5 11.75 16 16l8.5-4.25L16 7.5Z" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M7.5 16 16 20.25 24.5 16" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M7.5 20.25 16 24.5l8.5-4.25" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <h1>Connection unavailable</h1>
+      <p>
+        The Factory Dashboard cannot reach the network. It keeps no data for offline use, so the
+        page loads again from the Factory once the connection returns.
+      </p>
+      <a class="retry" href="">Retry</a>
+    </main>
+  </body>
+</html>
