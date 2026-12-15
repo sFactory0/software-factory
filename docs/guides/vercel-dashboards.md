@@ -1,15 +1,15 @@
 # Vercel Dashboard Releases
 
-The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Vercel projects released explicitly at a pinned commit. This guide records the release path and the Vercel quota and limits that apply to it.
+The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Vercel projects released together at a pinned commit. The combined **Deploy Factory Dashboard** job submits and verifies both Vercel deployments after the host Factory Backend and fallback are verified; `modal-sandbox infra dashboards` remains the explicit manual release, record, refresh, and recovery path. This guide records the release path and the Vercel quota and limits that apply to it.
 
 > **Provider facts verified 2026-12-13.** The values and links below were checked against Vercel's official documentation on that date. Re-check them before relying on them later; provider limits change.
 
 ## What a release does
 
-`modal-sandbox infra dashboards --deploy --commit <40-character-commit>`:
+`modal-sandbox infra dashboards --deploy --commit <40-character-commit>` (and the combined Deployment Backend dashboard job) does the following:
 
 1. Validates the full commit and writes `NEXT_PUBLIC_DASHBOARD_COMMIT` to both Vercel projects.
-2. Exports the commit's tracked files with `git archive` into an empty temporary tree (`sandboxes/sandbox/vercel/_source.py`).
+2. Exports the commit's tracked files with `git archive` into an empty temporary tree (`sandboxes/sandbox/vercel/_source.py`); inside the Factory Backend container, which has no repository history, it downloads the exact pinned GitHub commit tarball with `GH_TOKEN`.
 3. Runs `vercel deploy --prod --yes --no-wait --json --project <id> --build-env NEXT_PUBLIC_DASHBOARD_COMMIT=<commit> --meta factoryCommit=<commit>` once for `factory-dashboard` and once for `factory-deployer` (`sandboxes/sandbox/vercel/_source.py`).
 4. Saves one release record. `--refresh` verifies both production domains; `--status` reads the saved record without contacting Vercel.
 

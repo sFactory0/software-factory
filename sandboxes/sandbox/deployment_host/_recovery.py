@@ -82,6 +82,8 @@ def _recover_dashboard(record, values, outcome):
                 runtime.ensure_images(desired)
                 runtime.deploy_dashboard(source, desired)
         _wait_dashboard(values, desired, runtime=runtime)
+        if hasattr(runtime, "release_vercel_dashboards"):
+            runtime.release_vercel_dashboards(desired)
         return "finalized"
 
     previous = record.previous_commit

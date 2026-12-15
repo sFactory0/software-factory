@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 import json
 import re
 import time
@@ -61,6 +62,26 @@ def _repo(value: str) -> str:
     return clean
 
 
+def _timestamp(value: Any) -> float:
+    """Reads a legacy REAL or ISO-text timestamp from the connection row."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value or "").strip()
+    if not text:
+        return 0.0
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return 0.0
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.timestamp()
+
+
 class VercelStore:
     """One Factory Host's Vercel connection and the latest deployment of each linked project."""
 
@@ -84,8 +105,8 @@ class VercelStore:
             "teams": json.loads(row["teams"] or "[]"),
             "access_token": row["access_token"],
             "refresh_token": row["refresh_token"],
-            "expires_at": float(row["expires_at"]),
-            "updated": float(row["updated"]),
+            "expires_at": _timestamp(row["expires_at"]),
+            "updated": _timestamp(row["updated"]),
         }
 
     def save_connection(

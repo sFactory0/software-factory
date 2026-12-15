@@ -1,6 +1,6 @@
 # ADR 0203: The Vercel Dashboards Are Not Connected to GitHub and Release Through the Vercel CLI
 
-**Status**: Accepted and implemented 2026-12-13 (builds on [ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md) and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md); amends ADR 0200 decision 7 and its live-verification note).
+**Status**: Accepted and implemented 2026-12-13 (builds on [ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md) and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md); amends ADR 0200 decision 7 and its live-verification note; amended 2026-12-15 by [ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md#amendment-2026-12-15-the-combined-dashboard-job-releases-the-vercel-dashboards), which makes the combined Deployment Backend job submit and verify these same source-upload releases).
 
 ADR 0200's live cutover used the Vercel CLI because the connected Vercel account had no GitHub Login Connection. The `infra dashboards --deploy` command assumed both dashboard projects were Git-linked, so it refused with "Vercel project … is not connected to a GitHub repository." Connecting the projects to GitHub would give Vercel a standing repository integration that the Factory does not need and would make release behavior depend on a second provider connection. The Factory already has an explicit Vercel connection and a pinned commit; the release uses them.
 

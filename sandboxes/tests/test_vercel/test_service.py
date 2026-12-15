@@ -177,6 +177,22 @@ def test_an_expired_access_token_is_refreshed_before_a_project_call(tmp_path):
     assert any((call[4] or {}).get("Authorization") == "Bearer access-2" for call in transport.calls)
 
 
+def test_connection_reads_a_legacy_iso_updated_timestamp(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "factory.db"
+    store = VercelStore(str(path))
+    connected(store)
+    with sqlite3.connect(path) as database:
+        database.execute(
+            "UPDATE vercel_connection SET updated = ? WHERE id = 1",
+            ("2026-12-13T16:20:28.479413+00:00",),
+        )
+    row = store.connection()
+    assert row is not None
+    assert isinstance(row["updated"], float) and row["updated"] > 0
+
+
 def test_a_link_must_match_the_repository_and_a_bare_project_is_refused(tmp_path):
     project = {**PROJECT, "link": {**PROJECT["link"], "repo": "other-app"}}
     transport = FakeTransport(lambda method, url, form, body, headers: (200, project))

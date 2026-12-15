@@ -22,6 +22,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
+
 from sandbox.vercel._service import VercelError
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -61,6 +63,67 @@ def export_commit(repository_root: Path, commit: str, destination: Path) -> None
         raise VercelError(f"The commit's source archive could not be extracted ({exc.__class__.__name__}).") from None
 
 
+def export_github_commit(
+    commit: str,
+    destination: Path,
+    *,
+    token: str,
+    org: str,
+    repo: str | None = None,
+    http_client: httpx.Client | None = None,
+) -> None:
+    """Export one exact commit from GitHub when the caller has no local checkout."""
+    if not _COMMIT.fullmatch(commit or ""):
+        raise VercelError("A full 40-character commit is required for a dashboard release.", status=400)
+    if not token.strip() or not org.strip():
+        raise VercelError("GitHub access is required to export the dashboard source.", status=503)
+    if repo is None:
+        from sandbox.provenance import FACTORY_REPOSITORY_NAME
+
+        repo = FACTORY_REPOSITORY_NAME
+    destination.mkdir(parents=True, exist_ok=True)
+    if any(destination.iterdir()):
+        raise VercelError("The dashboard source directory must be empty before the commit is exported.", status=500)
+    url = f"https://api.github.com/repos/{org}/{repo}/tarball/{commit}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "software-factory-vercel-dashboard",
+    }
+    own_client = http_client is None
+    client = http_client or httpx.Client(timeout=120, follow_redirects=True)
+    try:
+        response = client.get(url, headers=headers, timeout=120, follow_redirects=True)
+    except httpx.HTTPError as exc:
+        raise VercelError(f"GitHub could not export commit {commit} for the dashboard release ({type(exc).__name__}).") from None
+    finally:
+        if own_client:
+            client.close()
+    if response.status_code == 404:
+        raise VercelError(
+            f"Commit {commit} is not available in {org}/{repo}; fetch it, then retry the release.",
+            status=404,
+        )
+    if response.status_code >= 400:
+        raise VercelError(
+            f"GitHub refused the dashboard source export for {commit} (HTTP {response.status_code}).",
+            status=502,
+        )
+    try:
+        with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
+            with tempfile.TemporaryDirectory(prefix="factory-vercel-github-") as temporary:
+                root = Path(temporary)
+                archive.extractall(root, filter="data")
+                entries = [entry for entry in root.iterdir()]
+                if len(entries) != 1 or not entries[0].is_dir():
+                    raise VercelError("The GitHub source archive did not contain one root folder.", status=502)
+                for child in entries[0].iterdir():
+                    shutil.move(str(child), str(destination / child.name))
+    except (tarfile.TarError, OSError) as exc:
+        raise VercelError(f"The GitHub source archive could not be extracted ({type(exc).__name__}).") from exc
+
+
 def cli_command() -> list[str]:
     """The installed Vercel CLI, an explicit override, or a pinned npx fallback."""
     override = (os.environ.get("VERCEL_CLI") or "").strip()
@@ -87,12 +150,14 @@ class VercelCliSource:
         scope: str | None = None,
         runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
         environment: Mapping[str, str] | None = None,
+        exporter: Callable[[str, Path], None] | None = None,
     ):
         self.repository_root = repository_root
         self.token = token
         self.scope = scope
         self.runner = runner
         self.environment = environment
+        self.exporter = exporter
 
     def deploy(self, commit: str, project_id: str) -> SourceDeployment:
         command = [
@@ -120,7 +185,10 @@ class VercelCliSource:
         }
         with tempfile.TemporaryDirectory(prefix="factory-vercel-source-") as temporary:
             tree = Path(temporary)
-            export_commit(self.repository_root, commit, tree)
+            if self.exporter is not None:
+                self.exporter(commit, tree)
+            else:
+                export_commit(self.repository_root, commit, tree)
             result = self.runner(
                 command,
                 cwd=tree,
