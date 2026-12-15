@@ -9,7 +9,9 @@ from typing import Any
 
 from sandbox.env_store import resolve_gh_org, resolve_gh_token
 from sandbox.vercel._client import VercelApi, VercelApiError
+from sandbox.vercel._credentials import VercelCredentials
 from sandbox.vercel._device import DeviceFlow, Transport, VercelAuthError
+from sandbox.vercel._errors import VercelError
 from sandbox.vercel._github import (
     FACTORY_IMAGE_WORKFLOW,
     GitHubRepoFiles,
@@ -18,15 +20,6 @@ from sandbox.vercel._github import (
     with_automatic_deployments_disabled,
 )
 from sandbox.vercel._models import VercelRecordError, hosting_public, valid_commit
-
-
-class VercelError(RuntimeError):
-    """A Vercel Hosting action failed; the message is safe to show and never holds a token."""
-
-    def __init__(self, message: str, *, status: int = 502, code: str | None = None):
-        super().__init__(message)
-        self.status = status
-        self.code = code
 
 
 def _iso(value: float | None) -> str | None:
@@ -67,6 +60,7 @@ class VercelService:
         self.github = github or (lambda token: GitHubRepoFiles(token))
         self.clock = clock
         self.device = DeviceFlow(transport, clock=clock)
+        self.credentials = VercelCredentials(self.store, device=self.device, clock=clock)
 
     # ---- connection and sign-in -------------------------------------------------------------------
 
@@ -443,24 +437,7 @@ class VercelService:
         return self._access_token()
 
     def _access_token(self) -> str:
-        connection = self.store.connection()
-        if connection is None:
-            raise VercelError("Vercel is not connected.", status=401, code="not_connected")
-        if connection["expires_at"] > self.clock() + 60:
-            return connection["access_token"]
-        if not connection["refresh_token"]:
-            raise VercelError("Vercel sign-in expired. Reconnect in Settings.", status=401, code="expired")
-        try:
-            status, body = self.device.refresh(connection["refresh_token"])
-        except VercelAuthError as exc:
-            raise VercelError(str(exc), status=502) from None
-        if status != 200 or not isinstance(body.get("access_token"), str):
-            raise VercelError("Vercel sign-in expired. Reconnect in Settings.", status=401, code="expired")
-        self.store.set_tokens(
-            str(body["access_token"]), body.get("refresh_token") or connection["refresh_token"],
-            self.clock() + int(body.get("expires_in") or 3600),
-        )
-        return str(body["access_token"])
+        return self.credentials.access_token()
 
     def _api(self, connection: dict[str, Any] | None = None) -> VercelApi:
         connection = connection or self.store.connection()

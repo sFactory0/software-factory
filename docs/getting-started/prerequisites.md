@@ -55,7 +55,7 @@ For dashboard launches, save your SSH public key under Factory Settings → Host
 
 Use the installed [Local Factory](../guides/local-factory.md) and its setup page, or a contributor Local Factory from the section above. In either dashboard, add a Modal Profile and runtime GitHub access under Factory Settings → Connections, save your SSH public key under Host Defaults, and add Provider Sign-ins under Factory Settings → Providers. The Builder's Setup Checklist explains missing optional Connections.
 
-To deploy a Factory Host instead, copy `.env.example` to `.env` and fill the Bootstrap Configuration: dashboard login, domain, explicit SSH host/key, deployment GitHub access, DNS and Factory Docs credentials. Runtime Connections are configured after the dashboard is reachable. `GHCR_TOKEN` is optional for public images.
+To deploy a Factory Host instead, copy `.env.example` to `.env` and fill the Bootstrap Configuration: dashboard login, domain, explicit SSH host/key, deployment GitHub access, DNS credentials, and Factory Docs project selection once the Vercel project exists. Runtime Connections, including Vercel, are configured after the dashboard is reachable. `GHCR_TOKEN` is optional for public images.
 
 Direct CLI launches without `--remote` are contributor-only. Their optional variables are documented under [local development](../reference/environment.md#local-development-and-migration-seeds), rather than in the bootstrap template. For sandbox application ingress, without a Cloudflare token, sandbox startup skips its tunnel.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Build & Deploy Factory Docs to Cloudflare Pages
+# Temporary rollback: Build & Deploy Factory Docs to Cloudflare Pages
+# Factory Docs is hosted on Vercel; this script is retained only for rollback.
 # ==============================================================================
 set -euo pipefail
 

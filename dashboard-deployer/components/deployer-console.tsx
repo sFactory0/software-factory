@@ -710,14 +710,14 @@ export function DeployerConsole() {
 
         <DeployStackSection
           eyebrowIcon={<BookOpen className="w-3.5 h-3.5" />}
-          eyebrow="Target Cloudflare Pages Stack"
+          eyebrow="Target Vercel Project"
           title="Factory Docs"
           description={
             <>
               Clones the latest <span className="font-mono text-ink">main</span> branch from GitHub
               through Deployment Backend, builds{" "}
               <span className="font-mono text-ink">docs/</span> with Zensical, and publishes to
-              Cloudflare Pages at <span className="font-mono text-ink">{docsDomain}</span>.
+              Vercel at <span className="font-mono text-ink">{docsDomain}</span>.
             </>
           }
           buttonLabel="Deploy Factory Docs"

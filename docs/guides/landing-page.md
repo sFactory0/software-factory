@@ -41,10 +41,10 @@ Defaults and overrides:
 | Pages project | `software-factory-landing` | `CLOUDFLARE_LANDING_PAGES_PROJECT` |
 | Pages branch | `main` | `CLOUDFLARE_LANDING_PAGES_BRANCH` |
 
-`CLOUDFLARE_PAGES_PROJECT` and `CLOUDFLARE_PAGES_BRANCH` belong to Factory Docs and are ignored by this script. If a custom landing project was previously selected with the docs key, set `CLOUDFLARE_LANDING_PAGES_PROJECT` before the next deploy.
+`CLOUDFLARE_PAGES_PROJECT` and `CLOUDFLARE_PAGES_BRANCH` are retained for the temporary Factory Docs Cloudflare Pages rollback script and are ignored by this landing script. If a custom landing project was previously selected with the docs key, set `CLOUDFLARE_LANDING_PAGES_PROJECT` before the next deploy.
 
 `./scripts/deploy-landing.sh --dry-run` prints the exact upload command and exits without checking credentials or uploading.
 
 ## Expected hosting
 
-The expected Cloudflare Pages project is `software-factory-landing`, so a deploy prints its `https://<deployment>.software-factory-landing.pages.dev` URL and the project URL `https://software-factory-landing.pages.dev`. The public domain is not yet decided and no custom domain is attached by this script; treat the `pages.dev` project URL as the only deployment address until that decision is made. The separate Factory Docs project and custom-domain setup are covered in [Deploying Documentation](deploying-documentation.md) and [ADR 0100](../adr/0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md).
+The expected Cloudflare Pages project is `software-factory-landing`, so a deploy prints its `https://<deployment>.software-factory-landing.pages.dev` URL and the project URL `https://software-factory-landing.pages.dev`. The public domain is not yet decided and no custom domain is attached by this script; treat the `pages.dev` project URL as the only deployment address until that decision is made. The separate Factory Docs Vercel project and custom-domain setup are covered in [Deploying Documentation](deploying-documentation.md) and [ADR 0100](../adr/0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md).

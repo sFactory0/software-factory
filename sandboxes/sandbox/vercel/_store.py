@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS vercel_deployments (
     created REAL NOT NULL,
     updated REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS vercel_token_refresh (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    owner TEXT NOT NULL,
+    lease_until REAL NOT NULL,
+    updated REAL NOT NULL
+);
 """
 
 
@@ -90,9 +96,8 @@ class VercelStore:
         self.path = str(self.database.path)
         self.database.register_schema("vercel", _SCHEMA, migrate=_migrate)
 
-    def connection(self) -> dict[str, Any] | None:
-        with self.database.read() as db:
-            row = db.execute("SELECT * FROM vercel_connection WHERE id = 1").fetchone()
+    @staticmethod
+    def _connection(row) -> dict[str, Any] | None:
         if row is None:
             return None
         return {
@@ -108,6 +113,11 @@ class VercelStore:
             "expires_at": _timestamp(row["expires_at"]),
             "updated": _timestamp(row["updated"]),
         }
+
+    def connection(self) -> dict[str, Any] | None:
+        with self.database.read() as db:
+            row = db.execute("SELECT * FROM vercel_connection WHERE id = 1").fetchone()
+        return self._connection(row)
 
     def save_connection(
         self,
@@ -158,6 +168,7 @@ class VercelStore:
                 ),
             )
             db.execute("DELETE FROM vercel_sign_in WHERE id = 1")
+            db.execute("DELETE FROM vercel_token_refresh WHERE id = 1")
         return self.connection() or {}
 
     def set_team(self, team: dict[str, Any] | None) -> None:
@@ -173,11 +184,72 @@ class VercelStore:
                 "UPDATE vercel_connection SET access_token=?, refresh_token=?, expires_at=?, updated=? WHERE id=1",
                 (access_token, refresh_token, float(expires_at), time.time()),
             )
+            db.execute("DELETE FROM vercel_token_refresh WHERE id = 1")
+
+    def claim_token_refresh(
+        self, owner: str, *, fresh_after: float, now: float, lease_until: float,
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Return fresh, claimed, waiting, or missing under one short write transaction."""
+        with self.database.transaction() as db:
+            row = db.execute("SELECT * FROM vercel_connection WHERE id = 1").fetchone()
+            connection = self._connection(row)
+            if connection is None:
+                return "missing", None
+            if connection["expires_at"] > fresh_after:
+                return "fresh", connection
+            lease = db.execute("SELECT owner, lease_until FROM vercel_token_refresh WHERE id = 1").fetchone()
+            if lease is not None and lease["owner"] != owner and float(lease["lease_until"]) > now:
+                return "waiting", connection
+            db.execute(
+                """
+                INSERT INTO vercel_token_refresh (id, owner, lease_until, updated)
+                VALUES (1, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    owner=excluded.owner, lease_until=excluded.lease_until, updated=excluded.updated
+                """,
+                (owner, float(lease_until), float(now)),
+            )
+            return "claimed", connection
+
+    def commit_token_refresh(
+        self,
+        owner: str,
+        *,
+        expected_access: str,
+        expected_refresh: str,
+        access_token: str,
+        refresh_token: str,
+        expires_at: float,
+    ) -> dict[str, Any] | None:
+        """Save refreshed tokens if this owner still holds the lease and the tokens have not moved."""
+        with self.database.transaction() as db:
+            row = db.execute("SELECT * FROM vercel_connection WHERE id = 1").fetchone()
+            if row is None:
+                db.execute("DELETE FROM vercel_token_refresh WHERE id = 1 AND owner = ?", (owner,))
+                return None
+            lease = db.execute("SELECT owner FROM vercel_token_refresh WHERE id = 1").fetchone()
+            if lease is None or lease["owner"] != owner:
+                return self._connection(row)
+            if row["access_token"] != expected_access or (row["refresh_token"] or "") != expected_refresh:
+                db.execute("DELETE FROM vercel_token_refresh WHERE id = 1 AND owner = ?", (owner,))
+                return self._connection(row)
+            db.execute(
+                "UPDATE vercel_connection SET access_token=?, refresh_token=?, expires_at=?, updated=? WHERE id=1",
+                (access_token, refresh_token, float(expires_at), time.time()),
+            )
+            db.execute("DELETE FROM vercel_token_refresh WHERE id = 1 AND owner = ?", (owner,))
+            updated = db.execute("SELECT * FROM vercel_connection WHERE id = 1").fetchone()
+            return self._connection(updated)
+
+    def release_token_refresh(self, owner: str) -> None:
+        with self.database.transaction() as db:
+            db.execute("DELETE FROM vercel_token_refresh WHERE id = 1 AND owner = ?", (owner,))
 
     def clear_connection(self) -> None:
         with self.database.transaction() as db:
             db.execute("DELETE FROM vercel_connection WHERE id = 1")
             db.execute("DELETE FROM vercel_sign_in WHERE id = 1")
+            db.execute("DELETE FROM vercel_token_refresh WHERE id = 1")
 
     def attempt(self) -> dict[str, Any] | None:
         with self.database.read() as db:

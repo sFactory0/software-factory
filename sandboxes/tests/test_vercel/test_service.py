@@ -177,6 +177,52 @@ def test_an_expired_access_token_is_refreshed_before_a_project_call(tmp_path):
     assert any((call[4] or {}).get("Authorization") == "Bearer access-2" for call in transport.calls)
 
 
+def test_two_store_instances_share_one_coordinated_refresh(tmp_path):
+    import threading
+
+    from sandbox.vercel._credentials import VercelCredentials
+
+    joined = threading.Event()
+    release = threading.Event()
+    token_calls = []
+
+    def handler(method, url, form, body, headers):
+        cleaned = url.split("?")[0]
+        if cleaned == DISCOVERY_URL:
+            return 200, DISCOVERY
+        if cleaned.endswith("/login/oauth/token"):
+            token_calls.append(form)
+            joined.set()
+            release.wait(timeout=5)
+            return 200, {"access_token": "access-shared", "refresh_token": "refresh-shared", "expires_in": 3600}
+        raise AssertionError(f"unexpected {method} {url}")
+
+    path = str(tmp_path / "factory.db")
+    first_store = VercelStore(path)
+    second_store = VercelStore(path)
+    connected(first_store, expires_at=1000.0)
+    transport = FakeTransport(handler)
+    first = VercelCredentials(first_store, transport=transport, clock=lambda: 2000.0, wait_interval=0.01)
+    second = VercelCredentials(second_store, transport=transport, clock=lambda: 2000.0, wait_interval=0.01)
+    result = {}
+
+    def run_first():
+        result["first"] = first.access_token()
+
+    thread = threading.Thread(target=run_first)
+    thread.start()
+    assert joined.wait(timeout=5)
+    started = threading.Thread(target=lambda: result.setdefault("second", second.access_token()))
+    started.start()
+    release.set()
+    thread.join(timeout=5)
+    started.join(timeout=5)
+
+    assert result == {"first": "access-shared", "second": "access-shared"}
+    assert len(token_calls) == 1
+    assert VercelStore(path).connection()["refresh_token"] == "refresh-shared"
+
+
 def test_connection_reads_a_legacy_iso_updated_timestamp(tmp_path):
     import sqlite3
 

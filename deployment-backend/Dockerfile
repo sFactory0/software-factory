@@ -7,7 +7,7 @@ COPY --from=node /usr/local/ /usr/local/
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git openssh-client ca-certificates age \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install --global wrangler@4
+    && npm install --global wrangler@4 vercel@69.1.0
 COPY pyproject.toml readme.md ./
 COPY sandboxes ./sandboxes
 RUN pip install --no-cache-dir .

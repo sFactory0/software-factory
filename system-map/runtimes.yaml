@@ -113,9 +113,9 @@ entries:
 
   - id: run-factory-docs
     name: Factory Docs
-    kind: cloudflare-pages
-    summary: "The public documentation site built from the Markdown in `docs/` and published to Cloudflare Pages by a Deployment Backend job."
-    code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/scripts/deploy-docs.sh", "mkdocs.yml"]
+    kind: vercel-project
+    summary: "The public documentation site built from the Markdown in `docs/` on the Factory Host and published as a Vercel prebuilt static deployment by the Deployment Backend docs worker through the shared host-side Vercel connection; Cloudflare Pages is retained temporarily for rollback."
+    code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/sandbox/vercel/_docs.py", "sandboxes/sandbox/vercel/_static.py", "sandboxes/sandbox/vercel/_credentials.py", "mkdocs.yml"]
     docs: ["docs/guides/deploying-documentation.md"]
     adrs: ["0100", "0112", "0185", "0211"]
     terms: ["Factory Docs"]

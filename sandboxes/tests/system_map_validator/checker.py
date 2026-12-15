@@ -14,7 +14,7 @@ MAP_DIR = "system-map"
 SECTION_KINDS = {
     "entry-points": (
         "subsystem", "cli", "http-api", "mcp", "worker", "sandbox-entrypoint",
-        "cloudflare", "ci-workflow", "compose-stack", "web-app",
+        "cloudflare", "vercel-project", "ci-workflow", "compose-stack", "web-app",
     ),
     "ui": ("page-family", "component-family", "shell"),
     "auth": (

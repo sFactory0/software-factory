@@ -1,6 +1,6 @@
 # Vercel Dashboard Releases
 
-The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Vercel projects released together at a pinned commit. The combined **Deploy Factory Dashboard** job submits and verifies both Vercel deployments after the host Factory Backend and fallback are verified; `modal-sandbox infra dashboards` remains the explicit manual release, record, refresh, and recovery path. This guide records the release path and the Vercel quota and limits that apply to it.
+The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Vercel projects released together at a pinned commit. The combined **Deploy Factory Dashboard** job submits and verifies both Vercel deployments after the host Factory Backend and fallback are verified; `modal-sandbox infra dashboards` remains the explicit manual release, record, refresh, and recovery path. This guide records the release path and the Vercel quota and limits that apply to it. **Factory Docs** has its own Vercel project and prebuilt release path through the shared host-side Vercel connection; see [deploying documentation](deploying-documentation.md).
 
 > **Provider facts verified 2026-12-13.** The values and links below were checked against Vercel's official documentation on that date. Re-check them before relying on them later; provider limits change.
 

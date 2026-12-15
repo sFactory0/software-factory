@@ -65,6 +65,12 @@ The independence rule above still holds. Activation merges the SSH fields into t
 
 These rules govern the same code and are unchanged:
 
-- **Factory Docs publishes to Cloudflare Pages, and nothing else hosts it.** The Factory Docs job clones the pinned commit, runs `zensical build --strict`, and uploads to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` ([ADR 0100](0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md)).
+- **Factory Docs publishes to Cloudflare Pages, and nothing else hosts it.** The Factory Docs job clones the pinned commit, runs `zensical build --strict`, and uploads to Cloudflare Pages at `https://docs.<APPS_BASE_DOMAIN>` ([ADR 0100](0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md)). This rule is superseded by the 2026-12-15 amendment below.
 - **A deployment packages the pinned commit only.** The operator's local working tree is never packaged, and there is no dirty-tree override, so an uncommitted local change cannot reach a deployment ([ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md)).
 - **Pure read-only routes bypass maintenance admission.** `sandboxes/sandbox/deployments/_admission.py` holds the allowlist and `MaintenanceMiddleware` lets those requests through without an admission ticket; state-mutating routes and lazy-caching reads stay gated. Admission tracking is what keeps a backend replacement safe, so a new read route is added there only when it cannot write.
+
+## Amendment (2026-12-15): Factory Docs publishes to Vercel through the shared Vercel connection
+
+The Cloudflare-only hosting rule is replaced by the 2026-12-15 amendment to [ADR 0100](0100-cloudflare-documentation-deployer-and-modal-docs-retirement.md): the independent Factory Docs job keeps its strict pinned-commit Zensical build on the Factory Host and publishes a Vercel Build Output API v3 prebuilt upload to a dedicated Vercel project at `https://docs.<APPS_BASE_DOMAIN>`.
+
+The independence rule still holds. The docs worker does not call the Factory Backend HTTP API. It mounts the Factory Host state directory read-write solely to use the shared host-side Vercel credential module against the existing connection in `factory.db`, including coordinated token refresh under a SQLite lease when the Factory Backend is stopped. The Vercel token is never placed in configuration snapshots; the other workers receive no Vercel token or shared credential mount. Cloudflare Pages is retained temporarily for rollback.

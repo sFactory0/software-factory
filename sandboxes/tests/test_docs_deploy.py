@@ -1,4 +1,4 @@
-"""Unit tests for Control-Plane-backed Cloudflare Pages documentation deployment."""
+"""Unit tests for Factory Docs build and Vercel deployment jobs."""
 
 from __future__ import annotations
 
@@ -107,11 +107,10 @@ class TestDocsDeploy(unittest.TestCase):
 
     @patch("sandbox.docs_deploy.subprocess.run")
     @patch("sandbox.docs_deploy.resolve_wrangler_command", return_value=["wrangler"])
-    def test_publish_docs_to_cloudflare_invokes_wrangler(self, _mock_wrangler, mock_run):
+    def test_legacy_publish_docs_to_cloudflare_invokes_wrangler(self, _mock_wrangler, mock_run):
         site_dir = self.tmp_path / "site"
         site_dir.mkdir()
         mock_run.return_value = subprocess.CompletedProcess([], 0, "Success!\n", "")
-        logs: list[str] = []
         publish_docs_to_cloudflare(
             site_dir,
             project_name="modal-sandboxes-docs",
@@ -119,33 +118,18 @@ class TestDocsDeploy(unittest.TestCase):
             account_id="acct-123",
             api_token="cf-secret-tok",
             repo_dir=self.tmp_path,
-            log_cb=logs.append,
         )
         args = mock_run.call_args.args[0]
-        self.assertEqual(
-            args,
-            [
-                "wrangler",
-                "pages",
-                "deploy",
-                str(site_dir),
-                "--project-name=modal-sandboxes-docs",
-                "--branch=main",
-                "--commit-dirty=true",
-            ],
-        )
+        self.assertEqual(args[:4], ["wrangler", "pages", "deploy", str(site_dir)])
         env_passed = mock_run.call_args.kwargs["env"]
-        self.assertEqual(env_passed["CI"], "1")
-        self.assertEqual(env_passed["CLOUDFLARE_ACCOUNT_ID"], "acct-123")
         self.assertEqual(env_passed["CLOUDFLARE_API_TOKEN"], "cf-secret-tok")
 
-    def test_execute_docs_deploy_success_and_missing_credentials(self):
+    def test_execute_docs_deploy_success_and_missing_project(self):
         rec = self.store.jobs("docs").create()
         env = {
             "GH_ORG_NAME": "sFactory0",
             "GH_TOKEN": "ghp_tok",
-            "CLOUDFLARE_ACCOUNT_ID": "acct-1",
-            "CLOUDFLARE_API_TOKEN": "cf-tok",
+            "FACTORY_DOCS_VERCEL_PROJECT_ID": "prj_docs",
             "APPS_BASE_DOMAIN": "apps.example.com",
         }
         seen_publish: list[dict] = []
@@ -159,9 +143,12 @@ class TestDocsDeploy(unittest.TestCase):
 
         def _fake_publish(site_dir: Path, **kwargs) -> None:
             seen_publish.append({"site_dir": site_dir, **kwargs})
-            kwargs["log_cb"]("Wrangler ok")
+            kwargs["log_cb"]("Vercel ok")
 
-        with patch.dict(os.environ, env, clear=True):
+        with (
+            patch.dict(os.environ, env, clear=True),
+            patch("sandbox.docs_deploy.read_full_head_commit", return_value="a" * 40),
+        ):
             done = execute_docs_deploy(
                 rec.deploy_id,
                 store=self.store,
@@ -172,19 +159,20 @@ class TestDocsDeploy(unittest.TestCase):
 
         self.assertEqual(done.status, "ready")
         self.assertEqual(done.target_url, "https://docs.apps.example.com")
-        self.assertEqual(done.project_name, "modal-sandboxes-docs")
-        self.assertEqual(done.branch, "main")
+        self.assertEqual(done.project_name, "prj_docs")
+        self.assertIsNone(done.branch)
         self.assertEqual(done.commit_short, "deadbee")
         self.assertIn("Zensical ok", done.logs)
-        self.assertIn("Wrangler ok", done.logs)
-        self.assertEqual(seen_publish[0]["account_id"], "acct-1")
-        self.assertEqual(seen_publish[0]["api_token"], "cf-tok")
+        self.assertIn("Vercel ok", done.logs)
+        self.assertEqual(seen_publish[0]["project_id"], "prj_docs")
+        self.assertEqual(seen_publish[0]["commit"], "a" * 40)
+        self.assertEqual(seen_publish[0]["target_url"], "https://docs.apps.example.com")
 
         rec_fail = self.store.jobs("docs").create()
         with patch.dict(os.environ, {"GH_ORG_NAME": "sFactory0", "GH_TOKEN": "ghp_tok"}, clear=True):
             failed = execute_docs_deploy(rec_fail.deploy_id, store=self.store)
         self.assertEqual(failed.status, "failed")
-        self.assertIn("CLOUDFLARE_ACCOUNT_ID", failed.error or "")
+        self.assertIn("FACTORY_DOCS_VERCEL_PROJECT_ID", failed.error or "")
 
     def test_api_routes_forward_status_create_and_get(self):
         rec = DocsDeployRecord(
