@@ -1,10 +1,14 @@
 """Private authenticated HTTP interface for the Factory Host Deployment Backend."""
 
+import hashlib
 import hmac
+import json
 import os
 import re
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
@@ -141,6 +145,15 @@ def _public_record(kind: str, record):
     return model.model_dump(exclude={"config_secret", "previous_config_secret"})
 
 
+def _record_response(request: Request, payload: dict):
+    """Serve a job record with a content ETag, so an unchanged poll returns 304 without the log body."""
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    etag = f'"{digest[:32]}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    return JSONResponse(content=jsonable_encoder(payload), headers={"ETag": etag})
+
+
 for _kind in KINDS:
     def _install_routes(kind):
         request_model = REQUEST_MODELS.get(kind, EnqueueRequest)
@@ -155,11 +168,11 @@ for _kind in KINDS:
             return {"deploy": _public_record(kind, latest_record) if latest_record else None}
 
         @app.get(f"/api/{kind}/deploy/{{deploy_id}}", response_model=RECORD_MODELS[kind], dependencies=[Depends(authenticate)])
-        def get_job(deploy_id: str):
+        def get_job(deploy_id: str, request: Request):
             record = _store().get(kind, deploy_id)
             if record is None:
                 raise HTTPException(404, "Deployment not found")
-            return _public_record(kind, record)
+            return _record_response(request, _public_record(kind, record))
 
     _install_routes(_kind)
 

@@ -37,6 +37,7 @@ import {
   getHostHealthWarnings,
   type DeploymentTarget,
 } from "@/lib/deployment-controls";
+import { pollDeployRecord } from "@/lib/deploy-poll";
 import { useDeploymentWebMcp } from "@/lib/webmcp/use-deployment-webmcp";
 import { CommitComparisonPanel } from "./commit-comparison-panel";
 
@@ -48,19 +49,19 @@ function useDeployPolling<T extends AnyDeployRecord>(
   onUpdate: (record: T) => void,
   onComplete: () => void,
 ) {
+  // The validator belongs to one job: a new job starts without one, whatever the callers' identities.
+  const validator = useRef<{ jobId: string | null; etag: string | null }>({ jobId: null, etag: null });
   useEffect(() => {
     if (!runningId) return;
     let cancelled = false;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`${urlPrefix}/${encodeURIComponent(runningId)}`, {
-          cache: "no-store",
-        });
-        if (!res.ok || cancelled) return;
-        const next = (await res.json()) as T;
-        if (cancelled) return;
-        onUpdate(next);
-        if (!isActiveDeployStatus(next.status)) {
+        const etag = validator.current.jobId === runningId ? validator.current.etag : null;
+        const result = await pollDeployRecord<T>(`${urlPrefix}/${encodeURIComponent(runningId)}`, etag);
+        if (result.kind !== "updated" || cancelled) return;
+        validator.current = { jobId: runningId, etag: result.etag };
+        onUpdate(result.record);
+        if (!isActiveDeployStatus(result.record.status)) {
           onComplete();
         }
       } catch {

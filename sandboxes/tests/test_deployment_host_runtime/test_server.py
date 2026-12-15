@@ -251,3 +251,66 @@ def test_a_connection_update_requires_an_active_deployment_configuration(monkeyp
               "private_key": "new-key\n", "known_hosts": "new-pin\n"},
     )
     assert response.status_code == 409
+
+
+class JobStore:
+    """Holds one dashboard job whose record a test can change between polls."""
+
+    def __init__(self, record):
+        self.record = record
+
+    def get(self, _kind, deploy_id):
+        return self.record if deploy_id == self.record["deploy_id"] else None
+
+
+def _job(logs):
+    return {
+        "deploy_id": "dash-1", "status": "building", "current_label": "Building",
+        "logs": logs, "created_at": "2026-12-15T07:00:00+00:00", "updated_at": "2026-12-15T07:00:01+00:00",
+    }
+
+
+def test_unchanged_job_poll_answers_304_without_the_log_tail(monkeypatch):
+    logs = [f"line {index}" for index in range(200)]
+    monkeypatch.setattr(_server, "_store", lambda: JobStore(_job(logs)))
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    client = TestClient(_server.app)
+
+    first = client.get("/api/dashboard/deploy/dash-1", auth=("operator", "secret"))
+    assert first.status_code == 200
+    assert first.json()["logs"] == logs
+    etag = first.headers["etag"]
+
+    second = client.get("/api/dashboard/deploy/dash-1", auth=("operator", "secret"), headers={"If-None-Match": etag})
+    assert second.status_code == 304
+    assert second.content == b""
+    assert second.headers["etag"] == etag
+
+
+def test_changed_job_poll_answers_the_new_record_with_a_new_validator(monkeypatch):
+    store = JobStore(_job(["line 0"]))
+    monkeypatch.setattr(_server, "_store", lambda: store)
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    client = TestClient(_server.app)
+    etag = client.get("/api/dashboard/deploy/dash-1", auth=("operator", "secret")).headers["etag"]
+
+    store.record = _job(["line 0", "line 1"])
+    changed = client.get("/api/dashboard/deploy/dash-1", auth=("operator", "secret"), headers={"If-None-Match": etag})
+
+    assert changed.status_code == 200
+    assert changed.json()["logs"] == ["line 0", "line 1"]
+    assert changed.headers["etag"] != etag
+
+
+def test_stale_validator_never_answers_304_for_a_changed_record(monkeypatch):
+    monkeypatch.setattr(_server, "_store", lambda: JobStore(_job(["line 0"])))
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+
+    response = TestClient(_server.app).get(
+        "/api/dashboard/deploy/dash-1", auth=("operator", "secret"), headers={"If-None-Match": '"not-the-record"'},
+    )
+    assert response.status_code == 200
+    assert response.json()["logs"] == ["line 0"]

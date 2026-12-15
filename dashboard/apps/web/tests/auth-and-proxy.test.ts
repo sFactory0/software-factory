@@ -543,6 +543,50 @@ describe("Bulk transfer guard and range forwarding", () => {
     expect(isBulkBffPath(["drive-backup", "restore", "upload"])).toBe(true);
     expect(isBulkBffPath(["testing", "runs"])).toBe(false);
     expect(isBulkBffPath(["drive-backup", "archives"])).toBe(false);
+    expect(isBulkBffPath(["t3-usage", "files", "cache", "deltas", "w.json"])).toBe(true);
+    expect(isBulkBffPath(["t3-usage", "manifest"])).toBe(true);
+    expect(isBulkBffPath(["t3-usage"])).toBe(true);
+    expect(isBulkBffPath(["t3-usages", "manifest"])).toBe(false);
+  });
+
+  it("refuses sandbox usage sync on a Vercel build with a relaunch instruction, without contacting the upstream", async () => {
+    let called = false;
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/t3-usage/files/cache/deltas/w.json", { method: "PUT", body: "x".repeat(16) }),
+      ["t3-usage", "files", "cache", "deltas", "w.json"],
+      {
+        env: { ...baseEnv, VERCEL: "1" } as unknown as NodeJS.ProcessEnv,
+        fetchImpl: async () => {
+          called = true;
+          return Response.json({});
+        },
+      },
+    );
+    expect(res.status).toBe(409);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(called).toBe(false);
+    const detail = ((await res.json()) as { detail: string }).detail;
+    expect(detail).toMatch(/Factory Host API/);
+    expect(detail).toMatch(/Relaunch this sandbox/);
+  });
+
+  it("still forwards sandbox usage sync from the Factory Host dashboard", async () => {
+    let forwardedTo = "";
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/t3-usage/manifest", {
+        headers: { Authorization: "Bearer writer-token" },
+      }),
+      ["t3-usage", "manifest"],
+      {
+        env: baseEnv,
+        fetchImpl: async (input) => {
+          forwardedTo = String(input);
+          return Response.json({ ok: true });
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(forwardedTo).toBe("https://ws.modal.run/api/t3-usage/manifest");
   });
 
   it("refuses a bulk route on a Vercel build before contacting the upstream", async () => {

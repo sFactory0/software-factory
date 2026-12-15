@@ -340,7 +340,8 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
     public_get.assert_not_called()
     host_script = runtime._run_ssh.call_args.args[1]
     assert "docker exec sandbox-dashboard-web curl -fsS http://127.0.0.1:3000/api/health" in host_script
-    usage_check.assert_called_once_with("https://apps.example.com", runtime.auth)
+    # The apex is Vercel-hosted and refuses /api/t3-usage/*; the canary checks the origin sandboxes use.
+    usage_check.assert_called_once_with("https://api.apps.example.com", runtime.auth)
 
 
 def _dashboard_runtime():
