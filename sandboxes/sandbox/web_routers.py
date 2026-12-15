@@ -46,6 +46,7 @@ def include_routers(router) -> None:
     from sandbox.testing import create_router as create_testing_router
     from sandbox.t3_connect import create_router as create_t3_connect_router
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
+    from sandbox.workstation._installed_context import installed_context_router
     from sandbox.trusted_devices import management_router as trusted_devices_router
     from sandbox.vercel import create_router as create_vercel_router
     from sandbox.vercel import VercelDashboardsService, VercelHostingStore, VercelService, VercelStore, VercelUsageService
@@ -120,6 +121,7 @@ def include_routers(router) -> None:
         issue_router,
         t3_pairing_router,
         host_t3_router,
+        installed_context_router,
         trusted_devices_router,
         create_t3_connect_router(),
         create_device_signins_router(),
