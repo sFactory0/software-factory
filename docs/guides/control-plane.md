@@ -366,7 +366,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/dashboard/deploy` | Basic | Return latest dashboard self-deployment record and status |
 | `GET` | `/api/dashboard/deploy/{deploy_id}` | Basic | Poll status and logs for one dashboard self-deployment job |
 | `POST` | `/api/dashboard/deploy/{deploy_id}/retry` | Basic | Retry only the dashboard from a partial deployment’s pinned commit |
-| `POST` | `/api/docs/deploy` | Basic | Queue async Zensical build and Cloudflare Pages deploy (`main`) to `docs.<APPS_BASE_DOMAIN>` |
+| `POST` | `/api/docs/deploy` | Basic | Queue async Zensical build and Vercel prebuilt deploy (`main`) to `docs.<APPS_BASE_DOMAIN>` |
 | `GET` | `/api/docs/deploy` | Basic | Return latest documentation deployment record and status |
 | `GET` | `/api/docs/deploy/{deploy_id}` | Basic | Poll status and logs for one documentation deployment job |
 | `POST` | `/launch` | Basic | Launch a sandbox from `core.LaunchRequest` configuration |

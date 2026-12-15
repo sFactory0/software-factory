@@ -9,6 +9,7 @@ entries:
       - "sandboxes/sandbox/factory_db.py"
       - "sandboxes/sandbox/apps/_sqlite.py"
       - "sandboxes/sandbox/host_config/_state.py"
+      - "sandboxes/sandbox/vercel/_credentials.py"
     docs:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"

@@ -113,6 +113,19 @@ def test_staging_stack_uses_unique_service_names_and_a_private_network():
     assert services["factory-staging-testing-worker"]["environment"]["FACTORY_REVISION"] == "${SOFTWARE_FACTORY_COMMIT:-unknown}"
 
 
+def test_docs_worker_mounts_only_its_worker_the_shared_factory_state_for_vercel_credentials():
+    backend = _load_strict(ROOT / "deployment-backend/compose.yml")
+    services = backend["services"]
+    docs = services["docs-worker"]
+
+    assert "FACTORY_STATE_DB_PATH" in docs["environment"]
+    assert docs["environment"]["FACTORY_STATE_DB_PATH"] == "/factory-state/factory.db"
+    assert "../sandbox-dashboard/.data:/factory-state" in docs["volumes"]
+    for name in ("dashboard-worker", "resources-worker", "staging-worker"):
+        assert all("sandbox-dashboard" not in volume for volume in services[name]["volumes"])
+        assert "FACTORY_STATE_DB_PATH" not in services[name]["environment"]
+
+
 def test_production_stack_keeps_internal_traffic_on_its_own_private_network():
     prod = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")
     services = prod["services"]

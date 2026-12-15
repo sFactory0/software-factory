@@ -101,7 +101,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         remote = (
             f"cd {shlex.quote(REMOTE_DIR)} && "
-            "mkdir -p .data/state .data/snapshots && chmod 700 .data .data/state .data/snapshots && "
+            "mkdir -p .data/state .data/snapshots ../sandbox-dashboard/.data && "
+            "chmod 700 .data .data/state .data/snapshots ../sandbox-dashboard/.data && "
             + NETWORK_PREFLIGHT
             + "umask 077 && cat > .env && chmod 600 .env && "
         )

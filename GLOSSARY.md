@@ -56,7 +56,7 @@ The browser interface to the Deployment Backend for updating the Factory Backend
 _Avoid_: Dashboard Deployer, deployer dashboard, staging dashboard, self-deploy UI
 
 **Factory Docs**:
-The factory's public documentation site, hosted on Cloudflare Pages under the App Base Domain independently of the Factory Backend.
+The factory's public documentation site, built strictly with Zensical on the Factory Host and hosted on Vercel under the App Base Domain independently of the Factory Backend.
 _Avoid_: Documentation Web App, Factory Documentation, Modal docs app
 
 **Factory Backend Provenance**:

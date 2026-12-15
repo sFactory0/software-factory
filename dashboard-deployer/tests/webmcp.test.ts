@@ -62,7 +62,7 @@ function docsRecord(overrides: Partial<DocsDeployRecord> = {}): DocsDeployRecord
   return DocsDeployRecordSchema.parse({
     deploy_id: "docs-1",
     status: "ready",
-    current_label: "Published to Cloudflare Pages",
+    current_label: "Published to Vercel",
     target_url: "https://docs.apps.example.com",
     project_name: "modal-sandboxes-docs",
     branch: "main",

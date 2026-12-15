@@ -32,8 +32,8 @@ The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: the
 | `GHCR_TOKEN` (fallback `GH_TOKEN`) | Optional GitHub Container Registry token for private images; `GH_TOKEN` is the fallback. `GHCR_USERNAME` names the registry user. | Factory-root `.env`; used by Deployment Backend workers for image pulls. | Operator machine and Factory Host deployment workers. Never a sandbox. |
 | `GHCR_USERNAME` | Optional GitHub Container Registry user for private image pulls. | Factory-root `.env`; used with `GHCR_TOKEN` or `GH_TOKEN` by Deployment Backend workers. | Operator machine and Factory Host deployment workers. Never a sandbox. |
 | `CLOUDFLARE_DNS_API_TOKEN` (fallback `CLOUDFLARE_API_TOKEN`) | DNS-01 token for the wildcard TLS certificate; `CLOUDFLARE_API_TOKEN` is the fallback. | Factory-root `.env`; written to `/opt/caddy/.env` on the Factory Host. | Operator machine and Factory Host. Never a sandbox. |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID for Factory Docs publishing. | Factory-root `.env`. | Operator machine and Factory Host. Never a sandbox. |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API token for Factory Docs publishing; also a fallback for wildcard DNS. | Factory-root `.env`. | Operator machine and Factory Host. Never a sandbox. |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID for the landing page and the temporary Factory Docs Cloudflare Pages rollback. | Factory-root `.env`. | Operator machine and Factory Host. Never a sandbox. |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token for the landing page, DNS fallback, and temporary Factory Docs Cloudflare Pages rollback. | Factory-root `.env`. | Operator machine and Factory Host. Never a sandbox. |
 
 ### Resource Plane
 

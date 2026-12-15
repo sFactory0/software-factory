@@ -201,10 +201,12 @@ class VercelCliSource:
         return _deployment(result, self.token)
 
 
-def _deployment(result: subprocess.CompletedProcess, token: str) -> SourceDeployment:
+def _deployment(
+    result: subprocess.CompletedProcess, token: str, *, subject: str = "the dashboard",
+) -> SourceDeployment:
     if result.returncode != 0:
         detail = _safe((result.stderr or "") + "\n" + (result.stdout or ""), token)
-        raise VercelError(f"The Vercel CLI could not deploy the dashboard. {detail}".strip())
+        raise VercelError(f"The Vercel CLI could not deploy {subject}. {detail}".strip())
     payload = _json(result.stdout or "", token)
     deployment = payload.get("deployment") if isinstance(payload.get("deployment"), dict) else payload
     identifier = str(deployment.get("id") or "").strip()
