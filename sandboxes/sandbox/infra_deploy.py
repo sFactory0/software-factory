@@ -23,6 +23,7 @@ from sandbox._infra_helpers import (
     materialize_ssh_private_key as _materialize_ssh_private_key,
     prepare_resource_plane_deploy_env,
 )
+from sandbox import host_ssh
 from sandbox._remote_token import read_remote_admin_token
 from sandbox.factory_reservations._remote import run_reserved
 from sandbox.host_key import HostKeyError, explain_ssh_failure
@@ -58,46 +59,35 @@ def resolve_vps_ssh_config(
     resolved_host = (
         host
         or (saved.host if saved else None)
-        or os.environ.get("RESOURCE_PLANE_SSH_HOST")
-        or file_env.get("RESOURCE_PLANE_SSH_HOST")
-        or os.environ.get("DEPLOYMENT_HOST_SSH_HOST")
-        or file_env.get("DEPLOYMENT_HOST_SSH_HOST")
+        or host_ssh.read_sources(host_ssh.HOST, environ=os.environ, dotenv=file_env)
     )
     if not resolved_host or not resolved_host.strip():
         raise ValueError(
-            "Missing VPS SSH host. Set RESOURCE_PLANE_SSH_HOST in .env."
+            "Missing VPS SSH host. Set FACTORY_HOST_SSH_HOST in .env."
         )
 
     resolved_user = (
         user
         or (saved.user if saved else None)
-        or os.environ.get("RESOURCE_PLANE_SSH_USER")
-        or file_env.get("RESOURCE_PLANE_SSH_USER")
-        or os.environ.get("DEPLOYMENT_HOST_SSH_USER")
-        or file_env.get("DEPLOYMENT_HOST_SSH_USER")
+        or host_ssh.read_sources(host_ssh.USER, environ=os.environ, dotenv=file_env)
         or DEFAULT_SSH_USER
     )
     raw_port = (
         port
         or (saved.port if saved else None)
-        or os.environ.get("RESOURCE_PLANE_SSH_PORT")
-        or file_env.get("RESOURCE_PLANE_SSH_PORT")
-        or os.environ.get("DEPLOYMENT_HOST_SSH_PORT")
-        or file_env.get("DEPLOYMENT_HOST_SSH_PORT")
+        or host_ssh.read_sources(host_ssh.PORT, environ=os.environ, dotenv=file_env)
         or DEFAULT_SSH_PORT
     )
     resolved_port = int(raw_port)
     raw_private_key = (
         private_key
         or (saved.private_key if saved else None)
-        or os.environ.get("RESOURCE_PLANE_SSH_PRIVATE_KEY")
-        or file_env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY")
+        or host_ssh.read_sources(host_ssh.PRIVATE_KEY, environ=os.environ, dotenv=file_env)
     )
     # A saved connection owns its key: a stale bootstrap path must not stand in for it.
     raw_key = key_path if saved else (
         key_path
-        or os.environ.get("RESOURCE_PLANE_SSH_KEY")
-        or file_env.get("RESOURCE_PLANE_SSH_KEY")
+        or host_ssh.read_sources(host_ssh.KEY, environ=os.environ, dotenv=file_env)
     )
 
     resolved_key: Path | None = None
@@ -114,7 +104,7 @@ def resolve_vps_ssh_config(
             resolved_key = _materialize_ssh_private_key(raw_private_key)
         else:
             raise ValueError(
-                "Missing required SSH key. Set RESOURCE_PLANE_SSH_KEY in .env."
+                "Missing required SSH key. Set FACTORY_HOST_SSH_KEY in .env."
             )
 
     try:

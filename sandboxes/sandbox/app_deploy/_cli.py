@@ -41,10 +41,10 @@ def build_deploy_app_parser() -> argparse.ArgumentParser:
     parser.add_argument("--purge", action="store_true", help="With down/--down, also remove /root/<repo-name> on the VPS.")
     parser.add_argument("--sync", action="store_true", help="Back up /opt/caddy to Central Config Store (config/caddy/<profile>/) after updating routes.")
     parser.add_argument("--profile", default=None, help="Logical VPS profile folder under caddy/ in config repo.")
-    parser.add_argument("--host", default=None, help="VPS SSH host (defaults to RESOURCE_PLANE_SSH_HOST).")
-    parser.add_argument("--user", default=None, help="VPS SSH user (defaults to RESOURCE_PLANE_SSH_USER or 'root').")
-    parser.add_argument("--port", type=int, default=None, help="VPS SSH port (defaults to RESOURCE_PLANE_SSH_PORT or 22).")
-    parser.add_argument("--key", default=None, help="Path to private SSH key (defaults to RESOURCE_PLANE_SSH_KEY).")
+    parser.add_argument("--host", default=None, help="VPS SSH host (defaults to FACTORY_HOST_SSH_HOST).")
+    parser.add_argument("--user", default=None, help="VPS SSH user (defaults to FACTORY_HOST_SSH_USER or 'root').")
+    parser.add_argument("--port", type=int, default=None, help="VPS SSH port (defaults to FACTORY_HOST_SSH_PORT or 22).")
+    parser.add_argument("--key", default=None, help="Path to private SSH key (defaults to FACTORY_HOST_SSH_KEY).")
     return parser
 
 

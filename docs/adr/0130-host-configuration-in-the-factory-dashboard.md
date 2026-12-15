@@ -74,3 +74,9 @@ Context7 supports **Connect**: on first use Factory registers one public OAuth c
 **Status**: Accepted. Amends decision 3 (the list of Connections), decision 4 (import once), and decision 14 (the Connections layout) for the Factory Host connection in [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md).
 
 The Factory Host's SSH address, user, port, private key, and pinned public keys become one write-only Connection, `factory_host_connection`, edited under **Settings → Connections → Factory Host**. It is not imported from an environment value: the bootstrap `.env` names a key file, while a complete verified record includes key material and confirmed host keys. The dashboard probes the host, the operator confirms a fingerprint, and SSH is tested before the record replaces the active one. `.env` remains the source until activation and the explicit recovery path afterwards; once saved, the record outranks stale environment values and is delivered only to factory-repository launches.
+
+## Amendment: Factory Host SSH variable names
+
+**Status**: Accepted. Amends decision 1.
+
+The Factory Host SSH fields in Bootstrap Configuration use `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`, `FACTORY_HOST_SSH_PORT`, and `FACTORY_HOST_SSH_KEY`. The historical `RESOURCE_PLANE_SSH_*` names and optional `DEPLOYMENT_HOST_SSH_*` overrides remain accepted compatibility aliases during migration; new deployments and snapshots use the canonical names.

@@ -54,8 +54,8 @@ def test_host_configuration_snapshot_uses_the_snapshot_store(monkeypatch, tmp_pa
 def test_previous_configuration_snapshots_vps_dotenv_and_fails_if_missing():
     runtime = object.__new__(DeploymentRuntime)
     runtime.values = {
-        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+        "FACTORY_HOST_SSH_HOST": "203.0.113.10",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
     }
     runtime.auth = ("old", "oldpass")
     runtime._run_ssh = Mock(
@@ -248,8 +248,8 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
         "GH_ORG_NAME": "YoungMahesh",
         "WEB_UI_USERNAME": "admin",
         "WEB_UI_PASSWORD": "secret",
-        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+        "FACTORY_HOST_SSH_HOST": "203.0.113.10",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
     }
     runtime._previous_values = {**runtime.values, "CUSTOM_OLD": "kept"}
     runtime._image_vars = {
@@ -296,8 +296,8 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
         "GH_ORG_NAME": "YoungMahesh",
         "WEB_UI_USERNAME": "old_user",
         "WEB_UI_PASSWORD": "old_password",
-        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+        "FACTORY_HOST_SSH_HOST": "203.0.113.10",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
         "DEFAULT_TIMEZONE": "UTC",
     }
     monkeypatch.setenv("FACTORY_DEPLOYMENT_SNAPSHOT_DIR", str(tmp_path / "snapshots"))

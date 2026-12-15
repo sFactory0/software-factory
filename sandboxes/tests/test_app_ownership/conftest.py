@@ -21,7 +21,7 @@ def apps(ingress, monkeypatch):
     key.write_text("unused test key")
     key.chmod(0o600)
     (factory / ".env").write_text(
-        f"RESOURCE_PLANE_SSH_HOST=unused.invalid\nRESOURCE_PLANE_SSH_KEY={key}\n"
+        f"FACTORY_HOST_SSH_HOST=unused.invalid\nFACTORY_HOST_SSH_KEY={key}\n"
         "APPS_BASE_DOMAIN=apps.example.com\nGH_ORG_NAME=test-org\nGH_TOKEN=unused-test-token\n"
     )
     remote_base = ingress.tmp_path / "hosted"
@@ -70,6 +70,10 @@ def apps(ingress, monkeypatch):
         lambda *args, **kwargs: _caddy.remove_app_caddy_route(*args, caddy_dir=str(ingress.root), **kwargs),
     )
     for env_key in (
+        "FACTORY_HOST_SSH_HOST",
+        "FACTORY_HOST_SSH_USER",
+        "FACTORY_HOST_SSH_PORT",
+        "FACTORY_HOST_SSH_KEY",
         "RESOURCE_PLANE_SSH_HOST",
         "RESOURCE_PLANE_SSH_USER",
         "RESOURCE_PLANE_SSH_PORT",

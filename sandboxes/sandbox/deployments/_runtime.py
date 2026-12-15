@@ -14,6 +14,7 @@ import time
 from dotenv import dotenv_values
 import httpx
 
+from sandbox import host_ssh
 from sandbox._dashboard_env import (
     DASHBOARD_TARGET,
     DEFAULT_INTERNAL_CONTROL_PLANE_URL,
@@ -55,11 +56,11 @@ class DeploymentRuntime:
             "GH_ORG_NAME",
             "WEB_UI_USERNAME",
             "WEB_UI_PASSWORD",
-            "RESOURCE_PLANE_SSH_HOST",
-            "RESOURCE_PLANE_SSH_PRIVATE_KEY",
+            host_ssh.HOST,
+            host_ssh.PRIVATE_KEY,
             "APPS_BASE_DOMAIN",
         )
-        missing = [key for key in required if not self.values.get(key, "").strip()]
+        missing = [key for key in required if not host_ssh.setting(self.values, key).strip()]
         if missing:
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
         self.domain = resolve_apps_base_domain(None, dotenv=self.values)
@@ -72,7 +73,7 @@ class DeploymentRuntime:
 
     def _vps_config(self, key_file: Path) -> VpsSshConfig:
         ensure_headless_ssh_config()
-        key_file.write_text(self.values["RESOURCE_PLANE_SSH_PRIVATE_KEY"].rstrip() + "\n", encoding="utf-8")
+        key_file.write_text(host_ssh.setting(self.values, host_ssh.PRIVATE_KEY).rstrip() + "\n", encoding="utf-8")
         key_file.chmod(0o600)
         return resolve_vps_ssh_config(
             key_path=key_file,

@@ -40,8 +40,8 @@ def _valid_config() -> dict[str, str]:
         "GH_ORG_NAME": "example",
         "WEB_UI_USERNAME": "operator",
         "WEB_UI_PASSWORD": "web-ui-password-secret",
-        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+        "FACTORY_HOST_SSH_HOST": "203.0.113.10",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
         "APPS_BASE_DOMAIN": "apps.example.com",
         "CLOUDFLARE_DNS_API_TOKEN": "cf-dns-secret-token",
     }
