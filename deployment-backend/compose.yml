@@ -56,8 +56,14 @@ services:
     image: ${DEPLOYMENT_BACKEND_WORKER_IMAGE:?set DEPLOYMENT_BACKEND_WORKER_IMAGE}
     restart: unless-stopped
     command: ["--kind", "docs"]
-    environment: *worker-env
-    volumes: *worker-volumes
+    environment:
+      FACTORY_DEPLOYMENT_DIR: /state
+      FACTORY_DEPLOYMENT_SNAPSHOT_DIR: /snapshots
+      FACTORY_STATE_DB_PATH: /factory-state/factory.db
+    volumes:
+      - ./.data/state:/state
+      - ./.data/snapshots:/snapshots
+      - ../sandbox-dashboard/.data:/factory-state
     networks: [deployment-private]
 networks:
   deployment-private:

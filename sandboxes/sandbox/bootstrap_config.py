@@ -27,6 +27,7 @@ DEPLOYMENT_KEYS = frozenset({
     "FACTORY_HOST_KNOWN_HOSTS",
     "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
     "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
+    "FACTORY_DOCS_VERCEL_PROJECT_ID",
 }) | frozenset(host_ssh.DEPLOYMENT_NAMES)
 
 def deployment_values(values: Mapping[str, str]) -> dict[str, str]:

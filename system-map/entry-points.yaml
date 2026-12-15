@@ -1,5 +1,5 @@
 section: entry-points
-description: "The factory's entry points are its CLIs, APIs, MCP server, workers, sandbox processes, Cloudflare-hosted surfaces, CI workflows, compose stacks and browser apps. The factory runs no Cloudflare Workers; Cloudflare appears only as Pages (Factory Docs), tunnels (sandbox cloudflared) and DNS (the wildcard certificate)."
+description: "The factory's entry points are its CLIs, APIs, MCP server, workers, sandbox processes, Vercel and Cloudflare surfaces, CI workflows, compose stacks and browser apps. The factory runs no Cloudflare Workers; Cloudflare appears as Pages (the landing page and temporary Factory Docs rollback), tunnels (sandbox cloudflared) and DNS (the wildcard certificate)."
 entries:
   # Subsystems
   - id: execution-plane
@@ -426,12 +426,12 @@ entries:
     terms: ["Automation Run", "T3 Code Server"]
     related: ["automation-worker"]
 
-  # Cloudflare-hosted surfaces
+  # Vercel and Cloudflare-hosted surfaces
   - id: factory-docs-pages
     name: Factory Docs
-    kind: cloudflare
-    summary: "Zensical build published to Cloudflare Pages with Wrangler, run by the Deployment Backend docs worker or by a manual run of `deploy-docs.sh`."
-    code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/scripts/deploy-docs.sh"]
+    kind: vercel-project
+    summary: "Strict Zensical build published as a Vercel prebuilt static site by the Deployment Backend docs worker through the shared host-side Vercel connection; `deploy-docs.sh` remains a temporary Cloudflare Pages rollback path."
+    code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/sandbox/vercel/_docs.py", "sandboxes/sandbox/vercel/_static.py", "sandboxes/sandbox/vercel/_credentials.py", "sandboxes/scripts/deploy-docs.sh"]
     docs: ["docs/guides/deploying-documentation.md", "docs/guides/deployment-backend.md"]
     adrs: ["0068", "0100", "0112", "0185", "0211"]
     terms: ["Factory Docs", "Live Docs Commit"]
