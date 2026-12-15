@@ -50,7 +50,7 @@ entries:
       - "docs/guides/control-plane.md"
     adrs: ["0047", "0049", "0133", "0150", "0161", "0166"]
     terms: ["Development Sandbox", "Sandbox Features", "Modal Workspace"]
-    related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-t3-connect-components"]
+    related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-sandbox-context-components", "ui-t3-connect-components"]
 
   - id: ui-factory-snapshots-page
     name: Snapshot Registry
@@ -617,6 +617,21 @@ entries:
     adrs: ["0049", "0118", "0150", "0161", "0166"]
     terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
     related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
+
+  - id: ui-sandbox-context-components
+    name: Sandbox context viewer
+    kind: component-family
+    summary: "The View context dialog that a running Modal sandbox's card or row opens, showing the Workstation Context the sandbox holds, each agent's instruction copy compared with it, and the check-sf orientation report, read again on Refresh."
+    code:
+      - "dashboard/apps/web/components/modals/sandbox-context-modal.tsx"
+      - "dashboard/apps/web/components/sandbox-context-view.tsx"
+      - "dashboard/apps/web/lib/sandbox-context.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/ai-tooling.md"
+    adrs: ["0189", "0190", "0206"]
+    terms: ["Workstation Context", "Development Sandbox"]
+    related: ["ui-factory-sandboxes-page", "ui-sandbox-dialog-components"]
 
   - id: ui-sandbox-inventory-components
     name: Sandbox inventory components
