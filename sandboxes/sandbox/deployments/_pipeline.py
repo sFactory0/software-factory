@@ -120,6 +120,9 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 closed = False
             update(status="deploying", current_label="Deploying Factory Dashboard")
             target = runtime.deploy_dashboard(source, record.commit)
+            if hasattr(runtime, "release_vercel_dashboards"):
+                update(status="deploying", current_label=f"Releasing Vercel Dashboards ({record.commit_short})")
+                runtime.release_vercel_dashboards(record.commit)
             return update(
                 status="ready",
                 current_label="Factory Backend and Factory Dashboard are live",

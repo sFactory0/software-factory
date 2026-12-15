@@ -121,6 +121,25 @@ class Harness:
         )
 
 
+def test_source_exporter_falls_back_to_github_outside_a_checkout(tmp_path, monkeypatch):
+    from sandbox.vercel import _dashboards
+
+    calls = []
+    monkeypatch.setattr(
+        _dashboards,
+        "export_github_commit",
+        lambda commit, destination, *, token, org: calls.append(
+            (commit, destination, token, org)
+        ),
+    )
+    destination = tmp_path / "export"
+    exporter = _dashboards._source_exporter(tmp_path, {"GH_TOKEN": "gh", "GH_ORG_NAME": "org"})
+
+    exporter(COMMIT, destination)
+
+    assert calls == [(COMMIT, destination, "gh", "org")]
+
+
 def test_deploy_uploads_the_pinned_commit_for_both_unlinked_projects(tmp_path):
     harness = Harness(tmp_path)
 

@@ -53,7 +53,13 @@ DEFAULT_DEPLOYER_COMPOSE_PROJECT = "dashboard-deployer"
 DEFAULT_DEPLOYER_UPSTREAM = "dashboard-deployer-web:3000"
 
 # Runtime credentials are managed in Factory Settings. The GitHub deployment copies may seed runtime access once.
-FACTORY_BACKEND_PASSTHROUGH_KEYS: tuple[str, ...] = ("GH_TOKEN", "GH_ORG_NAME", "DEPLOYMENT_BACKEND_URL")
+FACTORY_BACKEND_PASSTHROUGH_KEYS: tuple[str, ...] = (
+    "GH_TOKEN",
+    "GH_ORG_NAME",
+    "DEPLOYMENT_BACKEND_URL",
+    "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
+    "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
+)
 
 
 @dataclass(frozen=True)

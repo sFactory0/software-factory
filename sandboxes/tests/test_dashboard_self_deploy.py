@@ -34,6 +34,7 @@ class Runtime:
         self.fail_dashboard = False
         self.fail_restore = False
         self.fail_preflight = False
+        self.fail_vercel = False
 
     def checkout(self, path, commit):
         self.events.append(("checkout", commit))
@@ -87,6 +88,13 @@ class Runtime:
             raise RuntimeError("Dashboard build failed")
         return "https://apps.example.com"
 
+    def release_vercel_dashboards(self, commit):
+        self.events.append(("vercel", commit))
+        self.log("Vercel dashboards release started")
+        if self.fail_vercel:
+            raise RuntimeError("Vercel dashboard release failed")
+        return {"commit": commit, "complete": True}
+
 
 def run(store, record, **failures):
     runtime = Runtime(lambda msg: store.jobs("dashboard").update(record.deploy_id, append_logs=[msg]))
@@ -107,10 +115,25 @@ def test_backend_first_same_commit_and_durable_logs(store):
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
     assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("verify", NEW))
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
+    assert runtime.events.index(("dashboard", NEW)) < runtime.events.index(("vercel", NEW))
     assert result.previous_config_secret == "old-value"
     assert result.commit == NEW
-    assert "Dashboard build started" in store.jobs("dashboard").get(result.deploy_id).logs
+    logs = store.jobs("dashboard").get(result.deploy_id).logs
+    assert "Dashboard build started" in logs
+    assert "Vercel dashboards release started" in logs
     assert store.admission_status()["owner"] is None
+
+
+def test_vercel_release_failure_is_retryable_without_redeploying_backend(store):
+    partial, runtime = run(store, job(store), fail_vercel=True)
+    assert partial.status == "partial" and partial.backend_verified
+    assert "Vercel dashboard release failed" in partial.error
+    assert runtime.events[-1] == ("vercel", NEW)
+    retry = store.retry_dashboard(partial.deploy_id)
+    result, runtime = run(store, retry)
+    assert result.status == "ready"
+    assert runtime.events[-1] == ("vercel", NEW)
+    assert ("backend", "preserve-me") not in runtime.events
 
 
 def test_failed_replacement_restores_old_revision_and_configuration(store):

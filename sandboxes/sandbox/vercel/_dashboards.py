@@ -23,7 +23,7 @@ import httpx
 from sandbox.provider_snapshots import ProviderSnapshotStore
 from sandbox.vercel._client import VercelApi, VercelApiError
 from sandbox.vercel._service import VercelError
-from sandbox.vercel._source import VercelCliSource
+from sandbox.vercel._source import VercelCliSource, export_commit, export_github_commit
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DATASET = "vercel-dashboards"
@@ -228,7 +228,29 @@ class VercelDashboardsService:
 
         root = self.repository_root or resolve_factory_root()
         scope = str(connection.get("team_id") or "").strip() or None
-        return VercelCliSource(root, token, scope=scope).deploy
+        return VercelCliSource(
+            root, token, scope=scope, exporter=_source_exporter(root, self.env),
+        ).deploy
+
+
+def _source_exporter(root: Path, env: Mapping[str, str]) -> Callable[[str, Path], None]:
+    """Export locally from a checkout, or fetch the exact commit from GitHub in a host container."""
+    def export(commit: str, destination: Path) -> None:
+        try:
+            export_commit(root, commit, destination)
+            return
+        except VercelError as exc:
+            if exc.status != 404:
+                raise
+        token = (env.get("GH_TOKEN") or "").strip()
+        org = (env.get("GH_ORG_NAME") or "").strip()
+        if not token or not org:
+            raise VercelError(
+                f"Commit {commit} is not available in this checkout; fetch it, then retry the release.",
+                status=404,
+            )
+        export_github_commit(commit, destination, token=token, org=org)
+    return export
 
 
 def _valid_commit(commit: str) -> str:

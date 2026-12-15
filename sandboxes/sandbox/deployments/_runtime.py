@@ -375,6 +375,19 @@ class DeploymentRuntime:
         verify_public_usage(origin, self.auth)
         return origin
 
+    def release_vercel_dashboards(self, commit: str, **kwargs):
+        """Submits and verifies the Vercel dashboards after the host fallback and backend are verified."""
+        from ._vercel_release import release_vercel_dashboards
+
+        return release_vercel_dashboards(
+            domain=self.domain,
+            values=self.values,
+            auth=self.auth,
+            commit=commit,
+            log=self.log,
+            **kwargs,
+        )
+
     def host_dashboard_commit(self) -> str | None:
         """Returns the revision the Factory Host's own Factory Dashboard container reports.
 
