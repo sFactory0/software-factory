@@ -21,8 +21,8 @@ The subsystems (Execution Plane, Factory Dashboard, Deployment Backend, Deployme
 
 ## Verify
 
-- Before you finalize, run `pnpm check --regular --on-demand` (ADR 0187): the regular tier plus the on-demand checks your change touches. Use `pnpm check` (complete) for a broad or uncertain change, such as shared config or the check runner. `pnpm check <subsystem>` runs one subsystem; `pnpm check --list` shows each check, its tier and what the change selects.
-- Final message: name each on-demand check that ran with its result and time, and copy the run's `On-demand tests:` line. When none ran, say `On-demand tests: none (0s).`
+- Before you finalize, run `pnpm check` (ADR 0187): it selects the checks and test files your branch and working-tree changes reach, prints why each was selected, and widens uncertain impact instead of skipping. Use `pnpm check --all` for the complete run when the change is broad or the runner or shared configuration changed. `pnpm check <subsystem>` runs one subsystem in full; `pnpm check --list` shows each check, its tier and what the change selects.
+- Final message: name each on-demand check that ran with its result and time, and copy the run's `On-demand tests:` line. When none ran, say `On-demand tests: none (0s).` If selection widened to a subsystem or every check, say why.
 - `pytest -n 0 sandboxes/tests/test_standards.py`: a focused serial Python run. Root `pytest` covers the sandbox Python suite only.
 - `python -m sandbox.docgen --check`: generated blocks match their registries. Change the registry, then run `python -m sandbox.docgen`.
 - `modal-sandbox doctor credentials`: credential names and set or unset states, never values.

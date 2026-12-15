@@ -73,7 +73,8 @@ scripts = ["*"]
 addopts = ["-n", "4", "--dist=worksteal"]
 testpaths = ["sandboxes/tests"]
 pythonpath = ["sandboxes", "."]
-# On-demand sections (ADR 0187 amendment). The regular run leaves these out; `pnpm check --on-demand` runs them by name.
+# On-demand sections (ADR 0187 amendment). The regular run leaves these out; affected selection runs a section's reached
+# test files and `pnpm check --all` includes every section.
 markers = [
   "native_t3: runs the real T3 Code binary or its Node protocol suite; section sandboxes:native-t3",
   "docker_daemon: needs a reachable Docker daemon and builds or reuses the automation runtime image; section sandboxes:docker-daemon",

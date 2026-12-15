@@ -1,34 +1,37 @@
 #!/usr/bin/env node
-// The developer check entry point (ADR 0187, amended for tiers). Run from the repository root:
-//   pnpm check                        complete: every check, each run once
-//   pnpm check --regular              the regular tier (about a minute on a prepared sandbox)
-//   pnpm check --on-demand            the on-demand checks that the changed files touch (against --base)
-//   pnpm check --on-demand <name>...  the named on-demand checks or subsystems
-//   pnpm check <name>...              focused: the named subsystems or check ids, both tiers
+// The developer check entry point (ADR 0187, amended for affected selection). Run from the repository root:
+//   pnpm check                        affected: the checks and test files the changed files reach
+//   pnpm check --all                  complete: every check, each run once
+//   pnpm check --regular              affected regular-tier checks only
+//   pnpm check --on-demand            affected on-demand checks only
+//   pnpm check --on-demand <name>...  the named on-demand checks or subsystems, in full
+//   pnpm check <name>...              focused: the named subsystems or check ids, both tiers, in full
 //   pnpm check --list                 the declared checks, their tier, and what the current change selects (runs nothing)
 import os from "node:os";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
-import {developerChecks, PREREQUISITES, SUBSYSTEMS} from "./checks/registry.mjs";
+import {DECLARED_READS, developerChecks, PREREQUISITES, SUBSYSTEMS} from "./checks/registry.mjs";
 import {defaultProbes, prerequisiteCache, unmetPrerequisites} from "./checks/prerequisites.mjs";
-import {changedFiles, defaultBase, selectOnDemand} from "./checks/selection.mjs";
+import {changedFiles, defaultBase, selectAffected} from "./checks/selection.mjs";
 import {formatResult, runChecks, selectChecks, tierSummary, UnknownSubsystemError, verdictFor} from "./checks/runner.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE_EXIT = 64;
 const FAILED_TO_RUN_EXIT = 1;
 
-const usage = `Usage: pnpm check [--regular] [--on-demand] [--jobs N] [--base REF] [<subsystem or check id>...]
+const usage = `Usage: pnpm check [--all] [--regular] [--on-demand] [--jobs N] [--base REF] [<subsystem or check id>...]
        pnpm check --list | --help
 
-  pnpm check                      Complete run: every check, each run once.
-  pnpm check --regular            Regular tier: inexpensive logic, contract checks and typechecks.
-  pnpm check --on-demand          On-demand checks whose paths the changed files touch (against --base, default origin/main).
+  pnpm check                      Affected run: checks and test files the branch's changes reach (against --base, default origin/main).
+  pnpm check --all                Complete run: every check, each run once.
+  pnpm check --regular            Affected regular-tier checks only.
+  pnpm check --on-demand          Affected on-demand checks only.
   pnpm check --on-demand NAME     The named on-demand checks or subsystems, whether or not the change touched them.
-  pnpm check --regular --on-demand  Regular tier plus the on-demand checks the change touches.
-  pnpm check SUBSYSTEM|CHECK      Focused: the named subsystems or check ids, both tiers.
+  pnpm check --regular --on-demand  Affected regular and on-demand checks (the same as pnpm check).
+  pnpm check SUBSYSTEM|CHECK      Focused: the named subsystems or check ids, both tiers, in full.
   pnpm check --list               The declared checks, their tier and paths, and which the current change selects.
   --jobs N                        Checks that run at once (default: the CPU count, at most 4).
+  --base REF                      Branch base for affected selection (default: origin/main).
 
 Subsystems: ${Object.keys(SUBSYSTEMS).join(", ")}.
 Exit status: 0 passed, 1 failed, 2 incomplete (a prerequisite is missing or tests were skipped), 64 usage.
@@ -38,11 +41,12 @@ const out = (line = "") => process.stdout.write(`${line}\n`);
 
 /** Reads the flags and names. Returns {error} for a usage problem. */
 export function parseArguments(argv) {
-  const options = {regular: false, onDemand: false, list: false, jobs: null, base: null};
+  const options = {all: false, regular: false, onDemand: false, list: false, jobs: null, base: null};
   const names = [];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--regular") options.regular = true;
+    if (arg === "--all") options.all = true;
+    else if (arg === "--regular") options.regular = true;
     else if (arg === "--on-demand") options.onDemand = true;
     else if (arg === "--list") options.list = true;
     else if (arg === "--jobs" || arg === "--base") {
@@ -61,23 +65,40 @@ export function parseArguments(argv) {
   return {options, names};
 }
 
-/** The tiers a run includes, or null for every tier (the complete run and focused runs without a tier flag). */
+/** The tiers a run includes, or null for every tier. */
 export function tiersFor({regular, onDemand}) {
   if (!regular && !onDemand) return null;
   return [...(regular ? ["regular"] : []), ...(onDemand ? ["ondemand"] : [])];
 }
 
-function describeSelection(files, base, selection, checks) {
-  const chosen = checks.filter((check) => selection.selected.has(check.id));
-  const onDemandCount = checks.filter((check) => check.tier === "ondemand").length;
-  const lines = [`On-demand selection: ${chosen.length} of ${onDemandCount} on-demand checks for ${files.length} changed file${files.length === 1 ? "" : "s"} against ${base}.`];
-  for (const check of chosen) lines.push(`  ${check.id.padEnd(26)} ${selection.selected.get(check.id)[0]}${selection.selected.get(check.id).length > 1 ? ` (+${selection.selected.get(check.id).length - 1} more)` : ""}`);
-  if (selection.shared.length) lines.push(`  shared change (${selection.shared.join(", ")}): every on-demand check is selected. Run pnpm check for the complete check.`);
-  if (selection.unowned.length) lines.push(`  not covered by any on-demand check: ${selection.unowned.join(", ")}`);
+/** The selection explanation printed at the start of an affected run. */
+export function describeAffectedSelection(files, base, plan, selected, checks) {
+  if (files.length === 0) return [`Affected selection: no changed files against ${base}; no checks selected.`];
+  const lines = [`Affected selection: ${selected.length} of ${checks.length} checks for ${files.length} changed file${files.length === 1 ? "" : "s"} against ${base}.`];
+  for (const check of selected) {
+    const detail = plan.details.get(check.id);
+    if (!detail) continue;
+    if (detail.full) {
+      const reasons = detail.reasons.slice(0, 2).join("; ");
+      const more = detail.reasons.length > 2 ? ` (+${detail.reasons.length - 2} more)` : "";
+      lines.push(`  ${check.id.padEnd(30)} run whole: ${reasons}${more}`);
+    } else {
+      lines.push(`  ${check.id.padEnd(30)} selected ${detail.tests.length} test file${detail.tests.length === 1 ? "" : "s"}:`);
+      const reasons = [...detail.testReasons.values()];
+      for (const reason of reasons.slice(0, 2)) lines.push(`      ${reason}`);
+      if (reasons.length > 2) lines.push(`      (+${reasons.length - 2} more test file${reasons.length - 2 === 1 ? "" : "s"})`);
+    }
+  }
+  if (plan.shared.length) lines.push(`  shared change (${plan.shared.join(", ")}): every check runs in full.`);
+  if (plan.widened.length) {
+    lines.push("  widened selection:");
+    for (const item of plan.widened) lines.push(`      ${item.reason}`);
+  }
+  if (plan.unowned.length) lines.push(`  not owned by any subsystem: ${plan.unowned.join(", ")}`);
   return lines;
 }
 
-function listChecks(checks, {selection}) {
+function listChecks(checks, {plan}) {
   const cache = prerequisiteCache(defaultProbes(repoRoot));
   out("Declared checks");
   for (const check of checks) {
@@ -86,9 +107,17 @@ function listChecks(checks, {selection}) {
     const tier = check.tier === "regular" ? "regular  " : "on-demand";
     let note = "";
     if (check.coveredBy) note = `  (complete runs skip it: covered by ${check.coveredBy})`;
-    else if (check.tier === "ondemand") note = selection?.selected.has(check.id) ? "  (the current change selects it)" : "  (the current change does not select it)";
+    if (plan) {
+      const detail = plan.details.get(check.id);
+      const selection = detail ? (detail.full ? "  (the current change selects it in full)" : `  (the current change selects ${detail.tests.length} test file${detail.tests.length === 1 ? "" : "s"})`) : "  (the current change does not select it)";
+      note += selection;
+    }
     out(`  ${check.id.padEnd(30)} ${tier} ${state}${note}`);
     out(`      ${check.label}`);
+    if (check.unitTests) {
+      const suite = check.unitTests.kind === "node" ? "node --test files" : check.unitTests.marker ? `pytest @${check.unitTests.marker}` : "pytest regular";
+      out(`      unit tests: ${suite}`);
+    }
     if (check.paths) out(`      paths: ${check.paths.join(", ")}`);
   }
   out("");
@@ -110,9 +139,9 @@ async function main(argv) {
   const checks = developerChecks(repoRoot);
   const base = options.base ?? defaultBase(repoRoot);
 
-  // Only `--on-demand` without names uses the change; with names the named checks run whether or not the change touched them.
-  const needsChange = options.list || (options.onDemand && names.length === 0);
-  let selection = null;
+  // Named checks run in full; --all runs every check in full; otherwise selection uses the change.
+  const needsChange = options.list || (names.length === 0 && !options.all);
+  let plan = null;
   let files = [];
   if (needsChange) {
     try {
@@ -121,16 +150,30 @@ async function main(argv) {
       process.stderr.write(`${error.message}\n`);
       return FAILED_TO_RUN_EXIT;
     }
-    selection = selectOnDemand(checks, files);
+    plan = selectAffected(checks, files, {repoRoot, declaredReads: DECLARED_READS});
   }
   if (options.list) {
-    listChecks(checks, {selection: {selected: selection.selected}});
+    listChecks(checks, {plan});
     return 0;
   }
 
   let selected;
+  let mode;
   try {
-    selected = selectChecks(checks, {subsystems: names, tiers: tiersFor(options)});
+    if (names.length) {
+      selected = selectChecks(checks, {subsystems: names, tiers: tiersFor(options)});
+      mode = "focused";
+    } else if (options.all) {
+      selected = selectChecks(checks, {subsystems: [], tiers: tiersFor(options)});
+      mode = "complete";
+    } else {
+      const tiers = tiersFor(options);
+      selected = plan.checks.filter((check) => !tiers || tiers.includes(check.tier));
+      mode = "affected";
+      const selectedIds = new Set(selected.map((check) => check.id));
+      selected = selected.map((check) => (check.coveredBy && !selectedIds.has(check.coveredBy) ? {...check, coveredByConfirmed: false} : check));
+      out(describeAffectedSelection(files, base, plan, selected, checks).join("\n"));
+    }
   } catch (error) {
     if (error instanceof UnknownSubsystemError) {
       process.stderr.write(`${error.message}\n`);
@@ -142,12 +185,7 @@ async function main(argv) {
     process.stderr.write(`No check matches ${names.join(", ")} in the requested tier.\n`);
     return USAGE_EXIT;
   }
-  if (selection) {
-    out(describeSelection(files, base, selection, checks).join("\n"));
-    selected = selected.filter((check) => check.tier !== "ondemand" || selection.selected.has(check.id));
-  }
 
-  const mode = names.length ? "focused" : "complete";
   const regularCount = selected.filter((check) => check.tier === "regular").length;
   const onDemandCount = selected.length - regularCount;
   const jobs = options.jobs ?? Math.min(4, os.availableParallelism());

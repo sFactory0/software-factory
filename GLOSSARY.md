@@ -341,7 +341,7 @@ A production build of the Factory Dashboard named by a fingerprint of its inputs
 _Avoid_: dashboard cache, dev server build
 
 **Developer Check**:
-One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Each check is in the **regular** tier (run by every check, within a one-minute target) or the **on-demand** tier (run section by section when the paths it declares change, or when it is named). Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another check in the same complete run already runs its tests).
+One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Each check is in the **regular** tier (inexpensive logic, contract checks and typechecks) or the **on-demand** tier (Docker services, builds, fresh installs and native journeys). By default `pnpm check` selects the checks and test files the branch's changes reach, widening uncertain impact instead of skipping; `pnpm check --all` runs every check once. Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another selected check confirmed in this run that it runs its tests).
 _Avoid_: CI job, test script
 
 ### Development sandboxes

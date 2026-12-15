@@ -2,7 +2,7 @@
 //   passed      every step exited 0 and no test was skipped
 //   failed      a step exited non-zero (later steps of that check do not run)
 //   incomplete  a declared prerequisite is missing, or tests were skipped; the evidence is missing, not passing
-//   covered     complete mode only: another check already runs these tests, so they are not repeated
+//   covered     another selected check already runs these tests in this run, so they are not repeated
 // Checks run concurrently, up to `jobs` at a time. Checks that share a `group` never run at once.
 import {spawn} from "node:child_process";
 import {createWriteStream, existsSync, mkdirSync, writeFileSync} from "node:fs";
@@ -128,7 +128,7 @@ async function runOne(check, {logPath, exec, log}) {
 /**
  * @param {object} options
  * @param {ReturnType<typeof import("./registry.mjs").developerChecks>} options.checks
- * @param {"focused" | "complete"} options.mode
+ * @param {"focused" | "complete" | "affected"} options.mode
  * @param {string} options.repoRoot
  * @param {string} options.logDir
  * @param {Record<string, (cwd: string) => {ok: boolean, detail: string}>} [options.probes]
@@ -157,7 +157,8 @@ export async function runChecks({checks, mode, repoRoot, logDir, probes = {}, ex
       let position = 0;
       while (position < pending.length) {
         const {check, index} = pending[position];
-        if (mode === "complete" && check.coveredBy) {
+        const coveringRuns = mode === "complete" || check.coveredByConfirmed === true;
+        if (check.coveredBy && coveringRuns) {
           pending.splice(position, 1);
           settle(index, unstarted(check, "covered", `run by ${check.coveredBy}`));
           continue;
