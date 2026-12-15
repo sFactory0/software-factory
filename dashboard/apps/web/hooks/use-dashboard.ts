@@ -68,8 +68,8 @@ export const useAutomationGraph = () => useModule(useDashboardModules().automati
 /** Direct, manually refreshed GitHub Issue detail and dependency context. */
 export const useIssueWorkspace = () => useModule(useDashboardModules().issueWorkspace);
 
-/** Factory Host Codex and Claude sign-ins used by Automation Tasks. */
-export const useHostSignIns = () => useModule(useDashboardModules().hostSignIns);
+/** Every Provider Account card and Sign-in, with the actions that change them. */
+export const useSignInAccounts = () => useModule(useDashboardModules().signInAccounts);
 
 /** Saved fallback rules and enrolled conversation recovery. */
 export const useModelFallback = () => useModule(useDashboardModules().modelFallback);

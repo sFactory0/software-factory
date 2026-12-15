@@ -7,6 +7,7 @@ import {
   AUTOMATION_PROVIDERS,
   OPTION_LABELS,
   PROVIDER_LABELS,
+  addAutomationModel,
   setAutomationReasoningOption,
   switchAutomationModel,
   switchAutomationProvider,
@@ -14,6 +15,8 @@ import {
   type AutomationSelection,
   type AutomationSignIn,
 } from "@/lib/dashboard/automations";
+import { SignInSelect } from "@/components/sign-ins/sign-in-select";
+import { choiceOf, signInIdOf } from "@/lib/sign-ins/selection";
 import {
   currentRound,
   isVerificationActive,
@@ -81,30 +84,12 @@ const STATE_LABELS: Record<string, string> = {
   partial: "Partially published",
 };
 
+/** The first model choice the review can start with: Automatic on the first Provider that has a usable Sign-in. */
 function defaultSelection(
   models: AutomationModelChoice[],
   signIns: AutomationSignIn[],
 ): AutomationSelection | null {
-  const provider =
-    AUTOMATION_PROVIDERS.find(
-      (item) =>
-        signIns.some((signIn) => signIn.provider === item && signIn.ready) &&
-        models.some((model) => model.provider === item),
-    ) ??
-    AUTOMATION_PROVIDERS.find(
-      (item) =>
-        signIns.some((signIn) => signIn.provider === item) &&
-        models.some((model) => model.provider === item),
-    );
-  if (!provider) return null;
-  const patch = switchAutomationProvider(provider, models, signIns);
-  if (!patch.model || !patch.sign_in_id) return null;
-  return {
-    provider,
-    model: patch.model,
-    sign_in_id: patch.sign_in_id,
-    options: patch.options ?? {},
-  };
+  return addAutomationModel([], models, signIns)[0] ?? null;
 }
 
 function EvidenceList({ evidence }: { evidence: VerificationEvidence[] }) {
@@ -229,11 +214,11 @@ export default function IssueVerificationPanel({
               onChange={(event) => {
                 const provider = event.target
                   .value as AutomationSelection["provider"];
-                const patch = switchAutomationProvider(provider, models, signIns);
+                const patch = switchAutomationProvider(provider, models);
                 setSelected({
                   provider,
                   model: patch.model ?? "",
-                  sign_in_id: patch.sign_in_id ?? "",
+                  sign_in_id: null,
                   options: patch.options ?? {},
                 });
               }}
@@ -245,26 +230,18 @@ export default function IssueVerificationPanel({
               ))}
             </select>
           </label>
-          <label className="space-y-1 text-xs text-muted">
-            Sign-in
-            <select
-              aria-label="Review Sign-in"
-              className={select}
-              value={selection?.sign_in_id ?? ""}
-              onChange={(event) =>
-                selection &&
-                setSelected({ ...selection, sign_in_id: event.target.value })
-              }
-            >
-              {!signInOptions.length && <option value="">No saved Sign-in</option>}
-              {signInOptions.map((signIn) => (
-                <option key={signIn.id} value={signIn.id}>
-                  {signIn.name}
-                  {signIn.ready ? "" : " (unavailable)"}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="space-y-1 text-xs text-muted">
+            <SignInSelect
+              id="review-sign-in"
+              label="Sign-in"
+              providerTitle={selection ? (PROVIDER_LABELS[selection.provider] ?? selection.provider) : "Provider"}
+              entries={selection ? signInOptions : null}
+              pendingLabel={selection ? "Checking Sign-ins…" : "Select a Provider first"}
+              value={choiceOf(selection?.sign_in_id)}
+              disabled={!selection}
+              onChange={(choice) => selection && setSelected({ ...selection, sign_in_id: signInIdOf(choice) })}
+            />
+          </div>
           <label className="space-y-1 text-xs text-muted">
             Model
             <select
@@ -343,7 +320,7 @@ export default function IssueVerificationPanel({
           </button>
           {!selection && (
             <span className="text-xs text-muted">
-              A ready Provider Sign-in is required.
+              A Provider with a saved Sign-in is required.
             </span>
           )}
         </div>

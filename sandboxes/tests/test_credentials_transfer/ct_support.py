@@ -7,16 +7,14 @@ import os
 import select
 import shutil
 import time
-import uuid
-
-from sandbox.antigravity import _state as agy_state
 from sandbox import age_passphrase as age
-from sandbox.antigravity._models import Account, Credentials
+from sandbox.antigravity._models import Credentials, blob_of
 from sandbox.apps._store import FactoryStateStore
 from sandbox.credentials_transfer import CredentialsTransfer
 from sandbox.host_config import HostConfig, Key, REGISTRY, Registry, Rejected, Unavailable
 from sandbox.host_config import ModalProfiles
-from sandbox.opencode import KeyRejected, SignInService
+from sandbox.opencode import KeyRejected, save_key
+from sandbox.sign_ins import SignIns
 
 PASSPHRASE = "correct horse battery staple"
 LOGIN = "private-dashboard-password"
@@ -85,22 +83,19 @@ class Host:
         self.modal_script = Script()
         self.modal = ModalProfiles(self.store, verifier=lambda i, s: self.modal_script.check(i, s), probe=_NoProbe(), environ={})
         self.opencode_script = Script()
-        self.opencode = SignInService(self.store, fetch=lambda key: self.opencode_script.check(key))
+        self.usage = lambda key: self.opencode_script.check(key)
+        self.signs = SignIns(self.store.database)
 
     def transfer(self, crypto=FAST_CRYPTO) -> CredentialsTransfer:
         # Real-crypto cases exercise the production default, including its wiring.
         options = {} if crypto is REAL_CRYPTO else {"_crypto": crypto}
-        return CredentialsTransfer(self.store, self.config, self.modal, self.opencode, **options)
+        return CredentialsTransfer(self.store, self.config, self.modal, self.signs, _fetch=self.usage, **options)
 
-    def add_antigravity(self, name="Personal", subject="google-sub", email="me@example.invalid", refresh=REFRESH):
-        def add(state):
-            instance = "antigravity" if "antigravity" not in state.used_instances else f"antigravity-{uuid.uuid4().hex[:6]}"
-            state.accounts.append(Account(
-                id=uuid.uuid4().hex, name=name, instance_id=instance, quota_key=instance, subject=subject, email=email,
-                credentials=Credentials(access_token="short-lived", refresh_token=refresh, client_id="client", client_secret=AGY_CLIENT_SECRET),
-            ))
-            state.used_instances.append(instance)
-        agy_state.modify(self.store, add)
+    def add_antigravity(self, name="Personal", subject="google-sub", refresh=REFRESH):
+        """A ready Antigravity Sign-in on a new card, written the way a verified login writes it."""
+        card = self.signs.create_account("antigravity", name)
+        blob = Credentials(access_token="short-lived", refresh_token=refresh, client_id="client", client_secret=AGY_CLIENT_SECRET)
+        self.signs.set_credentials(card["sign_ins"][0]["id"], blob_of(blob), identity=subject)
 
     def fill(self):
         """A source host holding one of everything this slice carries."""
@@ -109,7 +104,7 @@ class Host:
         self.modal.set_default("side")
         self.config.save("gh_token", GITHUB)
         self.config.save("test_token", TEST_TOKEN)
-        self.opencode.set_key(OPENCODE)
+        save_key(self.signs, OPENCODE, fetch=self.usage)
         self.add_antigravity()
         return self
 

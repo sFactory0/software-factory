@@ -8,7 +8,6 @@ import pytest
 
 from sandbox.automation_runtime._execute import RuntimeExecutor
 from sandbox.automation_runtime._state import copy_resume, final_response, load_meta, save_meta
-from sandbox.host_signins import HostSignIns, HostSignInStore
 
 
 def test_controller_checkpoint_cannot_be_replaced_by_guest_state(tmp_path):
@@ -46,34 +45,49 @@ def test_final_decision_comes_from_assistant_and_accepts_nested_json():
     assert final_response(projection, "other") == {}
 
 
-def test_failed_stop_neither_saves_nor_releases_credentials():
+def test_failed_stop_holds_the_credentials_and_neither_saves_nor_releases_them():
+    from sandbox.automation_runtime._sink import STOP_UNCONFIRMED
+
     calls = []
+
     def stop():
         raise RuntimeError("Docker stop failed")
-    credentials = SimpleNamespace(save=lambda: calls.append("save"), retain_reservations=lambda: calls.append("retain"))
+
+    credentials = SimpleNamespace(
+        quiesced=False,
+        save=lambda: calls.append("save"),
+        settle=lambda: calls.append("settle"),
+        hold_all=lambda reason: calls.append(("hold", reason)),
+    )
     with pytest.raises(RuntimeError):
         RuntimeExecutor.__new__(RuntimeExecutor)._quiesce(SimpleNamespace(stop=stop), credentials)
-    assert calls == ["retain"]
+    assert calls == [("hold", STOP_UNCONFIRMED)]
 
 
-def test_failed_stop_reservation_survives_context_close_and_expiry(tmp_path, monkeypatch):
-    store = HostSignInStore(str(tmp_path / "factory.db"))
-    row = store.create("codex", "Primary")
-    key = row["id"]
-    # Seed a signed-in fixture through the same fenced store operation used by login.
-    attempt = store.begin_attempt(key)
-    store.publish_login(key, attempt["id"], {"auth.json": b'{"tokens":{"access_token":"offline","refresh_token":"offline"}}'}, None)
-    service = HostSignIns(store)
-    with service.reserve(key, "original-run", 1) as lease:
-        lease.release_allowed = False
-        store.hold_reserved(key, lease.token)
-    monkeypatch.setattr("sandbox.host_signins._store.time.time", lambda: 10**12)
-    with pytest.raises(RuntimeError, match="reserved"):
-        with service.reserve(key, "another-run"):
-            pass
-    with service.reserve(key, "original-run") as recovered:
-        assert recovered.reattached
-    assert not store.get(key)["busy"]
+def test_a_failed_stop_keeps_the_sign_in_held_through_the_context_close_and_expiry(tmp_path):
+    from sandbox.automation_runtime._credentials import RuntimeCredentials
+    from sandbox.automation_runtime._run_leases import SignInWait
+    from sandbox.sign_ins import SignIns
+    from sandbox.agent_config._core import load_default
+
+    signs = SignIns(str(tmp_path / "factory.db"))
+    key = signs.create_account("codex", "Primary")["sign_ins"][0]["id"]
+    attempt = signs.begin_login(key)
+    signs.publish_login(key, attempt["id"],
+                        {"auth.json": b'{"tokens":{"access_token":"offline","refresh_token":"offline"}}'},
+                        "user@example.test", "user@example.test")
+    factory = SimpleNamespace(db_path=str(tmp_path / "factory.db"), get_agent_config=lambda: (load_default(), []))
+    task = SimpleNamespace(models=[{"provider": "codex", "sign_in_id": key, "model": "m", "options": {}}])
+
+    context = RuntimeCredentials(factory, task, "original-run", tmp_path / "state", 1).__enter__()
+    context.hold_all("Docker stop failed")  # what a failed stop does before the run ends
+    context.__exit__(None, None, None)
+    signs.settle_expired(now=10**12)
+
+    assert signs.sign_in(key)["state"] == "unknown"
+    with pytest.raises(SignInWait) as waited:
+        RuntimeCredentials(factory, task, "another-run", tmp_path / "other", 1).__enter__()
+    assert waited.value.reason == "unknown_held"
 
 
 def test_uncertain_resume_does_not_accept_another_runs_open_pr():

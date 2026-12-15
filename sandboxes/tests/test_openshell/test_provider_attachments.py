@@ -1,15 +1,17 @@
-"""OpenShell Provider attachments: Host Sign-in leases, previews, and credential staging."""
+"""OpenShell Provider attachments: Sign-in leases from the unified store, previews, and credential staging."""
 
 from __future__ import annotations
 
 import base64
-import json
 from types import SimpleNamespace
 
 import pytest
 
-from sandbox.host_signins import HostSignInStore
+from sandbox import _launcher_secrets
 from sandbox.openshell import _providers
+from sandbox.openshell._errors import OpenShellError
+from sandbox.openshell._launch_request import sign_in_selections
+from sandbox.core import LaunchRequest
 from sandbox.trusted_devices._models import DeviceRecord
 
 
@@ -28,51 +30,99 @@ def _device() -> DeviceRecord:
     )
 
 
-def _host_store(tmp_path):
-    signins = HostSignInStore(str(tmp_path / "factory.db"))
-    return SimpleNamespace(database=signins.database), signins
+@pytest.fixture
+def store(tmp_path):
+    return SimpleNamespace(database=str(tmp_path / "factory.db"))
 
 
-def _publish(store, provider: str, name: str, content: bytes) -> str:
-    row = store.create(provider, name)
-    attempt = store.begin_attempt(row["id"])
-    files = {"auth.json": content} if provider == "codex" else {".credentials.json": content, ".claude.json": b"{}"}
-    store.publish_login(row["id"], attempt["id"], files, f"{name.lower()}@example.test")
-    return row["id"]
+def _acquire(store, selections=None):
+    return _providers.acquire(
+        store, consumer_kind="openshell_sandbox", label="OpenShell sandbox test",
+        selections=selections or {}, ttl_seconds=60,
+    )
 
 
-def test_claim_uses_the_first_ready_sign_in_and_keeps_a_name(tmp_path):
-    wrapper, store = _host_store(tmp_path)
-    sign_in_id = _publish(store, "codex", "Work", b'{"tokens":{"access_token":"a","refresh_token":"r"}}')
+def test_acquire_leases_the_first_eligible_sign_in_and_records_each_provider(store, add_signed_in):
+    sign_in_id = add_signed_in("codex", name="Work")
 
-    leases = _providers.claim_host_signins(wrapper, "openshell-owner", 60)
+    leases = _acquire(store)
 
-    assert [lease.provider for lease in leases] == ["codex"]
-    assert leases[0].sign_in_id == sign_in_id
-    assert leases[0].sign_in_name == "Work"
-    assert leases[0].files["auth.json"].startswith(b"{")
-    assert _providers.claim_host_signins(wrapper, "another-owner", 60) == []
-    leases[0].release()
-    assert [lease.sign_in_id for lease in _providers.claim_host_signins(wrapper, "another-owner", 60)] == [sign_in_id]
-
-
-def test_claim_leaves_a_provider_manual_when_no_sign_in_is_ready(tmp_path):
-    wrapper, _ = _host_store(tmp_path)
-    assert _providers.claim_host_signins(wrapper, "owner", 60) == []
+    lease = leases.leases["codex"]
+    assert (lease.sign_in_id, lease.sign_in_name, lease.sharing) == (sign_in_id, "Sign-in 1", "exclusive")
+    assert lease.files["auth.json"].startswith(b"{")
+    records = _providers.attachment_records(leases)
+    assert [row["provider"] for row in records] == ["antigravity", "opencode", "claude", "codex"]
+    assert records[-1] == {"provider": "codex", "sign_in_id": sign_in_id, "name": "Sign-in 1", "reason": None}
+    assert records[2] == {"provider": "claude", "sign_in_id": None, "name": None, "reason": "none_configured"}
+    assert _providers.attachments_for(leases) == {
+        "antigravity": "manual", "opencode": "manual", "codex": "host-sign-in", "claude": "manual",
+    }
+    leases.release_all()
 
 
-def test_preview_reports_host_attachments_without_reserving(tmp_path):
-    wrapper, store = _host_store(tmp_path)
-    _publish(store, "claude", "Ops", b'{"token":"a","refreshToken":"r"}')
-    env = {"ANTIGRAVITY_TOKENS": json.dumps([{"name": "One"}, {"name": "Two"}])}
+def test_an_exclusive_sign_in_is_not_handed_to_a_second_launch(store, add_signed_in):
+    add_signed_in("codex")
+    first = _acquire(store)
 
-    preview = _providers.preview(wrapper, env)
+    second = _acquire(store)
 
-    assert preview["antigravity"] == {"attachment": "host-accounts", "accounts": 2}
-    assert preview["opencode"] == {"attachment": "manual"}
-    assert preview["claude"] == {"attachment": "host-sign-in", "name": "Ops"}
+    assert "codex" not in second.leases
+    assert second.reasons["codex"] == "all_in_use"
+    assert _providers.attachment_records(second)[-1]["reason"] == "all_in_use"
+    first.release_all()
+    assert "codex" in _acquire(store).leases
+
+
+def test_an_explicit_selection_is_honoured_and_a_missing_one_is_recorded(store, add_signed_in):
+    add_signed_in("codex", identity="first@example.test", name="First")
+    second_id = add_signed_in("codex", identity="second@example.test", name="Second")
+
+    chosen = _acquire(store, {"codex": second_id})
+    assert chosen.leases["codex"].sign_in_id == second_id
+
+    missing = _acquire(store, {"claude": "no-such-sign-in"})
+    assert missing.reasons["claude"] == "not_found"
+
+
+def test_sign_in_selections_read_the_request_and_refuse_unknown_providers():
+    automatic = LaunchRequest(backend="openshell", backend_device="device-1")
+    assert sign_in_selections(automatic) == {}
+
+    chosen = SimpleNamespace(sign_ins={"codex": "automatic", "claude": " sign-in-2 ", "opencode": None})
+    assert sign_in_selections(chosen) == {"codex": None, "claude": "sign-in-2", "opencode": None}
+
+    with pytest.raises(OpenShellError, match="does not use"):
+        sign_in_selections(SimpleNamespace(sign_ins={"gemini": "x"}))
+    with pytest.raises(OpenShellError, match="Sign-in id or automatic"):
+        sign_in_selections(SimpleNamespace(sign_ins={"codex": ""}))
+
+
+def test_preview_reports_attachments_from_eligibility_and_leases_nothing(store, add_signed_in):
+    add_signed_in("claude", name="Ops")
+    add_signed_in("opencode", identity=None)
+
+    preview = _providers.preview(store, {})
+
+    assert preview["antigravity"] == {"attachment": "manual", "accounts": 0}
+    assert preview["opencode"] == {"attachment": "host-key"}
+    assert preview["claude"] == {"attachment": "host-sign-in", "name": "Sign-in 1"}
     assert preview["codex"] == {"attachment": "manual"}
-    assert store.list()[0]["busy"] is False
+    # A preview never reserves: the Sign-in is still leasable afterwards.
+    assert "claude" in _acquire(store).leases
+
+
+def test_shared_sign_ins_reach_the_launch_environment_and_legacy_values_are_dropped(store, add_signed_in, monkeypatch):
+    add_signed_in("opencode", identity=None)
+    leases = _acquire(store)
+    monkeypatch.setattr(_launcher_secrets, "provider_env_from_leases",
+                        lambda leased: {"OPENCODE_GO_API_KEY": "from-the-store"}, raising=False)
+
+    env = _providers.launch_environment(
+        {"OPENCODE_GO_API_KEY": "legacy-value", "ANTIGRAVITY_TOKENS": "[]", "EXA_API_KEY": "exa"}, leases,
+    )
+
+    assert env == {"EXA_API_KEY": "exa", "OPENCODE_GO_API_KEY": "from-the-store"}
+    leases.release_all()
 
 
 def test_stage_signins_writes_credentials_and_plan_files_then_releases_the_startup(monkeypatch):
@@ -87,6 +137,7 @@ def test_stage_signins_writes_credentials_and_plan_files_then_releases_the_start
         provider="codex",
         sign_in_id="sign-in-1",
         sign_in_name="Work",
+        sharing="exclusive",
         files={"auth.json": b'{"tokens":{}}'},
     )
     plan = _providers.ProviderPlan(
@@ -106,6 +157,21 @@ def test_stage_signins_writes_credentials_and_plan_files_then_releases_the_start
     assert any("factory-providers-ready" in command for command, _ in calls)
 
 
+def test_stage_signins_writes_nothing_for_shared_sign_ins(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr(
+        "sandbox.openshell._providers._transport.run",
+        lambda device, command, **kwargs: calls.append(command) or {"output": ""},
+    )
+    shared = SimpleNamespace(provider="opencode", sign_in_id="o-1", sign_in_name="Go", sharing="shared",
+                             files={"key": b"synthetic"})
+    plan = _providers.ProviderPlan(env={}, attachments={}, plan={}, leases=[shared])
+
+    _providers.stage_signins(_device(), "box-1", plan)
+
+    assert calls == []
+
+
 def test_stage_signins_rejects_plan_files_that_escape_the_home():
     plan = _providers.ProviderPlan(
         env={},
@@ -118,48 +184,17 @@ def test_stage_signins_rejects_plan_files_that_escape_the_home():
         _providers.stage_signins(_device(), "box-1", plan)
 
 
-def test_save_signins_rotates_and_releases(monkeypatch):
+def test_blob_reader_reads_the_sandbox_copy_back_over_the_device(monkeypatch):
     rotated = b'{"tokens":{"access_token":"new","refresh_token":"new-r"}}'
-    monkeypatch.setattr(
-        "sandbox.openshell._providers._transport.run",
-        lambda *args, **kwargs: {"output": base64.b64encode(rotated).decode()},
-    )
-    saved: list[dict[str, bytes]] = []
-    released: list[bool] = []
-    lease = SimpleNamespace(
-        provider="codex",
-        sign_in_id="sign-in-1",
-        sign_in_name="Work",
-        files={"auth.json": b"old"},
-        save=lambda files: saved.append(files),
-        release=lambda: released.append(True),
-        hold=lambda: None,
-    )
+    commands: list[str] = []
 
-    result = _providers.save_signins(_device(), "box-1", [lease])
+    def fake_run(device, command, **kwargs):
+        commands.append(command)
+        return {"output": base64.b64encode(rotated).decode()}
 
-    assert result == {"saved": ["codex"], "held": []}
-    assert saved == [{"auth.json": rotated}]
-    assert released == [True]
+    monkeypatch.setattr("sandbox.openshell._providers._transport.run", fake_run)
 
+    read = _providers.blob_reader(_device(), "box-1")
 
-def test_save_signins_keeps_a_lease_reserved_when_the_read_fails(monkeypatch):
-    def fail(*args, **kwargs):
-        raise RuntimeError("device offline")
-
-    monkeypatch.setattr("sandbox.openshell._providers._transport.run", fail)
-    held: list[bool] = []
-    lease = SimpleNamespace(
-        provider="claude",
-        sign_in_id="sign-in-2",
-        sign_in_name="Ops",
-        files={".credentials.json": b"old"},
-        save=lambda files: None,
-        release=lambda: None,
-        hold=lambda: held.append(True),
-    )
-
-    result = _providers.save_signins(_device(), "box-1", [lease])
-
-    assert result == {"saved": [], "held": ["claude"]}
-    assert held == [True]
+    assert read("codex", "auth.json") == rotated
+    assert "/.codex-profile/auth.json" in commands[0]

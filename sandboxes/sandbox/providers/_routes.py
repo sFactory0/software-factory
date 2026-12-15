@@ -5,20 +5,13 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from ._registry import PROVIDERS, Provider, pool_setting_key
-
-
-class PoolManifest(BaseModel):
-    labels: list[str]
-    sandbox_labels: list[str]
-    refresher_label: str
-    prefix_setting_key: str
+from ._registry import PROVIDERS, Provider, sharing_of
 
 
 class ProviderManifest(BaseModel):
     id: str
     title: str
-    pool: PoolManifest | None
+    sharing: str
     quota: bool
     automation: bool
     device_signin: bool
@@ -28,11 +21,7 @@ router = APIRouter(tags=["providers"])
 
 
 def _manifest(row: Provider) -> ProviderManifest:
-    pool = None
-    if row.pool is not None:
-        pool = PoolManifest(labels=list(row.pool.labels), sandbox_labels=list(row.pool.sandbox_labels),
-                            refresher_label=row.pool.refresher_label, prefix_setting_key=pool_setting_key(row.id))
-    return ProviderManifest(id=row.id, title=row.title, pool=pool,
+    return ProviderManifest(id=row.id, title=row.title, sharing=sharing_of(row.id),
                             quota=row.quota is not None, automation=row.automation is not None,
                             device_signin=row.device_signin)
 

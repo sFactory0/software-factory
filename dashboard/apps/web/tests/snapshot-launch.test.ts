@@ -76,3 +76,18 @@ describe("snapshot launch controls", () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>.*Launch Sandbox/s);
   });
 });
+
+describe("snapshot launch Sign-ins", () => {
+  it("offers a Sign-in choice for every Provider, starting on Automatic, beside the Modal Profile", () => {
+    const html = renderWithDashboard(createElement(SnapshotLaunchModal, {
+      target: { image_id: "im-1234567890", name: "golden", launch_config: sampleConfig },
+      profiles: [{ name: "dev", active: true }], selectedProfile: "dev",
+      onClose: vi.fn(), onToast: vi.fn(), onLaunched: vi.fn(),
+    }));
+    expect(html).toContain('<option value="dev"');
+    for (const provider of ["codex", "claude", "antigravity", "opencode"]) {
+      expect(html).toContain(`id="launch-sign-in-${provider}"`);
+    }
+    expect(html).toMatch(/<select[^>]*id="launch-sign-in-codex"[^>]*>[\s\S]*?<option[^>]*value="automatic"[^>]*selected=""/);
+  });
+});

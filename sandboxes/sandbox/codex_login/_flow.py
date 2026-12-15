@@ -1,69 +1,94 @@
-"""Codex's part of a Login Attempt hold: device-code sign-in handed to a background worker."""
+"""Codex's LoginFlow: a device-code sign-in run by a background worker and published through the Sign-in store.
 
-import json
-from urllib.parse import urlsplit
+``begin`` opens the login hold and queues one worker per attempt in this process. ``poll`` and ``cancel`` read and
+end the attempt. The Factory Host keeps the auth file only after ``publish_login`` accepts it.
+"""
 
-from sandbox.codex_profiles import AUTH_FILE
-from sandbox.profile_pool import LoginHold
+from __future__ import annotations
 
-from ._models import Attempt
+import threading
+from typing import Any, Callable, Mapping
 
-DEVICE_HOSTS = {"auth.openai.com", "chatgpt.com"}
+from sandbox.sign_ins import NoSignInAvailable
+
+from ._worker import AUTH_FILE, run_login, tokens_present
+
+CHECK_SECONDS = 60
+START_FAILED = "Codex sign-in could not start. Retry the login."
+NO_PASTED_CODE = "Codex signs in with a device code. Open the sign-in page and enter the code it shows."
 
 
-class CodexLogin(LoginHold):
-    dispatches = True
+def start_daemon(target: Callable[..., None], *args: Any) -> None:
+    threading.Thread(target=target, args=args, name="codex-login", daemon=True).start()
 
-    @classmethod
-    def new_attempt(cls, row, **base):
-        return Attempt(**base)
 
-    @classmethod
-    def scrub(cls, row):
-        if row.attempt:
-            row.attempt.verification_url = row.attempt.user_code = None
+def check_stored_copy(signs: Any, sign_in: dict, valid: Callable[[Mapping[str, bytes]], bool]) -> dict:
+    """Verify the saved copy's shape under a short lease. Nothing is rotated, so nothing is saved back."""
+    try:
+        lease = signs.lease(sign_in["provider"], consumer_kind="host_refresh", consumer_label="Sign-in check",
+                            selection=sign_in["id"], ttl_seconds=CHECK_SECONDS)
+    except NoSignInAvailable as exc:
+        raise RuntimeError(f"Sign-in is not available to check ({exc.reason.replace('_', ' ')})") from None
+    try:
+        intact = valid(lease.files)
+    finally:
+        lease.release()
+    if not intact:
+        return signs.mark_sign_in_required(sign_in["id"])
+    return signs.account(sign_in["account_id"])
 
-    def worker_claim(self) -> bool:
-        """True exactly once per attempt: the worker that gets it runs the sign-in."""
-        with self._attempt() as (key, row):
-            if not self._live(row) or row.attempt.worker_started:
+
+class CodexFlow:
+    """The Codex LoginFlow. ``start`` runs a worker; the default starts a daemon thread, tests pass a stand-in."""
+
+    provider = "codex"
+
+    def __init__(self, start: Callable[..., None] = start_daemon) -> None:
+        self._start = start
+        self._lock = threading.Lock()
+        self._running: set[str] = set()
+
+    def begin(self, signs: Any, sign_in: dict) -> dict:
+        attempt = signs.begin_login(sign_in["id"])
+        # Only a freshly opened attempt gets a worker; a repeated begin returns the live attempt as it is.
+        if attempt["status"] != "starting" or not self._claim(attempt["id"]):
+            return attempt
+        try:
+            self._start(self._work, signs, sign_in["id"], attempt["id"])
+        except Exception:
+            self._release(attempt["id"])
+            signs.fail_login(sign_in["id"], attempt["id"], START_FAILED)
+            raise RuntimeError(START_FAILED) from None
+        return attempt
+
+    def poll(self, signs: Any, sign_in: dict) -> dict | None:
+        return signs.login_attempt(sign_in["id"])
+
+    def submit_code(self, signs: Any, sign_in: dict, code: str) -> dict:
+        raise ValueError(NO_PASTED_CODE)
+
+    def cancel(self, signs: Any, sign_in: dict) -> dict | None:
+        return signs.cancel_login(sign_in["id"])
+
+    def check(self, signs: Any, sign_in: dict) -> dict:
+        return check_stored_copy(signs, sign_in, lambda files: tokens_present(files.get(AUTH_FILE)))
+
+    def _claim(self, attempt_id: str) -> bool:
+        with self._lock:
+            if attempt_id in self._running:
                 return False
-            row.attempt.worker_started = True
-            self.pool._save(key, row)
+            self._running.add(attempt_id)
             return True
 
-    def device(self, verification_url: str, user_code: str) -> bool:
-        """Shows the operator the device code. False when the attempt is no longer live."""
-        with self._attempt() as (key, row):
-            if not self._live(row):
-                return False
-            url = urlsplit(verification_url)
-            if url.scheme != "https" or url.hostname not in DEVICE_HOSTS or url.username or url.password:
-                raise ValueError("Codex returned an unsupported sign-in URL")
-            row.attempt.status = "pending"
-            row.attempt.verification_url, row.attempt.user_code = verification_url, user_code
-            self.pool._save(key, row)
-            return True
+    def _release(self, attempt_id: str) -> None:
+        with self._lock:
+            self._running.discard(attempt_id)
 
-    def fail(self) -> bool:
-        with self._attempt() as (key, row):
-            if not self._live(row):
-                return False
-            self._close_and_release(key, row, "failed", "Sign-in could not complete. Check device-code login is enabled, then retry.")
-            return True
-
-    def publish(self, auth: bytes, account: str | None = None) -> bool:
-        """Saves the signed-in credentials. False when the attempt was fenced or the save could not be confirmed."""
-        with self._slot() as (slot, _):
-            if slot.profile.state != "available":
-                raise ValueError("Codex profile ownership changed during login")
-            self._current_slot(slot)
-            if not self._live(slot.row):
-                return False
-            tokens = json.loads(auth).get("tokens", {})
-            if not tokens.get("access_token") or not tokens.get("refresh_token"):
-                raise ValueError("Codex did not save a ChatGPT sign-in")
-            return self._publish(slot, {AUTH_FILE: auth}, account, saving=True)
+    def _work(self, signs: Any, sign_in_id: str, attempt_id: str) -> None:
+        try:
+            run_login(signs, sign_in_id, attempt_id)
+        finally:
+            self._release(attempt_id)
 
 
-LOGIN_HOLD = CodexLogin
+FLOW = CodexFlow()

@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from sandbox.antigravity import _transfer as antigravity
 from sandbox.host_config import HostConfig, ModalProfiles, Rejected, Unavailable
 from sandbox.host_config._errors import Conflict
-from sandbox.opencode import InvalidKey, KeyRejected, SignInService, SubscriptionRequired
-from sandbox.opencode import Unavailable as OpenCodeUnavailable
+from sandbox.opencode import KeyRefused, KeyUnverified, fetch_usage, save_key, stored_key
+from sandbox.sign_ins import SignIns
 
 from . import _connections
 from ._items import AntigravityItem, ConnectionItem, ModalProfileItem, OpenCodeItem
@@ -33,7 +33,8 @@ class Outcome:
 
 def failure(exc: Exception, *secrets: str) -> Outcome:
     """A failed item from an exception; only the fixed text of a known error type is shown, never anything else."""
-    if isinstance(exc, (Rejected, Unavailable, Conflict, antigravity.AlreadyPresent)):
+    # A RuntimeError here is the Sign-in store's own fixed refusal (for example, a Sign-in in use).
+    if isinstance(exc, (Rejected, Unavailable, Conflict, RuntimeError, antigravity.AlreadyPresent)):
         text = str(exc)
         if any(secret and secret in text for secret in secrets):
             text = "The value was refused."
@@ -92,31 +93,33 @@ def connection(config: HostConfig, item: ConnectionItem) -> Outcome:
         return _labelled(failure(exc, item.value), label)
 
 
-def antigravity_sign_in(store, item: AntigravityItem) -> Outcome:
+OPENCODE_REFUSED = {
+    "invalid": "This is not a valid OpenCode API key.",
+    "rejected": "OpenCode rejected the API key.",
+    "no_subscription": "The key has no active OpenCode Go subscription.",
+}
+
+
+def antigravity_sign_in(signs: SignIns, item: AntigravityItem) -> Outcome:
     try:
         antigravity.add_transferred(
-            store, name=item.name, email=item.email, subject=item.subject,
-            refresh_token=item.refresh_token, client_id=item.client_id, client_secret=item.client_secret,
+            signs, name=item.name, subject=item.subject, refresh_token=item.refresh_token,
+            client_id=item.client_id, client_secret=item.client_secret,
         )
         return Outcome("added", "Not checked with Google; sign in again from Settings → Providers if it stops working.")
     except Exception as exc:  # noqa: BLE001 - classified by ``failure``
         return failure(exc, item.refresh_token, item.client_secret)
 
 
-def opencode_sign_in(opencode: SignInService, item: OpenCodeItem) -> Outcome:
+def opencode_sign_in(signs: SignIns, item: OpenCodeItem, *, fetch=fetch_usage) -> Outcome:
     try:
-        current = opencode.export()
-        if current == item.key:
+        if stored_key(signs) == item.key.strip():
             return Outcome("unchanged", "Already the same on this Factory.")
-        opencode.set_key(item.key)  # checks the key against OpenCode's usage endpoint, then stores it
-        return Outcome("added" if current is None else "replaced")
-    except InvalidKey:
-        return Outcome("failed", "This is not a valid OpenCode API key.")
-    except KeyRejected:
-        return Outcome("failed", "OpenCode rejected the API key.")
-    except SubscriptionRequired:
-        return Outcome("failed", "The key has no active OpenCode Go subscription.")
-    except OpenCodeUnavailable:
+        # OpenCode's usage endpoint verifies the key before anything is stored.
+        return Outcome(save_key(signs, item.key, fetch=fetch))
+    except KeyRefused as exc:
+        return Outcome("failed", OPENCODE_REFUSED[exc.reason])
+    except KeyUnverified:
         return Outcome("failed", "OpenCode could not be reached, so the key was not checked. Try again.")
     except Exception as exc:  # noqa: BLE001 - classified by ``failure``
         return failure(exc, item.key)

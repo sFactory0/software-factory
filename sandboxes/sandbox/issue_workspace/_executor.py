@@ -81,6 +81,9 @@ class VerificationExecutor:
         context = None
         cleaned = False
         phase = "preparation"
+        recovering = bool(
+            session.thread_id or session.baseline is not None or session.image_digest
+        )
         try:
             self._check(session, fence)
             task = verification_task(session)
@@ -99,7 +102,9 @@ class VerificationExecutor:
                         "The saved verification workspace is unavailable; choose Verify again to start a new session",
                         "preparation",
                     )
-                context, selection = self._credentials(session, task, container, fence)
+                context, selection = self._credentials(
+                    session, task, container, fence, recovering=recovering
+                )
                 container.ensure_started(session.image_digest)
                 phase = "execution"
                 wait_t3_ready(
@@ -154,7 +159,9 @@ class VerificationExecutor:
                 )
                 self._check(session, fence)
                 stage_task_inputs(task, container)
-                context, selection = self._credentials(session, task, container, fence)
+                context, selection = self._credentials(
+                    session, task, container, fence, recovering=recovering
+                )
                 container.start(image)
                 phase = "execution"
                 wait_t3_ready(
@@ -237,7 +244,7 @@ class VerificationExecutor:
             lambda: self._check(session, fence),
         )
 
-    def _credentials(self, session, task, container, fence):
+    def _credentials(self, session, task, container, fence, *, recovering=False):
         return stage_credentials(
             self.factory_store,
             self.credentials_factory,
@@ -246,6 +253,7 @@ class VerificationExecutor:
             container,
             self.clock,
             lambda: self._check(session, fence),
+            recovering=recovering,
         )
 
     def _dispatch_initial(self, session, container, project, selection):

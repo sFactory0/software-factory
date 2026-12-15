@@ -1,4 +1,4 @@
-"""Codex B only: isolated auth, native rate-limit RPC, and credential write-back."""
+"""Codex quota reads: isolated auth, native rate-limit RPC, and credential write-back."""
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -11,9 +11,10 @@ from tempfile import TemporaryDirectory
 import threading
 import time
 
-from sandbox.codex_profiles import AUTH_FILE
-from sandbox.profile_pool import PoolError
 from ._models import QuotaError, QuotaNumbers, Window
+
+# The blob name in the Sign-in store, and the file the Codex CLI reads from its home directory.
+AUTH_FILE = "auth.json"
 
 
 def parse_numbers(payload: dict) -> QuotaNumbers:
@@ -82,7 +83,7 @@ def read_rate_limits(env: dict, cwd: Path) -> dict:
                 raise QuotaError("Codex quota RPC exited before returning numbers")
             if message.get("id") == request_id:
                 if "error" in message:
-                    raise QuotaError("Codex quota RPC failed; check profile B's saved login")
+                    raise QuotaError("Codex quota RPC failed; check the Codex Sign-in's saved login")
                 return message["result"]
 
     try:
@@ -122,13 +123,13 @@ class CodexProfile:
                 "Reply hi only. Do not use tools.",
             ], cwd=self.home, env=self.env, stdin=subprocess.DEVNULL, capture_output=True, timeout=75)
             if result.returncode:
-                raise QuotaError("Codex dummy request failed; check profile B's saved login")
+                raise QuotaError("Codex dummy request failed; check the Codex Sign-in's saved login")
         except (OSError, subprocess.TimeoutExpired):
             raise QuotaError("Codex dummy request could not complete within its timeout") from None
 
 
     def generate(self, prompt: str, model: str, effort: str = "low") -> str:
-        """One read-only, tool-free completion on profile B for the Writing Model."""
+        """One read-only, tool-free completion with this home's Sign-in, for the Writing Model."""
         try:
             result = subprocess.run([
                 "codex", "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
@@ -137,24 +138,19 @@ class CodexProfile:
         except (OSError, subprocess.TimeoutExpired):
             raise QuotaError("Codex request could not complete within its timeout") from None
         if result.returncode or not (result.stdout or "").strip():
-            raise QuotaError("Codex request failed; check profile B's saved login")
+            raise QuotaError("Codex request failed; check the Codex Sign-in's saved login")
         return result.stdout
 
 
 @contextmanager
-def open_profile(store):
-    """Holds Codex B for the Quota Refresher, yielding an isolated CodexProfile; rotated tokens are written back."""
-    try:
-        with store.profile_pool("codex").refresher_hold() as hold:
-            with TemporaryDirectory(prefix="quota-codex-") as directory:
-                home = Path(directory)
-                auth = home / "auth.json"
-                auth.write_bytes(hold.files[AUTH_FILE])
-                auth.chmod(0o600)
-                try:
-                    yield CodexProfile(home)
-                finally:
-                    if auth.exists():
-                        hold.rotate({AUTH_FILE: auth.read_bytes()})
-    except PoolError as exc:
-        raise QuotaError(str(exc)) from None
+def open_lease(lease, read_back):
+    """Yield a CodexProfile whose home holds only the leased auth file. What the check leaves there is read back."""
+    with TemporaryDirectory(prefix="quota-codex-") as directory:
+        home = Path(directory)
+        auth = home / AUTH_FILE
+        auth.write_bytes(lease.files[AUTH_FILE])
+        auth.chmod(0o600)
+        try:
+            yield CodexProfile(home)
+        finally:
+            read_back.capture(lambda: {AUTH_FILE: auth.read_bytes()})

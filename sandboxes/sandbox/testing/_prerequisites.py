@@ -26,8 +26,8 @@ class PrerequisiteChecker:
 
     def _owned_fact(self, key):
         if key == "opencode_sign_in":
-            from sandbox.opencode import SignInService
-            return (SignInService(self.store).view().get("sign_in") or {}).get("status") == "signed_in"
+            from sandbox.opencode import is_available
+            return is_available(store=self.store)
         if key == "github_access":
             from sandbox.host_config import github_token
             return bool(github_token())

@@ -1,4 +1,4 @@
-"""Claude Profile B OAuth quota polling and isolated credential write-back."""
+"""Claude OAuth quota polling and isolated credential write-back."""
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -13,16 +13,17 @@ import time
 
 import httpx
 
-from sandbox.claude_profiles import AUTH_FILE, CONFIG_FILE
 from sandbox.claude_login._oauth import refresh_credentials
-from sandbox.profile_pool import PoolError, SavedLoginMissing
 from ._models import QuotaError, QuotaNumbers, Window
 
+# The blob names in the Sign-in store, which are also the file names the Claude CLI reads from its home directory.
+CREDENTIALS_FILE = ".credentials.json"
+CONFIG_FILE = ".claude.json"
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 ANTHROPIC_BETA = "oauth-2025-04-20"
 PING_MODEL = "haiku"
 REFRESH_SKEW_MS = 5 * 60 * 1000
-SIGNED_OUT = "Claude B is not signed in. Use Claude Profiles -> B -> Login."
+SIGNED_OUT = "Claude is not signed in. Open Settings → Providers → Claude and sign in."
 
 
 def parse_numbers(payload: dict) -> QuotaNumbers:
@@ -158,10 +159,10 @@ class ClaudeQuotaProfile:
         result = self._invoke(["claude", "-p", "ping", "--model", self.ping_model,
                                "--no-session-persistence", "--tools", ""], timeout=60, failure="Claude dummy request")
         if result.returncode:
-            raise QuotaError("Claude dummy request failed; check profile B's saved login")
+            raise QuotaError("Claude dummy request failed; check the Claude Sign-in's saved login")
 
     def generate(self, prompt: str, model: str, effort: str = "low") -> str:
-        """One tool-less completion on profile B for the Writing Model."""
+        """One tool-less completion with this profile's Sign-in, for the Writing Model."""
         args = ["claude", "-p", "--model", model]
         if effort == "ultrathink":
             prompt = f"Ultrathink:\n{prompt}"
@@ -170,22 +171,16 @@ class ClaudeQuotaProfile:
         args.extend(["--no-session-persistence", "--tools", ""])
         result = self._invoke(args, timeout=120, text=prompt, failure="Claude request")
         if result.returncode or not (result.stdout or "").strip():
-            raise QuotaError("Claude request failed; check profile B's saved login")
+            raise QuotaError("Claude request failed; check the Claude Sign-in's saved login")
         return result.stdout
 
 
 @contextmanager
-def open_profile(store):
-    """Holds Claude B for the Quota Refresher, yielding a ClaudeQuotaProfile; rotated credentials are written back."""
+def open_lease(lease, read_back):
+    """Yield a ClaudeQuotaProfile for the leased credentials. Rotated credentials are read back; the config is not."""
+    profile = ClaudeQuotaProfile(lease.files[CREDENTIALS_FILE], lease.files[CONFIG_FILE])
     try:
-        with store.profile_pool("claude").refresher_hold() as hold:
-            profile = ClaudeQuotaProfile(hold.files[AUTH_FILE], hold.files.get(CONFIG_FILE))
-            try:
-                yield profile
-            finally:
-                if profile.latest_creds is not None:
-                    hold.rotate({AUTH_FILE: profile.latest_creds})
-    except SavedLoginMissing:
-        raise QuotaError(SIGNED_OUT) from None
-    except PoolError as exc:
-        raise QuotaError(str(exc)) from None
+        yield profile
+    finally:
+        if profile.latest_creds is not None:
+            read_back.capture(lambda: {CREDENTIALS_FILE: profile.latest_creds, CONFIG_FILE: lease.files[CONFIG_FILE]})

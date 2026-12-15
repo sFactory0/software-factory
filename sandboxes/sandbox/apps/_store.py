@@ -12,7 +12,6 @@ from ._feature_state import SandboxFeatureStateMixin
 from ._github_repos import RepositoryCatalogCache
 from ._models import FactoryAppRecord, LaunchRequestRecord, derive_app_slug, utc_now_iso
 from ._sqlite import SqlStateMixin
-from sandbox.profile_pool import ProfilePoolStateMixin
 from sandbox.issues import IssueStateMixin
 from sandbox.quotas import QuotaStateMixin
 from sandbox.writing_model import FactorySettingsMixin
@@ -27,7 +26,6 @@ class FactoryStateStore(
     StateTransitions,
     SandboxFeatureStateMixin,
     QuotaStateMixin,
-    ProfilePoolStateMixin,
     IssueStateMixin,
     FactorySettingsMixin,
     FallbackStateMixin,

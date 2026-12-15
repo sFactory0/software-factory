@@ -20,6 +20,8 @@ from ._checks import RuntimeCheckQueue
 from ._integration import make_runtime_executor, make_verification_executor
 
 ACTIVE = WORKER_SLOT_STATUSES
+# A queued run that waits for an eligible Sign-in is retried by the dispatch loop after this delay.
+WAIT_RETRY_SECONDS = 60
 
 
 class AutomationWorker:
@@ -35,6 +37,7 @@ class AutomationWorker:
         self.lease_seconds = lease_seconds
         self.owner = uuid.uuid4().hex
         self.stop = threading.Event()
+        self._retry_at: dict[str, float] = {}
 
     def _touch_heartbeat(self) -> None:
         try:
@@ -83,10 +86,13 @@ class AutomationWorker:
 
     def _process_run(self, now: datetime) -> bool:
         for run in self.store.list_runs_by_status(("queued",), oldest_first=True):
+            if self._retry_at.get(run.id, 0.0) > now.timestamp():
+                continue  # waiting for an eligible Sign-in; other queued runs still proceed
             claimed = self.store.claim_worker_run(run.id, self.owner, now, self.lease_seconds)
             if claimed:
                 current, fence = claimed
-                self._execute(current, fence)
+                self._retry_at.pop(run.id, None)
+                self._execute(current, fence, now)
                 return True
         return False
 
@@ -142,7 +148,7 @@ class AutomationWorker:
             done.set()
             heartbeat.join(timeout=1)
 
-    def _execute(self, run, fence: int) -> None:
+    def _execute(self, run, fence: int, now: datetime | None = None) -> None:
         try:
             with self._lease_heartbeat(run.id, fence):
                 task = self.store.get_run_snapshot(run.id)
@@ -152,6 +158,8 @@ class AutomationWorker:
                 latest = self.store.get_run(run.id)
                 if latest and latest.status != "cancelled":
                     self.store.update_run(run.id, fence=fence, **updates)
+                    if updates.get("status") == "queued":
+                        self._retry_at[run.id] = (now or datetime.now(timezone.utc)).timestamp() + WAIT_RETRY_SECONDS
         except AutomationConflict:
             # The lease expired or a successor fenced this worker. Do not write over it.
             pass

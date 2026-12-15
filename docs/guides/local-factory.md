@@ -46,7 +46,7 @@ The setup page collects the accounts the dashboard uses:
 
 1. **Modal** — connect a Modal Profile, or paste a token under **Advanced**. Launching a Development Sandbox needs it.
 2. **GitHub** — paste a token. Browser sign-in for GitHub is not available yet.
-3. **Provider Sign-ins** — add the Codex, Claude, Antigravity, or OpenCode Sign-ins you want sandboxes to use.
+3. **Provider Sign-ins** — add an account for Codex, Claude, Antigravity, or OpenCode under **Providers** and sign it in, so sandboxes and runs can lease it.
 
 These are the same Connections, Providers, and Setup Checklist components a Factory Host uses, and the values live in the local `factory.db` and data directory. They never reach the landing page. Development Sandboxes still run on Modal.
 
@@ -107,7 +107,6 @@ The dashboard and backend are bound to `127.0.0.1`, so nothing outside the compu
 
 - GitHub App repository access for Development Sandboxes;
 - Trusted Device access through the backend (`FACTORY_PUBLIC_URL`);
-- in-sandbox `codexprofile status` and `claudeprofile status`;
 - any other feature that reads `FACTORY_PUBLIC_URL`.
 
 Everything else works without a tunnel. To add one, create a named Cloudflare Tunnel, then run:

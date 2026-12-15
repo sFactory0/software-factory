@@ -155,6 +155,13 @@ POST_SPLIT_DELTAS = [
      '    else\n'
      '        echo "🔐 SOPS enabled, but this sandbox holds no age key file: only factory-repository sandboxes receive the age private key."\n'
      '    fi\n'),
+    # ADR 0213: Sign-in status endpoints are retired, so the profile scripts carry no status URL or token.
+    ('keys = ("CODEX_PROFILE", "CODEX_HOME", "CODEX_STATUS_URL", "CODEX_STATUS_TOKEN")\n',
+     'keys = ("CODEX_PROFILE", "CODEX_HOME")\n'),
+    ('        unset CODEX_STATUS_TOKEN CODEX_STATUS_URL\n', ''),
+    ('keys = ("CLAUDE_PROFILE", "CLAUDE_CONFIG_DIR", "CLAUDE_STATUS_URL", "CLAUDE_STATUS_TOKEN")\n',
+     'keys = ("CLAUDE_PROFILE", "CLAUDE_CONFIG_DIR")\n'),
+    ('        unset CLAUDE_STATUS_TOKEN CLAUDE_STATUS_URL\n', ''),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

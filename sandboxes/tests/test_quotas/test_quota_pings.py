@@ -11,6 +11,7 @@ from sandbox.quotas._policy import NoPingPeriod, PingSettings, QuotaPolicy
 
 UTC = timezone.utc
 IST_0230 = datetime(2026, 11, 27, 21, 0, tzinfo=UTC)  # 02:30 in Asia/Kolkata, inside the default period
+CARD = "card-codex"  # A stand-in Provider Account id: reservations are keyed by the card, whatever its id.
 
 
 def policy(*, off=(), period=None, **fields):
@@ -137,23 +138,23 @@ def test_reserve_refuses_a_provider_whose_pings_are_off_for_cron_and_manual_runs
     store.set_quota_policy(policy(off=("codex",)))
     for source in ("cron", "manual"):
         run = store.claim_quota_run(source)
-        assert store.reserve_quota_ping(run.id, "codex", "B") is False
+        assert store.reserve_quota_ping(run.id, "codex", CARD) is False
         store.finish_quota_run(run)
     assert store.get_quota_state().profiles == []
     run = store.claim_quota_run("manual")
-    assert store.reserve_quota_ping(run.id, "claude", "B") is True
+    assert store.reserve_quota_ping(run.id, "claude", CARD) is True
 
 
 def test_reserve_blocks_cron_inside_the_period_but_never_a_manual_run(store, monkeypatch):
     set_clock(monkeypatch, IST_0230)
     cron = store.claim_quota_run("cron")
-    assert store.reserve_quota_ping(cron.id, "codex", "B") is False
+    assert store.reserve_quota_ping(cron.id, "codex", CARD) is False
     store.finish_quota_run(cron)
     manual = store.claim_quota_run("manual")
-    assert store.reserve_quota_ping(manual.id, "codex", "B") is True
+    assert store.reserve_quota_ping(manual.id, "codex", CARD) is True
 
 
 def test_reserve_still_fences_a_second_ping_within_five_hours(store):
     run = store.claim_quota_run("manual")
-    assert store.reserve_quota_ping(run.id, "codex", "B") is True
-    assert store.reserve_quota_ping(run.id, "codex", "B") is False
+    assert store.reserve_quota_ping(run.id, "codex", CARD) is True
+    assert store.reserve_quota_ping(run.id, "codex", CARD) is False

@@ -14,11 +14,11 @@ from sandbox.config import (
     DEFAULT_XFCE_PORT,
 )
 from sandbox.launch_options import MEMORY_ERROR, active_options, launch_values, option_error
-from sandbox.profile_pool import SandboxProfilesPreview
 
 
 class LaunchRequest(BaseModel):
-    profile_preview: SandboxProfilesPreview | None = None
+    # Per Provider: a Sign-in id, or "automatic" (also the default when a Provider is absent).
+    sign_ins: dict[str, str] | None = None
     repo: str | None = None
     testing: bool = False
     github_branch: str = "main"
@@ -61,7 +61,8 @@ class LaunchResponse(BaseModel):
     codex_profile: str | None = None
     claude_profile: str | None = None
     providers: dict[str, str] = {}
-    provider_leases: list[dict[str, Any]] = []
+    # One entry per Provider, in launch order: {provider, sign_in_id, name, reason} (spec section 15).
+    sign_ins: list[dict[str, Any]] = []
     t3_persist: bool = False
     t3_connect: dict[str, Any] | None = None
     expires_at: str | None = None

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
 from uuid import uuid4
 
 from shared.image import manifest_digest
@@ -108,6 +109,32 @@ def default_name(repository: LaunchRepository | None) -> str:
     if repository is None:
         return ""
     return f"test-{repository.name}" if repository.testing_baseline else repository.name
+
+
+SIGN_IN_PROVIDERS = ("codex", "claude", "antigravity", "opencode")
+
+
+def sign_in_selections(req: LaunchRequest) -> dict[str, str | None]:
+    """The Sign-in each Provider was asked for: a Sign-in id, or None when automatic.
+
+    The optional ``sign_ins`` field maps Provider ids to a Sign-in id or ``automatic``; absent means automatic.
+    """
+    raw = getattr(req, "sign_ins", None)
+    if raw is None:
+        return {}
+    if not isinstance(raw, Mapping):
+        raise OpenShellError("sign_ins must map each Provider to a Sign-in id or automatic.")
+    selections: dict[str, str | None] = {}
+    for provider, value in raw.items():
+        if provider not in SIGN_IN_PROVIDERS:
+            raise OpenShellError("sign_ins names a Provider this launch does not use.")
+        if value is None or value == "automatic":
+            selections[provider] = None
+        elif isinstance(value, str) and value.strip():
+            selections[provider] = value.strip()
+        else:
+            raise OpenShellError("Each sign_ins value must be a Sign-in id or automatic.")
+    return selections
 
 
 def provider_environment(

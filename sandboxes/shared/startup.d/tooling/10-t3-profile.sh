@@ -13,13 +13,12 @@ import json
 import os
 from pathlib import Path
 
-keys = ("CODEX_PROFILE", "CODEX_HOME", "CODEX_STATUS_URL", "CODEX_STATUS_TOKEN")
+keys = ("CODEX_PROFILE", "CODEX_HOME")
 path = Path("/dev/shm/codexprofile.json")
 path.parent.mkdir(parents=True, exist_ok=True)
 with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as output:
     json.dump({key: os.environ[key] for key in keys if os.environ.get(key)}, output)
 PYPROFILE
-        unset CODEX_STATUS_TOKEN CODEX_STATUS_URL
         : > /etc/profile.d/codex-profile.sh
         if [ -n "${CODEX_PROFILE:-}" ]; then
             chmod 700 -- "$CODEX_HOME"
@@ -35,12 +34,11 @@ import json
 import os
 from pathlib import Path
 
-keys = ("CLAUDE_PROFILE", "CLAUDE_CONFIG_DIR", "CLAUDE_STATUS_URL", "CLAUDE_STATUS_TOKEN")
+keys = ("CLAUDE_PROFILE", "CLAUDE_CONFIG_DIR")
 path = Path("/dev/shm/claudeprofile.json")
 with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as output:
     json.dump({key: os.environ[key] for key in keys if os.environ.get(key)}, output)
 PYCLAUDEPROFILE
-        unset CLAUDE_STATUS_TOKEN CLAUDE_STATUS_URL
         : > /etc/profile.d/claude-profile.sh
         if [ -n "${CLAUDE_PROFILE:-}" ]; then
             chmod 700 -- "$CLAUDE_CONFIG_DIR"

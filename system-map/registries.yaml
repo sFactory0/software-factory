@@ -14,7 +14,7 @@ entries:
   - id: reg-provider-registry
     name: Provider Registry
     kind: factory-registry
-    summary: "The table with one row per Provider (Codex, Claude, Antigravity and OpenCode), read by the Factory Backend and Factory Dashboard for titles, credential files, automation drivers and quota behavior."
+    summary: "The table with one row per Provider (Codex, Claude, Antigravity and OpenCode), read by the Factory Backend and Factory Dashboard for titles, credential files, sharing modes, automation drivers and quota behavior."
     code: ["sandboxes/sandbox/providers/_registry.py", "sandboxes/sandbox/providers/__init__.py"]
     docs: ["docs/guides/control-plane.md"]
     adrs: ["0148", "0149", "0176", "0207"]
@@ -27,7 +27,7 @@ entries:
     summary: "The table of every Launch Option a Development Sandbox can be launched with, read by the CLI and Factory Backend, from which the launcher and CLI reference are derived."
     code: ["sandboxes/sandbox/launch_options/_table.py", "sandboxes/sandbox/launch_options/_option.py", "sandboxes/sandbox/launch_options/_docs.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0148", "0150", "0189", "0206", "0207", "0210"]
+    adrs: ["0148", "0150", "0189", "0206", "0207", "0210", "0213"]
     terms: ["Launch Option", "Sandbox Backend"]
     related: ["run-modal-vm-sandbox", "run-modal-xfce-sandbox", "run-openshell-sandbox", "run-docker-cloud-sandbox"]
 
@@ -67,7 +67,7 @@ entries:
     summary: "The YAML record of the Shared Base Image's pinned tool versions, packages, install steps and optional layers, read by both the Modal build and the OpenShell renderer."
     code: ["sandboxes/shared/image/manifest.yaml", "sandboxes/shared/image/_manifest.py", "sandboxes/shared/image/_render.py"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0213"]
     terms: ["Image Manifest", "Shared Base Image"]
     related: ["run-shared-base-image", "run-development-sandbox-environment-image", "reg-generated-blocks"]
 

@@ -1,12 +1,14 @@
 """The OpenCode dummy request: one tiny paid-model completion, exact request shape, and key-free error mapping."""
 
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
 
 from opencode_quota_support import CHAT_URL, KEY, account
 from sandbox.quotas import _opencode
+from sandbox.quotas._leases import ReadBack
 from sandbox.quotas._models import QuotaError
 
 
@@ -91,8 +93,15 @@ def test_an_implausible_key_is_rejected_without_a_request(key):
     assert seen == []
 
 
-def test_open_profile_needs_a_saved_sign_in(tmp_path):
-    from sandbox.apps._store import FactoryStateStore
-    with pytest.raises(QuotaError, match="No OpenCode Sign-in is saved"):
-        with _opencode.open_profile(FactoryStateStore(tmp_path)):
-            pytest.fail("no account without a sign-in")
+def test_open_lease_reads_only_the_leased_key_and_sends_it_only_as_the_bearer_token():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"usage": {"rolling": {"percent": 0}, "weekly": {"percent": 0},
+                                                   "monthly": {"percent": 0}}})
+
+    lease = SimpleNamespace(files={"key": KEY.encode("utf-8")})  # open_lease reads only a lease's files.
+    with _opencode.open_lease(lease, ReadBack(), transport=httpx.MockTransport(handler)) as account:
+        account.fetch_numbers()
+    assert [request.headers["authorization"] for request in seen] == [f"Bearer {KEY}"]

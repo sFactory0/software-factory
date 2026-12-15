@@ -112,32 +112,24 @@ def _revoke_github(record: _launch_store.DockerLaunchRecord) -> None:
 
 def _release_launch_signins(store, record: _launch_store.DockerLaunchRecord) -> None:
     """Give back any Sign-in lease when a cancelled launch never produced a sandbox."""
-    from . import _providers
-    from ._launch import _reattach_signins
+    from sandbox.sign_in_consumers import release_all
 
-    _providers.release_host_signins(_reattach_signins(store, record, lambda _: None))
+    from . import _providers
+    from ._launch import CONSUMER_KIND
+
+    release_all(_providers.reattach(store, record, consumer_kind=CONSUMER_KIND))
 
 
 def _delete(store, record: _launch_store.DockerLaunchRecord) -> None:
     from . import _providers
-    from ._launch import _client, _record_handle, _reattach_signins
+    from ._launch import CONSUMER_KIND, _client, _record_handle
 
     handle = _record_handle(record)
     if not handle:
         raise DockerError("The Docker sandbox handle is missing from its record.")
     client = _client()
-    leases = _reattach_signins(store, record, lambda _: None)
-    providers = {"saved": [], "held": []}
-    if leases:
-        try:
-            providers = _providers.save_signins(client, handle, leases, release=False)
-        except Exception:  # noqa: BLE001 - keep the reservation if the read failed
-            _providers.hold_all(leases)
+    leases = _providers.reattach(store, record, consumer_kind=CONSUMER_KIND)
     try:
-        client.delete_sandbox(handle)
-    except Exception:
-        _providers.hold_all(leases)
-        raise
+        _providers.settle_sandbox(client, handle, leases, attempted=True)
     finally:
         _revoke_github(record)
-    _providers.release_saved(leases, providers["saved"], providers["held"])

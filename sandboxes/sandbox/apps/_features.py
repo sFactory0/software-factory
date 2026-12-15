@@ -146,7 +146,7 @@ def features_from_launch(
         expires_at=response.expires_at,
         device_port=response.device_port,
         providers=dict(response.providers),
-        provider_leases=list(response.provider_leases),
+        provider_leases=list(response.sign_ins),
         vm="vm" in active,
         memory=req.memory if "vm" in active else None,
         react_native=bool(req.react_native),

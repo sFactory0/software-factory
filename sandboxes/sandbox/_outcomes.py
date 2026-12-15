@@ -29,7 +29,6 @@ from sandbox.launch_options import (
     SnapshotFrozenError,
     resolve_snapshot_launch_request,
 )
-from sandbox.profile_pool import ProfilePreviewChanged
 
 logger = logging.getLogger(__name__)
 
@@ -185,9 +184,8 @@ class FailureRule:
         return any(marker in lowered for marker in self.markers)
 
 
-# Ordered: the first matching row wins. ProfilePreviewChanged is a ValueError, so it precedes ValueError.
+# Ordered: the first matching row wins.
 _LAUNCH_FAILURE_RULES: tuple[FailureRule, ...] = (
-    FailureRule(ProfilePreviewChanged, status.HTTP_409_CONFLICT),
     FailureRule(SnapshotFrozenError, status.HTTP_409_CONFLICT),
     FailureRule(
         DockerAuthError,

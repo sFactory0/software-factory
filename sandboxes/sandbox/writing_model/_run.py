@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 
 from sandbox.agent_config._core import resolve_writing_entry
 from sandbox.quotas._models import QuotaError
 
 from ._errors import INVALID_DRAFT, WritingModelUnavailable
+from ._leases import CONSUMER_KIND, CONSUMER_LABEL, writing_call
 from ._opencode import run_opencode
 
 MAX_PROMPT_CHARS = 32_000
@@ -29,40 +29,39 @@ def _effort(entry: dict) -> str:
 def _antigravity(entry: dict, prompt: str, store) -> str:
     from sandbox.quotas import _antigravity as agy
 
-    accounts = agy.configured_profiles(store)
-    accounts = [account for account in accounts if getattr(account[1], "signed_in", True)]
-    if not accounts:
-        raise QuotaError("Antigravity sign-in is required. Open Antigravity Profiles.")
-    model = entry.get("model") or agy.MODEL
-    return agy.AntigravityProfile(accounts[0][1]).generate(prompt, model, _effort(entry))
+    with writing_call(store, "antigravity", agy.open_lease) as profile:
+        return profile.generate(prompt, entry.get("model") or agy.MODEL, _effort(entry))
 
 
 def _codex(entry: dict, prompt: str, store) -> str:
     from sandbox.quotas import _codex
 
-    with _codex.open_profile(store) as profile:
+    with writing_call(store, "codex", _codex.open_lease) as profile:
         return profile.generate(prompt, entry["model"], _effort(entry))
 
 
 def _claude(entry: dict, prompt: str, store) -> str:
     from sandbox.quotas import _claude
 
-    with _claude.open_profile(store) as profile:
+    with writing_call(store, "claude", _claude.open_lease) as profile:
         return profile.generate(prompt, entry["model"], _effort(entry))
 
 
 def _opencode(entry: dict, prompt: str, store) -> str:
-    api_key = None
-    if entry["model"].startswith("opencode-go/"):
-        from sandbox.opencode import signing_key
+    from sandbox.opencode import SignInUnavailable, shared_key
+    from sandbox.sign_ins import SignIns
 
-        api_key = signing_key(os.environ, store)
-        if not api_key:
-            raise WritingModelUnavailable(
-                "OpenCode Go sign-in is required for this Writing Model. Your draft is saved; "
-                "open the OpenCode Sign-in in Settings → Providers, or choose another Writing Model."
-            )
-    return run_opencode(entry["model"], prompt, api_key=api_key, effort=_effort(entry))
+    if not entry["model"].startswith("opencode-go/"):
+        return run_opencode(entry["model"], prompt, api_key=None, effort=_effort(entry))
+    try:
+        with shared_key(SignIns(store.database), consumer_label=CONSUMER_LABEL,
+                        consumer_kind=CONSUMER_KIND) as api_key:
+            return run_opencode(entry["model"], prompt, api_key=api_key, effort=_effort(entry))
+    except SignInUnavailable:
+        raise WritingModelUnavailable(
+            "OpenCode Go sign-in is required for this Writing Model. Your draft is saved; "
+            "open the OpenCode Sign-in in Settings → Providers, or choose another Writing Model."
+        ) from None
 
 
 _ADAPTERS = {"antigravity": _antigravity, "codex": _codex, "claudeAgent": _claude, "opencode": _opencode}

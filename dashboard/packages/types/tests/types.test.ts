@@ -207,10 +207,10 @@ describe("@dashboard/types Zod contracts", () => {
       app_name: "app",
       sandbox_name: "box-1",
       providers: { codex: "host-sign-in" },
-      provider_leases: [{ provider: "codex", sign_in_id: "sign-in-1", name: "Work" }],
+      sign_ins: [{ provider: "codex", sign_in_id: "sign-in-1", name: "Work", reason: null }],
     });
     expect(response.providers?.codex).toBe("host-sign-in");
-    expect(response.provider_leases?.[0].sign_in_id).toBe("sign-in-1");
+    expect(response.sign_ins?.[0].sign_in_id).toBe("sign-in-1");
 
     const cost = SandboxCostSchema.parse({
       sandbox_id: "sb-1",

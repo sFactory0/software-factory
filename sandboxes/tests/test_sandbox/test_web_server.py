@@ -25,7 +25,6 @@ from sandbox.main import (
     run_sandbox_launch,
 )
 from sandbox.quotas import set_refresh_dispatcher
-from sandbox.codex_login import set_login_dispatcher
 from sandbox.config import collect_control_plane_secrets_dict, resolve_web_ui_credentials
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.server import configure_host_backend, create_server_app, seed_modal_environment_from_tokens
@@ -51,7 +50,6 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
     def tearDown(self):
         set_launch_dispatcher(None)
         set_refresh_dispatcher(None)
-        set_login_dispatcher(None)
         set_default_store(None)
         _admission.local_tracker.reset()
         self.tmp.cleanup()

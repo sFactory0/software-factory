@@ -144,8 +144,10 @@ def create_router(*, store=None, prerequisite_checks=None, artifact_store=None, 
         # the run and never returned by the read routes.
         secrets={}
         if (run.get("selection") or {}).get("provider") == "opencode":
-            from sandbox.opencode import SignInService
-            key=SignInService(factory).export()
+            from sandbox.opencode import read_key
+            from sandbox.sign_ins import SignIns
+            # A short shared lease: read the key for this response, then release it.
+            key=read_key(SignIns(factory.database), consumer_label="Testing run claim")
             if key: secrets["OPENCODE_GO_API_KEY"]=key
         return {**run, "runtime_secrets": secrets}
 

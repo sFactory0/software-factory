@@ -5,7 +5,9 @@ import { CANCELLABLE_RUN_STATUSES, RESUMABLE_RUN_STATUSES } from "@dashboard/typ
 import { useState } from "react";
 import AutomationRegistrationCredentials from "@/components/automation-registration-credentials";
 import AutomationRunDetails from "@/components/automation-run-details";
+import { SignInSelect } from "@/components/sign-ins/sign-in-select";
 import type { AutomationRunDetail } from "@/lib/dashboard/automation-inbox";
+import { choiceOf, isUsable, signInIdOf } from "@/lib/sign-ins/selection";
 import { useAutomationInbox, useAutomations, useFactorySettings } from "@/hooks/use-dashboard";
 import {
   AUTOMATION_PROVIDERS,
@@ -179,16 +181,20 @@ export default function AutomationsPage() {
               const optionValue = selectedChoice ? String(m.options[selectedChoice.option_key] ?? "") : "";
               return <div key={`${m.provider}-${i}`} className="grid gap-2 md:grid-cols-[1fr_1fr_1.3fr_auto]">
                 <label className="text-xs">Provider
-                  <select className={`${input} mt-1`} value={m.provider} disabled={!auto.models.length} onChange={(e) => changeModel(i, switchAutomationProvider(e.target.value as AutomationProvider, auto.models, auto.signIns))}>
+                  <select className={`${input} mt-1`} value={m.provider} disabled={!auto.models.length} onChange={(e) => changeModel(i, switchAutomationProvider(e.target.value as AutomationProvider, auto.models))}>
                     {AUTOMATION_PROVIDERS.map((p) => <option key={p} value={p}>{PROVIDER_LABELS[p]}</option>)}
                   </select>
                 </label>
-                <label className="text-xs">Saved Sign-in
-                  <select className={`${input} mt-1`} value={m.sign_in_id} onChange={(e) => changeModel(i, { sign_in_id: e.target.value })}>
-                    <option value="">Select sign-in</option>
-                    {signIns.map((s) => <option key={s.id} value={s.id}>{s.name}{s.ready ? "" : " (not ready)"}</option>)}
-                  </select>
-                </label>
+                <SignInSelect
+                  id={`automation-sign-in-${i}`}
+                  label="Sign-in"
+                  providerTitle={PROVIDER_LABELS[m.provider] ?? m.provider}
+                  entries={signIns}
+                  pendingLabel="Checking Sign-ins…"
+                  value={choiceOf(m.sign_in_id)}
+                  disabled={false}
+                  onChange={(choice) => changeModel(i, { sign_in_id: signInIdOf(choice) })}
+                />
                 <label className="text-xs">Model
                   <select className={`${input} mt-1`} value={m.model} disabled={!auto.models.length} onChange={(e) => changeModel(i, switchAutomationModel(m.provider, e.target.value, auto.models))}>
                     <option value="">Select model</option>
@@ -206,13 +212,14 @@ export default function AutomationsPage() {
                     </select>
                   </label>
                 )}
-                {!signIns.length && <p className="md:col-span-3 text-xs text-error">No {PROVIDER_LABELS[m.provider] ?? m.provider} sign-ins are available. Add and authorize one in Settings → Providers.</p>}
-                {signIns.length > 0 && !signIns.some((s) => s.id === m.sign_in_id && s.ready) && <p className="md:col-span-3 text-xs text-warning">Selected sign-in is missing or not ready. Enable will be blocked until it is verified.</p>}
+                {!signIns.length && <p className="md:col-span-3 text-xs text-error">No {PROVIDER_LABELS[m.provider] ?? m.provider} Sign-ins are saved. Add and sign in one in Settings → Providers.</p>}
+                {m.sign_in_id !== null && signIns.length > 0 && !signIns.some((s) => s.id === m.sign_in_id && isUsable(s)) && <p className="md:col-span-3 text-xs text-warning">The chosen Sign-in is missing or not ready. Enable will be blocked until it is verified.</p>}
+                {(m.sign_in_id ?? null) === null && signIns.length > 0 && !signIns.some(isUsable) && <p className="md:col-span-3 text-xs text-warning">No {PROVIDER_LABELS[m.provider] ?? m.provider} Sign-in is ready. Automatic runs wait until one is.</p>}
               </div>;
             })}
             <button type="button" className={button} onClick={addModel} disabled={!auto.models.length || !auto.signIns.length}>Add model selection</button>
             {!auto.models.length && <p className="text-xs text-muted">{auto.modelsLoaded ? "The backend Orchestration Spec declares no models." : "Model choices are loading from the backend Orchestration Spec. Controls stay disabled until the catalog is available."}</p>}
-            {!auto.signIns.length && <p className="text-xs text-muted">No saved Provider Sign-ins were found. No model or sign-in is selected automatically.</p>}
+            {!auto.signIns.length && <p className="text-xs text-muted">No Provider Sign-ins are saved yet. Automatic stays unavailable until one is added in Settings → Providers.</p>}
           </fieldset>
           <div className="flex flex-wrap gap-2">
             <button className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary disabled:opacity-40" disabled={auto.busy || !draft.name || !draft.repo} onClick={() => void save()}>{isNew ? "Save draft" : "Save revision"}</button>

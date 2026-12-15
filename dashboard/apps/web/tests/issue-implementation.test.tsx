@@ -39,9 +39,12 @@ const claudeModel = {
 };
 const claudeSignIn = {
   id: "claude-ready",
+  account_id: "claude-account",
   provider: "claude" as const,
   name: "Claude Account",
-  ready: true,
+  state: "ready",
+  eligible: true,
+  reason: "eligible",
 };
 const models = [...automations.models, claudeModel];
 const signIns = [...automations.signIns, claudeSignIn];
@@ -249,7 +252,7 @@ describe("Issue implementation domain", () => {
     expect(
       implementationReady(selection, subagent, models, [
         ...automations.signIns,
-        { ...claudeSignIn, ready: false },
+        { ...claudeSignIn, state: "unknown", eligible: false, reason: "unknown_held" },
       ]),
     ).toBe(false);
     expect(orchestratorPrefill(session({ model: selection }))).toEqual(selection);
@@ -558,7 +561,7 @@ describe("Issue implementation rendering", () => {
     );
 
     expect(html).toContain('aria-label="Subagent Provider"');
-    expect(html).toContain('aria-label="Subagent Sign-in"');
+    expect(html).toContain('id="subagent-implementation-sign-in"');
     expect(html).toContain('aria-label="Subagent model"');
     expect(html).toContain('aria-label="Subagent reasoning"');
     expect(html).toContain("Claude Account");

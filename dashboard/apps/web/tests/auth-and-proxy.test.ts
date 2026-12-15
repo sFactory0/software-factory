@@ -344,11 +344,12 @@ describe("Control Plane BFF proxy", () => {
       seen.push({ url: request.url, method: request.method, auth: request.headers.get("authorization"), body: await request.text() });
       return Response.json({ detail: "No active OpenCode Go subscription." }, { status: 409 });
     };
-    const key = JSON.stringify({ key: "sk-test-key" });
+    const key = JSON.stringify({ key: "not-a-real-key" });
     const calls: [string, string[], string?][] = [
       ["PUT", ["opencode-admin"], key],
       ["POST", ["opencode-admin", "check"]],
       ["DELETE", ["opencode-admin"]],
+      ["PATCH", ["sign-in-accounts", "a-1"], JSON.stringify({ name: "Work" })],
     ];
     for (const [method, path, body] of calls) {
       const res = await proxyToControlPlane(
@@ -364,6 +365,7 @@ describe("Control Plane BFF proxy", () => {
       ["PUT", "https://ws.modal.run/api/opencode-admin", key],
       ["POST", "https://ws.modal.run/api/opencode-admin/check", ""],
       ["DELETE", "https://ws.modal.run/api/opencode-admin", ""],
+      ["PATCH", "https://ws.modal.run/api/sign-in-accounts/a-1", JSON.stringify({ name: "Work" })],
     ]);
     for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
   });

@@ -6,7 +6,7 @@ const { proxyToControlPlane } = vi.hoisted(() => ({
 
 vi.mock("@/lib/control-plane", () => ({ proxyToControlPlane }));
 
-import { DELETE, GET, POST, PUT } from "@/app/api/[...path]/route";
+import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/[...path]/route";
 
 describe("dashboard API proxy route", () => {
   it("routes PUT requests to the control plane proxy", async () => {
@@ -88,5 +88,20 @@ describe("dashboard API proxy route", () => {
     expect(proxyToControlPlane).toHaveBeenCalledWith(token, ["host-config", "modal-profiles", "work", "token"]);
     expect(proxyToControlPlane).toHaveBeenCalledWith(makeDefault, ["host-config", "modal-profiles", "work", "default"]);
     expect(proxyToControlPlane).toHaveBeenCalledWith(remove, ["host-config", "modal-profiles", "work"]);
+  });
+
+  it("forwards the Sign-in routes, including the PATCH renames, with their method unchanged", async () => {
+    const context = (...path: string[]) => ({ params: Promise.resolve({ path }) });
+    const rename = new Request("http://localhost:3000/api/sign-in-accounts/a-1", { method: "PATCH", body: JSON.stringify({ name: "Work" }) });
+    expect((await PATCH(rename, context("sign-in-accounts", "a-1"))).status).toBe(200);
+    expect(proxyToControlPlane).toHaveBeenLastCalledWith(rename, ["sign-in-accounts", "a-1"]);
+
+    const recover = new Request("http://localhost:3000/api/sign-in-accounts/sign-ins/s-1/recover", { method: "POST" });
+    await POST(recover, context("sign-in-accounts", "sign-ins", "s-1", "recover"));
+    expect(proxyToControlPlane).toHaveBeenLastCalledWith(recover, ["sign-in-accounts", "sign-ins", "s-1", "recover"]);
+
+    const eligibility = new Request("http://localhost:3000/api/sign-ins/eligibility?provider=codex");
+    await GET(eligibility, context("sign-ins", "eligibility"));
+    expect(proxyToControlPlane).toHaveBeenLastCalledWith(eligibility, ["sign-ins", "eligibility"]);
   });
 });

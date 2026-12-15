@@ -60,8 +60,6 @@ def create_app(
     app_instance.include_router(
         create_drive_backup_router(management_permission=check_authentication)
     )
-    app_instance.include_router(web_module.codex_router)
-    app_instance.include_router(web_module.claude_router)
     app_instance.add_middleware(MaintenanceMiddleware)
     origins = dashboard_origins()
     if origins:

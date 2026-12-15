@@ -1,6 +1,6 @@
 # OpenShell Sandboxes Attach Provider Credentials Through a Provider Plan
 
-**Status**: Accepted; implemented 2026-12-13 (builds on [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md), [ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md), and [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md); amends ADR 0189's initial provider scope and ADR 0204's Factory Host Sign-in consumer scope).
+**Status**: Accepted; implemented 2026-12-13 (builds on [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md), [ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md), and [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md); amends ADR 0189's initial provider scope and ADR 0204's Factory Host Sign-in consumer scope). Amended by [ADR 0213](0213-sign-ins-are-held-on-the-factory-host-and-leased.md): Sign-ins held on the Factory Host become the one store that leases every consumer, and Modal sandboxes take leased working Volumes in place of the A/C pool.
 
 An OpenShell sandbox started the same environment image and T3 Code as a Modal sandbox, but it started with no Provider configuration: no Antigravity accounts, no OpenCode key, no Codex or Claude credential home, and no T3 `providerInstances`. Its policy also omitted several OAuth and token endpoints and named none of the executables that make model calls. The result was a sandbox that could run an agent but could not authenticate any Provider.
 

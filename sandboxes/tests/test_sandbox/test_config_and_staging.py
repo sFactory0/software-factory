@@ -300,8 +300,6 @@ class TestConfigModule(unittest.TestCase):
             "CLOUDFLARE_TUNNEL_TOKEN": "cf-tok-123",
             "WEB_UI_USERNAME": "superadmin",
             "WEB_UI_PASSWORD": "supersecretpassword",
-            "CODEX_STATUS_SECRET": "status_sec_abc",
-            "CLAUDE_STATUS_SECRET": "claude_sec_xyz",
         }
         cfg = resolve_factory_configuration(env=test_env, mutate_environ=False)
         self.assertEqual(cfg.gh_token, "ghp_full123")
@@ -311,8 +309,6 @@ class TestConfigModule(unittest.TestCase):
         self.assertEqual(cfg.cloudflare_tunnel_token, "cf-tok-123")
         self.assertEqual(cfg.web_ui_username, "superadmin")
         self.assertEqual(cfg.web_ui_password, "supersecretpassword")
-        self.assertEqual(cfg.codex_status_secret, "status_sec_abc")
-        self.assertEqual(cfg.claude_status_secret, "claude_sec_xyz")
 
     def test_factory_endpoint_defaults_to_the_host_api_not_the_vercel_apex(self):
         from sandbox.config import resolve_factory_endpoint

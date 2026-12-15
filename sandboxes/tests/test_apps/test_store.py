@@ -90,10 +90,6 @@ class TestFactoryStateStore(unittest.TestCase):
                     "launches",
                     "sandbox_features",
                     "issue_drafts",
-                    "codex_records",
-                    "codex_attempts",
-                    "claude_records",
-                    "claude_attempts",
                     "singletons",
                 }
                 <= tables

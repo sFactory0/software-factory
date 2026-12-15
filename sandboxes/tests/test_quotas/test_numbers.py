@@ -82,9 +82,3 @@ def test_eligibility_boundaries(monkeypatch, remaining, week, seconds, expected)
     assert _models.ping_skip_reason(quota) == expected
 
 
-def test_dynamic_profile_discovery_and_invalid_configuration(monkeypatch):
-    monkeypatch.setenv("ANTIGRAVITY_TOKENS", '[{"name":"custom","token":"secret"},"other"]')
-    assert _antigravity.configured_profiles() == [("custom", "secret"), ("Account 2", "other")]
-    monkeypatch.setenv("ANTIGRAVITY_TOKENS", '[{"name":"custom"}]')
-    with pytest.raises(_models.QuotaError):
-        _antigravity.configured_profiles()

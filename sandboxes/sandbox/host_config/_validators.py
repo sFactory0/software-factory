@@ -72,7 +72,7 @@ def domain(value: str) -> str:
 
 
 def volume_prefix(value: str) -> str:
-    """A Sign-in Pool prefix: the volumes are ``<prefix>-a``, ``-b``, ``-c`` and a Modal name is at most 64 characters."""
+    """A Modal working-Volume prefix: the working Volumes are ``<prefix>-a`` and ``<prefix>-c``, at most 64 characters."""
     value = _single_line(value, "a prefix", 61)
     if not _VOLUME_PREFIX.match(value):
         raise Rejected("Use letters, digits, dots, dashes, and underscores only.")

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   isSnapshotRestorable,
   type LaunchResponse,
@@ -9,8 +9,12 @@ import {
 } from "@dashboard/types";
 import { AlertTriangle, Loader2, Play, X } from "lucide-react";
 import { extractApiError } from "@/lib/format";
+import { createSignInEligibilityObserver, emptySignInEligibility } from "@/lib/launch-sign-in-preview";
+import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
+import { automaticChoices, type SignInChoice } from "@/lib/sign-ins/selection";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
+import { LaunchSignInPreview } from "./launch-sign-in-preview";
 import { ProfileOptionSelect, SnapshotRetainedConfig } from "./launch-option-controls";
 
 export interface SnapshotLaunchTarget {
@@ -88,6 +92,16 @@ function SnapshotLaunchModalContent({
   );
   const [name, setName] = useState(deriveLaunchName(target));
   const [submitting, setSubmitting] = useState(false);
+  const [signInView, setSignInView] = useState(emptySignInEligibility);
+  const [signInObserver] = useState(() => createSignInEligibilityObserver((...args) => fetch(...args), setSignInView));
+  const [signInChoices, setSignInChoices] = useState<Record<string, SignInChoice>>(() =>
+    automaticChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
+  );
+
+  useEffect(() => {
+    void signInObserver.load();
+    return () => signInObserver.cancel();
+  }, [signInObserver]);
 
   async function handleLaunch() {
     if (!restorable || submitting || launchBlocked) return;
@@ -99,6 +113,7 @@ function SnapshotLaunchModalContent({
         body: JSON.stringify({
           profile: profile || null,
           name: name.trim() || deriveLaunchName(target),
+          sign_ins: signInChoices,
         }),
       });
       if (!res.ok) {
@@ -149,6 +164,14 @@ function SnapshotLaunchModalContent({
 
         <div className="space-y-4 flex-1 min-h-0 overflow-y-auto py-4">
           <ProfileOptionSelect profiles={profiles} value={profile} onChange={setProfile} />
+
+          <LaunchSignInPreview
+            view={signInView}
+            choices={signInChoices}
+            disabled={submitting}
+            onChoose={(provider, choice) => setSignInChoices((current) => ({ ...current, [provider]: choice }))}
+            onRefresh={() => void signInObserver.load()}
+          />
 
           <div>
             <label className="block text-xs font-medium text-muted mb-1">

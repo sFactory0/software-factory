@@ -32,7 +32,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/local-factory.md"
-    adrs: ["0131", "0145", "0204", "0206", "0209"]
+    adrs: ["0131", "0145", "0204", "0206", "0209", "0213"]
     terms: ["Local Factory", "Setup Checklist", "Connection", "Providers"]
     related: ["ui-factory-builder-page", "ui-factory-settings-page", "ui-settings-connection-components"]
 
@@ -122,7 +122,7 @@ entries:
       - "dashboard/apps/web/components/settings/providers-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0117", "0125", "0126", "0204", "0206"]
+    adrs: ["0117", "0125", "0126", "0204", "0206", "0213"]
     terms: ["Providers", "Provider Registry", "Sign-in"]
     related: ["ui-provider-sign-in-components", "ui-device-sign-in-components", "ui-settings-section-components"]
 
@@ -330,28 +330,23 @@ entries:
   - id: ui-provider-sign-in-components
     name: Provider sign-in components
     kind: component-family
-    summary: "Cards, panels and pages for the Codex, Claude, Antigravity and OpenCode Sign-ins, the Factory Host Sign-ins and the Providers tab list."
+    summary: "Provider Account cards, Sign-in rows, leases and removal controls for the Codex, Claude, Antigravity and OpenCode tabs, and the Providers tab list."
     code:
-      - "dashboard/apps/web/components/codex-sign-in-card.tsx"
-      - "dashboard/apps/web/components/claude-sign-in-card.tsx"
-      - "dashboard/apps/web/components/antigravity-sign-in-card.tsx"
-      - "dashboard/apps/web/components/antigravity-sign-ins-page.tsx"
-      - "dashboard/apps/web/components/opencode-sign-in-card.tsx"
-      - "dashboard/apps/web/components/opencode-sign-in-page.tsx"
-      - "dashboard/apps/web/components/opencode-sign-in-panel.tsx"
-      - "dashboard/apps/web/components/opencode-provider-panel.tsx"
-      - "dashboard/apps/web/components/provider-sign-in-card.tsx"
-      - "dashboard/apps/web/components/provider-sign-ins-page.tsx"
-      - "dashboard/apps/web/components/host-sign-ins-page.tsx"
-      - "dashboard/apps/web/components/local-factory-status-notice.tsx"
-      - "dashboard/apps/web/components/pool-prefix-setting.tsx"
+      - "dashboard/apps/web/components/sign-ins/account-card.tsx"
+      - "dashboard/apps/web/components/sign-ins/provider-accounts-panel.tsx"
+      - "dashboard/apps/web/components/sign-ins/sign-in-row.tsx"
+      - "dashboard/apps/web/components/sign-ins/sign-in-select.tsx"
+      - "dashboard/apps/web/components/sign-ins/login-progress.tsx"
+      - "dashboard/apps/web/components/sign-ins/key-form.tsx"
+      - "dashboard/apps/web/components/sign-ins/disclosures.tsx"
+      - "dashboard/apps/web/components/sign-ins/quota-sign-in-cards.tsx"
       - "dashboard/apps/web/components/provider-tabs.tsx"
       - "dashboard/apps/web/components/provider-tab-list.tsx"
-      - "dashboard/apps/web/components/provider-ui.tsx"
+      - "dashboard/apps/web/components/local-factory-status-notice.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0117", "0125", "0126", "0204", "0206"]
-    terms: ["Sign-in", "Codex Sign-in", "Claude Sign-in", "Antigravity Sign-in", "OpenCode Sign-in", "Factory Host Sign-in", "Sign-in Pool"]
+    adrs: ["0117", "0125", "0126", "0204", "0206", "0213"]
+    terms: ["Provider Account", "Sign-in", "Exclusive Sign-in", "Shared Sign-in", "Sign-in Lease", "Unknown Sign-in", "Sign-in Removal"]
     related: ["ui-factory-providers-route"]
 
   - id: ui-device-sign-in-components

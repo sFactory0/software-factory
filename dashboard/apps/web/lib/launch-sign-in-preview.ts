@@ -1,25 +1,22 @@
-import { SandboxSignInsPreviewSchema, type SandboxSignInsPreview } from "@dashboard/types";
-import { extractApiError } from "@/lib/format";
+import { PROVIDER_UI_LIST, type ProviderId } from "@/lib/provider-ui";
+import { createSignInApi, type RequestFn } from "@/lib/sign-ins/api";
+import type { EligibilitySignIn } from "@/lib/sign-ins/types";
 
-export interface SignInPreviewView {
-  scope: string;
+/** The launch forms' Sign-in reads: each Provider's Sign-ins with their eligibility, once the read answers. */
+export interface SignInEligibilityView {
   loading: boolean;
-  preview: SandboxSignInsPreview | null;
   error: string;
+  byProvider: Partial<Record<ProviderId, EligibilitySignIn[]>>;
 }
 
-export const emptySignInPreview: SignInPreviewView = { scope: "", loading: false, preview: null, error: "" };
-export const signInPreviewScope = (modalProfile: string) => JSON.stringify([modalProfile]);
+export const emptySignInEligibility: SignInEligibilityView = { loading: true, error: "", byProvider: {} };
 
-export function reviewedSignInPreview(view: SignInPreviewView, modalProfile: string) {
-  return view.scope === signInPreviewScope(modalProfile) && !view.loading && !view.error ? view.preview : null;
-}
-
-/** Owns cancellation and late responses for the form's availability reads. A read never launches. */
-export function createSignInPreviewObserver(
-  request: typeof fetch,
-  publish: (view: SignInPreviewView) => void,
+/** Owns cancellation and late responses for the form's eligibility reads. A read never launches anything. */
+export function createSignInEligibilityObserver(
+  request: RequestFn,
+  publish: (view: SignInEligibilityView) => void,
 ) {
+  const api = createSignInApi(request);
   let generation = 0;
   let controller: AbortController | null = null;
 
@@ -31,22 +28,27 @@ export function createSignInPreviewObserver(
 
   return {
     cancel,
-    async load(modalProfile: string) {
+    async load() {
       cancel();
       const current = generation;
-      const scope = signInPreviewScope(modalProfile);
       controller = new AbortController();
-      publish({ scope, loading: true, preview: null, error: "" });
+      const { signal } = controller;
+      publish({ loading: true, error: "", byProvider: {} });
       try {
-        const query = modalProfile ? `?${new URLSearchParams({ profile: modalProfile })}` : "";
-        const response = await request(`/api/sandboxes/launch-profiles${query}`, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error((await extractApiError(response)).message);
-        const parsed = SandboxSignInsPreviewSchema.safeParse(await response.json());
-        if (!parsed.success) throw new Error("Could not verify the sign-in preview.");
-        if (current === generation) publish({ scope, loading: false, preview: parsed.data, error: "" });
+        const lists = await Promise.all(PROVIDER_UI_LIST.map((entry) => api.eligibility(entry.id, signal)));
+        if (current !== generation) return;
+        const byProvider: SignInEligibilityView["byProvider"] = {};
+        PROVIDER_UI_LIST.forEach((entry, index) => {
+          byProvider[entry.id] = lists[index];
+        });
+        publish({ loading: false, error: "", byProvider });
       } catch (error) {
-        if (current === generation) publish({ scope, loading: false, preview: null,
-          error: error instanceof Error ? error.message : "Could not load sign-ins." });
+        if (current !== generation) return;
+        publish({
+          loading: false,
+          error: error instanceof Error ? error.message : "Could not load Sign-ins.",
+          byProvider: {},
+        });
       }
     },
   };

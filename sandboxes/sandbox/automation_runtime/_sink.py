@@ -42,8 +42,24 @@ class RunSink(Protocol):
     def publisher(self) -> Any: ...
 
 
+STOP_UNCONFIRMED = "The runtime could not be stopped; its Sign-ins stay reserved until an operator recovers them"
+
+
 class RunSinkMixin:
     """Thin adapter from RuntimeExecutor's private run operations to RunSink."""
+
+    def _quiesce(self, container, credentials):
+        """Stop the runtime, then save and release its Sign-ins. An unconfirmed stop or save holds them instead."""
+        if credentials is not None and credentials.quiesced:
+            return
+        try:
+            container.stop()
+        except Exception:
+            if credentials is not None:
+                credentials.hold_all(STOP_UNCONFIRMED)
+            raise
+        if credentials is not None:
+            credentials.settle()
 
     def current(self, run):
         return self.store.get_run(run.id) or run

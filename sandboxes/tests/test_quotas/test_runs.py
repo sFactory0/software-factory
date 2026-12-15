@@ -1,16 +1,18 @@
 """Exercise state-authority dispatch, policy, errors, and overlapping requests together."""
 
 from datetime import timedelta
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
-from quota_support import NOW
+from quota_support import NOW, lease_kinds, sign_in_ids
 from sandbox.apps._store import set_default_store
 from sandbox.quotas import _runner, _routes, _state
 from sandbox.quotas._models import QuotaError
 from sandbox.web import create_app
+
+CARD = "card-codex"  # A stand-in Provider Account id: reservations are keyed by the card, whatever its id.
 
 
 def test_check_only_does_not_send_prompts(store, accounts):
@@ -18,7 +20,7 @@ def test_check_only_does_not_send_prompts(store, accounts):
     result = _runner.execute_refresh(store, run)
     accounts.ping.assert_not_called()
     assert result.last_run.status == "ok"
-    assert {row.profile for row in result.profiles} == {"custom", "B"}
+    assert {row.display_name for row in result.profiles} == {"custom", "Work"}
     assert all(row.action == "check_only" for row in result.profiles)
 
 
@@ -51,12 +53,11 @@ def test_failed_ping_is_not_retried_in_same_window(store, accounts):
 def test_lease_recovery_preserves_recent_history_and_fencing(store):
     old = store.claim_quota_run("manual")
     monkeypatch_time = NOW + timedelta(minutes=13)
-    from unittest.mock import patch
     with patch.object(_state, "utc_now", return_value=monkeypatch_time):
         fresh = store.claim_quota_run("manual")
         assert fresh.id != old.id
         with pytest.raises(ValueError):
-            store.reserve_quota_ping(old.id, "codex", "B")
+            store.reserve_quota_ping(old.id, "codex", CARD)
         with pytest.raises(ValueError):
             store.finish_quota_run(old)
         store.finish_quota_run(fresh)
@@ -83,25 +84,24 @@ def test_api_auth_dispatch_and_overlap(store, monkeypatch):
         set_default_store(None)
 
 
-def test_a_provider_without_a_configured_pool_is_skipped_and_the_skip_is_logged(store, accounts, caplog):
-    """Intentional change: Codex B used to be checked unconditionally, Claude B only when configured."""
+def test_a_provider_with_no_card_is_skipped_and_the_skip_is_logged(store, accounts, caplog):
     with caplog.at_level("INFO", logger="sandbox.quotas._runner"):
         result = _runner.execute_refresh(store, store.claim_quota_run("check"))
-    assert {row.profile for row in result.profiles} == {"custom", "B"}
+    assert {row.display_name for row in result.profiles} == {"custom", "Work"}
     assert [row.provider for row in result.profiles] == ["antigravity", "codex"]
-    assert "Quota Refresher skipped Claude B: CLAUDE_PROFILE_VOLUME_PREFIX is not configured" in caplog.text
+    assert "Quota Refresher skipped Claude: no Provider Account is added" in caplog.text
 
 
-def test_codex_b_is_skipped_and_logged_when_its_pool_is_not_configured(store, accounts, monkeypatch, caplog):
-    monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX")
-    with caplog.at_level("INFO", logger="sandbox.quotas._runner"):
-        result = _runner.execute_refresh(store, store.claim_quota_run("check"))
-    assert [row.provider for row in result.profiles] == ["antigravity"]
-    assert "Quota Refresher skipped Codex B: CODEX_PROFILE_VOLUME_PREFIX is not configured" in caplog.text
-
-
-def test_a_refresh_that_checks_nothing_says_why(store, monkeypatch):
-    monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX")
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda store: [])
-    result = _runner.execute_refresh(store, store.claim_quota_run("check"))
-    assert (result.last_run.status, result.last_run.error) == ("error", "No quota profiles are configured")
+def test_a_skipped_card_keeps_its_last_observation_dated_by_checked_at(store, signs, accounts):
+    _runner.execute_refresh(store, store.claim_quota_run("check"))
+    before = next(row for row in store.get_quota_state().profiles if row.provider == "codex")
+    codex_card = before.profile
+    sandbox_lease = signs.lease("codex", consumer_kind="modal_sandbox", consumer_label="Sandbox A",
+                                selection=sign_in_ids(signs, codex_card)[0], ttl_seconds=3600)
+    state = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    skipped = next(row for row in state.profiles if row.provider == "codex")
+    assert (skipped.action, skipped.skip_reason, skipped.error) == ("skipped", "all_in_use", None)
+    assert skipped.quota == before.quota and skipped.checked_at == NOW
+    assert state.last_run.status == "ok"  # The Antigravity card was checked; only the Codex card waited.
+    assert lease_kinds(signs, sign_in_ids(signs, codex_card)[0], codex_card) == [("modal_sandbox", "active")]
+    sandbox_lease.release()

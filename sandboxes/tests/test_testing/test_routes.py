@@ -4,12 +4,14 @@ from fastapi.testclient import TestClient
 from sandbox.apps._store import FactoryStateStore
 from sandbox.testing import TestRunStore, create_router
 from sandbox.testing._artifacts import ArtifactStore
+from .testing_support import seed_opencode
 
 
 def test_routes_require_basic_auth_and_return_prerequisite_details(tmp_path, monkeypatch):
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
     factory = FactoryStateStore(db_path=tmp_path / "factory.db")
+    seed_opencode(factory)
     prerequisites = {key: (lambda: True) for key in ("opencode_sign_in", "github_access", "fixture_repository", "testing_worker", "runner_image")}
     app = FastAPI()
     app.include_router(create_router(store=TestRunStore(factory.database), prerequisite_checks=prerequisites, artifact_store=ArtifactStore(tmp_path), factory_store=factory))
@@ -52,6 +54,7 @@ def test_finish_without_report_is_recorded_as_a_failed_outcome(tmp_path, monkeyp
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
     factory = FactoryStateStore(db_path=tmp_path / "factory.db")
+    seed_opencode(factory)
     checks = {key: (lambda: True) for key in ("opencode_sign_in", "github_access", "fixture_repository", "testing_worker", "runner_image")}
     app = FastAPI()
     app.include_router(create_router(store=TestRunStore(factory.database), prerequisite_checks=checks, artifact_store=ArtifactStore(tmp_path), factory_store=factory))

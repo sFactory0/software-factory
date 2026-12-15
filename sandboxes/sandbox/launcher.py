@@ -32,7 +32,7 @@ from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
-from sandbox.profile_pool import sandbox_claims
+from sandbox.sign_in_volumes import working_copies_for_launch
 from sandbox.t3_usage._tokens import mint_launch_usage_env
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.running_sandbox import RunningSandbox
@@ -75,11 +75,11 @@ class SandboxLauncher:
         fetch_vault_git_identity_fn: Callable[..., dict[str, str] | None] | None = None,
         resolve_vault_bundle_fn: Callable[..., VaultBundle | None] | None = None,
         log_cb: Callable[[str], None] | None = None, repo_root: Path | None = None,
-        sandbox_claims_fn: Callable[..., Any] | None = None,
+        working_copies_fn: Callable[..., Any] | None = None,
         mint_usage_env_fn: Callable[..., dict[str, str]] | None = None,
     ) -> None:
         self.client = client
-        self.sandbox_claims_fn = sandbox_claims_fn or sandbox_claims
+        self.working_copies_fn = working_copies_fn or working_copies_for_launch
         self.mint_usage_env_fn = mint_usage_env_fn or mint_launch_usage_env
         self.build_image_fn = build_image_fn or build_sandbox_image
         self.load_pubkey_fn = load_pubkey_fn or (lambda: host_config.ssh_public_key(load_ssh_pub_key))
@@ -207,13 +207,7 @@ class SandboxLauncher:
         from sandbox._launcher_secrets import build_sandbox_secrets
 
         on_host = os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
-        secret_options = {"host_config": True, "log_cb": self._emit_log} if on_host else {}
-        if on_host:
-            # The OpenCode Go key (ADR 0126 amendment) follows current Settings on a snapshot restore too; Antigravity
-            # tokens stay captured, since a snapshot is that account's sign-in.
-            secret_options["host_opencode"] = True
-            if not req.from_snapshot:
-                secret_options["host_antigravity"] = True
+        secret_options = {"host_config": True} if on_host else {}
         snapshot_identity = (
             _snapshot_repository_identity(req.from_snapshot) if req.from_snapshot else None
         )
@@ -358,7 +352,7 @@ class SandboxLauncher:
         config = {**os.environ, **creds.extra_env} if enabled else {}
         if enabled and t3_persist_enabled:
             env.update(self.mint_usage_env_fn(config, sandbox_name, self._emit_log))
-        with self.sandbox_claims_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
+        with self.working_copies_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
             # A secret-free plan lets the shared interpreter configure Providers for new images;
             # older snapshots and pinned images keep the inline startup fallback.
             env["FACTORY_PROVIDER_PLAN_B64"] = base64.b64encode(json.dumps(
@@ -377,7 +371,7 @@ class SandboxLauncher:
             with modal.enable_output():
                 sandbox = modal.Sandbox.create(
                     *startup_args,
-                    secrets=sandbox_secrets, **sandbox_kwargs,
+                    secrets=[*sandbox_secrets, *claims.secrets], **sandbox_kwargs,
                 )
             claims.bind(sandbox.object_id)
 
@@ -459,6 +453,7 @@ class SandboxLauncher:
             t3_pair_url=None, t3_qr_code=None,
             codex_profile=claims.label("codex"),
             claude_profile=claims.label("claude"),
+            sign_ins=claims.report(),
             t3_persist=t3_persist_enabled,
             xfce_url=xfce_url, xfce_port=req.xfce_port if req.xfce else None,
             xfce_password=req.xfce_password if req.xfce else None,

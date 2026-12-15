@@ -1,184 +1,192 @@
-"""Launch secrets, Builder model choices, and the Writing Model gate follow the host sign-in on the Factory Host."""
+"""Consumers of the OpenCode Shared Sign-in: the gates, the Writing Model's shared lease, the transfer, and the launch."""
 
-from unittest.mock import MagicMock
+from types import SimpleNamespace
 
 import pytest
 
-from opencode_support import KEY, OTHER
-from sandbox._launcher_secrets import LaunchSecrets, build_sandbox_secrets
-from sandbox.apps import LaunchCoordinator
-from sandbox.apps._store import set_default_store
-from sandbox.core import LaunchRequest
-from sandbox.launcher import SandboxLauncher
-from sandbox.opencode import signing_key
-from sandbox.writing_model._catalog import writing_model_options
+from opencode_support import KEY, OTHER, stored_key
+from sandbox._launcher_secrets import build_sandbox_secrets, provider_env_from_leases
+from sandbox.opencode import (
+    KeyRefused, KeyRejected, SignInUnavailable, is_available, read_key, save_key, shared_key,
+    stored_key as carried_key,
+)
+from sandbox.opencode._consumers import RUN_TTL_SECONDS
+from sandbox.sign_ins import ProviderLeases, SignIns
 
 
-@pytest.fixture
-def host(service, monkeypatch):
-    """The Factory Host: FACTORY_BACKEND_LOCAL is set and the default store is the isolated one."""
-    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
-    set_default_store(service.store)
-    yield service
-    set_default_store(None)
+class _Clock:
+    """A controllable clock for the store's lease expiry."""
+
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
 
 
-@pytest.fixture
-def dotenv(tmp_path):
-    path = tmp_path / ".env"
-    path.write_text("OPENCODE_GO_API_KEY=old-dotenv-key\nGH_ORG_NAME=acme\n")
-    return path
+def store_of(signs):
+    return SimpleNamespace(database=signs.database)
 
 
-def secrets(dotenv, **options):
-    built = build_sandbox_secrets(dotenv, **options)
-    return built.env
+def labels(signs, sign_in_id: str) -> list[str]:
+    [sign_in] = [s for card in signs.accounts("opencode") for s in card["sign_ins"] if s["id"] == sign_in_id]
+    return sorted(lease["label"] for lease in sign_in["leases"])
 
 
-def test_host_launch_overrides_dotenv_and_environment_with_the_store_key(host, dotenv, monkeypatch):
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", "old-process-key")
-    host.set_key(KEY)
-    assert secrets(dotenv, host_opencode=True)["OPENCODE_GO_API_KEY"] == KEY
-    assert secrets(dotenv, host_opencode=True)["GH_ORG_NAME"] == "acme"
-    missing = dotenv.with_name("absent.env")  # no dotenv: the process-environment passthrough is overridden too
-    assert secrets(missing, host_opencode=True)["OPENCODE_GO_API_KEY"] == KEY
-    host.set_key(OTHER)
-    assert secrets(dotenv, host_opencode=True)["OPENCODE_GO_API_KEY"] == OTHER
+def test_the_gate_is_open_only_while_an_opencode_sign_in_is_eligible(signs, card):
+    assert is_available(store=store_of(signs)) is True
+
+    signs.mark_sign_in_required(card)
+    assert is_available(store=store_of(signs)) is False
 
 
-def test_host_launch_removes_a_stale_key_after_removal_and_logs_a_warning(host, dotenv, monkeypatch):
-    host.set_key(KEY)
-    host.remove()
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", "old-process-key")
-    logs = []
-    data = secrets(dotenv, host_opencode=True, log_cb=logs.append)
-    assert "OPENCODE_GO_API_KEY" not in data and data["GH_ORG_NAME"] == "acme"
-    assert len(logs) == 1 and "OpenCode sign-in required" in logs[0] and "continue" in logs[0]
-    only_key = dotenv.with_name("only.env")
-    only_key.write_text("OPENCODE_GO_API_KEY=old-dotenv-key\n")
-    assert build_sandbox_secrets(only_key, host_opencode=True).secrets == []
-    environment = secrets(dotenv.with_name("absent.env"), host_opencode=True)
-    assert "OPENCODE_GO_API_KEY" not in environment
+@pytest.mark.parametrize("state", ["none", "removal_pending", "login_in_progress"])
+def test_the_gate_stays_shut_for_a_missing_removing_or_busy_sign_in(signs, state):
+    if state != "none":
+        account = signs.create_account("opencode", "OpenCode")
+        sign_in_id = account["sign_ins"][0]["id"]
+        signs.set_credentials(sign_in_id, {"key": KEY.encode()})
+        if state == "removal_pending":
+            # A lease keeps the removal pending, so the card stays but must not be offered.
+            signs.lease("opencode", consumer_kind="modal_sandbox", consumer_label="Sandbox", ttl_seconds=600)
+            signs.remove_account(account["id"])
+        else:
+            signs.begin_login(sign_in_id)
+    assert is_available(store=store_of(signs)) is False
 
 
-def test_a_first_launch_imports_the_environment_key_once_and_a_later_removal_sticks(host, dotenv, monkeypatch):
+def test_the_environment_is_not_a_sign_in_source(signs, monkeypatch):
     monkeypatch.setenv("OPENCODE_GO_API_KEY", KEY)
-    assert secrets(dotenv, host_opencode=True)["OPENCODE_GO_API_KEY"] == KEY
-    host.remove()
-    assert "OPENCODE_GO_API_KEY" not in secrets(dotenv, host_opencode=True)
+    assert is_available({"OPENCODE_GO_API_KEY": KEY}, store_of(signs)) is False
 
 
-def test_non_host_launches_and_launches_without_the_flag_keep_the_environment(host, dotenv, monkeypatch):
-    host.set_key(KEY)
-    assert secrets(dotenv)["OPENCODE_GO_API_KEY"] == "old-dotenv-key"  # a local CLI launch
-    monkeypatch.delenv("FACTORY_BACKEND_LOCAL")
-    assert secrets(dotenv, host_opencode=True)["OPENCODE_GO_API_KEY"] == "old-dotenv-key"
+def test_the_writing_model_reads_the_key_under_a_shared_lease_for_the_call(signs, card):
+    with shared_key(signs, consumer_label="Writing Model") as key:
+        assert key == KEY
+        assert labels(signs, card) == ["Writing Model"]
+    assert labels(signs, card) == []
 
 
-def launch_options(monkeypatch, tmp_path, request, *, on_host):
-    captured = []
-    monkeypatch.setattr("modal.App.lookup", MagicMock())
-    monkeypatch.setattr("modal.Image.from_id", MagicMock())
-    monkeypatch.setattr("modal.Sandbox.create", MagicMock(side_effect=RuntimeError("stop after secrets")))
-    monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or LaunchSecrets(env={}, secrets=[]))
-    if request.from_snapshot:
-        monkeypatch.setattr(
-            "sandbox.snapshots.get_snapshot",
-            lambda image_id, **_kw: {
-                "image_id": image_id,
-                "launch_config": {
-                    "vm": False, "memory": None, "modal": False, "sops": False,
-                    "react_native": False, "metro_port": 8081, "no_cloudflare": False,
-                    "xfce": False, "xfce_port": 3000, "xfce_password": None,
-                    "testing": False, "repo": None, "github_branch": None,
-                },
-            },
-        )
-    if on_host:
-        monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), load_pubkey_fn=lambda: "key",
-                               resolve_provenance_fn=lambda _: {})
-    with pytest.raises(RuntimeError, match="stop after secrets"):
-        launcher.launch(request)
-    return captured[0]
+def test_two_writing_model_calls_hold_the_shared_key_at_once(signs, card):
+    with shared_key(signs, consumer_label="Writing Model"):
+        with shared_key(signs, consumer_label="Writing Model"):
+            assert labels(signs, card) == ["Writing Model", "Writing Model"]
 
 
-@pytest.mark.parametrize("request_args, on_host, opencode, antigravity", [
-    ({}, True, True, True),
-    ({}, False, False, False),
-    ({"from_snapshot": "im-snapshot"}, True, True, False),
-])
-def test_host_opencode_follows_snapshots_but_antigravity_tokens_stay_captured(
-    monkeypatch, tmp_path, request_args, on_host, opencode, antigravity,
-):
-    options = launch_options(monkeypatch, tmp_path, LaunchRequest(name="box", **request_args), on_host=on_host)
-    assert bool(options.get("host_opencode")) is opencode
-    assert bool(options.get("host_antigravity")) is antigravity
+def test_no_usable_key_raises_sign_in_unavailable_with_the_reason(signs, card):
+    signs.mark_sign_in_required(card)
+    with pytest.raises(SignInUnavailable, match="entered again"):
+        with shared_key(signs, consumer_label="Writing Model"):
+            pass
 
 
-def models(store, env):
-    coordinator = LaunchCoordinator(store=store, env=env)
-    return [m.provider for m in coordinator.list_available_models()]
+def test_no_configured_sign_in_raises_the_default_unavailable_text(signs):
+    with pytest.raises(SignInUnavailable, match="No OpenCode Sign-in is available right now"):
+        with shared_key(signs, consumer_label="Writing Model"):
+            pass
 
 
-def test_builder_offers_opencode_from_the_environment_off_the_host(service):
-    assert "opencode" not in models(service.store, {})
-    assert "opencode" in models(service.store, {"OPENCODE_GO_API_KEY": KEY})
-    service.set_key(KEY)  # a saved sign-in is irrelevant off the host
-    assert "opencode" not in models(service.store, {})
+def test_a_busy_removing_or_unfinished_sign_in_names_the_reason(signs, card):
+    signs.begin_login(card)
+    with pytest.raises(SignInUnavailable, match="sign-in is in progress"):
+        with shared_key(signs, consumer_label="Writing Model"):
+            pass
+    signs.cancel_login(card)
+    [account] = signs.accounts("opencode")
+    lease = signs.lease("opencode", consumer_kind="modal_sandbox", consumer_label="Sandbox", ttl_seconds=600)
+    try:
+        signs.remove_account(account["id"])
+        with pytest.raises(SignInUnavailable, match="being removed"):
+            with shared_key(signs, consumer_label="Writing Model"):
+                pass
+    finally:
+        lease.release()
+    signs.create_account("opencode", "Unsigned")
+    with pytest.raises(SignInUnavailable, match="key entered again"):
+        with shared_key(signs, consumer_label="Writing Model"):
+            pass
 
 
-def test_builder_offers_opencode_on_the_host_only_with_a_saved_sign_in(host):
-    assert "opencode" not in models(host.store, {"OPENCODE_GO_API_KEY": KEY})  # variable alone no longer gates
-    host.set_key(KEY)
-    assert "opencode" in models(host.store, {})
-    option = next(m for m in LaunchCoordinator(store=host.store, env={}).list_available_models() if m.provider == "opencode")
-    assert (option.model, option.label) == ("default", "OpenCode · Default")
-    host.remove()
-    assert "opencode" not in models(host.store, {"OPENCODE_GO_API_KEY": KEY})
+def test_a_named_selection_reads_only_that_card_and_automatic_skips_an_unusable_first(signs):
+    first = signs.create_account("opencode", "First")
+    first_id = first["sign_ins"][0]["id"]
+    signs.set_credentials(first_id, {"key": KEY.encode("utf-8")})
+    second = signs.create_account("opencode", "Second")
+    second_id = second["sign_ins"][0]["id"]
+    signs.set_credentials(second_id, {"key": OTHER.encode("utf-8")})
+
+    with shared_key(signs, consumer_label="Writing Model", selection=second_id) as key:
+        assert key == OTHER
+    signs.mark_sign_in_required(first_id)
+    with shared_key(signs, consumer_label="Writing Model") as key:
+        assert key == OTHER
+    with pytest.raises(SignInUnavailable, match="entered again"):
+        with shared_key(signs, consumer_label="Writing Model", selection=first_id):
+            pass
+    assert labels(signs, first_id) == [] and labels(signs, second_id) == []
 
 
-def test_builder_gate_for_the_other_providers_is_unchanged(host):
-    env = {"CODEX_PROFILE_VOLUME_PREFIX": "p", "CLAUDE_PROFILE_VOLUME_PREFIX": "p"}
-    assert models(host.store, env)[-2:] == ["codex", "claudeAgent"]
+def test_read_key_returns_the_key_then_none_without_leaving_a_lease(signs, card):
+    assert read_key(signs, consumer_label="Testing run claim") == KEY
+    assert labels(signs, card) == []
+    signs.mark_sign_in_required(card)
+    assert read_key(signs, consumer_label="Testing run claim") is None
 
 
-def option_ids(store, env, selected="antigravity-hydrogen"):
-    return {o.id: o for o in writing_model_options(env, store, selected)}
+def test_a_transfer_carries_the_usable_key_and_nothing_when_none_is_usable(signs, card):
+    assert carried_key(signs) == KEY
+    signs.mark_sign_in_required(card)
+    assert carried_key(signs) is None
 
 
-def test_writing_model_gate_uses_the_environment_off_the_host(service):
-    assert "opencode-go-deepseek" not in option_ids(service.store, {})
-    offered = option_ids(service.store, {"OPENCODE_GO_API_KEY": KEY})
-    assert "opencode-mimo-free" not in offered
-    assert offered["opencode-go-deepseek"].issues_ready is True
-    assert "OpenCode Go sign-in" in offered["opencode-go-deepseek"].issues_detail
-    service.set_key(KEY)
-    assert "opencode-go-deepseek" not in option_ids(service.store, {})
+def test_saving_a_key_adds_the_first_then_replaces_it_on_the_same_card(signs, usage):
+    assert save_key(signs, KEY, fetch=usage) == "added"
+    [card] = signs.accounts("opencode")
+    assert save_key(signs, OTHER, fetch=usage) == "replaced"
+    assert [c["id"] for c in signs.accounts("opencode")] == [card["id"]]
+    assert stored_key(signs, card["sign_ins"][0]["id"]) == OTHER
 
 
-def test_writing_model_gate_uses_the_saved_sign_in_on_the_host(host):
-    assert "opencode-go-deepseek" not in option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY})
-    host.set_key(KEY)
-    offered = option_ids(host.store, {})
-    assert "opencode-mimo-free" not in offered
-    go_offered = offered["opencode-go-deepseek"]
-    assert go_offered.issues_ready is True and go_offered.provider == "opencode"
-    assert "OpenCode Go sign-in" in go_offered.issues_detail
-    host.remove()
-    # A saved selection stays visible but unready once the sign-in is gone.
-    stale_go = option_ids(host.store, {"OPENCODE_GO_API_KEY": KEY}, selected="opencode-go-deepseek")["opencode-go-deepseek"]
-    assert stale_go.issues_ready is False and "Not configured" in stale_go.issues_detail
+def test_a_key_that_opencode_refuses_creates_no_card(signs, usage):
+    usage.outcome = KeyRejected("rejected")
+    with pytest.raises(KeyRefused):
+        save_key(signs, KEY, fetch=usage)
+    assert signs.accounts("opencode") == []
 
 
-def test_signing_key_reads_the_host_store_and_the_environment_off_it(host, service, monkeypatch):
-    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
-    assert signing_key({"OPENCODE_GO_API_KEY": KEY}, service.store) == KEY
-    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    assert signing_key({"OPENCODE_GO_API_KEY": KEY}, host.store) is None
-    host.set_key(KEY)
-    assert signing_key({}, host.store) == KEY
-    host.remove()
-    assert signing_key({}, host.store) is None
+def test_a_removing_card_is_not_chosen_for_a_saved_key(signs, card, usage):
+    signs.lease("opencode", consumer_kind="modal_sandbox", consumer_label="Sandbox", ttl_seconds=600)
+    signs.remove_account(signs.accounts("opencode")[0]["id"])
+    assert save_key(signs, OTHER, fetch=usage) == "added"
+    assert [c["removal_pending"] for c in signs.accounts("opencode")] == [True, False]
+
+
+def test_a_use_that_outlives_its_shared_lease_still_completes(tmp_path):
+    clock = _Clock()
+    signs = SignIns(str(tmp_path / "factory.db"), clock=clock)
+    account = signs.create_account("opencode", "OpenCode")
+    signs.set_credentials(account["sign_ins"][0]["id"], {"key": KEY.encode("utf-8")})
+
+    with shared_key(signs, consumer_label="Writing Model") as key:
+        assert key == KEY
+        clock.advance(RUN_TTL_SECONDS + 1)  # the store drops the lease while the model call is still running
+
+    assert signs.accounts("opencode")[0]["sign_ins"][0]["leases"] == []
+
+
+def test_the_launch_env_carries_the_leased_key_and_nothing_without_a_lease(signs, card):
+    lease = signs.lease("opencode", consumer_kind="modal_sandbox", consumer_label="Sandbox", ttl_seconds=600)
+    assert provider_env_from_leases(ProviderLeases(leases={"opencode": lease})) == {"OPENCODE_GO_API_KEY": KEY}
+    assert provider_env_from_leases(ProviderLeases()) == {}
+
+
+def test_a_launch_secret_takes_the_leased_key_and_never_the_dotenv_key(tmp_path, signs, card):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("OPENCODE_GO_API_KEY=old-dotenv-key\n")
+    lease = signs.lease("opencode", consumer_kind="modal_sandbox", consumer_label="Sandbox", ttl_seconds=600)
+
+    assert build_sandbox_secrets(dotenv, leases=ProviderLeases(leases={"opencode": lease})).env["OPENCODE_GO_API_KEY"] == KEY
+    assert "OPENCODE_GO_API_KEY" not in build_sandbox_secrets(dotenv).env

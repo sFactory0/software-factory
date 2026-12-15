@@ -40,15 +40,15 @@ Review the resulting connection details. Each new sandbox has a new generated in
 
 In the Factory Dashboard's snapshot launch form, the editable name defaults to the recorded Source Sandbox name. Older snapshots without that metadata use the snapshot label with a trailing `snapshot` suffix removed, or part of the image ID when no useful label exists. The form adds no `resumed-` prefix and preserves that text when it is part of the saved name. The launcher still adds its normal unique instance suffix to the submitted name.
 
-Fresh and snapshot launches allocate available Codex and Claude Sign-ins from their configured Sign-in Pools. Each launch gets its own Sandbox Claims and mounted Sign-in volumes; claims are not inherited from the Source Sandbox. An unavailable or unconfigured pool leaves that provider available for manual sign-in. Reservation or volume validation failures fail the launch with the usual claim cleanup. Sign-in attachment does not install provider tools missing from an older image.
+Fresh and snapshot launches lease Codex and Claude Sign-ins from the Factory Host store, by the automatic choice or a named Sign-in. Each launch takes its own Sign-in leases and mounts its own working copies; leases are not inherited from the Source Sandbox. A Provider with no eligible Sign-in stays available for manual sign-in. A failed lease or working-copy validation fails the launch before the sandbox exists, and the launch releases the leases it took. Sign-in attachment does not install provider tools missing from an older image.
 
 ## Persistent volumes
 
 | Data | Storage |
 | :--- | :--- |
 | T3 usage records | Synced from the Factory Host (`t3-usage/`) over HTTPS into local `/root/.t3-storage`; startup merges per-writer usage-cache deltas and keeps slim Antigravity usage data and per-writer OpenCode databases |
-| Codex saved authentication | Assigned Codex Sign-in volume mounted at `/root/.codex-profile`, configured independently from T3 history |
-| Claude saved authentication | Assigned Claude Sign-in volume mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`), configured independently from T3 history |
+| Codex saved authentication | The working copy of the leased Codex Sign-in, mounted at `/root/.codex-profile`; it is not part of the snapshot's saved state and is saved back to the Factory Host when its lease ends |
+| Claude saved authentication | The working copy of the leased Claude Sign-in, mounted at `/root/.claude-profile` (`CLAUDE_CONFIG_DIR`), handled as the Codex working copy is |
 | Gradle cache and wrapper | `gradle-caches` at `/root/.gradle/caches` and `gradle-wrapper` at `/root/.gradle/wrapper` with `--react-native` |
 
 T3 usage-record synchronization is enabled by default and stores authoritative `records-1` history on the Factory Host (`<state_root>/t3-usage/`), synced over HTTPS with writer-scoped Bearer tokens. The store keeps usage records only; conversation history stays with the sandbox and its Sign-in profile while it runs. `--testing` launches sync usage like any other launch, so the quota they consume is counted; a snapshot without T3 syncs nothing ([ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md), amendment of 2026-12-11). `/root/.t3-storage` is not a backup of arbitrary repository files or worktrees. Preserve source changes in Git or a filesystem snapshot. Codex Sign-in assignment has its own configuration; see [AI tooling](../guides/ai-tooling.md), [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md), and [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md).

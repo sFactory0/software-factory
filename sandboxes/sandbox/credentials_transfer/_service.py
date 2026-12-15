@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 
 from sandbox import age_passphrase
 from sandbox.host_config import HostConfig, ModalProfiles
-from sandbox.opencode import SignInService
+from sandbox.opencode import fetch_usage
+from sandbox.sign_ins import SignIns
 
 from . import _apply, _collect, _items
 
@@ -28,8 +29,8 @@ class InvalidTransfer(Exception):
 class CredentialsTransfer:
     def __init__(
         self, store=None, config: HostConfig | None = None,
-        modal: ModalProfiles | None = None, opencode: SignInService | None = None,
-        *, _crypto=age_passphrase,
+        modal: ModalProfiles | None = None, signs: SignIns | None = None,
+        *, _crypto=age_passphrase, _fetch=fetch_usage,
     ):
         if store is None:
             from sandbox.apps._store import get_default_store
@@ -37,14 +38,15 @@ class CredentialsTransfer:
         self.store = store
         self.config = config or HostConfig(store)
         self.modal = modal or ModalProfiles(store)
-        self.opencode = opencode or SignInService(store)
-        # Private seam for orchestration tests; production callers use age_passphrase.
+        self.signs = signs or SignIns(store.database)
+        # Private seams for orchestration tests; production callers use age_passphrase and OpenCode's usage endpoint.
         self._crypto = _crypto
+        self._fetch = _fetch
 
     def export_file(self, passphrase: str) -> bytes:
         """The armored age file. Everything it holds is encrypted; no plaintext form of it is ever built beyond this call."""
         age_passphrase.check_passphrase(passphrase)  # before any credential is read
-        items = _collect.collect(self.config, self.modal, self.opencode)
+        items = _collect.collect(self.config, self.modal, self.signs)
         if not items:
             raise NothingToTransfer()
         stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -80,8 +82,8 @@ class CredentialsTransfer:
         if isinstance(item, _items.ConnectionItem):
             return _apply.connection(self.config, item)
         if isinstance(item, _items.AntigravityItem):
-            return _apply.antigravity_sign_in(self.store, item)
-        return _apply.opencode_sign_in(self.opencode, item)
+            return _apply.antigravity_sign_in(self.signs, item)
+        return _apply.opencode_sign_in(self.signs, item, fetch=self._fetch)
 
 
 def _read(plain: bytes) -> list:

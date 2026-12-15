@@ -43,9 +43,8 @@ def test_it_carries_connections_and_the_host_held_sign_ins_and_nothing_else(sour
 
 
 def test_a_sign_in_that_needs_signing_in_again_has_nothing_to_move(source):
-    from sandbox.antigravity import _state
-
-    _state.modify(source.store, lambda state: setattr(state.accounts[0], "sign_in_required", True))
+    [card] = source.signs.accounts("antigravity")
+    source.signs.mark_sign_in_required(card["sign_ins"][0]["id"])
     types = [item["type"] for item in contents(source.transfer().export_file(PASSPHRASE))["items"]]
     assert "antigravity_sign_in" not in types
 
@@ -101,15 +100,3 @@ def test_the_file_opens_with_the_age_command(shared_export, tmp_path):
     assert age_decrypt(path, PASSPHRASE, tmp_path / "plain.json") == 0
     document = json.loads((tmp_path / "plain.json").read_text())
     assert document["kind"] == "software-factory-credentials-transfer" and document["schema_version"] == 1
-
-
-def test_generated_status_secrets_stay_on_their_host(source, target):
-    names = ("codex_status_secret", "claude_status_secret")
-    before = {name: target.config.resolve(name) for name in names}
-    source_values = {name: source.config.resolve(name) for name in names}
-    file = source.transfer().export_file(PASSPHRASE)
-    document = contents(file)
-    assert not ({item.get("key") for item in document["items"]} & set(names))
-    target.transfer().import_file(file, PASSPHRASE)
-    assert {name: target.config.resolve(name) for name in names} == before
-    assert all(source_values[name] != before[name] for name in names)

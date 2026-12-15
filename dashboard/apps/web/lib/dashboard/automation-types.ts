@@ -1,4 +1,5 @@
 import { providerLabelsFor, providersFor } from "@/lib/provider-ui";
+import type { EligibilitySignIn } from "@/lib/sign-ins/types";
 import type { Notify } from "./feedback";
 import type { Route } from "./route";
 import type { Observable } from "./store";
@@ -29,9 +30,10 @@ export interface AutomationModelChoice {
 // The dashboard never ships a second copy: it starts empty and disables the
 // model controls until the backend answers.
 
+/** One model choice of a task. `sign_in_id: null` is Automatic: the run leases the first eligible Sign-in of the Provider. */
 export interface AutomationSelection {
   provider: AutomationProvider;
-  sign_in_id: string;
+  sign_in_id: string | null;
   model: string;
   options: Record<string, unknown>;
 }
@@ -97,15 +99,8 @@ export interface AutomationRun {
   issue?: { repo: string; number: number; title?: string } | null;
 }
 
-export interface AutomationSignIn {
-  id: string;
-  provider: AutomationProvider;
-  name: string;
-  ready: boolean;
-  account?: string | null;
-  busy?: boolean;
-  detail?: string | null;
-}
+/** A Sign-in a model choice can name, with the eligibility `GET /api/sign-ins/eligibility` reports for it. */
+export type AutomationSignIn = EligibilitySignIn & { provider: AutomationProvider };
 
 export interface RegistrationCredential {
   id: string;

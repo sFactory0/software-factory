@@ -34,9 +34,9 @@ Tailscale does offer a separate userspace networking mode for constrained runtim
 
 ## Credentials remain separate from packet routing
 
-The factory's provider sign-ins are not stored in T3 Connect. Codex and Claude Profile files are published into provider-specific Modal Volumes and mounted into the claimed sandbox at the provider's home directory; see [profile volume adapter](../../sandboxes/sandbox/profile_pool/_adapter.py) and [Modal volume backend](../../sandboxes/sandbox/profile_pool/_backend.py). For example, the adapter mounts the selected profile volume under the provider home and sets the provider home environment variable. The T3 Connect account token is separately retained by the Factory Host per ADR 0114, with only scoped connection credentials/configuration passed to the sandbox.
+The factory's provider sign-ins are not stored in T3 Connect. Codex and Claude Sign-ins are held in the Factory Host's store ([sign-in store](../../sandboxes/sandbox/sign_ins/)), and a sandbox that leases one receives a working copy in a Modal working Volume ([Sign-in working Volumes](../../sandboxes/sandbox/sign_in_volumes/)), mounted at the provider's home directory. The working copy is saved back and wiped when the lease ends ([ADR 0213](../adr/0213-sign-ins-are-held-on-the-factory-host-and-leased.md)). The T3 Connect account token is separately retained by the Factory Host per ADR 0114, with only scoped connection credentials/configuration passed to the sandbox.
 
-So routing a provider request through a phone changes its network path/source IP; it does not move, replace, or expose the Claude/Codex authentication files. Native provider authentication can remain in the sandbox's profile volume whether requests use Modal's default egress, a Tailscale HTTP proxy, or an exit node. This separation does not itself decide provider policy or guarantee a particular account outcome.
+So routing a provider request through a phone changes its network path/source IP; it does not move, replace, or expose the Claude/Codex authentication files. Native provider authentication can remain in the sandbox's leased working copy whether requests use Modal's default egress, a Tailscale HTTP proxy, or an exit node. This separation does not itself decide provider policy or guarantee a particular account outcome.
 
 ## Sources and limits
 

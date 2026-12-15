@@ -1,10 +1,10 @@
 """The Antigravity CLI's published OAuth client is a repository constant, not operator input (ADR 0130, decision 10)."""
 
 import hashlib
+import importlib
 import subprocess
 from pathlib import Path
 
-from sandbox.antigravity import _state
 from shared import antigravity_client
 from shared.image import T3_ANTIGRAVITY_VERSION
 
@@ -35,11 +35,13 @@ def test_no_fragment_alone_looks_like_a_client_id_or_secret():
 
 
 def test_the_environment_never_overrides_the_client(monkeypatch):
+    before = (antigravity_client.ANTIGRAVITY_CLIENT_ID, antigravity_client.ANTIGRAVITY_CLIENT_SECRET)
     for variable in ("ANTIGRAVITY_CLIENT_ID", "GOOGLE_CLIENT_ID"):
         monkeypatch.setenv(variable, "operator-client.apps.googleusercontent.com")
     for variable in ("ANTIGRAVITY_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET"):
         monkeypatch.setenv(variable, "operator-secret")
-    assert _state.oauth_client() == (antigravity_client.ANTIGRAVITY_CLIENT_ID, antigravity_client.ANTIGRAVITY_CLIENT_SECRET)
+    reloaded = importlib.reload(antigravity_client)
+    assert (reloaded.ANTIGRAVITY_CLIENT_ID, reloaded.ANTIGRAVITY_CLIENT_SECRET) == before
 
 
 def test_the_joined_values_appear_in_no_tracked_file():
@@ -59,14 +61,18 @@ def test_the_joined_values_appear_in_no_tracked_file():
     assert leaks == []
 
 
-def test_a_sandbox_receives_the_repository_client_not_the_operators(monkeypatch, tmp_path):
+def test_a_sandbox_receives_the_repository_client_not_the_operators(monkeypatch, tmp_path, signs, ready_card):
     from sandbox._launcher_secrets import build_sandbox_secrets
+    from sandbox.sign_ins import ProviderLeases
 
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     dotenv = tmp_path / ".env"
-    dotenv.write_text('ANTIGRAVITY_TOKENS=[]\nANTIGRAVITY_CLIENT_ID=operator-client\nANTIGRAVITY_CLIENT_SECRET=operator-secret\n')
-    [secret] = build_sandbox_secrets(dotenv).secrets
-    assert (secret["ANTIGRAVITY_CLIENT_ID"], secret["ANTIGRAVITY_CLIENT_SECRET"]) == _state.oauth_client()
+    dotenv.write_text("ANTIGRAVITY_CLIENT_ID=operator-client\nANTIGRAVITY_CLIENT_SECRET=operator-secret\n")
+    _, sign_in_id = ready_card()
+    lease = signs.lease("antigravity", consumer_kind="modal_sandbox", consumer_label="Sandbox", selection=sign_in_id, ttl_seconds=600)
+    [secret] = build_sandbox_secrets(dotenv, leases=ProviderLeases(leases={"antigravity": lease})).secrets
+    assert (secret["ANTIGRAVITY_CLIENT_ID"], secret["ANTIGRAVITY_CLIENT_SECRET"]) == (
+        antigravity_client.ANTIGRAVITY_CLIENT_ID, antigravity_client.ANTIGRAVITY_CLIENT_SECRET)
     dotenv.write_text("GH_TOKEN=token\nANTIGRAVITY_CLIENT_ID=operator-client\n")
     [secret] = build_sandbox_secrets(dotenv).secrets
     assert "ANTIGRAVITY_CLIENT_ID" not in secret

@@ -28,7 +28,7 @@ Exercise the module through the interface its callers use. A private dependency 
 | Docker, native tools, or package installation | Keep representative real integration checks for the external contract; use adapters for the broader orchestration matrix. |
 | UI behavior | Exercise user actions and visible results with the subsystem's existing tools; cover relevant loading, error, and accessibility behavior. |
 
-The Profile Pool is an existing example of shared behavior tested through adapters ([ADR 0117](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0117-profile-pool-behind-provider-adapters.md)). If testing a rule requires extensive patches to private functions or unrelated setup, consider a smaller module interface or an internal dependency seam before adding another layer of mocks.
+The Sign-in store is an existing example of shared behavior tested once for every Provider: its Sign-in Lease rules are exercised against the store, and each Provider supplies only its login flow ([ADR 0213](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0213-sign-ins-are-held-on-the-factory-host-and-leased.md)). If testing a rule requires extensive patches to private functions or unrelated setup, consider a smaller module interface or an internal dependency seam before adding another layer of mocks.
 
 ## Make assertions prove behavior
 

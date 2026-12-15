@@ -1,69 +1,77 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
-import { AntigravitySignInsSchema, type AntigravitySignIn } from "@dashboard/types";
-import { AntigravitySignInCard, antigravityRankLabel } from "@/components/antigravity-sign-in-card";
+import { describe, expect, it } from "vitest";
+import { AccountCard } from "@/components/sign-ins/account-card";
+import { REMOVAL_COPY } from "@/lib/sign-ins/labels";
+import { account, attempt, lease, noopActions, signIn } from "./support/sign-ins";
 
-vi.mock("@/components/search-query", () => ({ useSearchQuery: () => ({ searchQuery: "" }) }));
-import { AntigravitySignInsPage } from "@/components/antigravity-sign-ins-page";
+const render = (card: ReturnType<typeof account>) =>
+  renderToStaticMarkup(createElement(AccountCard, { account: card, actions: noopActions(), busy: false }));
 
-const signIn: AntigravitySignIn = {
-  id: "sign-in-id", name: "Personal", instance_id: "antigravity", email: "me@example.invalid",
-  signed_in: true, sign_in_required: false, attempt: null,
-};
-
-function card(overrides: Partial<AntigravitySignIn> = {}, props: { rank?: string; isPrimary?: boolean } = {}) {
-  return renderToStaticMarkup(createElement(AntigravitySignInCard, {
-    signIn: { ...signIn, ...overrides }, busy: false, now: 0, act: async () => true, ...props,
-  }));
-}
-
-describe("Antigravity Sign-in management", () => {
-  it("has a shared Sign-in page without Modal Profile controls", () => {
-    const html = renderToStaticMarkup(createElement(AntigravitySignInsPage));
-    expect(html).toContain("Antigravity Sign-ins");
-    expect(html).toContain("Sign-in name");
-    expect(html).toContain("Add sign-in");
-    expect(html).toContain("Loading Antigravity Sign-ins");
-    expect(html).toContain("across all Modal Profiles");
-    expect(html).not.toContain("Add account");
-    expect(html).not.toContain("Antigravity Profiles");
-    expect(html).not.toContain("<select");
+/** Antigravity accounts are shared: each card holds exactly one Sign-in that any number of consumers use at once. */
+const antigravity = (signIns: ReturnType<typeof signIn>[], overrides: Partial<ReturnType<typeof account>> = {}) =>
+  account({
+    id: "a-agy",
+    provider: "antigravity",
+    name: "Google Work",
+    identity: "agy@example.test",
+    identity_label: "email",
+    sharing: "shared",
+    sign_ins: signIns,
+    ...overrides,
   });
 
-  it("shows saved identity, Sign-in actions, and reauthentication without A/B/C slots", () => {
-    expect(card()).toContain("me@example.invalid");
-    expect(card()).toContain("Sign in again");
-    expect(card()).toContain("Rename");
-    expect(card()).toContain("Remove");
-    expect(card({}, { rank: "Primary", isPrimary: true })).toContain("Primary");
-    expect(card({}, { rank: "Primary", isPrimary: true })).not.toContain("Set primary");
-    const secondary = card({}, { rank: "Secondary", isPrimary: false });
-    expect(secondary).toContain("Secondary");
-    expect(secondary).toContain("Set primary");
-    expect(antigravityRankLabel(0)).toBe("Primary");
-    expect(antigravityRankLabel(1)).toBe("Secondary");
-    expect(antigravityRankLabel(2)).toBe("Tertiary");
-    expect(antigravityRankLabel(3)).toBe("Account 4");
-    expect(card({ signed_in: false, sign_in_required: true })).toContain("Sign-in required");
-    expect(card({ signed_in: false, sign_in_required: false })).toContain("Sign in with Google");
+describe("Antigravity shared account card", () => {
+  it("shows one shared Sign-in with its consumer count, and offers no second Sign-in", () => {
+    const html = render(antigravity([signIn({
+      name: "Shared",
+      leases: [lease("Sandbox one"), lease("Automation run 7")],
+      eligible: true,
+      reason: "eligible",
+    })]));
+    expect(html).toContain("Shared by 2 consumers");
+    expect(html).toContain("In use by Sandbox one");
+    expect(html).toContain("In use by Automation run 7");
+    expect(html).not.toContain(">Add sign-in<");
+    expect(html).not.toContain("A second Sign-in can be added");
   });
 
-  it("shows the browser-and-paste flow and lets a saved login coexist with a pending replacement", () => {
-    const html = card({ attempt: {
-      id: "attempt-id", status: "waiting", authorization_url: "https://accounts.google.com/o/oauth2/auth",
-      expires_at: 900, error: null,
-    } });
-    expect(html).toContain("Signed in");
-    expect(html).toContain("Open Google sign-in");
+  it("offers Sign in again and a check for a shared Sign-in with saved credentials and no lease", () => {
+    const html = render(antigravity([signIn({ name: "Shared", state: "ready" })]));
+    expect(html).toContain(">Sign in again<");
+    expect(html).toContain(">Check<");
+  });
+
+  it("asks for the authorization code or the final browser URL while the Google sign-in waits", () => {
+    const html = render(antigravity([signIn({
+      name: "Shared", state: "unsigned", detail: "Signing in", eligible: false, reason: "login_in_progress",
+      login: attempt({ status: "pending", authorization_url: "https://accounts.google.example.test/o/oauth2/auth" }),
+    })]));
+    expect(html).toContain("Open Antigravity sign-in ↗");
     expect(html).toContain("Authorization code or final browser URL");
-    expect(html).toContain('autoComplete="off"');
-    expect(html).toContain("Cancel login");
-    expect(html).toContain("15:00 remaining");
+    expect(html).toContain("Complete sign-in");
+    expect(html).toContain("Cancel sign-in");
   });
 
-  it("reads the wire `accounts` list and requires a known attempt lifecycle", () => {
-    expect(AntigravitySignInsSchema.parse({ accounts: [signIn] }).accounts).toHaveLength(1);
-    expect(AntigravitySignInsSchema.safeParse({ accounts: [{ ...signIn, attempt: { status: "unrecognized" } }] }).success).toBe(false);
+  it("tells the operator a Sign-in that needs sign-in again keeps its name and says so", () => {
+    const html = render(antigravity([signIn({ name: "Shared", state: "sign_in_required", detail: "Sign-in required" })]));
+    expect(html).toContain("Sign-in required");
+    expect(html).toContain(">Sign in again<");
+  });
+
+  it("removes the card with the removal copy, and offers no separate Sign-in removal for a shared Sign-in", () => {
+    const html = render(antigravity([signIn({ name: "Shared" })]));
+    expect(html).toContain("Remove account");
+    expect(html).toContain("Its Sign-ins are removed with it.");
+    expect(html).toContain(REMOVAL_COPY.replace(/'/g, "&#x27;"));
+    expect(html).not.toContain("Remove Sign-in");
+  });
+
+  it("states a removal pending card and offers no rename, primary, or removal on it", () => {
+    const html = render(antigravity([signIn({ name: "Shared", removal_pending: true, eligible: false, reason: "removal_pending" })], { removal_pending: true }));
+    expect(html).toContain("Removal pending");
+    expect(html).not.toContain("Remove account");
+    expect(html).not.toContain("Rename account");
+    expect(html).not.toContain("Set primary");
   });
 });

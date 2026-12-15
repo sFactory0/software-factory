@@ -19,6 +19,8 @@ from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
 from sandbox.host_config import sandbox_limits
 from sandbox.openshell._launch_store import redact
+from sandbox.sign_in_consumers import release_all
+from sandbox.sign_ins import Lease, ProviderLeases
 from ._registry import RegistryError, published_digest
 
 from . import _control, _providers, _startup
@@ -34,14 +36,15 @@ from ._launch_request import (
     workstation_context as _workstation_context,
 )
 from ._launch_store import LaunchRecorder
+from ._launch_request import sign_in_selections
 
 T3_PORT = _startup.T3_PORT
 # Docker deletes the sandbox at its 24-hour deadline without Factory involvement, so an
 # orderly save-back may never happen. The lease must outlive every possible sandbox: if
 # Docker auto-deletes first, the Codex/Claude Sign-in stays unavailable until an operator
-# recovers or reauthenticates it. It must never silently return to the pool and be reused
-# with unknown rotations.
+# recovers or reauthenticates it. It must never silently become reusable with unknown rotations.
 DOCKER_LEASE_TTL_SECONDS = 7 * 24 * 60 * 60
+CONSUMER_KIND = "docker_sandbox"
 
 
 @dataclass
@@ -207,10 +210,9 @@ def launch(
     display_name: str | None = None
     response_id: str | None = None
     created = False
-    staged = False
+    stage_attempted = False
     provider_plan: _providers.ProviderPlan | None = None
-    provider_leases: list[Any] = []
-    leases_recorded = False
+    leases: ProviderLeases | None = None
     repository_name: str | None = None
     try:
         repository = _repository(req)
@@ -249,22 +251,22 @@ def launch(
         _check(control)
         recorder.phase("port", f"Publishing T3 Code on port {T3_PORT}")
         t3_url = _port_url(client.create_port(sandbox, T3_PORT))
-        leases = _providers.claim_host_signins(
-            store, response_id, DOCKER_LEASE_TTL_SECONDS, log=recorder.log
+        leases = _providers.acquire(
+            store, consumer_kind=CONSUMER_KIND, label=f"Docker sandbox {response_id}",
+            selections=sign_in_selections(req), ttl_seconds=DOCKER_LEASE_TTL_SECONDS,
         )
-        provider_leases = leases
+        for line in leases.lines():
+            recorder.log(line)
+        leases.bind(response_id)
         recorder.provider_leases(_providers.attachment_records(leases))
-        leases_recorded = True
         access_env = _repository_access(repository_name, response_id, recorder)
         provider_env = _provider_environment(repository, recorder.log)
-        provider_access = _providers.attachments_for(provider_env, leases)
         context = _workstation_context(
             req, display_name, repository_name,
-            repository_access=bool(access_env), provider_access=provider_access,
+            repository_access=bool(access_env), provider_access=_providers.attachments_for(leases),
         )
         provider_plan = _providers.build_plan(
-            store=store, owner=response_id, ttl_seconds=DOCKER_LEASE_TTL_SECONDS,
-            provider_env=provider_env, workstation=context, leases=leases, log=recorder.log,
+            env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,
         )
         _check(control)
         startup_env = _startup.startup_environment(
@@ -275,8 +277,8 @@ def launch(
             # The startup script waits for /sandbox/.factory-providers-ready before it starts
             # T3, so staging must complete before the script begins.
             recorder.phase("providers", "Staging Provider credentials")
+            stage_attempted = True  # a failure from here on saves the Sign-ins back before the removal
             _providers.stage_signins(client, sandbox, provider_plan, log=recorder.log)
-            staged = True
         recorder.phase("startup", "Starting T3 Code inside the sandbox")
         _startup.start(client, sandbox, startup_env)
         recorder.phase("ready", "Waiting for T3 Code to become ready")
@@ -295,7 +297,7 @@ def launch(
             t3_port=T3_PORT,
             t3_pair_url=pairing_url,
             providers=provider_plan.access(),
-            provider_leases=_providers.attachment_records(provider_plan.leases),
+            sign_ins=_providers.attachment_records(leases),
             expires_at=_expires_at(running_resource or created_resource),
             cloudflare_enabled=False,
             is_vm=False,
@@ -304,45 +306,27 @@ def launch(
             recorder.succeed(response)
         return DockerRunning(response=response, sandbox=created_resource)
     except DockerCancelled:
-        # The cancel service owns the terminal state and cleanup. If the sandbox appeared
-        # after the cancel service's 30-second wait ended, remove it here so a cancellation
-        # cannot leak a Docker resource. A deletion the cancel service already performed is
-        # idempotent. A cancellation before the leases are persisted releases them here,
-        # because no record names them yet.
+        # The cancel service owns the terminal state. If a sandbox appeared after its wait ended, remove it
+        # here with its Sign-ins saved back, so a cancellation neither leaks a Docker resource nor a rotation.
         if created and sandbox:
             try:
-                client.delete_sandbox(sandbox)
+                _providers.settle_sandbox(client, sandbox, _held(leases), attempted=stage_attempted, log=recorder.log)
             except Exception:  # noqa: BLE001 - the cancel service may have removed it already
                 pass
-        if not leases_recorded:
-            _providers.release_host_signins(provider_leases)
+        elif leases is not None:
+            release_all(leases.leases.values())
         raise
     except Exception as exc:
         if control.cancelled.is_set():
             raise DockerCancelled from None
         recorder.fail(str(exc))
-        leases = provider_plan.leases if provider_plan is not None else provider_leases
         if created and sandbox:
-            save_result = {"saved": [], "held": []}
-            if staged:
-                try:
-                    save_result = _providers.save_signins(
-                        client, sandbox, leases, release=False, log=recorder.log
-                    )
-                except Exception:  # noqa: BLE001 - keep the reservation if the read failed
-                    _providers.hold_all(leases)
             try:
-                client.delete_sandbox(sandbox)
-            except Exception:  # noqa: BLE001 - the sandbox may be gone; keep every lease reserved
-                _providers.hold_all(leases)
-            else:
-                if staged:
-                    _providers.release_saved(leases, save_result["saved"], save_result["held"])
-                else:
-                    # Credentials never reached the sandbox, so no rotation can have happened.
-                    _providers.release_host_signins(leases)
-        else:
-            _providers.release_host_signins(leases)
+                _providers.settle_sandbox(client, sandbox, _held(leases), attempted=stage_attempted, log=recorder.log)
+            except Exception:  # noqa: BLE001 - the launch failure is the one the caller needs
+                pass
+        elif leases is not None:
+            release_all(leases.leases.values())
         if response_id:
             _revoke_access(response_id, recorder)
         raise
@@ -350,21 +334,8 @@ def launch(
         _control.unregister(launch_id)
 
 
-def _reattach_signins(store, record, log) -> list[Any]:
-    """Rebuild the leases recorded at launch without storing the reservation token."""
-    service = _providers.host_signin_service(store)
-    owner = getattr(record, "sandbox_id", "") or ""
-    if service is None or not owner:
-        return []
-    leases: list[Any] = []
-    for entry in getattr(record, "provider_leases", None) or []:
-        if not isinstance(entry, dict) or not entry.get("sign_in_id"):
-            continue
-        try:
-            leases.append(service.claim(str(entry["sign_in_id"]), owner, DOCKER_LEASE_TTL_SECONDS))
-        except Exception as exc:  # noqa: BLE001 - termination must still remove the sandbox
-            log(f"factory: {entry.get('provider', 'Provider')} Sign-in could not be reattached for save-back ({exc})")
-    return leases
+def _held(leases: ProviderLeases | None) -> list[Lease]:
+    return [] if leases is None else list(leases.leases.values())
 
 
 def _record_handle(record) -> str | None:
@@ -388,27 +359,16 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
     client = client or _client()
     sandbox_id = getattr(record, "sandbox_id", "") or ""
     handle = _record_handle(record)
+    warnings: list[str] = []
+    leases = _providers.reattach(store, record, consumer_kind=CONSUMER_KIND, log=warnings.append)
     if not handle:
-        leases = _reattach_signins(store, record, lambda _: None)
-        _providers.release_host_signins(leases)
+        release_all(leases)
         _revoke_access(sandbox_id or "docker-")
         raise DockerError("The Docker sandbox resource name is missing from its record.")
-    warnings: list[str] = []
-    providers = {"saved": [], "held": []}
-    leases = _reattach_signins(store, record, warnings.append)
-    if leases:
-        try:
-            providers = _providers.save_signins(client, handle, leases, release=False, log=warnings.append)
-        except Exception:  # noqa: BLE001 - keep the reservation if the read failed
-            _providers.hold_all(leases)
     try:
-        client.delete_sandbox(handle)
-    except Exception:
-        _providers.hold_all(leases)
-        raise
+        providers = _providers.settle_sandbox(client, handle, leases, attempted=True, log=warnings.append)
     finally:
         _revoke_access(sandbox_id or f"docker-{handle}")
-    _providers.release_saved(leases, providers["saved"], providers["held"])
     result: dict[str, Any] = {
         "sandbox_id": sandbox_id or f"docker-{handle}",
         "terminated": True,

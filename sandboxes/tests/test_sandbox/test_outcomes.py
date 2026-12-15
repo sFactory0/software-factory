@@ -21,7 +21,6 @@ import modal
 from sandbox import _outcomes
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
-from sandbox.profile_pool import PoolError, ProfilePreviewChanged, ProfileUnavailable
 from sandbox.snapshots import SnapshotResult
 from sandbox.web import app
 
@@ -309,15 +308,9 @@ class TestLaunchFailureMapping(unittest.TestCase):
         http = _outcomes._launch_failure(exc)
         return http.status_code, http.detail
 
-    def test_profile_preview_changed_is_409_with_its_message_and_wins_over_value_error(self):
-        exc = ProfilePreviewChanged("preview no longer matches the Profile Pool")
-        self.assertIsInstance(exc, ValueError)
-        self.assertEqual(self._map(exc), (409, "preview no longer matches the Profile Pool"))
-
-    def test_other_value_errors_and_their_subclasses_are_400_with_their_message(self):
+    def test_value_errors_are_400_with_their_message(self):
         self.assertEqual(self._map(ValueError("bad option")), (400, "bad option"))
-        self.assertEqual(self._map(PoolError("pool refused")), (400, "pool refused"))
-        self.assertEqual(self._map(ProfileUnavailable("held")), (400, "held"))
+        self.assertEqual(self._map(ValueError("Unknown Provider in sign_ins: gemini")), (400, "Unknown Provider in sign_ins: gemini"))
 
     def test_file_not_found_with_a_credential_marker_is_500_with_the_credential_detail(self):
         # Markers match case-insensitively against the message, in any position.

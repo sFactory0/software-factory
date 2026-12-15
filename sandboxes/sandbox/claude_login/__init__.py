@@ -1,5 +1,5 @@
-"""Claude OAuth login: the Claude adapter's login flow and its operator API."""
+"""Claude sign-in: the PKCE login flow that the unified Sign-in store runs for each Claude Sign-in."""
 
-from ._routes import login_router
+from ._flow import FLOW
 
-__all__ = ["login_router"]
+__all__ = ["FLOW"]
