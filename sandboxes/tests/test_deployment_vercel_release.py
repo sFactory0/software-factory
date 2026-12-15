@@ -90,7 +90,7 @@ def test_release_submits_both_dashboards_then_waits_for_both_domains():
     assert all(url.startswith("https://api.apps.example.com/") for _, url, _ in calls)
     assert all(kwargs["auth"] == AUTH for _, _, kwargs in calls)
     assert calls[1][2]["json"] == {"commit": COMMIT}
-    assert verified == [("https://apps.example.com", AUTH)]
+    assert verified == [("https://api.apps.example.com", AUTH)]
     assert "Releasing Vercel Dashboards at aaaaaaa..." in logs
     assert "✓ Vercel dashboard deployments submitted for both projects." in logs
     assert any("Vercel Dashboards:" in line and "dashboard BUILDING" in line for line in logs)
@@ -109,7 +109,7 @@ def test_an_existing_release_at_the_pinned_commit_is_not_submitted_twice():
 
     assert [method for method, _, _ in calls] == ["GET", "POST"]
     assert "already submitted" in logs[0]
-    assert verified == [("https://apps.example.com", AUTH)]
+    assert verified == [("https://api.apps.example.com", AUTH)]
 
 
 def test_a_previous_failed_release_is_submitted_again():

@@ -151,6 +151,7 @@ export async function proxyControlPlaneRequest(
     fetchImpl?: typeof fetch;
     env?: NodeJS.ProcessEnv;
     signal?: AbortSignal;
+    ifNoneMatch?: string | null;
   } = {},
 ): Promise<Response> {
   loadWorkspaceEnv();
@@ -176,6 +177,9 @@ export async function proxyControlPlaneRequest(
   if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
   }
+  if (options.ifNoneMatch) {
+    headers.set("If-None-Match", options.ifNoneMatch);
+  }
 
   let upstream: Response;
   try {
@@ -194,27 +198,39 @@ export async function proxyControlPlaneRequest(
     );
   }
 
+  // An unchanged conditional poll comes back as 304 with no body; keep its validator for the next poll.
+  const etag = upstream.headers.get("etag");
+  const validators: Record<string, string> = etag ? { ETag: etag } : {};
+  if (upstream.status === 304) {
+    return new Response(null, {
+      status: 304,
+      headers: { "Cache-Control": "no-store", ...validators },
+    });
+  }
   const upstreamType = upstream.headers.get("content-type") || "application/json; charset=utf-8";
   return new Response(upstream.body, {
     status: upstream.status,
     headers: {
       "Content-Type": upstreamType,
       "Cache-Control": "no-store",
+      ...validators,
     },
   });
 }
 
+/** Status poll for one deploy job. A client that sends its last ETag gets 304 while the record is unchanged. */
 export async function proxyDeployStatusById(
   upstreamPrefix: string,
   deployId: string,
-  signal?: AbortSignal,
+  request: Request,
 ): Promise<Response> {
   if (!deployId || !/^[A-Za-z0-9_-]+$/.test(deployId)) {
     return Response.json({ detail: "Invalid deploy ID." }, { status: 400 });
   }
   return proxyControlPlaneRequest(`${upstreamPrefix}/${encodeURIComponent(deployId)}`, {
     method: "GET",
-    signal,
+    signal: request.signal,
+    ifNoneMatch: request.headers.get("if-none-match"),
   });
 }
 

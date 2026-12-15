@@ -153,7 +153,8 @@ def release_vercel_dashboards(
                 log(f"Vercel Dashboards: {summary}")
                 last_summary = summary
             if data.get("complete") is True:
-                verify_usage(f"https://{domain}", auth)
+                # The Vercel apex refuses /api/t3-usage/*; check the Factory Host API origin sandboxes use.
+                verify_usage(api_origin, auth)
                 log("✓ Vercel Dashboards are live at the pinned commit.")
                 return data
             if status.get("error"):

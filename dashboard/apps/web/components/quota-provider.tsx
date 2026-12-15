@@ -16,6 +16,10 @@ interface QuotaContextValue {
 
 const QuotaContext = createContext<QuotaContextValue | null>(null);
 
+/** Saved-state reads every 60s when idle and every 2s while a quota run is progressing (ADR 0199 decision 4). */
+const QUOTA_IDLE_POLL_MS = 60_000;
+const QUOTA_ACTIVE_POLL_MS = 2_000;
+
 export function useQuotas() {
   const context = useContext(QuotaContext);
   if (!context) throw new Error("useQuotas requires QuotaProvider");
@@ -62,9 +66,17 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
 
   const activeRunId = state?.active_run?.id;
   useEffect(() => {
+    // Saved quota state is read only while the tab is visible; a hidden tab reads it again when it returns.
+    const visible = () => document.visibilityState === "visible";
+    const onVisible = () => { if (visible()) void load(); };
     const initial = setTimeout(() => void load(), 0);
-    const timer = setInterval(() => void load(), activeRunId ? 2000 : 30000);
-    return () => { clearTimeout(initial); clearInterval(timer); };
+    const timer = setInterval(() => { if (visible()) void load(); }, activeRunId ? QUOTA_ACTIVE_POLL_MS : QUOTA_IDLE_POLL_MS);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [load, activeRunId]);
 
   const post = useCallback(async (path: string, payload: object) => {

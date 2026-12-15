@@ -9,5 +9,5 @@ type RouteContext = {
 
 export async function GET(request: Request, context: RouteContext) {
   const { deployId } = await context.params;
-  return proxyDeployStatusById("/api/resources/deploy", deployId, request.signal);
+  return proxyDeployStatusById("/api/resources/deploy", deployId, request);
 }

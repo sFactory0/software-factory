@@ -31,6 +31,7 @@ from sandbox.dashboard_deploy import (
     sync_dashboard_to_vps,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
+from sandbox.host_api import resolve_host_api_origin
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
@@ -375,7 +376,8 @@ class DeploymentRuntime:
                 f"Factory Dashboard reports {reported or 'no commit'}, expected {commit}."
             )
         origin = f"https://{self.domain}"
-        verify_public_usage(origin, self.auth)
+        # The apex is Vercel-hosted and refuses /api/t3-usage/*; sandboxes use the Factory Host API origin.
+        verify_public_usage(resolve_host_api_origin(self.domain, dotenv=self.values), self.auth)
         return origin
 
     def release_vercel_dashboards(self, commit: str, **kwargs):
