@@ -327,19 +327,50 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
     assert "WEB_UI_USERNAME=old_user" in write_env.call_args.args[2]
     assert "DEFAULT_TIMEZONE=" not in write_env.call_args.args[2]
 
-    # deploy_dashboard writes full 40-char commit so /api/health matches verification check
+    # The dashboard check reads the Factory Host's own container: the public apex is Vercel-hosted (ADR 0200).
+    runtime._run_ssh.return_value = subprocess.CompletedProcess([], 0, f'{{"dashboard_commit": "{OLD_COMMIT}"}}', "")
     with (
         patch("sandbox.deployments._runtime.deploy_dashboard", return_value=0) as mock_dash,
-        patch(
-            "sandbox.deployments._runtime.httpx.get",
-            return_value=Mock(raise_for_status=Mock(), json=lambda: {"dashboard_commit": OLD_COMMIT}),
-        ),
+        patch("sandbox.deployments._runtime.httpx.get") as public_get,
         patch("sandbox.deployments._runtime.verify_public_usage") as usage_check,
     ):
         origin = runtime.deploy_dashboard(checkout_dir, OLD_COMMIT)
     assert origin == "https://apps.example.com"
     assert mock_dash.call_args.kwargs["dashboard_commit"] == OLD_COMMIT
+    public_get.assert_not_called()
+    host_script = runtime._run_ssh.call_args.args[1]
+    assert "docker exec sandbox-dashboard-web curl -fsS http://127.0.0.1:3000/api/health" in host_script
     usage_check.assert_called_once_with("https://apps.example.com", runtime.auth)
+
+
+def _dashboard_runtime():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.domain = "apps.example.com"
+    runtime.origin = "https://apps.example.com"
+    runtime.auth = ("user", "password")
+    runtime.log = lambda _msg: None
+    runtime.values = {}
+    runtime._image_vars = {}
+    return runtime
+
+
+@pytest.mark.parametrize(
+    ("host_payload", "reported"),
+    [('{"dashboard_commit": "968ed45"}', "968ed45"), ("{}", "no commit")],
+)
+def test_dashboard_check_refuses_a_factory_host_container_on_another_revision(tmp_path, host_payload, reported):
+    runtime = _dashboard_runtime()
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, host_payload, ""))
+    with (
+        patch.object(DeploymentRuntime, "_vps_config", return_value=Mock()),
+        patch("sandbox.deployments._runtime.deploy_dashboard", return_value=0),
+        patch("sandbox.deployments._runtime.httpx.get") as public_get,
+        patch("sandbox.deployments._runtime.verify_public_usage") as usage_check,
+    ):
+        with pytest.raises(RuntimeError, match=f"reports {reported}, expected {COMMIT}"):
+            runtime.deploy_dashboard(tmp_path, COMMIT)
+    public_get.assert_not_called()
+    usage_check.assert_not_called()
 
 
 def test_dashboard_retry_refuses_configuration_drift():
