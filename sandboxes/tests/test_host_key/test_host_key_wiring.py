@@ -54,8 +54,10 @@ def deploy_root(tmp_path, monkeypatch):
     key = tmp_path / "key"
     key.write_text("not-a-real-key\n")
     key.chmod(0o600)
-    (tmp_path / ".env").write_text(f"RESOURCE_PLANE_SSH_HOST={HOST}\nRESOURCE_PLANE_SSH_KEY={key}\nAPPS_BASE_DOMAIN=apps.example.test\n")
-    for name in ("RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "RESOURCE_PLANE_SSH_PORT",
+    (tmp_path / ".env").write_text(f"FACTORY_HOST_SSH_HOST={HOST}\nFACTORY_HOST_SSH_KEY={key}\nAPPS_BASE_DOMAIN=apps.example.test\n")
+    for name in ("FACTORY_HOST_SSH_HOST", "FACTORY_HOST_SSH_KEY", "FACTORY_HOST_SSH_PRIVATE_KEY", "FACTORY_HOST_SSH_PORT",
+                 "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "RESOURCE_PLANE_SSH_PORT",
+                 "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_KEY", "DEPLOYMENT_HOST_SSH_USER", "DEPLOYMENT_HOST_SSH_PORT",
                  "APPS_BASE_DOMAIN"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr("sandbox.projects._verify_cli.resolve_factory_credentials", lambda **kwargs: None)

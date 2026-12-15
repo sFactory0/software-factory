@@ -215,14 +215,14 @@ def test_verify_allows_a_factory_repository_sandbox(tmp_path, monkeypatch):
 
 
 def test_missing_deploy_credentials_fail_early_with_a_clear_message(tmp_path, monkeypatch):
-    for name in ("RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "APPS_BASE_DOMAIN",
-                 "SANDBOX_NAME"):
+    for name in ("FACTORY_HOST_SSH_HOST", "FACTORY_HOST_SSH_KEY", "FACTORY_HOST_SSH_PRIVATE_KEY", "APPS_BASE_DOMAIN",
+                 "SANDBOX_NAME", "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr("sandbox.projects._verify_cli.resolve_factory_credentials", lambda **kwargs: None)
     harness = Harness(tmp_path, preflight=lambda: check_deploy_environment({}, tmp_path))
     report = run(harness)
     assert report.failed_stage == "preflight" and "needs the Factory Host's deploy credentials" in report.message
-    assert "RESOURCE_PLANE_SSH_HOST" in report.message
+    assert "FACTORY_HOST_SSH_HOST" in report.message
     assert harness.project.fetched == [] and harness.head.calls == 0 and harness.deploy.requests == []
     assert harness.manifest_unchanged()
 

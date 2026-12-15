@@ -19,7 +19,7 @@ describe("DashboardHost", () => {
     }
     const Host = DashboardHost as ComponentType<{ dashboard: Dashboard; children?: ReactNode }>;
     const html = renderToStaticMarkup(createElement(Host, { dashboard: createDashboard() }, createElement(Probe)));
-    expect(html).toContain("openFreshLaunch,openHostT3Links,openLaunchFromSnapshot,openSnapshot,openT3Links");
+    expect(html).toContain("openFreshLaunch,openHostT3Links,openLaunchFromSnapshot,openSandboxContext,openSnapshot,openT3Links");
     expect(html).not.toContain('role="dialog"');
   });
 

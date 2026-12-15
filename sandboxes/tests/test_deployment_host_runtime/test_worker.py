@@ -98,9 +98,9 @@ def test_worker_records_snapshot_pin_guidance_before_resolving_the_commit(monkey
     store.set_enabled(True)
     store.set_submissions(True)
     config_id = SnapshotStore().put({
-        "RESOURCE_PLANE_SSH_HOST": "factory-host.test",
-        "RESOURCE_PLANE_SSH_PORT": "2222",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "private-key",
+        "FACTORY_HOST_SSH_HOST": "factory-host.test",
+        "FACTORY_HOST_SSH_PORT": "2222",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "private-key",
     })
     job = store.enqueue("docs", config_id=config_id)
     resolved, stopped = [], []

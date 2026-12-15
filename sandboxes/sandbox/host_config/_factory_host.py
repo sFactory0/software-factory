@@ -24,15 +24,12 @@ from pydantic import BaseModel, Field
 from . import _state, _validators as validators
 from ._errors import Rejected, Unavailable
 from ._service import HostConfig
+from .. import host_ssh
 from .._masking import mask_hint
 
 SECRET_NAME = "factory_host_connection"
 DEFAULT_DEPLOYMENT_URL = "http://deployment-backend-api:8000"
-_SSH_VARIABLES = (
-    "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
-    "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
-    "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER", "DEPLOYMENT_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_KEY",
-)
+_SSH_VARIABLES = (*host_ssh.ALL_NAMES, "FACTORY_HOST_KNOWN_HOSTS")
 
 logger = logging.getLogger(__name__)
 
@@ -99,9 +96,9 @@ def _store(config: HostConfig, connection: Connection) -> None:
 
 
 def _bootstrap_environment() -> dict[str, str | None]:
-    host = (os.environ.get("RESOURCE_PLANE_SSH_HOST") or os.environ.get("DEPLOYMENT_HOST_SSH_HOST") or "").strip()
-    user = (os.environ.get("RESOURCE_PLANE_SSH_USER") or os.environ.get("DEPLOYMENT_HOST_SSH_USER") or "").strip()
-    port = (os.environ.get("RESOURCE_PLANE_SSH_PORT") or os.environ.get("DEPLOYMENT_HOST_SSH_PORT") or "").strip()
+    host = host_ssh.read(os.environ, host_ssh.HOST).strip()
+    user = host_ssh.read(os.environ, host_ssh.USER).strip()
+    port = host_ssh.read(os.environ, host_ssh.PORT).strip()
     return {"host": host or None, "user": user or ("root" if host else None), "port": port or ("22" if host else None)}
 
 
@@ -139,10 +136,10 @@ def _project_store_bundle() -> dict | None:
 
 
 def _project_store_key(env: dict[str, str], files: dict[str, str], mappings: list) -> str | None:
-    direct = (env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY") or "").strip()
+    direct = host_ssh.read(env, host_ssh.PRIVATE_KEY).strip()
     if direct:
         return direct
-    wanted = (env.get("RESOURCE_PLANE_SSH_KEY") or "").strip()
+    wanted = host_ssh.read(env, host_ssh.KEY).strip()
     if not wanted:
         return None
     for source, destination in mappings:
@@ -168,11 +165,11 @@ def _candidate_values(*, load_bundle: Callable | None = None) -> tuple[dict, str
             "The Project Store has no software-factory environment. Import the project records or enter the connection manually."
         )
     env = parse_env_text(env_text)
-    host = (env.get("RESOURCE_PLANE_SSH_HOST") or env.get("DEPLOYMENT_HOST_SSH_HOST") or "").strip()
+    host = host_ssh.read(env, host_ssh.HOST).strip()
     if not host:
         raise Rejected("The Project Store environment has no SSH host. Enter the connection manually.")
-    user = (env.get("RESOURCE_PLANE_SSH_USER") or env.get("DEPLOYMENT_HOST_SSH_USER") or "root").strip()
-    port = (env.get("RESOURCE_PLANE_SSH_PORT") or env.get("DEPLOYMENT_HOST_SSH_PORT") or "22").strip()
+    user = host_ssh.read(env, host_ssh.USER, "root").strip()
+    port = host_ssh.read(env, host_ssh.PORT, "22").strip()
     host, user, port = validators.ssh_host(host), validators.ssh_user(user), validators.ssh_port(port)
     key_value = _project_store_key(env, files, (bundle or {}).get("mappings") or [])
     if key_value:
@@ -384,14 +381,14 @@ def apply_launch_secrets(
     for variable in _SSH_VARIABLES:
         filtered.pop(variable, None)
     filtered.update({
-        "RESOURCE_PLANE_SSH_HOST": connection.host,
-        "RESOURCE_PLANE_SSH_USER": connection.user,
-        "RESOURCE_PLANE_SSH_PORT": str(connection.port),
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": connection.private_key,
+        host_ssh.HOST: connection.host,
+        host_ssh.USER: connection.user,
+        host_ssh.PORT: str(connection.port),
+        host_ssh.PRIVATE_KEY: connection.private_key,
         "FACTORY_HOST_KNOWN_HOSTS": known_hosts_text(connection),
     })
 
 
 def factory_host_delivered(env: Mapping[str, str]) -> bool:
     """Whether this launch's filtered environment carries the Factory Host SSH connection (ADR 0194)."""
-    return bool(env.get("RESOURCE_PLANE_SSH_HOST") and env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY"))
+    return bool(host_ssh.read(env, host_ssh.HOST) and host_ssh.read(env, host_ssh.PRIVATE_KEY))

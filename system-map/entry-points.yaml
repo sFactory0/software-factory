@@ -38,7 +38,7 @@ entries:
     summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, released to Vercel at the App Base Domain and kept as a Factory Host fallback."
     code: ["dashboard"]
     docs: ["dashboard/README.md", "docs/architecture/overview.md"]
-    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213"]
     terms: ["Factory Dashboard"]
     related: ["factory-dashboard-web", "factory-dashboard-bff", "factory-backend-api", "host-api-origin", "live-factory-stack"]
 
@@ -615,7 +615,7 @@ entries:
     summary: "Next.js 16 and React 19 app released to Vercel at the App Base Domain, with a Factory Host fallback."
     code: ["dashboard/apps/web"]
     docs: ["dashboard/README.md"]
-    adrs: ["0096", "0203"]
+    adrs: ["0096", "0203", "0213"]
     terms: ["Factory Dashboard"]
     related: ["factory-dashboard", "factory-dashboard-bff"]
 

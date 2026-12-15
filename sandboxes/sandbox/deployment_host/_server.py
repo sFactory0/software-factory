@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
+from sandbox import host_ssh
 from sandbox.dashboard_self_deploy import DashboardDeployRecord
 from sandbox.deployments._host_storage import MIN_FREE_BYTES
 from sandbox.deployments._kinds import DEPLOY_KINDS
@@ -245,14 +246,13 @@ def update_factory_host_connection(payload: ConnectionConfigRequest):
         values = snapshots.get(active)
     except (KeyError, ValueError) as exc:
         raise HTTPException(409, "The active deployment configuration is unavailable") from exc
-    for key in ("RESOURCE_PLANE_SSH_KEY", "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER",
-                "DEPLOYMENT_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY_B64"):
+    for key in host_ssh.ALL_NAMES:
         values.pop(key, None)
     values.update({
-        "RESOURCE_PLANE_SSH_HOST": host,
-        "RESOURCE_PLANE_SSH_USER": user,
-        "RESOURCE_PLANE_SSH_PORT": str(payload.port),
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": payload.private_key.replace("\r\n", "\n").rstrip() + "\n",
+        host_ssh.HOST: host,
+        host_ssh.USER: user,
+        host_ssh.PORT: str(payload.port),
+        host_ssh.PRIVATE_KEY: payload.private_key.replace("\r\n", "\n").rstrip() + "\n",
         "FACTORY_HOST_KNOWN_HOSTS": payload.known_hosts.replace("\r\n", "\n").rstrip() + "\n",
     })
     identity = snapshots.put(deployment_values(values))

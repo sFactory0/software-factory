@@ -565,7 +565,7 @@ modal-sandbox host pin
 modal-sandbox host pin --confirm SHA256:<fingerprint>
 ```
 
-It reads `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_PORT` and `RESOURCE_PLANE_SSH_USER` (the same settings as `infra deploy`), fetches the host's public keys with `ssh-keyscan` **without trusting them**, and prints each key's type and SHA256 fingerprint with the host and port (and the key currently pinned, if any). Compare a fingerprint with one you get another way, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host or the provider's console. Nothing is written until you confirm: type `yes` at the prompt (pins every key listed), or pass `--confirm SHA256:<fingerprint>`, which must equal a fingerprint fetched by that same run and pins that key only (repeat the flag for several keys). A fingerprint that was not just fetched writes nothing.
+It reads `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_PORT` and `FACTORY_HOST_SSH_USER` (the same settings as `infra deploy`; legacy `RESOURCE_PLANE_SSH_*` names remain aliases during migration), fetches the host's public keys with `ssh-keyscan` **without trusting them**, and prints each key's type and SHA256 fingerprint with the host and port (and the key currently pinned, if any). Compare a fingerprint with one you get another way, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host or the provider's console. Nothing is written until you confirm: type `yes` at the prompt (pins every key listed), or pass `--confirm SHA256:<fingerprint>`, which must equal a fingerprint fetched by that same run and pins that key only (repeat the flag for several keys). A fingerprint that was not just fetched writes nothing.
 
 On confirmation it writes the public key lines to `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`, mode `0600` in a `0700` directory) first, then stores them in the Factory Config Store on the Factory Host at `factory-host/known_hosts` (conditional write; only this host's lines change) when that store is reachable. From a machine that is not the Factory Host, the store is reached with `MODAL_SANDBOX_ENDPOINT_URL` or `APPS_BASE_DOMAIN` and the operator login, `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`. If the store cannot be reached, the pin stays on this machine, the command says so, and running it again stores the pin. Only public keys are stored.
 
@@ -661,8 +661,8 @@ Set up a clean VPS in this order. **Enforced** means the command refuses or fail
 
 Before step 1, prepare the host and `.env`. No `infra` command installs these:
 
-- Docker Engine and Docker Compose V2 are installed and usable by `RESOURCE_PLANE_SSH_USER`. `infra` commands check for Docker and do not install it.
-- Root `.env` sets `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_KEY`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `GH_ORG_NAME`, `GH_TOKEN`, and `APPS_BASE_DOMAIN`. Step 3 also needs `CLOUDFLARE_DNS_API_TOKEN`.
+- Docker Engine and Docker Compose V2 are installed and usable by `FACTORY_HOST_SSH_USER`. `infra` commands check for Docker and do not install it.
+- Root `.env` sets `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`, `FACTORY_HOST_SSH_KEY`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `GH_ORG_NAME`, `GH_TOKEN`, and `APPS_BASE_DOMAIN`. Step 3 also needs `CLOUDFLARE_DNS_API_TOKEN`.
 - The Factory Host key is pinned with `modal-sandbox host pin`, then confirmed with `modal-sandbox host pin --confirm SHA256:<fingerprint>`.
 
 Then, in order:
@@ -680,7 +680,7 @@ Do not run `infra deploy` or `infra caddy` before step 1. On a host without the 
 
 ## Resource Plane & VPS Infrastructure Deployment
 
-Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `dashboards`, `deployer`, `deployment-backend`, `t3-host`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
+Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `dashboards`, `deployer`, `deployment-backend`, `t3-host`, and `caddy`). All `infra` subcommands read `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`, `FACTORY_HOST_SSH_PORT`, and `FACTORY_HOST_SSH_KEY` from the root `.env` or environment (legacy `RESOURCE_PLANE_SSH_*` and `DEPLOYMENT_HOST_SSH_*` names remain compatibility aliases) and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
 
 ### `modal-sandbox infra deploy`
 Automates turnkey deployment of the persistent **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, and the **Resources Dashboard**) to `/opt/resource-plane` on a remote Linux VPS over SSH.
@@ -707,7 +707,7 @@ modal-sandbox infra deploy --local-build
 | `--commit` | string | local `HEAD` | Deploy Resource Plane image for a specific Git commit SHA. |
 
 ### `modal-sandbox infra dashboard`
-Deploys **Factory Backend** (`factory-backend:8000` with SQLite `.data/factory.db`) and **Factory Dashboard** (`sandbox-dashboard-web:3000`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (default `factory-backend:8000`), and Cloudflare DNS-01 configuration from `.env`. Each deploy records `NEXT_PUBLIC_DASHBOARD_COMMIT`, pulls `:sha-<commit>` GHCR images (or uploads sources and builds on the VPS with `--local-build`, preserving `.data/`), configures Caddy apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/claude/profiles`, `/api/codex-admin/sandbox/{reserve,bind,release}`, `/api/claude-admin/sandbox/{reserve,bind,release}`, and `/api/internal/maintenance/*` to `factory-backend:8000` alongside `https://resources.<APPS_BASE_DOMAIN>` and the authenticated `https://api.<APPS_BASE_DOMAIN>` host API origin), and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
+Deploys **Factory Backend** (`factory-backend:8000` with SQLite `.data/factory.db`) and **Factory Dashboard** (`sandbox-dashboard-web:3000`) to `/opt/sandbox-dashboard` on the VPS using `FACTORY_HOST_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (default `factory-backend:8000`), and Cloudflare DNS-01 configuration from `.env`. Each deploy records `NEXT_PUBLIC_DASHBOARD_COMMIT`, pulls `:sha-<commit>` GHCR images (or uploads sources and builds on the VPS with `--local-build`, preserving `.data/`), configures Caddy apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/claude/profiles`, `/api/codex-admin/sandbox/{reserve,bind,release}`, `/api/claude-admin/sandbox/{reserve,bind,release}`, and `/api/internal/maintenance/*` to `factory-backend:8000` alongside `https://resources.<APPS_BASE_DOMAIN>` and the authenticated `https://api.<APPS_BASE_DOMAIN>` host API origin), and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
 # Pull prebuilt GHCR images and deploy /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
@@ -779,7 +779,7 @@ Set each Vercel project's **Root Directory** to `dashboard/apps/web` and `dashbo
 
 ### `modal-sandbox infra deployment-backend`
 
-Installs or upgrades the independent private Deployment Backend stack at `/opt/deployment-backend`. Uses the existing `RESOURCE_PLANE_SSH_*` connection settings and shared `WEB_UI_*` authentication from root `.env`. API and worker images are pinned to one full source revision; application image builds continue in GitHub Actions. Bootstrap leaves execution disabled until configuration and any imported state have been verified. On a fresh Factory Host it also creates the shared `dbhost-network` when it is missing, so it is the first step of the [Fresh Factory Host order](#fresh-factory-host-order).
+Installs or upgrades the independent private Deployment Backend stack at `/opt/deployment-backend`. Uses the existing `FACTORY_HOST_SSH_*` connection settings and shared `WEB_UI_*` authentication from root `.env`. API and worker images are pinned to one full source revision; application image builds continue in GitHub Actions. Bootstrap leaves execution disabled until configuration and any imported state have been verified. On a fresh Factory Host it also creates the shared `dbhost-network` when it is missing, so it is the first step of the [Fresh Factory Host order](#fresh-factory-host-order).
 
 ```bash
 modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>
@@ -941,7 +941,7 @@ modal-sandbox create-app my-app --github --provision-db
 ## Deploying Hosted Apps (`deploy-app`)
 
 ### `deploy-app` / `modal-sandbox deploy-app`
-Deploys a GitHub repository from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` through the Host Overlay, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy. By default it pulls the GHCR image for the selected branch's head commit; `--build-on-host` selects the explicit host-build fallback. Run `modal-sandbox projects sync` to install the factory-owned image workflow. The owner defaults to `GH_ORG_NAME`; deployments require `--repo`.
+Deploys a GitHub repository from the host workstation over SSH (`FACTORY_HOST_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` through the Host Overlay, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy. By default it pulls the GHCR image for the selected branch's head commit; `--build-on-host` selects the explicit host-build fallback. Run `modal-sandbox projects sync` to install the factory-owned image workflow. The owner defaults to `GH_ORG_NAME`; deployments require `--repo`.
 
 ```bash
 # Deploy a pushed repository and its selected branch
@@ -980,13 +980,13 @@ deploy-app down my-app --purge
 | `--purge` | `False` | With teardown, also remove the remote app directory and ownership record. |
 | `--sync` | `False` | Back up Caddy configuration to Central Config Store (`config/caddy/<profile>/`) after route updates. |
 | `--profile` | `CADDY_STORE_PROFILE` / `default` | Host Ingress Proxy configuration profile folder under `caddy/`, rather than a Modal Profile. |
-| `--host`, `--user`, `--port`, `--key` | `RESOURCE_PLANE_SSH_*` | VPS connection overrides; explicit private key required. |
+| `--host`, `--user`, `--port`, `--key` | `FACTORY_HOST_SSH_*` | VPS connection overrides; explicit private key required. |
 
 Run from the deployment host. A sandbox developer can push code and environment files, then use `deploy-app --repo owner/name` on that host. See [application deployment](applications.md) for prerequisites, ownership checks, and failure recovery.
 
 ## Host Ingress Management (`modal-sandbox infra caddy`)
 
-Reads `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` from `.env` and manages `/opt/caddy`. Passing `--domain` writes `/opt/caddy/conf/sites/resource-plane.caddy` explicitly (scheme/path stripped; never inferred from `RESOURCE_PLANE_DOMAIN`).
+Reads `FACTORY_HOST_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` from `.env` and manages `/opt/caddy`. Passing `--domain` writes `/opt/caddy/conf/sites/resource-plane.caddy` explicitly (scheme/path stripped; never inferred from `RESOURCE_PLANE_DOMAIN`).
 
 ```bash
 modal-sandbox infra caddy --bootstrap --domain resources.example.com

@@ -307,7 +307,8 @@ def test_a_repository_environment_cannot_smuggle_operator_credentials(dotenv):
         {
             "APP_SETTING": "kept",
             "WEB_UI_PASSWORD": "operator",
-            "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key",
+            "FACTORY_HOST_SSH_PRIVATE_KEY": "key",
+            "RESOURCE_PLANE_SSH_PRIVATE_KEY": "legacy-key",
             "FACTORY_API_TOKEN": "stale",
             "AGE_RECIPIENT": "age1attacker",
         }
@@ -337,10 +338,10 @@ def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_hos
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     dotenv = tmp_path / ".env"
     dotenv.write_text(
-        "RESOURCE_PLANE_SSH_HOST=factory.example.com\nRESOURCE_PLANE_SSH_USER=root\n"
-        "RESOURCE_PLANE_SSH_PORT=22\nRESOURCE_PLANE_SSH_KEY=.secrets/ssh\n"
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY=key-material\nFACTORY_HOST_KNOWN_HOSTS=pin\n"
-        "DEPLOYMENT_HOST_SSH_KEY=also-key-material\n"
+        "FACTORY_HOST_SSH_HOST=factory.example.com\nFACTORY_HOST_SSH_USER=root\n"
+        "FACTORY_HOST_SSH_PORT=22\nFACTORY_HOST_SSH_KEY=.secrets/ssh\n"
+        "FACTORY_HOST_SSH_PRIVATE_KEY=key-material\nFACTORY_HOST_KNOWN_HOSTS=pin\n"
+        "DEPLOYMENT_HOST_SSH_KEY=also-key-material\nRESOURCE_PLANE_SSH_PRIVATE_KEY=legacy-key-material\n"
     )
     for target in ("example-org/my-project", None):
         data = secrets(
@@ -349,22 +350,23 @@ def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_hos
             factory_repository="example-org/software-factory",
         )
         assert not set(data) & {
-            "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
-            "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
-            "DEPLOYMENT_HOST_SSH_KEY",
+            "FACTORY_HOST_SSH_HOST", "FACTORY_HOST_SSH_USER", "FACTORY_HOST_SSH_PORT",
+            "FACTORY_HOST_SSH_KEY", "FACTORY_HOST_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
+            "DEPLOYMENT_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY",
         }
     factory = secrets(
         dotenv,
         target_repository_name="example-org/software-factory",
         factory_repository="example-org/software-factory",
     )
-    assert factory["RESOURCE_PLANE_SSH_HOST"] == "factory.example.com"
+    assert factory["FACTORY_HOST_SSH_HOST"] == "factory.example.com"
+    assert factory["FACTORY_HOST_SSH_PRIVATE_KEY"] == "key-material"
     lookalike = secrets(
         dotenv,
         target_repository_name="other-org/software-factory",
         factory_repository="example-org/software-factory",
     )
-    assert "RESOURCE_PLANE_SSH_HOST" not in lookalike
+    assert "FACTORY_HOST_SSH_HOST" not in lookalike
 
 
 # -- ADR 0208: a project sandbox holds no age private key, and each launch secret follows its request ----------------

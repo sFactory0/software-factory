@@ -54,8 +54,8 @@ class TestInfraDeploy(unittest.TestCase):
             fake_key.write_text("fake-key", encoding="utf-8")
             fake_key.chmod(0o600)
             (root / ".env").write_text(
-                "RESOURCE_PLANE_SSH_HOST=fixture.invalid\n"
-                "RESOURCE_PLANE_SSH_KEY=.secrets/resource_plane_ssh\n"
+                "FACTORY_HOST_SSH_HOST=fixture.invalid\n"
+                "FACTORY_HOST_SSH_KEY=.secrets/resource_plane_ssh\n"
             )
             with (
                 patch("sys.argv", argv),
@@ -132,12 +132,12 @@ class TestInfraDeploy(unittest.TestCase):
             self.assertEqual(cfg.key_path, rel_key.resolve())
 
     def test_resolve_vps_ssh_config_from_env(self):
-        """Resolves configuration from RESOURCE_PLANE_SSH_* environment variables."""
+        """Resolves configuration from FACTORY_HOST_SSH_* environment variables."""
         env = {
-            "RESOURCE_PLANE_SSH_HOST": "envhost.test",
-            "RESOURCE_PLANE_SSH_USER": "deploy",
-            "RESOURCE_PLANE_SSH_PORT": "22022",
-            "RESOURCE_PLANE_SSH_KEY": str(self.dummy_key),
+            "FACTORY_HOST_SSH_HOST": "envhost.test",
+            "FACTORY_HOST_SSH_USER": "deploy",
+            "FACTORY_HOST_SSH_PORT": "22022",
+            "FACTORY_HOST_SSH_KEY": str(self.dummy_key),
         }
         with patch.dict(os.environ, env, clear=True):
             cfg = resolve_vps_ssh_config()
@@ -147,9 +147,25 @@ class TestInfraDeploy(unittest.TestCase):
             self.assertEqual(cfg.key_path, self.dummy_key.resolve())
             self.assertEqual(cfg.remote_dir, "/opt/resource-plane")
 
+    def test_resolve_vps_ssh_config_accepts_legacy_names_and_prefers_canonical(self):
+        """Legacy names still resolve, but FACTORY_HOST_SSH_* wins when both are present."""
+        legacy = {
+            "RESOURCE_PLANE_SSH_HOST": "legacyhost.test",
+            "RESOURCE_PLANE_SSH_USER": "legacy",
+            "RESOURCE_PLANE_SSH_PORT": "2200",
+            "RESOURCE_PLANE_SSH_KEY": str(self.dummy_key),
+        }
+        with patch.dict(os.environ, legacy, clear=True):
+            cfg = resolve_vps_ssh_config()
+            self.assertEqual((cfg.host, cfg.user, cfg.port), ("legacyhost.test", "legacy", 2200))
+        preferred = {**legacy, "FACTORY_HOST_SSH_HOST": "canonical.test", "FACTORY_HOST_SSH_PORT": "2222"}
+        with patch.dict(os.environ, preferred, clear=True):
+            cfg = resolve_vps_ssh_config()
+            self.assertEqual((cfg.host, cfg.user, cfg.port), ("canonical.test", "legacy", 2222))
+
     def test_resolve_vps_ssh_config_private_key_materialization(self):
         """Materializes an inline SSH private key when passed to resolve_vps_ssh_config."""
-        env = {"RESOURCE_PLANE_SSH_HOST": "envhost.test"}
+        env = {"FACTORY_HOST_SSH_HOST": "envhost.test"}
         with patch.dict(os.environ, env, clear=True):
             cfg = resolve_vps_ssh_config(private_key="-----BEGIN TEST KEY-----\n")
             try:
@@ -164,7 +180,7 @@ class TestInfraDeploy(unittest.TestCase):
         env = {
             "DB_HOST_SSH_HOST": "legacyhost.test",
             "DB_HOST_SSH_USER": "legacyuser",
-            "RESOURCE_PLANE_SSH_KEY": str(self.dummy_key),
+            "FACTORY_HOST_SSH_KEY": str(self.dummy_key),
         }
         with patch.dict(os.environ, env, clear=True):
             with self.assertRaises(ValueError) as ctx:
@@ -314,8 +330,8 @@ class TestInfraDeploy(unittest.TestCase):
         mock_docker.return_value = (True, "Docker OK")
 
         env = {
-            "RESOURCE_PLANE_SSH_HOST": "test.vps",
-            "RESOURCE_PLANE_SSH_KEY": str(self.dummy_key),
+            "FACTORY_HOST_SSH_HOST": "test.vps",
+            "FACTORY_HOST_SSH_KEY": str(self.dummy_key),
         }
         with patch.dict(os.environ, env, clear=True):
             code = main(["--check-only"])
@@ -421,8 +437,10 @@ class TestInfraDeploy(unittest.TestCase):
     @patch("sandbox.infra_deploy.sync_resource_plane_to_vps")
     @patch("sandbox.infra_deploy.execute_remote_deploy")
     @patch("sandbox.infra_deploy.read_remote_admin_token")
+    @patch("sandbox.infra_deploy.resolve_factory_root")
     def test_main_syncs_env_by_default(
         self,
+        mock_root,
         mock_token,
         mock_exec,
         mock_sync,
@@ -437,12 +455,16 @@ class TestInfraDeploy(unittest.TestCase):
         mock_token.return_value = RemoteTokenResult(FOUND, token="synced_tok")
 
         env = {
-            "RESOURCE_PLANE_SSH_HOST": "vps.example.com",
-            "RESOURCE_PLANE_SSH_KEY": str(self.dummy_key),
+            "FACTORY_HOST_SSH_HOST": "vps.example.com",
+            "FACTORY_HOST_SSH_KEY": str(self.dummy_key),
             "WEB_UI_USERNAME": "admin",
             "WEB_UI_PASSWORD": "secret",
         }
-        with patch.dict(os.environ, env, clear=True):
-            code = main([])
-        self.assertEqual(code, 0)
-        mock_token.assert_called_once()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            mock_root.return_value = root
+            with patch.dict(os.environ, env, clear=True):
+                code = main([])
+            self.assertEqual(code, 0)
+            mock_token.assert_called_once()
+            self.assertIn("RESOURCE_PLANE_ADMIN_TOKEN", (root / ".env").read_text())
