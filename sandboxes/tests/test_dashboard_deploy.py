@@ -304,6 +304,8 @@ class TestDashboardDeploy(unittest.TestCase):
         written_env = mock_write.call_args_list[0].args[2]
         self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-backend:8000", written_env)
         self.assertIn("GH_TOKEN=ghp_runtime", written_env)
+        self.assertIn("MODAL_SANDBOX_ENDPOINT_URL=https://api.apps.example.com", written_env)
+        self.assertNotIn("MODAL_SANDBOX_ENDPOINT_URL=https://apps.example.com", written_env)
         self.assertIn("FACTORY_AUTOMATION_HOST_STATE_DIR=/opt/sandbox-dashboard/.data", written_env)
         self.assertIn(f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{'a' * 40}", written_env)
         self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'a' * 40}", written_env)
