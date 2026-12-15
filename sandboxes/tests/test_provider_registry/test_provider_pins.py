@@ -1,47 +1,51 @@
-"""Provider behavior the registry does not derive: credential files, host sign-ins, drivers, and images."""
+"""Provider behavior the registry does not derive: credential files, sharing, drivers, and images."""
 
 from types import SimpleNamespace
 from typing import get_args
-from unittest.mock import MagicMock
 
 import pytest
 
-from sandbox.apps._sqlite import SqlStateMixin
 from sandbox.automation_runtime import _credentials, _images
-from sandbox.host_signins import HostSignInStore
-from sandbox.host_signins._service import _Lease
+from sandbox.providers import sharing_of, sign_in_blob_names
 from sandbox.quotas._models import ProfileResult
 from sandbox.quotas._policy import PingSettings
+from sandbox.sign_ins import SignIns
 
 
-def test_credential_files_for_host_sign_ins():
-    assert _credentials._FILES == {"codex": {"auth.json"}, "claude": {".credentials.json", ".claude.json"}}
+def test_credential_files_for_exclusive_sign_ins_come_from_the_registry():
+    assert {provider: set(sign_in_blob_names(provider)) for provider in ("codex", "claude")} == {
+        "codex": {"auth.json"},
+        "claude": {".credentials.json", ".claude.json"},
+    }
 
 
-def test_host_sign_in_save_accepts_exactly_the_provider_files(tmp_path):
-    store = MagicMock()
-    lease = _Lease(store, "sign-in", "token", "codex", "owner", {}, 60)
-    lease.save({"auth.json": b"{}"})
-    store.save_reserved.assert_called_once()
+def test_sharing_is_declared_per_provider_in_the_registry():
+    assert {provider: sharing_of(provider) for provider in ("codex", "claude", "antigravity", "opencode")} == {
+        "codex": "exclusive",
+        "claude": "exclusive",
+        "antigravity": "shared",
+        "opencode": "shared",
+    }
+
+
+def test_a_save_accepts_exactly_the_provider_files(tmp_path):
+    signs = SignIns(str(tmp_path / "factory.db"))
+    sign_in_id = signs.create_account("codex", "Work")["sign_ins"][0]["id"]
+    attempt = signs.begin_login(sign_in_id)
+    signs.publish_login(sign_in_id, attempt["id"], {"auth.json": b'{"tokens":{}}'},
+                        "user@example.test", "user@example.test")
+    lease = signs.lease("codex", consumer_kind="host_refresh", consumer_label="refresh",
+                        selection=sign_in_id, ttl_seconds=60)
+    lease.save({"auth.json": b'{"tokens":{}}'})
     with pytest.raises(ValueError, match="^Credential files do not match provider$"):
-        lease.save({"auth.json": b"{}", "extra.json": b"{}"})
-    claude = _Lease(store, "sign-in", "token", "claude", "owner", {}, 60)
-    with pytest.raises(ValueError, match="^Credential files do not match provider$"):
-        claude.save({".credentials.json": b"{}"})
+        lease.save({"auth.json": b'{"tokens":{}}', "extra.json": b"{}"})
+    lease.release()
 
 
-def test_host_sign_in_save_has_no_mapping_for_antigravity():
-    lease = _Lease(MagicMock(), "sign-in", "token", "antigravity", "owner", {}, 60)
-    with pytest.raises(KeyError):
-        lease.save({})
-
-
-def test_host_sign_in_store_refuses_other_providers(tmp_path):
-    store = HostSignInStore(str(tmp_path / "host.sqlite"))
-    with pytest.raises(ValueError, match="^Unsupported host sign-in provider$"):
-        store.create("antigravity", "Work")
-    with pytest.raises(ValueError, match="^Unsupported host sign-in provider$"):
-        store.create("opencode", "Work")
+def test_only_an_unknown_provider_is_refused_by_the_sign_in_store(tmp_path):
+    signs = SignIns(str(tmp_path / "factory.db"))
+    with pytest.raises(ValueError, match="^Unsupported Provider$"):
+        signs.create_account("gemini", "Work")
 
 
 def test_t3_drivers_and_image_binaries():
@@ -86,47 +90,24 @@ def test_image_checker_builds_provider_binaries_in_selection_order_and_rejects_o
         _images.ImageChecker._commands(unsupported)
 
 
-def test_launch_claims_visit_the_codex_then_claude_pools(monkeypatch):
-    """The launch's old PROVIDERS tuple, pinned by what acquire() does: codex, then claude."""
-    from sandbox.profile_pool import _launch
+def test_launch_claims_visit_the_codex_then_claude_first(monkeypatch):
+    """The launch's claim order, pinned: the exclusive Sign-ins first (codex, then claude), shared ones after."""
+    from sandbox.sign_in_volumes._claim import PROVIDERS
 
-    visited = []
-    monkeypatch.setattr(_launch.LaunchClaims, "_acquire", lambda self, adapter: visited.append(adapter.name))
-    _launch.LaunchClaims(*([None] * 9)).acquire()
-    assert visited == ["codex", "claude"]
+    assert PROVIDERS[:2] == ("codex", "claude")
 
 
-def test_modal_usage_checks_the_codex_then_claude_pools(monkeypatch):
-    """The modal usage's old CLAIM_PROVIDERS tuple, pinned by which Sign-in pools it inspects, in order."""
-    from sandbox import profile_pool, profiles
+def test_modal_usage_reads_held_working_copies_from_the_store_only(monkeypatch):
+    """The modal usage asks the Factory Host which working copies a profile holds, and never reads a Modal Volume."""
+    from sandbox import sign_in_volumes
     from sandbox.host_config import _modal_usage
 
-    monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "codex-profiles")
-    monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "claude-profiles")
-    monkeypatch.setattr(profiles, "load_profiles_config", lambda: {})
-    monkeypatch.setattr(profiles, "get_client_for_profile", lambda name: None)
-    inspected = []
-
-    def inspect(adapter, backend, prefix, client, **options):
-        inspected.append((adapter.name, prefix))
-        return []
-
-    monkeypatch.setattr(profile_pool, "inspect_profiles", inspect)
-    _modal_usage.ModalProbe().held_claims(None, "main")
-    assert inspected == [("codex", "codex-profiles"), ("claude", "claude-profiles")]
-
-
-@pytest.mark.parametrize("provider", ["antigravity", "opencode", "unknown"])
-def test_profile_store_refuses_providers_without_a_sign_in_pool(provider):
-    message = f"^Unsupported profile provider: {provider}$"
-    with pytest.raises(ValueError, match=message):
-        SqlStateMixin._db_get_profile_record(None, None, "key", provider)
-    with pytest.raises(ValueError, match=message):
-        SqlStateMixin._db_put_profile_record(None, None, "key", None, provider)
-    with pytest.raises(ValueError, match=message):
-        SqlStateMixin._db_get_profile_attempt(None, None, "attempt", provider)
-    with pytest.raises(ValueError, match=message):
-        SqlStateMixin._db_put_profile_attempt(None, None, "attempt", None, provider)
+    calls = []
+    monkeypatch.setattr(sign_in_volumes, "held_for_profile",
+                        lambda database, profile: calls.append((database, profile)) or ["Codex Sign-in working copy A held by sandbox-1"])
+    store = SimpleNamespace(database="factory-host-database")
+    assert _modal_usage.ModalProbe().held_claims(store, "main") == ["Codex Sign-in working copy A held by sandbox-1"]
+    assert calls == [("factory-host-database", "main")]
 
 
 def test_quota_provider_order_and_ping_fields():

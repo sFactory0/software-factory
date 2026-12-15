@@ -124,6 +124,8 @@ def stage_credentials(
     container,
     clock,
     check,
+    *,
+    recovering: bool = False,
 ):
     try:
         context = credentials_factory(
@@ -132,6 +134,7 @@ def stage_credentials(
             session.id,
             container.state,
             remaining(session, clock),
+            recovering=recovering,
         )
         credentials = context.__enter__()
     except OrchestrationSpecUnavailable:

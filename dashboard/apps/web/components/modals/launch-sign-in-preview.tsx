@@ -1,36 +1,62 @@
-import { type SignInPreviewView, signInPreviewScope } from "@/lib/launch-sign-in-preview";
-import { providerLabel } from "@/lib/provider-ui";
+import type { SignInEligibilityView } from "@/lib/launch-sign-in-preview";
+import { PROVIDER_UI_LIST, type ProviderId } from "@/lib/provider-ui";
+import { SignInSelect } from "@/components/sign-ins/sign-in-select";
+import { AUTOMATIC, type SignInChoice } from "@/lib/sign-ins/selection";
 
-export function LaunchSignInPreview({ view, profile, onRefresh, disabled }: {
-  view: SignInPreviewView;
-  /** The Modal Profile the launch targets. */
-  profile: string;
-  onRefresh: () => void;
+/**
+ * The launch form's Sign-in choice for every Provider. Automatic is the default: the launch leases the first eligible
+ * Sign-in, and a Provider with none launches for manual sign-in with the reason in its launch log.
+ */
+export function LaunchSignInPreview({
+  view,
+  choices,
+  disabled,
+  onChoose,
+  onRefresh,
+}: {
+  view: SignInEligibilityView;
+  choices: Record<string, SignInChoice>;
   disabled: boolean;
+  onChoose: (provider: ProviderId, choice: SignInChoice) => void;
+  onRefresh: () => void;
 }) {
-  const current = view.scope === signInPreviewScope(profile);
-  const loading = !current || view.loading;
-  return <section aria-label="Claude and Codex sign-ins" className="rounded-xl border border-hairline bg-surface-soft p-3 space-y-2 text-xs">
-    <div className="flex items-center justify-between gap-2">
-      <h4 className="font-medium text-ink">Sign-ins for this sandbox</h4>
-      <button type="button" className="text-primary underline disabled:opacity-50" disabled={disabled || loading} onClick={onRefresh}>Refresh sign-ins</button>
-    </div>
-    <div aria-live="polite">
-      {loading ? <p className="text-muted">Checking Claude and Codex sign-ins…</p>
-        : view.error ? <p role="alert" className="text-error">{view.error} Refresh sign-ins before launching.</p>
-          : view.preview && <dl className="space-y-2">
-            {(["claude", "codex"] as const).map((provider) => {
-              const selected = view.preview![provider];
-              return <div key={provider}>
-                <dt className="font-medium text-ink">{providerLabel(provider)}{selected.label ? ` · Sign-in ${selected.label}` : ""}</dt>
-                <dd className="text-muted">{selected.saved_login
-                  ? `Saved sign-in · ${selected.account || "Account details unavailable"}`
-                  : selected.label ? "Manual sign-in required"
-                    : selected.configured ? "No available sign-in · manual sign-in required" : "No Sign-in Pool configured · manual sign-in required"}</dd>
-              </div>;
-            })}
-          </dl>}
-    </div>
-    <p className="text-muted">Sign-ins are checked again at launch. Changes require another review.</p>
-  </section>;
+  const pendingLabel = view.error ? "Sign-ins unavailable" : "Checking Sign-ins…";
+  return (
+    <section aria-label="Sign-ins for this sandbox" className="space-y-3 rounded-xl border border-hairline bg-surface-soft p-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="font-medium text-ink">Sign-ins for this sandbox</h4>
+        <button
+          type="button"
+          className="text-primary underline disabled:opacity-50"
+          disabled={disabled || view.loading}
+          onClick={onRefresh}
+        >
+          Refresh sign-ins
+        </button>
+      </div>
+      <div aria-live="polite" className="space-y-3">
+        {!view.loading && view.error && (
+          <p role="alert" className="text-error">
+            {view.error} Refresh sign-ins before launching.
+          </p>
+        )}
+        {PROVIDER_UI_LIST.map((entry) => (
+          <SignInSelect
+            key={entry.id}
+            id={`launch-sign-in-${entry.id}`}
+            label={`${entry.tabLabel} Sign-in`}
+            providerTitle={entry.tabLabel}
+            entries={view.loading || view.error ? null : (view.byProvider[entry.id] ?? [])}
+            pendingLabel={pendingLabel}
+            value={choices[entry.id] ?? AUTOMATIC}
+            disabled={disabled}
+            onChange={(choice) => onChoose(entry.id, choice)}
+          />
+        ))}
+      </div>
+      <p className="text-muted">
+        Sign-ins are leased when the launch starts. Changes apply to the next launch.
+      </p>
+    </section>
+  );
 }

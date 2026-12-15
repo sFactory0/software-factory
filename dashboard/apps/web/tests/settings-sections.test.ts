@@ -336,7 +336,7 @@ describe("Host Defaults section", () => {
     expect(connectionsHtml).toContain('href="/settings?section=providers"');
     const providersHtml = render(freshHost(), { section: "providers" });
     expect(providersHtml).toContain('id="settings-providers"');
-    expect(providersHtml).toContain(">Codex Sign-ins</h2>");
+    expect(providersHtml).toContain(">Codex accounts</h2>");
     const backupHtml = render(freshHost(), { section: "backup-transfer" });
     expect(backupHtml).toMatch(/id="settings-backup-transfer"[\s\S]*Re-enter dashboard password/);
   });
@@ -348,7 +348,9 @@ describe("Host Defaults section", () => {
     expect(html).toContain('id="settings-exa-api-key"');
     expect(html).toContain('id="settings-context7-api-key"');
     expect(html).toContain("Connect Context7");
-    expect(html).toContain('id="opencode-key"');
+    // The OpenCode Go key is a Sign-in, managed under Providers rather than in this card.
+    expect(html).not.toContain('id="opencode-key"');
+    expect(html).toContain('href="/settings?section=providers&amp;provider=opencode"');
     expect(html).toContain("Open Exa API keys");
     expect(html).toContain("Open Context7 dashboard");
   });

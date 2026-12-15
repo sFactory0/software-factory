@@ -1,8 +1,33 @@
 "use client";
 
-import type { QuotaPolicy, QuotaState } from "@dashboard/types";
+import type { QuotaPolicy, QuotaSignIn, QuotaState } from "@dashboard/types";
 import { formatDate } from "@/lib/format";
 import { noPingLabel, QUOTA_PROVIDER_LABELS } from "@/lib/quota-policy";
+import { reasonLabel } from "@/lib/sign-ins/labels";
+
+/** The quota pings' own skip reasons, in words. Lease reasons (no Sign-in to check) use the Sign-in wording. */
+const PING_SKIP_LABELS: Record<string, string> = {
+  weekly_below_3_percent: "weekly quota below 3%",
+  monthly_below_3_percent: "monthly allowance below 3%",
+  window_already_started: "five-hour window already active",
+};
+
+/** A row's heading: its Provider and its card. Rows recorded before cards had names keep their saved slot name. */
+export function quotaRowTitle(row: QuotaSignIn): string {
+  return `${QUOTA_PROVIDER_LABELS[row.provider] ?? row.provider} · ${row.display_name || row.profile}`;
+}
+
+/** Why a card was skipped, in words: the reason no Sign-in could be leased, or the ping that was not sent. */
+export function skipReasonText(reason: string | null): string {
+  if (!reason) return "no Sign-in can be leased now";
+  return PING_SKIP_LABELS[reason] ?? reasonLabel(reason);
+}
+
+/** A row's action in words. A skipped card names its skip reason instead of the bare action. */
+export function quotaEntryActionLabel(row: QuotaSignIn, policy?: QuotaPolicy | null): string {
+  if (row.action === "skipped") return `Skipped: ${skipReasonText(row.skip_reason || null)}`;
+  return quotaActionLabel(row.action, policy);
+}
 
 export function quotaActionLabel(action: string, policy?: QuotaPolicy | null): string {
   if (action === "no_ping_period" && policy?.no_ping?.enabled) {
@@ -53,9 +78,10 @@ export function QuotaRunHistory({ state, loading, onPageChange }: {
         {item.error && <p className="text-error break-words">{item.error}</p>}
         <div className="space-y-3">
           {item.profiles.map((signIn) => <div key={`${signIn.provider}:${signIn.profile}`} className="border-t border-hairline pt-2 space-y-1">
-            <p className="font-medium">{QUOTA_PROVIDER_LABELS[signIn.provider] ?? signIn.provider} · {signIn.profile}</p>
+            <p className="font-medium">{quotaRowTitle(signIn)}</p>
+            {signIn.sign_in_name && <p className="text-xs text-muted">{signIn.sign_in_name}</p>}
             <p className={`text-xs break-words ${signIn.error ? "text-error" : "text-muted"}`}>
-              {signIn.error ?? (signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action, state?.policy))}
+              {signIn.error ?? (signIn.reset_pending ? "Ping sent; reset pending" : quotaEntryActionLabel(signIn, state?.policy))}
             </p>
             {signIn.quota && <p className="text-xs text-muted">Five-hour {signIn.quota.five_hour.remaining_pct.toFixed(1)}% · Weekly {signIn.quota.weekly.remaining_pct.toFixed(1)}%{signIn.quota.monthly ? ` · Monthly ${signIn.quota.monthly.remaining_pct.toFixed(1)}%` : ""}</p>}
           </div>)}

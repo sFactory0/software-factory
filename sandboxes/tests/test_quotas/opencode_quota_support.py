@@ -2,11 +2,10 @@
 
 import httpx
 
-from sandbox.opencode import _usage
 from sandbox.quotas import _opencode
 
 KEY = "sk-live-0123456789abcd"
-USAGE_URL = _usage.USAGE_URL
+USAGE_URL = _opencode.USAGE_URL
 CHAT_URL = _opencode.CHAT_URL
 
 

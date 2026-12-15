@@ -7,8 +7,10 @@ from datetime import datetime, timezone
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
 from sandbox.automations._models import issue_page_run, now_iso
+from sandbox.providers import titles
 from ._authority import delegate_target, role_selection_stop, shell_subagent_issue
 from ._credentials import OrchestrationSpecUnavailable, RuntimeCredentials
+from ._run_leases import SignInWait, required_waits
 from ._attempt_support import quota_identity, record_attempt, skip_attempt
 from ._docker import DockerError, RunContainer
 from ._images import ImageChecker
@@ -87,6 +89,9 @@ class RuntimeExecutor(RunSinkMixin):
                                     summary="An automation pull request is already open" if status == "skipped" else None,
                                     error="Existing pull request state needs verification" if status == "needs_verification" else None)
             self._check(run, fence)
+            # A required Provider with no eligible Sign-in waits in the queue before any workspace preparation.
+            if not recovering and (waiting := required_waits(self.factory_store, task, run)) is not None:
+                return self._waiting(run, fence, waiting[0])
 
             existing = container.inspect()
             if not recovering:
@@ -110,7 +115,10 @@ class RuntimeExecutor(RunSinkMixin):
                     return self._finish(run, fence, "interrupted", error="Saved runtime identity is incomplete")
             else:
                 if run.resume_of:
-                    self._quiesce_original(task, run)
+                    try:
+                        self._quiesce_original(task, run)
+                    except SignInWait as wait:
+                        return self._waiting(run, fence, wait.provider)
                 copy_resume(self.factory_store.root_dir, run, container)
             if not recovering and not run.resume_of:
                 base = github.prepare_checkout(task, container.workspace, task.branch)
@@ -141,11 +149,15 @@ class RuntimeExecutor(RunSinkMixin):
                                         error="Repository dependency preparation failed; no pull request was created",
                                         failed_stage="preparation")
                 self._check(run, fence)
-            credential_context = self.credentials_factory(
+            context = self.credentials_factory(
                 self.factory_store, task, run.id, container.state,
-                self._remaining(run), run=run,
+                self._remaining(run), run=run, recovering=recovering,
             )
-            credentials = credential_context.__enter__()
+            try:
+                credentials = context.__enter__()
+            except SignInWait as wait:
+                return self._waiting(run, fence, wait.provider)
+            credential_context = context
             self._save_meta(container, {"unavailable": credentials.unavailable})
             selection_stop = role_selection_stop(credentials, run)
             if selection_stop is not None:
@@ -170,28 +182,22 @@ class RuntimeExecutor(RunSinkMixin):
             return self._attempts(task, run, fence, container, credentials, project, github, base, recovering)
         except AutomationConflict:
             self._quiesce(container, credential_context)
-            credential_context = None
             return {}
         except OrchestrationSpecUnavailable:
             self._quiesce(container, credential_context)
-            credential_context = None
             return self._finish(run, fence, "needs_decision",
                                 summary="Needs decision: the Factory Backend cannot supply the effective Orchestration Spec")
         except _Stopped as stop:
             self._quiesce(container, credential_context)
-            credential_context = None
             return self._finish(run, fence, stop.status, error=stop.detail)
         except _AwaitingInput as pause:
-            updates = pause_run(self, container, run, fence, credential_context, pause.questions)
-            credential_context = None
-            return updates
+            # The pause settles its leases (stop, save, release), so the run waits without holding a Sign-in.
+            return pause_run(self, container, run, fence, credential_context, pause.questions)
         except (DockerError, RuntimeProtocolError, ValueError, OSError) as exc:
             self._quiesce(container, credential_context)
-            credential_context = None
             return self._finish(run, fence, "failed", error=f"Automation runtime failed: {type(exc).__name__}: {exc}")
         except RuntimeError:
             self._quiesce(container, credential_context)
-            credential_context = None
             return self._finish(run, fence, "needs_verification", error="A trusted external operation has an uncertain result")
         finally:
             if credential_context is not None:
@@ -430,8 +436,8 @@ class RuntimeExecutor(RunSinkMixin):
             original_run = self.store.get_run(run.resume_of)
             with self.credentials_factory(self.factory_store, task, run.resume_of,
                                           original.state, self._remaining(run),
-                                          run=original_run) as credentials:
-                credentials.save()
+                                          run=original_run, recovering=True) as credentials:
+                credentials.settle()
 
     def _bundle(self, container, image, run, fence, base):
         result = container.stage(image, ["/bin/sh", "-c", bundle_script(base)],
@@ -465,15 +471,13 @@ class RuntimeExecutor(RunSinkMixin):
         self._persist(run, fence, status=status, finished_at=now_iso(), **updates)
         return {"status": status, "finished_at": now_iso(), **updates}
 
-    def _quiesce(self, container, credentials):
-        try:
-            container.stop()
-        except Exception:
-            if credentials is not None and hasattr(credentials, "retain_reservations"):
-                credentials.retain_reservations()
-            raise
-        if credentials is not None:
-            credentials.save()
+    def _waiting(self, run, fence, provider):
+        """Keep the run queued with its reason; the worker retries it after a short delay."""
+        text = f"Waiting for an eligible {titles()[provider]} Sign-in"
+        current = self.store.get_run(run.id)
+        if current is None or current.summary != text:
+            self.log(run, fence, text)
+        return {"status": "queued", "summary": text}
 
     def _remaining(self, run):
         return max(1, int(self._deadline(run) - self.clock()))

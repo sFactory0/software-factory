@@ -38,11 +38,19 @@ export interface QuotaNumbers {
   monthly?: QuotaWindow | null;
 }
 
-/** Quota observation of one provider Sign-in. `profile` is the wire name for its slot letter or name. */
+/**
+ * Quota observation of one provider Sign-in row. `profile` is the row's saved key: a Provider Account card's id for
+ * current rows, or the legacy slot letter or name of older ones.
+ */
 export interface QuotaSignIn {
   provider: QuotaPingProvider;
   profile: string;
+  /** The card's name, when the row was recorded for a Provider Account card. */
   display_name?: string | null;
+  /** The Sign-in the check leased, such as "Sign-in 2". Absent on rows recorded before cards carried Sign-ins. */
+  sign_in_name?: string | null;
+  /** Why no Sign-in could be leased; set when `action` is "skipped". */
+  skip_reason?: string | null;
   checked_at: string | null;
   quota: QuotaNumbers | null;
   last_ping_at: string | null;

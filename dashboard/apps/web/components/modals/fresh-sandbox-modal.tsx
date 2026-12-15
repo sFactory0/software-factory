@@ -20,11 +20,12 @@ import {
   recordedUsageForProfile,
 } from "@/lib/billing";
 import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
-import { createSignInPreviewObserver, emptySignInPreview, reviewedSignInPreview } from "@/lib/launch-sign-in-preview";
+import { createSignInEligibilityObserver, emptySignInEligibility } from "@/lib/launch-sign-in-preview";
+import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
+import { automaticChoices, type SignInChoice } from "@/lib/sign-ins/selection";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
-import { ProviderPlanPreview } from "./provider-plan-preview";
 import { FreshDialogLaunchOptions, ProfileOptionSelect, SandboxBackendSelect } from "./launch-option-controls";
 import { trustedDevicesApi } from "@/lib/trusted-devices-api";
 
@@ -333,22 +334,18 @@ function FreshSandboxModalContent({
   const [cancelling, setCancelling] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const logPinnedRef = useRef(true);
-  const [signInView, setSignInView] = useState(emptySignInPreview);
-  const [signInObserver] = useState(() => createSignInPreviewObserver((...args) => fetch(...args), setSignInView));
-  const reviewedSignIns = reviewedSignInPreview(signInView, profile);
-  const canLaunch = canLaunchWithProfileUsage(
-    usageOverLimit,
-    acceptedUsage,
-    submitting,
-    launchBlocked,
-    nonModalBackend || Boolean(reviewedSignIns),
+  const [signInView, setSignInView] = useState(emptySignInEligibility);
+  const [signInObserver] = useState(() => createSignInEligibilityObserver((...args) => fetch(...args), setSignInView));
+  const [signInChoices, setSignInChoices] = useState<Record<string, SignInChoice>>(() =>
+    automaticChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
   );
+  // Sign-ins are leased when the launch starts, so no reviewed Sign-in state gates the launch.
+  const canLaunch = canLaunchWithProfileUsage(usageOverLimit, acceptedUsage, submitting, launchBlocked, true);
 
   useEffect(() => {
-    if (nonModalBackend) return;
-    void signInObserver.load(profile);
+    void signInObserver.load();
     return () => signInObserver.cancel();
-  }, [signInObserver, profile, nonModalBackend]);
+  }, [signInObserver]);
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -395,7 +392,7 @@ function FreshSandboxModalContent({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          profile_preview: reviewedSignIns,
+          sign_ins: signInChoices,
           mode,
           repo: mode === "repo" ? repo.trim() : null,
           github_branch: githubBranch.trim() || "main",
@@ -459,7 +456,7 @@ function FreshSandboxModalContent({
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
-      if (!requestBackend) await signInObserver.load(profile);
+      if (!requestBackend) await signInObserver.load();
     } finally {
       setSubmitting(false);
       setCancelling(false);
@@ -679,10 +676,13 @@ function FreshSandboxModalContent({
 
             <BlockedNotice featureId="central-config-store" />
 
-            {nonModalBackend
-              ? <ProviderPlanPreview disabled={submitting} />
-              : <LaunchSignInPreview view={signInView} profile={profile}
-                  disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />}
+            <LaunchSignInPreview
+              view={signInView}
+              choices={signInChoices}
+              disabled={submitting}
+              onChoose={(provider, choice) => setSignInChoices((current) => ({ ...current, [provider]: choice }))}
+              onRefresh={() => void signInObserver.load()}
+            />
 
             {(logs.length > 0 || submitting) && (
               <div className="space-y-1.5 pt-1">

@@ -170,8 +170,16 @@ def execution(tmp_path):
         def __exit__(self, *_args):
             pass
 
+        quiesced = False
+
         def save(self):
             pass
+
+        def settle(self):
+            self.quiesced = True
+
+        def hold_all(self, reason):
+            self.quiesced = True
 
         def selection(self, _selection):
             return {"instanceId": "codex", "model": "fixture", "options": {}}

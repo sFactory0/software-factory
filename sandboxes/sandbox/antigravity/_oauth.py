@@ -43,7 +43,7 @@ def refresh(credentials: Credentials) -> Credentials:
             })
             raw = response.json()
             if raw.get("error") in {"invalid_grant", "invalid_token"}:
-                raise AuthenticationRequired("Antigravity sign-in is required. Sign in again in Antigravity Profiles.")
+                raise AuthenticationRequired("Antigravity sign-in is required. Sign in again from Settings → Providers.")
             response.raise_for_status()
         access = raw["access_token"]
         expires = float(raw["expires_in"])

@@ -35,3 +35,35 @@ def repository_fingerprint() -> RepositoryFingerprint:
 @pytest.fixture(autouse=True)
 def _published_tags_use_the_session_fingerprint(monkeypatch, repository_fingerprint):
     monkeypatch.setattr(_dockerfile, "environment_fingerprint", repository_fingerprint)
+
+
+# Sign-in leases: a real SQLite file in a temporary directory, with synthetic credentials only.
+SYNTHETIC_FILES = {
+    "codex": {"auth.json": b'{"tokens":{"access_token":"synthetic-access","refresh_token":"synthetic-refresh"}}'},
+    "claude": {".credentials.json": b'{"claudeAiOauth":{"accessToken":"synthetic"}}', ".claude.json": b"{}"},
+    "opencode": {"key": b"synthetic-opencode-key-0001"},
+}
+
+
+@pytest.fixture
+def signs(tmp_path):
+    from sandbox.sign_ins import SignIns
+
+    return SignIns(str(tmp_path / "factory.db"))
+
+
+@pytest.fixture
+def add_signed_in(signs):
+    """Create a card and complete its first Sign-in. Returns the Sign-in id."""
+
+    def make(provider: str = "codex", *, identity: str | None = "user@example.test", name: str = "Work") -> str:
+        account = signs.create_account(provider, name)
+        sign_in_id = account["sign_ins"][0]["id"]
+        if provider in ("codex", "claude"):
+            attempt = signs.begin_login(sign_in_id)
+            signs.publish_login(sign_in_id, attempt["id"], SYNTHETIC_FILES[provider], identity, identity)
+        else:
+            signs.set_credentials(sign_in_id, SYNTHETIC_FILES[provider], identity=identity)
+        return sign_in_id
+
+    return make

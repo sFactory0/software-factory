@@ -191,20 +191,19 @@ entries:
     terms: ["Object Storage", "Storage Credentials", "Storage Lifecycle Operation", "Resource Plane Project"]
     related: ["store-resource-plane-system-db"]
 
-  - id: store-sign-in-pool-volumes
-    name: Sign-in Pool
+  - id: store-sign-in-working-volumes
+    name: Sign-in working Volumes
     kind: modal-volume
-    summary: "Modal Volumes holding each Codex Sign-in's and Claude Sign-in's saved login, one per pool slot within a Modal Profile's environment, mounted into the sandbox that claims it."
+    summary: "Modal Volumes in a Modal Profile's environment that hold a leased working copy of one Codex or Claude Sign-in while a sandbox or run holds its lease, mounted at the provider home and wiped when the lease ends."
     code:
-      - "sandboxes/sandbox/profile_pool/_volumes.py"
-      - "sandboxes/sandbox/profile_pool/_backend.py"
+      - "sandboxes/sandbox/sign_in_volumes/"
       - "sandboxes/sandbox/codex_profiles.py"
       - "sandboxes/sandbox/claude_profiles.py"
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0077", "0117", "0124", "0204", "0206"]
-    terms: ["Sign-in Pool", "Codex Sign-in", "Claude Sign-in", "Sandbox Claim", "Modal Profile"]
+    adrs: ["0077", "0117", "0124", "0204", "0206", "0214"]
+    terms: ["Sign-in Lease", "Sign-in", "Modal Profile"]
     related: ["store-factory-state-db"]
 
   - id: store-t3code-usage-modal-volumes

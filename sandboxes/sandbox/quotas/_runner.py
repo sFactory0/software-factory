@@ -1,14 +1,13 @@
 """Quota policy orchestration; provider work stays outside the state authority."""
 
-from contextlib import nullcontext
 from datetime import timedelta
-from functools import partial
 import logging
 from time import sleep
 
-from sandbox.providers import QUOTA_KINDS, with_quota
+from sandbox.providers import QUOTA_KINDS, titles, with_quota
+from sandbox.sign_ins import sign_ins
 
-from . import _antigravity, _claude, _codex, _opencode
+from . import _antigravity, _claude, _codex, _leases, _opencode
 from ._models import ProfileResult, QuotaError, Run, ping_skip_reason, utc_now
 
 logger = logging.getLogger(__name__)
@@ -48,8 +47,8 @@ def _no_ping_reason(run, policy, provider, quota):
     return ping_skip_reason(quota)
 
 
-def _check_profile(store, run, provider, name, open_profile, display_name=None):
-    row = ProfileResult(provider=provider, profile=name, display_name=display_name)
+def _check_profile(store, run, provider, name, open_profile, display_name=None, sign_in_name=None):
+    row = ProfileResult(provider=provider, profile=name, display_name=display_name, sign_in_name=sign_in_name)
     try:
         state = store.get_quota_state()
         previous = next((p for p in state.profiles if (p.provider, p.profile) == (provider, name)), None)
@@ -74,42 +73,64 @@ def _check_profile(store, run, provider, name, open_profile, display_name=None):
     return row
 
 
-def _antigravity_accounts(store, run: Run) -> None:
+# Each Provider's module says how its check reads a leased Sign-in (its open_lease); the runner owns the lease itself.
+_OPENERS = {"antigravity": _antigravity, "codex": _codex, "claude": _claude, "opencode": _opencode}
+
+
+def _check_card(store, run, provider, card, lease):
+    """Check one leased Sign-in, then settle the lease: save what the check rotated, or hold it, then release."""
+    read_back = _leases.ReadBack()
+    module = _OPENERS[provider]
     try:
-        accounts = _antigravity.configured_profiles(store)
-    except QuotaError as exc:
-        accounts = []
-        run.profiles.append(ProfileResult(provider="antigravity", profile="Configuration",
-                                           action="error", error=str(exc)))
-    for name, token in accounts:
-        run.profiles.append(_check_profile(store, run, "antigravity", name,
-            lambda token=token: nullcontext(_antigravity.AntigravityProfile(token)),
-            display_name=getattr(token, "display_name", name)))
+        row = _check_profile(store, run, provider, card.id, lambda: module.open_lease(lease, read_back),
+                             display_name=card.name, sign_in_name=lease.sign_in_name)
+    finally:
+        problem = _leases.settle(lease, read_back)
+    if problem:
+        row.action = "error"
+        row.error = f"{row.error}; {problem}" if row.error else problem
+    return row
 
 
-def _pool_b(store, run: Run, provider: str, module) -> None:
-    """The reserved Sign-in B of a Provider's Profile Pool, when that pool is configured."""
-    pool = store.profile_pool(provider)
-    if pool.configured:
-        run.profiles.append(_check_profile(store, run, provider, "B", lambda: module.open_profile(store)))
-    else:
-        logger.info("Quota Refresher skipped %s B: %s is not configured", pool.adapter.title, pool.adapter.prefix_env)
+def _skipped_row(store, provider, card, reason):
+    """A card with no Sign-in that can be leased now. Its last observation stays visible, dated by checked_at."""
+    row = ProfileResult(provider=provider, profile=card.id, display_name=card.name, action="skipped",
+                        skip_reason=reason)
+    previous = next((p for p in store.get_quota_state().profiles if (p.provider, p.profile) == (provider, card.id)), None)
+    if previous:
+        row.quota, row.checked_at = previous.quota, previous.checked_at
+    return row
 
 
-def _opencode_signin(store, run: Run) -> None:
-    if _opencode.signed_in(store):
-        run.profiles.append(_check_profile(store, run, "opencode", "Sign-in", lambda: _opencode.open_profile(store)))
-    else:
-        logger.info("Quota Refresher skipped OpenCode: no OpenCode Sign-in is saved")
+def _check_provider(store, run, signs, provider):
+    """Check every card of one Provider: one lease per card, or a logged skip that names the card and the reason."""
+    title = titles()[provider]
+    provider_cards = _leases.cards(signs, provider)
+    if not provider_cards:
+        logger.info("Quota Refresher skipped %s: no Provider Account is added", title)
+    for card in provider_cards:
+        try:
+            lease, reason = _leases.acquire(signs, provider, card)
+        except Exception as exc:  # noqa: BLE001 - one card's failure must not stop the other cards' checks
+            logger.warning("Quota Refresher could not lease a Sign-in for %s account %s (%s)",
+                           title, card.name, type(exc).__name__)
+            run.profiles.append(ProfileResult(provider=provider, profile=card.id, display_name=card.name,
+                                              action="error", error=f"Quota operation failed ({type(exc).__name__})"))
+            continue
+        if lease is None:
+            logger.info("Quota Refresher skipped %s account %s: no eligible Sign-in (%s)", title, card.name, reason)
+            run.profiles.append(_skipped_row(store, provider, card, reason))
+        else:
+            run.profiles.append(_check_card(store, run, provider, card, lease))
 
 
-# The only Provider-specific code left in the refresher: how each Provider's quota kind opens its accounts.
-_OPENERS = {
-    "antigravity": _antigravity_accounts,
-    "codex": partial(_pool_b, provider="codex", module=_codex),
-    "claude": partial(_pool_b, provider="claude", module=_claude),
-    "opencode": _opencode_signin,
-}
+def _status(run: Run) -> str:
+    errors = sum(row.error is not None for row in run.profiles)
+    if not run.profiles or errors == len(run.profiles):
+        return "error"
+    if errors or all(row.action == "skipped" for row in run.profiles):
+        return "partial"
+    return "ok"
 
 
 def execute_refresh(store, run: Run):
@@ -117,11 +138,11 @@ def execute_refresh(store, run: Run):
         state = store.get_quota_state()
         if not state.active_run or state.active_run.id != run.id:
             return state
+        signs = sign_ins()
         for kind in QUOTA_KINDS:
             for entry in with_quota(kind):
-                _OPENERS[entry.id](store, run)
-        errors = sum(row.error is not None for row in run.profiles)
-        run.status = "error" if errors == len(run.profiles) else "partial" if errors else "ok"
+                _check_provider(store, run, signs, entry.id)
+        run.status = _status(run)
         if not run.profiles:
             run.error = "No quota profiles are configured"
     except Exception as exc:

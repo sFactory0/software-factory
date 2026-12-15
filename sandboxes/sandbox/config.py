@@ -109,8 +109,6 @@ class FactoryConfiguration:
     default_timezone: str | None = None
     web_ui_username: str | None = None
     web_ui_password: str | None = None
-    codex_status_secret: str | None = None
-    claude_status_secret: str | None = None
     extra_env: dict[str, str] = field(default_factory=dict)
 
 
@@ -253,8 +251,6 @@ def resolve_factory_configuration(
             "TZ",
             "WEB_UI_USERNAME",
             "WEB_UI_PASSWORD",
-            "CODEX_STATUS_SECRET",
-            "CLAUDE_STATUS_SECRET",
             "CLAUDE_PROFILE_VOLUME_PREFIX",
         ):
             if k in parsed and parsed[k] and not os.environ.get(k):
@@ -278,8 +274,6 @@ def resolve_factory_configuration(
     tz = resolve_timezone(repo_root=repo_root, env=parsed)
     web_user = parsed.get("WEB_UI_USERNAME") or os.environ.get("WEB_UI_USERNAME")
     web_pass = parsed.get("WEB_UI_PASSWORD") or os.environ.get("WEB_UI_PASSWORD")
-    codex_status = parsed.get("CODEX_STATUS_SECRET") or os.environ.get("CODEX_STATUS_SECRET")
-    claude_status = parsed.get("CLAUDE_STATUS_SECRET") or os.environ.get("CLAUDE_STATUS_SECRET")
 
     if os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         parsed["MODAL_SANDBOX_ENDPOINT_URL"] = resolve_factory_endpoint(parsed)
@@ -293,8 +287,6 @@ def resolve_factory_configuration(
         default_timezone=tz,
         web_ui_username=web_user,
         web_ui_password=web_pass,
-        codex_status_secret=codex_status,
-        claude_status_secret=claude_status,
         extra_env=parsed,
     )
 
@@ -315,8 +307,6 @@ def resolve_factory_credentials(
         default_timezone=config.default_timezone,
         web_ui_username=config.web_ui_username,
         web_ui_password=config.web_ui_password,
-        codex_status_secret=config.codex_status_secret,
-        claude_status_secret=config.claude_status_secret,
         extra_env=config.extra_env,
     )
 

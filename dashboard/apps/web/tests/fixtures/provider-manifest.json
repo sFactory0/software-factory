@@ -2,12 +2,7 @@
   {
     "id": "codex",
     "title": "Codex",
-    "pool": {
-      "labels": ["A", "B", "C"],
-      "sandbox_labels": ["A", "C"],
-      "refresher_label": "B",
-      "prefix_setting_key": "codex_pool_prefix"
-    },
+    "sharing": "exclusive",
     "quota": true,
     "automation": true,
     "device_signin": true
@@ -15,12 +10,7 @@
   {
     "id": "claude",
     "title": "Claude",
-    "pool": {
-      "labels": ["A", "B", "C"],
-      "sandbox_labels": ["A", "C"],
-      "refresher_label": "B",
-      "prefix_setting_key": "claude_pool_prefix"
-    },
+    "sharing": "exclusive",
     "quota": true,
     "automation": true,
     "device_signin": false
@@ -28,7 +18,7 @@
   {
     "id": "antigravity",
     "title": "Antigravity",
-    "pool": null,
+    "sharing": "shared",
     "quota": true,
     "automation": true,
     "device_signin": false
@@ -36,7 +26,7 @@
   {
     "id": "opencode",
     "title": "OpenCode",
-    "pool": null,
+    "sharing": "shared",
     "quota": true,
     "automation": true,
     "device_signin": false

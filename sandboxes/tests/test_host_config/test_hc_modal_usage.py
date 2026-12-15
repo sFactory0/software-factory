@@ -1,6 +1,5 @@
-"""Removal is blocked while a Builder Workspace, running sandbox, or Sandbox Claim uses the profile, and says which."""
+"""Removal is blocked while a Builder Workspace, running sandbox, or working copy uses the profile, and says which."""
 
-from types import SimpleNamespace
 
 import modal
 import pytest
@@ -50,7 +49,7 @@ def test_a_running_sandbox_blocks_removal_and_is_counted(two, probe):
 
 def test_a_sandbox_claim_blocks_removal_and_is_named(two, probe):
     probe.claims = ["Codex Sign-in A held by sandbox-1"]
-    with pytest.raises(Conflict, match="Sandbox Claim: Codex Sign-in A held by sandbox-1"):
+    with pytest.raises(Conflict, match="Sign-in working copy: Codex Sign-in A held by sandbox-1"):
         two.remove("play")
 
 
@@ -60,7 +59,7 @@ def test_every_blocker_is_listed_together(two, probe):
     with pytest.raises(Conflict) as raised:
         two.remove("play")
     message = str(raised.value)
-    assert "Builder Workspace" in message and "1 running sandbox" in message and "Sandbox Claim: Claude Sign-in C" in message
+    assert "Builder Workspace" in message and "1 running sandbox" in message and "Sign-in working copy: Claude Sign-in C" in message
 
 
 def test_an_unreadable_modal_blocks_removal_without_leaking_the_error(two, probe):
@@ -101,41 +100,25 @@ def test_the_probe_lists_sandboxes_read_only_with_the_profiles_client_and_enviro
     assert calls == [{"client": "client-work", "environment_name": "dev"}]
 
 
-def test_the_probe_reads_claims_without_creating_volumes(two, monkeypatch):
-    seen = []
-
-    def inspect(adapter, backend, prefix, client, **options):
-        seen.append((adapter.name, prefix, options))
-        return [SimpleNamespace(state="in use", sandbox_name="sandbox-1", label="A"),
-                SimpleNamespace(state="available", sandbox_name=None, label="B"),
-                SimpleNamespace(state="unknown", sandbox_name=None, label="C")]
-
-    monkeypatch.setattr("sandbox.profile_pool.inspect_profiles", inspect)
-    monkeypatch.setattr("sandbox.profiles.get_client_for_profile", lambda name: "client")
-    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "codex-pool")
+def test_the_probe_lists_the_working_copies_the_factory_host_holds(two, monkeypatch):
     from sandbox.apps._store import set_default_store
-    set_default_store(two.store)
-    held = _modal_usage.ModalProbe().held_claims(two.store, "work")
-    # Codex keeps the prefix imported from the environment; Claude has none and uses its default.
-    assert held == ["Codex Sign-in A held by sandbox-1", "Codex Sign-in C that cannot be read",
-                    "Claude Sign-in A held by sandbox-1", "Claude Sign-in C that cannot be read"]
-    assert seen == [("codex", "codex-pool", {"create": False, "environment": "dev"}),
-                    ("claude", "factory-claude", {"create": False, "environment": "dev"})]
+    from sandbox.sign_in_volumes import WorkingCopies
+    from sandbox.sign_in_volumes._claim import ClaimPlan
+    from sandbox.sign_ins import SignIns
+    from sign_in_volumes_support import FakeModal, synthetic_files
 
-
-def test_a_fresh_install_still_blocks_removal_on_a_claim_under_the_default_prefix(two, monkeypatch):
-    """No prefix is configured anywhere, yet the default pool's claims must still protect the profile."""
-    seen = []
-    monkeypatch.setattr("sandbox.profile_pool.inspect_profiles", lambda adapter, backend, prefix, client, **options: (
-        seen.append((adapter.name, prefix)) or [SimpleNamespace(state="in use", sandbox_name="sandbox-1", label="A")]))
-    monkeypatch.setattr("sandbox.profiles.get_client_for_profile", lambda name: "client")
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    from sandbox.apps._store import set_default_store
     set_default_store(two.store)
-    held = _modal_usage.ModalProbe().held_claims(two.store, "work")
-    assert seen == [("codex", "factory-codex"), ("claude", "factory-claude")]
-    assert held == ["Codex Sign-in A held by sandbox-1", "Claude Sign-in A held by sandbox-1"]
+    signs = SignIns(two.store.database)
+    account = signs.create_account("codex", "Work")
+    sign_in_id = account["sign_ins"][0]["id"]
+    attempt = signs.begin_login(sign_in_id)
+    signs.publish_login(sign_in_id, attempt["id"], synthetic_files("codex"), "pat@example.test", "pat@example.test")
+    service = WorkingCopies(signs, modal=FakeModal({"work": "dev"}))
+    service.claim(ClaimPlan(modal_profile="work", sandbox_name="sandbox-1", sandbox_app="repo", providers=("codex",),
+                            prefixes={"codex": "codex-pool"}))
+    assert _modal_usage.ModalProbe().held_claims(two.store, "work") == ["Codex Sign-in working copy A held by sandbox-1"]
+    assert _modal_usage.ModalProbe().held_claims(two.store, "play") == []
 
 
 # -- the verify call -----------------------------------------------------------------------------------------------

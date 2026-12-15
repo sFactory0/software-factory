@@ -2,9 +2,8 @@
 
 import pytest
 
-from opencode_support import FakeUsage
-from sandbox.apps._store import FactoryStateStore
-from sandbox.opencode import SignInService
+from opencode_support import KEY, FakeUsage
+from sandbox.sign_ins import SignIns
 
 
 @pytest.fixture(autouse=True)
@@ -14,10 +13,19 @@ def clean_env(monkeypatch):
 
 
 @pytest.fixture
-def usage():
+def signs(tmp_path) -> SignIns:
+    return SignIns(str(tmp_path / "factory.db"))
+
+
+@pytest.fixture
+def usage() -> FakeUsage:
     return FakeUsage()
 
 
 @pytest.fixture
-def service(tmp_path, usage):
-    return SignInService(FactoryStateStore(tmp_path), usage)
+def card(signs) -> str:
+    """A ready OpenCode card holding KEY, written directly the way a verified key is. Returns the Sign-in id."""
+    account = signs.create_account("opencode", "OpenCode")
+    sign_in_id = account["sign_ins"][0]["id"]
+    signs.set_credentials(sign_in_id, {"key": KEY.encode("utf-8")}, account_hint=KEY[-4:])
+    return sign_in_id

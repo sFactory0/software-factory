@@ -7,10 +7,14 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import modal
 
 from sandbox import host_ssh
+
+if TYPE_CHECKING:
+    from sandbox.sign_ins import ProviderLeases
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +36,8 @@ _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "GITHUB_TOKEN",
     "GH_ORG_NAME",
     "GH_ORG",
-    "OPENCODE_GO_API_KEY",
     "EXA_API_KEY",
     "CONTEXT7_API_KEY",
-    "ANTIGRAVITY_TOKENS",
     "RESOURCE_PLANE_DOMAIN",
     "RESOURCE_PLANE_ADMIN_TOKEN",
     "APPS_BASE_DOMAIN",
@@ -95,6 +97,8 @@ _OPERATOR_ONLY_ENV_KEYS: frozenset[str] = frozenset(
         "FACTORY_API_TOKEN",
         "FACTORY_API_URL",
         "FACTORY_CREDENTIAL_SOURCES",
+        "CODEX_STATUS_SECRET",
+        "CLAUDE_STATUS_SECRET",
     }
 )
 
@@ -140,25 +144,50 @@ def _withhold_unrequested(
             sources.pop(name, None)
 
 
+def provider_env_from_leases(leases: ProviderLeases) -> dict[str, str]:
+    """The launch environment of each shared Provider this launch leased (ADR 0204).
+
+    ``ANTIGRAVITY_TOKENS`` carries the leased Antigravity Sign-in as the one entry the sandbox reads, with its refresh
+    token and OAuth client as before; ``OPENCODE_GO_API_KEY`` carries the leased key. A Provider with no lease adds
+    nothing. Exclusive Providers never reach the environment: their files are staged by the backend.
+    """
+    from sandbox.providers import sign_in_blob_names
+
+    env: dict[str, str] = {}
+    (antigravity_blob,) = sign_in_blob_names("antigravity")
+    (opencode_blob,) = sign_in_blob_names("opencode")
+    antigravity = leases.leases.get("antigravity")
+    if antigravity is not None:
+        saved = json.loads(antigravity.files[antigravity_blob])
+        env["ANTIGRAVITY_TOKENS"] = json.dumps([{
+            "name": antigravity.account_name,
+            "token": saved["refresh_token"],
+            "client_id": saved["client_id"],
+            "client_secret": saved["client_secret"],
+        }])
+    opencode = leases.leases.get("opencode")
+    if opencode is not None:
+        env["OPENCODE_GO_API_KEY"] = opencode.files[opencode_blob].decode("utf-8")
+    return env
+
+
 def provider_launch_env(
     dotenv_file: Path,
     *,
     target_repository_name: str | None = None,
     factory_repository: str | None = None,
     launch_api_env: dict[str, str] | None = None,
-    host_antigravity: bool = False,
-    host_opencode: bool = False,
     host_config: bool = False,
+    leases: ProviderLeases | None = None,
     provider_only: bool = False,
     modal_requested: bool = False,
     tunnel_requested: bool = True,
-    log_cb=None,
 ) -> dict[str, str]:
-    """Resolves the Provider credentials a development sandbox receives.
+    """Resolves the launch environment a development sandbox receives.
 
-    Modal wraps this result in a Secret; OpenShell passes the provider-only subset as launch
-    environment. Both backends therefore read the same Host Configuration, Antigravity accounts,
-    and OpenCode sign-in instead of keeping separate copies.
+    Shared Sign-ins (Antigravity, OpenCode) enter the environment only from ``leases``, the Sign-ins this launch
+    holds; a launch without leases carries none. Modal wraps this result in a Secret; OpenShell passes the
+    provider-only subset as launch environment.
     """
     from sandbox.host_config import REGISTRY
     from sandbox.host_config._registry import launch_scope_allows
@@ -218,25 +247,9 @@ def provider_launch_env(
     )
     if credential_sources:
         filtered["FACTORY_CREDENTIAL_SOURCES"] = json.dumps(credential_sources, sort_keys=True)
-    if host_antigravity and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        from sandbox.antigravity import AccountService
-
-        # Override dotenv as well as process environment, even when the store is empty.
-        accounts = AccountService().export()
-        filtered["ANTIGRAVITY_TOKENS"] = json.dumps(accounts)
-        if not accounts and log_cb:
-            log_cb("Antigravity sign-in required: sandbox creation will continue. Add an account in Antigravity Profiles or sign in manually in the sandbox.")
-    if host_opencode and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        from sandbox.opencode import SignInService
-
-        # The host sign-in overrides dotenv and process environment; an empty store removes a stale key.
-        key = SignInService().export()
-        if key:
-            filtered["OPENCODE_GO_API_KEY"] = key
-        else:
-            filtered.pop("OPENCODE_GO_API_KEY", None)
-            if log_cb:
-                log_cb("OpenCode sign-in required: sandbox creation will continue. Add an OpenCode Sign-in in Settings → Providers or set the key manually in the sandbox.")
+    if leases is not None:
+        # The launch's own leases are the only Sign-in source: dotenv and process values are never Sign-ins here.
+        filtered.update(provider_env_from_leases(leases))
     if filtered.get("ANTIGRAVITY_TOKENS"):
         # The sandbox's startup script reads the CLI's client from its own environment. It comes from the repository
         # constants, never from the operator's environment or .env (ADR 0130, decision 10).
@@ -261,12 +274,10 @@ def build_sandbox_secrets(
     target_repository_name: str | None = None,
     factory_repository: str | None = None,
     launch_api_env: dict[str, str] | None = None,
-    host_antigravity: bool = False,
-    host_opencode: bool = False,
     host_config: bool = False,
+    leases: ProviderLeases | None = None,
     modal_requested: bool = False,
     tunnel_requested: bool = True,
-    log_cb=None,
 ) -> LaunchSecrets:
     """Resolves the launch environment and the Modal Secret injected into child sandboxes.
 
@@ -279,11 +290,9 @@ def build_sandbox_secrets(
         target_repository_name=target_repository_name,
         factory_repository=factory_repository,
         launch_api_env=launch_api_env,
-        host_antigravity=host_antigravity,
-        host_opencode=host_opencode,
         host_config=host_config,
+        leases=leases,
         modal_requested=modal_requested,
         tunnel_requested=tunnel_requested,
-        log_cb=log_cb,
     )
     return LaunchSecrets(env=filtered, secrets=[modal.Secret.from_dict(filtered)] if filtered else [])

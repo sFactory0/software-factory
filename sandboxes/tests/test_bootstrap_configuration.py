@@ -67,7 +67,6 @@ def test_fresh_backend_boots_with_bootstrap_configuration_only(tmp_path):
              patch("sandbox.server.start_t3_connect_worker", return_value=lambda: None), \
              patch("sandbox.server.start_quota_scheduler", return_value=lambda: None), \
              patch("sandbox.server.set_launch_dispatcher"), patch("sandbox.server.set_refresh_dispatcher"), \
-             patch("sandbox.server.set_login_dispatcher"), \
              TestClient(create_server_app(db_path=tmp_path / "factory.db")) as client:
             client.auth = ("operator", "private-password")
             assert client.get("/health").status_code == 200

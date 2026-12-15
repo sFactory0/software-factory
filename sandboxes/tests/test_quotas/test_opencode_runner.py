@@ -1,28 +1,32 @@
-"""The OpenCode Sign-in row inside a Quota Refresher run: the same policy, fencing, and guards as every provider."""
+"""The OpenCode card inside a Quota Refresher run: the same policy, fencing, and guards as every provider."""
 
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from opencode_quota_support import KEY, FakeOpenCode, transport, usage_body
-from quota_support import NOW, set_clock
-from sandbox.opencode import SignInService
-from sandbox.quotas import _models, _opencode, _runner
+from quota_support import NOW, seed_card, set_clock
+from sandbox.quotas import _leases, _models, _opencode, _runner
 from sandbox.quotas._models import QuotaState
 from sandbox.quotas._policy import NoPingPeriod, PingSettings, QuotaPolicy
 
 FUTURE = (NOW + timedelta(hours=5)).isoformat()
 IST_0230 = datetime(2026, 11, 27, 21, 0, tzinfo=timezone.utc)  # Inside the default No-ping Period.
+CARD = "card-opencode"  # A stand-in Provider Account id for reservation calls.
+REAL_OPENCODE_ACCOUNT = _opencode.OpenCodeAccount  # Captured before the scripted fixture replaces the class.
 
 
 @pytest.fixture
-def opencode(store, monkeypatch):
-    """A saved OpenCode Sign-in whose usage and chat endpoints are scripted; the clock is frozen everywhere."""
+def opencode(store, signs, scripted, monkeypatch):
+    """An OpenCode card whose usage and chat endpoints are scripted; the clock is frozen everywhere.
+
+    `scripted` is requested so that its account mock is in place first, and the real account is restored over it.
+    """
     monkeypatch.setattr(_models, "utc_now", lambda: NOW)
     fake = FakeOpenCode()
-    SignInService(store, fetch=lambda key: {"usage": {}}).set_key(KEY)
-    real = _opencode.open_profile
-    monkeypatch.setattr(_opencode, "open_profile", lambda store: real(store, transport=transport(fake)))
+    seed_card(signs, "opencode", "Go", files={"key": KEY.encode()})
+    monkeypatch.setattr(_opencode, "OpenCodeAccount",
+                        lambda key, **_: REAL_OPENCODE_ACCOUNT(key, transport=transport(fake)))
 
     def started(endpoint):
         endpoint.usage = usage_body(rolling=1, resets={"rolling": FUTURE})
@@ -40,11 +44,11 @@ def row(state, provider="opencode"):
     return next(r for r in state.profiles if r.provider == provider)
 
 
-def test_the_row_appears_only_when_an_opencode_sign_in_is_saved(store, accounts, caplog):
+def test_the_row_appears_only_when_an_opencode_card_is_added(store, accounts, caplog):
     with caplog.at_level("INFO", logger="sandbox.quotas._runner"):
         state = refresh(store, "manual")
     assert [r.provider for r in state.profiles] == ["antigravity", "codex"]
-    assert "Quota Refresher skipped OpenCode: no OpenCode Sign-in is saved" in caplog.text
+    assert "Quota Refresher skipped OpenCode: no Provider Account is added" in caplog.text
 
 
 def test_the_row_shape_is_a_single_sign_in_row_with_three_windows(store, accounts, opencode):
@@ -52,7 +56,7 @@ def test_the_row_shape_is_a_single_sign_in_row_with_three_windows(store, account
     state = refresh(store, "check")
     assert [r.provider for r in state.profiles] == ["antigravity", "codex", "opencode"]
     result = row(state)
-    assert (result.profile, result.display_name, result.action, result.error) == ("Sign-in", None, "check_only", None)
+    assert (result.display_name, result.sign_in_name, result.action, result.error) == ("Go", "Sign-in", "check_only", None)
     assert result.checked_at == NOW and result.reset_pending is False
     assert (result.quota.five_hour.remaining_pct, result.quota.weekly.remaining_pct, result.quota.monthly.remaining_pct) == (100, 90, 80)
     assert result.quota.weekly.reset_at == datetime(2026, 11, 30, tzinfo=timezone.utc)
@@ -61,11 +65,11 @@ def test_the_row_shape_is_a_single_sign_in_row_with_three_windows(store, account
     assert dumped[0]["quota"]["monthly"] is None and dumped[1]["quota"]["monthly"] is None
 
 
-def test_the_environment_key_seeds_the_sign_in_once_and_a_removed_sign_in_stays_removed(store, monkeypatch):
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", KEY)
-    assert _opencode.signed_in(store) is True
-    SignInService(store).remove()
-    assert _opencode.signed_in(store) is False
+def test_a_removed_opencode_card_is_not_checked(store, signs, opencode):
+    signs.remove_account(signs.accounts("opencode")[0]["id"])
+    state = refresh(store, "manual")
+    assert state.profiles == []
+    assert opencode.requests == []
 
 
 def test_an_unused_window_is_pinged_once_and_the_started_window_is_observed(store, accounts, opencode):
@@ -139,7 +143,7 @@ def test_a_rate_limited_window_is_never_pinged(store, accounts, opencode):
     assert opencode.pings == []
 
 
-def test_the_five_hour_reservation_fences_a_second_ping_for_the_sign_in(store, accounts, opencode):
+def test_the_five_hour_reservation_fences_a_second_ping_for_the_card(store, accounts, opencode):
     opencode.after_ping = None  # The window still looks unused, as with a delayed usage read.
     first = row(refresh(store, "manual"))
     second = row(refresh(store, "manual"))
@@ -150,10 +154,10 @@ def test_the_five_hour_reservation_fences_a_second_ping_for_the_sign_in(store, a
 def test_reserve_honors_the_opencode_setting_and_fences_five_hours(store):
     store.set_quota_policy(QuotaPolicy(ping=PingSettings(opencode=False)))
     run = store.claim_quota_run("manual")
-    assert store.reserve_quota_ping(run.id, "opencode", "Sign-in") is False
+    assert store.reserve_quota_ping(run.id, "opencode", CARD) is False
     store.set_quota_policy(QuotaPolicy())
-    assert store.reserve_quota_ping(run.id, "opencode", "Sign-in") is True
-    assert store.reserve_quota_ping(run.id, "opencode", "Sign-in") is False
+    assert store.reserve_quota_ping(run.id, "opencode", CARD) is True
+    assert store.reserve_quota_ping(run.id, "opencode", CARD) is False
     assert store.get_quota_state().profiles[0].provider == "opencode"
 
 
@@ -196,16 +200,14 @@ def test_a_failed_ping_is_an_error_row_that_keeps_its_reservation_and_is_not_ret
     assert len(opencode.pings) == 1
 
 
-def test_an_opencode_failure_is_a_run_error_when_it_is_the_only_row(store, monkeypatch, opencode):
-    monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX")
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda store=None: [])
+def test_an_opencode_failure_is_a_run_error_when_it_is_the_only_row(store, opencode):
     opencode.usage_status = 401
     state = refresh(store, "manual")
     assert [r.provider for r in state.profiles] == ["opencode"]
     assert state.last_run.status == "error"
 
 
-def test_ping_history_is_merged_into_later_observations_of_the_sign_in(store, accounts, opencode):
+def test_ping_history_is_merged_into_later_observations_of_the_card(store, accounts, opencode):
     pinged = row(refresh(store, "manual"))
     later = row(refresh(store, "check"))
     assert later.action == "check_only"
@@ -213,11 +215,19 @@ def test_ping_history_is_merged_into_later_observations_of_the_sign_in(store, ac
     assert later.quota.monthly is not None
 
 
-def test_a_sign_in_removed_after_the_run_began_is_an_error_row_not_a_crash(store, accounts, opencode, monkeypatch):
-    monkeypatch.setattr(_opencode, "signed_in", lambda _: True)  # The run decided to include the row, then the key vanished.
-    SignInService(store).remove()
+def test_a_card_removed_after_the_run_read_it_is_skipped_with_its_reason_not_a_crash(store, signs, accounts, opencode, monkeypatch):
+    real_cards = _leases.cards
+
+    def read_then_remove(signs_, provider):
+        found = real_cards(signs_, provider)
+        if provider == "opencode":
+            for card in found:
+                signs_.remove_account(card.id)  # The card goes after the run has read it.
+        return found
+
+    monkeypatch.setattr(_leases, "cards", read_then_remove)
     result = row(refresh(store, "manual"))
-    assert (result.action, result.error, result.quota) == ("error", "No OpenCode Sign-in is saved. Add one in Settings → Providers.", None)
+    assert (result.action, result.skip_reason, result.error, result.quota) == ("skipped", "not_found", None, None)
     assert opencode.requests == []
 
 
@@ -228,8 +238,9 @@ def test_stored_state_with_an_opencode_row_survives_a_round_trip_through_the_sto
     assert row(loaded).quota.monthly.remaining_pct == 80
 
 
-def test_codex_antigravity_and_claude_rows_are_unchanged_by_the_opencode_support(store, accounts):
+def test_codex_and_antigravity_rows_are_unchanged_without_an_opencode_card(store, accounts):
     state = refresh(store, "manual")
-    assert [(r.provider, r.profile, r.action) for r in state.profiles] == [("antigravity", "custom", "pinged"), ("codex", "B", "pinged")]
+    assert [(r.provider, r.display_name, r.action) for r in state.profiles] == [
+        ("antigravity", "custom", "pinged"), ("codex", "Work", "pinged")]
     assert all(r.quota.monthly is None for r in state.profiles)
     assert accounts.ping.call_count == 2

@@ -4,25 +4,30 @@ import json
 
 import pytest
 
-from ct_support import (AGY_CLIENT_SECRET, EVERY_SECRET, FAST_CRYPTO, GITHUB, KeyRejected, MODAL_ID, MODAL_SECRET, OPENCODE, MODAL_ID,
-                        PASSPHRASE, REAL_CRYPTO, REFRESH, Rejected, TEST_TOKEN, Unavailable)
+from ct_support import (EVERY_SECRET, FAST_CRYPTO, GITHUB, KeyRejected, MODAL_ID, MODAL_SECRET, OPENCODE, MODAL_ID,
+                        PASSPHRASE, REAL_CRYPTO, Rejected, TEST_TOKEN, Unavailable)
 from sandbox import age_passphrase as age
-from sandbox.antigravity import _state as agy_state
+from sandbox.antigravity._transfer import carried
 from sandbox.credentials_transfer import InvalidTransfer
 from sandbox.host_config import ModalProfiles
-from sandbox.opencode import SubscriptionRequired
+from sandbox.opencode import SubscriptionRequired, stored_key
 
 
 def outcomes(result) -> dict:
     return {(row["kind"], row["label"]): row["outcome"] for row in result["items"]}
 
 
+def antigravity_rows(host) -> list:
+    """Each ready Antigravity Sign-in on the host as (name, Google subject, refresh token)."""
+    return [(row["name"], row["subject"], row["refresh_token"]) for row in carried(host.signs)]
+
+
 def stored_everything(host) -> dict:
     return {
         "modal": {e.name: (e.token_id, e.token_secret, e.environment, e.default) for e in host.modal.entries()},
         "github": host.config.resolve("gh_token"), "test": host.config.resolve("test_token"),
-        "opencode": host.opencode.export(),
-        "antigravity": [(a.name, a.subject, a.credentials.refresh_token) for a in agy_state.read(host.store).accounts],
+        "opencode": stored_key(host.signs),
+        "antigravity": antigravity_rows(host),
     }
 
 
@@ -104,7 +109,7 @@ def test_items_already_here_are_unchanged_replaced_or_left_alone(source, target)
     assert set(v for k, v in got.items() if k[0] != "Antigravity Sign-in") == {"unchanged"}
     # A Sign-in that is already here is never overwritten: its refresh token on this Factory may be the newer one.
     assert got[("Antigravity Sign-in", "Personal")] == "skipped"
-    assert len(agy_state.read(target.store).accounts) == 1
+    assert len(target.signs.accounts("antigravity")) == 1
     assert target.script.calls.count((GITHUB,)) == 1  # the second import did not ask GitHub again
 
     source.config.save("gh_token", "ghp_rotated0123456789abcdefghijklmnopqrs")
@@ -128,15 +133,20 @@ def test_antigravity_is_moved_so_the_import_warns(source, target):
     first = target.transfer().import_file(file, PASSPHRASE)
     assert len(first["warnings"]) == 1 and "moved, not copied" in first["warnings"][0] and "remove" in first["warnings"][0]
     assert target.transfer().import_file(file, PASSPHRASE)["warnings"] == []  # nothing was moved the second time
-    [account] = agy_state.read(target.store).accounts
-    assert account.credentials.access_token == "" and account.subject == "google-sub"
+    [card] = target.signs.accounts("antigravity")
+    assert card["identity"] == "google-sub" and card["sign_ins"][0]["state"] == "ready"
+    lease = target.signs.lease("antigravity", consumer_kind="host_refresh", consumer_label="Test", ttl_seconds=60)
+    try:
+        assert json.loads(lease.files["credentials.json"])["access_token"] == ""  # no access token travels
+    finally:
+        lease.release()
 
 
 def test_an_antigravity_sign_in_with_the_same_google_account_is_not_duplicated(source, target):
     target.add_antigravity(name="Other name", subject="google-sub")
     result = target.transfer().import_file(source.transfer().export_file(PASSPHRASE), PASSPHRASE)
     assert outcomes(result)[("Antigravity Sign-in", "Personal")] == "skipped"
-    assert len(agy_state.read(target.store).accounts) == 1
+    assert len(target.signs.accounts("antigravity")) == 1
 
 
 def test_the_file_may_carry_items_this_factory_cannot_use(target, keys):
@@ -175,3 +185,27 @@ def test_bad_json_inside_the_envelope_is_not_a_transfer(target):
     # The JSON check is application behavior, so an opaque envelope stands in for the real one; real envelopes are covered above.
     with pytest.raises(InvalidTransfer):
         target.transfer().import_file(FAST_CRYPTO.encrypt(b"\xff not json", PASSPHRASE), PASSPHRASE)
+
+
+def test_a_store_refusal_is_reported_by_its_fixed_text_and_never_leaks_the_secret(source, target, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise RuntimeError("This Provider account is already added")
+
+    monkeypatch.setattr(target.signs, "set_credentials", refuse)
+    result = target.transfer().import_file(source.transfer().export_file(PASSPHRASE), PASSPHRASE)
+    row = next(r for r in result["items"] if r["kind"] == "Antigravity Sign-in")
+    assert (row["outcome"], row["detail"]) == ("failed", "This Provider account is already added")
+    assert target.signs.accounts("antigravity") == []
+
+
+def test_a_refusal_message_that_carries_a_secret_is_dropped(source, target, monkeypatch):
+    from sandbox.antigravity import _transfer
+
+    def refuse(signs, **kwargs):
+        raise RuntimeError(f"busy with {kwargs['refresh_token']}")
+
+    monkeypatch.setattr(_transfer, "add_transferred", refuse)
+    result = target.transfer().import_file(source.transfer().export_file(PASSPHRASE), PASSPHRASE)
+    row = next(r for r in result["items"] if r["kind"] == "Antigravity Sign-in")
+    assert (row["outcome"], row["detail"]) == ("failed", "The value was refused.")
+    assert "agy-refresh-0123456789abcdef" not in json.dumps(result)

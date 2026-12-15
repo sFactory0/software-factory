@@ -1,14 +1,14 @@
 """Characterization of the Host Configuration readers that repeat registry keys (ADR 0148, decision 2).
 
-These pin what the connection overlay, the Sign-in Pool readers and the status secrets do today, so deriving their
-variable and key tables from ``REGISTRY`` cannot change a launch environment or a pool prefix.
+These pin what the connection overlay and the Sign-in working-Volume prefix reader do today, so deriving their
+variable and key tables from ``REGISTRY`` cannot change a launch environment or a volume prefix.
 """
 
 import pytest
 
 from connection_support import ADMIN_TOKEN, AGE_KEY, OTHER_AGE_KEY, TUNNEL_TOKEN
 from sandbox.apps._store import set_default_store
-from sandbox.host_config import overlay_connections, pool_prefix, status_secret
+from sandbox.host_config import overlay_connections, pool_prefix
 
 # The launch variables the connection overlay owns, and the stale aliases the host drops with them.
 OVERLAID = ("CLOUDFLARE_TUNNEL_TOKEN", "AGE_PRIVATE_KEY", "STAGING_AGE_PRIVATE_KEY", "RESOURCE_PLANE_ADMIN_TOKEN", "RESOURCE_PLANE_DOMAIN")
@@ -96,31 +96,3 @@ def test_off_a_host_the_pool_prefix_reads_only_its_own_variable(off_host, monkey
 def test_off_a_host_the_pool_is_off_without_a_variable(off_host, monkeypatch):
     monkeypatch.delenv("CODEX_PROFILE_VOLUME_PREFIX", raising=False)
     assert pool_prefix("codex", fallback={}) == ""
-
-
-@pytest.mark.parametrize("provider", ["codex", "claude"])
-def test_on_a_host_a_status_secret_is_generated_once_and_stable(host, provider):
-    first = status_secret(provider)
-    assert first and len(first) >= 32
-    assert status_secret(provider) == first
-
-
-def test_on_a_host_the_two_providers_status_secrets_differ(host):
-    assert status_secret("codex") != status_secret("claude")
-
-
-@pytest.mark.parametrize("provider,variable", [("codex", "CODEX_STATUS_SECRET"), ("claude", "CLAUDE_STATUS_SECRET")])
-def test_on_a_host_a_status_secret_imports_its_environment_variable_once(host, monkeypatch, provider, variable):
-    monkeypatch.setenv(variable, "imported-secret")
-    assert status_secret(provider) == "imported-secret"
-    monkeypatch.setenv(variable, "later-secret")
-    assert status_secret(provider) == "imported-secret"
-
-
-@pytest.mark.parametrize("provider,variable", [("codex", "CODEX_STATUS_SECRET"), ("claude", "CLAUDE_STATUS_SECRET")])
-def test_off_a_host_the_status_secret_reads_only_its_own_variable(off_host, monkeypatch, provider, variable):
-    other = "CLAUDE_STATUS_SECRET" if provider == "codex" else "CODEX_STATUS_SECRET"
-    monkeypatch.setenv(variable, "  off-host-secret  ")
-    assert status_secret(provider) == "off-host-secret"
-    assert status_secret(provider, fallback={variable: "fallback-secret"}) == "fallback-secret"
-    assert status_secret(provider, fallback={other: "wrong-provider"}) == ""

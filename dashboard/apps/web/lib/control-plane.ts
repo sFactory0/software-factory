@@ -1,6 +1,6 @@
 import { loadWorkspaceEnv } from "./env";
 
-const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
+const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 
 const BULK_BFF_PATHS = [
   /^\/sandboxes\/stream$/,

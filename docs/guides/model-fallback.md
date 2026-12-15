@@ -6,7 +6,7 @@ Model Fallback continues an enrolled T3 conversation after a confirmed provider 
 
 Open **Factory Settings → Model Fallback**. Select a running T3 sandbox to load its actual model and Sign-in choices, enable Factory defaults, and add an ordered sequence for each starting Provider/model. Each choice names its Sign-in, model, and supported thinking level. Move choices up or down to set their order, then save.
 
-A sequence belongs to its starting Provider/model: A → B → C advances to C if B also exhausts its quota. It never follows a separate rule for B. Availability is checked in the sandbox that hosts the conversation. Missing models, disabled Providers, and Sign-ins needing authentication are shown as unavailable and skipped. The factory never borrows another sandbox's Sign-in or the Quota Refresher's reserved Sign-in.
+A sequence belongs to its starting Provider/model: the first choice advances to the second, and then to the third, when the earlier choice exhausts its quota. It follows no separate rule for any choice. Availability is checked in the sandbox that hosts the conversation. Missing models, disabled Providers, and Sign-ins needing authentication are shown as unavailable and skipped. The factory never borrows a Sign-in that another sandbox, run, or the Quota Refresher holds; a Sign-in in use is skipped.
 
 Saving defaults affects new enrollments. **Manage fallback → Apply to this conversation** explicitly updates an existing enrollment. Settings Export includes fallback defaults and Sign-in references, never credentials or running enrollments; importing defaults leaves active enrollments untouched.
 

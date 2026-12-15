@@ -94,7 +94,7 @@ describe("Setup page", () => {
     expect(html).toContain('id="settings-providers"');
     expect(html).toContain(">Providers</h2>");
     expect(html).toContain('role="tablist"');
-    expect(html).toContain("Codex Sign-ins");
+    expect(html).toContain("Codex accounts");
   });
 
   it("shows the Setup Checklist while a required connection is missing", () => {

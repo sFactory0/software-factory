@@ -16,6 +16,7 @@ from sandbox.openshell._launch_request import (
     owner as _owner,
     provider_environment as _provider_environment,
     repository as _openshell_repository,
+    sign_in_selections as sign_in_selections,
 )
 from sandbox.provenance import LaunchRepository
 from sandbox.workstation import WorkstationContext

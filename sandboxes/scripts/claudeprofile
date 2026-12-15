@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect the attached Claude profile and sign in from a T3 sandbox."""
+"""Inspect the attached Claude working copy and sign in from a T3 sandbox."""
 
 import argparse
 import json
@@ -7,13 +7,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import urllib.error
-import urllib.request
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 def main() -> int:
@@ -44,28 +37,7 @@ def main() -> int:
         return result.returncode
 
     print(f"Attached profile: {profile or 'none'}", flush=True)
-    subprocess.run(["claude", "auth", "status"], check=False)
-    url = config.get("CLAUDE_STATUS_URL")
-    token = config.get("CLAUDE_STATUS_TOKEN")
-    if not url or not token:
-        print("Pool status requires a configured Claude status endpoint.")
-        return 0
-
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-    try:
-        opener = urllib.request.build_opener(NoRedirect())
-        with opener.open(request, timeout=10) as response:
-            profiles = json.load(response)
-    except (OSError, ValueError):
-        print("Could not retrieve Claude profile status.", file=sys.stderr)
-        return 1
-    for entry in profiles:
-        saved = "saved login" if entry["saved_login"] else "no saved login"
-        owner = entry["sandbox"] or "—"
-        here = " (here)" if entry["profile"] == profile else ""
-        role = entry.get("role", "sandbox")
-        print(f'{entry["profile"]}{here}: {saved}, {entry["state"]}, {role}, sandbox {owner}')
-    return 0
+    return subprocess.run(["claude", "auth", "status"], check=False).returncode
 
 
 if __name__ == "__main__":

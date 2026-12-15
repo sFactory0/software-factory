@@ -6,8 +6,8 @@ import { providerTabHref, useActiveProviderTab } from "@/components/provider-tab
 import { PROVIDERS_SECTION_ID, SettingsSection } from "./section-nav";
 
 /**
- * Factory Settings → Integrations → Providers (ADR 0125 amendment): the Provider tabs and their Sign-in pages.
- * `tabHref` keeps the tabs on a host page, such as the first-run `/setup`, instead of sending them to Settings.
+ * Factory Settings → Integrations → Providers (ADR 0125 amendment): one tab per Provider, each listing its Provider
+ * Account cards. `tabHref` keeps the tabs on a host page, such as the first-run `/setup`, instead of sending them to Settings.
  */
 export function ProvidersSection({ tabHref = providerTabHref }: { tabHref?: (id: string) => string } = {}) {
   const router = useRouter();
@@ -20,7 +20,7 @@ export function ProvidersSection({ tabHref = providerTabHref }: { tabHref?: (id:
       title="Providers"
       groupLabel="Integrations"
       headingLevel={2}
-      description="Manage the saved Sign-ins that sandboxes, Factory Host automations, and the Quota Refresher use for each Provider."
+      description="Manage the saved Sign-ins that sandboxes, automations, and the Quota Refresher lease for each Provider. Sign-ins are held by the Factory Host."
     >
       <ProviderTabList
         activeId={active.id}

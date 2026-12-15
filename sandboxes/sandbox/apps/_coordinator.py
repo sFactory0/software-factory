@@ -105,15 +105,21 @@ class LaunchCoordinator:
         return host_config.overlay_connections(host_config.overlay_github({**creds.extra_env, **os.environ}))
 
     def list_available_models(self) -> list[ModelChoice]:
-        """Returns advertised builder model choices based on factory configuration."""
+        """Returns advertised builder model choices: Antigravity is always listed, and other Providers while one of
+        their Sign-ins is eligible."""
+        from sandbox.sign_ins import SignIns
+
         configured = self.store.get_agent_config()[0]["models"]["builder"]
-        env = self._effective_env()
-        from sandbox.opencode import is_available as opencode_available
+        signs = SignIns(self.store.database)
+
+        def offered(provider: str) -> bool:
+            return any(row["eligible"] for row in signs.eligibility(provider))
+
         available = {
             "antigravity": True,
-            "opencode": opencode_available(env, self.store),
-            "codex": host_config.pool_prefix("codex", env),
-            "claudeAgent": host_config.pool_prefix("claude", env),
+            "opencode": offered("opencode"),
+            "codex": offered("codex"),
+            "claudeAgent": offered("claude"),
         }
         return [ModelChoice.model_validate(row) for row in configured if available.get(row["provider"], True)]
 

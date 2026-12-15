@@ -1,36 +1,28 @@
 import { RESUMABLE_RUN_STATUSES, TERMINAL_RUN_STATUSES } from "@dashboard/types";
-import type {
-  AutomationModelChoice,
-  AutomationSelection,
-  AutomationSignIn,
+import {
+  selectionUsable,
+  type AutomationModelChoice,
+  type AutomationSelection,
+  type AutomationSignIn,
 } from "./automations";
 import type { ImplementationRun, VerificationSession } from "./issue-workspace-types";
 
 export const IMPLEMENTATION_TERMINAL = new Set(TERMINAL_RUN_STATUSES);
 
+/** A model choice is ready when its model is supported and a usable Sign-in serves it (Automatic: any of the Provider's). */
 export function selectionReady(
   selection: AutomationSelection | null | undefined,
   models: AutomationModelChoice[],
   signIns: AutomationSignIn[],
 ) {
-  if (
-    !selection ||
-    !selection.model ||
-    !selection.sign_in_id ||
-    !selection.provider
-  ) {
-    return false;
-  }
+  if (!selection || !selection.model || !selection.provider) return false;
   const choice = models.find(
     (model) =>
       model.provider === selection.provider &&
       model.model === selection.model,
   );
   if (!choice) return false;
-  const signIn = signIns.find((item) => item.id === selection.sign_in_id);
-  if (!signIn || signIn.provider !== selection.provider || !signIn.ready) {
-    return false;
-  }
+  if (!selectionUsable(selection, signIns)) return false;
   const option = selection.options[choice.option_key];
   return option == null || choice.options.includes(String(option));
 }

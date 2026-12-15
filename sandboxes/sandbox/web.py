@@ -18,7 +18,6 @@ from fastapi import (
     Depends,
     HTTPException,
     Query,
-    Request,
     Response,
     status,
 )
@@ -34,11 +33,9 @@ from sandbox.deployments._admission import enabled as maintenance_tracking, star
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_SNAPSHOT_TIMEOUT, DEFAULT_XFCE_PORT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.launch_options import build_snapshot_launch_request, factory_tooling_defaults, launch_values
-from sandbox.profile_pool import SandboxProfilesPreview, Scope
 from sandbox.lifecycle import get_sandboxes, terminate_sandbox
-from sandbox.profiles import get_available_profiles, get_client_for_profile
+from sandbox.profiles import get_available_profiles
 from sandbox.provenance import resolve_host_software_factory_provenance
-from sandbox.providers import pool_ids
 from sandbox.t3_connect import auto_link_launch
 from sandbox.automation_runtime._integration import (  # noqa: F401 - test and web_app seams
     automation_service as _automation_service,
@@ -54,48 +51,6 @@ logger = logging.getLogger(__name__)
 
 
 router = APIRouter(dependencies=[Depends(check_authentication)])
-codex_router = APIRouter()
-claude_router = APIRouter()
-
-
-def _read_provider_profile_statuses(
-    request: Request,
-    *,
-    label: str,
-    module_name: str,
-) -> list[dict]:
-    from importlib import import_module
-
-    module = import_module(module_name)
-    header = request.headers.get("Authorization", "")
-    try:
-        if not header.startswith("Bearer "):
-            raise ValueError("Missing bearer token")
-        profile = module.decode_status_access(header[7:], module.ADAPTER.status_secret())
-    except ValueError as exc:
-        raise HTTPException(status_code=401, detail=f"Invalid {label} profile status credential") from exc
-
-    prefix = module.ADAPTER.prefix()
-    client = get_client_for_profile(profile) if profile else None
-    return [entry.status() for entry in module.list_profiles(prefix, client)]
-
-
-@codex_router.get("/api/codex/profiles")
-def api_codex_profiles(request: Request) -> list[dict]:
-    return _read_provider_profile_statuses(
-        request,
-        label="Codex",
-        module_name="sandbox.codex_profiles",
-    )
-
-
-@claude_router.get("/api/claude/profiles")
-def api_claude_profiles(request: Request) -> list[dict]:
-    return _read_provider_profile_statuses(
-        request,
-        label="Claude",
-        module_name="sandbox.claude_profiles",
-    )
 
 
 class SnapshotCreatePayload(BaseModel):
@@ -108,6 +63,7 @@ class SnapshotCreatePayload(BaseModel):
 
 class SnapshotLaunchPayload(BaseModel):
     name: str = "resumed-sandbox"
+    sign_ins: dict[str, str] | None = None
     vm: bool = False
     memory: int | None = None
     no_cloudflare: bool = False
@@ -124,7 +80,7 @@ class SnapshotLaunchPayload(BaseModel):
 
 
 class FreshSandboxLaunchPayload(BaseModel):
-    profile_preview: SandboxProfilesPreview | None = None
+    sign_ins: dict[str, str] | None = None
     mode: str = "repo"
     repo: str | None = None
     github_branch: str = "main"
@@ -146,36 +102,6 @@ class FreshSandboxLaunchPayload(BaseModel):
     xfce_port: int = DEFAULT_XFCE_PORT
     xfce_password: str | None = None
     launch_id: str | None = None
-
-
-@router.get("/api/sandboxes/launch-profiles", response_model=SandboxProfilesPreview)
-def api_preview_launch_profiles(response: Response, profile: str | None = None):
-    """Preview both provider selections without reserving profiles. Never cache availability."""
-    response.headers["Cache-Control"] = "no-store"
-    try:
-        store = get_default_store()
-        scope = Scope(profile=profile)
-        return SandboxProfilesPreview(
-            **{provider: store.profile_pool(provider).preview_for_sandbox(scope) for provider in pool_ids()}
-        )
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from None
-    except Exception:
-        raise HTTPException(503, "Profile preview is unavailable. Refresh profiles before launching.") from None
-
-
-@router.get("/api/sandboxes/launch-providers")
-def api_preview_launch_providers(response: Response):
-    """Preview OpenShell's Provider attachments without reserving a Sign-in."""
-    response.headers["Cache-Control"] = "no-store"
-    try:
-        from sandbox.openshell import _providers
-        from sandbox.openshell._launch import _provider_environment
-
-        environment = _provider_environment(None, lambda _: None)
-        return {"providers": _providers.preview(get_default_store(), environment)}
-    except Exception:
-        raise HTTPException(503, "Provider preview is unavailable. Refresh Providers and retry.") from None
 
 
 @router.get("/favicon.ico", include_in_schema=False)
@@ -263,7 +189,7 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
             values[name] = default
     return LaunchRequest(
         **{**values, "memory": resolved_memory},
-        profile_preview=payload.profile_preview,
+        sign_ins=payload.sign_ins,
         repo=payload.repo.strip() if payload.repo else None,
         testing=payload.testing,
         github_branch=payload.github_branch or "main",
@@ -468,6 +394,7 @@ def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> L
     """
     try:
         req = build_snapshot_launch_request(image_id, payload)
+        req = req.model_copy(update={"sign_ins": payload.sign_ins})
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return _outcomes.launch(req, profile=payload.profile, origin="snapshot")

@@ -22,6 +22,8 @@ import {
   type AutomationSelection,
   type AutomationSignIn,
 } from "@/lib/dashboard/automations";
+import { SignInSelect } from "@/components/sign-ins/sign-in-select";
+import { choiceOf, signInIdOf } from "@/lib/sign-ins/selection";
 import {
   canResumePublication,
   implementationQuestions,
@@ -53,16 +55,16 @@ function timestamp(value: string | null | undefined) {
   }).format(new Date(value))} UTC`;
 }
 
+/** Switching Provider starts on Automatic, so the Sign-in is whichever of that Provider is eligible when the run starts. */
 function selectionFor(
   provider: AutomationSelection["provider"],
   models: AutomationModelChoice[],
-  signIns: AutomationSignIn[],
 ): AutomationSelection {
-  const patch = switchAutomationProvider(provider, models, signIns);
+  const patch = switchAutomationProvider(provider, models);
   return {
     provider,
     model: patch.model ?? "",
-    sign_in_id: patch.sign_in_id ?? "",
+    sign_in_id: null,
     options: patch.options ?? {},
   };
 }
@@ -110,7 +112,6 @@ export function ImplementationModelPicker({
                 selectionFor(
                   event.target.value as AutomationSelection["provider"],
                   models,
-                  signIns,
                 ),
               )
             }
@@ -123,26 +124,18 @@ export function ImplementationModelPicker({
             ))}
           </select>
         </label>
-        <label className="space-y-1 text-xs text-muted">
-          Sign-in
-          <select
-            aria-label={`${label} Sign-in`}
-            className={select}
-            value={selection?.sign_in_id ?? ""}
+        <div className="space-y-1 text-xs text-muted">
+          <SignInSelect
+            id={`${role}-implementation-sign-in`}
+            label="Sign-in"
+            providerTitle={selection ? (PROVIDER_LABELS[selection.provider] ?? selection.provider) : "Provider"}
+            entries={selection ? signInOptions : null}
+            pendingLabel={selection ? "Checking Sign-ins…" : "Select a Provider first"}
+            value={choiceOf(selection?.sign_in_id)}
             disabled={!selection}
-            onChange={(event) =>
-              selection && onChange({ ...selection, sign_in_id: event.target.value })
-            }
-          >
-            <option value="">Select a Sign-in</option>
-            {signInOptions.map((signIn) => (
-              <option key={signIn.id} value={signIn.id}>
-                {signIn.name}
-                {signIn.ready ? "" : " (unavailable)"}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(choice) => selection && onChange({ ...selection, sign_in_id: signInIdOf(choice) })}
+          />
+        </div>
         <label className="space-y-1 text-xs text-muted">
           Model
           <select

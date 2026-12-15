@@ -16,7 +16,7 @@ import { createOpenIssues, type OpenIssues, type OpenIssuesRequest, type OpenIss
 import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState } from "./scratchpad-notes";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 import { createAutomations, type Automations, type AutomationState } from "./automations";
-import { createHostSignIns, type HostSignIns, type HostSignInsState } from "./host-sign-ins";
+import { createSignInAccounts, type SignInAccounts, type SignInAccountsState } from "./sign-in-accounts";
 import { createAutomationInbox, type AutomationInbox, type AutomationInboxState } from "./automation-inbox";
 import { createDecisions, type Decisions, type DecisionsState } from "./decisions";
 import { createAutomationGraph, type AutomationGraph, type AutomationGraphState } from "./automation-dependency-graph";
@@ -54,7 +54,7 @@ export interface Dashboard {
   automationInbox: AutomationInbox;
   automationGraph: AutomationGraph;
   issueWorkspace: IssueWorkspace;
-  hostSignIns: HostSignIns;
+  signInAccounts: SignInAccounts;
   decisions: Decisions;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
@@ -91,7 +91,7 @@ export interface DashboardOptions {
     automationInbox?: Partial<AutomationInboxState>;
     automationGraph?: Partial<AutomationGraphState>;
     issueWorkspace?: Partial<IssueWorkspaceState>;
-    hostSignIns?: Partial<HostSignInsState>;
+    signInAccounts?: Partial<SignInAccountsState>;
     decisions?: Partial<DecisionsState>;
   };
 }
@@ -155,7 +155,7 @@ export function createDashboard({
   const automationInbox = createAutomationInbox({ runs: automations }, initial.automationInbox);
   const automationGraph = createAutomationGraph({}, initial.automationGraph);
   const issueWorkspace = createIssueWorkspace({}, initial.issueWorkspace);
-  const hostSignIns = createHostSignIns({ notify: feedback.notify }, initial.hostSignIns);
+  const signInAccounts = createSignInAccounts({}, initial.signInAccounts);
   const decisions = createDecisions({ notify: feedback.notify }, initial.decisions);
 
   let bootstrapped = false;
@@ -206,7 +206,7 @@ export function createDashboard({
     automationInbox,
     automationGraph,
     issueWorkspace,
-    hostSignIns,
+    signInAccounts,
     decisions,
     start() {
       const stopInventory = inventory.start();

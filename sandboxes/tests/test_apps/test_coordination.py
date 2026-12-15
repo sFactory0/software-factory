@@ -12,8 +12,8 @@ import pytest
 from sandbox.apps import CreateAppPayload, FactoryAppRecord, FactoryStateStore, LaunchCoordinator, LaunchRequestRecord
 from sandbox.automation_runtime._checks import RuntimeCheckQueue
 from sandbox.automations import AutomationStore, ModelSelection, Task
-from sandbox.host_signins import HostSignInStore
 from sandbox.issue_workspace import IssueVersion, IssueWorkspaceStore, VerificationSession
+from sandbox.sign_ins import SignIns
 
 _SPAWN = multiprocessing.get_context("spawn")
 
@@ -203,7 +203,7 @@ def shared_db_path(tmp_path):
     FactoryStateStore(db_path=path)
     AutomationStore(path)
     IssueWorkspaceStore(path)
-    HostSignInStore(str(path))
+    SignIns(str(path))  # the Sign-in tables, created before any worker process opens the file
     return str(path)
 
 

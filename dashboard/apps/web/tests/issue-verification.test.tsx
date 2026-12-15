@@ -259,7 +259,7 @@ describe("Issue verification panel", () => {
     );
 
     expect(html).toContain('aria-label="Review Provider"');
-    expect(html).toContain('aria-label="Review Sign-in"');
+    expect(html).toContain('id="review-sign-in"');
     expect(html).toContain('aria-label="Review model"');
     expect(html).toContain('aria-label="Review reasoning"');
     expect(html).toContain('value="sign-in-1"');

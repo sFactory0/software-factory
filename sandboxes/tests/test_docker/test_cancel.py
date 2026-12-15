@@ -32,7 +32,7 @@ def test_cancel_marks_the_launch_then_deletes_and_settles(tmp_path, monkeypatch)
     _record(store, status="running", sandbox_id="docker-uid-1", sandbox_name="box-abc123")
     deleted: list[str] = []
     monkeypatch.setattr("sandbox.docker._launch._client", lambda: object())
-    monkeypatch.setattr("sandbox.docker._launch._reattach_signins", lambda *args, **kwargs: [])
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [])
     monkeypatch.setattr(_cancel, "_delete", lambda store, record: deleted.append(record.sandbox_id))
 
     result = _cancel.request(store, "launch-1")
@@ -50,11 +50,6 @@ def test_cancel_before_a_resource_exists_releases_leases_and_revokes_github(tmp_
     revoked: list[str] = []
     monkeypatch.setattr(_cancel, "_release_launch_signins", lambda store, record: released.append(record.launch_id))
     monkeypatch.setattr(_cancel, "_revoke_github", lambda record: revoked.append(record.sandbox_id or "docker-"))
-    monkeypatch.setattr(
-        "sandbox.docker._launch._providers.release_host_signins",
-        lambda leases: released.append("leases"),
-    )
-    monkeypatch.setattr("sandbox.docker._launch._reattach_signins", lambda *args, **kwargs: [])
 
     _cancel.request(store, "launch-1")
     record = _wait(store, "cancelled")
@@ -72,31 +67,44 @@ def test_cancel_deletes_the_uid_and_releases_saved_leases(tmp_path, monkeypatch)
         def __init__(self):
             self.deleted: list[str] = []
 
+        def read_file(self, sandbox, path):
+            return b'{"token":"rotated"}'
+
         def delete_sandbox(self, sandbox):
             self.deleted.append(sandbox)
             return True
 
+    class FakeLease:
+        provider = "codex"
+        sharing = "exclusive"
+        sign_in_id = "sign-in-1"
+
+        def __init__(self):
+            self.saved = None
+            self.released = 0
+
+        def save(self, files):
+            self.saved = dict(files)
+
+        def release(self):
+            self.released += 1
+
+        def hold(self, reason=None):
+            raise AssertionError("a confirmed removal must not hold")
+
     client = FakeClient()
-    lease = object()
-    released: list[tuple[list[str], list[str]]] = []
+    lease = FakeLease()
     revoked: list[str] = []
     monkeypatch.setattr("sandbox.docker._launch._client", lambda: client)
-    monkeypatch.setattr("sandbox.docker._launch._reattach_signins", lambda *args, **kwargs: [lease])
-    monkeypatch.setattr(
-        "sandbox.docker._providers.save_signins",
-        lambda client, sandbox, leases, release=False: {"saved": ["codex"], "held": []},
-    )
-    monkeypatch.setattr(
-        "sandbox.docker._providers.release_saved",
-        lambda leases, saved, held: released.append((saved, held)),
-    )
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [lease])
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: revoked.append(sandbox_id) or {})
 
     _cancel.request(store, "launch-1")
     record = _wait(store, "cancelled")
 
     assert client.deleted == ["uid-1"]
-    assert released == [(["codex"], [])]
+    assert lease.saved == {"auth.json": b'{"token":"rotated"}'}
+    assert lease.released == 1
     assert revoked == ["docker-uid-1"]
     assert record is not None and record.status == "cancelled"
 

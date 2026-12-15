@@ -30,6 +30,7 @@ class FakeLease:
         self.provider = "codex"
         self.sign_in_id = "sign-in-1"
         self.sign_in_name = "Codex"
+        self.sharing = "exclusive"
         self.files = {"auth.json": b'{"token":"host"}'}
         self.saved = None
         self.released = 0
@@ -42,8 +43,24 @@ class FakeLease:
     def release(self) -> None:
         self.released += 1
 
-    def hold(self) -> None:
+    def hold(self, reason=None) -> None:
         self.held += 1
+
+
+class FakeLeases:
+    """The ProviderLeases shape a launch reads: Codex holds the fake lease and every other Provider has none."""
+
+    def __init__(self, lease) -> None:
+        self.order = ("antigravity", "opencode", "claude", "codex")
+        self.leases = {"codex": lease}
+        self.reasons = {"antigravity": "none_configured", "opencode": "none_configured", "claude": "none_configured"}
+        self.bound: list[str] = []
+
+    def lines(self) -> list[str]:
+        return ["Codex Sign-in: Codex"]
+
+    def bind(self, external_ref: str) -> None:
+        self.bound.append(external_ref)
 
 
 class FakeClient:
@@ -175,6 +192,7 @@ def _plan(lease: FakeLease):
         env={"FACTORY_PROVIDER_STAGE": "1", "OPENCODE_ENV_PATH": "/sandbox/.config/opencode/opencode.env"},
         plan={"files": {".config/opencode/opencode.json": base64.b64encode(b'{"theme":"dark"}').decode("ascii")}},
         leases=[lease],
+        staged=[lease],
         waits_for_staging=True,
         access=lambda: {"codex": "host-sign-in"},
     )
@@ -185,9 +203,9 @@ def _wire(monkeypatch, *, client=None, lease=None, digest=DIGEST, issue=None):
     lease = lease or FakeLease()
     calls: dict[str, list] = {"revoked": [], "claimed": [], "issued": []}
 
-    def claim(*args, **kwargs):
-        calls["claimed"].append(args[1:])
-        return [lease]
+    def acquire(store, **kwargs):
+        calls["claimed"].append(kwargs)
+        return FakeLeases(lease)
 
     def issue_for(repository, sandbox_id):
         calls["issued"].append((repository, sandbox_id))
@@ -199,8 +217,9 @@ def _wire(monkeypatch, *, client=None, lease=None, digest=DIGEST, issue=None):
     monkeypatch.setattr("sandbox.docker._launch.issue_for_launch", issue_for)
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: calls["revoked"].append(sandbox_id) or {"pending": 0})
     monkeypatch.setattr("sandbox.docker._launch._provider_environment", lambda repository, log: {"OPENCODE_GO_API_KEY": "key"})
-    monkeypatch.setattr("sandbox.docker._providers.claim_host_signins", claim)
+    monkeypatch.setattr("sandbox.docker._providers.acquire", acquire)
     monkeypatch.setattr("sandbox.docker._providers.build_plan", lambda **kwargs: _plan(lease))
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [lease])
     return client, lease, calls
 
 
@@ -229,7 +248,9 @@ def test_launch_creates_publishes_stages_and_pairs(monkeypatch):
     assert response.t3_pair_url == f"{T3_URL}/pair#token=pair-token"
     assert response.expires_at == "2026-12-15T00:00:00Z"
     assert response.providers == {"codex": "host-sign-in"}
-    assert response.provider_leases == [{"provider": "codex", "sign_in_id": "sign-in-1", "name": "Codex"}]
+    assert [row for row in response.sign_ins if row["sign_in_id"]] == [
+        {"provider": "codex", "sign_in_id": "sign-in-1", "name": "Codex", "reason": None},
+    ]
     assert response.cloudflare_enabled is False
 
     body = client.create_body
@@ -245,9 +266,11 @@ def test_launch_creates_publishes_stages_and_pairs(monkeypatch):
     assert {value for value in client.used if value} == {HANDLE}
     assert recorder.sandbox_ids == [f"docker-{UID}"]
     assert recorder.sandboxes == [(response.sandbox_name, None, f"docker-{UID}")]
-    assert recorder.leases == [{"provider": "codex", "sign_in_id": "sign-in-1", "name": "Codex"}]
+    assert [row for row in recorder.leases if row["sign_in_id"]] == [
+        {"provider": "codex", "sign_in_id": "sign-in-1", "name": "Codex", "reason": None},
+    ]
     assert calls["issued"] == [("sFactory0/software-factory", f"docker-{UID}")]
-    assert calls["claimed"][0][-1] == 7 * 24 * 60 * 60
+    assert calls["claimed"][0]["ttl_seconds"] == 7 * 24 * 60 * 60
 
     env = client.startup_env()
     assert env["HOME"] == "/sandbox"
@@ -350,19 +373,11 @@ def test_launch_validates_backend_options_before_touching_docker(monkeypatch):
 
 def test_terminate_uses_the_uid_and_saves_provider_changes(monkeypatch):
     lease = FakeLease()
-    released: list[tuple[list[str], list[str]]] = []
     revoked: list[str] = []
-    monkeypatch.setattr("sandbox.docker._launch._reattach_signins", lambda *args, **kwargs: [lease])
-    monkeypatch.setattr(
-        "sandbox.docker._providers.save_signins",
-        lambda *args, **kwargs: {"saved": ["codex"], "held": []},
-    )
-    monkeypatch.setattr(
-        "sandbox.docker._providers.release_saved",
-        lambda leases, saved, held: released.append((saved, held)),
-    )
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [lease])
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: revoked.append(sandbox_id) or {})
     client = FakeClient()
+    client.files["/sandbox/.codex-profile/auth.json"] = (HANDLE, b'{"token":"rotated"}', 0o600)
     record = DockerLaunchRecord(
         launch_id="launch-1",
         sandbox_id=f"docker-{UID}",
@@ -379,11 +394,12 @@ def test_terminate_uses_the_uid_and_saves_provider_changes(monkeypatch):
         "providers": {"saved": ["codex"], "held": []},
     }
     assert revoked == [f"docker-{UID}"]
-    assert released == [(["codex"], [])]
+    assert lease.saved == {"auth.json": b'{"token":"rotated"}'}
+    assert lease.released == 1 and lease.held == 0
 
 
 def test_terminate_accepts_an_older_record_that_stored_the_resource_name(monkeypatch):
-    monkeypatch.setattr("sandbox.docker._launch._reattach_signins", lambda *args, **kwargs: [])
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [])
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: {})
     client = FakeClient()
     record = SimpleNamespace(sandbox_id="legacy-id", sandbox_name="sandboxes/legacy-uid")
@@ -395,17 +411,14 @@ def test_terminate_accepts_an_older_record_that_stored_the_resource_name(monkeyp
 
 
 def test_terminate_refuses_a_record_without_a_handle(monkeypatch):
-    released: list = []
     revoked: list[str] = []
-    monkeypatch.setattr("sandbox.docker._launch._reattach_signins", lambda *args, **kwargs: [])
-    monkeypatch.setattr("sandbox.docker._providers.release_host_signins", lambda leases: released.append(leases))
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [])
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: revoked.append(sandbox_id) or {})
     record = SimpleNamespace(sandbox_id="", sandbox_name="box-abc123")
 
     with pytest.raises(DockerError, match="missing"):
         terminate(record, store=object(), client=FakeClient())
 
-    assert released == [[]]
     assert revoked == ["docker-"]
 
 

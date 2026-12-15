@@ -9,7 +9,7 @@ from ._modal_routes import router as modal_profiles_router
 from ._factory_host import factory_host_delivered
 from ._factory_host_routes import router as factory_host_router
 from ._launch import apply_to_secrets, drop_stale_aliases, git_identity, modal_tokens, on_factory_host, ssh_public_key, timezone, tunnel_domain
-from ._pools import pool_prefix, status_secret
+from ._pools import pool_prefix
 from ._registry import REGISTRY, Key, Registry
 from ._routes import router
 from ._sandbox_resources import SandboxLimits, modal_resource_kwargs, sandbox_limits
@@ -21,5 +21,5 @@ __all__ = [
     "factory_host_router",
     "factory_host_delivered",
     "age_private_key", "drop_stale_aliases", "overlay_connections", "resource_plane_domain", "resource_plane_token",
-    "pool_prefix", "status_secret", "SandboxLimits", "modal_resource_kwargs", "sandbox_limits",
+    "pool_prefix", "SandboxLimits", "modal_resource_kwargs", "sandbox_limits",
 ]

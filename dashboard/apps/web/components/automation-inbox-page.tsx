@@ -11,12 +11,15 @@ import {
   addAutomationModel,
   OPTION_LABELS,
   PROVIDER_LABELS,
+  selectionUsable,
   setAutomationReasoningOption,
   switchAutomationModel,
   switchAutomationProvider,
   type AutomationSelection,
   type AutomationTask,
 } from "@/lib/dashboard/automations";
+import { SignInSelect } from "@/components/sign-ins/sign-in-select";
+import { choiceOf, signInIdOf } from "@/lib/sign-ins/selection";
 import type { AutomationIssue, RepositorySettings } from "@/lib/dashboard/automation-inbox";
 import { issueWorkspaceHref } from "@/lib/dashboard/issue-links";
 import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
@@ -72,7 +75,7 @@ export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?
     setDraft({});
   }
 
-  const credentialsReady = Boolean(inbox.settings?.models.length && inbox.settings.models.every((selection) => auto.signIns.some((signIn) => signIn.id === selection.sign_in_id && signIn.provider === selection.provider && signIn.ready)));
+  const credentialsReady = Boolean(inbox.settings?.models.length && inbox.settings.models.every((selection) => selectionUsable(selection, auto.signIns)));
   const isReady = Boolean(inbox.settings?.readiness?.ready && credentialsReady);
   const runsForRepo = inbox.runs.filter((run) => run.issue?.repo === inbox.repo).sort((a, b) => (b.started_at ?? b.scheduled_at ?? "").localeCompare(a.started_at ?? a.scheduled_at ?? ""));
   const activeRunFor = (issue: AutomationIssue) => runsForRepo.find((run) => run.issue?.number === issue.number && busyStatuses.has(run.status));
@@ -185,8 +188,20 @@ export default function AutomationInboxPage({ initialRepo = "" }: { initialRepo?
             const selectedModel = models.find((model) => model.model === selection.model);
             const signIns = auto.signIns.filter((item) => item.provider === selection.provider);
             return <div className="grid gap-2 sm:grid-cols-2" key={`${selection.provider}-${index}`}>
-              <label className="text-xs">Provider<select className={`${field} mt-1`} value={selection.provider} disabled={!auto.models.length} onChange={(e) => updateModel(index, switchAutomationProvider(e.target.value as AutomationTask["models"][number]["provider"], auto.models, auto.signIns) as Partial<AutomationSelection>)}>{AUTOMATION_PROVIDERS.map((provider) => <option key={provider} value={provider}>{PROVIDER_LABELS[provider as keyof typeof PROVIDER_LABELS]}</option>)}</select></label>
-              <label className="text-xs">Saved Sign-in<select className={`${field} mt-1`} value={selection.sign_in_id} onChange={(e) => updateModel(index, { sign_in_id: e.target.value })}><option value="">Select Sign-in</option>{signIns.map((item) => <option key={item.id} value={item.id}>{item.name}{item.ready ? "" : " · needs setup"}</option>)}</select>{!signIns.some((item) => item.id === selection.sign_in_id && item.ready) && <Link className="mt-1 inline-block text-primary-active underline" href={PROVIDERS_SETTINGS_PATH}>Set up this Provider</Link>}</label>
+              <label className="text-xs">Provider<select className={`${field} mt-1`} value={selection.provider} disabled={!auto.models.length} onChange={(e) => updateModel(index, switchAutomationProvider(e.target.value as AutomationTask["models"][number]["provider"], auto.models) as Partial<AutomationSelection>)}>{AUTOMATION_PROVIDERS.map((provider) => <option key={provider} value={provider}>{PROVIDER_LABELS[provider as keyof typeof PROVIDER_LABELS]}</option>)}</select></label>
+              <div className="min-w-0 text-xs">
+                <SignInSelect
+                  id={`inbox-sign-in-${index}`}
+                  label="Sign-in"
+                  providerTitle={PROVIDER_LABELS[selection.provider] ?? selection.provider}
+                  entries={signIns}
+                  pendingLabel="Checking Sign-ins…"
+                  value={choiceOf(selection.sign_in_id)}
+                  disabled={false}
+                  onChange={(choice) => updateModel(index, { sign_in_id: signInIdOf(choice) })}
+                />
+                {!selectionUsable(selection, auto.signIns) && <Link className="mt-1 inline-block text-primary-active underline" href={PROVIDERS_SETTINGS_PATH}>Set up this Provider</Link>}
+              </div>
               <label className="text-xs sm:col-span-2">Model<select className={`${field} mt-1`} value={selection.model} disabled={!auto.models.length} onChange={(e) => updateModel(index, switchAutomationModel(selection.provider as AutomationSelection["provider"], e.target.value, auto.models))}>{models.map((choice) => <option key={choice.model} value={choice.model}>{choice.label}</option>)}</select></label>
               {selectedModel && <label className="text-xs sm:col-span-2">{OPTION_LABELS[selectedModel.option_key] ?? "Reasoning option"}<select className={`${field} mt-1`} value={String(selection.options[selectedModel.option_key] ?? "")} onChange={(e) => updateModel(index, { options: setAutomationReasoningOption(selection as AutomationSelection, selectedModel, e.target.value) })}><option value="">Default ({selectedModel.default_option})</option>{selectedModel.options.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>}
               <button type="button" className={`${button} text-xs sm:col-span-2 sm:justify-self-start`} onClick={() => setDraft((previous) => {

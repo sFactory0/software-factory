@@ -1,55 +1,31 @@
 """Antigravity's numeric quota API and an isolated native Hydrogen Low ping."""
 
-from datetime import timedelta
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+import time
 
 import httpx
 from pydantic import ValidationError
 
 from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
+from sandbox.antigravity import _host as antigravity_host
+from sandbox.antigravity import _models as antigravity_models
+from sandbox.antigravity import _oauth as antigravity_oauth
 
 from ._models import QuotaError, QuotaNumbers, Window, utc_now
 
 MODEL = "gemini-4-hydrogen-low"
 QUOTA_ORIGINS = ("https://daily-cloudcode-pa.googleapis.com", "https://cloudcode-pa.googleapis.com")
-
-
-def configured_profiles(store=None) -> list[tuple[str, object]]:
-    if store is not None or os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        from sandbox.antigravity import host_profiles
-        try:
-            accounts = host_profiles(store)
-        except ValueError as exc:
-            raise QuotaError(str(exc)) from None
-        if not accounts:
-            raise QuotaError("No Antigravity accounts are signed in. Open Antigravity Profiles.")
-        return accounts
-    try:
-        entries = json.loads(os.environ.get("ANTIGRAVITY_TOKENS", "[]"))
-        if not isinstance(entries, list) or not entries:
-            raise ValueError
-        result = []
-        for index, entry in enumerate(entries):
-            if isinstance(entry, str):
-                name, token = f"Account {index + 1}", entry
-            elif isinstance(entry, dict):
-                name = entry.get("name") or f"Account {index + 1}"
-                token = entry.get("token") or entry.get("refresh_token")
-            else:
-                raise ValueError
-            if not isinstance(name, str) or not isinstance(token, str) or not token:
-                raise ValueError
-            result.append((name, token))
-        if len({name for name, _ in result}) != len(result):
-            raise ValueError
-        return result
-    except (ValueError, TypeError):
-        raise QuotaError("ANTIGRAVITY_TOKENS must contain uniquely named profiles with refresh tokens") from None
+# The blob name in the Sign-in store: JSON with access_token, refresh_token, expires_at (epoch seconds), client_id, client_secret.
+CREDENTIALS_FILE = antigravity_models.BLOB
+TOKEN_URL = antigravity_oauth.TOKEN_URL
+REFRESH_SKEW_SECONDS = antigravity_host.REFRESH_MARGIN_SECONDS
 
 
 def _window(bucket: dict) -> Window:
@@ -91,19 +67,13 @@ class AntigravityProfile:
                 return
             except (ValueError, KeyError) as exc:
                 raise QuotaError(str(exc)) from None
-        client_id, client_secret = ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
-        with httpx.Client(timeout=15) as client:
-            try:
-                response = client.post("https://oauth2.googleapis.com/token", data={
-                    "client_id": client_id, "client_secret": client_secret,
-                    "refresh_token": self.refresh_token, "grant_type": "refresh_token",
-                })
-                response.raise_for_status()
-                self.token = response.json()["access_token"]
-                if not isinstance(self.token, str) or not self.token:
-                    raise ValueError
-            except (httpx.HTTPError, ValueError, KeyError):
-                raise QuotaError("Antigravity OAuth token refresh failed") from None
+        credentials = antigravity_models.Credentials(
+            refresh_token=self.refresh_token, client_id=ANTIGRAVITY_CLIENT_ID,
+            client_secret=ANTIGRAVITY_CLIENT_SECRET)
+        try:
+            self.token = antigravity_oauth.refresh(credentials).access_token
+        except (ValueError, KeyError, TypeError):
+            raise QuotaError("Antigravity OAuth token refresh failed") from None
 
     def fetch_numbers(self) -> QuotaNumbers:
         self._access_token()
@@ -135,7 +105,7 @@ class AntigravityProfile:
             with self.source.runtime() if self.source else nullcontext((None, None)) as (credentials, save):
                 return self._run_with_credentials(prompt, failure, credentials, save, model=model, effort=effort)
         except (ValueError, KeyError):
-            raise QuotaError("Antigravity credentials changed or require sign-in. Open Antigravity Profiles.") from None
+            raise QuotaError("Antigravity credentials changed or need a new sign-in. Open Settings → Providers.") from None
 
     def _run_with_credentials(self, prompt, failure, credentials, save, *, model: str = MODEL, effort: str = "low"):
         with TemporaryDirectory(prefix="quota-antigravity-") as directory:
@@ -167,3 +137,78 @@ class AntigravityProfile:
                         save(json.loads(auth.read_text()))
                     except (OSError, ValueError, KeyError, TypeError):
                         raise QuotaError("Antigravity runtime credentials could not be saved safely. Retry or sign in again.") from None
+
+
+@dataclass(frozen=True)
+class CliTokens:
+    """The tokens the Antigravity CLI's token file carries."""
+
+    access_token: str
+    refresh_token: str
+
+
+class LeasedCredentials:
+    """Antigravity tokens from one leased Sign-in: read from its blob, refreshed in memory, and read back by the caller.
+
+    It offers the two methods AntigravityProfile uses on a credential source, ``access_token()`` and ``runtime()``.
+    Refresh is the OAuth refresh-token grant. A token file this object cannot read back raises from
+    ``current_blobs()``, so the caller holds the Sign-in instead of releasing a copy that may be stale.
+    """
+
+    def __init__(self, blob: bytes) -> None:
+        try:
+            self._credentials = antigravity_models.credentials_of({CREDENTIALS_FILE: blob})
+        except ValueError:
+            raise QuotaError("Antigravity credentials are unreadable. Sign in again in Settings → Providers.") from None
+        self._original = bytes(blob)
+        self._changed = False
+        self._unreadable = False
+
+    def access_token(self) -> str:
+        credentials = self._credentials
+        if credentials.access_token and credentials.expires_at > time.time() + REFRESH_SKEW_SECONDS:
+            return credentials.access_token
+        self._credentials = antigravity_oauth.refresh(credentials)
+        self._changed = True
+        return self._credentials.access_token
+
+    @contextmanager
+    def runtime(self):
+        """The tokens for the CLI's token file, and the callback that records the file the CLI leaves behind."""
+        token = self.access_token()
+        yield (CliTokens(access_token=token, refresh_token=self._credentials.refresh_token),
+               self._record_cli_token)
+
+    def _record_cli_token(self, payload: dict) -> None:
+        try:
+            token = payload["token"]
+            access, refresh = token["access_token"], token["refresh_token"]
+            if not (isinstance(access, str) and access and isinstance(refresh, str) and refresh):
+                raise ValueError
+            if (access, refresh) == (self._credentials.access_token, self._credentials.refresh_token):
+                return  # Unchanged tokens: the file's expiry is the one this object wrote, so nothing rotated.
+            expires_at = datetime.fromisoformat(token["expiry"].replace("Z", "+00:00")).timestamp()
+        except (KeyError, TypeError, ValueError, AttributeError):
+            self._unreadable = True
+            raise ValueError("Antigravity CLI token file was unreadable") from None
+        self._credentials = self._credentials.model_copy(
+            update={"access_token": access, "refresh_token": refresh, "expires_at": expires_at})
+        self._changed = True
+
+    def current_blobs(self) -> dict[str, bytes]:
+        """The blob as it stands: its original bytes when nothing rotated, a fresh encoding when something did."""
+        if self._unreadable:
+            raise QuotaError("Antigravity credentials could not be read back after the check")
+        if not self._changed:
+            return {CREDENTIALS_FILE: self._original}
+        return antigravity_models.blob_of(self._credentials)
+
+
+@contextmanager
+def open_lease(lease, read_back):
+    """Yield an AntigravityProfile over the leased tokens. The tokens the check leaves behind are read back."""
+    credentials = LeasedCredentials(lease.files[CREDENTIALS_FILE])
+    try:
+        yield AntigravityProfile(credentials)
+    finally:
+        read_back.capture(credentials.current_blobs)

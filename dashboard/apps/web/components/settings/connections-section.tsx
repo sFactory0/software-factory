@@ -36,7 +36,7 @@ export function ConnectionsSection() {
       <StagingKeyCard />
       <ResourcePlaneCard />
       <p className="text-xs sm:text-sm text-muted">
-        Provider Sign-ins (Codex, Claude, Antigravity, and Factory Host) are managed in{" "}
+        Provider Sign-ins (Codex, Claude, Antigravity, and OpenCode) are managed in{" "}
         <Link href={PROVIDERS_SETTINGS_PATH} className="text-primary hover:underline">
           Providers
         </Link>

@@ -56,6 +56,19 @@ The Factory Host's SSH settings use the `FACTORY_HOST_SSH_*` names. The old `RES
 | `CLOUDFLARE_TUNNEL_TOKEN` | Token for the preconfigured sandbox application tunnel. | Host Configuration key `tunnel_token`; an existing `.env` value seeds it once. | Operator machine, Factory Host and Development Sandboxes whose launch enables the tunnel (not `--no-cloudflare`). |
 <!-- /generated:factory-host-credentials -->
 
+### LLM Sign-in credentials
+
+These are the saved logins and keys of the four LLM Providers. Each Sign-in is held on the Factory Host and leased to a sandbox or run for one bounded use ([ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md)). The map above does not list them, so this table is maintained by hand.
+
+| Credential | Purpose | Lives in | Who may hold it |
+| :--- | :--- | :--- | :--- |
+| Codex Sign-in credential (`auth.json`) | ChatGPT login for the Codex Provider. | The Factory Host's `factory.db`. While an exclusive Sign-in Lease is active, a working copy sits in the leased Modal working Volume or in the OpenShell or Docker Cloud sandbox; it is saved back and wiped when the lease ends. | The Factory Host. A Development Sandbox or Automation Run only while it holds the lease. Never an image, a repository, or a project's deployed runtime. |
+| Claude Sign-in credentials (`.credentials.json`, `.claude.json`) | Anthropic login for the Claude Provider. | The Factory Host's `factory.db`, with the same working-copy rule as the Codex Sign-in. | The Factory Host. A Development Sandbox or Automation Run only while it holds the lease. Never an image, a repository, or a project's deployed runtime. |
+| Antigravity Sign-in credential | Google OAuth tokens and client metadata for the Antigravity Provider. | The Factory Host's `factory.db`. A shared lease passes it to the sandbox as the `ANTIGRAVITY_TOKENS` launch environment, a copy that is never saved back. | The Factory Host. A sandbox or run holding a shared lease, for the launch environment only. Never an image or a repository. |
+| OpenCode Go API key | The key for the OpenCode Provider, the one Shared Sign-in of that Provider. | The Factory Host's `factory.db`, seeded once from `OPENCODE_GO_API_KEY`. A shared lease passes it as the `OPENCODE_GO_API_KEY` launch environment, a copy that is never saved back. Only a masked hint is shown. | The Factory Host. A sandbox or run holding a shared lease, for the launch environment only. Never an image or a repository. |
+
+LLM Sign-in credentials are never baked into an image or a snapshot, and no repository holds one. Outside `factory.db`, a Sign-in credential exists only as a leased working copy, wiped when its lease ends, or as the launch-time environment copy that [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md) describes for a shared Sign-in. Removing a Sign-in does not revoke the provider's authorization.
+
 ## Where a credential may be used
 
 Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` may run on the operator machine, the Factory Host, or a sandbox launched for the factory repository; project sandboxes remain refused. Staged deploys run only from the operator machine or the Factory Host. This rule covers Live deploys too. Exception (2026-12-11): the Live Factory dashboard was deployed for commit `aa07511a` from a factory-repository sandbox at the operator's direction; future Live deploys run from the operator machine or the Factory Host.

@@ -23,7 +23,7 @@ from sandbox.automations import (
     ModelSelection,
     Task,
 )
-from sandbox.host_signins import HostSignInStore
+from sandbox.sign_ins import SignIns
 from sandbox.issue_workspace import (
     IssueVersion,
     SessionConflict,
@@ -63,7 +63,7 @@ def _all_stores(path: Path):
     factory = FactoryStateStore(db_path=path)
     automations = AutomationStore(path)
     workspace = IssueWorkspaceStore(path, automations=automations)
-    signins = HostSignInStore(str(path))
+    signins = SignIns(str(path))
     checks = RuntimeCheckQueue(path)
     return factory, automations, workspace, signins, checks
 
@@ -91,7 +91,7 @@ def test_every_store_reads_the_same_wal_database_and_tables(tmp_path):
     task = automations.create_task(_task())
     checks.enqueue(task)
     session, created = workspace.create_or_active(_session())
-    signin = signins.create("codex", "main")
+    signin = signins.create_account("codex", "main")["sign_ins"][0]
 
     assert created
     assert _tables(path) >= {
@@ -103,7 +103,9 @@ def test_every_store_reads_the_same_wal_database_and_tables(tmp_path):
         "automation_lease",
         "automation_runtime_checks",
         "issue_verification_sessions",
-        "host_signins",
+        "provider_accounts",
+        "sign_ins",
+        "sign_in_leases",
     }
     with sqlite3.connect(path) as connection:
         assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
@@ -112,7 +114,7 @@ def test_every_store_reads_the_same_wal_database_and_tables(tmp_path):
     assert reopened.get_app("app-1").slug == "one"
     assert AutomationStore(path).get_task(task.id).name == "Nightly"
     assert IssueWorkspaceStore(path).get(session.id).number == 9
-    assert HostSignInStore(str(path)).get(signin["id"])["name"] == "main"
+    assert SignIns(str(path)).sign_in(signin["id"])["name"] == "Sign-in 1"
 
 
 def test_runtime_check_invalidation_is_atomic_and_stale_checks_write_nothing(tmp_path):
@@ -268,7 +270,7 @@ def test_shared_database_carries_store_payloads_unchanged(tmp_path):
     )
     checks.enqueue(task)
     session, _ = workspace.create_or_active(_session())
-    signin = signins.create("codex", "main")
+    signin = signins.create_account("codex", "main")["sign_ins"][0]
 
     with sqlite3.connect(path) as connection:
         task_json = json.loads(
@@ -282,7 +284,7 @@ def test_shared_database_carries_store_payloads_unchanged(tmp_path):
             ).fetchone()[0]
         )
         signin_row = connection.execute(
-            "SELECT provider,name,ready,credentials FROM host_signins WHERE id=?",
+            "SELECT provider,name,state,credentials FROM sign_ins WHERE id=?",
             (signin["id"],),
         ).fetchone()
 
@@ -290,7 +292,7 @@ def test_shared_database_carries_store_payloads_unchanged(tmp_path):
     assert task_json["readiness"]["detail"] == QUEUED_DETAIL
     assert session_json["id"] == session.id and session_json["state"] == "queued"
     assert session_json["model"]["provider"] == "codex"
-    assert tuple(signin_row) == ("codex", "main", 0, "{}")
+    assert tuple(signin_row) == ("codex", "Sign-in 1", "unsigned", "{}")
 
 
 def test_factory_database_owns_wal_timeout_privacy_and_reentrant_transactions(tmp_path):

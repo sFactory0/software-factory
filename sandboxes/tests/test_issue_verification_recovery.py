@@ -9,7 +9,11 @@ from issue_verification_executor_support import (
     NOW,
     READY,
     ROUND_ONE,
+    FakeBaseline,
+    FakeChecker,
+    FakeDocker,
     Harness,
+    make_session,
 )
 from sandbox.issue_workspace import SessionConflict, VerificationBaseline
 
@@ -45,6 +49,92 @@ def test_restart_mid_verification_reconnects_instead_of_recloning(tmp_path):
         "thread.create",
         "message.dispatch",
     ]
+
+
+def test_a_recovering_verification_session_reattaches_its_own_sign_in_lease(tmp_path):
+    from sandbox.apps import FactoryStateStore
+    from sandbox.automation_runtime._credentials import RuntimeCredentials
+    from sandbox.automations import AutomationStore
+    from sandbox.issue_workspace._executor import VerificationExecutor
+    from sandbox.issue_workspace._store import IssueWorkspaceStore
+    from sandbox.sign_in_consumers import live_leases
+    from sandbox.sign_ins import SignIns
+
+    factory = FactoryStateStore(root_dir=tmp_path / "factory")
+    signs = SignIns(factory.database)
+    codex = signs.create_account("codex", "Work")["sign_ins"][0]["id"]
+    attempt = signs.begin_login(codex)
+    signs.publish_login(
+        codex,
+        attempt["id"],
+        {"auth.json": b'{"tokens":{"access_token":"a","refresh_token":"r"}}'},
+        "user@example.test",
+        "user@example.test",
+    )
+    now = NOW.timestamp()
+    store = IssueWorkspaceStore(
+        factory.database,
+        automations=AutomationStore(factory.database),
+        clock=lambda: now,
+    )
+    session = make_session()
+    session = session.model_copy(
+        update={"model": session.model.model_copy(update={"sign_in_id": codex})}
+    )
+    store.create_or_active(session)
+    claimed, fence = store.claim_queued("worker", NOW)
+    docker = FakeDocker(factory.root_dir, claimed.id)
+    recover_flags: list[bool | None] = []
+
+    def credentials(*args, **kwargs):
+        recover_flags.append(kwargs.get("recovering"))
+        return RuntimeCredentials(*args, clock=lambda: now, **kwargs)
+
+    executor = VerificationExecutor(
+        factory,
+        store,
+        docker_factory=lambda _root, _id: docker,
+        credentials_factory=credentials,
+        checker_factory=lambda _root: FakeChecker(),
+        baseline_factory=lambda _root: FakeBaseline(),
+        clock=lambda: now,
+        sleep=lambda _seconds: None,
+    )
+    docker.assistant = json.dumps(ROUND_ONE)
+    executor.execute(claimed, fence=fence)
+    paused = store.get(claimed.id)
+    assert paused.thread_id and paused.state == "awaiting_answers"
+
+    # A stopped worker left its own lease active: a non-recovering session waits on it.
+    signs.lease(
+        "codex",
+        consumer_kind="automation_run",
+        consumer_label="Verification",
+        selection=codex,
+        ttl_seconds=300,
+        external_ref=claimed.id,
+    )
+    store.update_session(
+        paused.id,
+        state="verifying",
+        continue_pending=False,
+        pending_round=None,
+        remaining_seconds=None,
+        deadline_at=(NOW + timedelta(minutes=5)).isoformat(),
+    )
+    store.recover_incomplete()
+    reclaimed, reclaim_fence = store.claim_queued(
+        "worker", NOW + timedelta(minutes=1), ttl_seconds=3600
+    )
+    docker.control_calls.clear()
+    docker.assistant = json.dumps(READY)
+
+    updates = executor.execute(reclaimed, fence=reclaim_fence)
+
+    assert updates["state"] == "ready"
+    assert recover_flags == [False, True]
+    assert live_leases(signs, consumer_kind="automation_run", external_ref=claimed.id) == []
+    assert signs.eligibility("codex")[0]["eligible"] is True
 
 
 def test_recovery_with_existing_workspace_reuses_the_recorded_commit(tmp_path):

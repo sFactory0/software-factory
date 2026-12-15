@@ -2,11 +2,9 @@
 
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
-
-from profile_pool_support import build_harness
 
 from sandbox import host_ssh
 from sandbox.apps._store import set_default_store
@@ -77,25 +75,10 @@ def factory_reservation_ledger(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def mock_profile_claims():
-    """Launches in unit tests claim no Profiles; pool behaviour is tested through the pool itself."""
+    """Launches in unit tests take no Sign-in working copies; their staging is tested in the working-copy package."""
+    no_copies = SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None, report=lambda: [], secrets=[])
     with (
-        patch("sandbox.launcher.sandbox_claims", side_effect=lambda *args, **kwargs: nullcontext(SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None))) as claims,
+        patch("sandbox.launcher.working_copies_for_launch", side_effect=lambda *args, **kwargs: nullcontext(no_copies)) as claims,
         patch("sandbox.launcher.mint_launch_usage_env", return_value={}),
     ):
         yield claims
-
-
-@pytest.fixture
-def codex_pool(tmp_path, monkeypatch):
-    return build_harness("codex", tmp_path, monkeypatch)
-
-
-@pytest.fixture
-def claude_pool(tmp_path, monkeypatch):
-    return build_harness("claude", tmp_path, monkeypatch)
-
-
-@pytest.fixture(params=["codex", "claude"])
-def pool(request, tmp_path, monkeypatch):
-    """The same Profile Pool behaviour, once per provider."""
-    return build_harness(request.param, tmp_path, monkeypatch)

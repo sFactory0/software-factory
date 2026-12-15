@@ -3,13 +3,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { QuotaPolicy, QuotaState } from "@dashboard/types";
 import { formatDate } from "@/lib/format";
+import { createDashboard } from "@/lib/dashboard";
+import { account, lease, loadedSignIns, signIn } from "./support/sign-ins";
+import { renderWithDashboard } from "./support/render";
 
 const context = vi.hoisted(() => ({ state: null as QuotaState | null, error: null as string | null,
   busy: false, refreshing: false, reload: vi.fn(), run: vi.fn(), setHistoryPage: vi.fn() }));
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => context }));
 import QuotasPage from "@/app/quotas/page";
 import { QuotaIndicator } from "@/components/quota-indicator";
-import { quotaActionLabel } from "@/components/quota-run-history";
+import { quotaActionLabel, skipReasonText } from "@/components/quota-run-history";
 
 const policy: QuotaPolicy = {
   ping: { antigravity: true, codex: true, claude: true, opencode: true },
@@ -22,7 +25,7 @@ describe("quota observations and errors", () => {
   it("shows an unavailable API without fabricating numbers", () => {
     context.state = null;
     context.error = "Control plane unavailable";
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("Control plane unavailable");
     expect(page).toContain("text-error");
     expect(page).not.toContain("danger");
@@ -47,17 +50,17 @@ describe("quota observations and errors", () => {
         quota: { five_hour: { remaining_pct: 95, reset_at: null }, weekly: { remaining_pct: 42, reset_at: null } },
         last_ping_at: null, action: "check_only", error: null },
     ] };
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("80.0% remaining");
     expect(page).toContain("7.0% remaining");
     expect(page).toContain("95.0% remaining");
     expect(page).toContain("Claude · B");
     expect(page).toContain("Manage Claude sign-ins");
-    expect(page).toContain("Codex: Sign-in B · Claude: Sign-in B");
+    expect(page).toContain("Codex and Claude: an eligible Sign-in per account");
     expect(page).not.toMatch(/profile B/i);
     expect(page).toContain('role="progressbar"');
     expect(page).toContain("Weekly quota unavailable");
-    expect(page).toContain("Codex and Claude Sign-ins A and C serve sandboxes");
+    expect(page).toContain("Each run leases one eligible Sign-in per Provider Account for its check");
     expect(page).not.toContain("Monthly window");
     expect(page).not.toContain("OpenCode ·");
     expect(page).toContain("Refresh");
@@ -77,7 +80,7 @@ describe("quota observations and errors", () => {
       history_page: 1, history_page_size: 20, history_total: 1, settings_history: [], history: [
         { id: "run", source: "manual", started_at: "2026-11-30T01:43:58Z", finished_at: null,
           status: "ok", profiles: [opencode], error: null }] };
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("OpenCode · Sign-in");
     expect(page).not.toContain("Opencode");
     expect(page).toContain("Five-hour window");
@@ -101,7 +104,7 @@ describe("quota observations and errors", () => {
       history_page: 1, history_page_size: 20, history_total: 1, settings_history: [], history: [
         { id: "run", source: "cron", started_at: "2026-11-30T01:43:58Z", finished_at: null,
           status: "ok", profiles: [legacy], error: null }] };
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("OpenCode · Sign-in");
     expect(page).toContain("90.0% remaining");
     expect(page).not.toContain("Monthly");
@@ -114,7 +117,7 @@ describe("quota observations and errors", () => {
       history_page_size: 20, history_total: 0, settings_history: [], profiles: [
         { provider: "opencode", profile: "Sign-in", checked_at: null, quota: null, last_ping_at: null,
           action: "error", error: "OpenCode usage is temporarily unavailable" }] };
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("OpenCode · Sign-in");
     expect(page).toContain("OpenCode usage is temporarily unavailable");
     expect(page).toContain("Quota numbers unavailable");
@@ -124,7 +127,7 @@ describe("quota observations and errors", () => {
   it("deep-links each provider's sign-ins in the Settings Providers section", () => {
     context.error = null;
     context.state = null;
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain('href="/settings?section=providers&amp;provider=codex"');
     expect(page).toContain(">Manage Codex sign-ins<");
     expect(page).toContain('href="/settings?section=providers&amp;provider=claude"');
@@ -145,7 +148,7 @@ describe("quota observations and errors", () => {
         no_ping: { enabled: false, start: "22:00", end: "06:00", timezone: "UTC" } },
       history_page: 1, history_page_size: 20, history_total: 0,
       settings_history: [{ changed_at: "2026-11-30T01:00:00Z", summary: "Codex pings off; interval 60 min" }] };
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("Every 60 minutes · No-ping period Off · Weekly guard 3%");
     expect(page).toContain("Pings on: Claude, Antigravity");
     expect(page).toContain("Pings off: Codex, OpenCode");
@@ -169,11 +172,11 @@ describe("quota observations and errors", () => {
     const base: QuotaState = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
       history_page: 1, history_page_size: 20, history_total: 0, settings_history: [] };
     context.state = base;
-    const allOn = renderToStaticMarkup(createElement(QuotasPage));
+    const allOn = renderWithDashboard(createElement(QuotasPage));
     expect(allOn).toContain("Pings on: Codex, Claude, Antigravity, OpenCode");
     expect(allOn).not.toContain("Pings off:");
     context.state = { ...base, policy: { ...policy, ping: { antigravity: false, codex: false, claude: false, opencode: false } } };
-    const allOff = renderToStaticMarkup(createElement(QuotasPage));
+    const allOff = renderWithDashboard(createElement(QuotasPage));
     expect(allOff).toContain("Pings off: Codex, Claude, Antigravity, OpenCode");
     expect(allOff).not.toContain("Pings on:");
   });
@@ -183,11 +186,11 @@ describe("quota observations and errors", () => {
     const base: QuotaState = { ...schedule, active_run: null, last_run: null, history: [], profiles: [],
       history_page: 1, history_page_size: 20, history_total: 0, settings_history: [] };
     context.state = { ...base, last_scheduled_at: "2099-01-01T00:00:00Z", next_scheduled_at: "2099-01-01T00:30:00Z" };
-    expect(renderToStaticMarkup(createElement(QuotasPage))).toContain(`Next scheduled run: ${formatDate("2099-01-01T00:30:00Z")}`);
+    expect(renderWithDashboard(createElement(QuotasPage))).toContain(`Next scheduled run: ${formatDate("2099-01-01T00:30:00Z")}`);
     context.state = { ...base, next_scheduled_at: null };
-    expect(renderToStaticMarkup(createElement(QuotasPage))).toContain("Next scheduled run: Due at the next scheduler check");
+    expect(renderWithDashboard(createElement(QuotasPage))).toContain("Next scheduled run: Due at the next scheduler check");
     context.state = { ...base, next_scheduled_at: "2020-01-01T00:30:00Z" };
-    expect(renderToStaticMarkup(createElement(QuotasPage))).toContain("Next scheduled run: Due at the next scheduler check");
+    expect(renderWithDashboard(createElement(QuotasPage))).toContain("Next scheduled run: Due at the next scheduler check");
   });
 
   it("still renders state saved before the Quota Refresher had settings", () => {
@@ -195,7 +198,7 @@ describe("quota observations and errors", () => {
     context.state = { enabled: false, active_run: null, last_run: null, history: [], profiles: [],
       history_page: 1, history_page_size: 20, history_total: 0,
       settings_history: [{ changed_at: "2026-11-30T01:00:00Z", enabled: false }] } as unknown as QuotaState;
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("Schedule not reported");
     expect(page).not.toContain("Pings on:");
     expect(page).not.toContain("Next scheduled run");
@@ -221,7 +224,7 @@ describe("quota observations and errors", () => {
             { ...profile, profile: "C", reset_pending: false, action: "ping_disabled" },
             { ...profile, profile: "D", reset_pending: false, action: "quiet_hours" }], error: null },
       ] };
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("Ping sent; reset pending");
     expect(page).not.toContain("Resets in");
     expect(page).toContain("Skipped: automatic refresher paused");
@@ -289,7 +292,7 @@ describe("quota observations and errors", () => {
         },
       ],
     };
-    const page = renderToStaticMarkup(createElement(QuotasPage));
+    const page = renderWithDashboard(createElement(QuotasPage));
     expect(page).toContain("No-ping period (22:00-06:00 UTC)</p>");
     expect(page).toContain("· No-ping period (22:00-06:00 UTC)</p>");
     expect(page).toContain("Skipped: quiet hours (00:00–06:00 IST)");
@@ -298,7 +301,7 @@ describe("quota observations and errors", () => {
       ...context.state,
       policy: { ...configuredPolicy, no_ping: { ...configuredPolicy.no_ping, enabled: false } },
     };
-    const disabledPage = renderToStaticMarkup(createElement(QuotasPage));
+    const disabledPage = renderWithDashboard(createElement(QuotasPage));
     expect(disabledPage).toContain("No-ping period</p>");
     expect(disabledPage).not.toContain("No-ping period (Off)");
   });
@@ -366,3 +369,107 @@ describe("quota action labels", () => {
     expect(quotaActionLabel("some_new_action")).toBe("some new action");
   });
 });
+
+describe("quota Sign-in cards", () => {
+  it("shows each Provider Account's Sign-ins with their eligibility and the consumers that lease them", () => {
+    context.state = null;
+    context.error = null;
+    const page = renderWithDashboard(createElement(QuotasPage), createDashboard({
+      initial: {
+        signInAccounts: loadedSignIns([
+          account({
+            id: "a-codex",
+            provider: "codex",
+            name: "Work",
+            sign_ins: [
+              signIn({ id: "s-1", name: "Sign-in 1", leases: [lease("Sandbox repo-a")], eligible: false, reason: "all_in_use" }),
+              signIn({ id: "s-2", name: "Sign-in 2", eligible: true, reason: "eligible" }),
+            ],
+          }),
+          account({
+            id: "a-claude",
+            provider: "claude",
+            name: "Personal",
+            primary: false,
+            sign_ins: [signIn({ id: "s-3", name: "Sign-in 1", state: "unknown", eligible: false, reason: "unknown_held", leases: [lease("Sandbox old", "held")] })],
+          }),
+        ]),
+      },
+    }));
+    expect(page).toContain("Sign-ins behind these quotas");
+    expect(page).toContain("In use by Sandbox repo-a");
+    expect(page).toContain("In use by a running sandbox or run");
+    expect(page).toContain("Eligible now");
+    expect(page).toContain("Held by Sandbox old");
+    expect(page).toContain("Unknown (held)");
+  });
+});
+
+describe("quota run rows name the card and explain a skip", () => {
+  const row = (overrides: Record<string, unknown>) => ({
+    provider: "codex", profile: "acc-1", checked_at: null, quota: null, last_ping_at: null,
+    action: "pinged", error: null, ...overrides,
+  });
+  const withHistory = (profiles: unknown[]) => {
+    context.error = null;
+    context.state = {
+      ...schedule, active_run: null, last_run: null, profiles: [], settings_history: [],
+      history_page: 1, history_page_size: 20, history_total: 1,
+      history: [{ id: "run-1", source: "cron", started_at: "2026-11-30T01:43:58Z", finished_at: null, status: "ok", profiles, error: null }],
+    } as unknown as QuotaState;
+    return renderWithDashboard(createElement(QuotasPage));
+  };
+
+  it("titles each run row with its card and shows the Sign-in it checked, never the saved card id", () => {
+    const page = withHistory([row({ display_name: "Work", sign_in_name: "Sign-in 2" })]);
+    expect(page).toContain("Codex · Work");
+    expect(page).toContain("Sign-in 2");
+    expect(page).toContain("Ping sent");
+    expect(page).not.toContain("acc-1");
+  });
+
+  it("renders a skipped card with the reason no Sign-in could be leased, not the bare action", () => {
+    const page = withHistory([
+      row({ profile: "acc-2", display_name: "Personal", action: "skipped", skip_reason: "all_in_use" }),
+      row({ profile: "acc-3", display_name: "Spare", action: "skipped", skip_reason: null }),
+    ]);
+    expect(page).toContain("Codex · Personal");
+    expect(page).toContain("Skipped: In use by a running sandbox or run");
+    expect(page).toContain("Skipped: no Sign-in can be leased now");
+    expect(page).not.toContain(">skipped<");
+  });
+
+  it("explains a ping the refresher did not send by its own reason", () => {
+    const page = withHistory([row({ display_name: "Work", action: "skipped", skip_reason: "weekly_below_3_percent" })]);
+    expect(page).toContain("Skipped: weekly quota below 3%");
+  });
+
+  it("keeps the saved slot name on rows recorded before cards carried names", () => {
+    const page = withHistory([row({ provider: "claude", profile: "B", action: "pinged" })]);
+    expect(page).toContain("Claude · B");
+  });
+
+  it("names the skipped card in the observation cards too", () => {
+    context.error = null;
+    context.state = {
+      ...schedule, active_run: null, last_run: null, history: [], history_page: 1, history_page_size: 20,
+      history_total: 0, settings_history: [],
+      profiles: [row({ display_name: "Work", action: "skipped", skip_reason: "not_ready" })],
+    } as unknown as QuotaState;
+    const page = renderWithDashboard(createElement(QuotasPage));
+    expect(page).toContain("Codex · Work");
+    expect(page).toContain("Skipped: Not signed in");
+  });
+
+  it.each([
+    ["all_in_use", "In use by a running sandbox or run"],
+    ["none_configured", "No Sign-in configured"],
+    ["weekly_below_3_percent", "weekly quota below 3%"],
+    ["monthly_below_3_percent", "monthly allowance below 3%"],
+    ["window_already_started", "five-hour window already active"],
+    [null, "no Sign-in can be leased now"],
+  ])("words the skip reason %s", (reason, text) => {
+    expect(skipReasonText(reason)).toBe(text);
+  });
+});
+

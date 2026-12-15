@@ -198,22 +198,8 @@ export function isSnapshotRestorable(snapshot: {
   return SandboxLaunchConfigSchema.safeParse(snapshot.launch_config).success;
 }
 
-export const SandboxSignInPreviewSchema = z.object({
-  configured: z.boolean(),
-  label: z.enum(["A", "C"]).nullable(),
-  saved_login: z.boolean(),
-  account: z.string().nullable(),
-  fingerprint: z.string().min(1),
-});
-export const SandboxSignInsPreviewSchema = z.object({
-  codex: SandboxSignInPreviewSchema,
-  claude: SandboxSignInPreviewSchema,
-});
-export type SandboxSignInsPreview = z.infer<typeof SandboxSignInsPreviewSchema>;
-
 export const FreshSandboxLaunchPayloadSchema = z
   .object({
-    profile_preview: SandboxSignInsPreviewSchema.nullable().optional(),
     mode: z.enum(["repo", "standalone"]).default("repo"),
     repo: z.string().nullable().optional(),
     github_branch: z.string().default("main"),
@@ -260,10 +246,11 @@ export const LaunchResponseSchema = z.object({
   codex_profile: z.string().nullable().optional(),
   claude_profile: z.string().nullable().optional(),
   providers: z.record(z.string(), z.string()).optional(),
-  provider_leases: z.array(z.object({
+  sign_ins: z.array(z.object({
     provider: z.string(),
-    sign_in_id: z.string(),
-    name: z.string().optional(),
+    sign_in_id: z.string().nullable(),
+    name: z.string().nullable(),
+    reason: z.string().nullable(),
   })).optional(),
   t3_persist: z.boolean().optional().default(false),
   t3_connect: T3ConnectLinkSchema.nullable().optional(),

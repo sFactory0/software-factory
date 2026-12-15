@@ -163,9 +163,9 @@ def _boot_new(
     record_progress: Callable[[LaunchStatus, str, str | None], None],
 ) -> AcquiredSandbox:
     if app.provider == "antigravity" and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        from sandbox.antigravity import AccountService
-        if not AccountService(store).export():
-            raise ValueError("Antigravity sign-in is required. Add an account in Antigravity Profiles, then retry Builder.")
+        from sandbox.sign_ins import SignIns
+        if not any(row["eligible"] for row in SignIns(store.database).eligibility("antigravity")):
+            raise ValueError("Antigravity sign-in is required. Sign in under Settings → Providers, then retry Builder.")
 
     store.begin_booting_sandbox(launch.request_id, features_for_app(app))
     record_progress("launching_sandbox", stage("launching_sandbox").progress_label, "Starting a fresh Modal sandbox...")

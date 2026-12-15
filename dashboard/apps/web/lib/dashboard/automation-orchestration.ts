@@ -293,7 +293,7 @@ export const DEMO_RUNS: Record<DemoRunKey, AutomationOrchestrationRun> = {
     orchestrator: {
       threadId: "thread:orc-7f3a91c2",
       model: "Codex · GPT-6.2 Sol",
-      signIn: "Factory Host / Work",
+      signIn: "Work",
       status: "running",
       plan: "Split by authority boundary: discover the writes, protect the migration, move the writer, update the readers, then verify.",
       rationale: "The route and transfer contracts are stable, so the orchestrator can parallelize discovery and keep the implementation behind it.",
@@ -327,7 +327,7 @@ export const DEMO_RUNS: Record<DemoRunKey, AutomationOrchestrationRun> = {
     orchestrator: {
       threadId: "thread:orc-7f3a91c2",
       model: "Codex · GPT-6.2 Sol",
-      signIn: "Factory Host / Work",
+      signIn: "Work",
       status: "waiting",
       plan: "Paused before the route tests: the migration shape is an operator decision, not an implementation detail.",
       rationale: "The orchestrator finished the write path and stopped rather than guessing how long the compatibility fields must survive.",
@@ -366,7 +366,7 @@ export const DEMO_RUNS: Record<DemoRunKey, AutomationOrchestrationRun> = {
     orchestrator: {
       threadId: "thread:orc-7f3a91c2",
       model: "Codex · GPT-6.2 Sol",
-      signIn: "Factory Host / Work",
+      signIn: "Work",
       status: "completed",
       plan: "All five subtasks completed; the route and transfer contracts stayed stable.",
       rationale: "The orchestrator kept discovery parallel, then serialized the authority move behind the migration test.",
@@ -595,7 +595,7 @@ export function orchestrationFromPayload(payload: AutomationCanvasPayload): Auto
     orchestrator: {
       threadId: source.orchestrator?.thread_id || run.thread_id || "—",
       model: source.orchestrator?.model || "T3 Code",
-      signIn: "Factory Host",
+      signIn: "Host-held Sign-in",
       status: status === "running" ? "running" : status === "needs_decision" ? "waiting" : status === "completed" ? "completed" : status === "cancelled" ? "cancelled" : "planning",
       plan: planPublished
         ? "The orchestrator published a phase plan; subagent threads are mapped to it."

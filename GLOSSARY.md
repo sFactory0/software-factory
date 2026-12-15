@@ -41,7 +41,7 @@ _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner das
 The area of the Factory Dashboard for creating and opening Builder Workspaces, where the operator selects a running Development Sandbox with the required Sandbox Features or launches a new one.
 
 **Providers**:
-The **Factory Settings → Integrations** section for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode), the Factory Host Sign-ins used by automations, and, for Codex and Claude, their Sandbox Claims.
+The **Factory Settings → Integrations** section for managing each Provider's Provider Accounts and their Sign-ins (Codex, Claude, Antigravity, and OpenCode), including the Sign-in Leases that hold them.
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
@@ -115,7 +115,7 @@ _Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for t
 The list at the top of the Builder and on the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 **Factory State Store**:
-The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Host Sign-ins, the runtime check queue, Decisions, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
+The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Sign-ins and their Sign-in Leases, the runtime check queue, Decisions, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
 _Avoid_: Factory store (unqualified), state volume
 
 **Decision**:
@@ -492,70 +492,61 @@ A named credential configuration used to select Modal access for factory operati
 _Avoid_: Unqualified profile, multi-profile configuration
 
 **Provider Account**:
-The external identity (a ChatGPT account, an Anthropic subscription, or a Google account) that a Sign-in authenticates. Several Sign-ins can belong to one Provider Account and then share its quota.
+The card for one external identity under a Provider: a ChatGPT account, an Anthropic subscription, or a Google account. It is named by that identity once the identity is known, and by the operator until then. It holds Sign-ins: zero or more for an exclusive Provider, and exactly one for a shared Provider. Sign-ins on one card authenticate the same identity and share its quota, and one identity cannot appear on two cards of the same Provider.
 _Avoid_: Unqualified account
 
 **Provider Attachment**:
-The binding of one Provider for one Development Sandbox to a credential source: a claimed Sign-in Pool profile on Modal, a leased Factory Host Sign-in on OpenShell or Docker Cloud, host-held Antigravity accounts or an OpenCode key, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206).
+The binding of one Provider for one Development Sandbox to a Sign-in Lease: the working copy of a leased exclusive Sign-in, the environment of a leased Shared Sign-in, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206, ADR 0214).
 _Avoid_: Profile mount, credential copy
 
 **Provider Plan**:
-The secret-free per-sandbox list of Provider Attachments and the files T3 Code needs, built from the Provider Registry and applied by one shared interpreter before T3 starts (ADR 0206).
+The secret-free per-sandbox list of Provider Attachments and the files T3 Code needs from them, built from the Provider Registry and applied by one shared interpreter before T3 starts (ADR 0206).
 _Avoid_: Provider config blob, startup copy
 
 **Provider Registry**:
-The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, automation driver, and whether it has a Sign-in Pool or a quota (ADR 0149).
+The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, automation driver, sharing mode (exclusive or shared), and whether it has a quota (ADR 0149, ADR 0214).
 _Avoid_: Provider list, Provider enum
 
 **Sign-in**:
-One saved credential for a Provider that sandboxes and factory operations can use, such as a Codex, Claude, Antigravity, or OpenCode Sign-in.
-_Avoid_: Unqualified profile
+One saved credential for one Provider inside one Provider Account. Codex, Claude, Antigravity, and OpenCode each have Sign-ins, named by their Provider. A Sign-in is unsigned until its first login. It is ready when it holds a verified credential, sign-in required when its refresh credential was revoked, and unknown when a held lease awaits recovery.
+_Avoid_: Unqualified profile, Codex Profile, Codex Credential Profile, Claude Profile, Claude Credential Profile, Antigravity Profile, OpenCode Profile, Factory Host Sign-in (replaced by Sign-in), Sign-in Pool (replaced by Sign-in Lease), Sandbox Claim (replaced by Sign-in Lease), Profile Pool, Profile group, profile allocator
 
-**Factory Host Sign-in**:
-A Codex or Claude Sign-in dedicated to Automation Runs on the Factory Host, independent of a Modal Profile's Sign-in Pool. It may authenticate the same Provider Account as another Sign-in and share that account's quota.
+**Exclusive Sign-in**:
+A Sign-in whose credential rotates, so that one consumer at a time may hold it (Codex and Claude). Each exclusive Sign-in needs its own login; a copy of a credential is not another Sign-in. A refreshed credential is saved back before the Sign-in is leased again.
+
+**Shared Sign-in**:
+The single Sign-in of a shared Provider (Antigravity and OpenCode), which any number of consumers may hold at once. A shared card holds exactly one. An OpenCode Shared Sign-in is a saved API key rather than a browser login.
+
+**Sign-in Lease**:
+One consumer's bounded use of one Sign-in. The consumers are a Modal sandbox, an OpenShell sandbox, a Docker Cloud sandbox, an Automation Run, the Quota Refresher, and a short host-side token refresh. A lease ends when its consumer releases it. A lease whose end cannot be confirmed is held, and a held exclusive lease leaves its Sign-in an Unknown Sign-in.
+
+**Automatic Sign-in Selection**:
+The choice a consumer makes when it does not name a Sign-in: the first eligible Sign-in of the Provider, ordered by its card's primary rank and then by creation order. A Sign-in is eligible when it is ready, not removal pending, not held by a login attempt and, if exclusive, not leased. An operator's **Set primary** moves a card to the front of that order.
+
+**Unknown Sign-in**:
+A Sign-in held because a lease could not be confirmed as saved or stopped, or because an exclusive lease outlived its time limit. It stays unavailable until an operator recovers it, which clears the held lease. The stored copy may then be older than the consumer's copy.
+
+**Sign-in Removal**:
+Removing a Sign-in or a Provider Account from Factory. A Sign-in marked removal pending receives no new lease at once, and it is deleted when its last active or held lease ends; removing the last Sign-in of an exclusive card removes the card. Removal forgets the Sign-in in Factory and never revokes the provider's authorization.
 
 **Device Sign-in**:
 A Codex Sign-in dedicated to one operator-selected device running a T3 Code Server, for coding work on that device. Each device has a separate Sign-in, which may authenticate the same Provider Account as other Sign-ins and share its quota.
 
-**Codex Sign-in**:
-One reusable ChatGPT sign-in session for the Codex Provider. Multiple Codex Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.
-_Avoid_: Codex Profile, Codex Credential Profile, Unqualified profile
-
 **Codex Login Attempt**:
 A bounded attempt to establish or replace one Codex Sign-in's saved ChatGPT login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
-
-**Claude Sign-in**:
-One reusable Anthropic sign-in session for the Claude Provider. Multiple Claude Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.
-_Avoid_: Claude Profile, Claude Credential Profile, Unqualified profile
 
 **Claude Login Attempt**:
 A bounded attempt to establish or replace one Claude Sign-in's saved Anthropic login through in-dashboard OAuth code submission. It retains its identity when the operator leaves and returns to the Factory Dashboard.
 
-**Sandbox Claim**:
-The recorded association between a Codex Sign-in or Claude Sign-in and the Development Sandbox using it. While held, the Sign-in cannot be used for login or by another sandbox. It is released when the sandbox ends, or by an operator's refresh once the sandbox is verifiably gone. Login and Quota Refresher holds are separate, time-limited reservations, not Sandbox Claims.
-_Avoid_: Sign-in owner, ownership
-
-**Sign-in Pool**:
-The Sign-ins A, B, and C of one Provider within one Modal Profile's environment, together with the holds placed on them: Sandbox Claims, and the time-limited Login Attempt and Quota Refresher reservations. A Sign-in has at most one such hold at a time. Antigravity and OpenCode Sign-ins are outside it.
-_Avoid_: Profile Pool, Profile group, profile allocator
-
-**Antigravity Sign-in**:
-One named, reusable Google sign-in session for the Antigravity Provider, shared across the whole Factory Host and its concurrent Development Sandboxes.
-_Avoid_: Antigravity Profile, Unqualified profile
-
 **Antigravity Login Attempt**:
 A bounded attempt to establish or replace one Antigravity Sign-in's saved Google login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
-
-**OpenCode Sign-in**:
-The single saved OpenCode Go API key used by the OpenCode Provider. Unlike the other Sign-ins, it is a saved API key rather than a browser login. It is host-wide, shared by concurrent Development Sandboxes and the Quota Refresher on one allowance, and has no Sandbox Claim.
-_Avoid_: OpenCode Profile, Unqualified profile
 
 **Writing Model**:
 The single AI model, chosen in Factory Settings, that drafts text for source-control writing and text generation in newly launched Development Sandboxes and for Issue Drafts. It has no fallback model.
 _Avoid_: Text Generation Model, Source Control Writer Model (these remain only as T3 Code setting names), Fallback Model
 
 **Quota Refresher**:
-The factory capability that checks provider quota windows on a schedule and, for each Provider whose Ping Setting is on, starts eligible unused windows with a Quota Ping. The operator can also run it on demand.
+The factory capability that checks provider quota windows on a schedule and, for each Provider whose Ping Setting is on, starts eligible unused windows with a Quota Ping. It takes a Sign-in Lease on an eligible Sign-in of each Provider Account it checks, and skips an account with none. The operator can also run it on demand.
 
 **Model Fallback**:
 The factory capability that continues an explicitly enrolled coding conversation on an operator-configured alternative after a confirmed provider quota limit. When its configured choices are exhausted, it waits for a known provider reset; without a reliable reset time, it remains paused.
@@ -670,7 +661,7 @@ A portable file of an operator's Factory Settings that another Factory Dashboard
 _Avoid_: Backup, config dump
 
 **Credentials Transfer**:
-A separate, passphrase-encrypted file that moves Connections and the host-held Antigravity and OpenCode Sign-ins from one Factory Dashboard to another. Codex and Claude Sign-ins stay with their Modal Profile, and the host-specific Factory Host connection is never transferred.
+A separate, passphrase-encrypted file that moves Connections and the Antigravity and OpenCode Sign-ins from one Factory Dashboard to another. Codex and Claude Sign-ins are not part of it, and the host-specific Factory Host connection is never transferred.
 _Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:

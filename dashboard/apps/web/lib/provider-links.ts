@@ -3,6 +3,9 @@
  * This module stays free of React and client hooks so a server page can redirect with the same URLs the UI uses.
  */
 
+/** Where an OpenCode Go API key is created, linked from its Sign-in. */
+export const OPENCODE_CONSOLE_URL = "https://opencode.ai/console";
+
 export const PROVIDERS_SETTINGS_SECTION = "providers";
 export const PROVIDERS_SETTINGS_PATH = `/settings?section=${PROVIDERS_SETTINGS_SECTION}`;
 

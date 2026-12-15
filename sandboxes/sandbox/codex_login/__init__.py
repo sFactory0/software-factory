@@ -1,6 +1,5 @@
-"""Dashboard Codex authentication: the Codex adapter's login flow and its operator API."""
+"""Codex sign-in: the device-code login flow that the unified Sign-in store runs for each Codex Sign-in."""
 
-from ._routes import login_router, set_login_dispatcher
-from ._worker import execute_login
+from ._flow import FLOW
 
-__all__ = ["login_router", "set_login_dispatcher", "execute_login"]
+__all__ = ["FLOW"]

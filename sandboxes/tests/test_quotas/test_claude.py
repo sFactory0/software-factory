@@ -1,14 +1,12 @@
-"""Claude B quota parsing, isolated ping, and reservation lifecycle."""
+"""Claude quota parsing, isolated ping, and the refresher's check on a leased Claude card."""
 
-from contextlib import nullcontext
-from datetime import datetime, timezone
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import httpx
 import pytest
 
+from quota_support import seed_card, synthetic_blobs
 from sandbox.quotas import _claude, _runner
 from sandbox.quotas._models import QuotaError, QuotaNumbers, Window
 
@@ -72,31 +70,16 @@ def test_ping_uses_haiku_and_only_temporary_profile_environment(tmp_path, monkey
     assert not Path(args.kwargs["env"]["HOME"]).exists()
 
 
-def test_runner_dispatches_claude_when_profile_volume_configured(monkeypatch):
-    from sandbox.quotas._models import Run
-    from sandbox.quotas._policy import QuotaPolicy
-    monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "profiles")
-    store = MagicMock()
-    store.profile_pool.side_effect = lambda provider: SimpleNamespace(configured=True, adapter=None)
-    run = Run(id="r", source="check", started_at=datetime.now(timezone.utc))
-    state = SimpleNamespace(active_run=run, policy=QuotaPolicy(), profiles=[])
-    store.get_quota_state.return_value = state
-    store.finish_quota_run.side_effect = lambda run: run
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles", lambda store=None: [])
-    monkeypatch.setattr(_runner._opencode, "signed_in", lambda _: False)  # The store here is a mock, not a real sign-in store.
-    quota = QuotaNumbers(five_hour=Window(remaining_pct=100), weekly=Window(remaining_pct=90))
-    codex = MagicMock()
-    codex.fetch_numbers.return_value = quota
-    claude = MagicMock()
-    claude.fetch_numbers.return_value = quota
-    monkeypatch.setattr(_runner._codex, "open_profile", lambda _: nullcontext(codex))
-    monkeypatch.setattr(_runner._claude, "open_profile", lambda _: nullcontext(claude))
-    result = _runner.execute_refresh(store, run)
-    assert result.status == "ok"
-    assert [(row.provider, row.profile, row.action) for row in result.profiles] == [
-        ("codex", "B", "check_only"), ("claude", "B", "check_only"),
+def test_a_claude_card_is_checked_on_its_leased_credentials_and_configuration(store, signs, scripted):
+    original = synthetic_blobs("claude")
+    seed_card(signs, "codex", "Work", identity="work@example.test")
+    seed_card(signs, "claude", "Main", identity="main@example.test")
+    state = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert state.last_run.status == "ok"
+    assert [(row.provider, row.display_name, row.action) for row in state.profiles] == [
+        ("codex", "Work", "check_only"), ("claude", "Main", "check_only"),
     ]
-    assert result.profiles[1].quota == quota
-    claude.fetch_numbers.assert_called_once()
-    claude.ping.assert_not_called()
-
+    assert state.profiles[1].quota == QuotaNumbers(five_hour=Window(remaining_pct=100), weekly=Window(remaining_pct=50))
+    assert scripted.constructed("claude") == [(original[".credentials.json"], original[".claude.json"])]
+    scripted.mocks["claude"].fetch_numbers.assert_called_once()
+    scripted.mocks["claude"].ping.assert_not_called()

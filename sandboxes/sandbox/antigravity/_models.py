@@ -1,9 +1,13 @@
-"""Private host credentials and explicitly redacted account views."""
+"""The Antigravity credential: the JSON in the Sign-in's one blob (``credentials.json``), and the clock it is judged by."""
 
+from collections.abc import Mapping
 from datetime import datetime, timezone
-from typing import Literal
 
 from pydantic import BaseModel, Field
+
+from sandbox.providers import sign_in_blob_names
+
+(BLOB,) = sign_in_blob_names("antigravity")
 
 
 def now() -> float:
@@ -11,49 +15,23 @@ def now() -> float:
 
 
 class Credentials(BaseModel):
-    access_token: str = ""
-    refresh_token: str
+    """The blob's JSON. ``repr=False`` keeps each token and secret out of tracebacks and logs."""
+
+    access_token: str = Field(default="", repr=False)
+    refresh_token: str = Field(repr=False)
     expires_at: float = 0
     client_id: str
-    client_secret: str
+    client_secret: str = Field(repr=False)
 
 
-class Attempt(BaseModel):
-    id: str
-    status: Literal["starting", "waiting", "completing", "success", "error", "cancelled", "expired"] = "starting"
-    authorization_url: str | None = None
-    expires_at: float
-    error: str | None = None
-
-    @property
-    def active(self) -> bool:
-        return self.status in {"starting", "waiting", "completing"}
+def credentials_of(files: Mapping[str, bytes]) -> Credentials:
+    """The credentials a lease holds. A blob that cannot be read means the Sign-in must be signed in again."""
+    try:
+        return Credentials.model_validate_json(files[BLOB])
+    except (KeyError, ValueError):
+        raise ValueError("The saved Antigravity credentials are unreadable. Sign in again.") from None
 
 
-class Account(BaseModel):
-    id: str
-    name: str
-    instance_id: str
-    quota_key: str
-    subject: str | None = None
-    email: str | None = None
-    credentials: Credentials | None = None
-    sign_in_required: bool = False
-    version: int = 0
-    attempt: Attempt | None = None
-    imported: bool = False
-
-
-class State(BaseModel):
-    initialized: bool = False
-    accounts: list[Account] = Field(default_factory=list)
-    used_instances: list[str] = Field(default_factory=list)
-
-
-def public_account(row: Account) -> dict:
-    attempt = row.attempt.model_dump() if row.attempt else None
-    return {
-        "id": row.id, "name": row.name, "instance_id": row.instance_id,
-        "email": row.email, "signed_in": bool(row.credentials) and not row.sign_in_required,
-        "sign_in_required": row.sign_in_required, "attempt": attempt,
-    }
+def blob_of(credentials: Credentials) -> dict[str, bytes]:
+    """The files a save writes: exactly the Provider's blob names."""
+    return {BLOB: credentials.model_dump_json().encode("utf-8")}
