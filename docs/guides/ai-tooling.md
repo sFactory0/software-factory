@@ -28,6 +28,10 @@ Credential entries show names, `set`/`unset`, and the owning surface, never valu
 
 Unknown facts are printed under **Unknowns** rather than guessed. A missing launch record, a checkout outside Git, or an old record without `target_dir` appears there. A Filesystem Snapshot captured before this tool was staged keeps its older `check-sf`; the new report is available in shells from images built after the change.
 
+### View context in the Factory Dashboard
+
+On the Sandboxes page, each running Modal sandbox has a **View context** action (`GET /api/sandboxes/{id}/context`). It shows what that sandbox holds now: the installed `workstation.json` and `workstation.md`; the Workstation Context block in each managed agent instruction file (`/etc/claude-code/CLAUDE.md` for Claude and `/etc/codex/config.toml` for Codex), marked as matching, differing from, or missing relative to the stored context; and this report, run as `check-sf --context --json` from the sandbox's main checkout. It is read again on **Refresh** and is never polled. Nothing is written in the sandbox. A sandbox launched before these files were written shows them as not installed. Docker Cloud, OpenShell and Trusted Device sandboxes do not offer the action.
+
 ## 1. T3 Code Server
 
 Every new Development Sandbox includes the T3 Code server:
@@ -155,7 +159,7 @@ Automation Runs receive the compiled agent files at run start through read-only 
 
 Saved provider logins are managed in **Factory Dashboard → Settings → Providers**, which has one tab per Provider, selected by `/settings?section=providers&provider=codex|claude|antigravity|opencode` (default `codex`). Each tab lists the Provider's **Provider Accounts** as cards. A card is one external identity, a ChatGPT account, an Anthropic subscription, or a Google account, named by that identity once it is known. A card holds **Sign-ins**. Codex and Claude cards hold one or more exclusive Sign-ins, named Sign-in 1, Sign-in 2, and so on. Antigravity and OpenCode cards hold exactly one shared Sign-in. The word "profile" always means a **Modal Profile**.
 
-Every Sign-in is held on the Factory Host. A sandbox, an Automation Run, the Quota Refresher, or a short host-side refresh uses a Sign-in only through a lease, and an exclusive Sign-in serves one lease at a time. Sign-ins are host-wide, so the Provider tabs show no Modal Profile selector. See [ADR 0213](../adr/0213-sign-ins-are-held-on-the-factory-host-and-leased.md), which supersedes the storage decisions of [ADR 0204](../adr/0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md).
+Every Sign-in is held on the Factory Host. A sandbox, an Automation Run, the Quota Refresher, or a short host-side refresh uses a Sign-in only through a lease, and an exclusive Sign-in serves one lease at a time. Sign-ins are host-wide, so the Provider tabs show no Modal Profile selector. See [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md), which supersedes the storage decisions of [ADR 0204](../adr/0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md).
 
 Card actions are **Add account**, which creates a card with its first Sign-in and starts that Sign-in's login; **Rename**; **Set primary**, which moves the card to the front of automatic selection; and **Remove**. Sign-in actions are **Sign in** or **Sign in again** (login), **Add sign-in** (exclusive Sign-ins, once the card has an identity), **Rename**, **Remove**, **Recover** (only when a Sign-in is unknown), and **Check** (where the Provider has a check). Sign-in states shown are Ready, Not signed in, Signing in, Sign-in required, Unknown (held), Removal pending, In use by a consumer (exclusive), and Shared by N consumers (shared). See [Sign-in leases and removal](#sign-in-leases-and-removal).
 
@@ -226,13 +230,13 @@ Open **Factory Dashboard → Settings → Providers → Claude** (`/settings?sec
 
 The same identity rules as Codex apply: a duplicate account is refused, a mismatched account keeps the previous credentials, and a Sign-in in use cannot be signed in again. A sandbox that leases a Claude Sign-in mounts its working copy at the Claude config home (`/root/.claude-profile`, `CLAUDE_CONFIG_DIR`), so a rotating OAuth refresh token is never used by two sandboxes at once.
 
-Inside a sandbox, `claudeprofile current`, `claudeprofile login`, and `claudeprofile status` work as they do for Codex: `current` names the leased Sign-in, `login` saves to the leased working copy, and `status` reports the local login. See the [CLI utility reference](../guides/cli.md#in-sandbox-claude-sign-in-utility) and [ADR 0213](../adr/0213-sign-ins-are-held-on-the-factory-host-and-leased.md).
+Inside a sandbox, `claudeprofile current`, `claudeprofile login`, and `claudeprofile status` work as they do for Codex: `current` names the leased Sign-in, `login` saves to the leased working copy, and `status` reports the local login. See the [CLI utility reference](../guides/cli.md#in-sandbox-claude-sign-in-utility) and [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md).
 
 ### Antigravity Sign-ins
 
 Open **Factory Dashboard → Settings → Providers → Antigravity** (`/settings?section=providers&provider=antigravity`) and choose **Add account**. Choose **Sign in**, open the Google authorization link, and paste either the authorization code or the final `https://antigravity.google/oauth-callback` URL into the card. Factory uses the pinned native CLI's PKCE flow in an isolated temporary directory, verifies the saved credentials and Google identity, and saves them on the Factory Host. Login does not send a model request or depend on the quota endpoint.
 
-Each Antigravity card holds one shared Sign-in. Every launch, Automation Run, and the Quota Refresher can use it at once. A launch receives the credential as the `ANTIGRAVITY_TOKENS` launch environment, a copy that is never saved back. Shared use across concurrent sandboxes awaits live verification, recorded in [ADR 0213](../adr/0213-sign-ins-are-held-on-the-factory-host-and-leased.md).
+Each Antigravity card holds one shared Sign-in. Every launch, Automation Run, and the Quota Refresher can use it at once. A launch receives the credential as the `ANTIGRAVITY_TOKENS` launch environment, a copy that is never saved back. Shared use across concurrent sandboxes awaits live verification, recorded in [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md).
 
 The pinned CLI's published OAuth client is a repository constant (`sandboxes/shared/antigravity_client.py`), so there is nothing to configure before logging in. Factory checks the client binding and refuses mismatched credentials. At host startup, existing `ANTIGRAVITY_TOKENS` entries import once, preserving their names and provider IDs. Invalid or colliding entries must be corrected before import can complete. After import, the database is authoritative even when every Sign-in has been removed; changing the old environment variable does not modify saved Sign-ins. Back up `factory.db` with the same care as other host-held credentials.
 

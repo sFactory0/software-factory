@@ -37,7 +37,7 @@ entries:
     summary: "A Development Sandbox that OpenShell's Docker driver runs on a qualified Linux x86_64 Trusted Device, selected with `--backend openshell`."
     code: ["sandboxes/sandbox/openshell", "sandboxes/shared/openshell-policy.yaml", "sandboxes/shared/openshell-startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0213"]
+    adrs: ["0189", "0201", "0202", "0206", "0214"]
     terms: ["OpenShell Sandbox", "Sandbox Backend", "Trusted Device"]
     related: ["run-development-sandbox-environment-image", "run-shared-base-image", "run-docker-cloud-sandbox", "reg-launch-options"]
 
@@ -47,7 +47,7 @@ entries:
     summary: "A Development Sandbox that Docker's Agentic Platform runs in Docker's cloud, selected with `--backend docker`; Docker deletes it at a fixed 24-hour deadline, and the Factory Host reaches it through Docker's REST API."
     code: ["sandboxes/sandbox/docker", "sandboxes/sandbox/launcher.py"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0210", "0213"]
+    adrs: ["0189", "0201", "0202", "0206", "0210", "0214"]
     terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection"]
     related: ["run-development-sandbox-environment-image", "run-shared-base-image", "run-openshell-sandbox", "reg-launch-options"]
 
@@ -157,7 +157,7 @@ entries:
     summary: "The factory-maintained starting filesystem that Standard, VM, OpenShell and Docker Cloud Development Sandboxes all launch from, declared in the Image Manifest."
     code: ["sandboxes/shared/image", "sandboxes/shared/startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0213"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214"]
     terms: ["Shared Base Image", "Image Manifest"]
     related: ["reg-image-manifest", "run-development-sandbox-environment-image"]
 
@@ -167,7 +167,7 @@ entries:
     summary: "The one published OCI image that Modal, Docker Cloud and OpenShell Development Sandboxes pull by digest, built by a manual workflow dispatch."
     code: [".github/workflows/openshell-image.yml", "sandboxes/sandbox/openshell/_image.py", "sandboxes/shared/image"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0213"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214"]
     terms: ["Development Sandbox Environment Image"]
     related: ["run-openshell-sandbox", "run-docker-cloud-sandbox", "run-shared-base-image", "reg-image-manifest"]
 
@@ -187,7 +187,7 @@ entries:
     summary: "The OpenAI coding agent that T3 Code runs in Development Sandboxes and Automation Runs, with its Sign-ins leased from the Factory Host store."
     code: ["sandboxes/sandbox/codex_login", "sandboxes/sandbox/codex_profiles.py"]
     docs: ["docs/guides/ai-tooling.md", "docs/guides/control-plane.md"]
-    adrs: ["0077", "0117", "0204", "0206", "0213"]
+    adrs: ["0077", "0117", "0204", "0206", "0214"]
     terms: ["Codex Provider", "Sign-in Lease"]
     related: ["run-t3-code-server", "reg-provider-registry"]
 
@@ -197,7 +197,7 @@ entries:
     summary: "The Anthropic Claude Code agent that T3 Code runs in Development Sandboxes and Automation Runs, with its Sign-ins leased from the Factory Host store."
     code: ["sandboxes/sandbox/claude_login", "sandboxes/sandbox/claude_profiles.py", "sandboxes/shared/image/manifest.yaml"]
     docs: ["docs/guides/ai-tooling.md", "docs/guides/control-plane.md"]
-    adrs: ["0117", "0125", "0204", "0206", "0213"]
+    adrs: ["0117", "0125", "0204", "0206", "0214"]
     terms: ["Claude Provider", "Sign-in Lease"]
     related: ["run-t3-code-server", "reg-provider-registry"]
 
@@ -207,7 +207,7 @@ entries:
     summary: "The Google Gemini agent that T3 Code runs through a bundled Antigravity ACP service, using accounts held on the Factory Host."
     code: ["sandboxes/sandbox/antigravity", "sandboxes/shared/antigravity_client.py"]
     docs: ["docs/guides/ai-tooling.md", "docs/guides/control-plane.md"]
-    adrs: ["0035", "0075", "0076", "0204", "0206", "0213"]
+    adrs: ["0035", "0075", "0076", "0204", "0206", "0214"]
     terms: ["Antigravity Provider"]
     related: ["run-t3-code-server", "reg-provider-registry"]
 

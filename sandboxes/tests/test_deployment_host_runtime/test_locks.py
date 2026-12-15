@@ -25,9 +25,9 @@ def _pin(port: int) -> str:
 
 def _deployment_values():
     return {
-        "RESOURCE_PLANE_SSH_HOST": HOST,
-        "RESOURCE_PLANE_SSH_PORT": "2222",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "private-key",
+        "FACTORY_HOST_SSH_HOST": HOST,
+        "FACTORY_HOST_SSH_PORT": "2222",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "private-key",
         FACTORY_HOST_KNOWN_HOSTS: _pin(2222),
     }
 

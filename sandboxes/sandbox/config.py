@@ -25,6 +25,7 @@ DEFAULT_SNAPSHOT_TIMEOUT = 180
 FACTORY_DEFAULT_TIMEZONE = "Asia/Kolkata"
 DEFAULT_TIMEZONE = os.environ.get("DEFAULT_TIMEZONE") or os.environ.get("TZ") or FACTORY_DEFAULT_TIMEZONE
 
+from sandbox import host_ssh
 from sandbox.bootstrap_config import DEPLOYMENT_KEYS, deployment_values
 
 CONTROL_PLANE_SECRET_KEYS = tuple(sorted(DEPLOYMENT_KEYS))
@@ -336,11 +337,11 @@ def collect_control_plane_secrets_dict(
         if val and key not in secrets:
             secrets[key] = val
 
-    if not secrets.get("RESOURCE_PLANE_SSH_PRIVATE_KEY"):
+    if not secrets.get(host_ssh.PRIVATE_KEY):
         raw_ssh_key = (
-            secrets.get("RESOURCE_PLANE_SSH_KEY")
-            or (env.get("RESOURCE_PLANE_SSH_KEY") if env is not None else None)
-            or os.environ.get("RESOURCE_PLANE_SSH_KEY")
+            host_ssh.read(secrets, host_ssh.KEY)
+            or host_ssh.read(env, host_ssh.KEY)
+            or host_ssh.read(os.environ, host_ssh.KEY)
         )
         if raw_ssh_key and raw_ssh_key.strip():
             key_path = Path(raw_ssh_key.strip()).expanduser()
@@ -349,6 +350,6 @@ def collect_control_plane_secrets_dict(
             if key_path.is_file():
                 key_text = key_path.read_text(encoding="utf-8")
                 if key_text.strip():
-                    secrets["RESOURCE_PLANE_SSH_PRIVATE_KEY"] = key_text
+                    secrets[host_ssh.PRIVATE_KEY] = key_text
 
-    return secrets
+    return host_ssh.canonicalize(secrets)

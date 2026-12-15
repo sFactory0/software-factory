@@ -199,9 +199,10 @@ def is_read_only_http_request(method: str, path: str) -> bool:
             return bool(middle) and "/" not in middle
     if path.startswith("/api/t3-usage/files/") and len(path) > len("/api/t3-usage/files/"):
         return True
-    if path.startswith("/api/sandboxes/") and path.endswith("/t3-links"):
-        middle = path[len("/api/sandboxes/") : -len("/t3-links")]
-        return bool(middle) and "/" not in middle
+    for suffix in ("/t3-links", "/context"):
+        if path.startswith("/api/sandboxes/") and path.endswith(suffix):
+            middle = path[len("/api/sandboxes/") : -len(suffix)]
+            return bool(middle) and "/" not in middle
     return False
 
 

@@ -107,6 +107,49 @@ export const HostT3LinksResponseSchema = z.object({
 });
 export type HostT3LinksResponse = z.infer<typeof HostT3LinksResponseSchema>;
 
+/** How an agent's managed instruction copy of the Workstation Context compares with the stored context (ADR 0189). */
+export const InstructionCopyStateSchema = z.enum(["matches", "differs", "no_block", "file_missing", "unknown"]);
+export type InstructionCopyState = z.infer<typeof InstructionCopyStateSchema>;
+
+/**
+ * `GET /api/sandboxes/{id}/context`: what a running Modal sandbox holds now (View context, ADR 0190).
+ * The document and report stay raw so "copy JSON" keeps every field; the viewer narrows the fields it shows.
+ */
+export const SandboxContextResponseSchema = z.object({
+  sandbox_id: z.string(),
+  available: z.boolean(),
+  reason: z.string().nullable().optional(),
+  observed_at: z.string().nullable().optional(),
+  inspected_from: z.string().nullable().optional(),
+  workstation: z
+    .object({
+      document: z.record(z.string(), z.unknown()).nullable().optional(),
+      markdown: z.string().nullable().optional(),
+      error: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+  instructions: z
+    .array(
+      z.object({
+        agent: z.string(),
+        path: z.string(),
+        state: InstructionCopyStateSchema,
+        markdown: z.string().nullable().optional(),
+        error: z.string().nullable().optional(),
+      }),
+    )
+    .default([]),
+  orientation: z
+    .object({
+      report: z.record(z.string(), z.unknown()).nullable().optional(),
+      error: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+});
+export type SandboxContextResponse = z.infer<typeof SandboxContextResponseSchema>;
+
 export const SandboxCostSchema = z.object({
   sandbox_id: z.string(),
   profile: z.string().nullable().optional(),

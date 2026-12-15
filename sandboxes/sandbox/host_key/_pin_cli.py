@@ -34,7 +34,7 @@ def create_parser() -> argparse.ArgumentParser:
         "pin",
         help="Fetch the Factory Host's SSH host keys, show their fingerprints and pin them once you confirm.",
         description=(
-            "Fetches the public SSH host keys of the Factory Host (RESOURCE_PLANE_SSH_HOST and _PORT) without trusting "
+            "Fetches the public SSH host keys of the Factory Host (FACTORY_HOST_SSH_HOST and _PORT) without trusting "
             "them and prints each one's SHA256 fingerprint. Nothing is written until you confirm. The confirmed keys "
             "are saved on this machine and stored in the Factory Config Store, so every machine gets them without "
             "asking again."

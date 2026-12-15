@@ -97,7 +97,7 @@ entries:
     summary: "The OpenAI device-code login that saves a Codex Sign-in to the Factory Host store, driven by the Factory Backend over the pinned Codex CLI's RPC protocol."
     code: [sandboxes/sandbox/codex_login/, sandboxes/sandbox/sign_ins/]
     docs: [docs/guides/ai-tooling.md]
-    adrs: ["0077", "0117", "0204", "0206", "0213"]
+    adrs: ["0077", "0117", "0204", "0206", "0214"]
     terms: [Codex Provider, Sign-in, Codex Login Attempt]
     related: [auth-sign-in-store, auth-device-sign-in]
 
@@ -107,7 +107,7 @@ entries:
     summary: "The Anthropic OAuth PKCE login, completed when the operator pastes the returned code, that saves Claude credential files to the Factory Host store for a Claude Provider."
     code: [sandboxes/sandbox/claude_login/, sandboxes/sandbox/sign_ins/]
     docs: [docs/guides/ai-tooling.md, docs/guides/cli.md]
-    adrs: ["0147", "0204", "0206", "0213"]
+    adrs: ["0147", "0204", "0206", "0214"]
     terms: [Claude Provider, Sign-in, Claude Login Attempt]
     related: [auth-sign-in-store, auth-codex-sign-in]
 
@@ -117,7 +117,7 @@ entries:
     summary: "The Google sign-in run through the pinned native Antigravity CLI in an isolated directory, completed when the operator pastes the authorization code or callback URL, with the resulting account saved to the Factory Host store."
     code: [sandboxes/sandbox/antigravity/]
     docs: [docs/guides/ai-tooling.md]
-    adrs: ["0035", "0076", "0204", "0206", "0213"]
+    adrs: ["0035", "0076", "0204", "0206", "0214"]
     terms: [Antigravity Provider, Shared Sign-in, Antigravity Login Attempt]
     related: [auth-sign-in-store]
 
@@ -127,7 +127,7 @@ entries:
     summary: "A verified OpenCode Go key, imported once from the environment and then managed as the single Shared Sign-in of OpenCode in the Factory Host store, with no browser login."
     code: [sandboxes/sandbox/opencode/]
     docs: [docs/guides/ai-tooling.md, docs/reference/environment.md]
-    adrs: ["0126", "0204", "0206", "0213"]
+    adrs: ["0126", "0204", "0206", "0214"]
     terms: [OpenCode Provider, Shared Sign-in]
     related: [auth-sign-in-store]
 
@@ -137,7 +137,7 @@ entries:
     summary: "The Factory Host's store of every LLM Sign-in, with its Provider Accounts, leases and removals, so sandboxes, Automation Runs, the Quota Refresher and short host refreshes lease one saved copy of each credential."
     code: [sandboxes/sandbox/sign_ins/, sandboxes/sandbox/sign_in_consumers/]
     docs: [docs/guides/ai-tooling.md, docs/reference/credentials.md]
-    adrs: ["0147", "0204", "0206", "0213"]
+    adrs: ["0147", "0204", "0206", "0214"]
     terms: [Sign-in, Provider Account, Sign-in Lease, Automation Run, Factory Host]
     related: [auth-codex-sign-in, auth-claude-sign-in, auth-antigravity-sign-in, auth-opencode-sign-in]
 
@@ -147,7 +147,7 @@ entries:
     summary: "A Codex login performed on one operator-selected Trusted Device through its own T3 Code Server, with the reusable credential kept on that device rather than imported by the Factory."
     code: [sandboxes/sandbox/device_signins/, sandboxes/sandbox/t3_device_client/]
     docs: [docs/guides/ai-tooling.md, dashboard/README.md]
-    adrs: ["0163", "0204", "0205", "0206", "0213"]
+    adrs: ["0163", "0204", "0205", "0206", "0214"]
     terms: [Device Sign-in, Trusted Device, T3 Connect Account]
     related: [auth-codex-sign-in, auth-t3-connect-account, auth-trusted-device-enrollment]
 
@@ -187,7 +187,7 @@ entries:
     summary: "An operator-approved T3 Code computer is paired, its SSH public key is added to the Factory Host, and Factory then runs its commands over Tailscale SSH."
     code: [sandboxes/sandbox/trusted_devices/_service.py, sandboxes/sandbox/trusted_devices/_host_access.py, sandboxes/sandbox/trusted_devices/_ssh.py, sandboxes/sandbox/trusted_devices/_transport.py, sandboxes/sandbox/trusted_devices/_tailscale_connect.py, sandboxes/sandbox/trusted_devices/_tailnet.py]
     docs: [docs/guides/ai-tooling.md, docs/guides/control-plane.md, docs/architecture/runtimes.md]
-    adrs: ["0186", "0189", "0201", "0202", "0205", "0206", "0213"]
+    adrs: ["0186", "0189", "0201", "0202", "0205", "0206", "0214"]
     terms: [Trusted Device, Pairing URL, Tailscale Connection]
     related: [auth-tailnet-host-sign-in, auth-trusted-device-access-token, auth-trusted-device-bundle, auth-factory-host-ssh-key]
 

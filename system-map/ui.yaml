@@ -32,7 +32,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/local-factory.md"
-    adrs: ["0131", "0145", "0204", "0206", "0209", "0213"]
+    adrs: ["0131", "0145", "0204", "0206", "0209", "0214"]
     terms: ["Local Factory", "Setup Checklist", "Connection", "Providers"]
     related: ["ui-factory-builder-page", "ui-factory-settings-page", "ui-settings-connection-components"]
 
@@ -50,7 +50,7 @@ entries:
       - "docs/guides/control-plane.md"
     adrs: ["0047", "0049", "0133", "0150", "0161", "0166"]
     terms: ["Development Sandbox", "Sandbox Features", "Modal Workspace"]
-    related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-t3-connect-components"]
+    related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-sandbox-context-components", "ui-t3-connect-components"]
 
   - id: ui-factory-snapshots-page
     name: Snapshot Registry
@@ -122,7 +122,7 @@ entries:
       - "dashboard/apps/web/components/settings/providers-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0117", "0125", "0126", "0204", "0206", "0213"]
+    adrs: ["0117", "0125", "0126", "0204", "0206", "0214"]
     terms: ["Providers", "Provider Registry", "Sign-in"]
     related: ["ui-provider-sign-in-components", "ui-device-sign-in-components", "ui-settings-section-components"]
 
@@ -246,7 +246,7 @@ entries:
   - id: ui-factory-shell
     name: Factory Dashboard shell
     kind: shell
-    summary: "The root layout, header with page navigation, search and service links, and the Basic-auth middleware that wrap every Factory Dashboard page."
+    summary: "The root layout, header with page navigation, search, service links and install affordance, the PWA manifest, icons and offline service worker, and the Basic-auth middleware that wrap every Factory Dashboard page."
     code:
       - "dashboard/apps/web/app/layout.tsx"
       - "dashboard/apps/web/components/dashboard-shell.tsx"
@@ -254,14 +254,20 @@ entries:
       - "dashboard/apps/web/components/quota-indicator.tsx"
       - "dashboard/apps/web/components/quota-provider.tsx"
       - "dashboard/apps/web/components/instance-role.tsx"
+      - "dashboard/apps/web/components/pwa"
       - "dashboard/apps/web/lib/factory-links.ts"
+      - "dashboard/apps/web/lib/pwa"
       - "dashboard/apps/web/hooks/use-factory-versions.ts"
       - "dashboard/apps/web/lib/env.ts"
       - "dashboard/apps/web/middleware.ts"
+      - "dashboard/apps/web/app/manifest.ts"
+      - "dashboard/apps/web/public/sw.js"
+      - "dashboard/apps/web/public/offline.html"
+      - "dashboard/apps/web/public/icons"
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213"]
     terms: ["Factory Dashboard", "Resources Dashboard", "Deployment Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
@@ -345,7 +351,7 @@ entries:
       - "dashboard/apps/web/components/local-factory-status-notice.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0117", "0125", "0126", "0204", "0206", "0213"]
+    adrs: ["0117", "0125", "0126", "0204", "0206", "0214"]
     terms: ["Provider Account", "Sign-in", "Exclusive Sign-in", "Shared Sign-in", "Sign-in Lease", "Unknown Sign-in", "Sign-in Removal"]
     related: ["ui-factory-providers-route"]
 
@@ -606,6 +612,21 @@ entries:
     adrs: ["0049", "0118", "0150", "0161", "0166"]
     terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
     related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
+
+  - id: ui-sandbox-context-components
+    name: Sandbox context viewer
+    kind: component-family
+    summary: "The View context dialog that a running Modal sandbox's card or row opens, showing the Workstation Context the sandbox holds, each agent's instruction copy compared with it, and the check-sf orientation report, read again on Refresh."
+    code:
+      - "dashboard/apps/web/components/modals/sandbox-context-modal.tsx"
+      - "dashboard/apps/web/components/sandbox-context-view.tsx"
+      - "dashboard/apps/web/lib/sandbox-context.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/ai-tooling.md"
+    adrs: ["0189", "0190", "0206"]
+    terms: ["Workstation Context", "Development Sandbox"]
+    related: ["ui-factory-sandboxes-page", "ui-sandbox-dialog-components"]
 
   - id: ui-sandbox-inventory-components
     name: Sandbox inventory components

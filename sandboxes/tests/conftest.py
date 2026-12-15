@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
+from sandbox import host_ssh
 from sandbox.apps._store import set_default_store
 
 
@@ -25,6 +26,7 @@ def isolate_factory_state_db(tmp_path, monkeypatch):
         "T3_USAGE_WRITER_ID",
         "EXA_API_KEY",
         "CONTEXT7_API_KEY",
+        *host_ssh.ALL_NAMES,
     ):
         monkeypatch.delenv(key, raising=False)
     set_default_store(None)

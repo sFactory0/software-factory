@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { ModalProfileScope } from "@/components/provider-tabs";
 import { useInstanceRole } from "@/components/instance-role";
+import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { QuotaIndicator } from "@/components/quota-indicator";
 import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
 import { useDecisions, useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
@@ -141,7 +142,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-clip">
-      <header className="border-b border-hairline bg-surface-soft/95 backdrop-blur sticky top-0 z-30">
+      <header data-dashboard-header className="border-b border-hairline bg-surface-soft/95 backdrop-blur sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-3">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -329,6 +330,8 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                 </div>
               )}
             </div></ModalProfileScope>}
+
+            <InstallAppButton />
 
             {showServicesDrawer && (
               <div ref={servicesMenuRef} className="relative lg:hidden flex-shrink-0">

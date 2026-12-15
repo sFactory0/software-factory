@@ -496,7 +496,7 @@ The card for one external identity under a Provider: a ChatGPT account, an Anthr
 _Avoid_: Unqualified account
 
 **Provider Attachment**:
-The binding of one Provider for one Development Sandbox to a Sign-in Lease: the working copy of a leased exclusive Sign-in, the environment of a leased Shared Sign-in, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206, ADR 0213).
+The binding of one Provider for one Development Sandbox to a Sign-in Lease: the working copy of a leased exclusive Sign-in, the environment of a leased Shared Sign-in, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206, ADR 0214).
 _Avoid_: Profile mount, credential copy
 
 **Provider Plan**:
@@ -504,7 +504,7 @@ The secret-free per-sandbox list of Provider Attachments and the files T3 Code n
 _Avoid_: Provider config blob, startup copy
 
 **Provider Registry**:
-The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, automation driver, sharing mode (exclusive or shared), and whether it has a quota (ADR 0149, ADR 0213).
+The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, automation driver, sharing mode (exclusive or shared), and whether it has a quota (ADR 0149, ADR 0214).
 _Avoid_: Provider list, Provider enum
 
 **Sign-in**:

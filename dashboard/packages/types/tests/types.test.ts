@@ -12,6 +12,7 @@ import {
   SandboxCostSchema,
   SandboxCostsResponseSchema,
   SandboxSummarySchema,
+  SandboxContextResponseSchema,
   SandboxT3LinksResponseSchema,
   ToolsReportSchema,
   ScratchpadCatalogResponseSchema,
@@ -292,6 +293,26 @@ describe("@dashboard/types Zod contracts", () => {
     expect(linksResponse.links).toHaveLength(3);
     expect(() =>
       T3PairingLinkEntrySchema.parse({ url: "https://t3.modal.host", status: "revoked" }),
+    ).toThrow();
+  });
+
+  it("parses a sandbox's View context and rejects an instruction-copy state the viewer does not know", () => {
+    const parsed = SandboxContextResponseSchema.parse({
+      sandbox_id: "sb-1",
+      available: true,
+      observed_at: "2026-12-15T10:00:00Z",
+      workstation: { document: { kind: "modal-vm-sandbox" }, markdown: "## Workstation Context\n", error: null },
+      orientation: { report: { schema: 1, unknown_future_field: true }, error: null },
+    });
+    expect(parsed.instructions).toEqual([]);
+    expect(parsed.orientation?.report).toEqual({ schema: 1, unknown_future_field: true });
+
+    expect(() =>
+      SandboxContextResponseSchema.parse({
+        sandbox_id: "sb-1",
+        available: true,
+        instructions: [{ agent: "claude", path: "/etc/claude-code/CLAUDE.md", state: "stale" }],
+      }),
     ).toThrow();
   });
 

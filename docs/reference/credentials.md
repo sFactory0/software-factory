@@ -2,7 +2,7 @@
 
 This page names each credential the factory reads, the surface that owns it, and who may hold it. Read it before naming a credential or moving one. Check the set or unset state of each name with `modal-sandbox doctor credentials`, which never prints a value.
 
-The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: they are the host's deploy credentials, not a database host. Read the map below before guessing a name, then run `modal-sandbox doctor credentials` to see each name and its `set`/`unset` state (never a value). Credentials whose location says Host Configuration live in the Factory Host's `factory.db`; on an operator machine the process environment and factory-root `.env` are the fallback.
+The Factory Host's SSH settings use the `FACTORY_HOST_SSH_*` names. The old `RESOURCE_PLANE_SSH_*` names and `DEPLOYMENT_HOST_SSH_*` overrides remain accepted as compatibility aliases during migration. Read the map below before guessing a name, then run `modal-sandbox doctor credentials` to see each name and its `set`/`unset` state (never a value). Credentials whose location says Host Configuration live in the Factory Host's `factory.db`; on an operator machine the process environment and factory-root `.env` are the fallback.
 
 ## Credential map
 
@@ -11,10 +11,10 @@ The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: the
 
 | Credential | Purpose | Lives in | Who may hold it |
 | :--- | :--- | :--- | :--- |
-| `RESOURCE_PLANE_SSH_HOST` (fallback `DEPLOYMENT_HOST_SSH_HOST`) | Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Copied into the Deployment Backend's protected configuration snapshot. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
-| `RESOURCE_PLANE_SSH_USER` (fallback `DEPLOYMENT_HOST_SSH_USER`) | SSH user for Factory Host commands. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `root`. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
-| `RESOURCE_PLANE_SSH_PORT` (fallback `DEPLOYMENT_HOST_SSH_PORT`) | SSH port for Factory Host commands. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `22`. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
-| `RESOURCE_PLANE_SSH_KEY` (fallback `RESOURCE_PLANE_SSH_PRIVATE_KEY`, `DEPLOYMENT_HOST_SSH_KEY`) | Path to the Factory Host SSH private key; `RESOURCE_PLANE_SSH_PRIVATE_KEY` is the resolved key material a Deployment Backend worker reads. | Factory-root `.env` for the bootstrap path, normally `.secrets/resource_plane_ssh`; after activation, the write-only Factory Host connection in Factory Settings. Key material is also in the Deployment Backend's protected configuration snapshot. | Operator machine, the Factory Backend, Factory Host deployment workers and factory-repository sandboxes. Never a project sandbox. |
+| `FACTORY_HOST_SSH_HOST` (fallback `DEPLOYMENT_HOST_SSH_HOST`, `RESOURCE_PLANE_SSH_HOST`) | Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Copied into the Deployment Backend's protected configuration snapshot. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
+| `FACTORY_HOST_SSH_USER` (fallback `DEPLOYMENT_HOST_SSH_USER`, `RESOURCE_PLANE_SSH_USER`) | SSH user for Factory Host commands. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `root`. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
+| `FACTORY_HOST_SSH_PORT` (fallback `DEPLOYMENT_HOST_SSH_PORT`, `RESOURCE_PLANE_SSH_PORT`) | SSH port for Factory Host commands. | Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `22`. | Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox. |
+| `FACTORY_HOST_SSH_KEY` (fallback `FACTORY_HOST_SSH_PRIVATE_KEY`, `DEPLOYMENT_HOST_SSH_KEY`, `RESOURCE_PLANE_SSH_KEY`, `RESOURCE_PLANE_SSH_PRIVATE_KEY`) | Path to the Factory Host SSH private key; `FACTORY_HOST_SSH_PRIVATE_KEY` is the resolved key material a Deployment Backend worker reads. | Factory-root `.env` for the bootstrap path, normally `.secrets/resource_plane_ssh`; after activation, the write-only Factory Host connection in Factory Settings. Key material is also in the Deployment Backend's protected configuration snapshot. | Operator machine, the Factory Backend, Factory Host deployment workers and factory-repository sandboxes. Never a project sandbox. |
 | Factory Host SSH host key | Public host key checked strictly on every SSH command; pin it once on the CLI or confirm it when activating the Factory Host connection. | Factory Config Store at `factory-host/known_hosts` on the Factory Host, or the Factory Host connection in Factory Settings; copied to `~/.config/software-factory/known_hosts` and delivered to factory-repository sandboxes. | Public key only; every machine and factory-repository sandbox that runs SSH commands to the Factory Host. |
 
 ### Dashboard and deployment
@@ -58,7 +58,7 @@ The Factory Host's SSH settings still use the `RESOURCE_PLANE_SSH_*` prefix: the
 
 ### LLM Sign-in credentials
 
-These are the saved logins and keys of the four LLM Providers. Each Sign-in is held on the Factory Host and leased to a sandbox or run for one bounded use ([ADR 0213](../adr/0213-sign-ins-are-held-on-the-factory-host-and-leased.md)). The map above does not list them, so this table is maintained by hand.
+These are the saved logins and keys of the four LLM Providers. Each Sign-in is held on the Factory Host and leased to a sandbox or run for one bounded use ([ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md)). The map above does not list them, so this table is maintained by hand.
 
 | Credential | Purpose | Lives in | Who may hold it |
 | :--- | :--- | :--- | :--- |
@@ -67,7 +67,7 @@ These are the saved logins and keys of the four LLM Providers. Each Sign-in is h
 | Antigravity Sign-in credential | Google OAuth tokens and client metadata for the Antigravity Provider. | The Factory Host's `factory.db`. A shared lease passes it to the sandbox as the `ANTIGRAVITY_TOKENS` launch environment, a copy that is never saved back. | The Factory Host. A sandbox or run holding a shared lease, for the launch environment only. Never an image or a repository. |
 | OpenCode Go API key | The key for the OpenCode Provider, the one Shared Sign-in of that Provider. | The Factory Host's `factory.db`, seeded once from `OPENCODE_GO_API_KEY`. A shared lease passes it as the `OPENCODE_GO_API_KEY` launch environment, a copy that is never saved back. Only a masked hint is shown. | The Factory Host. A sandbox or run holding a shared lease, for the launch environment only. Never an image or a repository. |
 
-LLM Sign-in credentials are never baked into an image or a snapshot, and no repository holds one. Outside `factory.db`, a Sign-in credential exists only as a leased working copy, wiped when its lease ends, or as the launch-time environment copy that [ADR 0213](../adr/0213-sign-ins-are-held-on-the-factory-host-and-leased.md) describes for a shared Sign-in. Removing a Sign-in does not revoke the provider's authorization.
+LLM Sign-in credentials are never baked into an image or a snapshot, and no repository holds one. Outside `factory.db`, a Sign-in credential exists only as a leased working copy, wiped when its lease ends, or as the launch-time environment copy that [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md) describes for a shared Sign-in. Removing a Sign-in does not revoke the provider's authorization.
 
 ## Where a credential may be used
 

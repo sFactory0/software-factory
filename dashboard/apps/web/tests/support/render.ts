@@ -10,6 +10,7 @@ export const noopDialogs: Dialogs = {
   openSnapshot: () => undefined,
   openLaunchFromSnapshot: () => undefined,
   openT3Links: () => undefined,
+  openSandboxContext: () => undefined,
   openHostT3Links: () => undefined,
 };
 

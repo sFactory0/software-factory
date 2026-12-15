@@ -118,7 +118,7 @@ def test_the_pinned_matrix_covers_exactly_the_cases_listed_here():
 
 def test_a_delivered_factory_host_connection_is_declared_as_workstation_access():
     delivered = LaunchSecrets(
-        env={"RESOURCE_PLANE_SSH_HOST": "factory.example.com", "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key"},
+        env={"FACTORY_HOST_SSH_HOST": "factory.example.com", "FACTORY_HOST_SSH_PRIVATE_KEY": "key"},
         secrets=[],
     )
     computed = run_case({"repo": "owner/software-factory"}, launch_secrets=delivered)

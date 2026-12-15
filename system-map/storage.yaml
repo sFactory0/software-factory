@@ -201,7 +201,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0077", "0117", "0124", "0204", "0206", "0213"]
+    adrs: ["0077", "0117", "0124", "0204", "0206", "0214"]
     terms: ["Sign-in Lease", "Sign-in", "Modal Profile"]
     related: ["store-factory-state-db"]
 
