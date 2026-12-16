@@ -17,6 +17,7 @@ on:
           - deployer
           - resource-plane
           - deployment-backend
+          - factory
         default: all
 
 permissions:
@@ -29,7 +30,7 @@ concurrency:
 
 jobs:
   dashboard:
-    if: ${{ inputs.stack == 'all' || inputs.stack == 'dashboard' }}
+    if: ${{ inputs.stack == 'all' || inputs.stack == 'dashboard' || inputs.stack == 'factory' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -91,7 +92,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
   deployer:
-    if: ${{ inputs.stack == 'all' || inputs.stack == 'deployer' }}
+    if: ${{ inputs.stack == 'all' || inputs.stack == 'deployer' || inputs.stack == 'factory' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -147,7 +148,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=resources-web
 
   deployment-backend:
-    if: ${{ inputs.stack == 'all' || inputs.stack == 'deployment-backend' }}
+    if: ${{ inputs.stack == 'all' || inputs.stack == 'deployment-backend' || inputs.stack == 'factory' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -179,6 +180,32 @@ jobs:
           file: ${{ matrix.dockerfile }}
           target: ${{ matrix.target }}
           push: true
+          build-args: FACTORY_REVISION=${{ inputs.commit }}
           tags: ghcr.io/${{ steps.meta.outputs.owner }}/software-factory-${{ matrix.name }}:sha-${{ inputs.commit }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  environment:
+    if: ${{ inputs.stack == 'all' || inputs.stack == 'dashboard' || inputs.stack == 'factory' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - name: default
+            layer: ""
+          - name: modal
+            layer: modal_tooling
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: ./.github/actions/environment-image
+        with:
+          variant: ${{ matrix.variant.name }}
+          layer: ${{ matrix.variant.layer }}
+          github-token: ${{ github.token }}
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}

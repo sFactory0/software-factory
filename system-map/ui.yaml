@@ -78,7 +78,7 @@ entries:
       - "docs/guides/connecting-projects.md"
       - "docs/guides/project-workflows.md"
       - "dashboard/README.md"
-    adrs: ["0180", "0181", "0182", "0194", "0198", "0208", "0211"]
+    adrs: ["0180", "0181", "0182", "0194", "0198", "0208", "0211", "0216"]
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Project Store"]
     related: ["ui-projects-components", "ui-decisions-components"]
 
@@ -94,9 +94,23 @@ entries:
       - "dashboard/apps/web/lib/work-on-issues.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
+
+  - id: ui-factory-agent-feedback-page
+    name: Agent Feedback Inbox
+    kind: page-family
+    summary: "The Factory Dashboard's `/agent-feedback` route, the operator's inbox where Agent Feedback Reports are read, resolved, dismissed and deleted."
+    code:
+      - "dashboard/apps/web/app/agent-feedback/page.tsx"
+      - "dashboard/apps/web/components/agent-feedback-page.tsx"
+      - "dashboard/apps/web/components/agent-feedback"
+      - "dashboard/apps/web/lib/dashboard/agent-feedback.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0216"]
+    terms: ["Agent Feedback Report", "Agent Feedback Inbox"]
 
   - id: ui-factory-decisions-page
     name: Decisions inbox
@@ -108,7 +122,7 @@ entries:
       - "dashboard/apps/web/lib/dashboard/decisions.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208", "0211"]
+    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216"]
     terms: ["Decision", "Decisions inbox"]
     related: ["ui-decisions-components"]
 
@@ -181,7 +195,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/issue-workspace.md"
-    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Issues browser", "Automation Task", "Automation Run", "Repository Settings", "Issue Dependency Graph"]
     related: ["ui-automation-components", "ui-factory-issue-workspace-page"]
 
@@ -236,7 +250,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Factory Backend", "Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -267,7 +281,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215"]
     terms: ["Factory Dashboard", "Resources Dashboard", "Deployment Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
@@ -283,7 +297,7 @@ entries:
       - "dashboard/apps/web/lib/host-direct.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
     related: ["ui-factory-shell", "ui-factory-components"]
 
@@ -402,7 +416,7 @@ entries:
       - "dashboard/apps/web/components/automation-run-details.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Issues browser", "Automation Task", "Automation Run", "Issue Dependency Graph"]
     related: ["ui-factory-automations-pages"]
 
@@ -489,7 +503,7 @@ entries:
       - "dashboard/apps/web/components/settings/connections-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components", "ui-model-fallback-components"]
 
@@ -518,7 +532,7 @@ entries:
       - "dashboard/apps/web/components/settings/restore-usage-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215"]
     terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
@@ -538,7 +552,7 @@ entries:
       - "dashboard/apps/web/components/projects/project-vercel-panel.tsx"
     docs:
       - "docs/guides/connecting-projects.md"
-    adrs: ["0180", "0181", "0182", "0194", "0208", "0211"]
+    adrs: ["0180", "0181", "0182", "0194", "0208", "0211", "0216"]
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Comparison Report", "Project Absorption Proposal", "Vercel Hosting"]
     related: ["ui-factory-projects-page"]
 
@@ -552,7 +566,7 @@ entries:
       - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Issue Draft", "Repository Catalog", "Work on Issues Template", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 
@@ -565,7 +579,7 @@ entries:
       - "dashboard/apps/web/components/decision-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208", "0211"]
+    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216"]
     terms: ["Decision", "Decisions inbox"]
     related: ["ui-factory-decisions-page", "ui-factory-projects-page"]
 
@@ -675,7 +689,7 @@ entries:
     docs:
       - "dashboard-deployer/README.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0100", "0112", "0151", "0185", "0211"]
+    adrs: ["0099", "0100", "0112", "0151", "0185", "0211", "0215"]
     terms: ["Deployment Backend", "Factory Docs", "Commit Comparison"]
     related: ["ui-deployment-console-page"]
 
@@ -689,7 +703,7 @@ entries:
       - "dashboard-deployer/lib/env.ts"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Deployment Dashboard", "App Base Domain"]
     related: ["ui-deployment-design-tokens", "ui-deployment-console-page"]
 
@@ -778,7 +792,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Resources API", "Admin Token"]
     related: ["ui-resources-api-routes"]
 
@@ -813,7 +827,7 @@ entries:
       - "resource-plane/apps/web/lib/auth-middleware.ts"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215"]
     terms: ["Resources Dashboard", "Resources Dashboard Credentials", "App Base Domain"]
     related: ["ui-resources-design-tokens", "ui-resources-components"]
 

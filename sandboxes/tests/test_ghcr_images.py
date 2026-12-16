@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import re
 
 import httpx
@@ -12,6 +13,7 @@ import yaml
 from sandbox.deployments._ghcr import (
     build_stack_images,
     check_ghcr_manifest_exists,
+    ensure_factory_images,
     ensure_stack_images,
     resolve_or_build_stack_images,
 )
@@ -217,3 +219,108 @@ def test_ensure_stack_images_prefers_ghcr_token_for_registry_manifest_checks():
     assert imgs["DEPLOYER_WEB_IMAGE"].endswith(f":sha-{COMMIT}")
     expected_basic = "Basic " + base64.b64encode(b"x-access-token:ghp_packages_read").decode("ascii")
     assert seen_token_auth == [expected_basic]
+
+
+FACTORY_DISPATCH_PATH = "/repos/sFactory0/software-factory/actions/workflows/images.yml/dispatches"
+FACTORY_RUNS_PATH = "/repos/sFactory0/software-factory/actions/workflows/images.yml/runs"
+
+
+def _checkout_tree(root: Path) -> Path:
+    """A minimal repository tree with the directories the image copies (ADR 0201)."""
+    files = {
+        "sandboxes/shared/startup.sh": "echo start\n",
+        "sandboxes/scripts/helper.sh": "true\n",
+        "app-template/base/package.json": "{}\n",
+        "sandboxes/sandbox/__init__.py": "\n",
+    }
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    return root
+
+
+def _factory_handler(published: set[str], *, dispatches: list, runs_status=None, on_dispatch=None):
+    """A GitHub and GHCR stand-in: references in `published` exist; a dispatch can publish more (`on_dispatch`)."""
+    polls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/token":
+            return httpx.Response(200, json={"token": "tok"})
+        if request.url.host == "ghcr.io":
+            return httpx.Response(200 if path.rsplit("/", 1)[-1] in published else 404)
+        if request.method == "POST" and path == FACTORY_DISPATCH_PATH:
+            dispatches.append(json.loads(request.read()))
+            if on_dispatch:
+                on_dispatch(published)
+            return httpx.Response(204)
+        if request.method == "GET" and path == FACTORY_RUNS_PATH:
+            polls["n"] += 1
+            completed = polls["n"] > 1
+            conclusion = (runs_status or "success") if completed else None
+            return httpx.Response(200, json={"workflow_runs": [{
+                "id": 9,
+                "status": "completed" if completed else "in_progress",
+                "conclusion": conclusion,
+                "created_at": "2099-01-01T00:00:00Z",
+                "html_url": "https://github.com/sFactory0/software-factory/actions/runs/9",
+            }]})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    return handler
+
+
+def test_factory_images_dispatch_nothing_when_every_image_and_environment_tag_is_published(tmp_path):
+    from shared.image._dockerfile import environment_tags_for_checkout
+
+    root = _checkout_tree(tmp_path / "checkout")
+    tags = environment_tags_for_checkout(root)
+    published = {f"sha-{COMMIT}", *tags}
+    dispatches: list = []
+    logs: list[str] = []
+    with httpx.Client(transport=httpx.MockTransport(_factory_handler(published, dispatches=dispatches))) as client:
+        imgs = ensure_factory_images(
+            COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0"},
+            log=logs.append, http_client=client, sleep_fn=lambda _s: None,
+        )
+    assert dispatches == []
+    assert imgs == build_stack_images("factory", COMMIT, owner="sFactory0")
+    assert {"DEPLOYER_WEB_IMAGE", "DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE"} <= set(imgs)
+    assert any("verified" in line for line in logs)
+
+
+def test_factory_images_run_one_images_workflow_for_missing_environment_tags_and_wait_for_it(tmp_path):
+    from shared.image._dockerfile import environment_tags_for_checkout
+
+    root = _checkout_tree(tmp_path / "checkout")
+    tags = environment_tags_for_checkout(root)
+    published = {f"sha-{COMMIT}"}
+    dispatches: list = []
+    handler = _factory_handler(published, dispatches=dispatches, on_dispatch=lambda done: done.update(tags))
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        ensure_factory_images(
+            COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0"},
+            http_client=client, sleep_fn=lambda _s: None,
+        )
+    assert dispatches == [{"ref": "main", "inputs": {"commit": COMMIT, "stack": "factory"}}]
+    assert set(tags) <= published
+
+
+def test_factory_images_fail_before_maintenance_when_an_environment_tag_is_still_missing(tmp_path):
+    root = _checkout_tree(tmp_path / "checkout")
+    published = {f"sha-{COMMIT}"}
+    with httpx.Client(transport=httpx.MockTransport(_factory_handler(published, dispatches=[]))) as client:
+        with pytest.raises(RuntimeError, match=r"remain missing: .*env-"):
+            ensure_factory_images(
+                COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0"},
+                http_client=client, sleep_fn=lambda _s: None,
+            )
+
+
+def test_factory_images_never_dispatch_without_a_token(tmp_path):
+    root = _checkout_tree(tmp_path / "checkout")
+    dispatches: list = []
+    with httpx.Client(transport=httpx.MockTransport(_factory_handler({f"sha-{COMMIT}"}, dispatches=dispatches))) as client:
+        with pytest.raises(RuntimeError, match="GH_TOKEN is not configured"):
+            ensure_factory_images(COMMIT, gh_token=" ", checkout_root=root, http_client=client, sleep_fn=lambda _s: None)
+    assert dispatches == []

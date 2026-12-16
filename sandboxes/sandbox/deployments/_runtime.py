@@ -29,6 +29,7 @@ from sandbox.caddy_wildcard import (
 )
 from sandbox.dashboard_deploy import (
     deploy_dashboard,
+    deploy_deployer,
     sync_dashboard_to_vps,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
@@ -36,7 +37,11 @@ from sandbox.host_api import resolve_host_api_origin
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
-from ._ghcr import build_stack_images, ensure_stack_images, ghcr_registry_env
+from ._coordinator import assert_not_downgrade, running_revision, stage_handoff, start_detached_upgrade
+from . import _handoff
+from ._ghcr import (
+    build_stack_images, ensure_factory_images, ensure_stack_images, ghcr_registry_env,
+)
 from ._host_storage import (
     MIN_FREE_BYTES, factory_free_space_script, factory_image_cleanup_script, keep_image_refs,
     parse_cleanup_output,
@@ -139,11 +144,35 @@ class DeploymentRuntime:
     def checkout(self, path: Path, commit: str) -> Path:
         return checkout(path, commit, self.values)
 
-    def ensure_images(self, commit: str) -> dict[str, str]:
-        imgs = ensure_stack_images(
-            "dashboard",
+    def hand_off_coordinator(self, store, deploy_id: str, record, source: Path):
+        """Stages the pinned Deployment Backend and starts its installation on the Factory Host (ADR 0215).
+
+        The job then waits in the queue; the installed revision runs it once the handoff is verified.
+        """
+        running = running_revision()
+        assert_not_downgrade(self.values, running, record.commit)
+        self.ensure_images(record.commit, source)
+        images = self._image_vars[record.commit]
+        with tempfile.TemporaryDirectory(prefix="coordinator-handoff-") as tmp:
+            cfg = self._vps_config(Path(tmp) / "vps-key")
+            stage_handoff(cfg, self.values, source, images=images)
+            _handoff.request(store, kind="dashboard", job_id=deploy_id, commit=record.commit, from_revision=running)
+            try:
+                store.update("dashboard", deploy_id, status="queued", claimed_by=None,
+                             current_label=f"Waiting for Deployment Backend {record.commit_short}",
+                             append_logs=[f"Handing off from Deployment Backend {running[:12]} to {record.commit[:12]}; "
+                                          "claims stay paused until the pinned revision is verified."])
+                start_detached_upgrade(cfg, job_id=deploy_id, commit=record.commit, previous=running)
+            except Exception as exc:
+                _handoff.fail(store, reason=f"Could not start the Deployment Backend upgrade: {exc}")
+                raise
+        return store.get("dashboard", deploy_id)
+
+    def ensure_images(self, commit: str, checkout_root: Path) -> dict[str, str]:
+        imgs = ensure_factory_images(
             commit,
             gh_token=self.values["GH_TOKEN"],
+            checkout_root=checkout_root,
             env=self.values,
             log=self.log,
         )
@@ -380,6 +409,25 @@ class DeploymentRuntime:
         # The apex is Vercel-hosted and refuses /api/t3-usage/*; sandboxes use the Factory Host API origin.
         verify_public_usage(resolve_host_api_origin(self.domain, dotenv=self.values), self.auth)
         return origin
+
+    def deploy_deployer_fallback(self, root: Path, commit: str) -> None:
+        """Replaces the Deployment Dashboard's Factory Host fallback with the pinned commit's build (ADR 0215)."""
+        with tempfile.TemporaryDirectory(prefix="deployer-fallback-") as tmp:
+            cfg = self._vps_config(Path(tmp) / "vps-key")
+            imgs = self._image_vars.get(commit) or build_stack_images("deployer", commit, env=self.values)
+            code = deploy_deployer(
+                cfg,
+                factory_root=root,
+                dotenv=self.values,
+                control_plane_url=DEFAULT_INTERNAL_CONTROL_PLANE_URL,
+                dashboard_commit=commit,
+                local_build=False,
+                ensure_images_fn=lambda *_a, **_kw: imgs,
+                stream=False,
+                log_cb=self.log,
+            )
+        if code:
+            raise RuntimeError("Deployment Dashboard fallback start failed; retry Deploy Factory Dashboard.")
 
     def release_vercel_dashboards(self, commit: str, **kwargs):
         """Submits and verifies the Vercel dashboards after the host fallback and backend are verified."""

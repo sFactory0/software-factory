@@ -1,0 +1,43 @@
+# One Click Deploys the Whole Factory Stack
+
+**Status**: Accepted (operator decision, 2026-12-16). Amends [ADR 0105](0105-combined-factory-backend-and-dashboard-deployment.md) (the sentence that keeps Deployment Backend and the Dashboard Deployer UI on explicit CLI deployments, and the button's scope), [ADR 0112](0112-factory-host-deployment-backend.md) (independent CLI upgrades, and "ordinary deployment jobs do not replace the infrastructure executing those jobs"), and [ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md) decision 8 (where the environment image is built).
+
+## Context
+
+**Deploy Factory Dashboard** updates the Factory Backend and the Factory Dashboard. It does not update the Deployment Backend that runs it, the Deployment Dashboard's Factory Host fallback, or the Development Sandbox Environment Image. ADR 0105 and ADR 0112 kept those on explicit CLI upgrades, so after a merge one click could publish a Factory Backend that needs images nobody built, or run a pinned commit on a Deployment Backend older than it. The quota-cron incident in [the Deployment Backend guide](../guides/deployment-backend.md#deployment-behavior) was that mismatch.
+
+A job cannot replace the Deployment Backend that is executing it, so the upgrade needs a handoff.
+
+## Decisions
+
+1. **One button.** Deploy Factory Dashboard pins the newest `main` and upgrades to that commit the Deployment Backend, the Factory Backend, the Factory Dashboard (apex and Factory Host fallback), the Deployment Dashboard (`deploy.` and Factory Host fallback), and every image they need, including both Development Sandbox Environment Image variants. Resources Dashboard, Factory Docs and the Staging Factory keep their own buttons, because each has its own host slot or reservation.
+2. **The coordinator upgrades by handoff.** When the pinned commit's Deployment Backend revision differs from the running one, the job (a) ensures every image for the pinned commit, (b) records a coordinator handoff and pauses claims, (c) requeues itself and starts a host-side upgrade that runs detached from both containers, and (d) returns. The upgrade waits for the Factory Host to be quiescent, installs the pinned Deployment Backend, verifies its revision, and completes the handoff. The requeued job then runs under the new Deployment Backend at the pinned commit.
+3. **Old and new controllers never both execute jobs.** Claims stay paused from the handoff request until the new revision is verified.
+4. **Failures leave the previous state.** Failing before the swap fails the job and replaces nothing. Failing after the swap restores the previous compose files and images, verifies the previous revision, and fails the job. If restoration fails, claims stay paused and the operator resolves the handoff with the recovery command in decision 10.
+5. **Every coordinator reports its revision.** Its image is built with `FACTORY_REVISION` set to its commit, and `/health` and `/api/status` report it. A job compares that revision with its pinned commit to decide whether a handoff is needed.
+6. **No downgrades.** A pinned commit must equal the running revision or be ahead of it on `main`. The job checks this with GitHub's compare API and refuses otherwise.
+7. **Images come from one workflow.** Images for the `factory` stack are dashboard, deployment-backend and deployer images, plus the environment variants. They are built by `images.yml`. The environment build is a job of that workflow and uses the composite action that `openshell-image.yml` also uses. Before maintenance, the job verifies every required tag, and the environment tags are computed from the pinned checkout.
+8. **Host privileges stay where they are.** The host-side upgrade runs on the Factory Host under the SSH trust deployment workers already use ([ADR 0112](0112-factory-host-deployment-backend.md)). Its compose file and script come from the pinned commit. HTTP containers still receive no host credential and no Docker socket.
+9. **One bootstrap.** Installing this mechanism the first time needs `modal-sandbox infra deployment-backend upgrade --commit <sha>` from the operator's machine or the Factory Host, because the running Deployment Backend cannot hand off yet. After that, routine upgrades need no CLI step. The CLI remains for bootstrap and recovery.
+10. **Recovery.** If the Factory Host restarts during a handoff, the handoff stays visible and claims stay paused. `modal-sandbox deployment handoff-status` shows it, and `modal-sandbox deployment handoff-clear` fails the waiting job and resumes claims after the operator has checked the host.
+
+## Rejected
+
+- **Keep the ADR 0105 and 0112 split.** The operator chose one button instead.
+- **Replace the coordinator from inside the job.** The job cannot finish after its own container is replaced.
+- **A Docker socket in an HTTP container, or an always-on updater that runs arbitrary commands.** Both widen host access beyond what the handoff needs.
+- **Dispatch the environment build from the coordinator alone** (the approach in PR #592). It needs the coordinator upgraded before it works and duplicates the image workflow.
+
+## Consequences
+
+- A click that changes the Deployment Backend or the environment takes longer: image builds (about ten minutes when a fingerprint is new), then a coordinator restart (one to three minutes).
+- The Deployment Dashboard is briefly unreachable while the coordinator restarts.
+- Other deployments wait behind a handoff, because claims are paused.
+- The host-side upgrade script holds host privileges and is reviewed like the existing deploy scripts.
+- Resources Dashboard, Factory Docs and the Staging Factory remain separate buttons (decision 1).
+
+## Verification
+
+- Unit tests cover the handoff state machine, the operator commands, the revision and downgrade rules, and the image workflow pins.
+- `sandboxes/tests/test_deployment_handoff/` covers the handoff record and its transitions, the revision and downgrade rules, staging and the detached start, the pipeline routing, the operator commands, and `deployment-backend/upgrade.sh` run against fake `docker` and `curl`: a healthy install, a busy host, a revision that never reports, a failed completion, and the two rollback outcomes.
+- The one-time bootstrap is run by the operator. The first click after it is checked against the job's logs and the live revision.

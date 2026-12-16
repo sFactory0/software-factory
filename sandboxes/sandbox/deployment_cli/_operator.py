@@ -13,6 +13,8 @@ import tempfile
 from dotenv import dotenv_values
 from sandbox import host_ssh
 from sandbox.deployment_host import DeploymentStore, SnapshotStore, create_backup, import_archive, restore_backup
+from sandbox.deployments import _handoff
+from sandbox.factory_reservations import ReservationLedger
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -29,6 +31,15 @@ def main(argv: list[str] | None = None) -> int:
     restore.add_argument("--identity")
     commands.add_parser("import")
     commands.add_parser("upgrade-check")
+    commands.add_parser("handoff-quiescent")
+    commands.add_parser("handoff-status")
+    commands.add_parser("handoff-clear")
+    handoff_complete = commands.add_parser("handoff-complete")
+    handoff_complete.add_argument("--job", required=True)
+    handoff_complete.add_argument("--commit", required=True)
+    handoff_fail = commands.add_parser("handoff-fail")
+    handoff_fail.add_argument("--reason", required=True)
+    handoff_fail.add_argument("--keep-paused", action="store_true")
     args = parser.parse_args(argv)
     store, snapshots = DeploymentStore(), SnapshotStore()
     if args.command == "status":
@@ -39,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
         store.set_enabled(False)
         store.set_submissions(False)
     elif args.command == "resume":
+        if _handoff.pending(store):
+            raise RuntimeError("A Deployment Backend handoff is in progress; it completes or fails on its own.")
         if not store.control_status().get("active_config"):
             raise RuntimeError("Refresh or import configuration before enabling deployment jobs.")
         store.set_enabled(True)
@@ -77,6 +90,18 @@ def main(argv: list[str] | None = None) -> int:
             store.set_submissions(False)
         finally:
             archive_path.unlink(missing_ok=True)
+    elif args.command == "handoff-quiescent":
+        reason = _handoff.blocker(store, reservations=ReservationLedger().status())
+        if reason:
+            raise RuntimeError(f"The Factory Host is busy: {reason}.")
+    elif args.command == "handoff-status":
+        print(json.dumps(_handoff.pending(store), sort_keys=True))
+    elif args.command == "handoff-complete":
+        _handoff.complete(store, job_id=args.job, commit=args.commit)
+    elif args.command == "handoff-fail":
+        _handoff.fail(store, reason=args.reason, keep_paused=args.keep_paused)
+    elif args.command == "handoff-clear":
+        _handoff.clear(store)
     elif args.command == "upgrade-check":
         status = store.control_status()
         active = [j.deploy_id for j in store.list_jobs() if j.status not in {"ready", "failed", "partial"}]

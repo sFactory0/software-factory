@@ -118,12 +118,12 @@ Runtime entries in this table are for contributor direct launches and import-onc
 
 ## Development Sandbox Project Record access
 
-A Development Sandbox never receives `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`. At launch the launcher issues one revocable credential limited to the target repository and the `project-records` action:
+A Development Sandbox never receives `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`. At launch the launcher issues one revocable credential for the sandbox. It always carries the `agent-feedback` action, and a repository launch also carries `project-records` for its target repository:
 
 | Variable | Purpose |
 | :--- | :--- |
 | `FACTORY_API_URL` | Factory Backend origin used for Project Record reads and writes |
-| `FACTORY_API_TOKEN` | `<id>.<secret>` credential; authorizes only `projects/<repository>/` and `env/<repository>/` under `/api/project-records` |
+| `FACTORY_API_TOKEN` | `<id>.<secret>` credential. It always carries `agent-feedback`; a repository launch also carries `project-records`, which authorizes only `projects/<repository>/` and `env/<repository>/` under `/api/project-records` |
 
 The operator issues or revokes these credentials with `POST /api/sandbox-credentials` and `DELETE /api/sandbox-credentials/{credential_id}` using the Dashboard login. A missing or revoked credential leaves the Project Record CLI unavailable; it never falls back to the Dashboard password.
 

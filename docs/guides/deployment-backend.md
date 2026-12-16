@@ -48,7 +48,7 @@ Activating a Factory Host connection under **Settings → Connections → Factor
 
 ## Deployment behavior
 
-The combined Factory Backend/Dashboard job pins one full commit and ensures its GHCR images before entering maintenance. Before pulling those images it reads the Factory Host's free space and refuses a pull below 8 GiB, then removes unused `sha-*` tags for the Factory stack, keeping images referenced by any container, the currently deployed release, the pinned target release, and `latest`/`local` tags. It requires at least 8 GiB free again after that cleanup and fails the job while the previous stack is still serving when space remains insufficient, instead of stopping the backend and failing during image extraction. A host that fills during a pull therefore fails the job instead of killing the workers.
+The combined Factory Backend/Dashboard job pins one full commit and ensures its GHCR images and the Development Sandbox Environment Image for that commit before entering maintenance ([ADR 0215](../adr/0215-one-click-deploys-the-whole-factory-stack.md)). The factory stack of `images.yml` builds both. Before pulling those images it reads the Factory Host's free space and refuses a pull below 8 GiB, then removes unused `sha-*` tags for the Factory stack, keeping images referenced by any container, the currently deployed release, the pinned target release, and `latest`/`local` tags. It requires at least 8 GiB free again after that cleanup and fails the job while the previous stack is still serving when space remains insufficient, instead of stopping the backend and failing during image extraction. A host that fills during a pull therefore fails the job instead of killing the workers.
 
 A live backend that reports `dirty: true` or has maintenance tracking disabled is refused before any host change, because Deployment Backend cannot reliably roll back a revision that does not match its checkout. The error names the state and tells the operator to deploy it cleanly from the operator machine or Factory Host with `modal-sandbox infra dashboard --commit <commit>` before retrying. Deployment Backend, Resources Dashboard, hosted app, and T3 host images are outside this cleanup. The job then closes new mutations, drains active requests and workers for up to 15 minutes, replaces Factory Backend over SSH, verifies its full commit, then replaces the host Factory Dashboard fallback and verifies that its container reports the pinned commit. The check reads the Factory Host over SSH, not the public apex, because ADR 0200 serves the apex from Vercel. After the combined stack is live, it also mints a short-lived writer token through the public URL, reads the public usage manifest with that Bearer token, and probes the upload authorization contract. A response from the dashboard login gate or any unexpected status fails the deployment, so a stale Caddy `/api/t3-usage/*` route cannot silently continue dropping sandbox uploads. It then submits both Vercel dashboard deployments at the pinned commit through the verified Factory Backend's `/api/vercel/dashboards/deploy`, polls `/api/vercel/dashboards/refresh` until both deployments are `READY` and both production domains report the commit, and re-runs the public usage canary against the new Vercel release. A release already recorded at the pinned commit is not submitted twice, so **Retry Dashboard** and recovery reuse it. Running Development Sandboxes remain independent.
 
@@ -58,7 +58,7 @@ Resources Dashboard deployment preserves its `.env` and persistent data, verifie
 
 The **Staging Factory** job (`staging` kind, [ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md)) pins `main` when it is created and runs the stack path of `modal-sandbox infra dashboard --staging`: it preserves `/opt/factory-staging/.data` and its `factory.db`, and it is `ready` only when the public staging origin reports `instance_role: "staging"` and the pinned `dashboard_commit`. It never closes Live maintenance or touches `/opt/sandbox-dashboard`. It shares the VPS host slot with Factory Dashboard and Resources Dashboard and holds the `staging` Factory Reservation. A failed job is terminal and is redeployed. An interrupted job is recovered with `modal-sandbox deployment recover staging <job-id> --outcome finalized` when the Staging Factory serves the pinned commit, or `--outcome failed` when it serves another healthy commit.
 
-Deployment Backend and the host Deployment Dashboard fallback are upgraded with their own CLI commands; the combined dashboard job releases the Vercel dashboards, and `modal-sandbox infra dashboards` remains the explicit manual release and recovery path. A normal job does not replace its own coordinator.
+Deploy Factory Dashboard is the one button for the whole Factory stack ([ADR 0215](../adr/0215-one-click-deploys-the-whole-factory-stack.md)). When its pinned commit differs from the running Deployment Backend, the job hands the upgrade to the Factory Host and waits in the queue until the pinned revision is verified. The same job also replaces the Deployment Dashboard's Factory Host fallback, and the combined job releases the Vercel dashboards. `modal-sandbox infra dashboards` remains the explicit manual release and recovery path, and `modal-sandbox infra deployment-backend upgrade` remains for bootstrap and recovery.
 
 ### Worker and host health
 
@@ -112,7 +112,23 @@ modal-sandbox deployment restore ./deployment-backup.zip.age --identity <host-id
 
 Restore validates identities and snapshot contents and leaves execution/submissions disabled. Rehearse against an isolated destination with no production execution before enabling a restored controller. Automatic recurring backups are outside the initial migration.
 
-## Independent upgrades
+## Upgrades
+
+Deploy Factory Dashboard upgrades the Factory stack in one click ([ADR 0215](../adr/0215-one-click-deploys-the-whole-factory-stack.md)). Its job pins the newest `main` and ensures every image for that commit. When the running Deployment Backend differs, the job stages the pinned files on the Factory Host and starts `deployment-backend/upgrade.sh` detached from both containers. The script waits until no job is running, pulls and installs the pinned revision, checks that the API reports it, and completes the handoff. The waiting job then runs under the new revision. A failed install restores the previous revision and fails the job.
+
+Claims stay paused during a handoff:
+
+```bash
+modal-sandbox deployment handoff-status
+```
+
+If the handoff cannot finish or be restored, the Factory Host stays paused. After checking the host by hand, clear the handoff, which fails the waiting job and resumes claims:
+
+```bash
+modal-sandbox deployment handoff-clear
+```
+
+The manual upgrade below is for the first installation of this mechanism and for recovery. Pause submissions and allow running work to finish first. The upgrade check refuses active deployment execution or maintenance. Preserve the separate state and snapshot directories, and verify the API and workers before reopening submissions. Update the Deployment Dashboard's Factory Host fallback with `modal-sandbox infra deployer` only when the one-click deploy cannot run.
 
 ```bash
 modal-sandbox deployment pause
@@ -120,8 +136,6 @@ modal-sandbox deployment status
 modal-sandbox infra deployment-backend upgrade --commit <40-character-commit>
 modal-sandbox deployment resume
 ```
-
-Pause submissions and allow running work to finish before upgrading. The upgrade check refuses active deployment execution or maintenance. Preserve the separate state/snapshot directories and verify the API and workers before reopening submissions. Update Deployment Dashboard independently with `modal-sandbox infra deployer`.
 
 ## Automation runtime and recovery
 

@@ -220,7 +220,7 @@ class SandboxLauncher:
         from sandbox.sandbox_credentials import mint_launch_credential
 
         launch_api_env = mint_launch_credential(
-            target_repo, {**os.environ, **creds.extra_env}
+            target_repo, {**os.environ, **creds.extra_env}, warn=self._emit_log
         )
         launch_secrets = build_sandbox_secrets(
             dotenv_file,
