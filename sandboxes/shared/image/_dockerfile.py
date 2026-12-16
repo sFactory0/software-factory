@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import re
+import subprocess
 import tarfile
 from collections.abc import Iterable
 from pathlib import Path
@@ -286,16 +288,41 @@ def _skipped(relative: Path) -> bool:
     return any(part in _SKIPPED_NAMES for part in relative.parts) or relative.suffix in _SKIPPED_SUFFIXES
 
 
+def _tracked_names(source: Path) -> frozenset[str] | None:
+    """The paths git tracks under `source`, relative to it, or None when `source` is not in a git checkout.
+
+    Untracked and git-ignored files are local output (build directories, editor files), not part of the commit that
+    CI builds from, so they never change a fingerprint. A clean checkout tracks exactly the files it holds, so its
+    fingerprint is the same as a copy of those files outside git.
+    """
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(source), "ls-files", "-z"], capture_output=True, check=False, timeout=60
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if listed.returncode != 0:
+        return None
+    return frozenset(os.fsdecode(name) for name in listed.stdout.split(b"\0") if name)
+
+
 def _context_files(sources: Iterable[tuple[Path, str]] | None = None) -> dict[str, Path]:
-    """Every file the image copies, keyed by its path under `factory/`."""
+    """Every file the image copies, keyed by its path under `factory/`.
+
+    Inside a git checkout only the tracked files count; elsewhere every file does.
+    """
     files: dict[str, Path] = {}
     for source, target in (_context_sources() if sources is None else sources):
         if not source.is_dir():
             continue
+        tracked = _tracked_names(source)
         for path in sorted(source.rglob("*")):
             relative = path.relative_to(source)
-            if path.is_file() and not _skipped(relative):
-                files[f"{target}/{relative.as_posix()}"] = path
+            if not path.is_file() or _skipped(relative):
+                continue
+            if tracked is not None and relative.as_posix() not in tracked:
+                continue
+            files[f"{target}/{relative.as_posix()}"] = path
     for name in _RUNTIME_ONLY:
         files.pop(name, None)
     return files
@@ -317,7 +344,7 @@ def build_context(*, layers: Iterable[str] = DEFAULT_LAYERS) -> bytes:
 def environment_fingerprint(
     *, layers: Iterable[str] = DEFAULT_LAYERS, sources: Iterable[tuple[Path, str]] | None = None
 ) -> str:
-    """The identity of one environment image: a sha256 over its Dockerfile and every file it copies."""
+    """The identity of one environment image: a sha256 over its Dockerfile and every tracked file it copies."""
     digest = hashlib.sha256(dockerfile(layers=layers).encode("utf-8"))
     for arcname, path in sorted(_context_files(sources).items()):
         mode = "x" if path.stat().st_mode & 0o111 else "-"
