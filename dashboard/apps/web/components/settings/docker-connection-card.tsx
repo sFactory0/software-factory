@@ -7,7 +7,7 @@ import {
   type DockerBusy,
   type DockerConnectionView,
 } from "@/lib/docker-connection";
-import { primaryButton, quietButton } from "./connection-fields";
+import { ConnectionCard, SettingField, primaryButton, quietButton } from "./connection-fields";
 
 export interface DockerConnectionPanelProps {
   view: DockerConnectionView | null;
@@ -137,13 +137,11 @@ export function DockerConnectionCard() {
   }, [client, userCode, interval]);
 
   return (
-    <section id="settings-docker" className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 scroll-mt-4">
-      <div>
-        <h4 className="text-base font-semibold text-ink">Docker</h4>
-        <p className="text-xs sm:text-sm text-muted">
-          Docker Cloud Sandboxes use a browser-approved Docker account. The session stays on the Factory Host.
-        </p>
-      </div>
+    <ConnectionCard
+      id="settings-docker"
+      title="Docker"
+      description="Docker Cloud Sandboxes use a browser-approved Docker account. The session stays on the Factory Host."
+    >
       <DockerConnectionPanel
         view={snapshot.view}
         busy={snapshot.busy}
@@ -153,6 +151,12 @@ export function DockerConnectionCard() {
         onCancel={() => void client.cancel()}
         onDisconnect={() => void client.disconnect()}
       />
-    </section>
+      <SettingField
+        itemKey="docker_image_repository"
+        label="Docker image repository"
+        help="The public Docker Hub mirror of the Development Sandbox Environment Image, copied there by the Environment Image workflow using the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets. Docker Cloud launches fail before starting until this names the mirror, for example docker.io/<account>/software-factory-environment."
+        placeholder="docker.io/<account>/software-factory-environment"
+      />
+    </ConnectionCard>
   );
 }

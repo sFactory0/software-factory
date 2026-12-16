@@ -1,4 +1,4 @@
-"""Resolve the environment image digest from GHCR or the configured Docker Hub mirror.
+"""Resolve the environment image digest from the configured Docker Hub mirror.
 
 Docker Cloud refuses an inline ``ghcr.io`` image reference; a Docker Hub mirror is
 therefore the backend's usable artifact. The mirror is content-identical and keeps
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import httpx
 
-from sandbox.openshell._registry import RegistryError, published_digest as ghcr_digest
+from sandbox.openshell._registry import RegistryError
 
 DOCKER_HUB = "docker.io"
 _DOCKER_HUB_REGISTRY = "registry-1.docker.io"
@@ -32,7 +32,7 @@ def is_docker_hub(repository: str) -> bool:
 def published_digest(repository: str, tag: str, *, http_client: httpx.Client | None = None) -> str | None:
     """The digest a public Docker Hub tag names, or None when the tag is not published."""
     if not is_docker_hub(repository):
-        return ghcr_digest(repository, tag, http_client=http_client)
+        raise RegistryError(f"'{repository}' is not a Docker Hub repository reference.")
     path = repository.removeprefix(f"{DOCKER_HUB}/").strip("/")
     if not path or path.count("/") != 1:
         raise RegistryError(f"'{repository}' is not a Docker Hub repository reference.")

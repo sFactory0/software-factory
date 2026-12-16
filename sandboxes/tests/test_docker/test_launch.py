@@ -22,7 +22,7 @@ from sandbox.sign_ins import ProviderLeases
 DIGEST = "sha256:" + "a" * 64
 UID = "sbx-uid-1"
 HANDLE = f"sandboxes/{UID}"
-REPOSITORY = "ghcr.io/example-owner/software-factory-environment"
+REPOSITORY = "docker.io/example-owner/software-factory-environment"
 T3_URL = "https://sbx-uid-1-3775.docker.example"
 REASONS = {"antigravity": "none_configured", "opencode": "none_configured", "claude": "none_configured"}
 
@@ -214,6 +214,7 @@ def _wire(monkeypatch, *, client=None, lease=None, digest=DIGEST, issue=None):
             return issue(repository, sandbox_id)
         return {"FACTORY_GITHUB_TOKEN_URL": "https://factory.example/api/device-access/github-token", "FACTORY_GITHUB_CAPABILITY": "cap.secret"}
 
+    monkeypatch.setattr("sandbox.docker._launch._image_repository", lambda: REPOSITORY)
     monkeypatch.setattr("sandbox.docker._launch.published_digest", lambda repository, tag: digest)
     monkeypatch.setattr("sandbox.docker._launch.issue_for_launch", issue_for)
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: calls["revoked"].append(sandbox_id) or {"pending": 0})
@@ -322,17 +323,55 @@ def test_launch_creates_publishes_stages_and_pairs(monkeypatch):
     assert "create" in recorder.phases and "providers" in recorder.phases and "pair" in recorder.phases
 
 
+def test_launch_refuses_an_unconfigured_docker_hub_mirror_before_checking_or_creating(monkeypatch):
+    client = FakeClient()
+    looked: list[tuple[str, str]] = []
+    recorder = RecordingRecorder()
+    monkeypatch.setattr("sandbox.host_config.resolve", lambda name: None)
+    monkeypatch.setattr(
+        "sandbox.docker._launch.published_digest",
+        lambda repository, tag: looked.append((repository, tag)) or DIGEST,
+    )
+
+    with pytest.raises(DockerError, match="Docker image repository is not set") as caught:
+        launch(_request(), store=object(), client=client, recorder=recorder)
+
+    assert "Development Sandbox Environment Image workflow" in str(caught.value)
+    assert looked == [] and client.create_calls == 0
+    assert "Docker image repository is not set" in recorder.failure
+
+
 def test_launch_refuses_an_unpublished_image_and_never_creates_a_sandbox(monkeypatch):
     monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
     client, lease, calls = _wire(monkeypatch, digest=None)
 
-    with pytest.raises(DockerError, match="not published on GHCR") as caught:
+    with pytest.raises(DockerError, match="not published in the configured Docker Hub mirror") as caught:
         launch(_request(), store=object(), client=client)
 
+    assert "DOCKERHUB_USERNAME" in str(caught.value) and "DOCKERHUB_TOKEN" in str(caught.value)
+    assert "GHCR" not in str(caught.value)
     assert "A launch never builds it" in str(caught.value)
     assert client.create_calls == 0
     assert calls["issued"] == [] and calls["claimed"] == []
     assert lease.released == 0
+
+
+def test_launch_reports_a_docker_hub_registry_failure_against_the_configured_mirror(monkeypatch):
+    from sandbox.openshell._registry import RegistryError
+
+    client, lease, _calls = _wire(monkeypatch)
+    recorder = RecordingRecorder()
+
+    def fail(repository, tag):
+        raise RegistryError("Docker Hub could not be reached (ConnectTimeout).")
+
+    monkeypatch.setattr("sandbox.docker._launch.published_digest", fail)
+    with pytest.raises(DockerError, match="configured Docker Hub mirror") as caught:
+        launch(_request(), store=object(), client=client, recorder=recorder)
+
+    assert "GHCR" not in str(caught.value) and client.create_calls == 0
+    assert lease.released == 0 and lease.held == 0
+    assert "configured Docker Hub mirror" in recorder.failure
 
 
 def test_a_github_issue_failure_after_create_releases_leases_and_deletes_the_sandbox(monkeypatch):

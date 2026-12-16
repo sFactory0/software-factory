@@ -110,13 +110,16 @@ def _published_digest(repository: str, tag: str) -> str:
         digest = published_digest(repository, tag)
     except RegistryError as exc:
         raise DockerError(
-            f"The Development Sandbox environment image could not be checked on GHCR. {exc} Retry shortly."
+            "The Development Sandbox environment image could not be checked in the configured Docker Hub "
+            f"mirror ({repository}:{tag}). {exc} Retry shortly."
         ) from None
     if digest is None:
         raise DockerError(
-            "The Development Sandbox environment image for this Factory revision is not published on GHCR. "
-            "Run the Development Sandbox Environment Image workflow for this revision, make its package public, "
-            f"then retry. A launch never builds it ({repository}:{tag})."
+            "The Development Sandbox environment image for this Factory revision is not published in the "
+            f"configured Docker Hub mirror ({repository}:{tag}). Run the Development Sandbox Environment Image "
+            "workflow for this revision with the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets set, "
+            "make the mirror publicly pullable, confirm Docker image repository in Factory Settings > "
+            "Connections > Docker names it, then retry. A launch never builds it."
         )
     return digest
 

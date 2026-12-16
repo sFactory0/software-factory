@@ -9,7 +9,7 @@ from shared.image import manifest_digest
 
 from sandbox.core import LaunchRequest
 from sandbox.openshell._errors import OpenShellError
-from sandbox.openshell._image import published_repository, published_tag
+from sandbox.openshell._image import published_tag
 from sandbox.openshell._launch_request import (
     default_name as _default_name,
     layers as _layers,
@@ -53,22 +53,28 @@ def owner() -> str:
 
 
 def image_repository() -> str:
-    """The registry repository Docker Cloud may pull, defaulting to the published GHCR image.
+    """The configured public Docker Hub mirror Docker Cloud pulls (ADR 0210).
 
-    Docker Cloud accepts only Docker Hub and ``dhi.io`` inline references, so a Factory
-    that runs there configures the Docker Hub mirror produced by the image workflow.
+    Docker Cloud refuses ``ghcr.io`` inline references. There is no fallback: an
+    unconfigured or invalid mirror stops the launch before any registry or Docker call.
     """
-    from sandbox.host_config import resolve
+    from sandbox.host_config import REGISTRY, Rejected, resolve
 
-    override = (resolve("docker_image_repository") or "").strip().rstrip("/")
-    if not override:
-        return published_repository(_owner())
-    if not (override.startswith("docker.io/") or override.startswith("ghcr.io/")):
+    raw = (resolve("docker_image_repository") or "").strip()
+    if not raw:
         raise DockerError(
-            "docker_image_repository must be a docker.io/<owner>/<repository> or "
-            "ghcr.io/<owner>/<repository> reference."
+            "Docker image repository is not set, so Docker Cloud cannot pull the Development Sandbox "
+            "environment image. In Factory Settings > Connections > Docker, set it to the public Docker Hub "
+            "mirror produced by the Development Sandbox Environment Image workflow, such as "
+            "docker.io/<account>/software-factory-environment, then retry."
         )
-    return override
+    try:
+        return REGISTRY.get("docker_image_repository").validate(raw)
+    except Rejected as exc:
+        raise DockerError(
+            "The Docker image repository setting in Factory Settings > Connections > Docker is invalid: "
+            f"{exc}"
+        ) from None
 
 
 def image_tag(req: LaunchRequest) -> str:
