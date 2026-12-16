@@ -61,6 +61,14 @@ def normalize_repo_spec(
     else:
         org = (default_org or "").strip()
         if not org:
+            from sandbox import host_config
+
+            if host_config.on_factory_host():
+                raise ValueError(
+                    f"Repository '{raw_repo}' has no owner prefix and no GitHub organization is connected. "
+                    f"Specify owner/repo (e.g. owner/{raw_repo}) or connect a GitHub Organization in "
+                    "Factory Settings → Connections."
+                )
             raise ValueError(
                 f"Repository '{raw_repo}' has no owner prefix and GH_ORG_NAME is not configured."
             )

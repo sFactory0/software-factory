@@ -99,8 +99,15 @@ def default_org() -> str:
 
 
 def repository(req: LaunchRequest) -> LaunchRepository | None:
+    from sandbox import host_config
+
     try:
-        return resolve_launch_repository(req.repo, default_org=default_org(), testing=req.testing)
+        return resolve_launch_repository(
+            req.repo,
+            default_org=default_org(),
+            testing=req.testing,
+            on_factory_host=host_config.on_factory_host(),
+        )
     except ValueError as exc:
         raise OpenShellError(str(exc)) from None
 
