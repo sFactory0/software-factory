@@ -277,6 +277,7 @@ nav:
     - '0212: A Staging Factory Deploys from the Deployment Dashboard as a Deploy Kind': adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md
     - '0213: The Factory Dashboard Installs as a PWA With an Offline Page': adr/0213-factory-dashboard-installs-as-a-pwa.md
     - '0214: Sign-ins Are Held on the Factory Host and Leased to Every Consumer': adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md
+    - '0216: Agent Feedback Reports Are Submitted Through a Sandbox Credential and Triaged in the Agent Feedback Inbox': adr/0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

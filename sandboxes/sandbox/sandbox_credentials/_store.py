@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS sandbox_credentials (
 );
 """
 
-_ALLOWED_ACTIONS = frozenset({"project-records"})
+_ALLOWED_ACTIONS = frozenset({"project-records", "agent-feedback"})
 
 
 class SandboxCredentialStore:
@@ -52,15 +52,23 @@ class SandboxCredentialStore:
         return frozenset(str(value) for value in values if str(value) in _ALLOWED_ACTIONS)
 
     def issue(
-        self, repository: str, actions: tuple[str, ...] = ("project-records",)
+        self, repository: str | None, actions: tuple[str, ...] = ("project-records",)
     ) -> tuple[str, str]:
-        """Return ``(credential_id, secret)`` for one repository; the secret is never stored."""
-        clean = normalize_repository_identity(repository)
-        if clean is None:
-            raise ValueError("A sandbox credential needs a fully qualified owner/repository.")
+        """Return ``(credential_id, secret)``; the secret is never stored.
+
+        A repository is required for ``project-records``. A feedback-only credential may omit it and stores ``""``.
+        """
         requested = frozenset(action for action in actions if action in _ALLOWED_ACTIONS)
         if not requested:
             raise ValueError("A sandbox credential needs at least one allowed action.")
+        if (repository or "").strip():
+            clean = normalize_repository_identity(repository)
+            if clean is None:
+                raise ValueError("A sandbox credential needs a fully qualified owner/repository.")
+        elif "project-records" in requested:
+            raise ValueError("A project-records credential needs a fully qualified owner/repository.")
+        else:
+            clean = ""
         credential_id, secret = secrets.token_hex(16), secrets.token_urlsafe(32)
         digest = self._digest(credential_id, secret)
         with self.database.transaction() as connection:
@@ -85,7 +93,8 @@ class SandboxCredentialStore:
         expected = self._digest(credential_id, secret)
         if not secrets.compare_digest(str(row["digest"]), expected):
             return None
-        repository = normalize_repository_identity(str(row["repository"]))
+        stored = str(row["repository"] or "")
+        repository = normalize_repository_identity(stored) if stored else ""
         if repository is None:
             return None
         return SandboxCredentialScope(
