@@ -786,7 +786,7 @@ modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>
 modal-sandbox infra deployment-backend upgrade --commit <40-character-commit>
 ```
 
-Options: `--host`, `--user`, `--port`, and `--key` override SSH settings; `--commit` selects the image/source revision. Actions are `bootstrap`, `deploy`, and `upgrade`. Upgrade refuses active deployment execution or maintenance.
+Options: `--host`, `--user`, `--port`, and `--key` override SSH settings; `--commit` selects the image/source revision. Actions are `bootstrap`, `deploy`, and `upgrade`. Upgrade refuses active deployment execution or maintenance. Routine upgrades run through the one-click Deploy Factory Dashboard ([ADR 0215](../adr/0215-one-click-deploys-the-whole-factory-stack.md)); this command is for the first installation and for recovery. `modal-sandbox deployment handoff-status` and `handoff-clear` inspect and clear a pending handoff.
 
 ### `modal-sandbox infra t3-host`
 

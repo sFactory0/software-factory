@@ -567,7 +567,7 @@ entries:
     name: Deployment Backend stack
     kind: compose-stack
     summary: "Compose project at the Deployment Backend's host path, holding the private API and one worker container per Deploy Kind on a private network."
-    code: ["deployment-backend/compose.yml"]
+    code: ["deployment-backend/compose.yml", "deployment-backend/upgrade.sh"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
     adrs: ["0112", "0185", "0211", "0215"]
     terms: ["Deployment Backend"]

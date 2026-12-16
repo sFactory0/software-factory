@@ -19,7 +19,7 @@ A job cannot replace the Deployment Backend that is executing it, so the upgrade
 7. **Images come from one workflow.** Images for the `factory` stack are dashboard, deployment-backend and deployer images, plus the environment variants. They are built by `images.yml`. The environment build is a job of that workflow and uses the composite action that `openshell-image.yml` also uses. Before maintenance, the job verifies every required tag, and the environment tags are computed from the pinned checkout.
 8. **Host privileges stay where they are.** The host-side upgrade runs on the Factory Host under the SSH trust deployment workers already use ([ADR 0112](0112-factory-host-deployment-backend.md)). Its compose file and script come from the pinned commit. HTTP containers still receive no host credential and no Docker socket.
 9. **One bootstrap.** Installing this mechanism the first time needs `modal-sandbox infra deployment-backend upgrade --commit <sha>` from the operator's machine or the Factory Host, because the running Deployment Backend cannot hand off yet. After that, routine upgrades need no CLI step. The CLI remains for bootstrap and recovery.
-10. **Recovery.** If the Factory Host restarts during a handoff, the handoff stays visible and claims stay paused. `modal-sandbox deployment handoff resolve` clears it after the operator has checked the host.
+10. **Recovery.** If the Factory Host restarts during a handoff, the handoff stays visible and claims stay paused. `modal-sandbox deployment handoff-status` shows it, and `modal-sandbox deployment handoff-clear` fails the waiting job and resumes claims after the operator has checked the host.
 
 ## Rejected
 
@@ -39,5 +39,5 @@ A job cannot replace the Deployment Backend that is executing it, so the upgrade
 ## Verification
 
 - Unit tests cover the handoff state machine, the operator commands, the revision and downgrade rules, and the image workflow pins.
-- A shell test runs the upgrade script against a fake Docker, covering quiescence, install, verification, completion, and rollback.
+- `sandboxes/tests/test_deployment_handoff/` covers the handoff record and its transitions, the revision and downgrade rules, staging and the detached start, the pipeline routing, the operator commands, and `deployment-backend/upgrade.sh` run against fake `docker` and `curl`: a healthy install, a busy host, a revision that never reports, a failed completion, and the two rollback outcomes.
 - The one-time bootstrap is run by the operator. The first click after it is checked against the job's logs and the live revision.

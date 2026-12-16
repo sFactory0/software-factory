@@ -32,7 +32,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--key", help="SSH private key path")
     parser.add_argument("--local-dir", type=Path, help="Operate against an already installed local stack directory")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("status", "pause", "resume", "refresh-config", "backup", "restore", "import", "recover", "export-modal"):
+    for name in ("status", "pause", "resume", "refresh-config", "backup", "restore", "import", "recover", "export-modal",
+                 "handoff-status", "handoff-clear"):
         command = commands.add_parser(name)
         if name in {"backup", "restore", "import"}:
             command.add_argument("archive", type=Path)
@@ -116,7 +117,7 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
 
     if args.command == "status":
         command = f"{compose} ps && " + worker_run + " status"
-    elif args.command in {"pause", "resume"}:
+    elif args.command in {"pause", "resume", "handoff-status", "handoff-clear"}:
         return operator(args.command).returncode
     elif args.command == "refresh-config":
         return refresh_configuration(args.env_file)

@@ -65,7 +65,7 @@ entries:
     name: Deployment Backend
     kind: factory-host-service
     summary: "An independent Compose project on the Factory Host with an API and per-target workers that run deploy jobs for the Factory Backend, the Factory Dashboard, the Resources Dashboard and Factory Docs."
-    code: ["deployment-backend/compose.yml", "deployment-backend/Dockerfile", "sandboxes/sandbox/deployment_host"]
+    code: ["deployment-backend/compose.yml", "deployment-backend/Dockerfile", "deployment-backend/upgrade.sh", "sandboxes/sandbox/deployment_host"]
     docs: ["docs/guides/deployment-backend.md", "deployment-backend/README.md"]
     adrs: ["0112", "0151", "0185", "0211", "0215"]
     terms: ["Deployment Backend", "Deploy Kind"]
