@@ -1,17 +1,19 @@
 # Vercel Dashboard Releases
 
-The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Vercel projects released together at a pinned commit. The combined **Deploy Factory Dashboard** job submits and verifies both Vercel deployments after the host Factory Backend and fallback are verified; `modal-sandbox infra dashboards` remains the explicit manual release, record, refresh, and recovery path. This guide records the release path and the Vercel quota and limits that apply to it. **Factory Docs** has its own Vercel project and prebuilt release path through the shared host-side Vercel connection; see [deploying documentation](deploying-documentation.md).
+The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Vercel projects released by their respective stacks at one pinned commit: the **Core Factory Stack** job releases the Factory Dashboard (`dashboard` kind), and the **Core Deployment Stack** action releases the Deployment Dashboard (`deployer` kind) after the host fallback is verified. `modal-sandbox infra dashboards` remains the explicit manual release, record, refresh, and recovery path for both projects. A Vercel release failure reports a partial outcome with retry only when the host stack is verified healthy and compatibility is proven. This guide records the release path and the Vercel quota and limits that apply to it. **Factory Docs** has its own Vercel project and prebuilt release path through the shared host-side Vercel connection; see [deploying documentation](deploying-documentation.md).
 
 > **Provider facts verified 2026-12-13.** The values and links below were checked against Vercel's official documentation on that date. Re-check them before relying on them later; provider limits change.
 
 ## What a release does
 
-`modal-sandbox infra dashboards --deploy --commit <40-character-commit>` (and the combined Deployment Backend dashboard job) does the following:
+`modal-sandbox infra dashboards --deploy --commit <40-character-commit>` (and a stack release for its own dashboard project) does the following:
 
-1. Validates the full commit and writes `NEXT_PUBLIC_DASHBOARD_COMMIT` to both Vercel projects.
+1. Validates the full commit and writes `NEXT_PUBLIC_DASHBOARD_COMMIT` to the project or projects being released.
 2. Exports the commit's tracked files with `git archive` into an empty temporary tree (`sandboxes/sandbox/vercel/_source.py`); inside the Factory Backend container, which has no repository history, it downloads the exact pinned GitHub commit tarball with `GH_TOKEN`.
-3. Runs `vercel deploy --prod --yes --no-wait --json --project <id> --build-env NEXT_PUBLIC_DASHBOARD_COMMIT=<commit> --meta factoryCommit=<commit>` once for `factory-dashboard` and once for `factory-deployer` (`sandboxes/sandbox/vercel/_source.py`).
-4. Saves one release record. `--refresh` verifies both production domains; `--status` reads the saved record without contacting Vercel.
+3. Runs `vercel deploy --prod --yes --no-wait --json --project <id> --build-env NEXT_PUBLIC_DASHBOARD_COMMIT=<commit> --meta factoryCommit=<commit>` for each project being released: `factory-dashboard` for the Core Factory Stack job, `factory-deployer` for the Core Deployment Stack action, or both for the manual command.
+4. Saves the release record. `--refresh` verifies the production domains being released; `--status` reads the saved record without contacting Vercel.
+
+For both stacks, admission stays closed through host replacement, host fallback verification, and the usage canary; a Vercel release failure reports a partial outcome with retry only when the host stack is verified healthy and compatibility is proven.
 
 The projects are not connected to GitHub ([ADR 0203](../adr/0203-vercel-dashboards-deploy-through-the-vercel-cli.md)). The release is a **source upload**, not a Git deployment. Both projects keep `"git": { "deploymentEnabled": false }` in `vercel.json`, so a future Git connection would not build on every push.
 
@@ -40,7 +42,7 @@ At the verified date the tracked tree is about **33 MiB** and roughly **2,700 fi
 - spends **2 builds**, which are the recurring cost,
 - uploads only content Vercel does not already have.
 
-The Factory Dashboard host deployment (`Deploy Factory Dashboard` in the Deployment Dashboard) consumes none of this. It pulls GHCR images to the Factory Host and never creates a Vercel deployment.
+The Vercel release path above is the only part that consumes Vercel deployments and builds. The host fallback updates in the Core Factory Stack job and Core Deployment Stack action create no Vercel deployment of their own, and the manual `modal-sandbox infra dashboard` and `modal-sandbox infra deployer` host commands consume none of this either.
 
 ## Why not send only the Git changes?
 

@@ -214,7 +214,7 @@ def test_workflow_has_selective_artifact_resolution_and_skip_gates():
 
 
 class SelectiveRuntime:
-    def __init__(self, log, *, fail_deployer=False, barrier=False):
+    def __init__(self, log, *, fail_dashboard=False, fail_vercel=False):
         self.log = log
         self.values = {
             "WEB_UI_USERNAME": "u", "WEB_UI_PASSWORD": "p", "APPS_BASE_DOMAIN": "apps.example.com",
@@ -226,16 +226,13 @@ class SelectiveRuntime:
         self.image_vars = {
             "FACTORY_BACKEND_IMAGE": "ghcr.io/acme/backend@" + "sha256:1",
             "DASHBOARD_WEB_IMAGE": "ghcr.io/acme/dashboard@" + "sha256:2",
-            "DEPLOYER_WEB_IMAGE": "ghcr.io/acme/deployer@" + "sha256:3",
             **self.plan["markers"],
         }
         self.events: list[tuple] = []
-        self.fail_deployer = fail_deployer
-        self.barrier = barrier
-        self.vercel_started = threading.Event()
-        self.dashboard_started = threading.Event()
+        self.fail_dashboard = fail_dashboard
+        self.fail_vercel = fail_vercel
         self._previous = {**self.values}
-        self._failed = False
+        self.restored: list[tuple] = []
 
     def checkout(self, path, commit):
         self.events.append(("checkout", commit))
@@ -247,8 +244,8 @@ class SelectiveRuntime:
         self.events.append(("plan", commit))
         return self.plan
 
-    def coordinator_needs_handoff(self, commit, plan):
-        return False
+    def deployment_machinery_preflight(self, plan, commit):
+        self.events.append(("preflight_machinery", commit))
 
     def ensure_images(self, commit, source, plan=None):
         self.events.append(("ensure", commit))
@@ -307,23 +304,29 @@ class SelectiveRuntime:
     def use_verified_configuration(self, secret):
         self.events.append(("use_verified", secret))
 
-    def deploy_dashboard(self, source, commit):
-        self.events.append(("dashboard", commit))
-        if self.barrier:
-            self.dashboard_started.set()
-            assert self.vercel_started.wait(2), "Vercel release did not run alongside host fallback"
+    def deploy_dashboard(self, source, commit, verify_usage=True):
+        self.events.append(("dashboard", commit, verify_usage))
+        if self.fail_dashboard:
+            raise RuntimeError("Factory Dashboard failed")
         return self.origin
 
-    def deploy_deployer_fallback(self, source, commit):
-        self.events.append(("deployer", commit))
-        if self.fail_deployer:
-            raise RuntimeError("Deployment Dashboard fallback failed")
+    def restore_dashboard(self, source, commit, old_values):
+        self.events.append(("restore_dashboard", commit))
+        self.restored.append(("dashboard", commit, old_values))
+
+    def verify_backend_dashboard_compatibility(self):
+        self.events.append(("compatibility",))
+
+    def verify_usage_route(self):
+        self.events.append(("usage_route",))
+
+    def verify_usage_canary(self):
+        self.events.append(("usage_canary",))
 
     def release_vercel_dashboards(self, commit, **kwargs):
         self.events.append(("vercel", commit, tuple(kwargs.get("kinds") or ())))
-        if self.barrier:
-            self.vercel_started.set()
-            assert self.dashboard_started.wait(2), "Host fallback did not run alongside Vercel release"
+        if self.fail_vercel:
+            raise RuntimeError("Vercel Factory Dashboard failed")
         return {"complete": True}
 
 
@@ -376,8 +379,8 @@ def test_dashboard_only_change_skips_backend_and_records_provenance_and_timings(
     result = execute(record.deploy_id, store, runtime_factory=lambda _log: runtime)
 
     assert result.status == "ready"
-    assert ("dashboard", COMMIT) in runtime.events
-    assert ("deployer", COMMIT) not in runtime.events
+    assert ("preflight_machinery", COMMIT) in runtime.events
+    assert ("dashboard", COMMIT, False) in runtime.events
     assert ("stop",) not in runtime.events
     assert ("backend", "snap") not in runtime.events
     assert ("vercel", COMMIT, ("dashboard",)) in runtime.events
@@ -390,13 +393,16 @@ def test_dashboard_only_change_skips_backend_and_records_provenance_and_timings(
     assert outcomes[("factory-dashboard-web", "updated")]["fingerprint"] == target_fingerprints(
         runtime.plan, runtime.values
     )["dashboard_web"]
-    assert ("vercel-deployer", "unchanged") in outcomes
+    assert ("vercel-dashboard", "updated") in outcomes
+    assert not any(component in {"deployment-dashboard-fallback", "vercel-deployer", "deployment-backend"}
+                   for component, _ in outcomes)
 
 
-def test_changed_backend_prepulls_before_maintenance_and_keeps_fallbacks_parallel(tmp_path):
+def test_changed_backend_verifies_host_stack_before_reopening_admission(tmp_path):
     store = _store(tmp_path)
-    runtime = SelectiveRuntime(lambda _m: None, barrier=True)
-    targets = target_fingerprints(runtime.plan, runtime.values)
+    runtime = SelectiveRuntime(lambda _m: None)
+    core_targets = {key: value for key, value in target_fingerprints(runtime.plan, runtime.values).items()
+                    if key in {"backend", "dashboard_web", "vercel_dashboard"}}
     store.write_control("release_fingerprints", json.dumps({}, sort_keys=True))
     record = _job(store)
 
@@ -407,30 +413,50 @@ def test_changed_backend_prepulls_before_maintenance_and_keeps_fallbacks_paralle
         ("close_maintenance", record.deploy_id)
     ) < runtime.events.index(("stop",))
     assert ("backend", "snap") in runtime.events
-    assert ("vercel", COMMIT, ()) in runtime.events
+    order = [event[0] for event in runtime.events]
+    assert order.index("stop") < order.index("dashboard") < order.index("compatibility") \
+        < order.index("usage_route") < order.index("open_maintenance") < order.index("usage_canary") \
+        < order.index("vercel")
+    assert ("vercel", COMMIT, ("dashboard",)) in runtime.events
     assert any(item["phase"] == "factory-backend-replace" for item in result.phase_timings)
     outcomes = {(item["component"], item["action"]) for item in result.component_outcomes}
     assert ("factory-backend", "updated") in outcomes
     applied = json.loads(store.read_control("release_fingerprints"))
-    assert applied == targets
+    assert applied == core_targets
 
 
-def test_partial_retry_deploys_only_the_failed_component(tmp_path):
+def test_dashboard_failure_after_backend_replace_restores_previous_stack_before_admission(tmp_path):
     store = _store(tmp_path)
-    failing = SelectiveRuntime(lambda _m: None, fail_deployer=True)
-    _seed_applied(store, failing.values, old=("dashboard_web", "vercel_dashboard", "deployer_web"))
+    failing = SelectiveRuntime(lambda _m: None, fail_dashboard=True)
+    store.write_control("release_fingerprints", json.dumps({}, sort_keys=True))
+    record = _job(store)
+
+    result = execute(record.deploy_id, store, runtime_factory=lambda _log: failing)
+
+    assert result.status == "failed"
+    assert ("restore_dashboard", OLD) in failing.events
+    assert failing.events.index(("verify", COMMIT)) < failing.events.index(("dashboard", COMMIT, False))
+    assert ("open_maintenance", record.deploy_id) in failing.events
+    assert not any(event[0] == "vercel" for event in failing.events)
+    assert failing.restored and failing.restored[0][0] == "dashboard"
+
+
+def test_vercel_failure_keeps_verified_host_stack_and_supports_retry(tmp_path):
+    store = _store(tmp_path)
+    failing = SelectiveRuntime(lambda _m: None, fail_vercel=True)
+    store.write_control("release_fingerprints", json.dumps({}, sort_keys=True))
     record = _job(store)
     partial = execute(record.deploy_id, store, runtime_factory=lambda _log: failing)
+
     assert partial.status == "partial"
-    assert any(item["component"] == "deployment-dashboard-fallback" and item["status"] == "failed"
-               for item in partial.component_outcomes)
+    assert any(item["phase"] == "usage-canary" for item in partial.phase_timings)
+    assert ("open_maintenance", record.deploy_id) in failing.events
+    assert not any(event[0] == "restore_dashboard" for event in failing.events)
 
     retry = store.retry_dashboard(partial.deploy_id)
     retrying = SelectiveRuntime(lambda _m: None)
     result = execute(retry.deploy_id, store, runtime_factory=lambda _log: retrying)
 
     assert result.status == "ready"
-    assert ("deployer", COMMIT) in retrying.events
-    assert ("dashboard", COMMIT) not in retrying.events
-    assert not any(event[0] == "vercel" for event in retrying.events)
-    assert not any(event[0] in ("stop", "backend") for event in retrying.events)
+    assert ("vercel", COMMIT, ("dashboard",)) in retrying.events
+    assert not any(event[0] in ("stop", "backend", "dashboard") for event in retrying.events)

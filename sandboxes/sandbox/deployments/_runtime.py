@@ -30,7 +30,6 @@ from sandbox.caddy_wildcard import (
 )
 from sandbox.dashboard_deploy import (
     deploy_dashboard,
-    deploy_deployer,
     sync_dashboard_to_vps,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
@@ -38,13 +37,9 @@ from sandbox.host_api import resolve_host_api_origin
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
-from ._coordinator import assert_not_downgrade, running_revision, stage_handoff, start_detached_upgrade
-from . import _handoff
 from ._artifact_resolution import ensure_deployment_artifacts
-from ._artifacts import plan_from_checkout
-from ._ghcr import (
-    build_stack_images, ensure_stack_images, ghcr_registry_env, resolve_ghcr_coordinates,
-)
+from ._artifacts import core_factory_plan, plan_from_checkout
+from ._ghcr import build_stack_images, ghcr_registry_env, resolve_ghcr_coordinates
 from ._runtime_ops import (
     component_changes, configuration_changed, pre_pull_images as _pre_pull_images,
     reclaim_host_storage as _reclaim_host_storage,
@@ -161,17 +156,11 @@ class DeploymentRuntime:
         self._plans[commit] = plan
         return plan
 
-    def coordinator_needs_handoff(self, commit: str, plan: dict) -> bool:
-        target = plan["groups"]["deployment-backend"]
-        running = os.environ.get("FACTORY_ARTIFACT_FINGERPRINT", "").strip()
-        if running:
-            return running != target
-        return running_revision() != commit
-
     def ensure_images(self, commit: str, checkout_root: Path, plan=None) -> dict[str, str]:
-        plan = plan or self._plans.get(commit) or self.plan_artifacts(commit, checkout_root)
+        full_plan = plan or self._plans.get(commit) or self.plan_artifacts(commit, checkout_root)
+        scoped = core_factory_plan(full_plan)
         resolution = ensure_deployment_artifacts(
-            plan, gh_token=self.values["GH_TOKEN"], env=self.values, log=self.log,
+            scoped, gh_token=self.values["GH_TOKEN"], env=self.values, log=self.log, stack="core-factory",
         )
         self._resolutions[commit] = resolution
         self._image_vars[commit] = resolution["image_vars"]
@@ -192,36 +181,29 @@ class DeploymentRuntime:
         return component_changes(previous, image_vars, config_changed=changed)
 
     def pre_pull_images(self, commit: str) -> None:
-        """Downloads every host image before maintenance closes."""
+        """Downloads every core host image before maintenance closes."""
         _pre_pull_images(self, commit)
 
-    def hand_off_coordinator(self, store, deploy_id: str, record, source: Path, plan=None):
-        """Stages the pinned Deployment Backend and starts its installation on the Factory Host (ADR 0215).
+    def deployment_machinery_preflight(self, plan: dict, commit: str) -> None:
+        """Refuses before any host change when Deployment Backend or Deployment Dashboard is out of date."""
+        from ._machinery import require_current_machinery
 
-        The job then waits in the queue; the installed revision runs it once the handoff is verified.
-        """
-        running = running_revision()
-        assert_not_downgrade(self.values, running, record.commit)
-        plan = plan or self._plans.get(record.commit) or self.plan_artifacts(record.commit, source)
-        fingerprint = plan["groups"]["deployment-backend"]
-        if record.commit not in self._resolutions:
-            self.ensure_images(record.commit, source, plan)
-        images = self._image_vars[record.commit]
-        with tempfile.TemporaryDirectory(prefix="coordinator-handoff-") as tmp:
-            cfg = self._vps_config(Path(tmp) / "vps-key")
-            stage_handoff(cfg, self.values, source, images=images, fingerprint=fingerprint, revision=record.commit)
-            _handoff.request(store, kind="dashboard", job_id=deploy_id, commit=record.commit,
-                             from_revision=running, fingerprint=fingerprint)
-            try:
-                store.update("dashboard", deploy_id, status="queued", claimed_by=None,
-                             current_label=f"Waiting for Deployment Backend {record.commit_short}",
-                             append_logs=[f"Handing off from Deployment Backend {running[:12]} to {record.commit[:12]}; "
-                                          "claims stay paused until the pinned revision is verified."])
-                start_detached_upgrade(cfg, job_id=deploy_id, commit=record.commit, previous=running)
-            except Exception as exc:
-                _handoff.fail(store, reason=f"Could not start the Deployment Backend upgrade: {exc}")
-                raise
-        return store.get("dashboard", deploy_id)
+        require_current_machinery(self, plan, commit)
+
+    def verify_backend_dashboard_compatibility(self) -> None:
+        from ._compat import verify_dashboard_backend_contract
+
+        origin = resolve_host_api_origin(self.domain, dotenv=self.values)
+        verify_dashboard_backend_contract(origin, self.auth)
+
+    def verify_usage_route(self) -> None:
+        from ._compat import verify_usage_route
+
+        origin = resolve_host_api_origin(self.domain, dotenv=self.values)
+        verify_usage_route(origin, self.auth)
+
+    def verify_usage_canary(self) -> None:
+        verify_public_usage(resolve_host_api_origin(self.domain, dotenv=self.values), self.auth)
 
     def require_free_space(self) -> None:
         """Refuses image pulls the Factory Host cannot hold, before the previous stack is touched."""
@@ -404,7 +386,7 @@ class DeploymentRuntime:
             time.sleep(3)
         raise RuntimeError(f"Factory Backend did not report expected revision {commit}.")
 
-    def deploy_dashboard(self, root: Path, commit: str) -> str:
+    def deploy_dashboard(self, root: Path, commit: str, *, verify_usage: bool = True) -> str:
         with tempfile.TemporaryDirectory(prefix="factory-web-deploy-") as tmp:
             cfg = self._vps_config(Path(tmp) / "vps-key")
             imgs = self._image_vars.get(commit) or build_stack_images("dashboard", commit, env=self.values)
@@ -429,28 +411,39 @@ class DeploymentRuntime:
                 f"Factory Dashboard reports {reported or 'no commit'}, expected {commit}."
             )
         origin = f"https://{self.domain}"
-        # The apex is Vercel-hosted and refuses /api/t3-usage/*; sandboxes use the Factory Host API origin.
-        verify_public_usage(resolve_host_api_origin(self.domain, dotenv=self.values), self.auth)
+        if verify_usage:
+            # The apex is Vercel-hosted and refuses /api/t3-usage/*; sandboxes use the Factory Host API origin.
+            self.verify_usage_canary()
         return origin
 
-    def deploy_deployer_fallback(self, root: Path, commit: str) -> None:
-        """Replaces the Deployment Dashboard's Factory Host fallback with the pinned commit's build (ADR 0215)."""
-        with tempfile.TemporaryDirectory(prefix="deployer-fallback-") as tmp:
+    def restore_dashboard(self, root: Path, commit: str, previous_values: dict[str, str]) -> None:
+        """Restores the previous host Factory Dashboard fallback and verifies its reported commit."""
+        keep = {
+            "FACTORY_BACKEND_IMAGE", "DASHBOARD_WEB_IMAGE", "FACTORY_AUTOMATION_WORKER_IMAGE",
+            "FACTORY_AUTOMATION_BASE_IMAGE",
+        }
+        image_vars = {key: value for key, value in previous_values.items()
+                      if key in keep or key.endswith("_FINGERPRINT")}
+        if "DASHBOARD_WEB_IMAGE" not in image_vars:
+            image_vars = build_stack_images("dashboard", commit, env=self.values)
+        with tempfile.TemporaryDirectory(prefix="factory-web-restore-") as tmp:
             cfg = self._vps_config(Path(tmp) / "vps-key")
-            imgs = self._image_vars.get(commit) or build_stack_images("deployer", commit, env=self.values)
-            code = deploy_deployer(
+            code = deploy_dashboard(
                 cfg,
                 factory_root=root,
                 dotenv=self.values,
                 control_plane_url=DEFAULT_INTERNAL_CONTROL_PLANE_URL,
                 dashboard_commit=commit,
                 local_build=False,
-                ensure_images_fn=lambda *_a, **_kw: imgs,
+                ensure_images_fn=lambda *_a, **_kw: image_vars,
+                services=("web",),
                 stream=False,
                 log_cb=self.log,
             )
-        if code:
-            raise RuntimeError("Deployment Dashboard fallback start failed; retry Deploy Factory Dashboard.")
+            if code:
+                raise RuntimeError("Previous Factory Dashboard fallback could not be restored.")
+        if self.host_dashboard_commit() != commit:
+            raise RuntimeError("Restored Factory Dashboard fallback did not report the previous commit.")
 
     def release_vercel_dashboards(self, commit: str, **kwargs):
         """Submits and verifies the Vercel dashboards after the host fallback and backend are verified."""

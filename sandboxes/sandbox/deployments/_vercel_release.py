@@ -56,12 +56,14 @@ def _checked(response: httpx.Response, action: str) -> dict[str, Any]:
     return body
 
 
-def _summary(data: dict[str, Any]) -> str:
+def _summary(data: dict[str, Any], kinds: list[str] | None = None) -> str:
     deployments = data.get("deployments")
     if not isinstance(deployments, dict):
         return "waiting for deployment state"
     parts: list[str] = []
     for kind in sorted(deployments):
+        if kinds is not None and kind not in kinds:
+            continue
         item = deployments[kind]
         if not isinstance(item, dict):
             continue
@@ -71,15 +73,30 @@ def _summary(data: dict[str, Any]) -> str:
     return ", ".join(parts) or "waiting for deployment state"
 
 
-def _failed_parts(data: dict[str, Any]) -> list[str]:
+def _failed_parts(data: dict[str, Any], kinds: list[str] | None = None) -> list[str]:
     deployments = data.get("deployments")
     if not isinstance(deployments, dict):
         return []
     return [
         f"{kind} {item.get('state')}"
         for kind, item in sorted(deployments.items())
-        if isinstance(item, dict) and str(item.get("state") or "").upper() in _FAILED_STATES
+        if (kinds is None or kind in kinds)
+        and isinstance(item, dict) and str(item.get("state") or "").upper() in _FAILED_STATES
     ]
+
+
+def _requested_complete(data: dict[str, Any], commit: str, kinds: list[str] | None) -> bool:
+    if kinds is None:
+        return data.get("complete") is True
+    deployments = data.get("deployments") if isinstance(data.get("deployments"), dict) else {}
+    commits = data.get("deployment_commits") if isinstance(data.get("deployment_commits"), dict) else {}
+    return all(
+        isinstance(deployments.get(kind), dict)
+        and deployments[kind].get("state") == "READY"
+        and deployments[kind].get("verified") is True
+        and str(commits.get(kind) or data.get("commit") or "") == commit
+        for kind in kinds
+    )
 
 
 def release_vercel_dashboards(
@@ -130,7 +147,7 @@ def release_vercel_dashboards(
         isinstance(data, dict)
         and data.get("commit") == commit
         and covers_requested
-        and not _failed_parts(data)
+        and not _failed_parts(data, requested_kinds)
         and status.get("error") is None
     )
     if skip_submit:
@@ -148,7 +165,10 @@ def release_vercel_dashboards(
             raise VercelReleaseError(
                 f"The Factory Backend did not record a Vercel dashboard release for {commit[:7]}."
             )
-        log("✓ Vercel dashboard deployments submitted for both projects.")
+        if requested_kinds is None:
+            log("✓ Vercel dashboard deployments submitted for both projects.")
+        else:
+            log(f"✓ Vercel dashboard deployment submitted for {', '.join(requested_kinds)}.")
 
     deadline = clock() + timeout
     last_summary = None
@@ -160,17 +180,17 @@ def release_vercel_dashboards(
         if current != commit:
             last_error = f"The saved Vercel release is at {current or 'no commit'}, expected {commit}."
         elif isinstance(data, dict):
-            failed = _failed_parts(data)
+            failed = _failed_parts(data, requested_kinds)
             if failed:
                 detail = status.get("error") or ", ".join(failed)
                 raise VercelReleaseError(
                     f"Vercel Dashboard deployment failed for {commit[:7]}: {detail}."
                 )
-            summary = _summary(data)
+            summary = _summary(data, requested_kinds)
             if summary != last_summary:
                 log(f"Vercel Dashboards: {summary}")
                 last_summary = summary
-            if data.get("complete") is True:
+            if _requested_complete(data, commit, requested_kinds):
                 # The Vercel apex refuses /api/t3-usage/*; check the Factory Host API origin sandboxes use.
                 verify_usage(api_origin, auth)
                 log("✓ Vercel Dashboards are live at the pinned commit.")

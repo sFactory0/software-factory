@@ -200,10 +200,10 @@ describe("deployment blockers", () => {
     const active = latest({ dashboard: dashboardRecord({ status: "building" }) });
 
     expect(getDeploymentBlockers("dashboard", deployStatus, active)).toContain(
-      "A Factory Dashboard deployment is already running.",
+      "A Core Factory Stack deployment is already running.",
     );
     expect(getDeploymentBlockers("resources", deployStatus, active)).toContain(
-      "A Factory Dashboard deployment is already running.",
+      "A Core Factory Stack deployment is already running.",
     );
     expect(getDeploymentBlockers("docs", deployStatus, active)).toEqual([]);
   });
@@ -215,7 +215,7 @@ describe("deployment blockers", () => {
     });
 
     expect(getDeploymentBlockers("dashboard", deployStatus, recovering)).toContain(
-      "Factory Dashboard deployment requires recovery.",
+      "Core Factory Stack deployment requires recovery.",
     );
     expect(getDeploymentBlockers("docs", deployStatus, recovering)).toEqual([]);
   });
@@ -320,7 +320,7 @@ describe("status view", () => {
     expect(view.poll_after_ms).toBe(2500);
     expect(view.targets.dashboard.deployable).toBe(false);
     expect(view.targets.dashboard.blocked_reasons).toContain(
-      "A Factory Dashboard deployment is already running.",
+      "A Core Factory Stack deployment is already running.",
     );
     expect(view.targets.docs.deployable).toBe(true);
     expect(view.targets.staging.deployable).toBe(false);

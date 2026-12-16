@@ -11,7 +11,6 @@ HOST_PULL_ENV_VARS = (
     "FACTORY_AUTOMATION_WORKER_IMAGE",
     "FACTORY_AUTOMATION_BASE_IMAGE",
     "DASHBOARD_WEB_IMAGE",
-    "DEPLOYER_WEB_IMAGE",
 )
 CONFIG_KEYS = (
     "WEB_UI_USERNAME",
@@ -20,7 +19,6 @@ CONFIG_KEYS = (
     "GH_ORG_NAME",
     "GH_TOKEN",
     "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
-    "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
 )
 
 
@@ -44,13 +42,10 @@ def component_changes(previous: Mapping[str, str], image_vars: Mapping[str, str]
 
     backend = config_changed or changed("FACTORY_BACKEND_FINGERPRINT")
     dashboard = config_changed or changed("FACTORY_DASHBOARD_WEB_FINGERPRINT")
-    deployer = config_changed or changed("FACTORY_DEPLOYER_WEB_FINGERPRINT")
     return {
         "backend": backend,
         "dashboard_web": dashboard,
-        "deployer_web": deployer,
         "vercel_dashboard": config_changed or changed("FACTORY_DASHBOARD_VERCEL_FINGERPRINT"),
-        "vercel_deployer": config_changed or changed("FACTORY_DEPLOYER_VERCEL_FINGERPRINT"),
     }
 
 

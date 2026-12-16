@@ -132,7 +132,7 @@ class VercelDashboardsService:
         previous_deployments = previous.get("deployments") if isinstance(previous.get("deployments"), dict) else {}
         previous_commits = previous.get("deployment_commits") if isinstance(previous.get("deployment_commits"), dict) else {}
         previous_commit = str(previous.get("commit") or "") or None
-        to_deploy = [kind for kind in ALL_DASHBOARD_KINDS if kind in selected or kind not in previous_deployments]
+        to_deploy = list(selected)
         deployments: dict[str, Any] = {}
         deployment_commits: dict[str, str] = {}
         try:
@@ -199,7 +199,7 @@ class VercelDashboardsService:
         self.snapshots.save_success(DATASET, SCOPE, payload, _now())
         return self.status()
 
-    def refresh(self) -> dict[str, Any]:
+    def refresh(self, kinds: Iterable[str] | None = None) -> dict[str, Any]:
         current = self.status()
         payload = current.get("data")
         if not isinstance(payload, dict):
@@ -214,8 +214,11 @@ class VercelDashboardsService:
         api = self.api_factory(self.token(), team_id=connection.get("team_id"))
         deployments = {key: dict(value) for key, value in payload.get("deployments", {}).items()}
         expected_commits = payload.get("deployment_commits") if isinstance(payload.get("deployment_commits"), dict) else {}
+        selected = set(dict.fromkeys(kinds)) if kinds is not None else None
         try:
             for kind, saved in deployments.items():
+                if selected is not None and kind not in selected:
+                    continue
                 if not saved.get("id"):
                     continue
                 deployment = api.deployment(str(saved["id"]))

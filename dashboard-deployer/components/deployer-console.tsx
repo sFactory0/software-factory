@@ -291,7 +291,7 @@ function DeployStackSection({
             {activeDeploy.status === "partial" && onRetryClick && (
               <button type="button" disabled={buttonDisabled} onClick={onRetryClick}
                 className="px-4 py-2 rounded-lg bg-primary text-on-primary disabled:opacity-50">
-                Retry Dashboard at {activeDeploy.commit_short}
+                Retry Core Factory Stack at {activeDeploy.commit_short}
               </button>
             )}
             <div className="space-y-2">
@@ -625,16 +625,18 @@ export function DeployerConsole() {
 
         <DeployStackSection
           eyebrowIcon={<Globe className="w-3.5 h-3.5" />}
-          eyebrow="Target Production Stack"
-          title="Factory Dashboard"
+          eyebrow="Target Core Factory Stack"
+          title="Core Factory Stack"
           description={
             <>
-              Deploys Factory Backend first, verifies it, then deploys Factory Dashboard from the
-              same commit on <span className="font-mono text-ink">main</span>. Backend operations pause
-              during replacement; running sandboxes stay available.
+              Deploys the Core Factory Stack from one pinned commit on{" "}
+              <span className="font-mono text-ink">main</span>: Factory Backend first, verified, then
+              Factory Dashboard (host fallback and Vercel). Deployment machinery is not changed;
+              running sandboxes stay available. If deployment machinery is out of date, the deploy is
+              refused and points to Factory Settings → Deployment in the Factory Dashboard.
             </>
           }
-          buttonLabel="Deploy Factory Dashboard"
+          buttonLabel="Deploy Core Factory Stack"
           buttonDisabled={deploymentBlockers("dashboard").length > 0}
           deployRunning={dashboardDeployRunning}
           activeDeploy={activeDeploy}
@@ -647,8 +649,8 @@ export function DeployerConsole() {
           liveCommit={status?.live_dashboard_commit ?? null}
           liveReachable={status?.live_dashboard_reachable ?? false}
           loading={loading}
-          latestTitle="Latest Dashboard Deployment"
-          emptyText="No dashboard deployments recorded yet."
+          latestTitle="Latest Core Factory Stack Deployment"
+          emptyText="No Core Factory Stack deployments recorded yet."
           openLabel="Open Factory Dashboard"
           commitPanel={
             status ? (
@@ -815,8 +817,8 @@ export function DeployerConsole() {
                     : confirmTarget === "staging"
                       ? "Deploy Staging Factory"
                     : confirmTarget === "retry"
-                      ? "Retry Factory Dashboard"
-                      : "Deploy Factory Dashboard"}
+                      ? "Retry Core Factory Stack"
+                      : "Deploy Core Factory Stack"}
               </h3>
               <button
                 type="button"
@@ -830,12 +832,14 @@ export function DeployerConsole() {
 
             <p className="text-sm text-body">
               {confirmTarget === "retry" ? (
-                <>Retry only Factory Dashboard at commit {activeDeploy?.commit_short}?
-                  The verified Factory Backend stays deployed.</>
+                <>Retry the remaining Core Factory Stack components at commit {activeDeploy?.commit_short}?
+                  The verified Factory Backend stays deployed; retry deploys the remaining core stack
+                  components.</>
               ) : confirmTarget === "dashboard" ? (
-                <>Deploy Factory Backend and Factory Dashboard from one commit on main?
-                  Backend operations pause while existing work drains, for up to 15 minutes,
-                  and while the backend is replaced. Running sandboxes keep running.</>
+                <>Deploy the Core Factory Stack (Factory Backend and Factory Dashboard) from one commit
+                  on main? Backend operations pause while existing work drains, for up to 15 minutes,
+                  and while the backend is replaced. A failed backend replacement rolls back to the
+                  previous image tag before admission reopens. Running sandboxes keep running.</>
               ) : confirmTarget === "resources" ? (
                 <>Deploy Resources Dashboard and Resources API from main to {resourcesDomain}?
                   Existing .env and .data/ persistence stay intact; Factory Backend remains online.</>

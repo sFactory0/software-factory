@@ -1,0 +1,68 @@
+"""Declared Core Factory and Core Deployment artifact scopes and image workflow stacks."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from sandbox.deployments._artifacts import core_deployment_plan, core_factory_plan
+
+PLAN = {
+    "version": 1, "owner": "Acme", "repo": "software-factory", "commit": "a" * 40,
+    "components": {
+        name: {"name": name} for name in (
+            "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
+            "environment-default", "environment-modal", "deployment-backend-api",
+            "deployment-backend-worker", "deployer-web", "resources-web", "t3-host", "testing-runner",
+        )
+    },
+    "groups": {
+        "factory-backend": "1", "factory-dashboard-web": "2", "vercel-dashboard": "3",
+        "deployment-backend": "4", "deployment-dashboard-fallback": "5", "vercel-deployer": "6",
+    },
+    "markers": {
+        "FACTORY_BACKEND_FINGERPRINT": "1", "FACTORY_DASHBOARD_WEB_FINGERPRINT": "2",
+        "FACTORY_DASHBOARD_VERCEL_FINGERPRINT": "3", "DEPLOYMENT_BACKEND_FINGERPRINT": "4",
+        "FACTORY_DEPLOYER_WEB_FINGERPRINT": "5", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": "6",
+    },
+}
+
+
+def test_core_factory_plan_has_only_factory_images_and_environment_variants():
+    scoped = core_factory_plan(PLAN)
+    assert set(scoped["components"]) == {
+        "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
+        "environment-default", "environment-modal",
+    }
+    assert set(scoped["markers"]) == {
+        "FACTORY_BACKEND_FINGERPRINT", "FACTORY_DASHBOARD_WEB_FINGERPRINT",
+        "FACTORY_DASHBOARD_VERCEL_FINGERPRINT",
+    }
+    assert "deployment-backend-api" not in scoped["components"]
+
+
+def test_core_deployment_plan_has_only_deployment_images_and_markers():
+    scoped = core_deployment_plan(PLAN)
+    assert set(scoped["components"]) == {
+        "deployment-backend-api", "deployment-backend-worker", "deployer-web",
+    }
+    assert set(scoped["markers"]) == {
+        "DEPLOYMENT_BACKEND_FINGERPRINT", "FACTORY_DEPLOYER_WEB_FINGERPRINT",
+        "FACTORY_DEPLOYER_VERCEL_FINGERPRINT",
+    }
+
+
+def test_images_workflow_declares_both_scoped_stacks():
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    workflow = yaml.safe_load((root / ".github/workflows/images.yml").read_text(encoding="utf-8"))
+    options = workflow[True]["workflow_dispatch"]["inputs"]["stack"]["options"]
+    assert "core-factory" in options and "core-deployment" in options
+    assert workflow["jobs"]["core-factory"]["if"] == "${{ inputs.stack == 'core-factory' }}"
+    assert "core-factory" in workflow["jobs"]["environment"]["if"]
+    assert "core-deployment" in workflow["jobs"]["deployer"]["if"]
+    assert "core-deployment" in workflow["jobs"]["deployment-backend"]["if"]
+    matrix = workflow["jobs"]["core-factory"]["strategy"]["matrix"]["include"]
+    assert {item["name"] for item in matrix} == {
+        "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
+    }

@@ -434,6 +434,7 @@ def test_pre_pull_images_logs_in_and_pulls_every_host_image_before_maintenance()
 
     script = runtime._run_ssh.call_args.args[1]
     assert "docker pull ghcr.io/acme/backend@sha256:1" in script
-    assert "docker pull ghcr.io/acme/deployer@sha256:5" in script
+    assert "docker pull ghcr.io/acme/web@sha256:4" in script
+    assert "deployer" not in script
     assert "docker login ghcr.io" in script
-    runtime.log.assert_called_once_with("✓ Pre-pulled 5 Factory Host image reference(s) before maintenance.")
+    runtime.log.assert_called_once_with("✓ Pre-pulled 4 Factory Host image reference(s) before maintenance.")

@@ -19,6 +19,7 @@ def include_routers(router) -> None:
     from sandbox.docker._api import router as docker_launches_router
     from sandbox.docker._login_routes import router as docker_login_router
     from sandbox.docs_deploy import docs_deploy_router
+    from sandbox.deployment_stack import create_router as create_deployment_stack_router
     from sandbox.host_config import modal_profiles_router
     from sandbox.github_app._routes import management_router as github_app_router
     from sandbox.host_config import router as host_config_router
@@ -128,6 +129,7 @@ def include_routers(router) -> None:
         create_sign_ins_router(before_read=reconcile_on_read),
         create_sign_in_volumes_router(),
         create_vercel_router(vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards),
+        create_deployment_stack_router(vercel_dashboards_getter=vercel_dashboards),
         create_commit_status_router(),
         create_testing_router(),
     ):

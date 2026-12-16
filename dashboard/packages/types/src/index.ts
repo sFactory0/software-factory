@@ -28,4 +28,5 @@ export * from "./model-fallback";
 export * from "./decisions";
 export * from "./projects";
 export * from "./vercel";
+export * from "./deployment-stack";
 export * from "./timezones";

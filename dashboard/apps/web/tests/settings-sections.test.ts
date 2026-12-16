@@ -82,7 +82,7 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the ten sections under Workspace, Integrations, and Data", () => {
+  it("defines the eleven sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
@@ -94,6 +94,7 @@ describe("Factory Settings section registry, routing, and search", () => {
       ["integrations", "providers", "Providers"],
       ["integrations", "model-fallback", "Model Fallback"],
       ["integrations", "quota-refresher", "Quota Refresher"],
+      ["data", "deployment", "Deployment"],
       ["data", "backup-transfer", "Backup & Transfer"],
     ]);
   });
@@ -122,6 +123,8 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-issue-improvement")).toBe("prompts");
     expect(resolveSettingsSection(null, "#settings-work-on-issues")).toBe("prompts");
     expect(resolveSettingsSection(null, "#settings-backup-transfer")).toBe("backup-transfer");
+    expect(resolveSettingsSection(null, "#settings-deployment")).toBe("deployment");
+    expect(resolveSettingsSection(null, "#settings-deployment-stack")).toBe("deployment");
     expect(resolveSectionFromHash("#unrecognized")).toBeNull();
     expect(settingsSectionHref("prompts", "settings-issue-improvement")).toBe(
       "/settings?section=prompts#settings-issue-improvement",
@@ -129,7 +132,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(10);
+    expect(filterSettingsSections("")).toHaveLength(11);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -184,6 +187,7 @@ describe("Factory Settings single-section layout", () => {
     providers: 'id="settings-providers"',
     "model-fallback": 'id="settings-model-fallback"',
     "quota-refresher": 'id="settings-quota-refresher"',
+    deployment: 'id="settings-deployment"',
     "backup-transfer": 'id="settings-backup-transfer"',
   };
 
@@ -223,6 +227,7 @@ describe("Factory Settings single-section layout", () => {
       providers: false,
       "model-fallback": false,
       "quota-refresher": false,
+      deployment: false,
       "backup-transfer": false,
     };
     const unfiltered = renderToStaticMarkup(
@@ -266,6 +271,7 @@ describe("Factory Settings single-section layout", () => {
         providers: false,
         "model-fallback": false,
         "quota-refresher": false,
+        deployment: false,
         "backup-transfer": false,
       },
       onSearchChange,

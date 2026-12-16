@@ -10,6 +10,7 @@ export type SettingsSectionId =
   | "providers"
   | "model-fallback"
   | "quota-refresher"
+  | "deployment"
   | "backup-transfer";
 
 export interface SettingsEntryMeta {
@@ -306,6 +307,20 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
   {
+    id: "deployment",
+    group: "data",
+    label: "Deployment",
+    description: "Upgrade the Core Deployment Stack — Deployment Backend, Deployment Dashboard and deployment workers/images — so the Deployment Dashboard and deployment jobs stay current.",
+    entries: [
+      {
+        id: "settings-deployment-stack",
+        label: "Core Deployment Stack",
+        description: "Deploy one pinned commit of the Deployment Backend and Deployment Dashboard (Vercel) and update deployment workers/images.",
+        keywords: ["deployment", "deployer", "deployment stack", "backend", "core deployment stack", "upgrade", "workers", "images", "vercel"],
+      },
+    ],
+  },
+  {
     id: "backup-transfer",
     group: "data",
     label: "Backup & Transfer",
@@ -390,6 +405,8 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-resource-plane": "connections",
   "settings-model-fallback": "model-fallback",
   "settings-quota-refresher": "quota-refresher",
+  "settings-deployment": "deployment",
+  "settings-deployment-stack": "deployment",
   "settings-backup-transfer": "backup-transfer",
   "settings-drive-backup": "backup-transfer",
   "settings-drive-restore": "backup-transfer",
