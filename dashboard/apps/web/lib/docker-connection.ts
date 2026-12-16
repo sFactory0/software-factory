@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { hostDirectFetch } from "@/lib/host-direct";
 
 /**
  * Docker Cloud Sandboxes sign in with Docker's device flow. The browser approves a code; the access token and
@@ -54,7 +53,7 @@ export class DockerRequestError extends Error {
 }
 
 async function request<T>(path: string, parse: (body: unknown) => T, init: RequestInit = {}): Promise<T> {
-  const response = await hostDirectFetch(path, { cache: "no-store", ...init });
+  const response = await fetch(path, { cache: "no-store", ...init });
   if (!response.ok) throw new DockerRequestError(response.status);
   return parse(await response.json());
 }

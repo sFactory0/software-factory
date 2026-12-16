@@ -1,6 +1,7 @@
 """Fenced save-back: stale tokens are refused, blobs must match the Provider, and every save bumps the version."""
 
 import dataclasses
+import json
 import sqlite3
 
 import pytest
@@ -60,6 +61,41 @@ def test_a_blob_of_exactly_the_limit_is_accepted(signs, add_signed_in):
     lease = _codex_lease(signs)
     lease.save({"auth.json": b"x" * 100_000})
     assert len(lease.files["auth.json"]) == 100_000
+
+
+def test_claude_save_drops_runtime_caches_from_the_saved_copy(signs, add_signed_in):
+    add_signed_in("claude")
+    lease = signs.lease("claude", consumer_kind="modal_sandbox", consumer_label="sandbox-1", ttl_seconds=600)
+    config = {"oauthAccount": {"emailAddress": "user@example.test"},
+              "cachedFeatureFlags": "x" * 90_000, "cachedGrowthBookFeatures": "y" * 90_000}
+    files = {".credentials.json": SYNTHETIC_FILES["claude"][".credentials.json"],
+             ".claude.json": json.dumps(config).encode()}
+    assert len(files[".claude.json"]) > 100_000
+    lease.save(files)
+    assert json.loads(lease.files[".claude.json"]) == {"oauthAccount": {"emailAddress": "user@example.test"}}
+    lease.release()
+
+
+def test_claude_save_still_refuses_an_oversized_config_without_runtime_caches(signs, add_signed_in):
+    add_signed_in("claude")
+    lease = signs.lease("claude", consumer_kind="modal_sandbox", consumer_label="sandbox-1", ttl_seconds=600)
+    before, _ = _version_and_saved(signs, lease)
+    config = {"oauthAccount": {"emailAddress": "user@example.test"}, "large": "x" * 100_001}
+    files = {".credentials.json": SYNTHETIC_FILES["claude"][".credentials.json"],
+             ".claude.json": json.dumps(config).encode()}
+    with pytest.raises(ValueError, match="larger than 100000 bytes"):
+        lease.save(files)
+    assert _version_and_saved(signs, lease)[0] == before
+    assert lease.files == SYNTHETIC_FILES["claude"]
+
+
+def test_claude_save_keeps_a_config_that_is_not_a_json_object(signs, add_signed_in):
+    add_signed_in("claude")
+    lease = signs.lease("claude", consumer_kind="modal_sandbox", consumer_label="sandbox-1", ttl_seconds=600)
+    files = {".credentials.json": SYNTHETIC_FILES["claude"][".credentials.json"], ".claude.json": b"not json"}
+    lease.save(files)
+    assert lease.files == files
+    lease.release()
 
 
 def test_a_stale_token_cannot_save_or_release(signs, add_signed_in):
