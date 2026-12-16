@@ -77,3 +77,14 @@ def test_environment_details_resolves_the_shared_published_repository():
     assert len(fingerprint) == 64
     assert tag == f"env-{fingerprint}"
     assert repository == "ghcr.io/owner/software-factory-environment"
+
+
+def test_artifact_plan_references_the_published_component_image_names_once():
+    from sandbox.deployments._artifacts import artifact_plan
+
+    plan = artifact_plan(Path(__file__).resolve().parents[2], owner="sFactory0", repo="software-factory")
+    for name in ("factory-backend", "dashboard-web", "deployment-backend-api",
+                 "deployment-backend-worker", "deployer-web"):
+        reference = plan["components"][name]["reference"]
+        assert reference.startswith(f"ghcr.io/sfactory0/software-factory-{name}:input-")
+        assert "/software-factory-software-factory-" not in reference
