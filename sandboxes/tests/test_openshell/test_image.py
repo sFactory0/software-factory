@@ -222,3 +222,12 @@ def test_editing_the_runtime_policy_selects_no_new_image(tmp_path):
 def test_the_policy_is_the_shared_openshell_policy_file():
     shared_policy = Path(__file__).parents[2] / "shared" / "openshell-policy.yaml"
     assert policy_text() == shared_policy.read_text(encoding="utf-8")
+
+
+def test_a_checkout_names_the_same_directories_the_image_copies():
+    from shared.image import _dockerfile
+
+    repository = Path(__file__).resolve().parents[3]
+    expected = [(path.resolve(), target) for path, target in _dockerfile._context_sources()]
+    actual = [(path.resolve(), target) for path, target in _dockerfile.checkout_context_sources(repository)]
+    assert actual == expected

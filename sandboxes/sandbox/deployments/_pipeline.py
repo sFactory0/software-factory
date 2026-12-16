@@ -93,7 +93,7 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                     if hasattr(runtime, "require_free_space"):
                         runtime.require_free_space()
                     update(status="building", current_label=f"Preparing GHCR and environment images ({record.commit_short})")
-                    runtime.ensure_images(record.commit)
+                    runtime.ensure_images(record.commit, source)
                 _reclaim_host_storage(runtime, record.commit, update)
                 update(status="draining", current_label="Waiting for backend operations to finish (up to 15 minutes)")
                 _close_gates(store, runtime, deploy_id)

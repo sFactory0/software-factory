@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime, timedelta, timezone
 import os
+from pathlib import Path
 import sys
 import time
 from typing import Callable, Mapping
@@ -15,8 +16,6 @@ import httpx
 DEFAULT_GHCR_OWNER = "YoungMahesh"
 DEFAULT_GHCR_REPO = "software-factory"
 IMAGES_WORKFLOW_FILE = "images.yml"
-# The Development Sandbox Environment Image workflow (ADR 0201). Its only input is `commit`.
-ENVIRONMENT_WORKFLOW_FILE = "openshell-image.yml"
 
 _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
     "dashboard": (
@@ -38,6 +37,11 @@ _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
         ("DEPLOYMENT_BACKEND_WORKER_IMAGE", "deployment-backend-worker"),
     ),
 }
+_STACK_IMAGE_VARS["factory"] = (
+    *_STACK_IMAGE_VARS["dashboard"],
+    *_STACK_IMAGE_VARS["deployment-backend"],
+    *_STACK_IMAGE_VARS["deployer"],
+)
 
 _MANIFEST_ACCEPT = ", ".join(
     (
@@ -68,7 +72,7 @@ def resolve_ghcr_coordinates(
 
 
 def build_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
     commit: str,
     *,
     env: Mapping[str, str] | None = None,
@@ -262,7 +266,7 @@ def _wait_for_workflow_run(
 
 
 def ensure_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
     commit: str,
     *,
     gh_token: str | None = None,
@@ -348,10 +352,11 @@ def ensure_stack_images(
             client.close()
 
 
-def ensure_dashboard_deploy_images(
+def ensure_factory_images(
     commit: str,
     *,
-    gh_token: str,
+    gh_token: str | None,
+    checkout_root: Path,
     env: Mapping[str, str] | None = None,
     ref: str = "main",
     timeout_secs: int = 1800,
@@ -361,52 +366,57 @@ def ensure_dashboard_deploy_images(
     sleep_fn: Callable[[float], None] = time.sleep,
     clock_fn: Callable[[], float] = time.monotonic,
 ) -> dict[str, str]:
-    """Images a Deploy Factory Dashboard run needs before maintenance opens (ADR 0201, amended 2026-12-16).
+    """The images a Deploy Factory Dashboard run needs before maintenance opens (ADR 0215).
 
-    Dispatches the Development Sandbox Environment Image build for `commit` on every call, then ensures the
-    sha-<commit> stack images, then waits for the environment build. The workflow stops early when its tag is
-    already published, so the dispatch costs a short run. Any failure raises here, before maintenance.
+    Every factory image and both environment variants for `commit` must be published. The environment tags come
+    from the pinned checkout, so they name the image that commit's launches pull. One images.yml run builds what is
+    missing; afterwards every reference is checked again, and one still missing fails the deploy before maintenance.
     """
-    token = gh_token.strip()
-    if not token:
-        raise RuntimeError(f"GH_TOKEN is required to start the Development Sandbox Environment Image build for {commit[:7]}.")
+    from shared.image._dockerfile import environment_tags_for_checkout, published_repository
+
+    env_map = env or {}
+    token = (gh_token or "").strip() or None
+    manifest_token = (env_map.get("GHCR_TOKEN") or os.environ.get("GHCR_TOKEN") or token or "").strip() or None
     owner, repo = resolve_ghcr_coordinates(env)
+    images = build_stack_images("factory", commit, owner=owner, repo=repo)
+    environment = [f"{published_repository(owner)}:{tag}" for tag in environment_tags_for_checkout(checkout_root)]
     own_client = http_client is None
     client = http_client or httpx.Client(timeout=30)
     try:
-        environment_dispatched_at = _dispatch_workflow(
+        def missing() -> list[str]:
+            return [
+                reference
+                for reference in (*images.values(), *environment)
+                if not check_ghcr_manifest_exists(reference, gh_token=manifest_token, http_client=client)
+            ]
+
+        absent = missing()
+        if not absent:
+            log(f"✓ Factory and environment images verified for {commit[:7]}.")
+            return images
+        if token is None:
+            raise RuntimeError(
+                f"GHCR image(s) missing for {commit[:7]} ({', '.join(absent)}), "
+                "and GH_TOKEN is not configured to dispatch GitHub Actions build."
+            )
+        dispatched_at = _dispatch_workflow(
             client,
             owner=owner,
             repo=repo,
-            workflow_file=ENVIRONMENT_WORKFLOW_FILE,
-            inputs={"commit": commit},
+            workflow_file=IMAGES_WORKFLOW_FILE,
+            inputs={"commit": commit, "stack": "factory"},
             ref=ref,
             gh_token=token,
-            label=f"{commit[:7]} (environment)",
+            label=f"{commit[:7]} (stack=factory)",
             log=log,
-        )
-        images = ensure_stack_images(
-            "dashboard",
-            commit,
-            gh_token=token,
-            env=env,
-            owner=owner,
-            repo=repo,
-            ref=ref,
-            timeout_secs=timeout_secs,
-            poll_interval=poll_interval,
-            log=log,
-            http_client=client,
-            sleep_fn=sleep_fn,
-            clock_fn=clock_fn,
         )
         _wait_for_workflow_run(
             client,
             owner=owner,
             repo=repo,
-            workflow_file=ENVIRONMENT_WORKFLOW_FILE,
+            workflow_file=IMAGES_WORKFLOW_FILE,
             commit=commit,
-            dispatched_at=environment_dispatched_at,
+            dispatched_at=dispatched_at,
             gh_token=token,
             timeout_secs=timeout_secs,
             poll_interval=poll_interval,
@@ -414,7 +424,10 @@ def ensure_dashboard_deploy_images(
             sleep_fn=sleep_fn,
             clock_fn=clock_fn,
         )
-        log(f"✓ Development Sandbox Environment Image built for {commit[:7]}.")
+        still = missing()
+        if still:
+            raise RuntimeError(f"Workflow completed but GHCR manifest(s) remain missing: {', '.join(still)}")
+        log(f"✓ Factory and environment images built and verified for {commit[:7]}.")
         return images
     finally:
         if own_client:
@@ -444,7 +457,7 @@ def ghcr_registry_env(
 
 
 def resolve_or_build_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
     target_sha: str | None,
     *,
     env: Mapping[str, str] | None = None,

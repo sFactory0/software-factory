@@ -71,6 +71,7 @@ class DeploymentBackendStatusResponse(BaseModel):
     workers: dict[str, WorkerStatusResponse]
     disk_free_bytes: int | None = None
     min_free_bytes: int
+    revision: str = "unknown"
 
 
 _COMMIT_COMPARISONS = CommitComparisons()
@@ -213,12 +214,13 @@ def backend_status():
         "workers": workers,
         "disk_free_bytes": alive_free[0] if alive_free else None,
         "min_free_bytes": MIN_FREE_BYTES,
+        "revision": os.environ.get("FACTORY_REVISION", "unknown"),
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "app": "deployment-backend"}
+    return {"status": "ok", "app": "deployment-backend", "revision": os.environ.get("FACTORY_REVISION", "unknown")}
 
 
 @app.post("/api/config/connection", dependencies=[Depends(authenticate)])
