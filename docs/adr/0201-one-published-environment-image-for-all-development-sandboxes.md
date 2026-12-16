@@ -1,6 +1,6 @@
 # ADR 0201: One Published Environment Image for Every Development Sandbox
 
-**Status**: Accepted; implemented 2026-12-13 (amends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) decision 4 and [ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md); replaces the retired OpenShell-only image record and records its digest-pull rules here; applies principles 1, 8, and 12 of `VISION.md`).
+**Status**: Accepted; implemented 2026-12-13 (amends [ADR 0189](0189-workstation-context-and-openshell-sandboxes.md) decision 4 and [ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md); replaces the retired OpenShell-only image record and records its digest-pull rules here; applies principles 1, 8, and 12 of `VISION.md`; amended 2026-12-16 by decision 8 for **Deploy Factory Dashboard**).
 
 ADR 0162 made the Image Manifest the one authority, but Modal and OpenShell each interpreted it with a separate builder. Two builders can drift in ways the manifest does not show: a path rewrite, a skipped package, or a different home directory produces environments that claim the same revision but differ in what an agent can run. The manifest was shared; the artifact was not. The operator asked for both backends to have the same environment.
 
@@ -13,6 +13,7 @@ ADR 0162 made the Image Manifest the one authority, but Modal and OpenShell each
 5. **CI builds by hand and never overwrites a tag.** `.github/workflows/openshell-image.yml` (renamed in prose to the Development Sandbox Environment Image workflow) runs only by `workflow_dispatch` (ADR 0179) with a `commit` input. It writes the build context with `modal-sandbox openshell context`, builds `linux/amd64`, smoke-checks both homes and the staged runtime, and pushes the tag. A tag that already exists is never overwritten. Two variants are published: the default layers and the layers with `modal_tooling`, each with its own fingerprint.
 6. **A launch never builds and fails closed when the image is missing.** The registry lookup moves to `shared.image._registry`, so both launchers use one anonymous digest check. A missing or non-public tag refuses the launch and names the workflow to run. A registry fault refuses it as "could not be checked", never as missing. A device neither builds nor downloads a build context: the route that served one is removed, and the device pulls the published digest and reuses a locally cached image.
 7. **The image is public and holds only tracked factory software.** Anonymous pulls need no credential. It holds no project source, no Factory Host or Resource Plane values, and no operator credentials. The Workstation Context and the repository checkout stay launch-time. A new GHCR package may start private, so the operator sets its visibility to public once.
+8. **Deploy Factory Dashboard builds the environment image for the commit it pins.** The Deployment Backend starts `openshell-image.yml` with that commit alongside `images.yml` (`ensure_dashboard_deploy_images` in `sandboxes/sandbox/deployments/_ghcr.py`), waits for both, and opens no maintenance window unless both succeed. It dispatches on every deploy; the workflow stops early when its tag is already published. The job cannot compute the tag for the pinned commit, so it trusts the run's success: the workflow reads the reference from that commit and pushes the tag or finds it already published. A launch still verifies the digest and fails closed. The dispatch uses the `GH_TOKEN` the deploy already requires, and the workflow still runs only by `workflow_dispatch` ([ADR 0179](0179-github-workflows-run-only-by-manual-dispatch.md)).
 
 ## Alternatives
 
@@ -24,7 +25,7 @@ ADR 0162 made the Image Manifest the one authority, but Modal and OpenShell each
 
 ## Consequences
 
-- A change to any build input needs the Environment Image workflow to run for the new commit before a launch from it can succeed. The launch error names the workflow.
+- A change to any build input needs the Environment Image workflow to run for the new commit before a launch from it can succeed. **Deploy Factory Dashboard** starts that run for the commit it pins (decision 8); any other commit still needs a manual dispatch, and the launch error names the workflow.
 - The first launch after a publish pulls the image; later launches of that fingerprint reuse it. Image size and cold/warm timings are operator evidence after the first publish.
 - Modal's previously cached SDK layers are no longer used for a fresh launch; the published image's layers are cached by Modal instead. Snapshot launches still restore the image id they captured.
 - The image is larger than the old OpenShell-only image because it includes the Docker packages, SSH configuration, App Template, and the sandbox runtime. OpenShell carries them without running the services it excludes.
@@ -39,4 +40,5 @@ ADR 0162 made the Image Manifest the one authority, but Modal and OpenShell each
 - `sandboxes/tests/test_sandbox/test_config_and_staging.py` checks that the unconditional layers are not applied twice and that only Modal-specific optional layers run on top.
 - `sandboxes/tests/test_openshell/test_launch.py` and `test_launch_script.py` cover the digest pull, the local tag, and the unchanged policy handoff.
 - `sandboxes/tests/test_openshell/test_image_workflow.py` pins the manual trigger, both variants, the reference the CLI prints, and the no-overwrite check.
+- `sandboxes/tests/test_ghcr_images.py` covers decision 8: the environment build starts before the stack check and is awaited, a failed build raises, and no request is sent without a token.
 - Live verification is operator-run: dispatch the workflow on `main`, set the package to public, then launch one Modal sandbox and one OpenShell sandbox from the same commit and compare their tool versions.

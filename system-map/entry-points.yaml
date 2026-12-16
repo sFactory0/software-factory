@@ -517,7 +517,7 @@ entries:
   - id: openshell-image-workflow
     name: Development Sandbox Environment Image workflow
     kind: ci-workflow
-    summary: "Manual GitHub Actions workflow that builds, pushes and smoke-checks the Development Sandbox Environment Image on GHCR."
+    summary: "Manual GitHub Actions workflow that builds, pushes and smoke-checks the Development Sandbox Environment Image on GHCR; Deploy Factory Dashboard also starts it for its pinned commit."
     code: [".github/workflows/openshell-image.yml"]
     docs: ["docs/architecture/runtimes.md"]
     adrs: ["0179", "0201"]
