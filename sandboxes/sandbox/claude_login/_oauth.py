@@ -91,32 +91,60 @@ def _safe_json(response: httpx.Response) -> dict:
     return payload
 
 
-def _normalize_oauth_account(token: dict, profile: dict) -> dict:
-    raw_account = token.get("account") or profile.get("account") or {}
-    if not isinstance(raw_account, dict):
-        raw_account = {"emailAddress": str(raw_account)}
-    raw_org = token.get("organization") or profile.get("organization") or {}
-    if not isinstance(raw_org, dict):
-        raw_org = {}
-    account_uuid = raw_account.get("accountUuid") or raw_account.get("uuid")
-    email = raw_account.get("emailAddress") or raw_account.get("email") or profile.get("email")
-    org_uuid = raw_account.get("organizationUuid") or raw_org.get("uuid")
-    display_name = raw_account.get("displayName") or raw_account.get("full_name") or raw_account.get("name")
-    normalized = {
-        k: v
-        for k, v in {
-            "accountUuid": account_uuid,
-            "emailAddress": email,
-            "organizationUuid": org_uuid,
-            "displayName": display_name,
-        }.items()
-        if isinstance(v, str) and v
+EMAIL_UNCONFIRMED = "Claude did not confirm the account email."
+
+
+class EmailUnconfirmed(ValueError):
+    """The profile of a new login gives no account email, so the login cannot name its card."""
+
+    def __init__(self) -> None:
+        super().__init__(EMAIL_UNCONFIRMED)
+
+
+def fetch_profile(access: str) -> dict:
+    """The Anthropic profile of an access token. Its account email is the only source of a Claude identity."""
+    try:
+        response = httpx.get(
+            PROFILE_URL,
+            headers={"Authorization": f"Bearer {access}", "anthropic-beta": "oauth-2025-04-20"},
+            timeout=20,
+        )
+        payload = response.json() if response.is_success else None
+    except (httpx.HTTPError, ValueError):
+        raise EmailUnconfirmed() from None
+    if not isinstance(payload, dict):
+        raise EmailUnconfirmed()
+    return payload
+
+
+def profile_email(profile: dict) -> str:
+    """The account email the profile names. A blank or missing email is refused; no other field stands in for it."""
+    account = profile.get("account")
+    email = account.get("email") if isinstance(account, dict) else None
+    if not isinstance(email, str) or not email.strip():
+        raise EmailUnconfirmed()
+    return email.strip()
+
+
+def _oauth_account(profile: dict, email: str) -> dict:
+    """The oauthAccount block of .claude.json, read from the same profile that names the identity."""
+    account = profile.get("account") if isinstance(profile.get("account"), dict) else {}
+    organization = profile.get("organization") if isinstance(profile.get("organization"), dict) else {}
+    values = {
+        "accountUuid": account.get("uuid"),
+        "emailAddress": email,
+        "organizationUuid": organization.get("uuid"),
+        "displayName": account.get("displayName") or account.get("display_name") or account.get("full_name"),
     }
-    return normalized
+    return {name: value.strip() for name, value in values.items() if isinstance(value, str) and value.strip()}
 
 
 def exchange_code(code: str, state: str, code_verifier: str) -> tuple[bytes, bytes, dict]:
-    """Exchanges code + PKCE verifier at Anthropic and builds .credentials.json + .claude.json."""
+    """Exchanges code + PKCE verifier at Anthropic and builds .credentials.json + .claude.json.
+
+    The account email comes from the profile of the new access token and from nowhere else. A login whose profile
+    gives no email raises ``EmailUnconfirmed``, and nothing is returned for it.
+    """
     _, token_url, redirect_uri, client_id = _oauth_endpoints()
     try:
         response = httpx.post(
@@ -135,22 +163,8 @@ def exchange_code(code: str, state: str, code_verifier: str) -> tuple[bytes, byt
         access, refresh = token.get("access_token"), token.get("refresh_token")
         if not isinstance(access, str) or not access or not isinstance(refresh, str) or not refresh:
             raise ValueError("Claude OAuth response is incomplete")
-        profile: dict = {}
-        if not token.get("account") or not token.get("subscription_type"):
-            try:
-                info = httpx.get(
-                    PROFILE_URL,
-                    headers={
-                        "Authorization": f"Bearer {access}",
-                        "anthropic-beta": "oauth-2025-04-20",
-                    },
-                    timeout=20,
-                )
-                if info.is_success and isinstance(info.json(), dict):
-                    profile = info.json()
-            except Exception:
-                profile = {}
-        oauth_account = _normalize_oauth_account(token, profile)
+        profile = fetch_profile(access)
+        email = profile_email(profile)
         expires_in = token.get("expires_in", 28800)
         expires_ms = int(time.time() * 1000 + float(expires_in) * 1000)
         scopes = token.get("scope", SCOPES)
@@ -164,7 +178,7 @@ def exchange_code(code: str, state: str, code_verifier: str) -> tuple[bytes, byt
                 "rateLimitTier": token.get("rate_limit_tier") or profile.get("rate_limit_tier"),
             }
         }
-        config = {"hasCompletedOnboarding": True, "oauthAccount": oauth_account}
+        config = {"hasCompletedOnboarding": True, "oauthAccount": _oauth_account(profile, email)}
         cred_bytes = json.dumps(credentials).encode()
         config_bytes = json.dumps(config).encode()
         if shutil.which("claude"):
@@ -190,7 +204,7 @@ def exchange_code(code: str, state: str, code_verifier: str) -> tuple[bytes, byt
                 )
                 if result.returncode:
                     raise ValueError("Claude credentials could not be verified")
-        return cred_bytes, config_bytes, {"account": oauth_account.get("emailAddress")}
+        return cred_bytes, config_bytes, {"account": email}
     except ValueError:
         raise
     except Exception:

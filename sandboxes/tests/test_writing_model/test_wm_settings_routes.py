@@ -80,7 +80,7 @@ def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):
     signs = SignIns(client.store.database)
     for provider, name in (("codex", "Codex"), ("claude", "Claude"), ("opencode", "OpenCode")):
         card = signs.create_account(provider, name)
-        signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES[provider])
+        signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES[provider], identity=f"{provider}@example.test")
 
     options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
     assert set(options) == {"antigravity-hydrogen", "codex-luna", "claude-haiku", "opencode-go-deepseek"}

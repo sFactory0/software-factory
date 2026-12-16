@@ -10,7 +10,7 @@ from sandbox.sign_ins import SignIns
 
 def _ready(signs, sign_in_id):
     """Make a Sign-in ready by a direct write, so that a lease or a check has something to read."""
-    signs.set_credentials(sign_in_id, {"auth.json": auth_file()})
+    signs.set_credentials(sign_in_id, {"auth.json": auth_file()}, identity="ops@example.test")
 
 
 def _access(signs, sign_in_id):
@@ -89,7 +89,8 @@ def test_a_verified_login_publishes_the_auth_file_as_ready_under_the_account_ema
 def test_a_failed_login_keeps_the_previous_credentials_and_fails_with_a_fixed_message(
         signs, codex_card, fake_codex, signing_in, mode):
     _, sign_in_id = codex_card
-    signs.set_credentials(sign_in_id, {"auth.json": auth_file("previous-access", "previous-refresh")})
+    signs.set_credentials(sign_in_id, {"auth.json": auth_file("previous-access", "previous-refresh")},
+                          identity="ops@example.test")
     fake_codex(mode=mode)
     signing_in.begin(signs, signs.sign_in(sign_in_id))
     final = signs.login_attempt(sign_in_id)

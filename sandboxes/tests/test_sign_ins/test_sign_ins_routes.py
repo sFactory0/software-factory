@@ -269,7 +269,7 @@ def test_opencode_key_route_verifies_through_the_provider_flow_before_saving(sig
 
 def test_check_and_recover_routes(client, signs, flow):
     account_id, sign_in_id = _card(signs, "codex")
-    signs.publish_login(sign_in_id, signs.begin_login(sign_in_id)["id"], SYNTHETIC_FILES["codex"], None)
+    signs.publish_login(sign_in_id, signs.begin_login(sign_in_id)["id"], SYNTHETIC_FILES["codex"], "ops@example.test")
     checked = client.post(f"/api/sign-in-accounts/sign-ins/{sign_in_id}/check")
     assert checked.status_code == 200
     assert checked.json()["id"] == account_id

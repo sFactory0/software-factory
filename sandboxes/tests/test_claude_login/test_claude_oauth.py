@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
-from claude_support import ACCESS, EMAIL, REFRESH
+from claude_support import ACCESS, EMAIL, NOT_JSON, REFRESH
 from sandbox.claude_login import _oauth
 
 
@@ -47,6 +48,44 @@ def test_exchange_builds_both_blobs_and_passes_the_claude_status_check(token_end
 def test_exchange_refuses_credentials_that_the_claude_status_check_rejects(token_endpoint, fake_claude):
     fake_claude(verifies=False)
     with pytest.raises(ValueError, match="could not be verified"):
+        _oauth.exchange_code("the-code", "the-state", "the-verifier")
+
+
+def test_the_identity_is_the_profile_email_even_when_the_token_reply_names_another(token_endpoint, profile_endpoint):
+    token_endpoint.reply.update(account={"uuid": "account-1", "emailAddress": "stale@example.test"})
+    _, config, meta = _oauth.exchange_code("the-code", "the-state", "the-verifier")
+    assert meta == {"account": EMAIL}
+    assert json.loads(config)["oauthAccount"]["emailAddress"] == EMAIL
+
+
+def test_the_profile_is_read_with_the_new_access_token_even_though_the_token_reply_names_an_account(
+        token_endpoint, profile_endpoint):
+    _oauth.exchange_code("the-code", "the-state", "the-verifier")
+    assert profile_endpoint.requests == [{
+        "url": "https://api.anthropic.com/api/oauth/profile",
+        "headers": {"Authorization": f"Bearer {ACCESS}", "anthropic-beta": "oauth-2025-04-20"},
+    }]
+
+
+def test_a_token_email_is_no_fallback_when_the_profile_gives_none(token_endpoint, profile_endpoint):
+    token_endpoint.reply.update(account={"uuid": "account-1", "emailAddress": EMAIL})
+    profile_endpoint.reply = {"account": {"uuid": "account-1"}}
+    with pytest.raises(ValueError, match="did not confirm the account email"):
+        _oauth.exchange_code("the-code", "the-state", "the-verifier")
+
+
+@pytest.mark.parametrize("answer", [
+    pytest.param({"status": 401}, id="rejected"),
+    pytest.param({"transport_error": httpx.ConnectError("unreachable")}, id="unreachable"),
+    pytest.param({"reply": NOT_JSON}, id="not-json"),
+    pytest.param({"reply": ["not", "an", "object"]}, id="not-an-object"),
+    pytest.param({"reply": {"account": {"uuid": "account-1"}}}, id="no-email"),
+    pytest.param({"reply": {"account": {"uuid": "account-1", "email": "   "}}}, id="blank-email"),
+])
+def test_a_profile_that_does_not_give_an_email_fails_the_exchange(token_endpoint, profile_endpoint, answer):
+    for name, value in answer.items():
+        setattr(profile_endpoint, name, value)
+    with pytest.raises(ValueError, match="did not confirm the account email"):
         _oauth.exchange_code("the-code", "the-state", "the-verifier")
 
 
