@@ -20,6 +20,7 @@ describe("Basic Auth middleware and helpers", () => {
     expect(isExemptFromBasicAuth("/_next/static/chunk.js")).toBe(true);
     expect(isExemptFromBasicAuth("/favicon.ico")).toBe(true);
     expect(isExemptFromBasicAuth("/icon.svg")).toBe(true);
+    expect(isExemptFromBasicAuth("/api/github-app/connection/callback")).toBe(true);
     expect(isExemptFromBasicAuth("/")).toBe(false);
     expect(isExemptFromBasicAuth("/api/apps")).toBe(false);
   });
@@ -286,6 +287,31 @@ describe("Control Plane BFF proxy", () => {
     );
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("/settings?section=backup-transfer&drive=connected");
+  });
+
+  it("forwards Origin so the GitHub App Manifest flow can use the Dashboard origin", async () => {
+    let captured: Headers | undefined;
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/github-app/connection/manifest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
+        body: JSON.stringify({ organization: "acme" }),
+      }),
+      ["github-app", "connection", "manifest"],
+      {
+        env: {
+          SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+          WEB_UI_USERNAME: "operator",
+          WEB_UI_PASSWORD: "secret",
+        } as unknown as NodeJS.ProcessEnv,
+        fetchImpl: async (_input, init) => {
+          captured = new Headers(init?.headers);
+          return Response.json({ manifest_url: "https://github.com/settings/apps/new" });
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(captured?.get("origin")).toBe("http://localhost:3000");
   });
 
   it("forwards PUT settings updates to the control plane", async () => {

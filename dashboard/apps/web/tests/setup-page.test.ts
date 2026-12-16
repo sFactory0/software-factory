@@ -34,8 +34,8 @@ const saved = (key: string, patch: Partial<HostConfigItem> = {}) =>
 /** A fresh install: the GitHub Connection is listed but not saved, and no Modal Profile exists yet. */
 const missingConnections = (): HostConfigState => ({
   status: "ready",
-  settings: [item("gh_org_name")],
-  credentials: [item("gh_token", { secret: true, exportable: false })],
+  settings: [],
+  credentials: [],
 });
 
 /** Every Checklist item is answered, so the Checklist renders nothing. */
@@ -46,9 +46,8 @@ const readyHost = (): HostConfigState => ({
     saved("git_email", { value: "ada@example.com" }),
     saved("timezone", { type: "timezone", value: "Europe/Berlin" }),
     saved("ssh_public_key", { value: "ssh-ed25519 AAAA" }),
-    saved("gh_org_name", { value: "acme" }),
   ],
-  credentials: [item("gh_token", { secret: true, exportable: false, configured: true, source: "saved", hint: "…wxyz" })],
+  credentials: [],
 });
 
 const profile: StoredModalProfile = {
@@ -71,7 +70,7 @@ describe("Setup page", () => {
     expect(html).toContain("Connect the accounts you already use");
     expect(html).toContain("sandboxes run on Modal");
 
-    for (const step of ["Connect Modal", "Connect GitHub and providers", "Open the Builder"]) {
+    for (const step of ["Connect Modal", "Connect a GitHub organization and providers", "Open the Builder"]) {
       expect(html).toContain(step);
     }
     expect(html).toMatch(/<a[^>]*href="\/"[^>]*>Open the Builder<\/a>/);
@@ -85,9 +84,9 @@ describe("Setup page", () => {
       createDashboard({ initial: { hostConfig: missingConnections() } }),
     );
 
-    expect(html).toContain(">Modal and GitHub</h3>");
+    expect(html).toContain(">Modal and GitHub Organization</h3>");
     expect(html).toContain("Modal Profiles");
-    expect(html).toContain("GitHub access");
+    expect(html).toContain("GitHub Organization Connection");
     expect(html).not.toContain('id="settings-cloudflare-tunnel"');
     expect(html).not.toContain('id="settings-resource-plane"');
 
@@ -104,6 +103,7 @@ describe("Setup page", () => {
         initial: {
           hostConfig: missingConnections(),
           connections: { profiles: [], defaultName: null, status: "ready" },
+          githubConnection: { status: "ready", view: null },
         },
       }),
     );
@@ -120,6 +120,12 @@ describe("Setup page", () => {
         initial: {
           hostConfig: readyHost(),
           connections: { profiles: [profile], defaultName: "work", status: "ready" },
+          githubConnection: { status: "ready", view: {
+            configured: true, state: "connected",
+            connection: { state: "connected", organization: "acme", app_id: "1", app_slug: "sf", installation_id: "2",
+              repository_selection: "selected", permissions: {}, repositories_count: 1, verified_at: null, error: null, updated_at: null },
+            pending_flow: null, pending_cleanup: [], error: null, settings: [], private_key: null,
+          } as never },
         },
       }),
     );

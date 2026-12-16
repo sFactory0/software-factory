@@ -29,6 +29,7 @@ def issue_for_launch(
     origin: str | None = None,
     store: GitHubLaunchStore | None = None,
     config: dict[str, str] | None = None,
+    backend: str = "openshell",
 ) -> dict[str, str]:
     """Return the launch variables that give one sandbox access to one repository.
 
@@ -47,7 +48,7 @@ def issue_for_launch(
             "Set FACTORY_PUBLIC_URL or APPS_BASE_DOMAIN."
         )
     if os.environ.get("FACTORY_BACKEND_LOCAL") != "1":
-        issued = _remote_issue(endpoint, repository, sandbox_id, config)
+        issued = _remote_issue(endpoint, repository, sandbox_id, config, backend=backend)
         if not issued:
             raise GitHubAppError(
                 "The Factory Backend could not issue repository access for this launch. "
@@ -55,7 +56,7 @@ def issue_for_launch(
             )
         return issued
     credential_id, secret = (store or default_github_launch_store()).issue(
-        repository, sandbox_id, backend="openshell"
+        repository, sandbox_id, backend=backend
     )
     return {
         "FACTORY_GITHUB_TOKEN_URL": token_endpoint(endpoint),
@@ -189,7 +190,7 @@ def _factory_origin(config: dict[str, str] | None = None) -> str:
 
 
 def _remote_issue(
-    endpoint: str, repository: str, sandbox_id: str, config: dict[str, str] | None
+    endpoint: str, repository: str, sandbox_id: str, config: dict[str, str] | None, *, backend: str = "openshell"
 ) -> dict[str, str] | None:
     import base64
     import json
@@ -207,7 +208,7 @@ def _remote_issue(
             response = client.post(
                 f"{endpoint.rstrip('/')}/api/github-app/launch-credentials",
                 headers={"Authorization": f"Basic {auth}", "Content-Type": "application/json"},
-                content=json.dumps({"repository": repository, "sandbox_id": sandbox_id}),
+                content=json.dumps({"repository": repository, "sandbox_id": sandbox_id, "backend": backend}),
             )
     except httpx.HTTPError:
         return None

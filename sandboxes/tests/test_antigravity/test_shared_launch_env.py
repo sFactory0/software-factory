@@ -123,4 +123,5 @@ def test_a_launch_without_leases_ignores_provider_values_in_dotenv_and_the_envir
 
     env = provider_launch_env(dotenv)
 
-    assert env == {"GH_TOKEN": "github-token"}
+    assert env == {}
+    assert "GH_TOKEN" not in env and "ANTIGRAVITY_TOKENS" not in env and "OPENCODE_GO_API_KEY" not in env

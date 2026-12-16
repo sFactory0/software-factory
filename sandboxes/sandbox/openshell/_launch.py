@@ -304,7 +304,7 @@ def _repository_access(
 ) -> dict[str, str]:
     """Issue this launch's one-repository capability, or fail closed when it cannot be issued."""
     try:
-        env = issue_for_launch(repository, sandbox_id)
+        env = issue_for_launch(repository, sandbox_id, backend="openshell")
     except GitHubAppError as exc:
         raise OpenShellError(str(exc)) from None
     if env:

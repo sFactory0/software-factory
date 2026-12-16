@@ -11,7 +11,6 @@ from shared.image import T3_VERSION
 
 from . import _bundle, _commands, _host_access, _ssh, _state, _tailnet, _tailscale_service, _transport
 from ._models import DeviceRecord, DeviceState, TrustedDeviceError, now_iso, public_device
-
 _INSTALL_TTL_SECONDS = 15 * 60
 _REQUIRED_TOOLS = ("curl", "openssl", "sshKeygen", "ssh", "git")
 _DEVICE_ID = re.compile(r"^[a-f0-9]{32}$")
@@ -214,7 +213,9 @@ def install(store, device_id: str, *, client=None) -> dict:
         if not access.get("factory_host"):
             raise TrustedDeviceError("Save and verify the Factory Host connection before installing device access.", 409)
         if not access.get("github"):
-            raise TrustedDeviceError("Save GitHub access before installing device access.", 409)
+            raise TrustedDeviceError(
+                "Connect a GitHub Organization in Connections before installing device access.", 409
+            )
         origin = _bundle.public_origin()
         if not origin:
             raise TrustedDeviceError(

@@ -25,6 +25,7 @@ from ._github_repos import (
     CachedGitHubRepo,
     RepositoryCatalogCache,
     fetch_github_org_repos,
+    fetch_github_repos_for_connection,
     normalize_repo_spec,
 )
 from ._models import (
@@ -96,7 +97,7 @@ class LaunchCoordinator:
         self.sandbox_wait_timeout_secs = sandbox_wait_timeout_secs
         self.sandbox_poll_interval_secs = sandbox_poll_interval_secs
         self.resolve_bundle_fn = resolve_bundle_fn
-        self.fetch_github_repos_fn = fetch_github_repos_fn or fetch_github_org_repos
+        self.fetch_github_repos_fn = fetch_github_repos_fn or fetch_github_repos_for_connection
 
     def _effective_env(self) -> dict[str, str]:
         if self.env is not None:
@@ -133,10 +134,15 @@ class LaunchCoordinator:
         env = self._effective_env()
         org = (env.get("GH_ORG_NAME") or default_org() or "").strip()
         if not org:
-            raise ValueError("The GitHub organization is not configured. Set it under GitHub access in Factory Settings > Connections.")
+            raise ValueError(
+                "The GitHub organization is not configured. Connect a GitHub Organization in "
+                "Factory Settings > Connections."
+            )
         token = resolve_gh_token(env.get("GH_TOKEN") or env.get("GITHUB_TOKEN"))
         if not token:
-            raise ValueError("GitHub is not connected. Add a GitHub token under GitHub access in Factory Settings > Connections.")
+            raise ValueError(
+                "GitHub is not connected. Connect a GitHub Organization in Factory Settings > Connections."
+            )
         repos = self.fetch_github_repos_fn(org, token)
         catalog = RepositoryCatalogCache(org=org, refreshed_at=utc_now_iso(), repos=repos)
         return self.store.save_repo_catalog(catalog)

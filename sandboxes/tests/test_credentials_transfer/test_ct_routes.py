@@ -108,7 +108,7 @@ def test_import_reports_each_item_and_leaks_nothing(client_real, target, source,
     assert {row["outcome"] for row in body["items"]} == {"added"} and body["warnings"]
     for secret in EVERY_SECRET + (PASSPHRASE, LOGIN):
         assert secret not in response.text
-    assert target.config.resolve("gh_token") == GITHUB
+    assert target.config.resolve("github_token_test") == GITHUB
 
 
 def test_a_missing_file_and_a_malformed_body_are_refused(client):

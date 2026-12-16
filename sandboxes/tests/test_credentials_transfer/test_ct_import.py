@@ -25,7 +25,7 @@ def antigravity_rows(host) -> list:
 def stored_everything(host) -> dict:
     return {
         "modal": {e.name: (e.token_id, e.token_secret, e.environment, e.default) for e in host.modal.entries()},
-        "github": host.config.resolve("gh_token"), "test": host.config.resolve("test_token"),
+        "github": host.config.resolve("github_token_test"), "test": host.config.resolve("test_token"),
         "opencode": stored_key(host.signs),
         "antigravity": antigravity_rows(host),
     }
@@ -112,20 +112,20 @@ def test_items_already_here_are_unchanged_replaced_or_left_alone(source, target)
     assert len(target.signs.accounts("antigravity")) == 1
     assert target.script.calls.count((GITHUB,)) == 1  # the second import did not ask GitHub again
 
-    source.config.save("gh_token", "ghp_rotated0123456789abcdefghijklmnopqrs")
+    source.config.save("github_token_test", "ghp_rotated0123456789abcdefghijklmnopqrs")
     source.modal.update_token("work", "ak-rotated-id-000000000a1", "as-rotated-secret-00000b2c3")
     changed = outcomes(target.transfer().import_file(source.transfer().export_file(PASSPHRASE), PASSPHRASE))
     assert changed[("Connection", "GitHub token")] == "replaced" and changed[("Modal Profile", "work")] == "replaced"
-    assert target.config.resolve("gh_token") == "ghp_rotated0123456789abcdefghijklmnopqrs"
+    assert target.config.resolve("github_token_test") == "ghp_rotated0123456789abcdefghijklmnopqrs"
 
 
 def test_a_replacement_that_fails_verification_keeps_the_stored_credential(source, target):
     target.transfer().import_file(source.transfer().export_file(PASSPHRASE), PASSPHRASE)
-    source.config.save("gh_token", "ghp_rotated0123456789abcdefghijklmnopqrs")
+    source.config.save("github_token_test", "ghp_rotated0123456789abcdefghijklmnopqrs")
     target.script.outcomes["ghp_rotated0123456789abcdefghijklmnopqrs"] = Rejected("GitHub rejected this token. Check that it is correct and has not expired or been revoked.")
     result = target.transfer().import_file(source.transfer().export_file(PASSPHRASE), PASSPHRASE)
     assert outcomes(result)[("Connection", "GitHub token")] == "failed"
-    assert target.config.resolve("gh_token") == GITHUB
+    assert target.config.resolve("github_token_test") == GITHUB
 
 
 def test_antigravity_is_moved_so_the_import_warns(source, target):

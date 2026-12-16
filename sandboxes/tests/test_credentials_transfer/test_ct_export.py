@@ -33,7 +33,7 @@ def test_it_carries_connections_and_the_host_held_sign_ins_and_nothing_else(sour
         by_type.setdefault(item["type"], []).append(item)
     assert {p["name"]: (p["token_id"], p["token_secret"], p["default"]) for p in by_type["modal_profile"]} == {
         "work": (MODAL_ID, MODAL_SECRET, False), "side": ("ak-test-id-0000000000z9", "as-test-secret-0000000y8x7", True)}
-    assert {c["key"]: c["value"] for c in by_type["connection"]} == {"gh_token": GITHUB, "test_token": TEST_TOKEN}
+    assert {c["key"]: c["value"] for c in by_type["connection"]} == {"github_token_test": GITHUB, "test_token": TEST_TOKEN}
     assert by_type["opencode_sign_in"] == [{"type": "opencode_sign_in", "key": OPENCODE}]
     [agy] = by_type["antigravity_sign_in"]
     assert (agy["refresh_token"], agy["client_secret"], agy["subject"]) == (REFRESH, AGY_CLIENT_SECRET, "google-sub")

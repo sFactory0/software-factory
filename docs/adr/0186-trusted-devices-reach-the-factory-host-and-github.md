@@ -1,6 +1,6 @@
 # Trusted Devices Reach the Factory Host and GitHub
 
-**Status**: Accepted; implementation present. Builds on [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) (the saved Factory Host connection is the SSH source), [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (GitHub access is a Connection), [ADR 0168](0168-the-factory-host-runs-its-own-t3-code-server.md) (Pairing URLs are single-use and operator-requested), and [ADR 0171](0171-factory-dashboard-reports-t3-usage-through-t3-code.md) (a public scoped-Bearer route reaches the Factory Backend directly). Extended by [ADR 0205](0205-trusted-devices-connect-and-run-commands-over-tailscale.md) for the tailnet, Connect, and the Tailscale SSH command transport.
+**Status**: Accepted; implementation present. Builds on [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md) (the saved Factory Host connection is the SSH source), [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (GitHub access is a Connection), [ADR 0168](0168-the-factory-host-runs-its-own-t3-code-server.md) (Pairing URLs are single-use and operator-requested), and [ADR 0171](0171-factory-dashboard-reports-t3-usage-through-t3-code.md) (a public scoped-Bearer route reaches the Factory Backend directly). Extended by [ADR 0205](0205-trusted-devices-connect-and-run-commands-over-tailscale.md) for the tailnet, Connect, and the Tailscale SSH command transport. **Amended by**: [ADR 0219](0219-github-organization-connection-replaces-runtime-pats.md) for decisions 4, 5, 6, and 8 (bundle format 2 and device-fetched short-lived GitHub tokens).
 
 A computer that runs its own T3 Code Server, such as a spare machine at home, could use GitHub and the Factory Host only after the operator copied credentials to it by hand. Software-factory Development Sandboxes already receive the saved Factory Host SSH connection and the runtime GitHub token at launch. The operator asked for the same access on another computer by pasting that computer's T3 Pairing URL in the Factory Dashboard, with an explicit confirmation, a repeatable refresh, and a cleanup action.
 
@@ -76,3 +76,15 @@ A device can be installed by one Factory and then reached by another Factory tha
 3. **Older agents keep the previous behavior.** An agent that reports no identity performs no comparison until it is refreshed or reinstalled.
 
 **Verification.** Python tests cover matching, mismatched, and identity-less installer output for install, test, and refresh; the installer round-trip asserts the reported status line; Dashboard tests render the mismatch state.
+
+
+## Amendment: Short-lived GitHub tokens on Trusted Devices
+
+**Status**: Accepted (2026-12-16). Amends decisions 4, 5, 6, and 8 through [ADR 0219](0219-github-organization-connection-replaces-runtime-pats.md).
+
+1. **The bundle no longer carries a GitHub token.** Device bundles use `format=2`: the encrypted bundle contains the Factory Host connection, confirmed host key, organization, and the bound client credential, never a broad GitHub token or App private key. The device creates no saved `github_token` or git credential-store file, and install/refresh/remove delete legacy copies.
+2. **The installed agent fetches short-lived tokens.** The installed agent supports `github-token` and the managed git credential helper calls it; it authenticates to `POST /api/device-access/device-token` with the device's bound client token and receives a short-lived GitHub App installation token cached only in memory. Login-profile shutdown/startup blocks fetch a transient `GH_TOKEN` through the agent instead of storing one. The App key stays on the Factory Host.
+3. **Removal and refresh semantics.** Removal still cleans up the device's installed files and Factory Host SSH key without revoking the shared Factory-wide GitHub Organization Connection; rotating or removing that Connection in Settings → Connections and removing the device affect access separately. Refresh re-fetches the current bundle, re-applies the connection and org, and refreshes the installed agent.
+4. **Routes.** The unauthenticated device delivery routes are `/api/device-access/installer.sh`, `/install`, `/bundle`, and `/device-token`; the last accepts only an installed, bound, non-removing device's client token and returns `Cache-Control: no-store`.
+
+**Verification.** `sandboxes/tests/test_trusted_devices/test_bundle.py` covers format 2 bundles without GitHub tokens; `test_installer.py` covers the device token fetch, transient shell environment, git helper, and removal cleanup; `test_routes.py` and `test_service.py` cover the token route's authentication/state checks and availability reporting.

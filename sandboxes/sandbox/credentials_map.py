@@ -150,36 +150,43 @@ CREDENTIALS: tuple[Credential, ...] = (
     Credential(
         group=GROUPS[1],
         names=("GH_TOKEN", "GITHUB_TOKEN"),
-        purpose="GitHub access for clones, pushes, issues and deployment workers, and the Caddy backup in the Central Config Store.",
-        location="Factory-root `.env` for the deployment copy; Host Configuration key `gh_token` for the runtime copy.",
-        holders="Operator machine, Factory Host and Development Sandboxes that work on repositories. Never a "
-        "project's deployed runtime.",
-        problem_when_missing=True,
+        purpose="GitHub access for deployment workers using the contributor/fork Source Deployment Mode (building images, "
+        "source checkout and workflow dispatch). Runtime Repository Catalog, Issues, clones and automation access uses "
+        "the Factory's GitHub Organization Connection, never a broad PAT; Consumer Deployment Mode requires no token.",
+        location="Factory-root `.env` only for Source Deployment Mode; not a Host Configuration key and not required in "
+        "Consumer Deployment Mode.",
+        holders="Operator machine and Factory Host deployment workers using Source Deployment Mode. Never a sandbox "
+        "or project runtime.",
+        problem_when_missing=False,
     ),
     Credential(
         group=GROUPS[1],
         names=("GH_ORG_NAME", "GH_ORG"),
-        purpose="GitHub organization that owns the repositories and the Central Config Store.",
-        location="Factory-root `.env` for the deployment copy; Host Configuration key `gh_org_name` for the runtime copy.",
-        holders="Operator machine, Factory Host and Development Sandboxes. Not a secret.",
-        problem_when_missing=True,
+        purpose="Default GitHub organization for Source Deployment Mode and contributor shorthand repository names. "
+        "A Factory Host's runtime organization comes from its GitHub Organization Connection.",
+        location="Factory-root `.env` for Source Deployment Mode and contributor CLI use; not a Host Configuration key.",
+        holders="Operator machine, Factory Host deployment workers and the contributor CLI. Not a secret and never a "
+        "sandbox launch variable.",
+        problem_when_missing=False,
     ),
     Credential(
         group=GROUPS[1],
         names=("GHCR_TOKEN", "GH_TOKEN"),
         label="GHCR_TOKEN",
-        purpose="Optional GitHub Container Registry token for private images; `GH_TOKEN` is the fallback. "
-        "`GHCR_USERNAME` names the registry user.",
-        location="Factory-root `.env`; used by Deployment Backend workers for image pulls.",
-        holders="Operator machine and Factory Host deployment workers. Never a sandbox.",
+        purpose="Optional GitHub Container Registry token for private images in Source Deployment Mode; `GH_TOKEN` is "
+        "the fallback. Consumer Deployment Mode and Official Releases pull only anonymously accessible digest-pinned "
+        "images and need no registry credential. `GHCR_USERNAME` names the registry user.",
+        location="Factory-root `.env`; used by Source Deployment Mode workers for image pulls.",
+        holders="Operator machine and Factory Host deployment workers using Source Deployment Mode. Never a sandbox.",
         note="optional; falls back to GH_TOKEN",
     ),
     Credential(
         group=GROUPS[1],
         names=("GHCR_USERNAME",),
-        purpose="Optional GitHub Container Registry user for private image pulls.",
-        location="Factory-root `.env`; used with `GHCR_TOKEN` or `GH_TOKEN` by Deployment Backend workers.",
-        holders="Operator machine and Factory Host deployment workers. Never a sandbox.",
+        purpose="Optional GitHub Container Registry user for private image pulls in Source Deployment Mode.",
+        location="Factory-root `.env`; used with `GHCR_TOKEN` or `GH_TOKEN` by Source Deployment Mode workers.",
+        holders="Operator machine and Factory Host deployment workers using Source Deployment Mode. Never a sandbox. "
+        "Consumer Deployment Mode needs no registry login.",
         note="optional; defaults to `x-access-token`",
     ),
     Credential(
@@ -190,6 +197,36 @@ CREDENTIALS: tuple[Credential, ...] = (
         location="Factory-root `.env`; written to `/opt/caddy/.env` on the Factory Host.",
         holders="Operator machine and Factory Host. Never a sandbox.",
         note="needed for wildcard TLS",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("FACTORY_DEPLOYMENT_CHANNEL",),
+        purpose="Deployment mode: `official-release` selects the Consumer Deployment Mode that installs verified "
+        "Official Release manifests, digest-pinned anonymous GHCR images and the checksummed source archive. `source` "
+        "is the default contributor/fork deployment path that builds images and reads GitHub with deployment tokens.",
+        location="Factory-root `.env` or the Factory Host environment; written into Deployment Backend snapshots.",
+        holders="Operator machine and Factory Host deployment workers. Not a secret.",
+        note="optional; defaults to `source`",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("FACTORY_RELEASE_MANIFEST_URL",),
+        label="FACTORY_RELEASE_MANIFEST_URL",
+        purpose="Optional Official Release manifest URL override (for example a mirror or pinned release) used by "
+        "Consumer Deployment Mode and `modal-sandbox onboard`.",
+        location="Factory-root `.env` or the onboarding process environment.",
+        holders="Operator machine and Factory Host deployment workers. Never a credential.",
+        note="optional; Consumer Deployment Mode only",
+    ),
+    Credential(
+        group=GROUPS[1],
+        names=("FACTORY_RELEASE_CACHE_DIR",),
+        label="FACTORY_RELEASE_CACHE_DIR",
+        purpose="Optional local directory for the verified Official Release manifest, checksummed source archive and "
+        "applied-release marker used by Consumer Deployment Mode and `modal-sandbox onboard`; holds no credential.",
+        location="Factory-root `.env` or the onboarding process environment; defaults to `<FACTORY_DATA_DIR>/release-cache`.",
+        holders="Operator machine and Factory Host deployment workers. Never a credential.",
+        note="optional; Consumer Deployment Mode only",
     ),
     Credential(
         group=GROUPS[1],
@@ -288,6 +325,19 @@ CREDENTIALS: tuple[Credential, ...] = (
     ),
     Credential(
         group=GROUPS[3],
+        label="GitHub Organization Connection",
+        purpose="One GitHub App and organization per Factory for short-lived, repository-scoped runtime installation "
+        "tokens and Development Sandbox Launch Capabilities. The App Manifest flow or existing App credentials save "
+        "the App ID, installation ID, and private key; no PAT fallback remains once an App is connected.",
+        location="Host Configuration keys `github_app_id`, `github_app_installation_id`, and the write-only credential "
+        "`github_app_private_key`; connection metadata and one-time setup flows live in `factory.db`.",
+        holders="Factory Host only; the private key never reaches a Development Sandbox, Trusted Device bundle, "
+        "dashboard response or log. Sandboxes receive only a one-repository Launch Capability and installed Trusted "
+        "Devices fetch short-lived installation tokens with their bound client token.",
+        note="replaces the retired runtime `GH_TOKEN` and `GH_ORG_NAME` Host Configuration keys",
+    ),
+    Credential(
+        group=GROUPS[3],
         names=("CLOUDFLARE_TUNNEL_TOKEN",),
         purpose="Token for the preconfigured sandbox application tunnel.",
         location="Host Configuration key `tunnel_token`; an existing `.env` value seeds it once.",
@@ -307,6 +357,9 @@ NON_CREDENTIAL_DEPLOYMENT_KEYS = frozenset(
         "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
         "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
         "FACTORY_DOCS_VERCEL_PROJECT_ID",
+        "FACTORY_DEPLOYMENT_CHANNEL",
+        "FACTORY_RELEASE_CACHE_DIR",
+        "FACTORY_RELEASE_MANIFEST_URL",
         "FACTORY_HOST_KNOWN_HOSTS",
         "GHCR_OWNER",
         "GHCR_REPO",

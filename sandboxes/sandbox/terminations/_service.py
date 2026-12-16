@@ -58,6 +58,16 @@ def _clean_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
     return cleaned
 
 
+def _revoke_launch_access(sandbox_id: str) -> None:
+    """Best-effort launch capability revocation when a sandbox stops; pending cleanup remains recorded."""
+    try:
+        from sandbox.github_app._modal import revoke_modal_access
+
+        revoke_modal_access(sandbox_id)
+    except Exception:  # noqa: BLE001 - termination evidence must still be recorded
+        pass
+
+
 def record_factory_termination(
     store,
     sandbox_id: str,
@@ -76,6 +86,7 @@ def record_factory_termination(
         **({"profile": profile} if profile else {}),
     }
     now = utc_now_iso()
+    _revoke_launch_access(sandbox_id)
     record = SandboxTermination(
         sandbox_id=sandbox_id,
         **_clean_metadata(top),
@@ -123,6 +134,7 @@ def record_observed_termination(
     if not merged.get("created_at") and features is not None:
         merged["created_at"] = getattr(features, "created_at", None)
     observed_now = observed_at or utc_now_iso()
+    _revoke_launch_access(sandbox_id)
     reason = confirmed_reason or classify_observed_termination(
         created_at=merged.get("created_at"),
         timeout_secs=merged.get("timeout_secs"),

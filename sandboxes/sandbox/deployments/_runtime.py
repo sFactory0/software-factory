@@ -40,6 +40,7 @@ from ._configuration import configuration, snapshot_id, write_snapshot, load_sna
 from ._artifact_resolution import ensure_deployment_artifacts
 from ._artifacts import core_factory_plan, plan_from_checkout
 from ._ghcr import build_stack_images, ghcr_registry_env, resolve_ghcr_coordinates
+from . import _release_runtime
 from ._runtime_ops import (
     component_changes, configuration_changed, pre_pull_images as _pre_pull_images,
     reclaim_host_storage as _reclaim_host_storage,
@@ -58,15 +59,13 @@ class DeploymentRuntime:
     def __init__(self, log, *, origin: str | None = None, allow_stopped_backend: bool = False):
         del allow_stopped_backend
         self.values = configuration()
+        self._official = _release_runtime.is_official(self.values)
+        self._release_cache: dict = {}
         required = (
-            "GH_TOKEN",
-            "GH_ORG_NAME",
-            "WEB_UI_USERNAME",
-            "WEB_UI_PASSWORD",
-            host_ssh.HOST,
-            host_ssh.PRIVATE_KEY,
-            "APPS_BASE_DOMAIN",
+            "WEB_UI_USERNAME", "WEB_UI_PASSWORD", host_ssh.HOST, host_ssh.PRIVATE_KEY, "APPS_BASE_DOMAIN",
         )
+        if not self._official:
+            required = ("GH_TOKEN", "GH_ORG_NAME", *required)
         missing = [key for key in required if not host_ssh.setting(self.values, key).strip()]
         if missing:
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
@@ -147,9 +146,13 @@ class DeploymentRuntime:
         self.domain = resolve_apps_base_domain(None, dotenv=values)
 
     def checkout(self, path: Path, commit: str) -> Path:
+        if self._official:
+            return _release_runtime.checkout(self, path, commit)
         return checkout(path, commit, self.values)
 
     def plan_artifacts(self, commit: str, checkout_root: Path) -> dict:
+        if self._official:
+            return _release_runtime.plan_artifacts(self, commit, checkout_root)
         owner, repo = resolve_ghcr_coordinates(self.values)
         plan = plan_from_checkout(checkout_root, owner=owner, repo=repo)
         plan["commit"] = plan.get("commit") or commit
@@ -157,6 +160,8 @@ class DeploymentRuntime:
         return plan
 
     def ensure_images(self, commit: str, checkout_root: Path, plan=None) -> dict[str, str]:
+        if self._official:
+            return _release_runtime.ensure_images(self, commit, checkout_root, plan)
         full_plan = plan or self._plans.get(commit) or self.plan_artifacts(commit, checkout_root)
         scoped = core_factory_plan(full_plan)
         resolution = ensure_deployment_artifacts(
@@ -357,7 +362,7 @@ class DeploymentRuntime:
             if not ok_env:
                 raise RuntimeError(msg_env)
             registry_env = ghcr_registry_env(values, self.values)
-            gh_token = registry_env.get("GHCR_TOKEN") or values["GH_TOKEN"]
+            gh_token = registry_env.get("GHCR_TOKEN") or values.get("GH_TOKEN", "")
             gh_user = registry_env.get("GHCR_USERNAME") or "x-access-token"
             pull_up = (
                 f"cd {shlex.quote(cfg.remote_dir)} && "
@@ -366,6 +371,7 @@ class DeploymentRuntime:
             )
             login_prefix = (
                 f"printf '%s' {shlex.quote(gh_token)} | docker login ghcr.io -u {shlex.quote(gh_user)} --password-stdin >/dev/null && "
+                if gh_token and not getattr(self, "_official", False) else ""
             )
             res = self._run_ssh(cfg, login_prefix + pull_up, timeout=900)
             if res.returncode != 0:
@@ -386,10 +392,19 @@ class DeploymentRuntime:
             time.sleep(3)
         raise RuntimeError(f"Factory Backend did not report expected revision {commit}.")
 
+    def _dashboard_images(self, commit: str) -> dict[str, str]:
+        if getattr(self, "_official", False):
+            return _release_runtime.image_vars(self, commit)
+        return build_stack_images("dashboard", commit, env=self.values)
+
+    def record_applied_release(self, commit: str) -> None:
+        if getattr(self, "_official", False):
+            _release_runtime.record_applied(self, commit)
+
     def deploy_dashboard(self, root: Path, commit: str, *, verify_usage: bool = True) -> str:
         with tempfile.TemporaryDirectory(prefix="factory-web-deploy-") as tmp:
             cfg = self._vps_config(Path(tmp) / "vps-key")
-            imgs = self._image_vars.get(commit) or build_stack_images("dashboard", commit, env=self.values)
+            imgs = self._image_vars.get(commit) or self._dashboard_images(commit)
             code = deploy_dashboard(
                 cfg,
                 factory_root=root,
@@ -425,7 +440,7 @@ class DeploymentRuntime:
         image_vars = {key: value for key, value in previous_values.items()
                       if key in keep or key.endswith("_FINGERPRINT")}
         if "DASHBOARD_WEB_IMAGE" not in image_vars:
-            image_vars = build_stack_images("dashboard", commit, env=self.values)
+            image_vars = self._dashboard_images(commit)
         with tempfile.TemporaryDirectory(prefix="factory-web-restore-") as tmp:
             cfg = self._vps_config(Path(tmp) / "vps-key")
             code = deploy_dashboard(

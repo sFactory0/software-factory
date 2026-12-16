@@ -302,7 +302,9 @@ def deploy_vps_nextjs_stack(
         return 1
 
     if not local_build:
-        ghcr_env = ghcr_registry_env(env_map)
+        from sandbox.release_channel import official_release_mode
+
+        ghcr_env = {} if official_release_mode(env_map) else ghcr_registry_env(env_map)
         if ghcr_env:
             ok_ghcr, msg_ghcr = _write_remote_b64(
                 target_cfg, f"{target_cfg.remote_dir}/.ghcr.env", serialize_dotenv(ghcr_env), mode="0600",

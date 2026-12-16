@@ -13,7 +13,8 @@ import { CONNECTIONS_SECTION_ID, SettingsSection } from "@/components/settings/s
 import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
 
 /**
- * Connections: saved credentials for external services (ADR 0130, decision 14). Modal Profiles, GitHub access, the
+ * Connections: saved credentials for external services (ADR 0130, decision 14). Modal Profiles, the GitHub Organization
+ * Connection, the
  * Cloudflare tunnel, the configuration store, the Staging Key, the Resource Plane, and OpenCode (Go, Exa, Context7)
  * live here with the Docker account sign-in; the other Provider Sign-ins have their own Providers section beside this one.
  */
@@ -23,7 +24,7 @@ export function ConnectionsSection() {
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
       groupLabel="Integrations"
-      description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, GitHub access, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
+      description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
       <VercelCard />
       <OpenCodeConnectionsCard />

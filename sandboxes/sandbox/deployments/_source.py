@@ -34,12 +34,25 @@ def repository(values):
 
 
 def resolve_main(values):
+    from sandbox.release_channel import official_release_mode, release_channel, resolve_release_for_deployment
+
+    if official_release_mode(values):
+        channel = release_channel(values)
+        release = resolve_release_for_deployment(values, channel=channel, verify_images=False)
+        manifest = release.manifest if hasattr(release, "manifest") else release
+        return validate_commit(manifest.commit)
     output = _git(values, ["ls-remote", repository(values), "refs/heads/main"])
     return validate_commit(output.split()[0] if output.strip() else None)
 
 
 def checkout(destination: Path, commit: str, values):
     validate_commit(commit)
+    from sandbox.release_channel import official_release_mode, release_channel
+
+    if official_release_mode(values):
+        channel = release_channel(values)
+        release = channel.resolve(commit=commit, verify_images=False, current_version=None)
+        return channel.fetch_source(release, destination)
     destination.mkdir(parents=True)
     _git(values, ["init", "-q"], destination)
     _git(values, ["remote", "add", "origin", repository(values)], destination)

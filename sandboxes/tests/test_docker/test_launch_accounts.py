@@ -22,7 +22,7 @@ def _wire_accounts(monkeypatch, leases: ProviderLeases) -> None:
     monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
     monkeypatch.setattr("sandbox.docker._launch._image_repository", lambda: REPOSITORY)
     monkeypatch.setattr("sandbox.docker._launch.published_digest", lambda repository, tag: DIGEST)
-    monkeypatch.setattr("sandbox.docker._launch.issue_for_launch", lambda repository, sandbox_id: {})
+    monkeypatch.setattr("sandbox.docker._launch.issue_for_launch", lambda repository, sandbox_id, **kwargs: {})
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: {"pending": 0})
     monkeypatch.setattr("sandbox.docker._launch._provider_environment", lambda repository, log: {})
     monkeypatch.setattr("sandbox.docker._providers.acquire", lambda store, **kwargs: leases)
@@ -54,7 +54,7 @@ def test_a_docker_launch_that_fails_after_create_releases_every_account(monkeypa
     first, second = FakeLease("sign-in-1", "Work"), FakeLease("sign-in-2", "Home")
     _wire_accounts(monkeypatch, _leases(first, second))
 
-    def fail(repository, sandbox_id):
+    def fail(repository, sandbox_id, *, backend="openshell"):
         raise GitHubAppError("The Factory has no public URL the sandbox can reach.")
 
     monkeypatch.setattr("sandbox.docker._launch.issue_for_launch", fail)

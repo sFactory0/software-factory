@@ -1,0 +1,116 @@
+name: Publish Official Release Channel Manifest
+
+# Maintainer-only official release publication (ADR 0179 manual dispatch only, ADR 0218).
+# Consumers install and update from these anonymously pullable images and checksummed source archives
+# without any GitHub token, organization name, or GitHub App. Publication authenticates only here,
+# using the repository-scoped GITHUB_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full 40-character commit SHA already built by images.yml (stack all or factory+deployment-backend+resource-plane)
+        required: true
+        type: string
+      version:
+        description: Immutable Official Release version tag such as v1.0.0 or v1.0.0-rc.1
+        required: true
+        type: string
+      prerelease:
+        description: Mark the GitHub Release as a pre-release
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: official-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMMIT: ${{ inputs.commit }}
+      VERSION: ${{ inputs.version }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      OWNER: ${{ github.repository_owner }}
+      REPO: ${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the release inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::commit must be a full lowercase 40-character Git SHA (got '$COMMIT')."
+            exit 1
+          fi
+          if [[ ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version must be an immutable tag such as v1.0.0 or v1.0.0-rc.1 (got '$VERSION')."
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$COMMIT" FETCH_HEAD; then
+            echo "::error::$COMMIT is not on origin/main; release only a commit that is already merged."
+            exit 1
+          fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "::error::Release $VERSION already exists; Official Release tags are immutable."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install manifest tooling
+        run: python -m pip install --quiet pydantic httpx PyYAML
+      - name: Stage the checksummed source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          archive="dist/software-factory-${VERSION}.tar.gz"
+          git archive --format=tar.gz --prefix=software-factory/ -o "$archive" "$COMMIT"
+          echo "archive=$archive" >> "$GITHUB_ENV"
+          echo "source_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${VERSION}/software-factory-${VERSION}.tar.gz" >> "$GITHUB_ENV"
+      - name: Build and verify the digest-pinned Official Release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHONPATH=sandboxes python -m sandbox.release_channel._publish build \
+            --root . --owner "$OWNER" --repo "$REPO" --version "$VERSION" \
+            --commit "$COMMIT" --source-url "$source_url" \
+            --source-file "$archive" --output dist/official-release.json
+      - name: Publish the GitHub Release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(release create "$VERSION" "$archive" dist/official-release.json
+            --target "$COMMIT" --title "Software Factory $VERSION"
+            --notes "Official Release $VERSION for the anonymous Official Release Channel. Install with: modal-sandbox onboard")
+          if [[ "$PRERELEASE" == "true" ]]; then args+=(--prerelease); fi
+          gh "${args[@]}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify anonymous public access to the release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${VERSION}/official-release.json"
+          curl -fsSL --retry 5 --retry-delay 3 "$url" -o /tmp/published-release.json
+          python - <<'PY'
+          import json
+          data = json.load(open('/tmp/published-release.json'))
+          assert data['channel'] == 'official' and data['version'] == '${{ inputs.version }}', 'published manifest mismatch'
+          assert len(data['images']) >= 12, 'published manifest is missing images'
+          print(f"Verified anonymous Official Release manifest {data['version']} ({len(data['images'])} images)")
+          PY

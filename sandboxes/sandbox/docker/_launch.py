@@ -171,7 +171,7 @@ def _port_url(port: Mapping[str, Any]) -> str:
 def _repository_access(repository: str | None, sandbox_id: str, recorder) -> dict[str, str]:
     """Issue this launch's one-repository capability, or fail closed when it cannot be issued."""
     try:
-        env = issue_for_launch(repository, sandbox_id)
+        env = issue_for_launch(repository, sandbox_id, backend="docker")
     except GitHubAppError as exc:
         raise DockerError(str(exc)) from None
     if env:

@@ -26,6 +26,9 @@ export const useFactorySettings = () => useModule(useDashboardModules().factoryS
 /** Host Configuration (git identity, timezone, tunnel domain, SSH public key), with save and remove actions. */
 export const useHostConfig = () => useModule(useDashboardModules().hostConfig);
 
+/** The GitHub Organization Connection card's state and actions. */
+export const useGithubConnection = () => useModule(useDashboardModules().githubConnection);
+
 /** The stored Modal Profiles of Connections, with add, replace token, default and remove actions. */
 export const useConnections = () => useModule(useDashboardModules().connections);
 

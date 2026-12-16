@@ -1,5 +1,4 @@
 import type { HostConfigItem } from "@dashboard/types";
-import { githubAccess } from "../connections";
 import type { ChecklistFacts, ChecklistRule } from "./index";
 
 const action = { label: "Open Connections", href: "/settings?section=connections" };
@@ -35,9 +34,13 @@ export const connectionRules: readonly ChecklistRule[] = [
       { id: "scratchpad-issues", label: "Scratchpad and Issues" },
     ],
     message:
-      "Add a GitHub token and your GitHub organization under GitHub access in Connections to list repositories and use the Scratchpad and Issues.",
+      "Create and install a GitHub App under GitHub Organization Connection in Connections to list selected repositories and use the Scratchpad and Issues.",
     action,
-    missing: (facts) => githubAccess(facts.hostConfig).connected === false,
+    missing: (facts) => {
+      const github = facts.githubConnection;
+      if (!github || github.status !== "ready") return false;
+      return github.view?.connection.state !== "connected";
+    },
   },
   {
     id: "tunnel-token",

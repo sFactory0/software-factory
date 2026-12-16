@@ -19,6 +19,7 @@ class DeploymentStackRun(BaseModel):
     updated_at: str
     host_verified: bool = False
     vercel_verified: bool = False
+    release_version: str | None = None
 
 
 class DeploymentStackStatus(BaseModel):
@@ -29,6 +30,8 @@ class DeploymentStackStatus(BaseModel):
     running_dashboard_commit: str | None = None
     running_dashboard_fingerprint: str | None = None
     target_commit: str | None = None
+    deployment_channel: str = "source"
+    target_release_version: str | None = None
     active_run: DeploymentStackRun | None = None
     latest_run: DeploymentStackRun | None = None
     blocked_reasons: list[str] = Field(default_factory=list)

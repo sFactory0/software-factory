@@ -63,6 +63,7 @@ options:
                         with auto-connect).
 
 Subcommands:
+  modal-sandbox onboard                          Open the pre-dashboard Official Release onboarding wizard
   modal-sandbox infra <deploy|dashboard|deployer|dashboards|deployment-backend|t3-host|caddy>   Manage Factory Host stacks
   modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend
   modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Factory Config Store)

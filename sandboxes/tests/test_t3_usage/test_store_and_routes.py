@@ -272,7 +272,7 @@ def test_host_state_and_t3_usage_backups_include_usage_store_plain_and_encrypted
 
     data_dir = tmp_path / "host"
     store = FactoryStateStore(data_dir)
-    HostConfig(store).save("gh_org_name", "sFactory0")
+    HostConfig(store).save("git_name", "sFactory0")
     usage = T3UsageStore(data_dir)
     delta_bytes = json.dumps({"version": 17, "files": {}, "models": [], "sessions": []}).encode()
     usage.put_writer_file("w1", "cache/deltas/w1.json", delta_bytes)

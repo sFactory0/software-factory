@@ -11,7 +11,7 @@ import tempfile
 from importlib.resources import files
 from pathlib import Path
 
-from ..host_config import _factory_host, github_org, github_token
+from ..host_config import _factory_host, github_org
 from ._models import DeviceRecord
 
 
@@ -42,11 +42,12 @@ def public_origin() -> str | None:
 def available_access() -> dict:
     """What the current saved Connections can deliver, without exposing any credential."""
     connection = _factory_host.load()
-    token = github_token()
+    from sandbox.github_app._runtime import connection_ready
+
     org = github_org()
     return {
         "factory_host": connection is not None,
-        "github": bool(token),
+        "github": connection_ready(),
         "organization": org,
         "host": connection.host if connection else None,
         "user": connection.user if connection else None,
@@ -78,11 +79,14 @@ def bundle_text(record: DeviceRecord, *, client_token: str, origin: str) -> str:
     connection = _factory_host.load()
     if connection is None:
         raise BundleError("Save and verify the Factory Host connection in Connections before installing device access.")
-    token = github_token()
-    if not token:
-        raise BundleError("Save GitHub access in Connections before installing device access.")
+    from sandbox.github_app._runtime import connection_ready
+
+    if not connection_ready():
+        raise BundleError(
+            "Connect a GitHub Organization in Connections before installing device access."
+        )
     lines = [
-        "format=1",
+        "format=2",
         f"device_id={record.id}",
         f"backend={origin}",
         f"client_token_b64={_b64(client_token)}",
@@ -90,7 +94,6 @@ def bundle_text(record: DeviceRecord, *, client_token: str, origin: str) -> str:
         f"factory_host_user={connection.user}",
         f"factory_host_port={connection.port}",
         f"factory_host_known_hosts_b64={_b64(_factory_host.known_hosts_text(connection))}",
-        f"github_token_b64={_b64(token)}",
         f"github_org={github_org() or ''}",
         f"issued_at={record.updated_at}",
     ]

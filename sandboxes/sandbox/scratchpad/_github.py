@@ -17,7 +17,11 @@ def resolve_github_context(
     owner = resolve_gh_org(org_name, extra) or ""
     token = resolve_gh_token(gh_token, extra)
     if not owner:
-        raise ValueError("The GitHub organization is not configured. Set it under GitHub access in Factory Settings > Connections.")
+        raise ValueError(
+            "The GitHub organization is not configured. Connect a GitHub Organization in Factory Settings > Connections."
+        )
     if not token:
-        raise ValueError("GitHub is not connected. Add a GitHub token under GitHub access in Factory Settings > Connections.")
+        raise ValueError(
+            "GitHub is not connected. Connect a GitHub Organization in Factory Settings > Connections."
+        )
     return owner, token

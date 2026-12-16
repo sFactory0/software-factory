@@ -15,7 +15,7 @@ from sandbox.app_scaffolder._github import (
 )
 from sandbox.app_scaffolder._verification import AppTemplateVerification
 from sandbox.config import resolve_factory_credentials, resolve_factory_root
-from sandbox.env_store import resolve_gh_token
+from sandbox.env_store import resolve_gh_org, resolve_gh_token
 from sandbox.projects import (
     InventoryReceiptStore,
     ProjectManifestStore,
@@ -106,9 +106,9 @@ def wire_cloud_resources(
     if (options.provision_db or options.provision_s3) and not options.github:
         raise ValueError("--provision-db and --provision-s3 require --github to connect the project first.")
 
-    creds = resolve_factory_credentials(repo_root=repo_root or resolve_factory_root(), mutate_environ=True)
-    gh_token = os.environ.get("GH_TOKEN") or creds.gh_token or resolve_gh_token()
-    default_org = os.environ.get("GH_ORG_NAME") or creds.gh_org_name
+    resolve_factory_credentials(repo_root=repo_root or resolve_factory_root(), mutate_environ=True)
+    gh_token = resolve_gh_token()
+    default_org = resolve_gh_org()
     result = CloudWiringResult()
     owner, bare_repo = resolve_repo_owner_and_name(project_name, options.repo_name, default_org)
     target_repo = f"{owner}/{bare_repo}" if owner else bare_repo

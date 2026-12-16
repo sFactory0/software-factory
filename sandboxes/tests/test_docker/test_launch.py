@@ -208,8 +208,8 @@ def _wire(monkeypatch, *, client=None, lease=None, digest=DIGEST, issue=None):
         calls["claimed"].append(kwargs)
         return _leases(lease)
 
-    def issue_for(repository, sandbox_id):
-        calls["issued"].append((repository, sandbox_id))
+    def issue_for(repository, sandbox_id, *, backend="openshell"):
+        calls["issued"].append((repository, sandbox_id, backend))
         if issue is not None:
             return issue(repository, sandbox_id)
         return {"FACTORY_GITHUB_TOKEN_URL": "https://factory.example/api/device-access/github-token", "FACTORY_GITHUB_CAPABILITY": "cap.secret"}
@@ -277,7 +277,7 @@ def test_launch_creates_publishes_stages_and_pairs(monkeypatch):
             "account_id": "account-sign-in-1", "account_name": "Work", "primary": True, "instance_id": "codex",
         },
     ]
-    assert calls["issued"] == [("sFactory0/software-factory", f"docker-{UID}")]
+    assert calls["issued"] == [("sFactory0/software-factory", f"docker-{UID}", "docker")]
     assert calls["claimed"][0]["ttl_seconds"] == 7 * 24 * 60 * 60
 
     env = client.startup_env()

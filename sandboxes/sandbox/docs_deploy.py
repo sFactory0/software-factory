@@ -215,9 +215,12 @@ def execute_docs_deploy(
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="sf-docs-deploy-"))
     try:
+        from sandbox.release_channel import official_release_mode
+
+        official = official_release_mode(dict(os.environ))
         org_name = (resolve_gh_org() or "").strip()
-        gh_token = resolve_gh_token()
-        if not org_name or not gh_token:
+        gh_token = "" if official and clone_fn is not None else resolve_gh_token()
+        if not official and (not org_name or not gh_token):
             raise ValueError("A GitHub organization and token are required: set them under GitHub access in Factory Settings > Connections.")
 
         project_id = (os.environ.get("FACTORY_DOCS_VERCEL_PROJECT_ID") or "").strip()
@@ -243,7 +246,9 @@ def execute_docs_deploy(
         repo_dir = tmp_dir / "repo"
         commit_short = (clone_fn or clone_latest_main)(repo_dir, org_name=org_name, gh_token=gh_token)
         commit_full = read_full_head_commit(repo_dir, commit_short)
-        _log(f"Cloned {org_name}/software-factory@main ({commit_short}).")
+        if official and len(commit_full) != 40:
+            commit_full = str(getattr(record, "commit", "") or "").strip()
+        _log(f"Cloned the pinned Factory Docs source ({commit_short}).")
 
         active_store.jobs("docs").update(
             deploy_id,

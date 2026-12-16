@@ -99,27 +99,11 @@ def test_an_unexpected_failure_is_generic_and_leaks_neither_value_nor_log(client
     assert OTHER_SECRET not in caplog.text and SECRET not in caplog.text
 
 
-def test_the_github_token_route_checks_the_token_and_never_returns_or_logs_it(client, monkeypatch, caplog):
-    from github_support import OTHER_TOKEN, TOKEN, FakeGitHub
-    from sandbox.host_config import _github_verify
-
-    caplog.set_level(logging.DEBUG)
-    github = FakeGitHub()
-    monkeypatch.setattr(_github_verify, "request_user", github)
-    saved = no_store(client.put(f"{URL}/gh_token", json={"value": TOKEN}))
-    assert saved.status_code == 200 and saved.json()["item"]["hint"] == "…0001"
-    github.status = 401
-    rejected = no_store(client.put(f"{URL}/gh_token", json={"value": OTHER_TOKEN}))
-    assert rejected.status_code == 422 and "rejected" in rejected.json()["detail"]
-    github.status = 502
-    assert no_store(client.put(f"{URL}/gh_token", json={"value": OTHER_TOKEN})).status_code == 503
-    github.error = OSError(f"boom {OTHER_TOKEN}")
-    unreachable = no_store(client.put(f"{URL}/gh_token", json={"value": OTHER_TOKEN}))
-    assert unreachable.status_code == 503 and OTHER_TOKEN not in unreachable.text
-    listing = no_store(client.get(URL))
-    assert not any(token in listing.text or token in caplog.text for token in (TOKEN, OTHER_TOKEN))
-    assert client.config.resolve("gh_token") == TOKEN
-    wrong_type = client.put(f"{URL}/gh_token", json={"value": {"token": OTHER_TOKEN}})
-    assert wrong_type.status_code == 422 and OTHER_TOKEN not in wrong_type.text
-    removed = no_store(client.delete(f"{URL}/gh_token"))
-    assert removed.json()["removed"] is True and removed.json()["item"]["configured"] is False
+def test_retired_github_token_routes_are_404_and_names_are_not_accepted(client):
+    from sandbox.host_config import REGISTRY
+    assert "gh_token" not in {key.name for key in REGISTRY.keys}
+    for key in ("gh_token", "gh_org_name"):
+        assert client.put(f"{URL}/{key}", json={"value": "ghp_synthetic"}).status_code == 404
+        assert client.delete(f"{URL}/{key}").status_code == 404
+    missing = client.put(f"{URL}/github_app_private_key", json={"value": "ghp_synthetic"})
+    assert missing.status_code == 422 and "ghp_synthetic" not in missing.text

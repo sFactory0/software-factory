@@ -162,6 +162,49 @@ POST_SPLIT_DELTAS = [
     ('keys = ("CLAUDE_PROFILE", "CLAUDE_CONFIG_DIR", "CLAUDE_STATUS_URL", "CLAUDE_STATUS_TOKEN")\n',
      'keys = ("CLAUDE_PROFILE", "CLAUDE_CONFIG_DIR")\n'),
     ('        unset CLAUDE_STATUS_TOKEN CLAUDE_STATUS_URL\n', ''),
+    # ADR 0222: sandboxes use the launch-scoped GitHub credential helper instead of a broad GH_TOKEN.
+    (
+        '''        if [ -z "${GH_TOKEN:-}" ]; then
+            echo "ERROR: GH_TOKEN is not set in environment." >&2
+            exit 1
+        fi
+
+''',
+        "",
+    ),
+    (
+        '''            if [ "${FULL_CLONE:-0}" = "1" ]; then
+                GIT_ASKPASS=echo git clone --quiet --branch "$BRANCH" --single-branch \\
+                    "https://oauth2:${GH_TOKEN}@github.com/${GH_REPO}.git" "$TARGET_DIR"
+            else
+                GIT_ASKPASS=echo git clone --quiet --depth 50 --branch "$BRANCH" --single-branch \\
+                    "https://oauth2:${GH_TOKEN}@github.com/${GH_REPO}.git" "$TARGET_DIR"
+            fi
+''',
+        '''            if [ "${FULL_CLONE:-0}" = "1" ]; then
+                GIT_TERMINAL_PROMPT=0 git clone --quiet --branch "$BRANCH" --single-branch \\
+                    "https://github.com/${GH_REPO}.git" "$TARGET_DIR"
+            else
+                GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 50 --branch "$BRANCH" --single-branch \\
+                    "https://github.com/${GH_REPO}.git" "$TARGET_DIR"
+            fi
+''',
+    ),
+    (
+        '''# Export GH_TOKEN and GH_ORG_NAME to shell environment if present
+if [ -n "${GH_TOKEN:-}" ]; then
+    export GH_TOKEN
+    grep -qxF "export GH_TOKEN=\\"$GH_TOKEN\\"" ~/.bashrc 2>/dev/null || echo "export GH_TOKEN=\\"$GH_TOKEN\\"" >> ~/.bashrc
+    grep -qxF "GH_TOKEN=\\"$GH_TOKEN\\"" /etc/environment 2>/dev/null || echo "GH_TOKEN=\\"$GH_TOKEN\\"" >> /etc/environment
+fi
+if [ -n "${GH_ORG_NAME:-}" ]; then
+    export GH_ORG_NAME
+    grep -qxF "export GH_ORG_NAME=\\"$GH_ORG_NAME\\"" ~/.bashrc 2>/dev/null || echo "export GH_ORG_NAME=\\"$GH_ORG_NAME\\"" >> ~/.bashrc
+    grep -qxF "GH_ORG_NAME=\\"$GH_ORG_NAME\\"" /etc/environment 2>/dev/null || echo "GH_ORG_NAME=\\"$GH_ORG_NAME\\"" >> /etc/environment
+fi
+''',
+        "# The sandbox never persists a broad GitHub token; Git uses the launch-scoped credential helper.\n",
+    ),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

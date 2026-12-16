@@ -230,3 +230,60 @@ def fetch_github_org_repos(
 
     repos.sort(key=lambda r: r.updated_at or "", reverse=True)
     return repos
+
+
+def fetch_github_installation_repos(
+    token: str,
+    *,
+    timeout: float = 20.0,
+    max_pages: int = 10,
+    transport: Transport | None = None,
+) -> list[CachedGitHubRepo]:
+    """Fetches the repositories an App installation can access for the Repository Catalog."""
+    del max_pages, transport
+    clean_token = (token or "").strip()
+    if not clean_token:
+        raise ValueError("GitHub is not connected.")
+    from sandbox.github_app._client import GitHubAppError, list_installation_repositories
+
+    try:
+        _total, rows = list_installation_repositories(clean_token)
+    except GitHubAppError as error:
+        raise RuntimeError(f"Failed listing installation repositories: {error}") from None
+    repos: list[CachedGitHubRepo] = []
+    seen: set[str] = set()
+    for item in rows:
+        if not isinstance(item, dict) or item.get("archived"):
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name or name.lower() in EXCLUDED_INFRA_REPOS:
+            continue
+        owner_obj = item.get("owner") if isinstance(item.get("owner"), dict) else {}
+        owner_login = str(owner_obj.get("login") or "").strip()
+        full_name = str(item.get("full_name") or (f"{owner_login}/{name}" if owner_login else name)).strip()
+        if not full_name or full_name.lower() in seen:
+            continue
+        seen.add(full_name.lower())
+        repos.append(
+            CachedGitHubRepo(
+                full_name=full_name,
+                name=name,
+                owner=owner_login or full_name.split("/")[0],
+                private=bool(item.get("private", False)),
+                default_branch=str(item.get("default_branch") or "main"),
+                description=str(item["description"]).strip() if item.get("description") else None,
+                updated_at=str(item["updated_at"]) if item.get("updated_at") else None,
+                html_url=str(item["html_url"]) if item.get("html_url") else None,
+            )
+        )
+    repos.sort(key=lambda r: r.updated_at or "", reverse=True)
+    return repos
+
+
+def fetch_github_repos_for_connection(org: str, token: str) -> list[CachedGitHubRepo]:
+    """Use installation repositories on a Factory Host; contributor local runs keep org listing."""
+    from sandbox import host_config
+
+    if host_config.on_factory_host():
+        return fetch_github_installation_repos(token)
+    return fetch_github_org_repos(org, token)

@@ -8,7 +8,7 @@ If you want the Factory Dashboard and Development Sandboxes, install the package
 curl -fsSL https://raw.githubusercontent.com/YoungMahesh/software-factory/main/installer/install.sh | bash
 ```
 
-The installer starts the stack on `127.0.0.1`, waits for the dashboard health check, and opens `http://127.0.0.1:3000/setup`. Connect Modal, a GitHub token, and Provider Sign-ins there; credentials stay on your computer, and Development Sandboxes still run on Modal. Use the [Local Factory guide](../guides/local-factory.md) for lifecycle commands, data, backup, upgrade, the optional tunnel, and troubleshooting. This is the path for someone who just wants to use the dashboard.
+The installer starts the stack on `127.0.0.1`, waits for the dashboard health check, and opens `http://127.0.0.1:3000/setup`. Connect Modal, a GitHub Organization Connection (create or import a GitHub App; no GitHub token is needed), and Provider Sign-ins there; credentials stay on your computer, and Development Sandboxes still run on Modal. Use the [Local Factory guide](../guides/local-factory.md) for lifecycle commands, data, backup, upgrade, the optional tunnel, and troubleshooting. This is the path for someone who just wants to use the dashboard.
 
 ## Contributor setup
 
@@ -53,9 +53,9 @@ For dashboard launches, save your SSH public key under Factory Settings → Host
 
 ## Configure the Factory
 
-Use the installed [Local Factory](../guides/local-factory.md) and its setup page, or a contributor Local Factory from the section above. In either dashboard, add a Modal Profile and runtime GitHub access under Factory Settings → Connections, save your SSH public key under Host Defaults, and add Provider Sign-ins under Factory Settings → Providers. The Builder's Setup Checklist explains missing optional Connections.
+Use the installed [Local Factory](../guides/local-factory.md) and its setup page, or a contributor Local Factory from the section above. In either dashboard, add a Modal Profile and a GitHub Organization Connection under Factory Settings → Connections, save your SSH public key under Host Defaults, and add Provider Sign-ins under Factory Settings → Providers. The Builder's Setup Checklist explains missing optional Connections.
 
-To deploy a Factory Host instead, copy `.env.example` to `.env` and fill the Bootstrap Configuration: dashboard login, domain, explicit SSH host/key, deployment GitHub access, DNS credentials, and Factory Docs project selection once the Vercel project exists. Runtime Connections, including Vercel, are configured after the dashboard is reachable. `GHCR_TOKEN` is optional for public images.
+To deploy a Factory Host instead, use `modal-sandbox onboard` for **Consumer Deployment Mode** from the public Official Release Channel: it needs dashboard login, domain, explicit SSH host/key, DNS credentials, and optional Factory Docs project selection once the Vercel project exists, but no `GH_TOKEN`, `GH_ORG_NAME`, `GHCR_TOKEN`, registry login, or deployment GitHub App. For contributor/fork **Source Deployment Mode**, copy `.env.example` to `.env` and also fill the deployment GitHub credentials (`GH_TOKEN`/`GH_ORG_NAME` and optional private-image `GHCR_TOKEN`). Runtime Connections, including the GitHub Organization Connection and Vercel, are configured after the dashboard is reachable.
 
 Direct CLI launches without `--remote` are contributor-only. Their optional variables are documented under [local development](../reference/environment.md#local-development-and-migration-seeds), rather than in the bootstrap template. For sandbox application ingress, without a Cloudflare token, sandbox startup skips its tunnel.
 

@@ -287,6 +287,8 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 progress.skip_phase("vercel-dashboards", "Vercel dashboard unchanged")
                 _complete(progress, "vercel_dashboard", changes, targets, action="unchanged", detail="inputs unchanged")
 
+            if _supports(runtime, "record_applied_release"):
+                runtime.record_applied_release(record.commit)
             return update(
                 status="ready",
                 current_label="Core Factory Stack is live",

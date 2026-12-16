@@ -161,6 +161,17 @@ class GitHubLaunchStore:
                 (credential_id, token),
             )
 
+    def rebind_sandbox(self, old_sandbox_id: str, new_sandbox_id: str) -> int:
+        """Attach a launch capability to the backend's final sandbox identifier after creation."""
+        if not old_sandbox_id or not new_sandbox_id or old_sandbox_id == new_sandbox_id:
+            return 0
+        with self.database.transaction() as connection:
+            cursor = connection.execute(
+                "UPDATE github_launch_credentials SET sandbox_id = ? WHERE sandbox_id = ?",
+                (new_sandbox_id, old_sandbox_id),
+            )
+            return int(cursor.rowcount)
+
     def revoke(self, credential_id: str) -> bool:
         with self.database.transaction() as connection:
             cursor = connection.execute(

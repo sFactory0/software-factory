@@ -12,6 +12,7 @@ export const DeploymentStackRunSchema = z.object({
   updated_at: z.string(),
   host_verified: z.boolean(),
   vercel_verified: z.boolean(),
+  release_version: z.string().nullable().optional(),
 });
 
 export const DeploymentStackStatusSchema = z.object({
@@ -22,6 +23,8 @@ export const DeploymentStackStatusSchema = z.object({
   running_dashboard_commit: z.string().nullable(),
   running_dashboard_fingerprint: z.string().nullable(),
   target_commit: z.string().nullable(),
+  deployment_channel: z.string().optional(),
+  target_release_version: z.string().nullable().optional(),
   active_run: DeploymentStackRunSchema.nullable(),
   latest_run: DeploymentStackRunSchema.nullable(),
   blocked_reasons: z.array(z.string()),

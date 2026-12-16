@@ -194,8 +194,15 @@ export function DeploymentStackPanel({
           </div>
           <p className="text-xs sm:text-sm text-muted">
             Upgrade the Deployment Backend, Deployment Dashboard (host fallback + Vercel), and deployment
-            workers/images at one pinned commit.
+            workers/images at one pinned commit. Consumer hosts verify the Official Release Channel channel
+            and pull public digest-pinned images without a GitHub credential.
           </p>
+          {status?.deployment_channel && (
+            <p className="text-xs text-muted" data-deployment-channel={status.deployment_channel}>
+              Channel: <span className="font-mono text-ink">{status.deployment_channel}</span>
+              {status.target_release_version ? ` · Release ${status.target_release_version}` : ""}
+            </p>
+          )}
         </div>
 
         {loading && !status && (
