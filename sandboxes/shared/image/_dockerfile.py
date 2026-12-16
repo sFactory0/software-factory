@@ -353,6 +353,28 @@ def environment_fingerprint(
     return digest.hexdigest()
 
 
+MODAL_ENVIRONMENT_LAYERS = (*DEFAULT_LAYERS, "modal_tooling")
+
+
+def checkout_context_sources(root: Path) -> tuple[tuple[Path, str], ...]:
+    """The directories the image copies from a checkout whose repository root is `root` (the same set as `_context_sources`)."""
+    return (
+        (root / "sandboxes" / "shared", "shared"),
+        (root / "sandboxes" / "scripts", "scripts"),
+        (root / _CONTEXT_APP_TEMPLATE, _CONTEXT_APP_TEMPLATE),
+        (root / "sandboxes" / "sandbox", _CONTEXT_SANDBOX),
+    )
+
+
+def environment_tags_for_checkout(root: Path) -> tuple[str, ...]:
+    """The default and Modal environment tags a checkout at `root` publishes, for the pinned-commit check (ADR 0215)."""
+    sources = checkout_context_sources(root)
+    return tuple(
+        f"env-{environment_fingerprint(layers=layers, sources=sources)}"
+        for layers in (DEFAULT_LAYERS, MODAL_ENVIRONMENT_LAYERS)
+    )
+
+
 def published_repository(owner: str) -> str:
     """The public GHCR repository that holds the environment images for one owner."""
     return f"ghcr.io/{owner.strip().lower()}/{PUBLISHED_REPOSITORY}"

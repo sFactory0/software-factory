@@ -37,7 +37,7 @@ from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
 from ._ghcr import (
-    build_stack_images, ensure_dashboard_deploy_images, ensure_stack_images, ghcr_registry_env,
+    build_stack_images, ensure_factory_images, ensure_stack_images, ghcr_registry_env,
 )
 from ._host_storage import (
     MIN_FREE_BYTES, factory_free_space_script, factory_image_cleanup_script, keep_image_refs,
@@ -141,10 +141,11 @@ class DeploymentRuntime:
     def checkout(self, path: Path, commit: str) -> Path:
         return checkout(path, commit, self.values)
 
-    def ensure_images(self, commit: str) -> dict[str, str]:
-        imgs = ensure_dashboard_deploy_images(
+    def ensure_images(self, commit: str, checkout_root: Path) -> dict[str, str]:
+        imgs = ensure_factory_images(
             commit,
             gh_token=self.values["GH_TOKEN"],
+            checkout_root=checkout_root,
             env=self.values,
             log=self.log,
         )

@@ -315,3 +315,14 @@ def test_stale_validator_never_answers_304_for_a_changed_record(monkeypatch):
     )
     assert response.status_code == 200
     assert response.json()["logs"] == ["line 0"]
+
+
+def test_health_and_status_report_the_revision_the_image_was_built_from(monkeypatch):
+    monkeypatch.setenv("FACTORY_REVISION", "a" * 40)
+    monkeypatch.setattr(_server, "_store", Store)
+    monkeypatch.setenv("WEB_UI_USERNAME", "operator")
+    monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
+    client = TestClient(_server.app)
+
+    assert client.get("/health").json()["revision"] == "a" * 40
+    assert client.get("/api/status", auth=("operator", "secret")).json()["revision"] == "a" * 40

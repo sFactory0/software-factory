@@ -67,7 +67,7 @@ entries:
     summary: "The YAML record of the Shared Base Image's pinned tool versions, packages, install steps and optional layers, read by both the Modal build and the OpenShell renderer."
     code: ["sandboxes/shared/image/manifest.yaml", "sandboxes/shared/image/_manifest.py", "sandboxes/shared/image/_render.py"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215"]
     terms: ["Image Manifest", "Shared Base Image"]
     related: ["run-shared-base-image", "run-development-sandbox-environment-image", "reg-generated-blocks"]
 
