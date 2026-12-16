@@ -197,3 +197,27 @@ def test_only_changed_dashboard_kind_is_included_in_the_release_request():
     assert data["complete"] is True
     assert calls[1][2]["json"] == {"commit": COMMIT, "kinds": ["dashboard"]}
     assert verified == [("https://api.apps.example.com", AUTH)]
+
+
+def test_a_requested_kind_completes_even_when_another_dashboard_is_not_ready():
+    data, _, _, _ = _run([
+        ("/api/vercel/dashboards", _response(payload={"data": None})),
+        ("/api/vercel/dashboards/deploy", _response(payload={
+            "data": {
+                "commit": COMMIT, "complete": False,
+                "deployment_commits": {"dashboard": COMMIT, "deployer": "b" * 40},
+                "deployments": {"dashboard": {"state": "BUILDING", "verified": False},
+                                "deployer": {"state": "ERROR", "verified": False}},
+            },
+        })),
+        ("/api/vercel/dashboards/refresh", _response(payload={
+            "data": {
+                "commit": COMMIT, "complete": False,
+                "deployment_commits": {"dashboard": COMMIT, "deployer": "b" * 40},
+                "deployments": {"dashboard": {"state": "READY", "verified": True},
+                                "deployer": {"state": "ERROR", "verified": False}},
+            },
+        })),
+    ], kinds=["dashboard"])
+
+    assert data["complete"] is False

@@ -1,7 +1,10 @@
 # Deployment Backend on the Factory Host
 
 This Compose project runs at `/opt/deployment-backend`, independently of the
-Factory Backend, dashboard, and Resource Plane. The API listens on the private
+Factory Backend, dashboard, and Resource Plane. It is part of the **Core
+Deployment Stack**; the Factory Backend, Factory Dashboard, both Development
+Sandbox Environment Image variants, and the apex and `api.` Host Ingress Proxy
+routes form the **Core Factory Stack**. The API listens on the private
 Docker network at `deployment-backend-api:8000` and on host loopback at
 `127.0.0.1:18001`. Do not publish that port on a public interface.
 
@@ -13,9 +16,22 @@ Bootstrap Configuration. Then run `modal-sandbox infra
 deployment-backend bootstrap`. Bootstrap installs Compose files and writes a
 mode 0600 `.env` using the root shared Basic Auth credentials and verified,
 pinned images. Keep job execution disabled until configuration snapshots and
-state have been imported and validated. Use `modal-sandbox infra
-deployment-backend upgrade` for later pinned image upgrades. Upgrade checks
-refuse active jobs.
+state have been imported and validated. Routine upgrades run from **Factory
+Settings → Deployment → Deploy Core Deployment Stack** in the Factory Dashboard
+([ADR 0215](../docs/adr/0215-one-click-deploys-the-whole-factory-stack.md)),
+available only with a saved Factory Host connection and no active deployment
+job. The Factory Backend uses the saved connection to stage pinned files and
+start the fixed detached host-side upgrade script (`deployment-backend/deployment-stack.sh`), which replaces and verifies
+Deployment Backend and then the host Deployment Dashboard fallback; the Factory
+Backend releases and verifies the Vercel Deployment Dashboard through the
+existing host Vercel routes. The stack keeps admission closed through
+replacement and verification, restores the previous Deployment Backend files
+and images and host Deployment Dashboard fallback on failure, and reports a
+Vercel failure as partial with retry only when the host stack is healthy and
+compatibility is proven. `modal-sandbox infra deployment-backend upgrade` and
+`modal-sandbox infra deployer` remain for first installation and recovery;
+upgrade checks refuse active jobs. Fresh-host commissioning is CLI-bootstrapped
+before either button is available.
 
 The API receives only shared HTTP authentication, the non-secret `GH_ORG_NAME`
 (rendered into `.env` by bootstrap and upgrade, which refuse to run without it), the
@@ -64,8 +80,9 @@ inspect the target and reconcile its recorded checkpoints before resuming work.
 
 The image workflow publishes separate API and worker images. Selective factory
 builds tag each image by a fingerprint of its declared inputs and again on the
-next change build only missing components; one-click deployment pins the
-resolved digest and records the original source commit as provenance (ADR 0215).
+next change build only missing components; one-click Core Factory Stack and
+Core Deployment Stack deployments pin the resolved digest and record the
+original source commit as provenance (ADR 0215).
 The worker image includes Python, Node.js 24, the Vercel CLI, Wrangler
 (temporary Cloudflare Pages rollback), Git, SSH, age, and Zensical for Factory
 Docs jobs. It uses the project's locked tool versions where available; update

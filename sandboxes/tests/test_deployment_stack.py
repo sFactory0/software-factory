@@ -1,0 +1,200 @@
+"""Core Deployment Stack service: preflight, host progress, Vercel release, partial retry."""
+
+from __future__ import annotations
+
+import pytest
+
+from sandbox.deployment_stack._models import (
+    DeploymentStackConflict,
+    DeploymentStackUnavailable,
+)
+from sandbox.deployment_stack._service import DeploymentStackService
+from sandbox.deployment_stack._store import DeploymentStackStore
+from sandbox.provider_snapshots import ProviderSnapshotStore
+
+COMMIT = "a" * 40
+OLD = "b" * 40
+
+
+def _store(tmp_path):
+    return DeploymentStackStore(ProviderSnapshotStore(str(tmp_path / "factory.db")))
+
+
+class Handle:
+    def __init__(self, polls, tail=None):
+        self.polls = list(polls)
+        self.tail = tail or ["host log line"]
+
+    def poll(self):
+        if len(self.polls) > 1:
+            return self.polls.pop(0)
+        return self.polls[0]
+
+    def log_tail(self):
+        return list(self.tail)
+
+
+class Host:
+    def __init__(self, handle):
+        self.handle = handle
+        self.started: list[tuple] = []
+
+    def start(self, run_id, commit, log=None):
+        self.started.append((run_id, commit))
+        return self.handle
+
+
+def _service(tmp_path, *, handle=None, available=True, configured=True, release=None, resolve_main=None,
+             start_thread=lambda fn: fn(), probe=None):
+    host = Host(handle or Handle([{"STATUS": "ready", "LABEL": "Host live", "HOST_VERIFIED": "true"}]))
+    calls = {"release": []}
+
+    def default_release(commit, log):
+        calls["release"].append(commit)
+        log("Vercel Deployer Dashboard verified.")
+        return {"verified": True}
+
+    vercel = release if release is not None else default_release
+    service = DeploymentStackService(
+        _store(tmp_path),
+        host_factory=lambda _log: host,
+        probe=probe or (lambda: {
+            "running_backend_commit": OLD, "running_backend_fingerprint": "e" * 64,
+            "running_dashboard_commit": OLD, "running_dashboard_fingerprint": "f" * 64,
+        }),
+        resolve_main=resolve_main or (lambda: COMMIT),
+        vercel_release=vercel,
+        available=lambda: available,
+        configured=lambda: configured,
+        start_thread=start_thread,
+        poll_interval=0,
+    )
+    return service, host, calls
+
+
+def test_status_exposes_running_commits_and_disabled_reasons(tmp_path):
+    service, _, _ = _service(tmp_path, available=False, configured=False)
+    status = service.status()
+    assert status.available is False
+    assert status.configured is False
+    assert status.running_backend_commit == OLD
+    assert status.running_dashboard_fingerprint == "f" * 64
+    assert any("only on a Factory Host" in reason for reason in status.blocked_reasons)
+
+
+def test_start_runs_the_host_script_then_releases_and_verifies_vercel(tmp_path):
+    handle = Handle([
+        {"STATUS": "running", "LABEL": "Pulling images", "HOST_VERIFIED": "false"},
+        {"STATUS": "ready", "LABEL": "Host live", "HOST_VERIFIED": "true"},
+    ])
+    service, host, calls = _service(tmp_path, handle=handle)
+
+    started = service.start()
+    status = service.status()
+
+    assert started.run_id.startswith("stack-")
+    assert host.started == [(started.run_id, COMMIT)]
+    assert calls["release"] == [COMMIT]
+    assert status.latest_run is not None
+    assert status.latest_run.status == "ready"
+    assert status.latest_run.host_verified is True
+    assert status.latest_run.vercel_verified is True
+    assert status.target_commit == COMMIT
+    assert any("Pulling images" in line or "Vercel Deployer Dashboard verified." in line
+               for line in status.latest_run.logs)
+
+
+def test_an_active_run_blocks_a_second_submission_until_it_finishes(tmp_path):
+    handle = Handle([{"STATUS": "running", "LABEL": "Pulling", "HOST_VERIFIED": "false"}])
+    service, _, _ = _service(tmp_path, handle=handle, start_thread=lambda _fn: None)
+    service.start()
+
+    with pytest.raises(DeploymentStackConflict, match="already running"):
+        service.start()
+
+
+def test_unavailable_and_unconfigured_reject_submissions(tmp_path):
+    with pytest.raises(DeploymentStackUnavailable, match="Factory Host"):
+        _service(tmp_path, available=False)[0].start()
+    with pytest.raises(DeploymentStackUnavailable, match="Factory Host connection"):
+        _service(tmp_path, configured=False)[0].start()
+
+
+def test_invalid_commit_is_rejected_before_any_host_action(tmp_path):
+    service, host, _ = _service(tmp_path)
+    with pytest.raises(ValueError, match="immutable full Git commit"):
+        service.start("short")
+    assert host.started == []
+
+
+def test_host_script_failure_records_the_error_and_skips_vercel(tmp_path):
+    handle = Handle(
+        [{"STATUS": "failed", "LABEL": "Host failed", "HOST_VERIFIED": "false", "ERROR": "rollback restored"}],
+        tail=["Deployment Backend did not report aaaaaaa"],
+    )
+    service, _, calls = _service(tmp_path, handle=handle)
+
+    service.start()
+    latest = service.status().latest_run
+
+    assert latest.status == "failed"
+    assert "rollback restored" in (latest.error or "")
+    assert calls["release"] == []
+
+
+def test_vercel_failure_is_partial_and_explicit_retry_releases_only_vercel(tmp_path):
+    outcomes = iter([
+        RuntimeError("Vercel is temporarily unavailable"),
+        {"verified": True},
+    ])
+
+    def release(_commit, _log):
+        outcome = next(outcomes)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    service, host, _ = _service(tmp_path, release=release)
+    started = service.start()
+    partial = service.status().latest_run
+
+    assert partial.status == "partial"
+    assert partial.host_verified is True
+    assert partial.vercel_verified is False
+    assert "Vercel is temporarily unavailable" in (partial.error or "")
+
+    retried = service.retry(started.run_id)
+    assert retried.run_id == started.run_id
+    ready = service.status().latest_run
+    assert ready.status == "ready"
+    assert ready.host_verified and ready.vercel_verified
+    assert len(host.started) == 1
+
+
+def test_retry_refuses_a_run_that_is_not_partial(tmp_path):
+    service, _, _ = _service(tmp_path)
+    started = service.start()
+    with pytest.raises(DeploymentStackConflict, match="Only a partial"):
+        service.retry(started.run_id)
+
+
+def test_default_vercel_release_only_targets_the_deployment_dashboard_kind():
+    from sandbox.deployment_stack._service import _default_vercel_release
+
+    calls = []
+    logs = []
+
+    class FakeDashboards:
+        def deploy(self, commit, kinds=None):
+            calls.append(("deploy", commit, tuple(kinds or ())))
+            return {"data": {"deployments": {"deployer": {"state": "BUILDING"}}}}
+
+        def refresh(self, kinds=None):
+            calls.append(("refresh", tuple(kinds or ())))
+            return {"data": {"deployments": {"deployer": {"state": "READY", "verified": True}}}}
+
+    result = _default_vercel_release(lambda: FakeDashboards(), COMMIT, logs.append)
+
+    assert result == {"verified": True}
+    assert calls == [("deploy", COMMIT, ("deployer",)), ("refresh", ("deployer",))]
+    assert any("verified" in line for line in logs)

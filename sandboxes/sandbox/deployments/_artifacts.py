@@ -81,6 +81,13 @@ COMPONENTS: tuple[ComponentSpec, ...] = (
 
 COMPONENTS_BY_NAME = {item.name: item for item in COMPONENTS}
 ENVIRONMENT_COMPONENTS = ("environment-default", "environment-modal")
+CORE_FACTORY_STACK_COMPONENTS = (
+    "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
+    "environment-default", "environment-modal",
+)
+CORE_DEPLOYMENT_STACK_COMPONENTS = (
+    "deployment-backend-api", "deployment-backend-worker", "deployer-web",
+)
 MARKERS = {
     "factory-backend": "FACTORY_BACKEND_FINGERPRINT",
     "factory-dashboard-web": "FACTORY_DASHBOARD_WEB_FINGERPRINT",
@@ -89,6 +96,35 @@ MARKERS = {
     "vercel-dashboard": "FACTORY_DASHBOARD_VERCEL_FINGERPRINT",
     "vercel-deployer": "FACTORY_DEPLOYER_VERCEL_FINGERPRINT",
 }
+
+
+CORE_FACTORY_STACK_GROUPS = ("factory-backend", "factory-dashboard-web", "vercel-dashboard")
+CORE_DEPLOYMENT_STACK_GROUPS = (
+    "deployment-backend", "deployment-dashboard-fallback", "vercel-deployer",
+)
+
+
+def stack_plan(plan: dict[str, Any], components: tuple[str, ...], groups: tuple[str, ...]) -> dict[str, Any]:
+    """The plan narrowed to one declared stack, for artifact resolution and image builds."""
+    planned = plan.get("components") if isinstance(plan.get("components"), dict) else {}
+    planned_groups = plan.get("groups") if isinstance(plan.get("groups"), dict) else {}
+    planned_markers = plan.get("markers") if isinstance(plan.get("markers"), dict) else {}
+    marker_names = {MARKERS[name] for name in groups if name in MARKERS}
+    narrowed = dict(plan)
+    narrowed["components"] = {name: planned[name] for name in components if name in planned}
+    narrowed["groups"] = {name: planned_groups[name] for name in groups if name in planned_groups}
+    narrowed["markers"] = {
+        key: value for key, value in planned_markers.items() if key in marker_names
+    }
+    return narrowed
+
+
+def core_factory_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    return stack_plan(plan, CORE_FACTORY_STACK_COMPONENTS, CORE_FACTORY_STACK_GROUPS)
+
+
+def core_deployment_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    return stack_plan(plan, CORE_DEPLOYMENT_STACK_COMPONENTS, CORE_DEPLOYMENT_STACK_GROUPS)
 
 
 def _git_head(root: Path) -> str | None:

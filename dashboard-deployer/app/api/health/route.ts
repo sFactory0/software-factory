@@ -15,5 +15,6 @@ export async function GET() {
       process.env.FACTORY_RELEASE_COMMIT?.trim() ||
       process.env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() ||
       null,
+    deployer_fingerprint: process.env.FACTORY_DEPLOYER_WEB_FINGERPRINT?.trim() || null,
   });
 }

@@ -27,14 +27,22 @@ The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible 
 _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
 
 **Deployment Backend**:
-The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, Factory Docs, and Staging Factory, with deployment progress and outcomes retained independently of the services it deploys.
+The backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory, with deployment progress and outcomes retained independently of the services it deploys. It is part of the Core Deployment Stack.
+
+**Core Factory Stack**:
+The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend (with its automation worker and runtime), the Factory Dashboard (its Vercel release and Factory Host fallback), both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex and `api.` origins. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`).
+_Avoid_: Factory stack (unqualified), production stack
+
+**Core Deployment Stack**:
+The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and staging workers, with its SQLite state and snapshots preserved), the Deployment Dashboard (its Vercel release and Factory Host fallback), the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit.
+_Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
 
 **Deploy Kind**:
-One entry of the table of deployment jobs the Deployment Backend runs (the Factory Dashboard, the Factory Docs, the Resources Dashboard, and the Staging Factory). It declares the job's record, identifier prefix, host slot and status once, so adding a deploy target is one entry and one executor (ADR 0151, ADR 0212).
+One entry of the table of deployment jobs the Deployment Backend runs (the Core Factory Stack through the `dashboard` kind, the Factory Docs, the Resources Dashboard, and the Staging Factory). It declares the job's record, identifier prefix, host slot and status once, so adding a deploy target is one entry and one executor (ADR 0151, ADR 0212).
 _Avoid_: Deploy type, Deploy target (for the table entry)
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings. A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine. When it is hosted on Vercel, its pages call the host's authenticated **Host API origin** and send bulk bytes directly there.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings (including the Deployment section). A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine. When it is hosted on Vercel, its pages call the host's authenticated **Host API origin** and send bulk bytes directly there.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
@@ -45,14 +53,14 @@ The **Factory Settings → Integrations** section for managing each Provider's P
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, the Deployment section (the running Core Deployment Stack commits and the **Deploy Core Deployment Stack** button), Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
 **Deployment Dashboard**:
-The browser interface to the Deployment Backend for updating the Factory Backend, Factory Dashboard, Resources Dashboard, Factory Docs, and Staging Factory.
+The browser interface to the Deployment Backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory. Its **Deploy Core Factory Stack** button deploys only the Core Factory Stack and refuses in preflight when Deployment Backend or Deployment Dashboard inputs changed, naming the Factory Dashboard's **Deploy Core Deployment Stack** button and the CLI fallback.
 _Avoid_: Dashboard Deployer, deployer dashboard, staging dashboard, self-deploy UI
 
 **Factory Docs**:
@@ -659,7 +667,7 @@ One saved credential for an external service the factory uses, other than a Prov
 _Avoid_: Unqualified credential, secret setting
 
 **Factory Host Connection**:
-The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to sandboxes launched for the software-factory repository, and new deployment jobs receive it through their protected snapshot. `.env` remains the source for first installation and explicit recovery.
+The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to sandboxes launched for the software-factory repository, new deployment jobs receive it through their protected snapshot, and the Factory Backend uses it to stage pinned files and start the fixed Core Deployment Stack host-side upgrade script. `.env` remains the source for first installation and explicit recovery.
 _Avoid_: Host SSH config, VPS connection
 
 **Docker Connection**:

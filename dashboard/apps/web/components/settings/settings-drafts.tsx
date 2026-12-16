@@ -329,6 +329,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       providers: false,
       "model-fallback": modelFallbackDirty,
       "quota-refresher": quotaDirty,
+      deployment: false,
       "backup-transfer": false,
     },
   };

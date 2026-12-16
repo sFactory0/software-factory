@@ -9,6 +9,7 @@ import {
   Link2,
   MonitorSmartphone,
   Repeat,
+  Rocket,
   Search,
   SlidersHorizontal,
   Terminal,
@@ -32,6 +33,7 @@ const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: strin
   providers: KeyRound,
   "model-fallback": Repeat,
   "quota-refresher": Gauge,
+  deployment: Rocket,
   "backup-transfer": Archive,
 };
 

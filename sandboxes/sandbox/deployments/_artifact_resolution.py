@@ -136,6 +136,7 @@ def ensure_deployment_artifacts(
     ref: str = "main", timeout_secs: int = 1800, poll_interval: float = 10.0,
     log: Callable[[str], None] = print, http_client: httpx.Client | None = None,
     sleep_fn: Callable[[float], None] = time.sleep, clock_fn: Callable[[], float] = time.monotonic,
+    stack: str = "factory",
 ) -> dict[str, Any]:
     """Verifies or builds the plan's input-addressed artifacts, then resolves immutable provenance."""
     components: dict[str, dict[str, Any]] = plan["components"]
@@ -163,8 +164,8 @@ def ensure_deployment_artifacts(
                 )
             dispatched_at = _dispatch_workflow(
                 client, owner=owner, repo=repo, workflow_file=IMAGES_WORKFLOW_FILE,
-                inputs={"commit": commit, "stack": "factory", "selective": "true"},
-                ref=ref, gh_token=token, label=f"{commit[:7]} (stack=factory, selective)", log=log,
+                inputs={"commit": commit, "stack": stack, "selective": "true"},
+                ref=ref, gh_token=token, label=f"{commit[:7]} (stack={stack}, selective)", log=log,
             )
             _wait_for_workflow_run(
                 client, owner=owner, repo=repo, workflow_file=IMAGES_WORKFLOW_FILE, commit=commit,

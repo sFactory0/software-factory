@@ -420,7 +420,7 @@ describe("independent deployment status and recovery", () => {
     const status = await gatherDeployerStatus({ env, fetchImpl });
 
     expect(getHostHealthWarnings(status, "dashboard")).toEqual([
-      expect.stringContaining("Factory Dashboard worker is not running"),
+      expect.stringContaining("Core Factory Stack worker is not running"),
       expect.stringContaining("2.0 GiB free"),
     ]);
     expect(getHostHealthWarnings(status, "resources")).toEqual([
@@ -435,7 +435,7 @@ describe("independent deployment status and recovery", () => {
     const blockers = getDeploymentBlockers("dashboard", status, {
       dashboard: null, resources: null, docs: null, staging: null,
     });
-    expect(blockers).toContainEqual(expect.stringContaining("Factory Dashboard worker is not running"));
+    expect(blockers).toContainEqual(expect.stringContaining("Core Factory Stack worker is not running"));
     expect(blockers).toContainEqual(expect.stringContaining("2.0 GiB free"));
 
     const docsBlockers = getDeploymentBlockers("docs", status, {

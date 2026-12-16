@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
         subprocess.run(build_ssh_cmd(config, preflight), check=True)
         source = root / "deployment-backend"
         stream_source_archive(
-            ["tar", "-C", str(source), "-cf", "-", "compose.yml", ".env.example", "upgrade.sh"],
+            ["tar", "-C", str(source), "-cf", "-", "compose.yml", ".env.example", "upgrade.sh", "deployment-stack.sh"],
             build_ssh_cmd(config, f"tar -C {shlex.quote(REMOTE_DIR)} -xf -"), timeout=180,
         )
         remote = (

@@ -25,31 +25,31 @@ entries:
   - id: deployment-backend
     name: Deployment Backend
     kind: subsystem
-    summary: "Independent deployment API and job workers on the Factory Host, run as their own Compose project separate from the Factory Backend."
+    summary: "Independent deployment API and job workers on the Factory Host, part of the Core Deployment Stack, run as their own Compose project separate from the Factory Backend."
     code: ["deployment-backend", "sandboxes/sandbox/deployment_host"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
     adrs: ["0112", "0151", "0185", "0211", "0215"]
-    terms: ["Deployment Backend"]
+    terms: ["Deployment Backend", "Core Deployment Stack"]
     related: ["deployment-backend-api", "deployment-worker", "deployment-backend-stack"]
 
   - id: factory-dashboard
     name: Factory Dashboard
     kind: subsystem
-    summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, released to Vercel at the App Base Domain and kept as a Factory Host fallback."
+    summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, released to Vercel at the App Base Domain and kept as a Factory Host fallback; its Factory Settings → Deployment section deploys the Core Deployment Stack."
     code: ["dashboard"]
     docs: ["dashboard/README.md", "docs/architecture/overview.md"]
     adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215"]
-    terms: ["Factory Dashboard"]
+    terms: ["Factory Dashboard", "Core Factory Stack", "Core Deployment Stack"]
     related: ["factory-dashboard-web", "factory-dashboard-bff", "factory-backend-api", "host-api-origin", "live-factory-stack"]
 
   - id: deployment-dashboard
     name: Deployment Dashboard
     kind: subsystem
-    summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs, released to Vercel and kept as a Factory Host fallback."
+    summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory; released to Vercel and kept as a Factory Host fallback. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
     adrs: ["0099", "0107", "0203"]
-    terms: ["Deployment Dashboard"]
+    terms: ["Deployment Dashboard", "Core Factory Stack", "Core Deployment Stack"]
     related: ["deployment-dashboard-web", "deployment-dashboard-bff", "deployment-dashboard-webmcp", "deployment-dashboard-stack"]
 
   - id: resource-plane
@@ -169,11 +169,11 @@ entries:
   - id: factory-backend-api
     name: Factory Backend
     kind: http-api
-    summary: "FastAPI application served by one uvicorn worker on the Factory Host and in a Local Factory, backing the Factory Dashboard and the CLI."
+    summary: "FastAPI application served by one uvicorn worker on the Factory Host and in a Local Factory, backing the Factory Dashboard and the CLI; part of the Core Factory Stack, with the Factory Settings → Deployment route starting the Core Deployment Stack host-side upgrade."
     code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "sandboxes/sandbox/web_routers.py", "sandboxes/sandbox/web_app.py"]
     docs: ["docs/guides/control-plane.md", "docs/architecture/overview.md"]
     adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217"]
-    terms: ["Factory Backend"]
+    terms: ["Factory Backend", "Core Factory Stack", "Core Deployment Stack"]
     related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker", "docker-login-routes", "docker-launch-routes", "modal-launch-routes"]
 
   - id: agent-feedback-api
@@ -228,11 +228,11 @@ entries:
   - id: deployment-backend-api
     name: Deployment Backend API
     kind: http-api
-    summary: "Private HTTP API of the Deployment Backend, reachable only on private Docker networks and on Factory Host loopback."
+    summary: "Private HTTP API of the Deployment Backend, part of the Core Deployment Stack, reachable only on private Docker networks and on Factory Host loopback."
     code: ["sandboxes/sandbox/deployment_host/_server.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
     adrs: ["0112", "0185", "0211", "0215"]
-    terms: ["Deployment Backend", "Commit Comparison"]
+    terms: ["Deployment Backend", "Core Deployment Stack", "Commit Comparison"]
     related: ["deployment-backend", "deployment-dashboard-bff", "deployment-worker"]
 
   - id: resources-api
@@ -258,11 +258,11 @@ entries:
   - id: deployment-dashboard-bff
     name: Deployment Dashboard same-origin API
     kind: http-api
-    summary: "Same-origin Next.js route handlers behind Basic Auth middleware that forward deploy, status and commit-comparison requests to the Deployment Backend."
+    summary: "Same-origin Next.js route handlers behind Basic Auth middleware that forward deploy, status and commit-comparison requests to the Deployment Backend; the console deploys the Core Factory Stack."
     code: ["dashboard-deployer/app/api", "dashboard-deployer/middleware.ts"]
     docs: ["dashboard-deployer/README.md"]
     adrs: ["0099", "0107"]
-    terms: ["Deployment Dashboard"]
+    terms: ["Deployment Dashboard", "Core Factory Stack"]
     related: ["deployment-dashboard-web", "deployment-backend-api"]
 
   # MCP servers and agent-facing tools
@@ -290,11 +290,11 @@ entries:
   - id: deployment-worker
     name: Deployment Backend worker
     kind: worker
-    summary: "Queue consumer for one Deploy Kind per container (dashboard, resources, docs and staging), running each job under a Factory Reservation."
+    summary: "Queue consumer for one Deploy Kind per container (Core Factory Stack via `dashboard`, resources, docs and staging), running each job under a Factory Reservation."
     code: ["sandboxes/sandbox/deployment_host/_worker.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
     adrs: ["0112", "0151", "0185", "0188", "0211", "0215"]
-    terms: ["Deploy Kind", "Factory Reservation", "Staging Factory"]
+    terms: ["Deploy Kind", "Factory Reservation", "Staging Factory", "Core Factory Stack"]
     related: ["deployment-backend", "deployment-backend-stack"]
 
   - id: automation-worker
@@ -537,7 +537,7 @@ entries:
   - id: openshell-image-workflow
     name: Development Sandbox Environment Image workflow
     kind: ci-workflow
-    summary: "Manual GitHub Actions workflow that builds, pushes and smoke-checks the Development Sandbox Environment Image on GHCR through the shared environment-image action; the factory stack of the Container Images workflow builds it too."
+    summary: "Manual GitHub Actions workflow that builds, pushes and smoke-checks the Development Sandbox Environment Image on GHCR through the shared environment-image action; the `factory` stack of the Container Images workflow builds it too."
     code: [".github/workflows/openshell-image.yml", ".github/actions/environment-image/action.yml"]
     docs: ["docs/architecture/runtimes.md"]
     adrs: ["0179", "0201", "0215"]
@@ -576,20 +576,20 @@ entries:
   - id: deployment-backend-stack
     name: Deployment Backend stack
     kind: compose-stack
-    summary: "Compose project at the Deployment Backend's host path, holding the private API and one worker container per Deploy Kind on a private network."
+    summary: "Compose project at the Deployment Backend's host path, holding the private API and one worker container per Deploy Kind on a private network; part of the Core Deployment Stack."
     code: ["deployment-backend/compose.yml", "deployment-backend/upgrade.sh"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
     adrs: ["0112", "0185", "0211", "0215"]
-    terms: ["Deployment Backend"]
+    terms: ["Deployment Backend", "Core Deployment Stack"]
 
   - id: deployment-dashboard-stack
     name: Deployment Dashboard stack
     kind: compose-stack
-    summary: "Compose project for the Deployment Dashboard's web container, deployed as the Factory Host fallback."
+    summary: "Compose project for the Deployment Dashboard's web container, deployed as the Factory Host fallback and upgraded with the Core Deployment Stack."
     code: ["dashboard-deployer/docker-compose.prod.yml", "dashboard-deployer/docker-compose.build.yml"]
     docs: ["dashboard-deployer/README.md"]
     adrs: ["0099", "0107"]
-    terms: ["Deployment Dashboard"]
+    terms: ["Deployment Dashboard", "Core Deployment Stack"]
 
   - id: resource-plane-stack
     name: Resource Plane stack
@@ -632,21 +632,21 @@ entries:
   - id: factory-dashboard-web
     name: Factory Dashboard web app
     kind: web-app
-    summary: "Next.js 16 and React 19 app released to Vercel at the App Base Domain, with a Factory Host fallback."
+    summary: "Next.js 16 and React 19 app released to Vercel at the App Base Domain as part of the Core Factory Stack, with a Factory Host fallback."
     code: ["dashboard/apps/web"]
     docs: ["dashboard/README.md"]
     adrs: ["0096", "0203", "0213"]
-    terms: ["Factory Dashboard"]
+    terms: ["Factory Dashboard", "Core Factory Stack"]
     related: ["factory-dashboard", "factory-dashboard-bff"]
 
   - id: deployment-dashboard-web
     name: Deployment Dashboard web app
     kind: web-app
-    summary: "Next.js 16 and React 19 deployment console released to Vercel at the deploy subdomain, with a Factory Host fallback."
+    summary: "Next.js 16 and React 19 deployment console released to Vercel at the deploy subdomain as part of the Core Deployment Stack, with a Factory Host fallback."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md"]
     adrs: ["0099", "0203"]
-    terms: ["Deployment Dashboard"]
+    terms: ["Deployment Dashboard", "Core Deployment Stack"]
     related: ["deployment-dashboard", "deployment-dashboard-bff"]
 
   - id: resources-dashboard-web
