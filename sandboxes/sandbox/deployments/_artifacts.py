@@ -217,7 +217,8 @@ def environment_details(root: Path, component: str) -> tuple[str, str, str]:
 
 
 def package_reference(owner: str, repo: str, package: str, tag: str) -> str:
-    return f"ghcr.io/{owner.strip().lower()}/{repo.strip().lower()}-{package}:{tag}"
+    del repo
+    return f"ghcr.io/{owner.strip().lower()}/{package.strip().lower()}:{tag}"
 
 
 def _group_fingerprint(root: Path, components: dict[str, dict[str, Any]], names: tuple[str, ...],
