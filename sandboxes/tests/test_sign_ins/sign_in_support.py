@@ -14,7 +14,7 @@ class Clock:
         self.now += seconds
 
 
-# Synthetic blobs only: the store never inspects their content, and no test calls a provider.
+# Synthetic blobs only: no test calls a provider.
 SYNTHETIC_FILES = {
     "codex": {"auth.json": b'{"tokens":{"access_token":"synthetic-access","refresh_token":"synthetic-refresh"}}'},
     "claude": {
