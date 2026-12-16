@@ -14,8 +14,8 @@ entries:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215"]
-    terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217"]
+    terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-project-store", "store-deployment-backend-db"]
 
   - id: store-installed-local-factory-data

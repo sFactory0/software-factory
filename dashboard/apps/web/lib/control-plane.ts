@@ -6,6 +6,7 @@ const BULK_BFF_PATHS = [
   /^\/sandboxes\/stream$/,
   /^\/sandbox-launches\/[^/]+\/stream$/,
   /^\/docker-launches\/[^/]+\/stream$/,
+  /^\/modal-launches\/[^/]+\/stream$/,
   /^\/testing\/runs\/[^/]+\/artifacts\//,
   /^\/drive-backup\/archives\/[^/]+\/download$/,
   /^\/drive-backup\/restore\/upload$/,

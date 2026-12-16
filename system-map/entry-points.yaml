@@ -172,9 +172,9 @@ entries:
     summary: "FastAPI application served by one uvicorn worker on the Factory Host and in a Local Factory, backing the Factory Dashboard and the CLI."
     code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "sandboxes/sandbox/web_routers.py", "sandboxes/sandbox/web_app.py"]
     docs: ["docs/guides/control-plane.md", "docs/architecture/overview.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217"]
     terms: ["Factory Backend"]
-    related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker", "docker-login-routes", "docker-launch-routes"]
+    related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker", "docker-login-routes", "docker-launch-routes", "modal-launch-routes"]
 
   - id: agent-feedback-api
     name: Agent Feedback API
@@ -205,6 +205,16 @@ entries:
     adrs: ["0210"]
     terms: ["Docker Cloud Sandbox", "Launch Request"]
     related: ["docker-cloud-backend", "factory-backend-api", "auth-docker-connection"]
+
+  - id: modal-launch-routes
+    name: Modal launch routes
+    kind: http-api
+    summary: "Factory Backend routes under `/api/modal-launches` that read and follow a durable Modal launch attempt with its redacted transcript and result, so the Dashboard can recover the same attempt without creating another sandbox."
+    code: ["sandboxes/sandbox/modal_launches/_api.py", "sandboxes/sandbox/modal_launches/_store.py"]
+    docs: ["docs/guides/control-plane.md"]
+    adrs: ["0118", "0205", "0210", "0217"]
+    terms: ["Launch Request", "Development Sandbox"]
+    related: ["factory-backend-api", "factory-dashboard-bff", "modal-sandbox-cli"]
 
   - id: host-api-origin
     name: Host API origin

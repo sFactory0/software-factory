@@ -375,6 +375,9 @@ A Development Sandbox with a virtual machine runtime that supports Docker and wo
 A Development Sandbox launched without a selected Target Repository. It can use any Sandbox Backend and can host Builder Workspaces when that backend offers them.
 _Avoid_: Empty sandbox, blank runner
 
+**Sandbox Termination Evidence**:
+The recorded reason and available facts for why a Development Sandbox stopped: a confirmed operator termination, a confirmed lifetime expiry, or **Unknown** with the exit code, timing, and observation source. Recent evidence is kept on the Factory Host and shown in the Sandboxes page; missing evidence is never presented as a confirmed cause.
+
 **Sandbox Features**:
 The runtime and tooling a Development Sandbox was launched with, recorded at launch alongside its Sandbox Backend, Modal Profile where applicable, and testing mode. The Builder offers a running Development Sandbox only when its Sandbox Features include everything the operator selected. They are the Launch Options marked as matched.
 _Avoid_: Capabilities, Compatibility key

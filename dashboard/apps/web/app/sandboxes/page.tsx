@@ -18,6 +18,7 @@ import {
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { supportsSandboxContext } from "@/lib/sandbox-context";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
+import { SandboxTermination } from "@/components/sandbox-termination";
 import { MonthlyCredits } from "@/components/monthly-credits";
 import {
   copyToClipboard,
@@ -213,10 +214,10 @@ export default function SandboxesPage() {
   const showToast = useNotify();
 
   const filteredSandboxes = useMemo(() => {
-    const active = sandboxes.filter((s) => s.running);
+    const visible = sandboxes.filter((s) => s.running || Boolean(s.termination));
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return active;
-    return active.filter(
+    if (!q) return visible;
+    return visible.filter(
       (s) =>
         s.id.toLowerCase().includes(q) ||
         (s.name?.toLowerCase().includes(q) ?? false) ||
@@ -225,9 +226,11 @@ export default function SandboxesPage() {
         (s.device_name?.toLowerCase().includes(q) ?? false),
     );
   }, [sandboxes, searchQuery]);
+  const runningCount = filteredSandboxes.filter((sandbox) => sandbox.running).length;
+  const stoppedCount = filteredSandboxes.filter((sandbox) => !sandbox.running && Boolean(sandbox.termination)).length;
 
   const costSummary = useMemo(
-    () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => !isDeviceOrCloudBackend(sandbox)), sandboxCosts),
+    () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => sandbox.running && !isDeviceOrCloudBackend(sandbox)), sandboxCosts),
     [filteredSandboxes, sandboxCosts],
   );
 
@@ -248,10 +251,21 @@ export default function SandboxesPage() {
           <span className="text-muted">
             Running:{" "}
             <span className="font-mono font-semibold text-ink">
-              {filteredSandboxes.length}
+              {runningCount}
             </span>
           </span>
-          {filteredSandboxes.length > 0 && (
+          {stoppedCount > 0 && (
+            <>
+              <span className="text-hairline hidden sm:inline">|</span>
+              <span className="text-muted">
+                Recently stopped:{" "}
+                <span className="font-mono font-semibold text-ink">
+                  {stoppedCount}
+                </span>
+              </span>
+            </>
+          )}
+          {runningCount > 0 && (
             <>
               <span className="text-hairline hidden sm:inline">|</span>
               <span className="text-muted">
@@ -272,7 +286,7 @@ export default function SandboxesPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 text-[11px] text-muted">
-          {filteredSandboxes.length > 0 && (
+          {runningCount > 0 && (
             <span className="w-full sm:w-auto">
               Est. compute/memory spend · lags a few min
               {costsFetchedAt ? ` · Updated ${formatDate(costsFetchedAt)}` : ""}
@@ -293,7 +307,7 @@ export default function SandboxesPage() {
               <RefreshCw className={`w-3 h-3 ${sandboxesRefreshing ? "animate-spin text-primary" : ""}`} />
               <span>{sandboxesRefreshing ? "Refreshing..." : "Refresh Sandboxes"}</span>
             </button>
-            {filteredSandboxes.length > 0 && (
+            {runningCount > 0 && (
               <button
                 type="button"
                 disabled={costsLoading}
@@ -376,6 +390,14 @@ export default function SandboxesPage() {
                   />
                 ) : sb.running && sb.created_at && sb.timeout_secs ? (
                   <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} compact />
+                ) : !sb.running && sb.termination ? (
+                  <SandboxTermination
+                    termination={sb.termination}
+                    exitCode={sb.exit_code}
+                    timeoutSecs={sb.timeout_secs}
+                    createdAt={sb.created_at}
+                    backend={sb.backend}
+                  />
                 ) : (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted flex-shrink-0">Started</span>
@@ -421,15 +443,25 @@ export default function SandboxesPage() {
               </button>
 
               {isDeviceOrCloudBackend(sb) ? (
-                <a
-                  href={sb.t3_pair_url || sb.t3_url || "#"}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>T3Code</span>
-                </a>
+                sb.running ? (
+                  <a
+                    href={sb.t3_pair_url || sb.t3_url || "#"}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>T3Code</span>
+                  </a>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 text-primary-active border border-primary/25 text-xs font-medium opacity-40 cursor-not-allowed"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>T3Code</span>
+                  </span>
+                )
               ) : (
                 <button
                   type="button"
@@ -567,6 +599,14 @@ export default function SandboxesPage() {
                       <DockerExpiry createdAt={sb.created_at} expiresAt={sb.expires_at ?? sb.features?.expires_at} />
                     ) : sb.running && sb.created_at && sb.timeout_secs ? (
                       <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} />
+                    ) : !sb.running && sb.termination ? (
+                      <SandboxTermination
+                        termination={sb.termination}
+                        exitCode={sb.exit_code}
+                        timeoutSecs={sb.timeout_secs}
+                        createdAt={sb.created_at}
+                        backend={sb.backend}
+                      />
                     ) : (
                       <>
                         <div>{formatDate(sb.created_at)}</div>
@@ -612,14 +652,23 @@ export default function SandboxesPage() {
                     </button>
 
                     {isDeviceOrCloudBackend(sb) ? (
-                      <a
-                        href={sb.t3_pair_url || sb.t3_url || "#"}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={`inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
-                      >
-                        T3Code
-                      </a>
+                      sb.running ? (
+                        <a
+                          href={sb.t3_pair_url || sb.t3_url || "#"}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
+                        >
+                          T3Code
+                        </a>
+                      ) : (
+                        <span
+                          aria-disabled="true"
+                          className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 text-primary-active border border-primary/25 text-xs font-medium opacity-40 cursor-not-allowed"
+                        >
+                          T3Code
+                        </span>
+                      )
                     ) : (
                       <button
                         type="button"

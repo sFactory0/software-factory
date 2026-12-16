@@ -540,11 +540,15 @@ describe("Bulk transfer guard and range forwarding", () => {
   it("recognizes every dashboard bulk route", () => {
     expect(isBulkBffPath(["sandboxes", "stream"])).toBe(true);
     expect(isBulkBffPath(["sandbox-launches", "abc", "stream"])).toBe(true);
+    expect(isBulkBffPath(["docker-launches", "abc", "stream"])).toBe(true);
+    expect(isBulkBffPath(["modal-launches", "abc", "stream"])).toBe(true);
     expect(isBulkBffPath(["testing", "runs", "r", "artifacts", "video.mp4"])).toBe(true);
     expect(isBulkBffPath(["drive-backup", "archives", "a", "download"])).toBe(true);
     expect(isBulkBffPath(["drive-backup", "restore", "upload"])).toBe(true);
     expect(isBulkBffPath(["testing", "runs"])).toBe(false);
     expect(isBulkBffPath(["drive-backup", "archives"])).toBe(false);
+    expect(isBulkBffPath(["modal-launches", "abc"])).toBe(false);
+    expect(isBulkBffPath(["modal-launches", "abc", "stream", "extra"])).toBe(false);
     expect(isBulkBffPath(["t3-usage", "files", "cache", "deltas", "w.json"])).toBe(true);
     expect(isBulkBffPath(["t3-usage", "manifest"])).toBe(true);
     expect(isBulkBffPath(["t3-usage"])).toBe(true);

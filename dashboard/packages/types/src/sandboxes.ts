@@ -53,6 +53,23 @@ export const SandboxFeaturesSchema = z.object({
 });
 export type SandboxFeatures = z.infer<typeof SandboxFeaturesSchema>;
 
+export const SandboxTerminationSchema = z.object({
+  sandbox_id: z.string().optional(),
+  backend: z.enum(["modal", "openshell", "docker"]).optional(),
+  sandbox_name: z.string().nullable().optional(),
+  app_name: z.string().nullable().optional(),
+  profile: z.string().nullable().optional(),
+  software_factory_commit: z.string().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  timeout_secs: z.number().nullable().optional(),
+  reason: z.enum(["operator_terminated", "lifetime_reached", "unknown"]),
+  source: z.enum(["factory", "observed"]),
+  stopped_at: z.string().nullable().optional(),
+  observed_at: z.string(),
+  exit_code: z.number().int().nullable().optional(),
+});
+export type SandboxTermination = z.infer<typeof SandboxTerminationSchema>;
+
 export const SandboxSummarySchema = z.object({
   id: z.string(),
   name: z.string().nullable().optional(),
@@ -77,6 +94,8 @@ export const SandboxSummarySchema = z.object({
   /** The original fresh-launch Factory commit, preserved through snapshot capture and restore. */
   software_factory_commit: z.string().nullable().optional(),
   workspace_count: z.number().int().optional(),
+  /** Why and when a stopped sandbox ended; absent on running entries. */
+  termination: SandboxTerminationSchema.nullable().optional(),
 });
 export type SandboxSummary = z.infer<typeof SandboxSummarySchema>;
 

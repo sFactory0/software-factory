@@ -39,17 +39,18 @@ entries:
   - id: ui-factory-sandboxes-page
     name: Sandboxes page
     kind: page-family
-    summary: "The Factory Dashboard's `/sandboxes` route, which lists active Development Sandboxes with their lifespan, Modal costs and T3 Connect controls."
+    summary: "The Factory Dashboard's `/sandboxes` route, which lists active Development Sandboxes with their lifespan, Modal costs and T3 Connect controls, plus recently stopped sandboxes with their termination evidence."
     code:
       - "dashboard/apps/web/app/sandboxes/page.tsx"
+      - "dashboard/apps/web/components/sandbox-termination.tsx"
       - "dashboard/apps/web/lib/dashboard/inventory"
       - "dashboard/apps/web/lib/t3-connect.ts"
       - "dashboard/apps/web/lib/billing.ts"
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0047", "0049", "0133", "0150", "0161", "0166"]
-    terms: ["Development Sandbox", "Sandbox Features", "Modal Workspace"]
+    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217"]
+    terms: ["Development Sandbox", "Sandbox Features", "Sandbox Termination Evidence", "Modal Workspace"]
     related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-sandbox-context-components", "ui-t3-connect-components"]
 
   - id: ui-factory-snapshots-page
@@ -613,7 +614,7 @@ entries:
   - id: ui-sandbox-dialog-components
     name: Launch and snapshot dialogs
     kind: component-family
-    summary: "The fresh-launch, launch-option, launch-result, launch sign-in preview, snapshot create and snapshot launch dialogs, opened from the Factory Dashboard header and the Sandboxes and Snapshots pages."
+    summary: "The fresh-launch, launch-option, launch-result, launch sign-in preview, snapshot create and snapshot launch dialogs, opened from the Factory Dashboard header and the Sandboxes and Snapshots pages; tracked launch dialogs reconnect to the same attempt and show Reconnecting… while a dropped stream is unavailable."
     code:
       - "dashboard/apps/web/components/modals/fresh-sandbox-modal.tsx"
       - "dashboard/apps/web/components/modals/launch-option-controls.tsx"
@@ -625,7 +626,7 @@ entries:
       - "dashboard/apps/web/components/modals/snapshot-launch-modal.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0049", "0118", "0150", "0161", "0166"]
+    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217"]
     terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
     related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
 

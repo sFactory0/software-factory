@@ -93,27 +93,15 @@ def test_readiness_checks_startup_child_not_modal_runtime_agent(tmp_path):
 
 
 def test_quiet_startup_keeps_launch_stream_alive(monkeypatch):
-    import queue
-    from types import SimpleNamespace
     from sandbox.core import LaunchResponse
-
-    class QuietQueue(queue.Queue):
-        quiet = True
-
-        def get(self, *args, **kwargs):
-            if self.quiet:
-                self.quiet = False
-                raise queue.Empty
-            return super().get(*args, **kwargs)
 
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "fixture")
-    with (
-        patch("sandbox.web.queue", SimpleNamespace(Queue=QuietQueue, Empty=queue.Empty)),
-        patch("sandbox.launcher.launch_sandbox", return_value=(MagicMock(), LaunchResponse(
-            sandbox_id="sb-ready", app_name="ready", sandbox_name="ready-1234",
-        ))),
-    ):
+    monkeypatch.setattr("sandbox.modal_launches._api.KEEPALIVE_SECONDS", 0)
+    monkeypatch.setattr("sandbox.modal_launches._api.POLL_SECONDS", 0.01)
+    with patch("sandbox.launcher.launch_sandbox", return_value=(MagicMock(), LaunchResponse(
+        sandbox_id="sb-ready", app_name="ready", sandbox_name="ready-1234",
+    ))):
         response = TestClient(app).post(
             "/api/sandboxes/stream", auth=("operator", "fixture"),
             json={"mode": "standalone", "name": "ready"},

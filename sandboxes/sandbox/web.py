@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import logging
-import queue
 from typing import Any
 
 from fastapi import (
@@ -29,7 +28,7 @@ from sandbox._auth import check_authentication
 from sandbox._host_routes import host_router  # noqa: F401 - re-exported for web_app
 from sandbox.apps._sandbox_listing import enrich_sandbox_listing
 from sandbox.apps._store import get_default_store
-from sandbox.deployments._admission import enabled as maintenance_tracking, start_background
+from sandbox.deployments._admission import enabled as maintenance_tracking
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_SNAPSHOT_TIMEOUT, DEFAULT_XFCE_PORT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.launch_options import build_snapshot_launch_request, factory_tooling_defaults, launch_values
@@ -37,6 +36,7 @@ from sandbox.lifecycle import get_sandboxes, terminate_sandbox
 from sandbox.profiles import get_available_profiles
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.t3_connect import auto_link_launch
+from sandbox.terminations import reconcile_terminations, record_factory_termination
 from sandbox.automation_runtime._integration import (  # noqa: F401 - test and web_app seams
     automation_service as _automation_service,
     issue_workspace_service as _issue_workspace_service,
@@ -145,8 +145,11 @@ def api_list_sandboxes(
     """Lists existing Modal sandboxes with status, instance names, and owning profiles."""
     try:
         effective_all_apps = all_apps if app_name is None else False
+        store = get_default_store()
         running = get_sandboxes(app_name=app_name, all_apps=effective_all_apps, profile=profile)
-        return enrich_sandbox_listing(get_default_store(), running, profile=profile)
+        scope_app = app_name if app_name is not None else (None if effective_all_apps else "software-factory")
+        reconcile_terminations(store, running, profile=profile, app_name=scope_app)
+        return enrich_sandbox_listing(store, running, profile=profile, app_name=scope_app)
     except Exception as exc:
         logger.error("Failed to list sandboxes: %s", exc)
         raise HTTPException(
@@ -217,66 +220,36 @@ def api_launch_fresh_sandbox_stream(
 ) -> StreamingResponse:
     """Launches a fresh sandbox and streams provisioning progress via SSE.
 
-    OpenShell and Docker Cloud launches are tracked durably, so the transcript and
-    cancellation stay available after the Dashboard refreshes or the first stream
-    disconnects. Modal launches keep their in-process stream.
+    Every backend is tracked durably, so the transcript and result stay available
+    after the Dashboard refreshes or the first stream disconnects.
     """
     if payload.backend in {"openshell", "docker"}:
         from sandbox.docker import _api as docker_api
         from sandbox.openshell import _api as openshell_api
 
         return _tracked_stream(payload, openshell_api if payload.backend == "openshell" else docker_api)
+    from sandbox.modal_launches import _api as modal_api
 
-    def event_stream():
-        q: queue.Queue[dict[str, Any] | None] = queue.Queue()
-
-        def log_cb(msg: str) -> None:
-            q.put({"type": "log", "message": msg})
-
-        def run_launch():
-            try:
-                req = _build_fresh_launch_request(payload)
-                response = _outcomes.launch(req, profile=payload.profile, log_cb=log_cb, origin="sandboxes")
-                response = auto_link_launch(
-                    response,
-                    enabled=payload.t3_connect and req.backend == "modal",
-                    profile=payload.profile,
-                    log_cb=log_cb,
-                )
-                q.put({"type": "done", "response": response.model_dump()})
-            except HTTPException as exc:
-                q.put({"type": "error", "detail": exc.detail})
-            except Exception as exc:
-                logger.error("Streaming sandbox launch failed outside the launcher: %s", exc)
-                q.put({"type": "error", "detail": f"Failed to launch sandbox: {exc}"})
-            finally:
-                q.put(None)
-
-        start_background(run_launch, "Streaming sandbox launch")
-
-        while True:
-            try:
-                item = q.get(timeout=15)
-            except queue.Empty:
-                # Dependency installation can be quiet for minutes. Keep the
-                # stream alive while readiness is still pending.
-                yield ": keepalive\n\n"
-                continue
-            if item is None:
-                break
-            yield f"data: {json.dumps(item)}\n\n"
-
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return _tracked_stream(payload, modal_api, modal=True)
 
 
-def _tracked_stream(payload: FreshSandboxLaunchPayload, api) -> StreamingResponse:
+def _tracked_stream(payload: FreshSandboxLaunchPayload, api, *, modal: bool = False) -> StreamingResponse:
     """Start a durable launch in the backend's tracked API and replay its transcript as SSE."""
     store = get_default_store()
 
     def event_stream():
         try:
             req = _build_fresh_launch_request(payload)
-            launch_id = api.start(store, req, launch_id=payload.launch_id)
+            if modal:
+                launch_id = api.start(
+                    store,
+                    req,
+                    launch_id=payload.launch_id,
+                    profile=payload.profile,
+                    t3_connect=payload.t3_connect and req.backend == "modal",
+                )
+            else:
+                launch_id = api.start(store, req, launch_id=payload.launch_id)
         except HTTPException as exc:
             yield f"data: {json.dumps({'type': 'error', 'detail': exc.detail})}\n\n"
             return
@@ -295,29 +268,29 @@ def api_terminate_sandbox(
     profile: str | None = Query(None, description="Owning profile name"),
 ) -> dict[str, Any]:
     """Terminates an active Development Sandbox by ID under its owning backend."""
-    record = None
+    store = get_default_store()
+    features = store.get_sandbox_features(sandbox_id)
+    tracked_backend = None
     if sandbox_id.startswith("openshell-"):
         from sandbox.openshell._launch import terminate as terminate_openshell
 
-        record = get_default_store().get_sandbox_features(sandbox_id)
-        if record is None:
+        tracked_backend = "openshell"
+        if features is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OpenShell sandbox not found.")
         try:
-            result = terminate_openshell(record, store=get_default_store())
+            result = terminate_openshell(features, store=store)
         except Exception as exc:
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
-        get_default_store().delete_sandbox_features(sandbox_id)
     elif sandbox_id.startswith("docker-"):
         from sandbox.docker._launch import terminate as terminate_docker
 
-        record = get_default_store().get_sandbox_features(sandbox_id)
-        if record is None:
+        tracked_backend = "docker"
+        if features is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Docker sandbox not found.")
         try:
-            result = terminate_docker(record, store=get_default_store())
+            result = terminate_docker(features, store=store)
         except Exception as exc:
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
-        get_default_store().delete_sandbox_features(sandbox_id)
     else:
         result = terminate_sandbox(sandbox_id, profile=profile)
     if result.get("status") == "error":
@@ -326,7 +299,19 @@ def api_terminate_sandbox(
             detail=result.get("error", "Termination failed"),
         )
     try:
-        get_default_store().delete_apps_for_sandbox(sandbox_id)
+        record_factory_termination(
+            store,
+            sandbox_id,
+            exit_code=result.get("exit_code"),
+            profile=profile,
+            backend=tracked_backend or (features.backend if features else None),
+        )
+    except Exception as exc:
+        logger.warning("Could not record termination evidence for %s: %s", sandbox_id, exc)
+    if tracked_backend is not None:
+        store.delete_sandbox_features(sandbox_id)
+    try:
+        store.delete_apps_for_sandbox(sandbox_id)
     except Exception as exc:
         logger.debug("Skipping Factory App cleanup on terminate for %s: %s", sandbox_id, exc)
     return result

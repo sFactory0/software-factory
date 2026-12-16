@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.provenance import normalize_factory_commit, resolve_host_software_factory_provenance
 from sandbox.launch_options import (
@@ -48,6 +49,7 @@ class SandboxFeatures(BaseModel):
     t3_url: str | None = None
     t3_pair_url: str | None = None
     expires_at: str | None = None
+    timeout_secs: int | None = None
     device_port: int | None = None
     providers: dict[str, str] = Field(default_factory=dict)
     provider_leases: list[dict[str, Any]] = Field(default_factory=list)
@@ -116,7 +118,7 @@ def features_for_app(app: Any) -> SandboxFeatures:
         sandbox_id="pending", app_name=BUILDER_APP_NAME, profile=required.profile, testing=required.testing,
         origin="builder", t3=True, vm=required.vm, memory=getattr(app, "memory", None) if required.vm else None,
         react_native=required.react_native, browser=True, xfce=required.xfce, modal=required.modal,
-        sops=required.sops, t3_persist=required.t3_persist,
+        sops=required.sops, t3_persist=required.t3_persist, timeout_secs=TIMEOUT_SECS if required.modal else None,
     )
 
 
@@ -149,6 +151,7 @@ def features_from_launch(
         t3_url=response.t3_url,
         t3_pair_url=response.t3_pair_url,
         expires_at=response.expires_at,
+        timeout_secs=TIMEOUT_SECS if response.backend == "modal" else None,
         device_port=response.device_port,
         providers=dict(response.providers),
         provider_leases=list(response.sign_ins),
