@@ -11,6 +11,9 @@ export async function GET() {
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV ?? "development",
     apps_base_domain: process.env.APPS_BASE_DOMAIN?.trim() || null,
-    deployer_commit: process.env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() || null,
+    deployer_commit:
+      process.env.FACTORY_RELEASE_COMMIT?.trim() ||
+      process.env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() ||
+      null,
   });
 }

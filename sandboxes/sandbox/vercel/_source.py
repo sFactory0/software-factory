@@ -171,6 +171,8 @@ class VercelCliSource:
             project_id,
             "--build-env",
             f"NEXT_PUBLIC_DASHBOARD_COMMIT={commit}",
+            "--build-env",
+            f"FACTORY_RELEASE_COMMIT={commit}",
             "--meta",
             f"factoryCommit={commit}",
         ]

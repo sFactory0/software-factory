@@ -44,6 +44,33 @@ export const StagingDeployStatusSchema = z.enum([
 ]);
 export type StagingDeployStatus = z.infer<typeof StagingDeployStatusSchema>;
 
+export const PhaseTimingSchema = z.object({
+  phase: z.string(),
+  status: z.enum(["passed", "failed", "skipped"]).optional().default("passed"),
+  started_at: z.string(),
+  finished_at: z.string(),
+  duration_ms: z.number(),
+  detail: z.string().nullable().optional().default(null),
+});
+export const ComponentOutcomeSchema = z.object({
+  component: z.string(),
+  action: z.enum(["built", "reused", "updated", "unchanged", "skipped", "verified", "failed"]),
+  status: z.enum(["passed", "failed", "skipped"]).optional().default("passed"),
+  fingerprint: z.string().nullable().optional().default(null),
+  digest: z.string().nullable().optional().default(null),
+  source_commit: z.string().nullable().optional().default(null),
+  duration_ms: z.number().nullable().optional().default(null),
+  detail: z.string().nullable().optional().default(null),
+});
+export const ArtifactProvenanceSchema = z.object({
+  component: z.string(),
+  fingerprint: z.string(),
+  digest: z.string().nullable().optional().default(null),
+  source_commit: z.string().nullable().optional().default(null),
+  reference: z.string().nullable().optional().default(null),
+  package: z.string().nullable().optional().default(null),
+  kind: z.string().nullable().optional().default(null),
+});
 export const DashboardDeployRecordSchema = z.object({
   deploy_id: z.string(),
   target: z.literal("apex").default("apex"),
@@ -56,6 +83,9 @@ export const DashboardDeployRecordSchema = z.object({
   backend_verified: z.boolean().optional().default(false),
   dashboard_only: z.boolean().optional().default(false),
   logs: z.array(z.string()).optional().default([]),
+  phase_timings: z.array(PhaseTimingSchema).optional().default([]),
+  component_outcomes: z.array(ComponentOutcomeSchema).optional().default([]),
+  artifacts: z.array(ArtifactProvenanceSchema).optional().default([]),
   error: z.string().nullable().optional().default(null),
   recovery_required: z.boolean().optional().default(false),
   recovery_command: z.string().nullable().optional().default(null),
@@ -166,6 +196,7 @@ export const DeploymentBackendStatusSchema = z.object({
   workers: z.record(z.string(), WorkerStatusSchema).optional().default({}),
   disk_free_bytes: z.number().nullable().optional().default(null),
   min_free_bytes: z.number().optional().default(8 * 1024 ** 3),
+  artifact_fingerprint: z.string().nullable().optional().default(null),
 });
 export type DeploymentBackendStatus = z.infer<typeof DeploymentBackendStatusSchema>;
 

@@ -357,7 +357,8 @@ export async function gatherDeployerStatus(
   const resourcesTargetUrl = baseDomain ? `https://resources.${baseDomain}` : null;
   const docsTargetUrl = baseDomain ? `https://docs.${baseDomain}` : null;
   const stagingTargetUrl = baseDomain ? `https://staging.${baseDomain}` : null;
-  const deployerCommit = env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() || null;
+  const deployerCommit =
+    env.FACTORY_RELEASE_COMMIT?.trim() || env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() || null;
 
   let backendOrigin: string | null = null;
   let deployOrigin: string | null = null;

@@ -6,20 +6,78 @@
 
 **Deploy Factory Dashboard** updates the Factory Backend and the Factory Dashboard. It does not update the Deployment Backend that runs it, the Deployment Dashboard's Factory Host fallback, or the Development Sandbox Environment Image. ADR 0105 and ADR 0112 kept those on explicit CLI upgrades, so after a merge one click could publish a Factory Backend that needs images nobody built, or run a pinned commit on a Deployment Backend older than it. The quota-cron incident in [the Deployment Backend guide](../guides/deployment-backend.md#deployment-behavior) was that mismatch.
 
-A job cannot replace the Deployment Backend that is executing it, so the upgrade needs a handoff.
+A job cannot replace the Deployment Backend that is executing it, so the upgrade needs a handoff. Rebuilding and
+replacing every component for each repository commit also made unrelated changes slow and needlessly restarted the
+coordinator. The first implementation of this ADR therefore made every image commit-tagged and upgraded the coordinator
+on every commit; this amendment keeps the one-button outcome while making artifact and component replacement selective.
 
 ## Decisions
 
-1. **One button.** Deploy Factory Dashboard pins the newest `main` and upgrades to that commit the Deployment Backend, the Factory Backend, the Factory Dashboard (apex and Factory Host fallback), the Deployment Dashboard (`deploy.` and Factory Host fallback), and every image they need, including both Development Sandbox Environment Image variants. Resources Dashboard, Factory Docs and the Staging Factory keep their own buttons, because each has its own host slot or reservation.
-2. **The coordinator upgrades by handoff.** When the pinned commit's Deployment Backend revision differs from the running one, the job (a) ensures every image for the pinned commit, (b) records a coordinator handoff and pauses claims, (c) requeues itself and starts a host-side upgrade that runs detached from both containers, and (d) returns. The upgrade waits for the Factory Host to be quiescent, installs the pinned Deployment Backend, verifies its revision, and completes the handoff. The requeued job then runs under the new Deployment Backend at the pinned commit.
-3. **Old and new controllers never both execute jobs.** Claims stay paused from the handoff request until the new revision is verified.
-4. **Failures leave the previous state.** Failing before the swap fails the job and replaces nothing. Failing after the swap restores the previous compose files and images, verifies the previous revision, and fails the job. If restoration fails, claims stay paused and the operator resolves the handoff with the recovery command in decision 10.
-5. **Every coordinator reports its revision.** Its image is built with `FACTORY_REVISION` set to its commit, and `/health` and `/api/status` report it. A job compares that revision with its pinned commit to decide whether a handoff is needed.
-6. **No downgrades.** A pinned commit must equal the running revision or be ahead of it on `main`. The job checks this with GitHub's compare API and refuses otherwise.
-7. **Images come from one workflow.** Images for the `factory` stack are dashboard, deployment-backend and deployer images, plus the environment variants. They are built by `images.yml`. The environment build is a job of that workflow and uses the composite action that `openshell-image.yml` also uses. Before maintenance, the job verifies every required tag, and the environment tags are computed from the pinned checkout.
-8. **Host privileges stay where they are.** The host-side upgrade runs on the Factory Host under the SSH trust deployment workers already use ([ADR 0112](0112-factory-host-deployment-backend.md)). Its compose file and script come from the pinned commit. HTTP containers still receive no host credential and no Docker socket.
-9. **One bootstrap.** Installing this mechanism the first time needs `modal-sandbox infra deployment-backend upgrade --commit <sha>` from the operator's machine or the Factory Host, because the running Deployment Backend cannot hand off yet. After that, routine upgrades need no CLI step. The CLI remains for bootstrap and recovery.
-10. **Recovery.** If the Factory Host restarts during a handoff, the handoff stays visible and claims stay paused. `modal-sandbox deployment handoff-status` shows it, and `modal-sandbox deployment handoff-clear` fails the waiting job and resumes claims after the operator has checked the host.
+1. **One button.** Deploy Factory Dashboard pins the newest `main` and updates the core Factory stack: the Deployment
+   Backend, the Factory Backend, the Factory Dashboard (apex and Factory Host fallback), the Deployment Dashboard
+   (`deploy.` and Factory Host fallback), and every image they need, including both Development Sandbox Environment
+   Image variants. Resources Dashboard, Factory Docs and the Staging Factory keep their own buttons, because each has
+   its own host slot or reservation.
+2. **Artifacts are input-addressed from the pinned checkout.** The pinned target revision computes each image's
+   fingerprint from its declared inputs (Dockerfile, copied files, and relevant deployment files) in a subprocess, so an
+   older coordinator never fingerprints with its own renderer. `images.yml` in selective mode checks the
+   `input-<fingerprint>` tag first and builds only missing components; the environment variants keep their existing
+   content-fingerprint tags. Built images carry their source commit and input fingerprint as OCI labels.
+3. **Provenance is truthful and digest-pinned.** Deployment resolves every required tag through GHCR to its manifest
+   digest and source-commit label, pins the host Compose images by digest, and records the requested release commit plus
+   each artifact's actual source commit and digest. An unchanged image is reused by identity, never retagged with a
+   newer commit. Runtime health/release markers continue to name the requested release revision; artifact provenance
+   distinguishes reused source commits from that release marker.
+4. **Only changed components are replaced.** The job records applied fingerprints for the backend, host dashboards,
+   Vercel dashboards, and effective configuration. Deployment Backend handoff runs only when its artifact group
+   fingerprint differs from the running coordinator's reported fingerprint (an old coordinator without one falls back to
+   comparing its revision). Backend replacement, host dashboard fallback replacement, and each Vercel dashboard release
+   run only when their inputs changed; a configuration change invalidates the applicable components. A dashboard-only
+   change leaves unchanged coordinator, environment, backend, and Deployment Dashboard components alone, and host
+   fallback updates target only the `web` service while the backend is managed separately.
+5. **The coordinator upgrades by handoff.** When the target Deployment Backend group fingerprint differs from the
+   running one, the job (a) ensures the plan's artifacts, (b) records a coordinator handoff with the target fingerprint
+   and pauses claims, (c) requeues itself and starts a host-side upgrade detached from both containers, and (d) returns.
+   The upgrade waits for the Factory Host to be quiescent, installs the pinned Deployment Backend files and images,
+   verifies both its revision and fingerprint, and completes the handoff. The requeued job then runs under the new
+   coordinator and sees its fingerprint unchanged.
+6. **Old and new controllers never both execute jobs.** Claims stay paused from the handoff request until the new
+   coordinator is verified.
+7. **Failures leave the previous state.** Failing before the swap fails the job and replaces nothing. Failing after the
+   swap restores the previous compose files and images, verifies the previous revision, and fails the job. If restoration
+   fails, claims stay paused and the operator resolves the handoff with the recovery command in decision 13.
+8. **Every coordinator reports its revision and fingerprint.** `/health` and `/api/status` report the release revision
+   and `FACTORY_ARTIFACT_FINGERPRINT`, which the pinned Compose environment supplies from the handoff. A job compares the
+   fingerprint to decide whether a handoff is needed; the release revision remains compared with the pinned commit for
+   downgrades and handoff completion.
+9. **No downgrades.** A pinned commit must equal the running revision or be ahead of it on `main`. The job checks this
+   with GitHub's compare API and refuses otherwise.
+10. **Images come from one workflow.** The `factory` stack images are built by `images.yml`; the environment build is a
+    job of that workflow and uses the composite action that `openshell-image.yml` also uses. Before maintenance the job
+    verifies every required digest is published and fails closed if the workflow leaves one missing.
+11. **Pull before maintenance.** Before closing Factory Backend maintenance, the job logs in and pulls every target host
+    image reference (backend, worker, automation runtime, and both host dashboard images), so the outage period contains
+    only replacement and verification, not image downloads. The backend replacement itself runs Compose from the
+    already-pulled digest-pinned images.
+12. **Post-backend work overlaps only where safe.** After the backend is verified, the Vercel dashboard release runs
+    concurrently with the sequential Factory Host fallback updates. Job-record and phase-progress writes are serialized,
+    and both branches must finish before the job is ready. Only changed Vercel dashboard kinds are submitted; an
+    unchanged kind keeps its previously recorded deployment and is verified against its own commit.
+13. **Recovery and retries are precise.** Every job records `phase_timings`, `component_outcomes`, and artifact
+    provenance on the durable record. A partial dashboard retry copies that history; components whose applied
+    fingerprint already matches are skipped, while a component or phase marked failed runs again. An unchanged
+    component records an `unchanged` outcome. Requests record the dashboard-only retry and operator recovery tools stay
+    as they were.
+14. **Host privileges stay where they are.** The host-side upgrade runs on the Factory Host under the SSH trust
+    deployment workers already use ([ADR 0112](0112-factory-host-deployment-backend.md)). Its compose file and script
+    come from the pinned commit. HTTP containers still receive no host credential and no Docker socket.
+15. **One bootstrap.** Installing this mechanism the first time needs
+    `modal-sandbox infra deployment-backend upgrade --commit <sha>` from the operator's machine or the Factory Host,
+    because the running Deployment Backend cannot hand off yet. After that, routine upgrades need no CLI step. The CLI
+    remains for bootstrap and recovery.
+16. **Recovery.** If the Factory Host restarts during a handoff, the handoff stays visible and claims stay paused.
+    `modal-sandbox deployment handoff-status` shows it, and `modal-sandbox deployment handoff-clear` fails the waiting
+    job and resumes claims after the operator has checked the host.
 
 ## Rejected
 
@@ -27,17 +85,35 @@ A job cannot replace the Deployment Backend that is executing it, so the upgrade
 - **Replace the coordinator from inside the job.** The job cannot finish after its own container is replaced.
 - **A Docker socket in an HTTP container, or an always-on updater that runs arbitrary commands.** Both widen host access beyond what the handoff needs.
 - **Dispatch the environment build from the coordinator alone** (the approach in PR #592). It needs the coordinator upgraded before it works and duplicates the image workflow.
+- **Rebuild every component for every commit, or retag old images as a new commit.** Both hide real provenance and pay unnecessary build, transfer, and restart time.
+- **Fingerprint with the running coordinator's image renderer.** The running coordinator can predate the target's manifest/Dockerfile rules and predict the wrong tags; the pinned checkout computes the plan.
 
 ## Consequences
 
-- A click that changes the Deployment Backend or the environment takes longer: image builds (about ten minutes when a fingerprint is new), then a coordinator restart (one to three minutes).
-- The Deployment Dashboard is briefly unreachable while the coordinator restarts.
+- A click only builds missing input-addressed images and only replaces components whose fingerprints changed. A click that
+  changes the Deployment Backend or environment still pays for new image builds (about ten minutes when a fingerprint is
+  new), then a coordinator restart (one to three minutes) only when the Deployment Backend group changed.
+- Reused artifacts remain pinned by digest with their actual source commit and digest recorded on the job; components can
+  legitimately run code from different source commits while the requested release revision stays visible in health checks.
+- The Deployment Dashboard is briefly unreachable only when the coordinator restarts.
 - Other deployments wait behind a handoff, because claims are paused.
+- Image downloads happen before maintenance closes; the backend outage no longer includes registry transfer time.
+- Vercel releases overlap with host fallback updates, while shared job-record writes stay serialized.
 - The host-side upgrade script holds host privileges and is reviewed like the existing deploy scripts.
 - Resources Dashboard, Factory Docs and the Staging Factory remain separate buttons (decision 1).
 
 ## Verification
 
-- Unit tests cover the handoff state machine, the operator commands, the revision and downgrade rules, and the image workflow pins.
-- `sandboxes/tests/test_deployment_handoff/` covers the handoff record and its transitions, the revision and downgrade rules, staging and the detached start, the pipeline routing, the operator commands, and `deployment-backend/upgrade.sh` run against fake `docker` and `curl`: a healthy install, a busy host, a revision that never reports, a failed completion, and the two rollback outcomes.
-- The one-time bootstrap is run by the operator. The first click after it is checked against the job's logs and the live revision.
+- Unit tests cover the handoff state machine, the operator commands, the revision/fingerprint and downgrade rules, and
+  the image workflow pins.
+- `sandboxes/tests/test_deployment_artifacts.py` covers input fingerprints, target-revision plan generation, digest and
+  source-commit resolution, selective workflow dispatch, reused/built component outcomes, pre-pull ordering, parallel
+  Vercel/host updates, phase timings, and precise partial retries.
+- `sandboxes/tests/test_deployment_handoff/` covers the handoff record and its transitions, the revision and downgrade
+  rules, staging and the detached start, the pipeline routing, the operator commands, and `deployment-backend/upgrade.sh`
+  run against fake `docker` and `curl`: a healthy install, a busy host, a revision that never reports, a failed completion,
+  and the two rollback outcomes.
+- The Vercel dashboard tests cover per-kind releases that preserve an unchanged dashboard and verify each deployment
+  against its own recorded commit.
+- The one-time bootstrap is run by the operator. The first click after it is checked against the job's logs, artifact
+  provenance, and the live revision.

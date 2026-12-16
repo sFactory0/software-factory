@@ -327,4 +327,7 @@ class DeploymentStore:
         new = jobs.create(control_plane_url=old.control_plane_url)
         return jobs.update(new.deploy_id, commit=old.commit, config_id=old.config_id,
             commit_short=old.commit_short, backend_verified=True, dashboard_only=True,
-            config_secret=old.config_secret, retry_of=old.deploy_id)
+            config_secret=old.config_secret, retry_of=old.deploy_id,
+            phase_timings=[p.model_dump() if hasattr(p, "model_dump") else dict(p) for p in old.phase_timings],
+            component_outcomes=[o.model_dump() if hasattr(o, "model_dump") else dict(o) for o in old.component_outcomes],
+            artifacts=[a.model_dump() if hasattr(a, "model_dump") else dict(a) for a in old.artifacts])

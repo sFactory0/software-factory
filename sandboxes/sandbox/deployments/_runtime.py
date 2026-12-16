@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -39,8 +40,14 @@ from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_co
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
 from ._coordinator import assert_not_downgrade, running_revision, stage_handoff, start_detached_upgrade
 from . import _handoff
+from ._artifact_resolution import ensure_deployment_artifacts
+from ._artifacts import plan_from_checkout
 from ._ghcr import (
-    build_stack_images, ensure_factory_images, ensure_stack_images, ghcr_registry_env,
+    build_stack_images, ensure_stack_images, ghcr_registry_env, resolve_ghcr_coordinates,
+)
+from ._runtime_ops import (
+    component_changes, configuration_changed, pre_pull_images as _pre_pull_images,
+    reclaim_host_storage as _reclaim_host_storage,
 )
 from ._host_storage import (
     MIN_FREE_BYTES, factory_free_space_script, factory_image_cleanup_script, keep_image_refs,
@@ -74,6 +81,9 @@ class DeploymentRuntime:
         self.origin = (origin or f"https://{self.domain}").rstrip("/")
         self.auth = (self.values["WEB_UI_USERNAME"], self.values["WEB_UI_PASSWORD"])
         self._image_vars: dict[str, dict[str, str]] = {}
+        self._plans: dict[str, dict] = {}
+        self._resolutions: dict[str, dict] = {}
+        self._component_commits: dict[str, dict[str, str | None]] = {}
         self._previous_values: dict[str, str] | None = None
 
     def _vps_config(self, key_file: Path) -> VpsSshConfig:
@@ -144,19 +154,64 @@ class DeploymentRuntime:
     def checkout(self, path: Path, commit: str) -> Path:
         return checkout(path, commit, self.values)
 
-    def hand_off_coordinator(self, store, deploy_id: str, record, source: Path):
+    def plan_artifacts(self, commit: str, checkout_root: Path) -> dict:
+        owner, repo = resolve_ghcr_coordinates(self.values)
+        plan = plan_from_checkout(checkout_root, owner=owner, repo=repo)
+        plan["commit"] = plan.get("commit") or commit
+        self._plans[commit] = plan
+        return plan
+
+    def coordinator_needs_handoff(self, commit: str, plan: dict) -> bool:
+        target = plan["groups"]["deployment-backend"]
+        running = os.environ.get("FACTORY_ARTIFACT_FINGERPRINT", "").strip()
+        if running:
+            return running != target
+        return running_revision() != commit
+
+    def ensure_images(self, commit: str, checkout_root: Path, plan=None) -> dict[str, str]:
+        plan = plan or self._plans.get(commit) or self.plan_artifacts(commit, checkout_root)
+        resolution = ensure_deployment_artifacts(
+            plan, gh_token=self.values["GH_TOKEN"], env=self.values, log=self.log,
+        )
+        self._resolutions[commit] = resolution
+        self._image_vars[commit] = resolution["image_vars"]
+        self._component_commits[commit] = {
+            item["component"]: item.get("source_commit") for item in resolution["artifacts"]
+        }
+        return resolution["image_vars"]
+
+    def artifacts_for(self, commit: str) -> list[dict]:
+        return list((self._resolutions.get(commit) or {}).get("artifacts") or [])
+
+    def outcomes_for(self, commit: str) -> list[dict]:
+        return list((self._resolutions.get(commit) or {}).get("outcomes") or [])
+
+    def component_changes(self, commit: str, previous: dict[str, str]) -> dict[str, bool]:
+        image_vars = self._image_vars.get(commit) or {}
+        changed = configuration_changed(previous, self.values)
+        return component_changes(previous, image_vars, config_changed=changed)
+
+    def pre_pull_images(self, commit: str) -> None:
+        """Downloads every host image before maintenance closes."""
+        _pre_pull_images(self, commit)
+
+    def hand_off_coordinator(self, store, deploy_id: str, record, source: Path, plan=None):
         """Stages the pinned Deployment Backend and starts its installation on the Factory Host (ADR 0215).
 
         The job then waits in the queue; the installed revision runs it once the handoff is verified.
         """
         running = running_revision()
         assert_not_downgrade(self.values, running, record.commit)
-        self.ensure_images(record.commit, source)
+        plan = plan or self._plans.get(record.commit) or self.plan_artifacts(record.commit, source)
+        fingerprint = plan["groups"]["deployment-backend"]
+        if record.commit not in self._resolutions:
+            self.ensure_images(record.commit, source, plan)
         images = self._image_vars[record.commit]
         with tempfile.TemporaryDirectory(prefix="coordinator-handoff-") as tmp:
             cfg = self._vps_config(Path(tmp) / "vps-key")
-            stage_handoff(cfg, self.values, source, images=images)
-            _handoff.request(store, kind="dashboard", job_id=deploy_id, commit=record.commit, from_revision=running)
+            stage_handoff(cfg, self.values, source, images=images, fingerprint=fingerprint, revision=record.commit)
+            _handoff.request(store, kind="dashboard", job_id=deploy_id, commit=record.commit,
+                             from_revision=running, fingerprint=fingerprint)
             try:
                 store.update("dashboard", deploy_id, status="queued", claimed_by=None,
                              current_label=f"Waiting for Deployment Backend {record.commit_short}",
@@ -167,17 +222,6 @@ class DeploymentRuntime:
                 _handoff.fail(store, reason=f"Could not start the Deployment Backend upgrade: {exc}")
                 raise
         return store.get("dashboard", deploy_id)
-
-    def ensure_images(self, commit: str, checkout_root: Path) -> dict[str, str]:
-        imgs = ensure_factory_images(
-            commit,
-            gh_token=self.values["GH_TOKEN"],
-            checkout_root=checkout_root,
-            env=self.values,
-            log=self.log,
-        )
-        self._image_vars[commit] = imgs
-        return imgs
 
     def require_free_space(self) -> None:
         """Refuses image pulls the Factory Host cannot hold, before the previous stack is touched."""
@@ -200,32 +244,8 @@ class DeploymentRuntime:
         self.log(f"✓ Factory Host has {free_gib:.1f} GiB free before image pulls.")
 
     def reclaim_host_storage(self, commit: str) -> None:
-        """Remove this stack's unused image tags and refuse a pull that cannot fit.
-
-        Runs before maintenance closes so a full disk fails the job while the previous backend and
-        dashboard are still serving. Images referenced by any container, the pinned release, and
-        ``latest``/``local`` tags are never removed.
-        """
-        keep_refs = keep_image_refs(commit, self.values, getattr(self, "_previous_values", None))
-        with tempfile.TemporaryDirectory(prefix="factory-storage-") as tmp:
-            cfg = self._vps_config(Path(tmp) / "vps-key")
-            res = self._run_ssh(cfg, factory_image_cleanup_script(keep_refs), timeout=180)
-        if res.returncode != 0:
-            self.log(f"Warning: could not prune unused Factory stack images: {res.stderr.strip() or res.stdout.strip()}")
-            return
-        removed, free_bytes = parse_cleanup_output(res.stdout)
-        if removed:
-            self.log(f"✓ Removed {removed} unused Factory stack image tag(s) from the Factory Host.")
-        if free_bytes is None:
-            self.log("Warning: could not read the Factory Host's free disk space after pruning images.")
-            return
-        free_gib = free_bytes / 1024**3
-        if free_bytes < MIN_FREE_BYTES:
-            raise RuntimeError(
-                f"Factory Host has only {free_gib:.1f} GiB free after pruning unused deployment images. "
-                "Free disk space on the Factory Host before deploying."
-            )
-        self.log(f"✓ Factory Host has {free_gib:.1f} GiB free for image pulls.")
+        """Remove this stack's unused image tags and refuse a pull that cannot fit."""
+        _reclaim_host_storage(self, commit)
 
     def close_maintenance(self, owner: str) -> dict[str, str]:
         resp = httpx.post(
@@ -314,17 +334,21 @@ class DeploymentRuntime:
     def deploy_backend(self, root: Path, config_secret: str) -> None:
         commit = read_full_head_commit(root, "")
         validate_commit(commit)
-        image_vars = self._image_vars.get(commit) or ensure_stack_images(
-            "dashboard",
-            commit,
-            gh_token=self.values["GH_TOKEN"],
-            env=self.values,
-            log=self.log,
-        )
+        values, is_restore = self._resolve_backend_values(config_secret)
+        if is_restore:
+            keep = {
+                "FACTORY_BACKEND_IMAGE", "DASHBOARD_WEB_IMAGE", "FACTORY_AUTOMATION_WORKER_IMAGE",
+                "FACTORY_AUTOMATION_BASE_IMAGE",
+            }
+            image_vars = {key: value for key, value in values.items()
+                          if key in keep or key.endswith("_FINGERPRINT")}
+            if "FACTORY_BACKEND_IMAGE" not in image_vars:
+                image_vars = self._image_vars.get(commit) or self.ensure_images(commit, root)
+        else:
+            image_vars = self._image_vars.get(commit) or self.ensure_images(commit, root)
 
         with tempfile.TemporaryDirectory(prefix="factory-backend-deploy-") as tmp:
             cfg = self._vps_config(Path(tmp) / "vps-key")
-            values, is_restore = self._resolve_backend_values(config_secret)
             dash_src = root / "dashboard"
             if not sync_dashboard_to_vps(cfg, dash_src):
                 raise RuntimeError("Failed syncing dashboard compose files to VPS.")
@@ -355,10 +379,8 @@ class DeploymentRuntime:
             gh_user = registry_env.get("GHCR_USERNAME") or "x-access-token"
             pull_up = (
                 f"cd {shlex.quote(cfg.remote_dir)} && "
-                "set -a && . ./.env && set +a && "
-                "docker pull \"${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}\" && "
-                "docker compose -p sandbox-dashboard -f docker-compose.prod.yml pull factory-backend automation-worker && "
-                "docker compose -p sandbox-dashboard -f docker-compose.prod.yml up -d --no-deps factory-backend automation-worker"
+                "docker compose -p sandbox-dashboard -f docker-compose.prod.yml "
+                "up -d --no-deps factory-backend automation-worker"
             )
             login_prefix = (
                 f"printf '%s' {shlex.quote(gh_token)} | docker login ghcr.io -u {shlex.quote(gh_user)} --password-stdin >/dev/null && "
@@ -394,6 +416,7 @@ class DeploymentRuntime:
                 dashboard_commit=commit,
                 local_build=False,
                 ensure_images_fn=lambda *_a, **_kw: imgs,
+                services=("web",),
                 stream=False,
                 log_cb=self.log,
             )

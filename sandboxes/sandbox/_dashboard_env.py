@@ -215,6 +215,7 @@ def build_dashboard_remote_env(
         )
     if dashboard_commit and dashboard_commit != "unknown":
         env_vars["NEXT_PUBLIC_DASHBOARD_COMMIT"] = dashboard_commit
+        env_vars["FACTORY_RELEASE_COMMIT"] = dashboard_commit
     if extra_images:
         env_vars.update(extra_images)
     return env_vars

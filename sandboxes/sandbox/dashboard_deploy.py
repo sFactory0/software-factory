@@ -96,6 +96,7 @@ def deploy_dashboard(
     dashboard_commit: str | None = None,
     local_build: bool = False,
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
+    services: tuple[str, ...] = (),
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
@@ -140,6 +141,7 @@ def deploy_dashboard(
         dashboard_commit=dashboard_commit,
         local_build=local_build,
         ensure_images_fn=ensure_images_fn,
+        services=services,
         stream=stream,
         log_cb=log_cb,
     )

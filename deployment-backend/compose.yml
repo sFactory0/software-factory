@@ -9,6 +9,8 @@ services:
       WEB_UI_USERNAME: ${WEB_UI_USERNAME:?set shared dashboard username}
       WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:?set shared dashboard password}
       GH_ORG_NAME: ${GH_ORG_NAME:?set GH_ORG_NAME}
+      FACTORY_REVISION: ${DEPLOYMENT_BACKEND_REVISION:-unknown}
+      FACTORY_ARTIFACT_FINGERPRINT: ${DEPLOYMENT_BACKEND_FINGERPRINT:-unknown}
       HOST: 0.0.0.0
       PORT: 8000
     volumes:
@@ -34,6 +36,8 @@ services:
     environment: &worker-env
       FACTORY_DEPLOYMENT_DIR: /state
       FACTORY_DEPLOYMENT_SNAPSHOT_DIR: /snapshots
+      FACTORY_REVISION: ${DEPLOYMENT_BACKEND_REVISION:-unknown}
+      FACTORY_ARTIFACT_FINGERPRINT: ${DEPLOYMENT_BACKEND_FINGERPRINT:-unknown}
     volumes: &worker-volumes
       - ./.data/state:/state
       - ./.data/snapshots:/snapshots

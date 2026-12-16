@@ -278,10 +278,8 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
     assert f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}" in write_env.call_args.args[2]
     assert "SOFTWARE_FACTORY_COMMIT=" + COMMIT in write_env.call_args.args[2]
     assert f"NEXT_PUBLIC_DASHBOARD_COMMIT={COMMIT}" in write_env.call_args.args[2]
-    assert "pull factory-backend" in runtime._run_ssh.call_args.args[1]
-    assert f"docker pull \"${{FACTORY_AUTOMATION_BASE_IMAGE" in runtime._run_ssh.call_args.args[1]
     assert "software-factory-automation-runtime:sha-" + COMMIT in write_env.call_args.args[2]
-    assert "pull factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
+    assert "docker pull" not in runtime._run_ssh.call_args.args[1]
     assert "up -d --no-deps factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
 
 
@@ -414,3 +412,28 @@ def test_run_ssh_timeout_never_echoes_the_command_or_registry_token():
             runtime._run_ssh(cfg, "printf ghp_secret | docker login", timeout=900)
     assert str(error.value) == "Factory Host command timed out after 900s."
     assert "ghp_secret" not in str(error.value)
+
+
+def test_pre_pull_images_logs_in_and_pulls_every_host_image_before_maintenance():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.values = {"GH_TOKEN": "ghp_tok"}
+    runtime._image_vars = {
+        COMMIT: {
+            "FACTORY_BACKEND_IMAGE": "ghcr.io/acme/backend@sha256:1",
+            "FACTORY_AUTOMATION_WORKER_IMAGE": "ghcr.io/acme/worker@sha256:2",
+            "FACTORY_AUTOMATION_BASE_IMAGE": "ghcr.io/acme/runtime@sha256:3",
+            "DASHBOARD_WEB_IMAGE": "ghcr.io/acme/web@sha256:4",
+            "DEPLOYER_WEB_IMAGE": "ghcr.io/acme/deployer@sha256:5",
+        }
+    }
+    runtime.log = Mock()
+    runtime._vps_config = Mock(return_value=SimpleNamespace(host="factory-host.test"))
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+
+    runtime.pre_pull_images(COMMIT)
+
+    script = runtime._run_ssh.call_args.args[1]
+    assert "docker pull ghcr.io/acme/backend@sha256:1" in script
+    assert "docker pull ghcr.io/acme/deployer@sha256:5" in script
+    assert "docker login ghcr.io" in script
+    runtime.log.assert_called_once_with("✓ Pre-pulled 5 Factory Host image reference(s) before maintenance.")
