@@ -49,12 +49,27 @@ The dashboard keeps its own copies of the flag lists in `dashboard/packages/type
 
 ## Amendment: the T3 usage grant after the startup split (2026-12-11)
 
-T3 Code 0.1.15 scans a provider's transcripts only once its instance has `usageAccess`, and the Factory collects that usage ([ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md)). Each writer of T3 provider instances therefore sets `usageAccess` to `allowed` for `claudeAgent` and `codex`, unless the entry already says `denied`:
+T3 Code 0.1.15 scans a provider's transcripts only once its instance has `usageAccess`, and the Factory collects that usage ([ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md)). Each writer of T3 provider instances therefore sets `usageAccess` to `allowed` for `claudeAgent` and `codex`, unless the entry already says `denied` (the Provider Plan interpreter extends this to every instance it writes, see the 2026-12-16 amendment):
 
 - the startup stage `shared/startup.d/services/20-t3-server.sh`, which runs before the factory defaults;
 - `sandboxes/scripts/setup.sh`, after its Claude and Codex entries;
 - the automation runtime's `RuntimeCredentials._instance_config`, which grants every Claude and Codex instance it writes. Its settings are built fresh for each run and never read the operator's T3 Code choices, so it has no denial to keep.
 
-`opencode` and `antigravity` get no grant. `test_usage_access_writers.py` and `test_startup_usage_access.py` pin the three writers. The grant is a T3 Code settings rule, not a launch option, so it stays out of the registry.
+`opencode` and `antigravity` get no grant from these writers, and the 2026-12-16 amendment gives them one through the interpreter. `test_usage_access_writers.py` and `test_startup_usage_access.py` pin the three writers. The grant is a T3 Code settings rule, not a launch option, so it stays out of the registry.
 
-**Not decided here.** The rule is written in three places, which the registry principle (VISION principle 12) would count as one fact in two places. Consolidating it into one declared table is open.
+**Not decided here (as of the 2026-12-11 amendment).** The rule was written in three places, which the registry principle (VISION principle 12) would count as one fact in two places. The 2026-12-16 amendment below moves the plan path into the interpreter; consolidating the rest is open.
+
+## Amendment: the Provider Plan grants usage to every instance it writes (2026-12-16)
+
+The grant above reached `claudeAgent` and `codex` only, so a new sandbox still asked the operator to allow `opencode` and each Antigravity account. The Provider Plan interpreter (`shared/provider_setup.py`) now grants usage access to every provider instance it writes: the primary instances, each Antigravity account, each OpenCode account, and each extra Codex or Claude account of a launch ([ADR 0214](0214-sign-ins-are-held-on-the-factory-host-and-leased.md)). Each writer in the interpreter goes through `_put_instance`, which sets `usageAccess` to `allowed` unless the saved entry says `denied`. A denial saved in T3 Code now survives every later plan; before this amendment the `claudeAgent` and `codex` writers overwrote it. Modal, OpenShell and Docker launches all apply the Provider Plan, so a new sandbox from an image that carries this change needs no manual approval for the providers it configures. No account name is hardcoded.
+
+Two writers run before the interpreter and keep their earlier scope:
+
+- `sandboxes/scripts/setup.sh`, which the startup script runs just before the credentials phase, still grants `claudeAgent` and `codex`. Its Antigravity writer now merges over the saved entry instead of replacing it, so a denial saved for an Antigravity account survives until the interpreter reads it in the services phase.
+- The inline startup fallback in `20-t3-server.sh` runs only when a launch has no Provider Plan or its image has no interpreter. It keeps the `claudeAgent` and `codex` grant.
+
+The automation runtime's `RuntimeCredentials._instance_config` is unchanged: it configures Automation Runs, not Development Sandboxes.
+
+`test_provider_setup.py` pins the grant and the preserved denial for every instance of a launch with extra accounts, and `test_t3_startup.py` pins the Antigravity denial through `setup.sh`.
+
+**Not decided here.** The rule now sits in the interpreter, the setup script, the startup fallback and the automation runtime, which the registry principle would count as one fact in four places. Consolidating them into the interpreter, and removing the startup fallback once no image lacks the interpreter, is open.

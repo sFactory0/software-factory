@@ -4,7 +4,8 @@
 The Factory Backend builds the plan from the Provider Registry. This module is the one
 interpreter that turns it into the files T3 Code and the agent CLIs read: provider
 instances, Antigravity ACP credentials derived from ``ANTIGRAVITY_TOKENS``, and the
-OpenCode environment file. It runs as root on Modal and as the unprivileged sandbox user
+OpenCode environment file. Each provider instance it writes is allowed T3 Code usage access (ADR 0156) unless the
+operator has denied it there. It runs as root on Modal and as the unprivileged sandbox user
 on OpenShell, so every path is relative to ``--home``/``HOME`` and no path outside it is
 written.
 
@@ -177,11 +178,7 @@ def _write_antigravity(plan: dict[str, Any], settings: dict[str, Any], env: dict
                 "enterpriseOnboardingComplete": False,
                 "onboardingComplete": False,
             }))
-        settings["providerInstances"][instance_id] = {
-            "driver": "antigravity",
-            "displayName": display_name,
-            "enabled": True,
-        }
+        _put_instance(settings, instance_id, {"driver": "antigravity", "displayName": display_name, "enabled": True})
         models = [{
             "slug": "gemini-4-hydrogen",
             "name": "Gemini 4 Hydrogen",
@@ -237,16 +234,11 @@ def _write_opencode(plan: dict[str, Any], settings: dict[str, Any], env: dict[st
         env_path.unlink(missing_ok=True)
     enabled = key and bool(entry.get("enabled", True))
     if enabled:
-        instance = {
+        _put_instance(settings, "opencode", {
             "driver": "opencode",
             "enabled": True,
             "binaryPath": str(entry.get("binary") or home / ".opencode" / "bin" / "opencode"),
-        }
-        current = settings["providerInstances"].get("opencode")
-        if isinstance(current, dict):
-            current.update(instance)
-        else:
-            settings["providerInstances"]["opencode"] = instance
+        })
     else:
         current = settings["providerInstances"].get("opencode")
         if isinstance(current, dict):
@@ -270,13 +262,7 @@ def _write_existing_runtime(settings: dict[str, Any], plan: dict[str, Any], env:
         setup = entry.get("setup") or ("existing" if profile else "managed")
         if setup in {"existing", "managed"}:
             instance["config"] = {"setupMode": setup}
-        if driver in {"claudeAgent", "codex"}:
-            instance["usageAccess"] = "allowed"
-        current = settings["providerInstances"].get(driver)
-        if isinstance(current, dict):
-            current.update(instance)
-        else:
-            settings["providerInstances"][driver] = instance
+        _put_instance(settings, driver, instance)
 
 
 # An extra account's instance id: the characters Factory uses for instance ids, so it is safe as a file name.
@@ -296,12 +282,15 @@ def _account_rows(plan: dict[str, Any], provider: str) -> list[dict[str, Any]]:
 
 
 def _put_instance(settings: dict[str, Any], instance_id: str, instance: dict[str, Any]) -> None:
-    """Write one provider instance, keeping the saved fields this instance does not set."""
-    current = settings["providerInstances"].get(instance_id)
-    if isinstance(current, dict):
-        current.update(instance)
-    else:
-        settings["providerInstances"][instance_id] = instance
+    """Write one provider instance, keeping the saved fields this instance does not set.
+
+    T3 Code scans a provider's transcripts only with usage access, which the Factory collects (ADR 0156). So every
+    instance the plan writes is allowed it, unless the operator has denied it in T3 Code.
+    """
+    saved = settings["providerInstances"].get(instance_id)
+    saved = saved if isinstance(saved, dict) else {}
+    usage = "denied" if saved.get("usageAccess") == "denied" else "allowed"
+    settings["providerInstances"][instance_id] = {**saved, **instance, "usageAccess": usage}
 
 
 def _write_extra_runtimes(settings: dict[str, Any], plan: dict[str, Any], env: dict[str, str]) -> None:
@@ -323,7 +312,6 @@ def _write_extra_runtimes(settings: dict[str, Any], plan: dict[str, Any], env: d
                 "displayName": str(row.get("display_name") or row["instance_id"]),
                 "homePath": home,
                 "config": {"setupMode": "existing"},
-                "usageAccess": "allowed",
             })
 
 
