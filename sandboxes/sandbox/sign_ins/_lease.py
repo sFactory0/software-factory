@@ -81,10 +81,10 @@ class Lease:
         self.external_ref = external_ref
 
     def save(self, files: Mapping[str, bytes]) -> None:
-        """Write refreshed blobs back. The lease is kept and ``files`` becomes the saved copy."""
+        """Write refreshed blobs back. The lease is kept and the stored copy becomes ``files``."""
         with self._database.transaction() as conn:
-            save(conn, self._clock(), self, files)
-        self.files = {name: bytes(value) for name, value in files.items()}
+            saved = save(conn, self._clock(), self, files)
+        self.files = saved
 
     def release(self) -> None:
         """Give the lease back. Idempotent for this object; a stale token raises ``LeaseLost``."""
@@ -211,7 +211,7 @@ def bind(conn: sqlite3.Connection, now: float, lease: Lease, external_ref: str) 
     _store.set_lease(conn, lease.token, external_ref=external_ref)
 
 
-def save(conn: sqlite3.Connection, now: float, lease: Lease, files: Mapping[str, bytes]) -> int:
+def save(conn: sqlite3.Connection, now: float, lease: Lease, files: Mapping[str, bytes]) -> dict[str, bytes]:
     """Fenced write-back. A held lease may still save, because the consumer may confirm a save late."""
     settle_leases(conn, now)
     _current(conn, lease)
@@ -220,7 +220,7 @@ def save(conn: sqlite3.Connection, now: float, lease: Lease, files: Mapping[str,
     version = row["version"] + 1
     _store.set_sign_in(conn, lease.sign_in_id, credentials=_credentials.encode(blobs), version=version)
     _store.set_lease(conn, lease.token, saved_version=version)
-    return version
+    return {name: value.encode("utf-8") for name, value in blobs.items()}
 
 
 def release(conn: sqlite3.Connection, now: float, lease: Lease) -> None:

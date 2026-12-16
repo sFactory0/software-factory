@@ -1,6 +1,9 @@
 """Bind, running sandboxes, and collection: the saved copy goes back before the slot is wiped and freed."""
 
+import json
+
 from sandbox.sign_in_volumes._modal import FINISHED, RUNNING
+from sign_in_volumes_support import synthetic_files
 
 
 def test_bind_records_the_sandbox_on_the_copy_and_the_lease(h, launching):
@@ -46,3 +49,31 @@ def test_the_saved_copy_is_the_rotated_one(h, launching):
     lease = h.signs.lease("codex", consumer_kind="host_refresh", consumer_label="check", ttl_seconds=60)
     assert lease.files == {"auth.json": b'{"tokens":{"rotated":true}}'}
     lease.release()
+
+
+def test_a_claude_working_copy_saves_without_its_runtime_caches(h, launching):
+    sign_in_id = h.sign_in("claude", "a@example.test")
+    with launching("sb-1") as launch:
+        launch.copies.bind("sb-obj-1")
+    volume = h.modal.volumes[("main", "factory-claude-a")]
+    config = json.loads(synthetic_files("claude", "a@example.test")[".claude.json"])
+    config.update({
+        "hasCompletedOnboarding": True,
+        "cachedFeatureFlags": {"large": "x" * 90_000},
+        "cachedGrowthBookFeatures": {"large": "y" * 90_000},
+        "cachedUsageUtilization": {"large": "z" * 10_000},
+        "cachedExperimentData": {"large": "e" * 1_000},
+        "additionalModelCostsCache": {"large": "c" * 1_000},
+    })
+    volume.files["/claude-home/.claude.json"] = json.dumps(config).encode()
+    assert len(volume.files["/claude-home/.claude.json"]) > 100_000
+    h.modal.verdicts["sb-1"] = FINISHED
+    assert h.service.reconcile() == {"collected": 1}
+    lease = h.signs.lease("claude", consumer_kind="host_refresh", consumer_label="check", ttl_seconds=60)
+    saved = json.loads(lease.files[".claude.json"])
+    assert saved == {"oauthAccount": {"emailAddress": "a@example.test"}, "hasCompletedOnboarding": True}
+    assert lease.files[".credentials.json"] == synthetic_files("claude", "a@example.test")[".credentials.json"]
+    lease.release()
+    assert volume.files == {}
+    assert h.service.status() == []
+    assert [row["eligible"] for row in h.signs.eligibility("claude")] == [True]
