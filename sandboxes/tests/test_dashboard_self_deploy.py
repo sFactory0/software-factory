@@ -46,7 +46,7 @@ class Runtime:
     def require_free_space(self):
         self.events.append(("require_free_space",))
 
-    def ensure_images(self, commit):
+    def ensure_images(self, commit, checkout_root=None):
         self.events.append(("ensure_images", commit))
         return {}
 

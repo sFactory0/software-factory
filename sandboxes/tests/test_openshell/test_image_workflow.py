@@ -1,4 +1,4 @@
-"""The Environment Image workflow publishes exactly the reference the launchers pull (ADR 0201)."""
+"""The Environment Image workflow publishes exactly the reference the launchers pull (ADR 0201, ADR 0215)."""
 
 from __future__ import annotations
 
@@ -6,16 +6,23 @@ from pathlib import Path
 
 import yaml
 
-WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "openshell-image.yml"
+ROOT = Path(__file__).resolve().parents[3]
+WORKFLOW = ROOT / ".github" / "workflows" / "openshell-image.yml"
+IMAGES = ROOT / ".github" / "workflows" / "images.yml"
+ACTION = ROOT / ".github" / "actions" / "environment-image" / "action.yml"
+DOCKERFILE = ROOT / "deployment-backend" / "Dockerfile"
 
 
-def _workflow() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+def _workflow(path: Path = WORKFLOW) -> dict:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def _triggers(document: dict) -> dict:
+    return document.get(True) or document.get("on")
 
 
 def test_the_workflow_runs_only_by_hand_for_a_named_commit():
-    document = _workflow()
-    triggers = document.get(True) or document.get("on")
+    triggers = _triggers(_workflow())
     assert set(triggers) == {"workflow_dispatch"}
     assert triggers["workflow_dispatch"]["inputs"]["commit"]["required"] is True
 
@@ -23,23 +30,46 @@ def test_the_workflow_runs_only_by_hand_for_a_named_commit():
 def test_both_launch_variants_are_published_under_the_names_the_cli_reports():
     variants = _workflow()["jobs"]["publish"]["strategy"]["matrix"]["variant"]
     assert {variant["name"]: variant["layer"] for variant in variants} == {"default": "", "modal": "modal_tooling"}
+    assert "uses: ./.github/actions/environment-image" in WORKFLOW.read_text(encoding="utf-8")
 
-    text = WORKFLOW.read_text(encoding="utf-8")
+
+def test_the_shared_action_resolves_builds_and_publishes_the_reference_it_names():
+    text = ACTION.read_text(encoding="utf-8")
     assert "modal-sandbox openshell reference" in text
     assert "modal-sandbox openshell context" in text
     assert "tags: ${{ steps.reference.outputs.ref }}" in text
-    assert "scope=environment-" in text
+    assert "scope=environment-${{ inputs.variant }}" in text
 
 
 def test_a_published_tag_is_never_overwritten():
-    text = WORKFLOW.read_text(encoding="utf-8")
+    text = ACTION.read_text(encoding="utf-8")
     assert "docker manifest inspect" in text
     assert "if: steps.existing.outputs.published != 'true'" in text
 
 
 def test_the_same_image_is_mirrored_to_docker_hub_for_docker_cloud():
-    text = WORKFLOW.read_text(encoding="utf-8")
+    text = ACTION.read_text(encoding="utf-8")
     assert "Mirror to Docker Hub" in text
     assert "docker buildx imagetools create" in text
     assert "docker.io/$DOCKERHUB_USERNAME/software-factory-environment" in text
-    assert "DOCKERHUB_TOKEN" in text
+
+
+def test_the_container_images_workflow_builds_the_factory_stack_with_the_environment_variants():
+    images = _workflow(IMAGES)
+    stacks = _triggers(images)["workflow_dispatch"]["inputs"]["stack"]["options"]
+    assert "factory" in stacks
+    jobs = images["jobs"]
+    for job in ("dashboard", "deployer", "deployment-backend", "environment"):
+        assert "factory" in jobs[job]["if"], job
+    environment = jobs["environment"]
+    assert {entry["name"]: entry["layer"] for entry in environment["strategy"]["matrix"]["variant"]} == {
+        "default": "", "modal": "modal_tooling",
+    }
+    assert any(step.get("uses") == "./.github/actions/environment-image" for step in environment["steps"])
+
+
+def test_the_deployment_backend_images_are_built_with_their_revision():
+    build = [step for step in _workflow(IMAGES)["jobs"]["deployment-backend"]["steps"]
+             if step.get("uses", "").startswith("docker/build-push-action")][0]
+    assert build["with"]["build-args"] == "FACTORY_REVISION=${{ inputs.commit }}"
+    assert "ARG FACTORY_REVISION=unknown" in DOCKERFILE.read_text(encoding="utf-8")
