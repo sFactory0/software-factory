@@ -18,7 +18,7 @@ import type { WritingModelOption } from "@dashboard/types";
 
 const modelOption = (overrides: Partial<WritingModelOption> = {}): WritingModelOption => ({
   id: "opencode-go/deepseek-v4.1-flash", provider: "opencode", model: "opencode-go/deepseek-v4.1-flash",
-  label: "OpenCode Go · DeepSeek V4.1 Flash 1017", is_default: false, thought_levels: [{ id: "max", label: "Max" }, { id: "high", label: "High" }],
+  label: "OpenCode Go · DeepSeek V4.1 Flash 1214", is_default: false, thought_levels: [{ id: "max", label: "Max" }, { id: "high", label: "High" }],
   default_thought_level: "high", issues_ready: true, issues_detail: "signed in", ...overrides,
 });
 
@@ -48,7 +48,7 @@ describe("testing view model", () => {
 
   it("shows option and thought labels, with the legacy default label for null selection", () => {
     const option = modelOption();
-    expect(selectionLabel({ provider: "opencode", model: option.model, thought_level: "max" }, [option])).toBe("OpenCode Go · DeepSeek V4.1 Flash 1017 · Max");
+    expect(selectionLabel({ provider: "opencode", model: option.model, thought_level: "max" }, [option])).toBe("OpenCode Go · DeepSeek V4.1 Flash 1214 · Max");
     expect(selectionLabel(null)).toBe("Default (DeepSeek V4.1 Flash, Max)");
   });
 

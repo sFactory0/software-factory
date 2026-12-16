@@ -267,7 +267,7 @@ describe("Orchestration Spec controls", () => {
     };
     const deepseek = {
       id: "opencode-go-deepseek", provider: "opencode", model: "opencode-go/deepseek-v4.1-flash",
-      label: "OpenCode Go · DeepSeek V4.1 Flash 1017", is_default: false, default_thought_level: "high",
+      label: "OpenCode Go · DeepSeek V4.1 Flash 1214", is_default: false, default_thought_level: "high",
       thought_levels: [{ id: "low", label: "Low" }, { id: "high", label: "High" }, { id: "max", label: "Max" }],
       issues_ready: true, issues_detail: "ready",
     };
