@@ -11,6 +11,12 @@ from sandbox.deployments._pipeline import execute
 NEW, OLD = "a" * 40, "b" * 40
 
 
+@pytest.fixture(autouse=True)
+def _running_coordinator_is_the_pinned_commit(monkeypatch):
+    """These tests run a coordinator already at the pinned commit; a mismatch is a handoff (ADR 0215), tested separately."""
+    monkeypatch.setenv("FACTORY_REVISION", NEW)
+
+
 @pytest.fixture
 def store(tmp_path):
     host_store = DeploymentStore(root_dir=tmp_path)

@@ -284,6 +284,14 @@ class DeploymentStore:
     def set_submissions(self, enabled: bool): self._set_control("submissions", str(bool(enabled)).lower())
     def activate_config(self, config_id: str): self._set_control("active_config", config_id)
 
+    def read_control(self, key: str) -> str | None:
+        with connect(self.db_path) as db:
+            row = db.execute("SELECT value FROM control WHERE key=?", (key,)).fetchone()
+        return (row[0] or None) if row else None
+
+    def write_control(self, key: str, value: str) -> None:
+        self._set_control(key, value)
+
     def close_admission(self, owner):
         with connect(self.db_path) as db:
             db.execute("BEGIN IMMEDIATE")

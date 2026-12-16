@@ -5,6 +5,7 @@ import tempfile
 import time
 import uuid
 
+from ._coordinator import running_revision
 from ._runtime import DeploymentRuntime
 from ._source import validate_commit
 
@@ -69,6 +70,9 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
             root = Path(temporary)
             update(status="cloning", current_label=f"Checking out {record.commit_short}")
             source = runtime.checkout(root / "release", record.commit)
+            if running_revision() != record.commit:
+                # The running Deployment Backend cannot replace itself: hand the pinned revision to the host (ADR 0215).
+                return runtime.hand_off_coordinator(store, deploy_id, record, source)
             if record.dashboard_only:
                 runtime.verify_backend(record.commit)
                 runtime.use_verified_configuration(record.config_secret)
@@ -123,6 +127,9 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
             if hasattr(runtime, "release_vercel_dashboards"):
                 update(status="deploying", current_label=f"Releasing Vercel Dashboards ({record.commit_short})")
                 runtime.release_vercel_dashboards(record.commit)
+            if hasattr(runtime, "deploy_deployer_fallback"):
+                update(status="deploying", current_label=f"Replacing the Deployment Dashboard fallback ({record.commit_short})")
+                runtime.deploy_deployer_fallback(source, record.commit)
             return update(
                 status="ready",
                 current_label="Factory Backend and Factory Dashboard are live",
