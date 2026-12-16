@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import re
 
 import httpx
@@ -12,6 +13,7 @@ import yaml
 from sandbox.deployments._ghcr import (
     build_stack_images,
     check_ghcr_manifest_exists,
+    ensure_dashboard_deploy_images,
     ensure_stack_images,
     resolve_or_build_stack_images,
 )
@@ -217,3 +219,104 @@ def test_ensure_stack_images_prefers_ghcr_token_for_registry_manifest_checks():
     assert imgs["DEPLOYER_WEB_IMAGE"].endswith(f":sha-{COMMIT}")
     expected_basic = "Basic " + base64.b64encode(b"x-access-token:ghp_packages_read").decode("ascii")
     assert seen_token_auth == [expected_basic]
+
+
+ENVIRONMENT_RUNS_PATH = "/repos/sFactory0/software-factory/actions/workflows/openshell-image.yml/runs"
+ENVIRONMENT_DISPATCH_PATH = "/repos/sFactory0/software-factory/actions/workflows/openshell-image.yml/dispatches"
+
+
+def _workflow_dispatch_inputs(path: Path) -> set[str]:
+    workflow = yaml.safe_load(path.read_text())
+    triggers = workflow.get("on", workflow.get(True))  # YAML 1.1 reads a bare `on` key as True
+    return set(triggers["workflow_dispatch"]["inputs"])
+
+
+def test_dashboard_deploy_images_start_environment_build_first_and_wait_for_it_when_stack_images_exist():
+    root = Path(__file__).resolve().parents[2]
+    declared_inputs = _workflow_dispatch_inputs(root / ".github/workflows/openshell-image.yml")
+    events: list[tuple] = []
+    polls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/token":
+            return httpx.Response(200, json={"token": "tok"})
+        if request.url.host == "ghcr.io":
+            events.append(("manifest-check", path))
+            return httpx.Response(200)  # every stack image is already published
+        if request.method == "POST" and path == ENVIRONMENT_DISPATCH_PATH:
+            events.append(("dispatch", path, json.loads(request.read())))
+            return httpx.Response(204)
+        if request.method == "GET" and path == ENVIRONMENT_RUNS_PATH:
+            polls["n"] += 1
+            events.append(("poll", path))
+            completed = polls["n"] > 1
+            run = {
+                "id": 7,
+                "status": "completed" if completed else "in_progress",
+                "conclusion": "success" if completed else None,
+                "created_at": "2099-01-01T00:00:00Z",
+                "html_url": "https://github.com/sFactory0/software-factory/actions/runs/7",
+            }
+            return httpx.Response(200, json={"workflow_runs": [run]})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    logs: list[str] = []
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        imgs = ensure_dashboard_deploy_images(
+            COMMIT,
+            gh_token="ghp_tok",
+            env={"GH_ORG_NAME": "sFactory0"},
+            log=logs.append,
+            http_client=client,
+            sleep_fn=lambda _s: None,
+        )
+
+    dispatches = [event for event in events if event[0] == "dispatch"]
+    assert dispatches == [("dispatch", ENVIRONMENT_DISPATCH_PATH, {"ref": "main", "inputs": {"commit": COMMIT}})]
+    assert set(dispatches[0][2]["inputs"]) == declared_inputs
+    first_manifest_check = next(i for i, event in enumerate(events) if event[0] == "manifest-check")
+    assert events.index(dispatches[0]) < first_manifest_check
+    assert polls["n"] == 2
+    assert all(event[1] == ENVIRONMENT_RUNS_PATH for event in events if event[0] == "poll")
+    assert imgs["FACTORY_BACKEND_IMAGE"].endswith(f":sha-{COMMIT}")
+    assert any("Development Sandbox Environment Image built" in line for line in logs)
+
+
+def test_dashboard_deploy_images_raise_when_environment_build_fails():
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/token":
+            return httpx.Response(200, json={"token": "tok"})
+        if request.url.host == "ghcr.io":
+            return httpx.Response(200)
+        if request.method == "POST":
+            return httpx.Response(204)
+        if request.method == "GET" and path == ENVIRONMENT_RUNS_PATH:
+            return httpx.Response(200, json={"workflow_runs": [{
+                "id": 8,
+                "status": "completed",
+                "conclusion": "failure",
+                "created_at": "2099-01-01T00:00:00Z",
+                "html_url": "https://github.com/sFactory0/software-factory/actions/runs/8",
+            }]})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RuntimeError, match=r"openshell-image\.yml' failed \(failure\)"):
+            ensure_dashboard_deploy_images(
+                COMMIT,
+                gh_token="ghp_tok",
+                env={"GH_ORG_NAME": "sFactory0"},
+                sleep_fn=lambda _s: None,
+                http_client=client,
+            )
+
+
+def test_dashboard_deploy_images_require_a_token_before_any_request():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RuntimeError, match="GH_TOKEN is required"):
+            ensure_dashboard_deploy_images(COMMIT, gh_token="  ", http_client=client)
