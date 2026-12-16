@@ -301,12 +301,16 @@ def execute_staging_deploy(
         update(append_logs=[redact_deploy_log_line(message, secret_values)])
 
     try:
+        from sandbox.release_channel import official_release_mode
+
         values = config_fn()
         secret_values = [v for v in values.values() if isinstance(v, str) and len(v) >= 8]
         required = (
-            "GH_TOKEN", "GH_ORG_NAME", "WEB_UI_USERNAME", "WEB_UI_PASSWORD",
-            host_ssh.HOST, host_ssh.PRIVATE_KEY, "APPS_BASE_DOMAIN",
+            "WEB_UI_USERNAME", "WEB_UI_PASSWORD", host_ssh.HOST, host_ssh.PRIVATE_KEY,
+            "APPS_BASE_DOMAIN",
         )
+        if not official_release_mode(values):
+            required = ("GH_TOKEN", "GH_ORG_NAME", *required)
         missing = [key for key in required if not host_ssh.setting(values, key).strip()]
         if missing:
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))

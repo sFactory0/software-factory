@@ -270,6 +270,13 @@ def _source_exporter(root: Path, env: Mapping[str, str]) -> Callable[[str, Path]
         except VercelError as exc:
             if exc.status != 404:
                 raise
+        from sandbox.release_channel import official_release_mode, release_channel
+
+        if official_release_mode(env):
+            channel = release_channel(env)
+            release = channel.resolve(commit=commit, verify_images=False, current_version=None)
+            channel.fetch_source(release, destination)
+            return
         token = (env.get("GH_TOKEN") or "").strip()
         org = (env.get("GH_ORG_NAME") or "").strip()
         if not token or not org:

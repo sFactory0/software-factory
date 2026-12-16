@@ -80,15 +80,8 @@ def _default_probe(values: dict[str, str] | None = None) -> dict[str, str | None
 
 def _default_resolve_main() -> str:
     from sandbox.deployments._source import resolve_main
-    from sandbox.host_config import github_org, github_token
 
-    values = _runtime_values()
-    token, org = github_token(), github_org()
-    if token:
-        values["GH_TOKEN"] = token
-    if org:
-        values["GH_ORG_NAME"] = org
-    return resolve_main(values)
+    return resolve_main(_runtime_values())
 
 
 def _default_vercel_release(service_getter, commit: str, log: Callable[[str], None]) -> dict:
@@ -172,6 +165,12 @@ class DeploymentStackService:
             reasons.append("Save and verify the Factory Host connection in Settings → Connections → Factory Host first.")
         if active is not None:
             reasons.append("A Core Deployment Stack deployment is already running.")
+        from sandbox.release_channel import deployment_channel
+
+        try:
+            channel = deployment_channel(_runtime_values())
+        except Exception:  # noqa: BLE001 - report the default source channel when environment is unreadable
+            channel = "source"
         return DeploymentStackStatus(
             available=available,
             configured=configured,
@@ -180,6 +179,9 @@ class DeploymentStackService:
             running_dashboard_commit=running.get("running_dashboard_commit"),
             running_dashboard_fingerprint=running.get("running_dashboard_fingerprint"),
             target_commit=payload.get("target_commit") or (latest.commit if latest else None),
+            deployment_channel=channel,
+            target_release_version=payload.get("target_release_version")
+            or (latest.release_version if latest else None),
             active_run=active,
             latest_run=latest,
             blocked_reasons=reasons,
@@ -255,6 +257,9 @@ class DeploymentStackService:
         try:
             host = self._host_factory(lambda line: self._log(run_id, line))
             handle = host.start(run_id, commit, lambda line: self._log(run_id, line))
+            release_version = getattr(handle, "release_version", None) or getattr(host, "release_version", None)
+            if release_version:
+                self._update(run_id, release_version=release_version)
             deadline = time.monotonic() + self._host_timeout
             last_label = "Queued Core Deployment Stack deployment"
             while True:

@@ -293,7 +293,7 @@ def test_the_dashboard_login_is_never_delivered_to_a_sandbox(dotenv, tmp_path, m
         factory_repository="example-org/software-factory",
     )
 
-    assert "GH_TOKEN" in data
+    assert "GH_TOKEN" not in data and "GITHUB_TOKEN" not in data
     assert not set(data) & {
         "WEB_UI_USERNAME", "WEB_UI_PASSWORD",
         "STAGING_WEB_UI_USERNAME", "STAGING_WEB_UI_PASSWORD",

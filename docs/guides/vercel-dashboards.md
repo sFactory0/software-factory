@@ -9,7 +9,7 @@ The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Ve
 `modal-sandbox infra dashboards --deploy --commit <40-character-commit>` (and a stack release for its own dashboard project) does the following:
 
 1. Validates the full commit and writes `NEXT_PUBLIC_DASHBOARD_COMMIT` to the project or projects being released.
-2. Exports the commit's tracked files with `git archive` into an empty temporary tree (`sandboxes/sandbox/vercel/_source.py`); inside the Factory Backend container, which has no repository history, it downloads the exact pinned GitHub commit tarball with `GH_TOKEN`.
+2. Exports the commit's tracked files with `git archive` into an empty temporary tree (`sandboxes/sandbox/vercel/_source.py`); inside the Factory Backend container, which has no repository history, Source Deployment Mode downloads the exact pinned GitHub commit tarball with its GitHub access, while Consumer Deployment Mode extracts the verified Official Release source archive. Official Release deployments require no GitHub credential or broad `GH_TOKEN` (ADR 0218).
 3. Runs `vercel deploy --prod --yes --no-wait --json --project <id> --build-env NEXT_PUBLIC_DASHBOARD_COMMIT=<commit> --meta factoryCommit=<commit>` for each project being released: `factory-dashboard` for the Core Factory Stack job, `factory-deployer` for the Core Deployment Stack action, or both for the manual command.
 4. Saves the release record. `--refresh` verifies the production domains being released; `--status` reads the saved record without contacting Vercel.
 

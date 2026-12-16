@@ -73,13 +73,18 @@ def test_bootstrap_environment_contains_real_shared_auth_and_pinned_images() -> 
     assert 'WEB_UI_PASSWORD="a$$b"' in dollar_env
 
 
-def test_host_environment_requires_github_organization_for_commit_lookups() -> None:
+def test_host_environment_allows_consumer_deployments_without_github_organization() -> None:
     images = build_stack_images("deployment-backend", "a" * 40, owner="YoungMahesh", repo="software-factory")
     credentials = {"WEB_UI_USERNAME": "factory", "WEB_UI_PASSWORD": "strong secret"}
-    with pytest.raises(ValueError, match="GH_ORG_NAME"):
-        _render_host_env(credentials, images, {})
+    rendered = parse_env_file(_render_host_env(credentials, images, {}))
+    assert "GH_ORG_NAME" not in rendered
+    assert rendered["DEPLOYMENT_BACKEND_API_IMAGE"].endswith("sha-" + "a" * 40)
     with pytest.raises(ValueError, match="GH_ORG_NAME"):
         _render_host_env(credentials, images, {"GH_ORG_NAME": "replace-with-github-organization"})
+    official = parse_env_file(
+        _render_host_env(credentials, images, {"FACTORY_DEPLOYMENT_CHANNEL": "official-release"})
+    )
+    assert official["FACTORY_DEPLOYMENT_CHANNEL"] == "official-release"
 
 
 @pytest.mark.parametrize("env", [{}, {"GH_ORG_NAME": "  "}, {"GH_ORG_NAME": "bad org"}])

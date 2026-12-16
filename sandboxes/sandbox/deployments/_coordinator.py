@@ -39,6 +39,26 @@ def assert_not_downgrade(values: Mapping[str, str], running: str, target: str, *
     """Refuses a pinned commit that GitHub does not show as the running revision or ahead of it (ADR 0215, decision 6)."""
     if running == UNKNOWN_REVISION:
         return
+    from sandbox.release_channel import (
+        ReleaseChannelError, official_release_mode, release_channel, version_key,
+    )
+
+    if official_release_mode(values):
+        chan = release_channel(values)
+        try:
+            target_release = chan.resolve(commit=target, verify_images=False, current_version=None)
+            running_release = chan.resolve(commit=running, verify_images=False, current_version=None)
+        except ReleaseChannelError as exc:
+            raise RuntimeError(
+                f"Could not compare Official Releases for {target[:12]} and {running[:12]}: {exc}"
+            ) from None
+        if version_key(target_release.manifest.version) < version_key(running_release.manifest.version):
+            raise RuntimeError(
+                f"Refusing to install Deployment Backend {target[:12]} (Official Release "
+                f"{target_release.manifest.version}): it is older than the running "
+                f"{running_release.manifest.version}."
+            )
+        return
     token = (values.get("GH_TOKEN") or "").strip()
     if not token:
         raise RuntimeError("GH_TOKEN is required to compare the pinned commit with the running Deployment Backend.")
@@ -83,6 +103,9 @@ def stage_handoff(cfg: VpsSshConfig, values: Mapping[str, str], source: Path, *,
                   fingerprint: str | None = None, revision: str | None = None,
                   runner=subprocess.run) -> None:
     """Writes the pinned environment, compose file and upgrade script beside the running stack, which keeps running."""
+    from sandbox.release_channel import official_release_mode
+
+    official = official_release_mode(values)
     compose = (source / "deployment-backend" / "compose.yml").read_bytes()
     script = (source / "deployment-backend" / "upgrade.sh").read_bytes()
     image_env = {name: images[name] for name in _WORKER_IMAGE_NAMES}
@@ -90,12 +113,23 @@ def stage_handoff(cfg: VpsSshConfig, values: Mapping[str, str], source: Path, *,
         image_env["DEPLOYMENT_BACKEND_FINGERPRINT"] = fingerprint
     if revision:
         image_env["DEPLOYMENT_BACKEND_REVISION"] = revision
+    settings = (
+        {
+            "FACTORY_DEPLOYMENT_CHANNEL": "official-release",
+            **(
+                {"FACTORY_RELEASE_MANIFEST_URL": str(values["FACTORY_RELEASE_MANIFEST_URL"]).strip()}
+                if str(values.get("FACTORY_RELEASE_MANIFEST_URL") or "").strip() else {}
+            ),
+        }
+        if official else _require_github_org(dict(values))
+    )
     environment = _render_host_env(
         {"WEB_UI_USERNAME": values.get("WEB_UI_USERNAME", ""), "WEB_UI_PASSWORD": values.get("WEB_UI_PASSWORD", "")},
         image_env,
-        _require_github_org(dict(values)),
+        settings,
     ).encode("utf-8")
-    _registry_login(cfg, values)
+    if not official:
+        _registry_login(cfg, values)
     _ssh(cfg, f"umask 077 && mkdir -p {REMOTE_DIR}/incoming && cat > {REMOTE_DIR}/incoming/.env && "
               f"chmod 600 {REMOTE_DIR}/incoming/.env", input_bytes=environment, runner=runner)
     _ssh(cfg, f"umask 022 && cat > {REMOTE_DIR}/incoming/compose.yml", input_bytes=compose, runner=runner)

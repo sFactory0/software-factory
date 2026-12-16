@@ -13,7 +13,11 @@ Docker network at `deployment-backend-api:8000` and on host loopback at
 Use the existing `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`,
 `FACTORY_HOST_SSH_PORT`, and `FACTORY_HOST_SSH_KEY` settings in the root
 Bootstrap Configuration. Then run `modal-sandbox infra
-deployment-backend bootstrap`. Bootstrap installs Compose files and writes a
+deployment-backend bootstrap` in Source Deployment Mode, or use
+`modal-sandbox onboard` for Consumer Deployment Mode
+(`FACTORY_DEPLOYMENT_CHANNEL=official-release`), which verifies an Official
+Release manifest, source archive, and anonymous digest-pinned GHCR images
+without GitHub or GHCR credentials. Bootstrap installs Compose files and writes a
 mode 0600 `.env` using the root shared Basic Auth credentials and verified,
 pinned images. Keep job execution disabled until configuration snapshots and
 state have been imported and validated. Routine upgrades run from **Factory
@@ -33,13 +37,17 @@ compatibility is proven. `modal-sandbox infra deployment-backend upgrade` and
 upgrade checks refuse active jobs. Fresh-host commissioning is CLI-bootstrapped
 before either button is available.
 
-The API receives only shared HTTP authentication, the non-secret `GH_ORG_NAME`
-(rendered into `.env` by bootstrap and upgrade, which refuse to run without it), the
-SQLite state volume, and the protected snapshot directory. It holds no GitHub
-credential: `GET /api/commits` serves the saved Commit Comparison from
-`.data/state/commit-comparison.json`, and only `POST /api/commits/refresh` calls
-GitHub's unauthenticated REST API for `${GH_ORG_NAME}/software-factory`, once for
-`main` and once per Deploy Kind. That file is disposable (a lost file costs one
+The API receives shared HTTP authentication, optional non-secret `GH_ORG_NAME`
+(rendered into `.env` by bootstrap and upgrade in Source Deployment Mode, where
+it is required; Consumer Deployment Mode needs no organization or GitHub
+credential), `FACTORY_DEPLOYMENT_CHANNEL` with optional
+`FACTORY_RELEASE_MANIFEST_URL`, the SQLite state volume, and the protected
+snapshot directory. It holds no GitHub credential: `GET /api/commits` serves the
+saved Commit Comparison from `.data/state/commit-comparison.json`, and only
+`POST /api/commits/refresh` calls GitHub's unauthenticated REST API for
+`${GH_ORG_NAME}/software-factory`, once for `main` and once per Deploy Kind.
+In Consumer Deployment Mode with `GH_ORG_NAME` unset, Commit Comparison refresh
+reports that it is not configured while deployments continue normally. That file is disposable (a lost file costs one
 refresh), so it stays outside the deployment SQLite database and backups.
 Workers receive the configuration snapshots they execute. The API mounts the same
 snapshot directory so `POST /api/config/connection` can merge a Factory Host

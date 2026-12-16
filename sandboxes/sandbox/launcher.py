@@ -21,6 +21,7 @@ from sandbox.env_store import (
     VaultBundle, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
 )
 from sandbox import host_config
+from sandbox.github_app._modal import bind_modal_access, guard_modal_access, issue_modal_access
 from sandbox.host_config._registry import factory_repository_launch_signal
 from sandbox.provenance import (
     factory_repository_identity, normalize_factory_commit, resolve_host_git_identity,
@@ -112,6 +113,7 @@ class SandboxLauncher:
             return root
         return Path("/root")
 
+    @guard_modal_access
     def launch(
         self,
         req: LaunchRequest,
@@ -135,7 +137,6 @@ class SandboxLauncher:
         on_host = host_config.on_factory_host()
         default_org = (host_config.github_org() if on_host else os.environ.get("GH_ORG_NAME")) or ""
         factory_repository = factory_repository_identity(default_org)
-        has_gh_token = bool(host_config.github_token()) if on_host else bool(creds.gh_token or os.environ.get("GH_TOKEN"))
 
         if req.modal:
             from sandbox.profiles import parse_modal_tokens_env
@@ -146,11 +147,6 @@ class SandboxLauncher:
                 raise ValueError("Modal development tooling (--modal) requires valid MODAL_TOKENS in environment or .env.")
 
         if clean_repo:
-            if not has_gh_token:
-                raise FileNotFoundError(
-                    "GitHub is not connected: add a GitHub token in Factory Settings > Connections." if on_host
-                    else f"GitHub credentials (GH_TOKEN) not found in environment or {repo_root / '.env'}."
-                )
             launch_repository = resolve_launch_repository(
                 clean_repo, default_org=default_org, testing=req.testing
             )
@@ -220,6 +216,10 @@ class SandboxLauncher:
         launch_api_env = mint_launch_credential(
             target_repo, {**os.environ, **creds.extra_env}, warn=self._emit_log
         )
+        access_env = issue_modal_access(target_repo_name, sandbox_name)
+        if access_env:
+            launch_api_env = {**launch_api_env, **access_env}
+            self._modal_access_id = sandbox_name
         launch_secrets = build_sandbox_secrets(
             dotenv_file,
             target_repository_name=target_repo_name,
@@ -304,7 +304,7 @@ class SandboxLauncher:
         env.update(effects.env)  # Launch Options: variables, tunnel ports and volumes come from the registry
         compiled_defaults = install_modal_context(
             env, effective_spec, request=req, sandbox_name=sandbox_name,
-            repository=bare_repo, has_github=has_gh_token,
+            repository=bare_repo, has_github=bool(access_env),
             effects_env=effects.env, has_t3=snapshot_t3 is not False,
             has_factory_host=host_config.factory_host_delivered(launch_secrets.env),
         )
@@ -376,6 +376,9 @@ class SandboxLauncher:
                 )
             claims.bind(sandbox.object_id)
 
+        if access_env:
+            bind_modal_access(sandbox_name, sandbox.object_id)
+            self._modal_access_id = sandbox.object_id
         self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
         wait_for_startup(sandbox, self._emit_log)
 
@@ -446,6 +449,7 @@ class SandboxLauncher:
         self._emit_log(f"📡 SSH connection ready: {ssh_cmd}")
         self._emit_log("✨ Sandbox launched successfully! All background services active.")
 
+        self._modal_access_id = None
         response = LaunchResponse(
             sandbox_id=sandbox.object_id, app_name=app_name, sandbox_name=sandbox_name,
             ssh_info=ssh_info, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,

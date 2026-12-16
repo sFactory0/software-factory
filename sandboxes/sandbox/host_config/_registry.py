@@ -7,7 +7,6 @@ from typing import Literal
 from . import _validators as validators
 from . import _connection_validators as connection_validators
 from ._github_app_verify import verify_github_app_private_key
-from ._github_verify import verify_github_token
 from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
 from sandbox.provenance import is_factory_repository
 
@@ -189,10 +188,8 @@ REGISTRY = validate_registry(Registry((
     Key("docker_cloud_size", "Docker Cloud size", type="sandbox-size", default="small", sandbox_type="docker-cloud",
         validate=validators.choice(tuple(name for name, _, _ in DOCKER_CLOUD_SIZES)),
         choices=tuple((name, f"{cpus} CPU, {memory_mib // 1024} GiB ({name})") for name, cpus, memory_mib in DOCKER_CLOUD_SIZES)),
-    # The runtime GitHub copy of the Factory Backend (ADR 0130, decision 6); the deployment copies stay in .env.
-    Key("gh_org_name", "GitHub organization", type="github-org", seed_env=("GH_ORG_NAME", "GH_ORG"), launch_env="GH_ORG_NAME", validate=validators.github_org),
-    Key("gh_token", "GitHub token", type="github-token", secret=True, seed_env=("GH_TOKEN", "GITHUB_TOKEN"), launch_env="GH_TOKEN", validate=validators.github_token, verify=verify_github_token),
-    # A Factory-owned GitHub App gives an OpenShell sandbox read and write access to exactly one repository (ADR 0202).
+    # A Factory-owned GitHub App powers the per-Factory GitHub Organization Connection (runtime) and gives every
+    # Development Sandbox read and write access to exactly one repository through a Launch Capability (ADR 0202).
     # The private key stays on the Factory Host and is never a launch variable.
     Key("github_app_id", "GitHub App ID", type="github-app-id", section="connections", validate=validators.github_app_id),
     Key("github_app_installation_id", "GitHub App installation ID", type="github-app-installation", section="connections", validate=validators.github_app_installation_id),

@@ -11,7 +11,7 @@ from sandbox import age_passphrase as age
 from sandbox.antigravity._models import Credentials, blob_of
 from sandbox.apps._store import FactoryStateStore
 from sandbox.credentials_transfer import CredentialsTransfer
-from sandbox.host_config import HostConfig, Key, REGISTRY, Registry, Rejected, Unavailable
+from sandbox.host_config import HostConfig, Key, REGISTRY, Registry, Rejected, Unavailable, _validators as validators
 from sandbox.host_config import ModalProfiles
 from sandbox.opencode import KeyRejected, save_key
 from sandbox.sign_ins import SignIns
@@ -68,8 +68,12 @@ class Script:
 
 
 def registry(*extra: Key) -> Registry:
-    """The real registry (its GitHub check replaced by the script), one more credential, and any a later slice adds."""
-    return Registry(REGISTRY.keys + (Key("test_token", "Test token", secret=True),) + extra)
+    """The real registry plus a verified GitHub-token Connection used by transfer tests."""
+    github_test = Key(
+        "github_token_test", "GitHub token", type="github-token", secret=True,
+        validate=validators.github_token, verify=lambda value: None,
+    )
+    return Registry(REGISTRY.keys + (Key("test_token", "Test token", secret=True), github_test) + extra)
 
 
 class Host:
@@ -102,7 +106,7 @@ class Host:
         self.modal.add("work", MODAL_ID, MODAL_SECRET, "main")
         self.modal.add("side", OTHER_MODAL_ID, OTHER_MODAL_SECRET)
         self.modal.set_default("side")
-        self.config.save("gh_token", GITHUB)
+        self.config.save("github_token_test", GITHUB)
         self.config.save("test_token", TEST_TOKEN)
         save_key(self.signs, OPENCODE, fetch=self.usage)
         self.add_antigravity()

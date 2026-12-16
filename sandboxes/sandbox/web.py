@@ -293,6 +293,10 @@ def api_terminate_sandbox(
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
     else:
         result = terminate_sandbox(sandbox_id, profile=profile)
+        if result.get("status") == "terminated":
+            from sandbox.github_app._modal import revoke_modal_access
+
+            revoke_modal_access(sandbox_id)
     if result.get("status") == "error":
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

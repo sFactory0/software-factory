@@ -374,8 +374,16 @@ def deploy_resource_plane(
 
     # 3. Synchronize files
     print("==> Synchronizing resource-plane files to remote VPS...")
-    if not sync_resource_plane_to_vps(cfg):
-        return 1
+    from sandbox._infra_helpers import prepare_resource_plane_source
+
+    env_map = {**(parse_env_file(factory_root / ".env") if (factory_root / ".env").is_file() else {}), **os.environ}
+    source_dir, source_tmp = prepare_resource_plane_source(factory_root, env_map, commit, local_build)
+    try:
+        if not sync_resource_plane_to_vps(cfg, source_dir=source_dir):
+            return 1
+    finally:
+        if source_tmp is not None:
+            source_tmp.cleanup()
     print("   ✓ Files synchronized.")
 
     # 4. Run remote deploy.sh

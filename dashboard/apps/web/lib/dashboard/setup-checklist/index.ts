@@ -14,6 +14,11 @@ export interface ChecklistFacts {
   hostConfig: HostConfigState;
   modalProfiles: Pick<ModalProfilesState, "profiles" | "defaultName" | "status">;
   toolsReport: ToolsReportState;
+  /** The GitHub Organization Connection module; absent in tests that only exercise host defaults. */
+  githubConnection?: {
+    status: "idle" | "ready" | "unavailable";
+    view: { connection: { state: string } } | null;
+  };
 }
 
 /**

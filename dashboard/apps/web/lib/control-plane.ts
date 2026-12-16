@@ -192,6 +192,7 @@ export async function proxyToControlPlane(
     inboundAuth.toLowerCase().startsWith("bearer ");
   headers.set("Authorization", usageBearer ? inboundAuth : authHeader);
   for (const name of [
+    "origin",
     "x-automation-credential-id",
     "x-automation-credential",
     "x-backup-passphrase",

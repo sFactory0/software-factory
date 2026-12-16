@@ -90,7 +90,7 @@ def test_a_write_token_request_refuses_more_than_one_repository(app):
 
 def test_a_rejected_installation_is_a_safe_operator_message(app):
     client = FakeClient(httpx.Response(404, json={"message": "Not Found"}))
-    with pytest.raises(GitHubAppError, match="rejected") as caught:
+    with pytest.raises(GitHubAppError, match="did not find") as caught:
         _client.mint_repository_token("example-org/private-app", app=app, http_client=client)
     assert caught.value.status == 404
 
@@ -108,12 +108,23 @@ def test_verification_reads_the_app_and_installation_without_returning_secrets(a
         httpx.Response(200, json={"account": {"login": "example-org"}, "repository_selection": "selected"}),
     )
     details = _client.verify_credentials(app, http_client=client)
-    assert details == {
-        "app_slug": "factory-sandboxes",
-        "installation_account": "example-org",
-        "repository_selection": "selected",
-    }
+    assert details["app_slug"] == "factory-sandboxes"
+    assert details["installation_account"] == "example-org"
+    assert details["repository_selection"] == "selected"
+    assert details["suspended_at"] is None
     assert "private_key" not in str(details)
+
+
+def test_launch_capabilities_record_the_issuing_backend(tmp_path):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    for backend in ("modal", "docker", "openshell"):
+        store.issue("example-org/app", f"{backend}-sandbox", backend=backend)
+    by_sandbox = {row["sandbox_id"]: row["backend"] for row in store.list()}
+    assert by_sandbox == {
+        "modal-sandbox": "modal",
+        "docker-sandbox": "docker",
+        "openshell-sandbox": "openshell",
+    }
 
 
 def test_launch_capabilities_are_hashed_at_rest_and_expire(tmp_path):
@@ -256,41 +267,36 @@ def test_the_token_route_returns_the_short_lived_token(monkeypatch):
 
 
 def test_the_settings_view_reports_state_without_returning_the_private_key(monkeypatch, tmp_path):
-    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
-    store.issue("example-org/app", "sandbox")
+    from sandbox.apps._store import FactoryStateStore, set_default_store
+    from sandbox.github_app._connection_store import GitHubConnectionStore
+    from sandbox.host_config import HostConfig
 
-    class FakeConfig:
-        def resolve(self, name):
-            return {
-                "github_app_id": "12345",
-                "github_app_installation_id": "67890",
-                "github_app_private_key": "-----BEGIN PRIVATE KEY-----",
-            }.get(name)
-
-        def view(self, name):
-            return {
-                "key": name,
-                "label": name,
-                "type": name,
-                "secret": name == "github_app_private_key",
-                "configured": True,
-                "value": None if name == "github_app_private_key" else "12345",
-                "hint": "…key" if name == "github_app_private_key" else None,
-            }
-
-    monkeypatch.setattr(_routes, "_config", lambda: FakeConfig())
-    monkeypatch.setattr(_routes, "default_github_launch_store", lambda: store)
-    app = FastAPI()
-    app.include_router(_routes.management_router)
-    response = TestClient(app).get("/api/github-app")
-    body = response.json()
-
-    assert response.status_code == 200
-    assert body["configured"] is True
-    assert body["private_key"]["value"] is None
-    assert "PRIVATE KEY" not in response.text
-    assert body["pending_cleanup"] == []
-    assert response.headers["cache-control"] == "no-store"
+    store = FactoryStateStore(tmp_path)
+    set_default_store(store)
+    try:
+        config = HostConfig()
+        config.save("github_app_id", "12345")
+        config.save("github_app_installation_id", "67890")
+        config.save("github_app_private_key", "-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----", verify=False)
+        GitHubConnectionStore(store.database).save_connection(
+            organization="acme", app_id="12345", app_slug="factory-sandboxes",
+            installation_id="67890", repository_selection="selected",
+            permissions={"contents": "write"}, repositories_count=2,
+        )
+        GitHubLaunchStore(store.database).issue("example-org/app", "sandbox")
+        app = FastAPI()
+        app.include_router(_routes.management_router)
+        response = TestClient(app).get("/api/github-app")
+        body = response.json()
+        assert response.status_code == 200
+        assert body["configured"] is True
+        assert body["connection"]["organization"] == "acme"
+        assert "value" not in body["private_key"]
+        assert "PRIVATE KEY" not in response.text
+        assert body["pending_cleanup"] == []
+        assert response.headers["cache-control"] == "no-store"
+    finally:
+        set_default_store(None)
 
 
 def test_the_verify_hook_maps_a_rejection_to_rejected_and_a_network_fault_to_unavailable(monkeypatch):

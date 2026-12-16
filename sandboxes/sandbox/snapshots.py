@@ -431,8 +431,10 @@ def capture_sandbox_snapshot(
         if echo:
             print(f"🧹 Terminating sandbox {sandbox_id}...")
         sandbox.terminate()
+        from sandbox.github_app._modal import revoke_modal_access
         from sandbox.t3_connect import cleanup_managed_sandbox
         cleanup_managed_sandbox(sandbox_id)
+        revoke_modal_access(sandbox_id)
         if echo:
             print(f"✅ Sandbox {sandbox_id} terminated.")
     elif echo:

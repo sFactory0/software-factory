@@ -1,34 +1,37 @@
-"""The runtime GitHub token and organization, resolved from the store when used (ADR 0130, decisions 4 and 6).
+"""The runtime GitHub Organization Connection resolved from the App connection (ADR 0130, 0202, 0219).
 
-The deployment copies of ``GH_TOKEN`` and ``GH_ORG_NAME`` stay in ``.env`` for deployment workers and are not read here.
+The deployment copies of ``GH_TOKEN`` and ``GH_ORG_NAME`` stay in the Bootstrap Configuration for the
+contributor/fork deployment path; the Official Release Channel and the runtime use no PAT. On a Factory Host
+the runtime token is a short-lived installation token minted from the saved GitHub App connection.
 """
 
 from collections.abc import MutableMapping
 
-from ._launch import on_factory_host
-from ._service import HostConfig
-
 
 def github_token() -> str | None:
-    """The saved GitHub token, or ``None``. A removed token is not replaced by the environment's."""
-    return HostConfig().resolve("gh_token") or None
+    """A short-lived runtime installation token, or ``None`` when no GitHub Organization Connection exists."""
+    from sandbox.github_app._runtime import runtime_token_or_none
+
+    return runtime_token_or_none()
 
 
 def github_org() -> str | None:
-    return HostConfig().resolve("gh_org_name") or None
+    from sandbox.github_app._runtime import connected_organization
+
+    return connected_organization()
 
 
 def overlay_github(env: MutableMapping[str, str]) -> MutableMapping[str, str]:
-    """On a Factory Host, make ``env`` carry the stored token and organization (and drop stale environment copies)."""
+    """On a Factory Host, expose the connected organization and never pass a broad runtime token into launches."""
+    from ._launch import on_factory_host
+
     if not on_factory_host():
         return env
-    config = HostConfig()
-    for variable, key in (("GH_TOKEN", "gh_token"), ("GH_ORG_NAME", "gh_org_name")):
-        value = config.resolve(key)
-        if value:
-            env[variable] = value
-        else:
-            env.pop(variable, None)
-    for alias in ("GITHUB_TOKEN", "GH_ORG"):
-        env.pop(alias, None)
+    org = github_org()
+    if org:
+        env["GH_ORG_NAME"] = org
+    else:
+        env.pop("GH_ORG_NAME", None)
+    for variable in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ORG"):
+        env.pop(variable, None)
     return env

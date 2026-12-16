@@ -23,8 +23,8 @@ const STEPS: readonly SetupStep[] = [
   },
   {
     number: 2,
-    title: "Connect GitHub and providers",
-    detail: "Use the GitHub account and provider sign-ins you already have.",
+    title: "Connect a GitHub organization and providers",
+    detail: "Create a Factory GitHub App for one organization, or import existing App credentials. No GitHub token is needed.",
   },
   {
     number: 3,
@@ -98,10 +98,11 @@ export function SetupPage() {
           <section aria-labelledby="setup-foundations-title" className="space-y-4">
             <div className="space-y-1">
               <h3 id="setup-foundations-title" className="text-base font-semibold text-ink">
-                Modal and GitHub
+                Modal and GitHub Organization
               </h3>
               <p className="text-sm text-muted">
-                Modal runs your Development Sandboxes. GitHub access lets the Factory read your repositories and open pull requests.
+                Modal runs your Development Sandboxes. The GitHub Organization Connection lets the Factory read the
+                selected repositories and open pull requests through a short-lived App installation token.
               </p>
             </div>
             <ModalProfilesCard />

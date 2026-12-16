@@ -307,6 +307,10 @@ def main():
         from scripts.deploy_app import main as deploy_app_main
         sys.exit(deploy_app_main(sys.argv[2:]))
 
+    if len(sys.argv) > 1 and sys.argv[1] == "onboard":
+        from sandbox.onboarding._cli import main as onboarding_main
+        sys.exit(onboarding_main(sys.argv[2:]))
+
     if len(sys.argv) > 1 and sys.argv[1] == "infra":
         sys.exit(run_infra_cli(sys.argv[2:]))
 

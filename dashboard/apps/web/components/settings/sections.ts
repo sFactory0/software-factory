@@ -184,9 +184,9 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       },
       {
         id: "settings-github-access",
-        label: "GitHub access",
-        description: "Runtime GitHub token and organization for Repository Catalog and Issues.",
-        keywords: ["github", "token", "organization", "org", "catalog"],
+        label: "GitHub Organization Connection",
+        description: "One GitHub App and organization for the Repository Catalog, Issues, and runtime access.",
+        keywords: ["github", "app", "organization", "org", "catalog", "connection"],
       },
       {
         id: "settings-cloudflare-tunnel",

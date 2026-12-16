@@ -73,6 +73,8 @@ def test_a_sandbox_receives_the_repository_client_not_the_operators(monkeypatch,
     [secret] = build_sandbox_secrets(dotenv, leases=ProviderLeases(leases={"antigravity": [lease]})).secrets
     assert (secret["ANTIGRAVITY_CLIENT_ID"], secret["ANTIGRAVITY_CLIENT_SECRET"]) == (
         antigravity_client.ANTIGRAVITY_CLIENT_ID, antigravity_client.ANTIGRAVITY_CLIENT_SECRET)
-    dotenv.write_text("GH_TOKEN=token\nANTIGRAVITY_CLIENT_ID=operator-client\n")
+    dotenv.write_text("GH_TOKEN=token\nEXA_API_KEY=exa-value\nANTIGRAVITY_CLIENT_ID=operator-client\n")
     [secret] = build_sandbox_secrets(dotenv).secrets
     assert "ANTIGRAVITY_CLIENT_ID" not in secret
+    assert "GH_TOKEN" not in secret
+    assert secret["EXA_API_KEY"] == "exa-value"

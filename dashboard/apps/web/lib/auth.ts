@@ -12,12 +12,19 @@ const PUBLIC_PWA_PATHS: ReadonlySet<string> = new Set([
   "/icons/apple-touch-icon.png",
 ]);
 
+// GitHub redirects the operator here after App creation and installation; the one-time callback
+// state is the credential, not the Dashboard Basic login (ADR 0219).
+const PUBLIC_CALLBACK_PATHS: ReadonlySet<string> = new Set([
+  "/api/github-app/connection/callback",
+]);
+
 export function isExemptFromBasicAuth(pathname: string): boolean {
   if (
     pathname === "/api/health" ||
     pathname === "/favicon.ico" ||
     pathname === "/icon.svg" ||
-    PUBLIC_PWA_PATHS.has(pathname)
+    PUBLIC_PWA_PATHS.has(pathname) ||
+    PUBLIC_CALLBACK_PATHS.has(pathname)
   ) {
     return true;
   }

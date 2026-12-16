@@ -138,11 +138,6 @@ EOF
         fi
         echo "📁 Workspace resolved to $TARGET_DIR"
     else
-        if [ -z "${GH_TOKEN:-}" ]; then
-            echo "ERROR: GH_TOKEN is not set in environment." >&2
-            exit 1
-        fi
-
         if [ -z "${GH_REPO:-}" ]; then
             echo "ERROR: GH_REPO is not set." >&2
             exit 1
@@ -163,11 +158,11 @@ EOF
         if [ ! -d "$TARGET_DIR" ]; then
             echo "🏝️  Cloning $GH_REPO (branch: $BRANCH)..."
             if [ "${FULL_CLONE:-0}" = "1" ]; then
-                GIT_ASKPASS=echo git clone --quiet --branch "$BRANCH" --single-branch \
-                    "https://oauth2:${GH_TOKEN}@github.com/${GH_REPO}.git" "$TARGET_DIR"
+                GIT_TERMINAL_PROMPT=0 git clone --quiet --branch "$BRANCH" --single-branch \
+                    "https://github.com/${GH_REPO}.git" "$TARGET_DIR"
             else
-                GIT_ASKPASS=echo git clone --quiet --depth 50 --branch "$BRANCH" --single-branch \
-                    "https://oauth2:${GH_TOKEN}@github.com/${GH_REPO}.git" "$TARGET_DIR"
+                GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 50 --branch "$BRANCH" --single-branch \
+                    "https://github.com/${GH_REPO}.git" "$TARGET_DIR"
             fi
             git -C "$TARGET_DIR" config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
         fi
@@ -392,17 +387,7 @@ fi
 
 run_startup_phase credentials
 
-# Export GH_TOKEN and GH_ORG_NAME to shell environment if present
-if [ -n "${GH_TOKEN:-}" ]; then
-    export GH_TOKEN
-    grep -qxF "export GH_TOKEN=\"$GH_TOKEN\"" ~/.bashrc 2>/dev/null || echo "export GH_TOKEN=\"$GH_TOKEN\"" >> ~/.bashrc
-    grep -qxF "GH_TOKEN=\"$GH_TOKEN\"" /etc/environment 2>/dev/null || echo "GH_TOKEN=\"$GH_TOKEN\"" >> /etc/environment
-fi
-if [ -n "${GH_ORG_NAME:-}" ]; then
-    export GH_ORG_NAME
-    grep -qxF "export GH_ORG_NAME=\"$GH_ORG_NAME\"" ~/.bashrc 2>/dev/null || echo "export GH_ORG_NAME=\"$GH_ORG_NAME\"" >> ~/.bashrc
-    grep -qxF "GH_ORG_NAME=\"$GH_ORG_NAME\"" /etc/environment 2>/dev/null || echo "GH_ORG_NAME=\"$GH_ORG_NAME\"" >> /etc/environment
-fi
+# The sandbox never persists a broad GitHub token; Git uses the launch-scoped credential helper.
 
 # Configure global Git identity if default or host identity is passed
 GLOBAL_GIT_NAME="${DEFAULT_GIT_NAME:-${GIT_AUTHOR_NAME:-}}"

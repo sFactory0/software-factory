@@ -23,6 +23,7 @@ import modal
 from sandbox import launcher, profiles, snapshots
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
 from sandbox.docker._errors import DockerAuthError, DockerError, DockerUnavailable
+from sandbox.github_app._client import GitHubAppError
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.launch_options import (
     SandboxLaunchConfiguration,
@@ -209,6 +210,12 @@ _LAUNCH_FAILURE_RULES: tuple[FailureRule, ...] = (
         log="Docker Cloud is unavailable: {message}",
     ),
     FailureRule(DockerError, status.HTTP_400_BAD_REQUEST),
+    FailureRule(
+        GitHubAppError,
+        status.HTTP_409_CONFLICT,
+        detail="{message}",
+        log="GitHub Organization Connection error: {message}",
+    ),
     FailureRule(ValueError, status.HTTP_400_BAD_REQUEST),
     FailureRule(
         FileNotFoundError,

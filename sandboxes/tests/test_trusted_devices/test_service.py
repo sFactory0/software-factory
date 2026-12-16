@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from sandbox.trusted_devices import _service, _state
+from sandbox.trusted_devices import _bundle, _service, _state
 from shared.image import T3_VERSION
 
 from .conftest import FakeClient
@@ -75,7 +75,7 @@ def test_install_refuses_without_saved_host_or_github(store, client, monkeypatch
     from sandbox.trusted_devices import _bundle
 
     device_id = _probed(store, client)
-    monkeypatch.setattr(_bundle, "github_token", lambda: None)
+    monkeypatch.setattr("sandbox.github_app._runtime.connection_ready", lambda: False)
     with pytest.raises(_service.TrustedDeviceError) as error:
         _service.install(store, device_id, client=client)
     assert "GitHub" in str(error.value)
@@ -239,7 +239,9 @@ def test_device_install_binds_the_first_key_and_encrypts_the_bundle(store, clien
         ["openssl", "smime", "-decrypt", "-binary", "-inform", "PEM", "-in", str(encrypted), "-inkey", str(cert_key)],
         check=True, capture_output=True,
     ).stdout.decode()
-    assert "github_token_b64=Z2hwX3Rlc3RfdG9rZW4=" in plain
+    assert "format=2" in plain
+    assert "github_token_b64" not in plain and "ghp_test_token" not in plain
+    assert "client_token_b64=" in plain
     assert "factory_host_host=factory.example.com" in plain
     assert "backend=https://factory.example.com" in plain
     assert factory["added"][-1][0] == device_id
@@ -356,3 +358,33 @@ def test_removal_revokes_the_host_key_before_an_offline_device_cleanup(store, cl
     with pytest.raises(_service.TrustedDeviceError) as guarded:
         _service.install(store, device_id, client=Offline())
     assert "being removed" in str(guarded.value)
+
+
+def test_device_token_fetches_short_lived_token_through_bound_client_credential(store, client, factory, monkeypatch):
+    import base64
+
+    from sandbox.github_app._client import InstallationToken
+    from sandbox.trusted_devices import _token
+
+    device_id = _probed(store, client)
+    row = next(item for item in _state.read(store).devices if item.id == device_id)
+    row.client_token_hash = _bundle.token_hash("device-client-token")
+    row.install_certificate = "-----BEGIN CERTIFICATE-----\ncert\n-----END CERTIFICATE-----"
+    row.ssh_public_key = "ssh-ed25519 AAAA"
+    row.access_state = "installed"
+    _state.modify(store, lambda state: _replace(state, row))
+    monkeypatch.setattr(
+        "sandbox.github_app._runtime.runtime_installation_token",
+        lambda: InstallationToken("ghs_device_runtime", "2099-01-01T00:00:00Z"),
+    )
+    assert _token.device_token(store, device_id, "device-client-token") == {
+        "token": "ghs_device_runtime", "expires_at": "2099-01-01T00:00:00Z",
+    }
+    with pytest.raises(_service.TrustedDeviceError) as error:
+        _token.device_token(store, device_id, "wrong-token")
+    assert error.value.status_code == 401
+    row.access_state = "removing"
+    _state.modify(store, lambda state: _replace(state, row))
+    with pytest.raises(_service.TrustedDeviceError) as error:
+        _token.device_token(store, device_id, "device-client-token")
+    assert error.value.status_code == 409

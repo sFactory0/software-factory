@@ -45,7 +45,7 @@ Set `FACTORY_VERSION` before running the command to install a published tag inst
 The setup page collects the accounts the dashboard uses:
 
 1. **Modal** — connect a Modal Profile, or paste a token under **Advanced**. Launching a Development Sandbox needs it.
-2. **GitHub** — paste a token. Browser sign-in for GitHub is not available yet.
+2. **GitHub** — create an organization GitHub App through **Create GitHub App and continue** in **GitHub Organization Connection**, or import existing App credentials under the advanced disclosure. No GitHub token is pasted or stored.
 3. **Provider Sign-ins** — add an account for Codex, Claude, Antigravity, or OpenCode under **Providers** and sign it in, so sandboxes and runs can lease it.
 
 These are the same Connections, Providers, and Setup Checklist components a Factory Host uses, and the values live in the local `factory.db` and data directory. They never reach the landing page. Development Sandboxes still run on Modal.
@@ -105,7 +105,7 @@ software-factory upgrade --version <tag>
 
 The dashboard and backend are bound to `127.0.0.1`, so nothing outside the computer can call them. A few features need the backend to answer a callback:
 
-- GitHub App repository access for Development Sandboxes;
+- GitHub Organization Connection callbacks for Development Sandboxes and Trusted Device token fetches;
 - Trusted Device access through the backend (`FACTORY_PUBLIC_URL`);
 - any other feature that reads `FACTORY_PUBLIC_URL`.
 

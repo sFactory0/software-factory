@@ -128,6 +128,20 @@ def prepare_resource_plane_deploy_env(
         deploy_env["NEXT_PUBLIC_RESOURCES_COMMIT"] = resources_commit
 
     dotenv_map = parse_env_file(factory_root / ".env") if (factory_root / ".env").is_file() else {}
+    env_map = {**dotenv_map, **os.environ}
+    from sandbox.release_channel import official_release_mode, release_channel, resolve_release_for_deployment
+
+    if not local_build and official_release_mode(env_map):
+        channel = release_channel(env_map)
+        requested = commit.strip() if commit and len(commit.strip()) == 40 else None
+        release = resolve_release_for_deployment(env_map, commit=requested, channel=channel)
+        deploy_env.update({
+            "RESOURCES_WEB_IMAGE": release.manifest.images["resources-web"].reference,
+            "NEXT_PUBLIC_RESOURCES_COMMIT": release.manifest.commit,
+            "FACTORY_DEPLOYMENT_CHANNEL": "official-release",
+            "FACTORY_RELEASE_MANIFEST_URL": getattr(release, "manifest_url", ""),
+        })
+        return deploy_env
     if not local_build:
         prov_full = (
             resolve_host_software_factory_provenance(factory_root)
@@ -153,3 +167,18 @@ def prepare_resource_plane_deploy_env(
         )
         deploy_env.update(ghcr_registry_env(dotenv_map))
     return deploy_env
+
+
+def prepare_resource_plane_source(factory_root: Path, env_map: dict[str, str], commit: str | None, local_build: bool):
+    """Return (resource-plane source directory, temporary directory or None) for an official deploy."""
+    from sandbox.release_channel import official_release_mode, release_channel, resolve_release_for_deployment
+
+    if local_build or not official_release_mode(env_map):
+        return None, None
+    channel = release_channel(env_map)
+    requested = commit.strip() if commit and len(commit.strip()) == 40 else None
+    release = resolve_release_for_deployment(env_map, commit=requested, channel=channel)
+    source_tmp = tempfile.TemporaryDirectory(prefix="factory-resource-plane-release-")
+    extracted = Path(source_tmp.name) / "source"
+    channel.fetch_source(release, extracted)
+    return extracted / "resource-plane", source_tmp

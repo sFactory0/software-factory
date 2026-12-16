@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { useHostConfig } from "@/hooks/use-dashboard";
-import { githubAccess } from "@/lib/dashboard/connections";
+import { useGithubConnection } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
-import { useOptionalSettingsDrafts } from "./settings-drafts";
 
 const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
@@ -14,110 +12,97 @@ const button =
 const quiet = `${button} bg-surface-card border border-hairline text-ink hover:bg-canvas`;
 const primary = `${button} bg-primary hover:bg-primary-active text-on-primary`;
 
-const SOURCE = { imported: "Imported from the environment", saved: "Saved", default: "Built-in default" } as const;
+const STATE_LABELS: Record<string, string> = {
+  not_connected: "Not connected",
+  pending_manifest: "GitHub App setup pending",
+  pending_install: "Installation pending",
+  connected: "Connected",
+  error: "Needs attention",
+};
+
+const SELECTION_LABELS: Record<string, string> = {
+  all: "All repositories",
+  selected: "Selected repositories",
+};
+
+const PERMISSION_LABELS: Record<string, string> = {
+  metadata: "Metadata: Read",
+  contents: "Contents: Read and write",
+  workflows: "Workflows: Read and write",
+  issues: "Issues: Read and write",
+  pull_requests: "Pull requests: Read and write",
+};
 
 /**
- * GitHub access (ADR 0130, decision 6): the runtime token, verified with GitHub before it is stored and
- * never shown again, and the organization. The deployment copies in `.env` are separate.
+ * GitHub Organization Connection (ADR 0219): one per-Factory GitHub App registered through
+ * GitHub's App Manifest flow or imported from existing App credentials, installed on one
+ * organization. Runtime repository access uses short-lived installation tokens; the private key
+ * stays on the Factory Host and is never returned.
  */
 export function GitHubAccessCard() {
-  const hostConfig = useHostConfig();
-  const drafts = useOptionalSettingsDrafts();
-  const { status, load } = hostConfig;
-  const { token, organization, appId, installationId, privateKey } = githubAccess(hostConfig);
-  const [localTokenDraft, setLocalTokenDraft] = useState("");
-  const [localOrgDraft, setLocalOrgDraft] = useState<string | null>(null);
-  const [localAppIdDraft, setLocalAppIdDraft] = useState("");
-  const [localInstallationDraft, setLocalInstallationDraft] = useState("");
-  const [localAppKeyDraft, setLocalAppKeyDraft] = useState("");
-  const [busy, setBusy] = useState<"token" | "remove-token" | "org" | "app-id" | "app-installation" | "app-key" | "remove-key" | null>(null);
-  const [errors, setErrors] = useState<{ token?: string; org?: string; appId?: string; installation?: string; key?: string }>({});
-  const tokenDraft = drafts ? (drafts.secretValues.gh_token ?? "") : localTokenDraft;
-  const setTokenDraft = (value: string) =>
-    drafts ? drafts.setSecretValue("gh_token", value) : setLocalTokenDraft(value);
-  const orgDraft = drafts ? ("gh_org_name" in drafts.hostValues ? drafts.hostValues.gh_org_name : null) : localOrgDraft;
-  const setOrgDraft = (value: string | null) =>
-    drafts ? drafts.setHostValue("gh_org_name", value) : setLocalOrgDraft(value);
-  const orgShown = orgDraft ?? organization?.value ?? "";
-  const orgDirty = orgShown.trim() !== "" && orgShown.trim() !== (organization?.value ?? "");
-  const appIdDraft = drafts
-    ? (drafts.hostValues.github_app_id ?? appId?.value ?? "")
-    : localAppIdDraft;
-  const setAppIdDraft = (value: string | null) =>
-    drafts ? drafts.setHostValue("github_app_id", value) : setLocalAppIdDraft(value ?? "");
-  const installationDraft = drafts
-    ? (drafts.hostValues.github_app_installation_id ?? installationId?.value ?? "")
-    : localInstallationDraft;
-  const setInstallationDraft = (value: string | null) =>
-    drafts
-      ? drafts.setHostValue("github_app_installation_id", value)
-      : setLocalInstallationDraft(value ?? "");
-  const appKeyDraft = drafts ? (drafts.secretValues.github_app_private_key ?? "") : localAppKeyDraft;
-  const setAppKeyDraft = (value: string) => {
-    if (drafts) drafts.setSecretValue("github_app_private_key", value);
-    else setLocalAppKeyDraft(value);
-  };
-  const appIdDirty = appIdDraft.trim() !== (appId?.value ?? "");
-  const installationDirty = installationDraft.trim() !== (installationId?.value ?? "");
+  const github = useGithubConnection();
+  const { status, view, manifestForm, notice } = github;
+  const [accountType, setAccountType] = useState<"organization" | "user">("organization");
+  const [organization, setOrganization] = useState("");
+  const [busy, setBusy] = useState<"connect" | "verify" | "remove" | "import" | null>(null);
+  const [error, setError] = useState("");
+  const [redirectNotice, setRedirectNotice] = useState("");
+  const [appId, setAppId] = useState("");
+  const [installationId, setInstallationId] = useState("");
+  const [privateKey, setPrivateKey] = useState("");
+  const manifestFormRef = useRef<HTMLFormElement>(null);
 
-  async function saveToken() {
-    setBusy("token");
-    setErrors((e) => ({ ...e, token: undefined }));
-    const outcome = await hostConfig.save("gh_token", tokenDraft.trim());
-    if (outcome.ok) setTokenDraft("");
-    else setErrors((e) => ({ ...e, token: outcome.error }));
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const outcome = params.get("github_app");
+    const detail = params.get("github_app_error");
+    if (outcome === "connected") setRedirectNotice("GitHub organization connected. The GitHub App installation is verified.");
+    else if (outcome === "error") setRedirectNotice(detail || "GitHub App connection failed. Try again.");
+  }, []);
+
+  useEffect(() => {
+    if (!manifestForm) return;
+    const form = manifestFormRef.current;
+    if (form && typeof form.submit === "function") form.submit();
+  }, [manifestForm]);
+
+  const connection = view?.connection ?? null;
+  const connected = connection?.state === "connected";
+  const busyAny = busy !== null;
+
+  async function connect() {
+    setBusy("connect");
+    setError("");
+    const outcome = await github.startManifest(accountType, organization);
+    if (!outcome.ok) setError(outcome.error);
     setBusy(null);
   }
 
-  async function removeToken() {
-    setBusy("remove-token");
-    setErrors((e) => ({ ...e, token: undefined }));
-    const outcome = await hostConfig.remove("gh_token");
-    if (!outcome.ok) setErrors((e) => ({ ...e, token: outcome.error }));
+  async function verify() {
+    setBusy("verify");
+    setError("");
+    const outcome = await github.verify();
+    if (!outcome.ok) setError(outcome.error);
     setBusy(null);
   }
 
-  async function saveOrg() {
-    setBusy("org");
-    setErrors((e) => ({ ...e, org: undefined }));
-    const outcome = await hostConfig.save("gh_org_name", orgShown.trim());
-    if (outcome.ok) setOrgDraft(null);
-    else setErrors((e) => ({ ...e, org: outcome.error }));
+  async function remove() {
+    setBusy("remove");
+    setError("");
+    const outcome = await github.remove();
+    if (!outcome.ok && outcome.error !== "Cancelled.") setError(outcome.error);
     setBusy(null);
   }
 
-  async function saveAppId() {
-    setBusy("app-id");
-    setErrors((e) => ({ ...e, appId: undefined }));
-    const outcome = await hostConfig.save("github_app_id", appIdDraft.trim());
-    if (outcome.ok) setAppIdDraft(null);
-    else setErrors((e) => ({ ...e, appId: outcome.error }));
-    setBusy(null);
-  }
-
-  async function saveInstallation() {
-    setBusy("app-installation");
-    setErrors((e) => ({ ...e, installation: undefined }));
-    const outcome = await hostConfig.save("github_app_installation_id", installationDraft.trim());
-    if (outcome.ok) setInstallationDraft(null);
-    else setErrors((e) => ({ ...e, installation: outcome.error }));
-    setBusy(null);
-  }
-
-  async function saveAppKey() {
-    setBusy("app-key");
-    setErrors((e) => ({ ...e, key: undefined }));
-    const outcome = await hostConfig.save("github_app_private_key", appKeyDraft.trim());
-    if (outcome.ok) setAppKeyDraft("");
-    else setErrors((e) => ({ ...e, key: outcome.error }));
-    setBusy(null);
-  }
-
-  async function removeAppKey() {
-    setBusy("remove-key");
-    setErrors((e) => ({ ...e, key: undefined }));
-    const outcome = await hostConfig.remove("github_app_private_key");
-    if (!outcome.ok) setErrors((e) => ({ ...e, key: outcome.error }));
+  async function importApp() {
+    setBusy("import");
+    setError("");
+    const outcome = await github.importApp(appId, installationId, privateKey);
+    if (outcome.ok) {
+      setAppId("");
+      setInstallationId("");
+      setPrivateKey("");
+    } else setError(outcome.error);
     setBusy(null);
   }
 
@@ -127,128 +112,211 @@ export function GitHubAccessCard() {
       className="bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 scroll-mt-4"
     >
       <div>
-        <h4 className="text-base font-semibold text-ink">GitHub access</h4>
+        <h4 className="text-base font-semibold text-ink">GitHub Organization Connection</h4>
         <p className="text-xs sm:text-sm text-muted">
-          Used by the Repository Catalog, Issues, repository clones, and the Caddy backup in the Central Config Store. The
-          token is checked with GitHub before it is saved and is never shown again. Deployments use their own copy in{" "}
-          <code>.env</code>.
+          One GitHub App per Factory Host gives the Repository Catalog, Issues, pull requests, clones, and launch
+          workflows short-lived installation access to the selected repositories of one organization. The App private
+          key stays on the Factory Host and is never shown again. Development Sandboxes receive only a one-repository
+          Launch Capability.
         </p>
       </div>
-      {status === "idle" && <p className="text-sm text-muted">Loading GitHub access…</p>}
+
+      {status === "idle" && <p className="text-sm text-muted">Loading GitHub Organization Connection…</p>}
       {status === "unavailable" && (
         <div role="alert" className="space-y-2 text-xs sm:text-sm text-error">
-          <p>GitHub access could not be loaded from the Factory Backend.</p>
-          <button type="button" className={quiet} onClick={() => void load()}>
+          <p>GitHub Organization Connection could not be loaded from the Factory Backend.</p>
+          <button type="button" className={quiet} onClick={() => void github.load()}>
             Try again
           </button>
         </div>
       )}
-      {status === "ready" && (
+
+      {status === "ready" && view && connection && (
         <div className="space-y-5">
-          <div className="space-y-2">
-            <label htmlFor="settings-github-token" className="block text-sm font-semibold text-ink">
-              GitHub token
-            </label>
-            <p className="text-xs text-muted" data-github-token-state={token?.configured ? "saved" : "missing"}>
-              {token?.configured ? (
-                <>
-                  Saved token <span className="font-mono text-ink">{token.hint}</span>
-                  {token.source ? ` · ${SOURCE[token.source]}` : ""}
-                  {token.updated_at ? ` · ${formatDate(token.updated_at)}` : ""}. Paste a new one to replace it.
-                </>
-              ) : (
-                "No token saved."
-              )}
-            </p>
-            <input
-              id="settings-github-token"
-              type="password"
-              className={`${field} font-mono`}
-              value={tokenDraft}
-              placeholder="ghp_… or github_pat_…"
-              spellCheck={false}
-              autoComplete="new-password"
-              onChange={(e) => setTokenDraft(e.target.value)}
-            />
-            <div className="flex flex-col sm:flex-row gap-2">
-              <button
-                type="button"
-                id="settings-github-token-save"
-                className={primary}
-                disabled={busy !== null || !tokenDraft.trim()}
-                onClick={() => void saveToken()}
-              >
-                {busy === "token" && <Loader2 className="w-4 h-4 animate-spin" />}
-                {busy === "token" ? "Verifying with GitHub…" : token?.configured ? "Verify and replace" : "Verify and save"}
-              </button>
-              {token?.configured && (
-                <button
-                  type="button"
-                  id="settings-github-token-remove"
-                  className={quiet}
-                  disabled={busy !== null}
-                  onClick={() => void removeToken()}
-                >
-                  {busy === "remove-token" ? "Removing…" : "Remove token"}
-                </button>
-              )}
-            </div>
-            {errors.token && (
-              <p role="alert" className="text-xs text-error break-words">
-                {errors.token}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2">
-            <label htmlFor="settings-github-org" className="block text-sm font-semibold text-ink">
-              GitHub organization
-            </label>
-            <p className="text-xs text-muted">
-              The organization or user whose repositories the factory lists, and the owner of a bare repository name.
-            </p>
-            <input
-              id="settings-github-org"
-              className={field}
-              value={orgShown}
-              placeholder="acme"
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(e) => setOrgDraft(e.target.value)}
-            />
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <button
-                type="button"
-                id="settings-github-org-save"
-                className={primary}
-                disabled={busy !== null || !orgDirty}
-                onClick={() => void saveOrg()}
-              >
-                {busy === "org" && <Loader2 className="w-4 h-4 animate-spin" />}
-                {busy === "org" ? "Saving…" : "Save"}
-              </button>
-              <span className="text-xs text-muted sm:ml-auto">
-                {organization?.source ? SOURCE[organization.source] : "Not set"}
-                {organization?.updated_at ? ` · ${formatDate(organization.updated_at)}` : ""}
+          <div
+            className="rounded-xl border border-hairline bg-canvas p-3 sm:p-4 space-y-2"
+            data-github-connection-state={view.state}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-ink">
+                {connected ? "Connected organization" : STATE_LABELS[view.state] ?? view.state}
+              </span>
+              <span className="inline-flex items-center rounded-full border border-hairline px-2 py-0.5 text-[11px] font-medium text-muted">
+                {STATE_LABELS[view.state] ?? view.state}
               </span>
             </div>
-            {errors.org && (
-              <p role="alert" className="text-xs text-error break-words">
-                {errors.org}
+            {connection.organization && (
+              <p className="text-sm text-ink">
+                Organization: <span className="font-mono" data-github-connection-org={connection.organization}>{connection.organization}</span>
               </p>
             )}
+            {connection.app_slug && (
+              <p className="text-xs text-muted">
+                GitHub App: <span className="font-mono">{connection.app_slug}</span>
+                {connection.app_id ? ` · App ID ${connection.app_id}` : ""}
+                {connection.installation_id ? ` · Installation ${connection.installation_id}` : ""}
+              </p>
+            )}
+            {connection.repository_selection && (
+              <p className="text-xs text-muted">
+                Repository access: {SELECTION_LABELS[connection.repository_selection] ?? connection.repository_selection}
+                {connection.repositories_count !== null ? ` (${connection.repositories_count} repositories)` : ""}
+              </p>
+            )}
+            {Object.keys(connection.permissions).length > 0 && (
+              <p className="text-xs text-muted">
+                Permissions: {Object.entries(connection.permissions)
+                  .map(([key, value]) => PERMISSION_LABELS[key] ?? `${key}: ${value}`)
+                  .join(" · ")}
+              </p>
+            )}
+            {connection.verified_at && (
+              <p className="text-xs text-muted">Verified {formatDate(connection.verified_at)}</p>
+            )}
+            {(connection.error || view.error) && (
+              <p role="alert" className="text-xs text-error break-words">
+                {connection.error || view.error}
+              </p>
+            )}
+            {view.pending_flow && (
+              <div className="rounded-lg border border-primary/30 bg-primary/10 p-2 text-xs text-ink space-y-1">
+                <p>
+                  {view.pending_flow.phase === "install"
+                    ? `Install the created GitHub App on ${view.pending_flow.organization ?? "your organization"}.`
+                    : "A GitHub App setup is pending. Finish it on GitHub or restart the connection."}
+                </p>
+                {view.pending_flow.install_url && (
+                  <a className="text-primary hover:underline" href={view.pending_flow.install_url}>
+                    Continue installation on GitHub
+                  </a>
+                )}
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                id="github-connection-verify"
+                className={primary}
+                disabled={busyAny}
+                onClick={() => void verify()}
+              >
+                {busy === "verify" && <Loader2 className="w-4 h-4 animate-spin" />}
+                {busy === "verify" ? "Verifying…" : "Verify connection"}
+              </button>
+              <button
+                type="button"
+                id="github-connection-reconnect"
+                className={quiet}
+                disabled={busyAny}
+                onClick={() => {
+                  setOrganization(connection.organization ?? organization);
+                  setAccountType(connection.organization ? "organization" : "user");
+                  void connect();
+                }}
+              >
+                {busy === "connect" && <Loader2 className="w-4 h-4 animate-spin" />}
+                {busy === "connect" ? "Starting…" : "Reconnect"}
+              </button>
+              <button
+                type="button"
+                id="github-connection-remove"
+                className={quiet}
+                disabled={busyAny}
+                onClick={() => void remove()}
+              >
+                {busy === "remove" ? "Removing…" : "Remove connection"}
+              </button>
+            </div>
           </div>
+
+          {view.pending_cleanup.length > 0 && (
+            <div id="github-connection-cleanup" className="rounded-xl border border-warning/40 bg-warning/10 p-3 space-y-1">
+              <p className="text-xs font-semibold text-ink">Pending launch access cleanup</p>
+              {view.pending_cleanup.map((item) => (
+                <p key={item.id} className="text-xs text-muted break-words">
+                  {item.repository} · sandbox {item.sandbox_id} · pending until GitHub accepts revocation or tokens expire.
+                </p>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-3 rounded-xl border border-hairline bg-canvas p-3 sm:p-4">
             <div>
-              <h5 className="text-sm font-semibold text-ink">Sandbox repository access</h5>
+              <p className="text-sm font-semibold text-ink">Create or replace the GitHub App</p>
               <p className="text-xs text-muted">
-                A Factory-owned GitHub App gives an OpenShell sandbox read and write access to exactly one repository.
-                Create an App with <strong>Contents: Read and write</strong> and <strong>Metadata: Read-only</strong>,
-                install it on the organization, then save its App ID, installation ID, and private key here. Pushes
-                still follow the repository&apos;s branch protection. The key stays on the Factory Host and is never
-                given to a sandbox.
+                GitHub shows the App Manifest with these permissions: Metadata read; Contents, Workflows, Issues, and
+                Pull requests read and write. Install it on the target organization and select its repositories.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <label htmlFor="github-connection-account-type" className="block text-xs font-semibold text-ink">
+                  Create the App under
+                </label>
+                <select
+                  id="github-connection-account-type"
+                  className={field}
+                  value={accountType}
+                  onChange={(e) => setAccountType(e.target.value as "organization" | "user")}
+                >
+                  <option value="organization">Organization</option>
+                  <option value="user">Personal account</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="github-connection-organization" className="block text-xs font-semibold text-ink">
+                  Target organization
+                </label>
+                <input
+                  id="github-connection-organization"
+                  className={field}
+                  value={organization}
+                  placeholder="acme"
+                  spellCheck={false}
+                  autoComplete="off"
+                  onChange={(e) => setOrganization(e.target.value)}
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              id="github-connection-connect"
+              className={primary}
+              disabled={busyAny || (accountType === "organization" && !organization.trim())}
+              onClick={() => void connect()}
+            >
+              {busy === "connect" && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy === "connect" ? "Preparing GitHub…" : "Create GitHub App and continue"}
+            </button>
+            {manifestForm && (
+              <form
+                ref={manifestFormRef}
+                action={manifestForm.manifest_url}
+                method="post"
+                className="space-y-2"
+              >
+                <input type="hidden" name="manifest" value={JSON.stringify(manifestForm.manifest)} />
+                <input type="hidden" name="state" value={manifestForm.state} />
+                <p className="text-xs text-muted">
+                  If GitHub did not open automatically, use{" "}
+                  <button type="submit" className="text-primary underline">
+                    Continue to GitHub
+                  </button>
+                  .
+                </p>
+              </form>
+            )}
+          </div>
+
+          <details id="github-connection-advanced" className="rounded-xl border border-hairline bg-canvas p-3 sm:p-4">
+            <summary className="cursor-pointer text-sm font-semibold text-ink">
+              Advanced: import existing GitHub App credentials
+            </summary>
+            <p className="text-xs text-muted mt-2">
+              Recovery or migration path for an App already created with the required permissions and installed on the
+              organization. The credentials are verified with GitHub before they are stored.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 mt-3">
               <div className="space-y-2">
                 <label htmlFor="settings-github-app-id" className="block text-xs font-semibold text-ink">
                   App ID
@@ -256,27 +324,13 @@ export function GitHubAccessCard() {
                 <input
                   id="settings-github-app-id"
                   className={field}
-                  value={appIdDraft}
+                  value={appId}
                   placeholder="123456"
                   inputMode="numeric"
                   spellCheck={false}
                   autoComplete="off"
-                  onChange={(e) => setAppIdDraft(e.target.value)}
+                  onChange={(e) => setAppId(e.target.value)}
                 />
-                <button
-                  type="button"
-                  id="settings-github-app-id-save"
-                  className={quiet}
-                  disabled={busy !== null || !appIdDirty}
-                  onClick={() => void saveAppId()}
-                >
-                  {busy === "app-id" ? "Saving…" : appId?.configured ? "Replace App ID" : "Save App ID"}
-                </button>
-                {errors.appId && (
-                  <p role="alert" className="text-xs text-error break-words">
-                    {errors.appId}
-                  </p>
-                )}
               </div>
               <div className="space-y-2">
                 <label htmlFor="settings-github-app-installation" className="block text-xs font-semibold text-ink">
@@ -285,81 +339,54 @@ export function GitHubAccessCard() {
                 <input
                   id="settings-github-app-installation"
                   className={field}
-                  value={installationDraft}
+                  value={installationId}
                   placeholder="12345678"
                   inputMode="numeric"
                   spellCheck={false}
                   autoComplete="off"
-                  onChange={(e) => setInstallationDraft(e.target.value)}
+                  onChange={(e) => setInstallationId(e.target.value)}
                 />
-                <button
-                  type="button"
-                  id="settings-github-app-installation-save"
-                  className={quiet}
-                  disabled={busy !== null || !installationDirty}
-                  onClick={() => void saveInstallation()}
-                >
-                  {busy === "app-installation"
-                    ? "Saving…"
-                    : installationId?.configured
-                      ? "Replace installation ID"
-                      : "Save installation ID"}
-                </button>
-                {errors.installation && (
-                  <p role="alert" className="text-xs text-error break-words">
-                    {errors.installation}
-                  </p>
-                )}
               </div>
             </div>
-            <div className="space-y-2">
-              <label htmlFor="settings-github-app-key" className="block text-xs font-semibold text-ink">
-                Private key
-              </label>
-              <p className="text-xs text-muted" data-github-app-key-state={privateKey?.configured ? "saved" : "missing"}>
-                {privateKey?.configured
-                  ? `Saved key ${privateKey.hint ?? ""}${privateKey.updated_at ? ` · ${formatDate(privateKey.updated_at)}` : ""}.`
-                  : "No private key saved. Save the App ID and installation ID first."}
-              </p>
-              <textarea
-                id="settings-github-app-key"
-                className={`${field} font-mono min-h-24`}
-                value={appKeyDraft}
-                placeholder="-----BEGIN RSA PRIVATE KEY-----…"
-                spellCheck={false}
-                autoComplete="new-password"
-                onChange={(e) => setAppKeyDraft(e.target.value)}
-              />
-              <div className="flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  id="settings-github-app-key-save"
-                  className={primary}
-                  disabled={busy !== null || !appKeyDraft.trim()}
-                  onClick={() => void saveAppKey()}
-                >
-                  {busy === "app-key" && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {busy === "app-key" ? "Verifying with GitHub…" : privateKey?.configured ? "Verify and replace" : "Verify and save"}
-                </button>
-                {privateKey?.configured && (
-                  <button
-                    type="button"
-                    id="settings-github-app-key-remove"
-                    className={quiet}
-                    disabled={busy !== null}
-                    onClick={() => void removeAppKey()}
-                  >
-                    {busy === "remove-key" ? "Removing…" : "Remove key"}
-                  </button>
-                )}
-              </div>
-              {errors.key && (
-                <p role="alert" className="text-xs text-error break-words">
-                  {errors.key}
-                </p>
-              )}
-            </div>
-          </div>
+            <label htmlFor="settings-github-app-key" className="block text-xs font-semibold text-ink mt-3">
+              Private key
+            </label>
+            <textarea
+              id="settings-github-app-key"
+              className={`${field} font-mono min-h-24 mt-1`}
+              value={privateKey}
+              placeholder="-----BEGIN RSA PRIVATE KEY-----…"
+              spellCheck={false}
+              autoComplete="new-password"
+              onChange={(e) => setPrivateKey(e.target.value)}
+            />
+            <button
+              type="button"
+              id="settings-github-app-key-save"
+              className={primary}
+              disabled={busyAny || !appId.trim() || !installationId.trim() || !privateKey.trim()}
+              onClick={() => void importApp()}
+            >
+              {busy === "import" && <Loader2 className="w-4 h-4 animate-spin" />}
+              {busy === "import" ? "Verifying with GitHub…" : "Verify and import"}
+            </button>
+          </details>
+
+          {redirectNotice && (
+            <p role="status" className="text-xs text-muted">
+              {redirectNotice}
+            </p>
+          )}
+          {notice && (
+            <p role="status" className="text-xs text-muted">
+              {notice}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="text-xs text-error break-words">
+              {error}
+            </p>
+          )}
         </div>
       )}
     </section>

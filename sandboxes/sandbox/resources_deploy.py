@@ -192,17 +192,20 @@ def execute_resources_deploy(
         update(append_logs=[redact_deploy_log_line(message, secret_values)])
 
     try:
+        from sandbox.release_channel import (
+            official_release_mode, release_channel, release_image_vars_for,
+            resolve_release_for_deployment,
+        )
+
         values = config_fn()
         secret_values = [v for v in values.values() if isinstance(v, str) and len(v) >= 8]
+        official = official_release_mode(values)
         required = (
-            "GH_TOKEN",
-            "GH_ORG_NAME",
-            "WEB_UI_USERNAME",
-            "WEB_UI_PASSWORD",
-            host_ssh.HOST,
-            host_ssh.PRIVATE_KEY,
+            "WEB_UI_USERNAME", "WEB_UI_PASSWORD", host_ssh.HOST, host_ssh.PRIVATE_KEY,
             "APPS_BASE_DOMAIN",
         )
+        if not official:
+            required = ("GH_TOKEN", "GH_ORG_NAME", *required)
         missing = [key for key in required if not host_ssh.setting(values, key).strip()]
         if missing:
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
@@ -264,13 +267,22 @@ def execute_resources_deploy(
                 status="building",
                 current_label=f"Preparing GHCR image & syncing Resources Dashboard ({record.commit_short})",
             )
-            image_vars = ensure_images_fn(
-                "resource-plane",
-                record.commit,
-                gh_token=values["GH_TOKEN"],
-                env=values,
-                log=log,
-            )
+            if official:
+                release = resolve_release_for_deployment(
+                    values, commit=record.commit, channel=release_channel(values)
+                )
+                image_vars = release_image_vars_for(release)
+                image_vars = {"RESOURCES_WEB_IMAGE": image_vars["RESOURCES_WEB_IMAGE"]}
+                deployed_commit = release.manifest.commit
+            else:
+                image_vars = ensure_images_fn(
+                    "resource-plane",
+                    record.commit,
+                    gh_token=values["GH_TOKEN"],
+                    env=values,
+                    log=log,
+                )
+                deployed_commit = record.commit
             if not sync_fn(vps_config, source_dir=rp_source):
                 raise RuntimeError("Failed synchronizing resource-plane/ files to VPS.")
             log(f"Synchronized resource-plane/ to {vps_config.remote_dir} (preserving .env and .data/).")
@@ -282,8 +294,8 @@ def execute_resources_deploy(
             deploy_env = {
                 "WEB_UI_USERNAME": values["WEB_UI_USERNAME"],
                 "WEB_UI_PASSWORD": values["WEB_UI_PASSWORD"],
-                "NEXT_PUBLIC_RESOURCES_COMMIT": record.commit,
-                **ghcr_registry_env(values),
+                "NEXT_PUBLIC_RESOURCES_COMMIT": deployed_commit,
+                **({} if official else ghcr_registry_env(values)),
                 **image_vars,
             }
             code, output = remote_deploy_fn(

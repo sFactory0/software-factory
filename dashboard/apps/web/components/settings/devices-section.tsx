@@ -175,7 +175,8 @@ function DeviceCard({
           <h5 id={`remove-title-${device.id}`} className="font-medium text-ink">Remove {device.name}?</h5>
           <p className="text-sm text-muted">
             Factory deletes the SSH key and GitHub configuration it installed on the device and removes the device&apos;s
-            key from the Factory Host. The shared GitHub token and the device&apos;s T3 connection are not revoked.
+            key from the Factory Host. The GitHub Organization Connection and the device&apos;s T3 connection are not
+            revoked.
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -255,7 +256,7 @@ export function DevicesSection() {
         )}
         {available && !available.github && (
           <p role="alert" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm text-warning">
-            Save GitHub access in Connections before installing access.
+            Connect a GitHub Organization in Connections before installing access.
           </p>
         )}
 
@@ -315,8 +316,9 @@ export function DevicesSection() {
               </ul>
             </div>
             <p className="text-xs text-muted">
-              The device generates its own keys. Factory sends the GitHub token over HTTPS encrypted to that device&apos;s
-              key, so the terminal transcript never carries a reusable credential.
+              The device generates its own keys. Factory installs the GitHub Organization Connection and the confirmed
+              host key in a bundle encrypted to that device&apos;s key; the device fetches short-lived GitHub tokens on
+              demand, so the terminal transcript carries no reusable credential and no broad token is stored on disk.
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
               <button

@@ -5,7 +5,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("section=connections"),
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
-import type { HostConfigItem, ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
+import type { GitHubConnectionView, HostConfigItem, ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
 import BuilderPage from "@/app/page";
 import ScratchpadPage from "@/app/scratchpad/page";
 import SettingsPage from "@/app/settings/page";
@@ -13,6 +13,7 @@ import { createDashboard } from "@/lib/dashboard";
 import { initialDraft } from "@/lib/dashboard/builder/draft";
 import type { ModalProfilesState } from "@/lib/dashboard/connections";
 import type { HostConfigState } from "@/lib/dashboard/host-config";
+import type { GithubConnectionState } from "@/lib/dashboard/github-connection";
 import { renderWithDashboard } from "./support/render";
 
 const item = (key: string, patch: Partial<HostConfigItem> = {}): HostConfigItem => ({
@@ -40,13 +41,41 @@ const profile = (name: string, patch: Partial<StoredModalProfile> = {}): StoredM
 
 const empty = (): HostConfigState => ({
   status: "ready",
-  settings: [item("git_name", { label: "Git name" }), item("gh_org_name", { label: "GitHub organization", type: "github-org" })],
-  credentials: [item("gh_token", { label: "GitHub token", type: "github-token", secret: true, exportable: false, hint: null })],
+  settings: [item("git_name", { label: "Git name" })],
+  credentials: [],
 });
 const connected = (): HostConfigState => ({
   status: "ready",
-  settings: [item("git_name"), item("gh_org_name", { configured: true, source: "imported", value: "acme", updated_at: "2026-12-01T09:00:00Z" })],
-  credentials: [item("gh_token", { secret: true, exportable: false, configured: true, source: "saved", hint: "…wxyz", updated_at: "2026-12-01T09:30:00Z" })],
+  settings: [item("git_name")],
+  credentials: [],
+});
+const githubView = (state: GitHubConnectionView["state"]): GitHubConnectionView => ({
+  configured: state === "connected",
+  state,
+  connection: {
+    state,
+    organization: state === "connected" ? "acme" : null,
+    app_id: state === "connected" ? "123" : null,
+    app_slug: state === "connected" ? "sf-app" : null,
+    installation_id: state === "connected" ? "456" : null,
+    repository_selection: state === "connected" ? "selected" : null,
+    permissions: state === "connected" ? { metadata: "read", contents: "write" } : {},
+    repositories_count: state === "connected" ? 5 : null,
+    verified_at: state === "connected" ? "2026-12-16T10:00:00Z" : null,
+    error: state === "error" ? "Reconnect the GitHub App." : null,
+    updated_at: null,
+  },
+  pending_flow: null,
+  pending_cleanup: [],
+  error: state === "error" ? "Reconnect the GitHub App." : null,
+  settings: [],
+  private_key: { ...item("github_app_private_key", { secret: true, exportable: false }), label: "GitHub App private key", type: "github-app-private-key" },
+});
+const githubState = (state: GitHubConnectionView["state"] = "not_connected") => ({
+  status: "ready" as const,
+  view: githubView(state),
+  manifestForm: null,
+  notice: "",
 });
 const modal = (patch: Partial<ModalProfilesState> = {}): ModalProfilesState => ({ profiles: [], defaultName: null, status: "ready", login: null, ...patch });
 const login = (patch: Partial<ModalLoginAttempt> = {}): ModalLoginAttempt => ({
@@ -63,23 +92,29 @@ const login = (patch: Partial<ModalLoginAttempt> = {}): ModalLoginAttempt => ({
 
 // The Builder starts with a prompt, so only a missing Connection can be what disables Create App.
 const builder = { draft: { ...initialDraft(), prompt: "Build a habit tracker" } };
-const render = (page: () => unknown, hostConfig: HostConfigState, connections: ModalProfilesState) =>
-  renderWithDashboard(createElement(page as never), createDashboard({ initial: { hostConfig, connections, builder } }));
+const render = (page: () => unknown, hostConfig: HostConfigState, connections: ModalProfilesState, github: Partial<GithubConnectionState> = githubState()) =>
+  renderWithDashboard(createElement(page as never), createDashboard({ initial: {
+    hostConfig, connections, builder, githubConnection: github,
+  } }));
 const control = (html: string, id: string) =>
-  html.match(new RegExp(`<(?:input|textarea|button|summary|a)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+  html.match(new RegExp(`<(?:input|textarea|button|select|summary|a)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 
 describe("Connections section", () => {
-  it("with nothing configured loads, offers to add a profile and a token, and shows no secret", () => {
+  it("with nothing configured loads, offers to add a profile and a GitHub Organization Connection, and shows no secret", () => {
     const html = render(SettingsPage, empty(), modal());
     expect(html).toContain("No Modal Profile yet");
     expect(control(html, "modal-profile-connect")).toContain('disabled=""');
     expect(html).toContain("Advanced: paste a token instead");
     expect(control(html, "modal-profile-new-save")).toContain('disabled=""');
-    expect(html).toContain("No token saved.");
-    expect(control(html, "settings-github-token")).toContain('type="password"');
-    expect(control(html, "settings-github-token-save")).toContain('disabled=""');
-    expect(control(html, "settings-github-token-remove")).toBe("");
     expect(control(html, "modal-profile-new-token-secret")).toContain('type="password"');
+    expect(html).toContain("GitHub Organization Connection");
+    expect(html).toContain('data-github-connection-state="not_connected"');
+    expect(control(html, "github-connection-account-type")).not.toBe("");
+    expect(control(html, "github-connection-organization")).not.toBe("");
+    expect(control(html, "github-connection-connect")).toContain('disabled=""');
+    expect(html).not.toContain('id="settings-github-token"');
+    expect(html).not.toContain("gh_token");
+    expect(html).toContain("Advanced: import existing GitHub App credentials");
   });
 
   it("lists stored profiles with the default marked, masked hints, and per-profile actions", () => {
@@ -120,19 +155,33 @@ describe("Connections section", () => {
     expect(control(html, "modal-login-cancel")).toBe("");
   });
 
-  it("shows the saved GitHub token only as a hint and the organization as a value", () => {
-    const html = render(SettingsPage, connected(), modal());
-    expect(html).toContain("Saved token");
-    expect(html).toContain("…wxyz");
-    expect(control(html, "settings-github-org")).toContain('value="acme"');
-    expect(control(html, "settings-github-token")).toContain('value=""');
-    expect(control(html, "settings-github-token-remove")).not.toBe("");
+  it("shows the connected organization, repository selection, permissions, and verify/reconnect/remove actions", () => {
+    const html = render(SettingsPage, connected(), modal(), githubState("connected"));
+    expect(html).toContain("Connected organization");
+    expect(html).toContain('data-github-connection-state="connected"');
+    expect(html).toContain('data-github-connection-org="acme"');
+    expect(html).toContain("Selected repositories (5 repositories)");
+    expect(html).toContain("Contents: Read and write");
+    expect(control(html, "github-connection-verify")).not.toBe("");
+    expect(control(html, "github-connection-reconnect")).not.toBe("");
+    expect(control(html, "github-connection-remove")).not.toBe("");
+    expect(html).toContain('id="settings-github-app-id"');
+    expect(html).toContain('id="settings-github-app-installation"');
+    expect(html).toContain('id="settings-github-app-key"');
+    expect(html).not.toContain("Saved token");
   });
 
-  it("does not list the GitHub organization a second time under General's host defaults", () => {
-    const html = render(SettingsPage, empty(), modal());
-    expect(html).not.toContain('id="settings-host-gh_org_name"');
-    expect(html).toContain('id="settings-github-org"');
+  it("shows connection errors and cleanup pending warnings without returning credentials", () => {
+    const disconnected = githubState("error");
+    disconnected.view = { ...disconnected.view!, pending_cleanup: [{
+      id: "cred-1", repository: "acme/private", sandbox_id: "sb-1", backend: "modal",
+      expires_at: "2026-12-20T00:00:00Z", revoked: true, cleanup_pending: true, created_at: "2026-12-16T00:00:00Z",
+    }] };
+    const html = render(SettingsPage, connected(), modal(), disconnected);
+    expect(html).toContain("Needs attention");
+    expect(html).toContain("Reconnect the GitHub App.");
+    expect(html).toContain('id="github-connection-cleanup"');
+    expect(html).toContain("acme/private");
   });
 
   it("says so, and offers a retry, when Modal Profiles cannot be loaded", () => {
@@ -144,7 +193,7 @@ describe("Connections section", () => {
 
 describe("gated features with nothing configured", () => {
   it("the Builder loads, shows the Setup Checklist items, disables Create App, and says what is missing", () => {
-    const html = render(BuilderPage, empty(), modal());
+    const html = render(BuilderPage, empty(), modal(), githubState("not_connected"));
     expect(html).toContain('data-checklist-item="modal-profile"');
     expect(html).toContain('data-checklist-item="github"');
     expect(html).toContain("Add a Modal Profile");
@@ -156,13 +205,13 @@ describe("gated features with nothing configured", () => {
   });
 
   it("the Scratchpad says GitHub is not connected", () => {
-    const html = render(ScratchpadPage, empty(), modal({ profiles: [profile("work", { default: true })] }));
+    const html = render(ScratchpadPage, empty(), modal({ profiles: [profile("work", { default: true })] }), githubState("not_connected"));
     expect(html).toContain('data-blocked-feature="scratchpad-issues"');
-    expect(html).toMatch(/GitHub token and your GitHub organization/);
+    expect(html).toMatch(/GitHub Organization Connection/);
   });
 
   it("nothing is gated, and no checklist item shows, once both Connections exist", () => {
-    const html = render(BuilderPage, connected(), modal({ defaultName: "work", profiles: [profile("work", { default: true })] }));
+    const html = render(BuilderPage, connected(), modal({ defaultName: "work", profiles: [profile("work", { default: true })] }), githubState("connected"));
     expect(html).not.toContain("data-blocked-feature");
     expect(html).not.toContain('data-checklist-item="modal-profile"');
     expect(html).not.toContain('data-checklist-item="github"');
@@ -170,7 +219,7 @@ describe("gated features with nothing configured", () => {
   });
 
   it("nothing is gated while the facts have not loaded", () => {
-    const html = render(BuilderPage, { status: "idle", settings: [], credentials: [] }, modal({ status: "idle" }));
+    const html = render(BuilderPage, { status: "idle", settings: [], credentials: [] }, modal({ status: "idle" }), { status: "idle", view: null, manifestForm: null, notice: "" });
     expect(html).not.toContain("data-blocked-feature");
   });
 });

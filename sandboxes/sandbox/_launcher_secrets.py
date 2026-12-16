@@ -32,10 +32,6 @@ _FACTORY_HOST_ONLY_KEYS: tuple[str, ...] = (*host_ssh.LAUNCH_NAMES, "FACTORY_HOS
 # The age private key and its SOPS name are not here: a launch delivers them only to factory-repository sandboxes
 # (ADR 0208 decision 1). Every sandbox gets AGE_RECIPIENT instead, derived from the same key.
 _SANDBOX_ENV_PASSTHROUGH_KEYS: tuple[str, ...] = (
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ORG_NAME",
-    "GH_ORG",
     "EXA_API_KEY",
     "CONTEXT7_API_KEY",
     "RESOURCE_PLANE_DOMAIN",
@@ -97,6 +93,8 @@ _OPERATOR_ONLY_ENV_KEYS: frozenset[str] = frozenset(
         "FACTORY_HOST_KNOWN_HOSTS",
         "FACTORY_API_TOKEN",
         "FACTORY_API_URL",
+        "FACTORY_GITHUB_TOKEN_URL",
+        "FACTORY_GITHUB_CAPABILITY",
         "FACTORY_CREDENTIAL_SOURCES",
         "CODEX_STATUS_SECRET",
         "CLAUDE_STATUS_SECRET",

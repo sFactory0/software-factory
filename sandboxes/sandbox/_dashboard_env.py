@@ -59,6 +59,8 @@ FACTORY_BACKEND_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "DEPLOYMENT_BACKEND_URL",
     "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
     "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
+    "FACTORY_DEPLOYMENT_CHANNEL",
+    "FACTORY_RELEASE_MANIFEST_URL",
 )
 
 
@@ -248,8 +250,13 @@ def build_factory_backend_remote_env(
     env_vars["FACTORY_BACKEND_CONTAINER_NAME"] = DEFAULT_FACTORY_BACKEND_CONTAINER
     env_vars["FACTORY_AUTOMATION_HOST_STATE_DIR"] = f"{DEFAULT_DASHBOARD_REMOTE_DIR}/.data"
 
+    from sandbox.release_channel import official_release_mode
+
+    official = official_release_mode(env_map)
     collected = collect_control_plane_secrets_dict(repo_root=root, env=dict(env_map))
     for key in FACTORY_BACKEND_PASSTHROUGH_KEYS:
+        if official and key in ("GH_TOKEN", "GH_ORG_NAME"):
+            continue
         val = (env_map.get(key) or collected.get(key) or os.environ.get(key) or "").strip()
         if val:
             env_vars[key] = val
@@ -322,9 +329,14 @@ def build_staging_remote_env(
     if local_build:
         env_vars["FACTORY_AUTOMATION_BASE_IMAGE"] = DEFAULT_STAGING_AUTOMATION_RUNTIME_IMAGE
 
+    from sandbox.release_channel import official_release_mode
+
+    official = official_release_mode(env_map)
     collected = collect_control_plane_secrets_dict(repo_root=root, env=dict(env_map))
     # Staging must never reach the Live Deployment Backend or inherit its credentials.
     for key in ("GH_TOKEN", "GH_ORG_NAME"):
+        if official:
+            continue
         val = (env_map.get(key) or collected.get(key) or os.environ.get(key) or "").strip()
         if val:
             env_vars[key] = val
@@ -394,6 +406,16 @@ def resolve_stack_images(
     enforce_pinned: bool | None = None,
 ) -> tuple[str | None, str | None, dict[str, str]]:
     """Resolves commit labels and GHCR image refs unless local_build is enabled."""
+    from sandbox.release_channel import (
+        official_release_mode, release_channel, release_image_vars_for, resolve_release_for_deployment,
+    )
+
+    if not local_build and official_release_mode(dict(env_map)):
+        channel = release_channel(dict(env_map))
+        requested = dashboard_commit.strip() if dashboard_commit and len(dashboard_commit.strip()) == 40 else None
+        release = resolve_release_for_deployment(env_map, commit=requested, channel=channel)
+        manifest = release.manifest
+        return manifest.commit, manifest.commit, release_image_vars_for(release)
     commit_label, full_commit = resolve_dashboard_commit(root, dashboard_commit)
     image_vars: dict[str, str] = {}
     if not local_build:

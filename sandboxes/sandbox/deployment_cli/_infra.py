@@ -9,6 +9,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 
 from sandbox import host_ssh
 from sandbox.factory_reservations import ReservationError
@@ -49,7 +50,7 @@ def _require_github_org(env: dict[str, str]) -> dict[str, str]:
 
 
 def _render_host_env(credentials: dict[str, str], images: dict[str, str], settings: dict[str, str]) -> str:
-    required = {"WEB_UI_USERNAME", "WEB_UI_PASSWORD", "DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE", "GH_ORG_NAME"}
+    required = {"WEB_UI_USERNAME", "WEB_UI_PASSWORD", "DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE"}
     values = {**credentials, **images, **settings}
     unusable = sorted(name for name in required if not values.get(name) or "replace-with" in values[name])
     if unusable:
@@ -58,13 +59,30 @@ def _render_host_env(credentials: dict[str, str], images: dict[str, str], settin
             + ", ".join(unusable)
         )
     safe_values = {key: values[key] for key in required}
-    for name in ("DEPLOYMENT_BACKEND_FINGERPRINT", "DEPLOYMENT_BACKEND_REVISION"):
+    for name in ("DEPLOYMENT_BACKEND_FINGERPRINT", "DEPLOYMENT_BACKEND_REVISION", "GH_ORG_NAME",
+                 "FACTORY_DEPLOYMENT_CHANNEL", "FACTORY_RELEASE_MANIFEST_URL"):
         if values.get(name):
+            if "replace-with" in str(values[name]):
+                raise ValueError(f"Factory Host Deployment Backend environment is missing a real value for {name}.")
             safe_values[name] = values[name]
     # Compose expands dollar references in dotenv values; $$ preserves a literal dollar.
     for name in ("WEB_UI_USERNAME", "WEB_UI_PASSWORD"):
         safe_values[name] = safe_values[name].replace("$", "$$")
     return serialize_dotenv({key: safe_values[key] for key in sorted(safe_values)})
+
+
+def _deployment_source(root: Path, commit: str, env: dict[str, str], official: bool):
+    """Return (deployment-backend source directory, official image vars or None, cleanup callback)."""
+    if not official:
+        return root / "deployment-backend", None, lambda: None
+    from sandbox.release_channel import release_channel, release_image_vars_for, resolve_release_for_deployment
+
+    temporary = tempfile.TemporaryDirectory(prefix="factory-official-release-")
+    channel = release_channel(env)
+    release = resolve_release_for_deployment(env, commit=commit, channel=channel)
+    destination = Path(temporary.name) / "source"
+    channel.fetch_source(release, destination)
+    return destination / "deployment-backend", release_image_vars_for(release, stack="core-deployment"), temporary.cleanup
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -77,10 +95,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--commit", help="Pinned source commit to deploy (defaults to current clean commit)")
     args = parser.parse_args(argv)
     try:
+        from sandbox.release_channel import OFFICIAL_RELEASE_MODE, official_release_mode
+
         root = resolve_factory_root()
         dotenv = parse_env_file(root / ".env")
         env = {**dotenv, **os.environ}
-        settings = _require_github_org(env)
+        official = official_release_mode(env)
+        settings = {} if official else _require_github_org(env)
+        if official:
+            settings["FACTORY_DEPLOYMENT_CHANNEL"] = OFFICIAL_RELEASE_MODE
+            if env.get("FACTORY_RELEASE_MANIFEST_URL"):
+                settings["FACTORY_RELEASE_MANIFEST_URL"] = env["FACTORY_RELEASE_MANIFEST_URL"]
         host = args.host or host_ssh.read(env, host_ssh.HOST)
         if not host:
             raise ValueError("Set FACTORY_HOST_SSH_HOST or pass --host.")
@@ -93,40 +118,53 @@ def main(argv: list[str] | None = None) -> int:
             port=args.port or int(host_ssh.read(env, host_ssh.PORT, "22") or "22"),
             key_path=key_path,
             private_key=private_key, dotenv=env, remote_dir=REMOTE_DIR)
-        commit = args.commit or subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+        if args.commit:
+            commit = args.commit
+        elif official:
+            from sandbox.deployments._source import resolve_main
+
+            commit = resolve_main(env)
+        else:
+            commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
         if len(commit) != 40:
             raise ValueError("Deployment Backend images require a full 40-character commit SHA.")
         preflight = f"docker info >/dev/null && mkdir -p {shlex.quote(REMOTE_DIR)} && chmod 700 {shlex.quote(REMOTE_DIR)}"
         subprocess.run(build_ssh_cmd(config, preflight), check=True)
-        source = root / "deployment-backend"
-        stream_source_archive(
-            ["tar", "-C", str(source), "-cf", "-", "compose.yml", ".env.example", "upgrade.sh", "deployment-stack.sh"],
-            build_ssh_cmd(config, f"tar -C {shlex.quote(REMOTE_DIR)} -xf -"), timeout=180,
-        )
-        remote = (
-            f"cd {shlex.quote(REMOTE_DIR)} && "
-            "mkdir -p .data/state .data/snapshots ../sandbox-dashboard/.data && "
-            "chmod 700 .data .data/state .data/snapshots ../sandbox-dashboard/.data && "
-            + NETWORK_PREFLIGHT
-            + "umask 077 && cat > .env && chmod 600 .env && "
-        )
-        if args.action == "upgrade":
-            remote += ("docker compose --env-file .env -p deployment-backend -f compose.yml run --rm --no-deps "
-                       "--entrypoint python dashboard-worker -m sandbox.deployment_cli._operator upgrade-check && ")
-        images = ensure_stack_images("deployment-backend", commit, gh_token=env.get("GH_TOKEN"), env=env, log=print)
-        _registry_login(config, env)
-        credentials = resolve_web_ui_credentials(root, env=env, enforce=True)
-        initial_env = _render_host_env(credentials, images, settings)
-        remote += (
-            "docker compose --env-file .env -p deployment-backend -f compose.yml config >/dev/null && "
-            "docker compose --env-file .env -p deployment-backend -f compose.yml pull && "
-            "docker compose --env-file .env -p deployment-backend -f compose.yml up -d --remove-orphans"
-        )
-        # Every action of this command installs the stack that holds the ledger, so it may run before the ledger exists.
-        with reserve_scope("host", f"Deployment Backend {args.action}", config=config, allow_not_installed=True):
-            subprocess.run(build_ssh_cmd(config, remote), input=initial_env.encode(), check=True)
-        print(f"Deployment Backend {args.action} finished at {REMOTE_DIR} using pinned images for {commit[:12]}.")
-        return 0
+        source, official_images, cleanup = _deployment_source(root, commit, env, official)
+        try:
+            stream_source_archive(
+                ["tar", "-C", str(source), "-cf", "-", "compose.yml", ".env.example", "upgrade.sh", "deployment-stack.sh"],
+                build_ssh_cmd(config, f"tar -C {shlex.quote(REMOTE_DIR)} -xf -"), timeout=180,
+            )
+            remote = (
+                f"cd {shlex.quote(REMOTE_DIR)} && "
+                "mkdir -p .data/state .data/snapshots ../sandbox-dashboard/.data && "
+                "chmod 700 .data .data/state .data/snapshots ../sandbox-dashboard/.data && "
+                + NETWORK_PREFLIGHT
+                + "umask 077 && cat > .env && chmod 600 .env && "
+            )
+            if args.action == "upgrade":
+                remote += ("docker compose --env-file .env -p deployment-backend -f compose.yml run --rm --no-deps "
+                           "--entrypoint python dashboard-worker -m sandbox.deployment_cli._operator upgrade-check && ")
+            if official:
+                images = official_images or {}
+            else:
+                images = ensure_stack_images("deployment-backend", commit, gh_token=env.get("GH_TOKEN"), env=env, log=print)
+                _registry_login(config, env)
+            credentials = resolve_web_ui_credentials(root, env=env, enforce=True)
+            initial_env = _render_host_env(credentials, images, settings)
+            remote += (
+                "docker compose --env-file .env -p deployment-backend -f compose.yml config >/dev/null && "
+                "docker compose --env-file .env -p deployment-backend -f compose.yml pull && "
+                "docker compose --env-file .env -p deployment-backend -f compose.yml up -d --remove-orphans"
+            )
+            # Every action of this command installs the stack that holds the ledger, so it may run before the ledger exists.
+            with reserve_scope("host", f"Deployment Backend {args.action}", config=config, allow_not_installed=True):
+                subprocess.run(build_ssh_cmd(config, remote), input=initial_env.encode(), check=True)
+            print(f"Deployment Backend {args.action} finished at {REMOTE_DIR} using pinned images for {commit[:12]}.")
+            return 0
+        finally:
+            cleanup()
     except ReservationError as exc:
         return report_refusal(exc)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:

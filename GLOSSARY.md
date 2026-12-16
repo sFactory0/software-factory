@@ -37,6 +37,20 @@ _Avoid_: Factory stack (unqualified), production stack
 The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and staging workers, with its SQLite state and snapshots preserved), the Deployment Dashboard (its Vercel release and Factory Host fallback), the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit.
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
 
+**Official Release Channel**:
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public GHCR images by `sha256` digest. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or deployment GitHub App (ADR 0218).
+_Avoid_: latest build, release branch, self-built release
+
+**Consumer Deployment Mode**:
+The deployment mode selected by `FACTORY_DEPLOYMENT_CHANNEL=official-release`: updates resolve and verify a published Official Release, extract its checksummed source archive, and deploy the digest-pinned images from public GHCR. It requires no deployment GitHub token, organization, registry credential, or GitHub App. The default is Source Deployment Mode (ADR 0218).
+
+**Source Deployment Mode**:
+The default contributor/fork deployment mode (`FACTORY_DEPLOYMENT_CHANNEL=source`, also the behavior when the variable is unset). It checks out the configured source repository and builds or pulls commit-tagged images with deployment GitHub/GHCR credentials in the Bootstrap Configuration; those credentials are never runtime Connections or sandbox launch variables (ADR 0218).
+
+**Official Release Onboarding Wizard**:
+The loopback-only local page and API started by `modal-sandbox onboard` before a dashboard exists. It collects the release, Factory Host SSH access, App Base Domain, dashboard login, and optional Cloudflare DNS token; it rejects GitHub credential fields, keeps secrets in process memory only, verifies and extracts the Official Release source, and runs the existing host deployment commands with GitHub credential variables scrubbed (ADR 0218).
+_Avoid_: Factory Dashboard setup page, Local Factory `/setup`
+
 **Deploy Kind**:
 One entry of the table of deployment jobs the Deployment Backend runs (the Core Factory Stack through the `dashboard` kind, the Factory Docs, the Resources Dashboard, and the Staging Factory). It declares the job's record, identifier prefix, host slot and status once, so adding a deploy target is one entry and one executor (ADR 0151, ADR 0212).
 _Avoid_: Deploy type, Deploy target (for the table entry)
@@ -412,11 +426,11 @@ The one OCI image built from the Image Manifest for Modal, Docker Cloud, and Ope
 _Avoid_: OpenShell image, Sandbox image, device build, build context
 
 **GitHub App Access**:
-The Factory-owned GitHub App that lets a Development Sandbox read and write exactly one repository. The App private key stays on the Factory Host; a launch receives a **Launch Capability**, not a token, and the Git credential helper exchanges it for a one-hour `contents: write` installation token scoped to that repository. A push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202).
+The repository-scoped access path powered by a Factory's **GitHub Organization Connection**: a Development Sandbox receives a **Launch Capability**, not a token, and the Git credential helper exchanges it for a one-hour `contents: write` installation token scoped to one repository. The App private key stays on the Factory Host; a push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202, ADR 0219).
 _Avoid_: Sandbox token, repository PAT, inherited device credential
 
 **Launch Capability**:
-A random `id.secret` issued for one Development Sandbox and one repository, stored only as a digest. It is delivered as `FACTORY_GITHUB_CAPABILITY` beside the endpoint in `FACTORY_GITHUB_TOKEN_URL`; the sandbox posts it for a short-lived GitHub installation token. It expires on its own and is revoked when the launch ends (ADR 0202).
+A random `id.secret` issued for one Development Sandbox and one repository, stored only as a digest. It is delivered as `FACTORY_GITHUB_CAPABILITY` beside the endpoint in `FACTORY_GITHUB_TOKEN_URL`; the sandbox posts it for a short-lived GitHub installation token. Every Development Sandbox Backend (Modal, OpenShell, Docker Cloud) uses it instead of a broad `GH_TOKEN`; it expires on its own and is revoked when the launch ends (ADR 0202, ADR 0219).
 _Avoid_: GitHub token, access token
 
 **Sandbox Virtualenv**:
@@ -486,7 +500,7 @@ The OpenCode coding-agent integration available through T3 Code in a Development
 An access link authorizing a browser or desktop app to connect to a Development Sandbox's, a Trusted Device's, or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168, ADR 0205).
 
 **Trusted Device**:
-An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added in **Factory Settings → Devices**, either by scanning the operator's tailnet and connecting a device (Factory mints the enrollment Pairing URL over Tailscale SSH) or by pasting a Pairing URL, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard; once its Tailscale address is known, Factory manages it over Tailscale SSH. An installed device also offers **T3Code**, which mints a separate single-use 24-hour Pairing URL for the operator's own T3 client from the saved session. A Linux x86_64 Trusted Device with Docker, the OpenShell CLI, Landlock, and Tailscale SSH can host OpenShell Sandboxes. It is not a Device Sign-in.
+An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added in **Factory Settings → Devices**, either by scanning the operator's tailnet and connecting a device (Factory mints the enrollment Pairing URL over Tailscale SSH) or by pasting a Pairing URL, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard; once its Tailscale address is known, Factory manages it over Tailscale SSH. An installed device stores only its bound client credential and Factory Host SSH identity; it fetches short-lived GitHub tokens through the Factory Host without holding the App key or a broad GitHub token on disk (ADR 0219). An installed device also offers **T3Code**, which mints a separate single-use 24-hour Pairing URL for the operator's own T3 client from the saved session. A Linux x86_64 Trusted Device with Docker, the OpenShell CLI, Landlock, and Tailscale SSH can host OpenShell Sandboxes. It is not a Device Sign-in.
 _Avoid_: Paired device, managed device, T3 device
 
 **Tailscale Connection**:
@@ -663,7 +677,7 @@ A region of a documentation page between `<!-- generated:name -->` and `<!-- /ge
 _Avoid_: Auto-generated docs, template section
 
 **Connection**:
-One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, GitHub access, the Cloudflare tunnel token, the configuration-store decryption key, the Resource Plane admin token, the Docker Connection, or the Factory Host connection. Managed in Factory Settings and never shown again after saving.
+One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, the GitHub Organization Connection, the Cloudflare tunnel token, the configuration-store decryption key, the Resource Plane admin token, the Docker Connection, or the Factory Host connection. Managed in Factory Settings and never shown again after saving.
 _Avoid_: Unqualified credential, secret setting
 
 **Factory Host Connection**:
@@ -704,8 +718,8 @@ _Avoid_: Repository Vault Cache
 **In-Repo Secrets Directory**:
 A repository-local directory for private credential files kept outside version control.
 
-**Centralized Organization Credentials**:
-The GitHub token and organization the Factory Backend uses for runtime operations, kept as a Connection. Deployment tooling holds its own GitHub token in the Bootstrap Configuration.
+**GitHub Organization Connection**:
+One GitHub App and organization per Factory, managed under **Factory Settings → Connections**. The App is created through GitHub's App Manifest flow or imported from existing credentials and verified against GitHub; its App ID, installation ID, and write-only private key are Host Configuration keys (`github_app_id`, `github_app_installation_id`, `github_app_private_key`), while organization metadata, permissions, repository selection/count, errors, and one-time flows live in `factory.db`. Runtime operations use short-lived installation tokens with Metadata read and Contents, Workflows, Issues, and Pull requests read/write. The legacy runtime `gh_token`/`gh_org_name` keys are retired and purged; once connected there is no PAT fallback. A suspended, under-permissioned, or removed installation reports a clear reconnect error; responses and logs never return the App key or tokens (ADR 0219).
 
 **Modal Sandbox SSH Key**:
 The dedicated client key pair for authenticating SSH access to Development Sandboxes. The operator sets its public half in Factory Settings.

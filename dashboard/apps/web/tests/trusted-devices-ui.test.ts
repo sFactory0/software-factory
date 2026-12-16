@@ -161,7 +161,7 @@ describe("Trusted Devices section", () => {
     });
     const html = render();
     expect(html).toContain("no public HTTPS address");
-    expect(html).toContain("Save GitHub access");
+    expect(html).toContain("Connect a GitHub Organization");
     expect(html).toContain("The device is offline");
   });
 });
