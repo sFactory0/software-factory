@@ -5,10 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 import subprocess
+from typing import Callable
 
 
 FACTORY_REPOSITORY_NAME = "software-factory"
+_COMMIT_RE = re.compile(r"[0-9a-f]{4,40}")
 
 
 def normalize_repository_identity(value: str | None) -> str | None:
@@ -40,6 +43,48 @@ def factory_repository_identity(owner: str | None = None) -> str | None:
     """The configured Factory repository identity; no owner means no Factory privileges."""
     configured = (owner or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or "").strip()
     return qualify_repository(configured, FACTORY_REPOSITORY_NAME)
+
+
+def normalize_factory_commit(value: object) -> str | None:
+    """Returns a lowercase 4-40 character commit hash, or None for missing or non-hash metadata."""
+    if not isinstance(value, str):
+        return None
+    clean = value.strip().lower()
+    return clean if _COMMIT_RE.fullmatch(clean) else None
+
+
+def resolve_launch_creation_provenance(
+    host_resolve: Callable[[Path | None], dict[str, str]],
+    repo_root: Path | None,
+    *,
+    from_snapshot: str | None,
+) -> dict[str, str]:
+    """Resolves the Factory creation provenance for a fresh launch or a snapshot restore.
+
+    A snapshot restore inherits the snapshot's recorded creation commit instead of the host's
+    current revision. A legacy snapshot with no recorded commit stays unknown.
+    """
+    provenance = dict(host_resolve(repo_root))
+    if not from_snapshot:
+        return provenance
+    from sandbox.snapshot_provenance import snapshot_creation_provenance
+
+    commit, dirty = snapshot_creation_provenance(from_snapshot)
+    if not commit:
+        return {
+            **provenance,
+            "SOFTWARE_FACTORY_COMMIT": "unknown",
+            "SOFTWARE_FACTORY_COMMIT_SHORT": "unknown",
+            "SOFTWARE_FACTORY_REF": "unknown",
+            "SOFTWARE_FACTORY_DIRTY": "0",
+        }
+    return {
+        **provenance,
+        "SOFTWARE_FACTORY_COMMIT": commit,
+        "SOFTWARE_FACTORY_COMMIT_SHORT": commit[:7],
+        "SOFTWARE_FACTORY_REF": "unknown",
+        "SOFTWARE_FACTORY_DIRTY": dirty or "0",
+    }
 
 
 @dataclass(frozen=True)

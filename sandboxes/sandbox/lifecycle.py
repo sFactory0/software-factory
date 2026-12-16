@@ -266,6 +266,7 @@ def _inspect_sandbox(
         "t3_pair_url": t3_pair_url,
         "created_at": created_at,
         "timeout_secs": timeout_secs,
+        "software_factory_commit": tags.get("software_factory_commit") if isinstance(tags, dict) else None,
     }
 
 

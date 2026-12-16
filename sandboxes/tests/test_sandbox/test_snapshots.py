@@ -398,6 +398,8 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             "sandbox.snapshots.get_snapshot",
             return_value={
                 "image_id": "im-snap-123",
+                "software_factory_commit": "a" * 40,
+                "software_factory_dirty": "1",
                 "launch_config": {
                     "vm": False, "memory": None, "modal": False, "sops": False,
                     "react_native": False, "metro_port": 8081, "no_cloudflare": False,
@@ -415,6 +417,11 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         call_kwargs = mock_sandbox_create.call_args.kwargs
         self.assertEqual(call_kwargs["image"], mock_image)
         self.assertEqual(call_kwargs["env"]["RESUME_SNAPSHOT"], "1")
+        self.assertEqual(call_kwargs["env"]["SOFTWARE_FACTORY_COMMIT"], "a" * 40)
+        self.assertEqual(call_kwargs["env"]["SOFTWARE_FACTORY_COMMIT_SHORT"], "aaaaaaa")
+        self.assertEqual(call_kwargs["env"]["SOFTWARE_FACTORY_DIRTY"], "1")
+        self.assertEqual(call_kwargs["tags"]["software_factory_commit"], "a" * 40)
+        self.assertEqual(call_kwargs["tags"]["software_factory_dirty"], "1")
         self.assertTrue(call_kwargs["name"].startswith("my-restored-app-"))
         self.assertEqual(call_kwargs["env"]["APP_NAME"], call_kwargs["name"])
         self.assertEqual(call_kwargs["env"]["MODAL_APP_NAME"], "my-restored-app")

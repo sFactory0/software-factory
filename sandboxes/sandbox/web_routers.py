@@ -9,6 +9,7 @@ def include_routers(router) -> None:
     from sandbox.agent_feedback import agent_feedback_router
     from sandbox.apps import apps_router
     from sandbox.billing import billing_router
+    from sandbox.commit_status import create_router as create_commit_status_router
     from sandbox.context7_login import router as context7_login_router
     from sandbox.costs import costs_router
     from sandbox.credentials_transfer import router as credentials_transfer_router
@@ -125,6 +126,7 @@ def include_routers(router) -> None:
         create_sign_ins_router(before_read=reconcile_on_read),
         create_sign_in_volumes_router(),
         create_vercel_router(vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards),
+        create_commit_status_router(),
         create_testing_router(),
     ):
         router.include_router(feature)

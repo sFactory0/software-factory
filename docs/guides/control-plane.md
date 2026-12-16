@@ -349,7 +349,9 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/apps/{app_id}/relaunch` | Basic | Spawn a Launch Request (`?resume=true` resumes from failed step when sandbox is alive) |
 | `DELETE` | `/api/apps/{app_id}` | Basic | Remove a Builder Workspace: stop its processes and settle its T3 thread. The repository, worktree, scratch directory and T3 Projects are never deleted, and its sandbox keeps running |
 | `GET` | `/api/launches/{request_id}` | Basic | Poll Launch Request progress and logs |
-| `GET` | `/api/sandboxes` | Basic | Active sandbox discovery, each with its recorded Sandbox Features and workspace count, plus sandboxes the Builder is still booting (`booting: true`) |
+| `GET` | `/api/sandbox-commits` | Basic | Read the saved per-section Factory commit status for Sandboxes and Snapshots (`sandboxes` and `snapshots`); never contacts GitHub |
+| `POST` | `/api/sandbox-commits/refresh` | Basic | Body `{section, revisions}`. Fetch one Latest Main Commit and compare each distinct Factory creation hash once for that section; a failed refresh keeps the previous counts and reports the error |
+| `GET` | `/api/sandboxes` | Basic | Active sandbox discovery, each with its recorded Sandbox Features, Factory creation commit, and workspace count, plus sandboxes the Builder is still booting (`booting: true`) |
 | `POST` | `/api/sandboxes` | Basic | Launch with dashboard payload (`mode`, repo/name, options, and the optional `sign_ins` map of `automatic`, a Sign-in ID, or a list of Provider Account IDs per Provider) |
 | `GET` | `/api/sandboxes/costs` | Basic | Query per-sandbox accrued Modal spend with TTL caching |
 | `GET` | `/api/billing/summary` | Basic | Modal-reported Workspace usage and applied credits for a Modal Profile or distinct workspaces with `profile=all` |

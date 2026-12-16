@@ -23,10 +23,8 @@ from sandbox.env_store import (
 from sandbox import host_config
 from sandbox.host_config._registry import factory_repository_launch_signal
 from sandbox.provenance import (
-    factory_repository_identity,
-    resolve_host_git_identity,
-    resolve_host_software_factory_provenance,
-    resolve_launch_repository,
+    factory_repository_identity, normalize_factory_commit, resolve_host_git_identity,
+    resolve_host_software_factory_provenance, resolve_launch_creation_provenance, resolve_launch_repository,
 )
 from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
@@ -244,7 +242,7 @@ class SandboxLauncher:
             "OPENCODE_ENV_PATH": "/root/.config/opencode/opencode.env",
         }
         env.update(self.resolve_git_identity_fn())
-        provenance = self.resolve_provenance_fn(repo_root)
+        provenance = resolve_launch_creation_provenance(self.resolve_provenance_fn, repo_root, from_snapshot=req.from_snapshot)
         env.update(provenance)
 
         if bare_repo:
@@ -332,7 +330,7 @@ class SandboxLauncher:
             "instance_name": sandbox_name, "app_name": app_name,
             **({"repository": bare_repo} if bare_repo else {}),
             **({"repository_owner": org_name} if bare_repo and org_name else {}),
-            "software_factory_commit": provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT", "unknown"),
+            "software_factory_commit": normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT")) or normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT")) or "unknown",
             "software_factory_dirty": provenance.get("SOFTWARE_FACTORY_DIRTY", "0"),
             "created_at": created_at_iso, "timeout_secs": str(TIMEOUT_SECS),
         }
@@ -460,7 +458,7 @@ class SandboxLauncher:
             t3_persist=t3_persist_enabled,
             xfce_url=xfce_url, xfce_port=req.xfce_port if req.xfce else None,
             xfce_password=req.xfce_password if req.xfce else None,
-            memory_gb=memory_gb,
+            memory_gb=memory_gb, software_factory_commit=normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT")) or normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT")),
             cloudflare_enabled=cloudflare_active, sops_enabled=req.sops, is_vm=req.vm,
         )
         return RunningSandbox(sandbox=sandbox, response=response)

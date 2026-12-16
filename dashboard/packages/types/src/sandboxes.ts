@@ -47,6 +47,7 @@ export const SandboxFeaturesSchema = z.object({
   sops: z.boolean().optional().default(false),
   t3_persist: z.boolean().optional().default(false),
   launch_config: SandboxLaunchConfigSchema.nullable().optional(),
+  software_factory_commit: z.string().nullable().optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -73,6 +74,8 @@ export const SandboxSummarySchema = z.object({
   booting: z.boolean().optional(),
   /** Null for sandboxes launched where the Factory Backend did not record them. */
   features: SandboxFeaturesSchema.nullable().optional(),
+  /** The original fresh-launch Factory commit, preserved through snapshot capture and restore. */
+  software_factory_commit: z.string().nullable().optional(),
   workspace_count: z.number().int().optional(),
 });
 export type SandboxSummary = z.infer<typeof SandboxSummarySchema>;
@@ -190,6 +193,47 @@ export const SnapshotSummarySchema = z.object({
 });
 export type SnapshotSummary = z.infer<typeof SnapshotSummarySchema>;
 
+export const FactoryCommitSectionSchema = z.enum(["sandboxes", "snapshots"]);
+export type FactoryCommitSection = z.infer<typeof FactoryCommitSectionSchema>;
+
+export const FactoryCommitDetailsSchema = z.object({
+  sha: z.string(),
+  short: z.string(),
+  message: z.string(),
+  committed_at: z.string(),
+  url: z.string(),
+});
+export type FactoryCommitDetails = z.infer<typeof FactoryCommitDetailsSchema>;
+
+export const FactoryRevisionComparisonSchema = z.object({
+  state: z.enum(["up_to_date", "behind", "ahead", "diverged", "unavailable"]),
+  behind_main: z.number().int(),
+  ahead_of_main: z.number().int(),
+  commit: FactoryCommitDetailsSchema.nullable().optional(),
+  error: z.string().nullable().optional(),
+});
+export type FactoryRevisionComparison = z.infer<typeof FactoryRevisionComparisonSchema>;
+
+/** Saved commit status for one page section; reads never contact GitHub. */
+export const FactoryCommitStatusViewSchema = z.object({
+  section: FactoryCommitSectionSchema.optional(),
+  configured: z.boolean().optional(),
+  available: z.boolean().optional(),
+  repository: z.string().nullable().optional(),
+  checked_at: z.string().nullable().optional(),
+  attempted_at: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+  main: FactoryCommitDetailsSchema.nullable().optional(),
+  revisions: z.record(z.string(), FactoryRevisionComparisonSchema).optional().default({}),
+});
+export type FactoryCommitStatusView = z.infer<typeof FactoryCommitStatusViewSchema>;
+
+export const FactoryCommitStatusesSchema = z.object({
+  sandboxes: FactoryCommitStatusViewSchema,
+  snapshots: FactoryCommitStatusViewSchema,
+});
+export type FactoryCommitStatuses = z.infer<typeof FactoryCommitStatusesSchema>;
+
 export function isSnapshotRestorable(snapshot: {
   launch_config?: SandboxLaunchConfig | null;
   restorable?: boolean;
@@ -231,6 +275,7 @@ export const LaunchResponseSchema = z.object({
   app_name: z.string(),
   sandbox_name: z.string(),
   backend: z.enum(["modal", "openshell", "docker"]).optional(),
+  software_factory_commit: z.string().nullable().optional(),
   device_id: z.string().nullable().optional(),
   device_name: z.string().nullable().optional(),
   ssh_info: z.tuple([z.string(), z.number().int()]).nullable().optional(),

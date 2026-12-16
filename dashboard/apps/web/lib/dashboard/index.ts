@@ -180,7 +180,7 @@ export function createDashboard({
       scratchpadNotes.load(),
     ]);
     builder.preselectDefaultRepository();
-    await inventory.reload();
+    await Promise.all([inventory.reload(), inventory.loadFactoryCommitStatus()]);
     const pendingLaunch = browser.pendingLaunchId();
     if (pendingLaunch) await builder.track(pendingLaunch);
   }

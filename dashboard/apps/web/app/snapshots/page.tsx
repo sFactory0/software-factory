@@ -6,11 +6,25 @@ import { Copy, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useSearchQuery } from "@/components/search-query";
 import { useInventory, useNotify } from "@/hooks/use-dashboard";
+import {
+  FactoryCommitButton,
+  FactoryCommitLastChecked,
+  FactoryCommitStatus,
+  FactoryCommitStatusError,
+} from "@/components/factory-commit";
 import { copyToClipboard, formatBytes, formatDate } from "@/lib/format";
 
 export default function SnapshotsPage() {
   const { openLaunchFromSnapshot } = useDialogs();
-  const { snapshots, snapshotsRefreshing, refresh, deleteSnapshotRecord } = useInventory();
+  const {
+    snapshots,
+    snapshotsRefreshing,
+    factoryCommitStatus,
+    factoryCommitRefreshing,
+    refresh,
+    refreshFactoryCommitStatus,
+    deleteSnapshotRecord,
+  } = useInventory();
   const { searchQuery } = useSearchQuery();
   const showToast = useNotify();
 
@@ -36,16 +50,24 @@ export default function SnapshotsPage() {
             {searchQuery.trim() ? ` of ${snapshots.length}` : ""}
           </span>
         </div>
-        <button
-          type="button"
-          disabled={snapshotsRefreshing}
-          onClick={() => void refresh("snapshots")}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3 h-3 ${snapshotsRefreshing ? "animate-spin text-primary" : ""}`} />
-          <span>{snapshotsRefreshing ? "Refreshing..." : "Refresh Snapshots"}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <FactoryCommitLastChecked view={factoryCommitStatus.snapshots} />
+          <FactoryCommitButton
+            refreshing={factoryCommitRefreshing.snapshots}
+            onClick={() => void refreshFactoryCommitStatus("snapshots")}
+          />
+          <button
+            type="button"
+            disabled={snapshotsRefreshing}
+            onClick={() => void refresh("snapshots")}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs font-medium text-ink transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 ${snapshotsRefreshing ? "animate-spin text-primary" : ""}`} />
+            <span>{snapshotsRefreshing ? "Refreshing..." : "Refresh Snapshots"}</span>
+          </button>
+        </div>
       </div>
+      <FactoryCommitStatusError view={factoryCommitStatus.snapshots} />
       <div className="md:hidden space-y-3">
         {filteredSnapshots.map((snap) => (
           <div
@@ -102,6 +124,12 @@ export default function SnapshotsPage() {
                 <span className="font-mono text-body truncate">
                   {snap.sandbox_id || "—"}
                 </span>
+              </div>
+              <div className="text-body">
+                <FactoryCommitStatus
+                  revision={snap.software_factory_commit}
+                  view={factoryCommitStatus.snapshots}
+                />
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span
@@ -176,6 +204,9 @@ export default function SnapshotsPage() {
                 <th scope="col" className="px-6 py-4">
                   Source Sandbox
                 </th>
+                <th scope="col" className="px-6 py-4">
+                  Factory Commit
+                </th>
                 <th
                   scope="col"
                   className="px-6 py-4"
@@ -246,6 +277,13 @@ export default function SnapshotsPage() {
                     {snap.sandbox_id || "—"}
                   </td>
 
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <FactoryCommitStatus
+                      revision={snap.software_factory_commit}
+                      view={factoryCommitStatus.snapshots}
+                    />
+                  </td>
+
                   <td
                     className="px-6 py-4 whitespace-nowrap text-body text-xs"
                     title="Apparent rootfs bytes used at capture time (includes shared base image)"
@@ -291,7 +329,7 @@ export default function SnapshotsPage() {
               {filteredSnapshots.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-6 py-12 text-center text-muted font-sans"
                   >
                     No saved snapshots found in the registry.

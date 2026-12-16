@@ -18,10 +18,12 @@ from typing import Any
 import modal
 
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
+from sandbox.provenance import normalize_factory_commit
 from sandbox.snapshot_provenance import (
     _normalize_repository_name,
     _source_repository,
     _source_repository_owner,
+    sandbox_creation_provenance,
     snapshot_repository,
     snapshot_repository_identity,
 )
@@ -127,17 +129,6 @@ def record_snapshot(
         if parsed_config is None:
             raise SnapshotLaunchConfigError("Snapshot launch configuration must be complete before recording.")
     now_iso = datetime.now(timezone.utc).isoformat()
-    if software_factory_commit is None:
-        try:
-            from sandbox.launcher import resolve_host_software_factory_provenance
-
-            prov = resolve_host_software_factory_provenance()
-            software_factory_commit = prov.get("SOFTWARE_FACTORY_COMMIT_SHORT") or prov.get("SOFTWARE_FACTORY_COMMIT")
-            if software_factory_dirty is None:
-                software_factory_dirty = prov.get("SOFTWARE_FACTORY_DIRTY")
-        except Exception:
-            pass
-
     record: dict[str, Any] = {
         "image_id": image_id,
         "sandbox_id": sandbox_id,
@@ -150,7 +141,7 @@ def record_snapshot(
         "ttl_seconds": ttl_days * 86400,
         "is_vm": is_vm,
         "profile": profile,
-        "software_factory_commit": software_factory_commit,
+        "software_factory_commit": normalize_factory_commit(software_factory_commit),
         "software_factory_dirty": software_factory_dirty or "0",
         "rootfs_bytes": rootfs_bytes,
         "has_t3": has_t3,
@@ -227,6 +218,7 @@ def snapshot_summary_view(record: dict[str, Any]) -> dict[str, Any]:
     """Returns a dashboard-safe projection of a snapshot record with restorability and redacted VNC secret."""
     config = parse_launch_configuration(record.get("launch_config"))
     out = dict(record)
+    out["software_factory_commit"] = normalize_factory_commit(record.get("software_factory_commit"))
     if config is None:
         out["launch_config"] = None
         out["restorable"] = False
@@ -370,6 +362,7 @@ def capture_sandbox_snapshot(
         logger.warning("Failed to resolve source sandbox name for %s: %s", sandbox_id, exc)
     repository = _source_repository(sandbox) or _normalize_repository_name(resolved_config.repo)
     repository_owner = _source_repository_owner(sandbox)
+    creation_commit, creation_dirty = sandbox_creation_provenance(sandbox)
 
     sync_proc = sandbox.exec("sync")
     sync_proc.wait()
@@ -416,6 +409,10 @@ def capture_sandbox_snapshot(
         }
         if rootfs_bytes is not None:
             record_kwargs["rootfs_bytes"] = rootfs_bytes
+        if creation_commit is not None:
+            record_kwargs["software_factory_commit"] = creation_commit
+        if creation_dirty is not None:
+            record_kwargs["software_factory_dirty"] = creation_dirty
         record = record_snapshot(**record_kwargs)
     except Exception as exc:
         logger.warning("Failed to record snapshot %s in registry: %s", image_id, exc)

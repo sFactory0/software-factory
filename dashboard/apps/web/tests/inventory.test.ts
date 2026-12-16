@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noStorage } from "@/lib/dashboard/browser";
 import type { ConfirmOptions } from "@/lib/dashboard/feedback";
 import { createInventory, type Inventory, type InventoryState } from "@/lib/dashboard/inventory";
+import type { FactoryCommitStatusView } from "@dashboard/types";
 import { createModalProfile } from "@/lib/dashboard/modal-profile";
 import { createRoute } from "@/lib/dashboard/route";
 import { deferred } from "./support/render";
@@ -277,6 +278,7 @@ describe("auto-refresh", () => {
     expect(net.matching("/api/sandboxes/costs")).toHaveLength(1); // the first tick finds them due
     await vi.advanceTimersByTimeAsync(60_000);
     expect(net.matching("/api/sandboxes/costs")).toHaveLength(2);
+    expect(net.matching("/api/sandbox-commits")).toHaveLength(0);
   });
 
   it("does not stack requests: a slow list is not asked again until it answers", async () => {
@@ -422,5 +424,85 @@ describe("changing what exists", () => {
       { id: "sb-1", running: true },
       { id: "sb-2", running: true, t3_pair_url: "https://pair.example/x" },
     ]);
+  });
+});
+
+const commitView = (section: "sandboxes" | "snapshots", patch: Partial<FactoryCommitStatusView> = {}): FactoryCommitStatusView => ({
+  section,
+  configured: true,
+  available: true,
+  repository: "acme/software-factory",
+  checked_at: "2026-12-16T10:00:00Z",
+  attempted_at: "2026-12-16T10:00:00Z",
+  error: null,
+  main: { sha: "1".repeat(40), short: "1111111", message: "newest", committed_at: "2026-12-16T09:00:00Z", url: "https://github.com/acme/software-factory/commit/1111111" },
+  revisions: {
+    ["2".repeat(40)]: {
+      state: "behind", behind_main: 5, ahead_of_main: 0,
+      commit: { sha: "2".repeat(40), short: "2222222", message: "older", committed_at: "2026-12-15T09:00:00Z", url: "https://github.com/acme/software-factory/commit/2222222" },
+      error: null,
+    },
+  },
+  ...patch,
+});
+
+describe("Factory commit status", () => {
+  it("loads saved status for both sections without refreshing", async () => {
+    const saved = {
+      sandboxes: commitView("sandboxes"),
+      snapshots: commitView("snapshots", { checked_at: null, revisions: {} }),
+    };
+    const net = backend((url) => (url === "/api/sandbox-commits" ? Response.json(saved) : undefined));
+    const { inventory } = setup({ path: "/sandboxes" });
+    await inventory.loadFactoryCommitStatus();
+    expect(net.calls).toEqual([{ url: "/api/sandbox-commits", method: "GET" }]);
+    expect(inventory.snapshot().factoryCommitStatus.sandboxes.checked_at).toBe("2026-12-16T10:00:00Z");
+    expect(inventory.snapshot().factoryCommitStatus.snapshots.revisions).toEqual({});
+  });
+
+  it("refreshes a section with distinct normalized running-sandbox commits and saves the answer", async () => {
+    const bodies: unknown[] = [];
+    const sha = "A".repeat(40);
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/sandbox-commits/refresh") {
+        bodies.push(JSON.parse(String(init?.body)));
+        const base = commitView("sandboxes");
+        return Response.json({
+          ...base,
+          revisions: { [sha.toLowerCase()]: base.revisions?.["2".repeat(40)] },
+        });
+      }
+      return Response.json([]);
+    }));
+    const { inventory } = setup({
+      initial: {
+        sandboxes: [
+          { id: "sb-1", running: true, software_factory_commit: sha },
+          { id: "sb-2", running: true, features: { software_factory_commit: sha.toLowerCase() } },
+          { id: "sb-stopped", running: false, software_factory_commit: "B".repeat(40) },
+          { id: "sb-unknown", running: true, software_factory_commit: "unknown" },
+        ] as never,
+      },
+    });
+    await inventory.refreshFactoryCommitStatus("sandboxes");
+    expect(bodies).toEqual([{ section: "sandboxes", revisions: [sha.toLowerCase()] }]);
+    expect(inventory.snapshot().factoryCommitStatus.sandboxes.revisions[sha.toLowerCase()].behind_main).toBe(5);
+    expect(inventory.snapshot().factoryCommitRefreshing.sandboxes).toBe(false);
+  });
+
+  it("retains saved counts and last-checked time when a refresh request fails", async () => {
+    const kept = commitView("sandboxes");
+    backend((_url, init) => (
+      init?.method === "POST" ? Response.json({ detail: "GitHub refused the request" }, { status: 502 }) : undefined
+    ));
+    const { inventory } = setup({
+      initial: { factoryCommitStatus: { sandboxes: kept } as never },
+    });
+    await inventory.refreshFactoryCommitStatus("sandboxes");
+    const status = inventory.snapshot().factoryCommitStatus.sandboxes;
+    expect(status.revisions).toEqual(kept.revisions);
+    expect(status.checked_at).toBe("2026-12-16T10:00:00Z");
+    expect(status.error).toBe("GitHub refused the request");
+    expect(inventory.snapshot().factoryCommitRefreshing.sandboxes).toBe(false);
   });
 });
