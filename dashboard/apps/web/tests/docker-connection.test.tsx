@@ -247,6 +247,74 @@ describe("Docker card", () => {
   });
 });
 
+describe("Docker connection routing", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it.each([
+    { dashboard: "hosted", hostOrigin: "https://api.apps.example.com" },
+    { dashboard: "local", hostOrigin: "" },
+  ])("routes every action through the same-origin proxy on a $dashboard dashboard", async ({ hostOrigin }) => {
+    vi.stubEnv("NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN", hostOrigin);
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const routed = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url === "/api/host-grants") {
+        return Response.json({ detail: "This route is not a direct-transfer route." }, { status: 403 });
+      }
+      if (hostOrigin && !url.startsWith("/")) {
+        return Response.json({ detail: "Unexpected direct host request." }, { status: 500 });
+      }
+      if (url === `${DOCKER_LOGIN_PATH}/poll`) return Response.json(pollPending);
+      if (url === `${DOCKER_LOGIN_PATH}/cancel`) return Response.json({ pending: null });
+      if (url === DOCKER_LOGIN_PATH) {
+        if (init?.method === "POST") return Response.json(waiting);
+        if (init?.method === "DELETE") return Response.json({ connection: disconnected });
+        return Response.json({ connection: disconnected, pending: null });
+      }
+      return Response.json({ detail: `Unexpected request to ${url}` }, { status: 404 });
+    });
+    vi.stubGlobal("fetch", routed);
+    vi.resetModules();
+    const docker = await import("@/lib/docker-connection");
+    const client = docker.createDockerConnection();
+
+    await client.load();
+    expect(client.snapshot().error).toBe("");
+    await client.start();
+    expect(client.snapshot().error).toBe("");
+    expect(client.snapshot().view?.pending?.user_code).toBe("ABCD-EFGH");
+    await client.poll();
+    expect(client.snapshot().error).toBe("");
+    await client.cancel();
+    expect(client.snapshot().error).toBe("");
+    expect(client.snapshot().view?.pending).toBeNull();
+    await client.disconnect();
+    expect(client.snapshot().error).toBe("");
+    expect(client.snapshot().view?.connection.connected).toBe(false);
+
+    expect(calls.map((call) => call.url)).toEqual([
+      DOCKER_LOGIN_PATH,
+      DOCKER_LOGIN_PATH,
+      `${DOCKER_LOGIN_PATH}/poll`,
+      `${DOCKER_LOGIN_PATH}/cancel`,
+      DOCKER_LOGIN_PATH,
+    ]);
+    expect(calls.map((call) => call.init?.method ?? "GET")).toEqual([
+      "GET",
+      "POST",
+      "POST",
+      "POST",
+      "DELETE",
+    ]);
+    expect(calls.every((call) => call.init?.cache === "no-store")).toBe(true);
+  });
+});
+
 describe("Docker in Factory Settings", () => {
   it("renders in Connections before the Factory Host and registers its search entry", () => {
     const html = renderWithDashboard(
