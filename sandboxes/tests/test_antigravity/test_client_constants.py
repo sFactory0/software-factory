@@ -70,7 +70,7 @@ def test_a_sandbox_receives_the_repository_client_not_the_operators(monkeypatch,
     dotenv.write_text("ANTIGRAVITY_CLIENT_ID=operator-client\nANTIGRAVITY_CLIENT_SECRET=operator-secret\n")
     _, sign_in_id = ready_card()
     lease = signs.lease("antigravity", consumer_kind="modal_sandbox", consumer_label="Sandbox", selection=sign_in_id, ttl_seconds=600)
-    [secret] = build_sandbox_secrets(dotenv, leases=ProviderLeases(leases={"antigravity": lease})).secrets
+    [secret] = build_sandbox_secrets(dotenv, leases=ProviderLeases(leases={"antigravity": [lease]})).secrets
     assert (secret["ANTIGRAVITY_CLIENT_ID"], secret["ANTIGRAVITY_CLIENT_SECRET"]) == (
         antigravity_client.ANTIGRAVITY_CLIENT_ID, antigravity_client.ANTIGRAVITY_CLIENT_SECRET)
     dotenv.write_text("GH_TOKEN=token\nANTIGRAVITY_CLIENT_ID=operator-client\n")

@@ -7,7 +7,18 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from sandbox.sign_ins import SelectedAccountUnavailable
+
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _refuse_unavailable_account(response: httpx.Response) -> None:
+    """A 409 that names a selected account stops the launch with that account and its reason. Any other 409 is generic."""
+    body = response.json()
+    detail = body.get("detail") if isinstance(body, dict) else None
+    if isinstance(detail, dict) and detail.get("code") == "sign_in_unavailable":
+        raise SelectedAccountUnavailable(detail.get("provider"), detail.get("account_id"),
+                                         detail.get("account_name"), detail.get("reason"))
 
 
 class FactoryBackendTransport:
@@ -33,6 +44,8 @@ class FactoryBackendTransport:
     def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         try:
             response = httpx.post(f"{self.endpoint}{path}", json=body, auth=self.auth, timeout=60)
+            if response.status_code == 409:
+                _refuse_unavailable_account(response)
             response.raise_for_status()
             return response.json()
         except (httpx.HTTPError, ValueError):

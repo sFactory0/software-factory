@@ -288,7 +288,10 @@ def test_eligibility_lists_every_sign_in_with_its_reason(client, signs, add_sign
     listed = client.get("/api/sign-ins/eligibility", params={"provider": "codex"})
     assert listed.status_code == 200
     assert listed.json()["sign_ins"][0]["eligible"] is True
-    assert set(listed.json()["sign_ins"][0]) == {"id", "account_id", "name", "eligible", "reason", "state"}
+    assert set(listed.json()["sign_ins"][0]) == {
+        "id", "account_id", "name", "eligible", "reason", "state", "account_name", "account_reason",
+    }
+    assert listed.json()["sign_ins"][0]["account_name"] == "Work"
     lease = signs.lease("codex", consumer_kind="modal_sandbox", consumer_label="sb", ttl_seconds=60)
     busy = client.get("/api/sign-ins/eligibility", params={"provider": "codex"}).json()["sign_ins"][0]
     assert (busy["id"], busy["eligible"], busy["reason"]) == (sign_in_id, False, "all_in_use")

@@ -112,7 +112,7 @@ def _release_launch_signins(store, record: OpenShellLaunchRecord) -> None:
     from . import _providers
     from ._launch import CONSUMER_KIND
 
-    release_all(_providers.reattach(store, record, consumer_kind=CONSUMER_KIND))
+    release_all(lease for _, lease in _providers.reattach(store, record, consumer_kind=CONSUMER_KIND))
 
 
 def _delete(store, record: OpenShellLaunchRecord) -> None:

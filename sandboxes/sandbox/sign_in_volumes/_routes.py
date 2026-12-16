@@ -1,7 +1,8 @@
 """Sign-in volume routes: the Modal import, the CLI launch transport, and the working-copy status read.
 
 Authenticated like the other admin routes. Responses carry names, slots, counts and lease tokens, never blobs.
-Errors map as the Sign-in routes do: KeyError to 404, ValueError to 400, RuntimeError (state conflicts) to 409.
+Errors map as the Sign-in routes do: KeyError to 404, ValueError to 400, RuntimeError (state conflicts) to 409. A selected
+account that cannot be leased maps to 409 with the ``sign_in_unavailable`` body (``unavailable_detail``).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from sandbox._auth import check_authentication
-from sandbox.sign_ins import sign_ins
+from sandbox.sign_ins import SelectedAccountUnavailable, sign_ins
 
 from ._modal import ModalAdapter
 from ._service import WorkingCopies
@@ -25,7 +26,7 @@ class LaunchBody(BaseModel):
     modal_profile: str | None = None
     sandbox_name: str
     app_name: str
-    sign_ins: dict[str, str] | None = None
+    sign_ins: dict[str, str | list[str]] | None = None
 
 
 class BindBody(BaseModel):
@@ -41,9 +42,16 @@ def _service() -> WorkingCopies:
     return WorkingCopies(sign_ins(), ModalAdapter())
 
 
+def unavailable_detail(exc: SelectedAccountUnavailable) -> dict[str, Any]:
+    """The ``detail`` of the 409 for a selected account that cannot be leased (see ``SelectedAccountUnavailable.detail``)."""
+    return exc.detail()
+
+
 def _run(call: Callable[[WorkingCopies], Any]) -> Any:
     try:
         return call(_service())
+    except SelectedAccountUnavailable as exc:
+        raise HTTPException(409, detail=unavailable_detail(exc)) from None
     except KeyError:
         raise HTTPException(404, "Not found") from None
     except ValueError as exc:

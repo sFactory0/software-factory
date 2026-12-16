@@ -9,30 +9,30 @@ from __future__ import annotations
 from typing import Callable, Iterable
 
 from sandbox.providers import sign_in_blob_names
-from sandbox.sign_ins import Lease
 
-from ._leases import UNCONFIRMED, hold_all, release_all
+from ._leases import UNCONFIRMED, AccountLease, hold_all, release_all
 
 REMOVAL_UNCONFIRMED = "The sandbox could not be confirmed removed; its Sign-ins stay reserved until an operator recovers them"
 
 
 def save_back(
-    leases: Iterable[Lease],
-    read_blob: Callable[[str, str], bytes],
+    accounts: Iterable[AccountLease],
+    read_blob: Callable[[str, str, int], bytes],
     *,
     log: Callable[[str], None] | None = None,
 ) -> dict[str, list[str]]:
-    """Read each exclusive Sign-in's blobs back and save them. An unreadable or unsaved lease is held.
+    """Read each exclusive account's blobs back from its own home and save them. An unreadable or unsaved lease is held.
 
-    Shared leases never write back to the Factory Host. Returns the Providers saved and the Providers held.
+    ``read_blob(provider, filename, index)`` returns one credential file at that account index. Shared leases never
+    write back to the Factory Host. Returns the Providers saved and the Providers held, once per account.
     """
     saved: list[str] = []
     held: list[str] = []
-    for lease in leases:
+    for index, lease in accounts:
         if lease.sharing != "exclusive":
             continue
         try:
-            files = {name: read_blob(lease.provider, name) for name in sign_in_blob_names(lease.provider)}
+            files = {name: read_blob(lease.provider, name, index) for name in sign_in_blob_names(lease.provider)}
             if not all(files.values()):
                 raise ValueError("A credential file is empty")
             lease.save(files)
@@ -49,9 +49,9 @@ def save_back(
 
 
 def settle_removed(
-    leases: Iterable[Lease],
+    accounts: Iterable[AccountLease],
     *,
-    read_blob: Callable[[str, str], bytes],
+    read_blob: Callable[[str, str, int], bytes],
     remove: Callable[[], None],
     attempted: bool,
     log: Callable[[str], None] | None = None,
@@ -61,12 +61,13 @@ def settle_removed(
     ``attempted`` is False only when staging never began, so no rotation can have happened. A confirmed removal
     releases every lease the store allows. A failed removal holds every lease, because the sandbox may still run.
     """
-    lease_list = list(leases)
-    outcome = save_back(lease_list, read_blob, log=log) if attempted else {"saved": [], "held": []}
+    account_list = list(accounts)
+    leases = [lease for _, lease in account_list]
+    outcome = save_back(account_list, read_blob, log=log) if attempted else {"saved": [], "held": []}
     try:
         remove()
     except Exception:
-        hold_all(lease_list, REMOVAL_UNCONFIRMED)
+        hold_all(leases, REMOVAL_UNCONFIRMED)
         raise
-    release_all(lease_list)
+    release_all(leases)
     return outcome

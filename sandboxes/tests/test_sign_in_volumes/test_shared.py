@@ -3,7 +3,7 @@
 import modal
 
 from sandbox.sign_in_volumes._modal import FINISHED
-from sign_in_volumes_support import synthetic_files
+from sign_in_volumes_support import synthetic_files, unused_row
 
 
 def _antigravity(h):
@@ -32,6 +32,5 @@ def test_a_shared_sign_in_mounts_nothing_and_adds_an_environment_secret(h, launc
 
 def test_a_shared_provider_without_a_sign_in_is_recorded_not_leased(h, launching):
     with launching("sb-1") as launch:
-        assert launch.copies.report()[2] == {"provider": "antigravity", "sign_in_id": None, "name": None,
-                                             "reason": "none_configured"}
+        assert launch.copies.report()[2] == unused_row("antigravity", "none_configured")
         assert launch.copies.secrets == []

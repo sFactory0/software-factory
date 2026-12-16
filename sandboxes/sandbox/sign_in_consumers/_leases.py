@@ -18,6 +18,10 @@ logger = logging.getLogger(__name__)
 
 UNCONFIRMED = "The consumer could not confirm its save or its stop"
 
+# A lease and its account's index in one sandbox: 0 is the Provider's primary account, 1 the next one, and so on.
+# The index picks the account's own home, so save-back never reads one account's files from another's home.
+AccountLease = tuple[int, Lease]
+
 _LIVE_LEASES = (
     "SELECT token, state FROM sign_in_leases "
     "WHERE consumer_kind = ? AND external_ref = ? AND state IN ('active', 'held') ORDER BY created, rowid"
@@ -51,9 +55,17 @@ def hold_all(leases: Iterable[Lease], reason: str = UNCONFIRMED) -> None:
 
 
 def release_all(leases: Iterable[Lease]) -> None:
-    """Release every lease the store allows. A held lease stays held until an operator recovers it."""
+    """Release every lease the store allows. A held lease stays held until an operator recovers it.
+
+    Every lease gets its release attempt even when one fails; the first unexpected failure is raised afterwards.
+    """
+    first_error: Exception | None = None
     for lease in leases:
         try:
             lease.release()
         except RuntimeError:  # a held lease (refused) or a stale token (LeaseLost); both keep the row
             logger.info("A Sign-in lease was kept: it is held or no longer owned by this consumer")
+        except Exception as exc:  # noqa: BLE001 - the other leases still get their release attempt
+            first_error = first_error or exc
+    if first_error is not None:
+        raise first_error

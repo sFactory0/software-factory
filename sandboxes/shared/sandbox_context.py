@@ -60,6 +60,7 @@ CREDENTIAL_NAMES = (
     "AGE_PRIVATE_KEY",
     "CLOUDFLARE_TUNNEL_TOKEN",
     "OPENCODE_GO_API_KEY",
+    "FACTORY_OPENCODE_ACCOUNTS",
 )
 PERSISTENCE_BOUNDARIES = (
     "T3 Usage Persistence keeps usage records only; it does not keep worktrees, checkouts, or uncommitted changes.",

@@ -23,12 +23,13 @@ from sandbox.openshell._providers import (
     attachments_for,
     build_plan,
     credential_path,
+    indexed,
     launch_environment,
     preview,
     reattach,
 )
 from sandbox.providers import sign_in_blob_names
-from sandbox.sign_in_consumers import settle_removed
+from sandbox.sign_in_consumers import AccountLease, settle_removed
 
 from ._errors import DockerError
 
@@ -41,6 +42,7 @@ __all__ = [
     "attachment_records",
     "attachments_for",
     "build_plan",
+    "indexed",
     "launch_environment",
     "preview",
     "reattach",
@@ -77,13 +79,13 @@ def stage_signins(
     *,
     log: Callable[[str], None] | None = None,
 ) -> None:
-    """Write each leased credential and Provider Plan file, then release the startup gate."""
-    for lease in plan.staged:
+    """Write each leased account's credential and the Provider Plan files, then release the startup gate."""
+    for index, lease in plan.staged:
         expected = sign_in_blob_names(lease.provider)
         for filename, content in lease.files.items():
             if filename not in expected:
                 raise DockerError(f"Unexpected {lease.provider} credential file")
-            _write(client, sandbox, credential_path(lease.provider, filename), bytes(content), 0o600)
+            _write(client, sandbox, credential_path(lease.provider, filename, index), bytes(content), 0o600)
     for relative, content in (plan.plan.get("files") or {}).items():
         clean = posixpath.normpath(str(relative))
         if clean.startswith("/") or clean == ".." or clean.startswith("../"):
@@ -102,11 +104,13 @@ def _confirmed_delete(client, sandbox: str) -> None:
         raise DockerError("Docker Cloud did not confirm the sandbox was removed.")
 
 
-def settle_sandbox(client, sandbox: str, leases, *, attempted: bool, log: Callable[[str], None] | None = None) -> dict[str, list[str]]:
-    """Read the Sign-ins back, delete the Docker sandbox, then release or hold every lease."""
+def settle_sandbox(
+    client, sandbox: str, accounts: list[AccountLease], *, attempted: bool, log: Callable[[str], None] | None = None,
+) -> dict[str, list[str]]:
+    """Read each account's Sign-in back from its own home, delete the Docker sandbox, then release or hold every lease."""
     return settle_removed(
-        leases,
-        read_blob=lambda provider, filename: client.read_file(sandbox, credential_path(provider, filename)),
+        accounts,
+        read_blob=lambda provider, filename, index: client.read_file(sandbox, credential_path(provider, filename, index)),
         remove=lambda: _confirmed_delete(client, sandbox),
         attempted=attempted,
         log=log,

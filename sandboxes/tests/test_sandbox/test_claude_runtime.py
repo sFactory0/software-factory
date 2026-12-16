@@ -125,7 +125,7 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
             env.update(CLAUDE_PROFILE="C", CLAUDE_CONFIG_DIR="/root/.claude-profile")
             volumes["/root/.claude-profile"] = volume
         yield SimpleNamespace(bind=bound.append, label=lambda provider: "C" if selected and provider == "claude" else None,
-                              secrets=[], report=lambda: [])
+                              secrets=[], report=lambda: [], instance_plan=lambda: {})
 
     launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), working_copies_fn=claims,
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})

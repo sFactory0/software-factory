@@ -27,7 +27,7 @@ def _wall_clock() -> float:
     return time.time()
 
 
-def _check_lease_request(provider: Any, consumer_kind: Any, consumer_label: Any, selection: Any,
+def _check_lease_request(provider: Any, consumer_kind: Any, consumer_label: Any, selection: Any, account_id: Any,
                          ttl_seconds: Any, external_ref: Any) -> None:
     _cards.require_provider(provider)
     if consumer_kind not in CONSUMER_KINDS:
@@ -38,6 +38,10 @@ def _check_lease_request(provider: Any, consumer_kind: Any, consumer_label: Any,
         raise ValueError("ttl_seconds must be a positive number")
     if selection is not None and (not isinstance(selection, str) or not selection):
         raise ValueError("selection must be a Sign-in id or automatic")
+    if account_id is not None and (not isinstance(account_id, str) or not account_id):
+        raise ValueError("account_id must be non-empty text")
+    if selection is not None and account_id is not None:
+        raise ValueError("Give a selection or an account_id, not both")
     if external_ref is not None and not isinstance(external_ref, str):
         raise ValueError("external_ref must be text")
 
@@ -212,11 +216,14 @@ class SignIns:
         return self._read(op)
 
     def lease(self, provider: str, *, consumer_kind: str, consumer_label: str, selection: str | None = None,
-              ttl_seconds: float, external_ref: str | None = None) -> Lease:
-        _check_lease_request(provider, consumer_kind, consumer_label, selection, ttl_seconds, external_ref)
+              account_id: str | None = None, ttl_seconds: float, external_ref: str | None = None) -> Lease:
+        """Lease the named Sign-in (``selection``), the first eligible one of an account (``account_id``), or,
+        with neither, the Provider's first eligible Sign-in (automatic). Give at most one of the first two."""
+        _check_lease_request(provider, consumer_kind, consumer_label, selection, account_id, ttl_seconds,
+                             external_ref)
         result = self._write(lambda conn, now: _lease.acquire(
             conn, now, database=self.database, clock=self._clock, provider=provider,
-            consumer_kind=consumer_kind, consumer_label=consumer_label, selection=selection,
+            consumer_kind=consumer_kind, consumer_label=consumer_label, selection=selection, account_id=account_id,
             ttl_seconds=ttl_seconds, external_ref=external_ref,
         ))
         if isinstance(result, NoSignInAvailable):

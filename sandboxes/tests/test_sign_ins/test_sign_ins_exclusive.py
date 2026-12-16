@@ -100,7 +100,8 @@ def test_sign_in_names_and_eligibility_views_follow_the_lease(signs, add_signed_
     lease = _lease(signs, label="sandbox-7")
     entry = signs.eligibility("codex")[0]
     assert entry == {"id": sign_in_id, "account_id": account["id"], "name": "Sign-in 1",
-                     "eligible": False, "reason": "all_in_use", "state": "ready"}
+                     "eligible": False, "reason": "all_in_use", "state": "ready",
+                     "account_name": "Work", "account_reason": "all_in_use"}
     view = signs.account(account["id"])["sign_ins"][0]
     assert view["eligible"] is False
     assert view["leases"][0]["label"] == "sandbox-7"

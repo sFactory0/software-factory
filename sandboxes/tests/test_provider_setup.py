@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import json
+import stat
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -155,3 +157,127 @@ def test_plan_merges_t3_defaults_without_overwriting_saved_values(tmp_path):
 
     assert settings["defaultThreadEnvMode"] == "local"
     assert settings["favorites"] == [{"provider": "codex", "model": "m"}]
+
+
+def _extra_plan(home: Path) -> dict:
+    """The plan of a launch with one extra codex, one extra claude and one extra OpenCode account (ADR 0214)."""
+    return _plan(home, accounts={
+        "codex": [{"instance_id": "codex-work", "display_name": "Work", "home": str(home / ".codex-profile-2")}],
+        "claude": [{"instance_id": "claudeAgent-work", "display_name": "Work", "home": str(home / ".claude-profile-2")}],
+        "opencode": [{"instance_id": "opencode-work", "display_name": "Work"}],
+    })
+
+
+def _extra_env(home: Path, accounts=None):
+    """The same launch's environment: each extra OpenCode key arrives here, never in the plan."""
+    if accounts is None:
+        accounts = [{"instance_id": "opencode-work", "display_name": "Work", "key": "opencode-work-key"}]
+    return _env(home, FACTORY_OPENCODE_ACCOUNTS=json.dumps(accounts))
+
+
+def _fake_opencode(home: Path) -> None:
+    """A stand-in primary OpenCode binary: it prints the key it was given and its arguments."""
+    binary = home / ".opencode/bin/opencode"
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_text('#!/bin/sh\nprintf "%s|%s\\n" "$OPENCODE_GO_API_KEY" "$*"\n')
+    binary.chmod(0o755)
+
+
+def test_extra_codex_and_claude_accounts_get_their_own_provider_instances(tmp_path):
+    settings = apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))
+
+    assert settings["providerInstances"]["codex-work"] == {
+        "driver": "codex", "enabled": True, "displayName": "Work", "homePath": str(tmp_path / ".codex-profile-2"),
+        "config": {"setupMode": "existing"}, "usageAccess": "allowed",
+    }
+    assert settings["providerInstances"]["claudeAgent-work"] == {
+        "driver": "claudeAgent", "enabled": True, "displayName": "Work", "homePath": str(tmp_path / ".claude-profile-2"),
+        "config": {"setupMode": "existing"}, "usageAccess": "allowed",
+    }
+
+
+def test_extra_accounts_leave_the_primary_instances_unchanged(tmp_path):
+    _fake_opencode(tmp_path)
+    instances = apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))["providerInstances"]
+
+    assert instances["codex"] == {
+        "driver": "codex", "enabled": True, "homePath": str(tmp_path / ".codex-profile"),
+        "config": {"setupMode": "existing"}, "usageAccess": "allowed",
+    }
+    assert instances["claudeAgent"]["homePath"] == str(tmp_path / ".claude-profile")
+    assert instances["opencode"]["binaryPath"] == str(tmp_path / ".opencode/bin/opencode")
+    assert (tmp_path / ".config/opencode/opencode.env").read_text().splitlines() == [
+        "OPENCODE_GO_API_KEY=opencode-key",
+        "EXA_API_KEY=exa-key",
+        "CONTEXT7_API_KEY=context7-key",
+    ]
+
+
+def test_an_extra_opencode_account_gets_a_key_file_and_a_wrapper_that_holds_no_key(tmp_path):
+    _fake_opencode(tmp_path)
+    settings = apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))
+
+    accounts = tmp_path / ".config/opencode/accounts"
+    key_file, wrapper = accounts / "opencode-work.env", accounts / "opencode-work.sh"
+    assert key_file.read_text() == "OPENCODE_GO_API_KEY='opencode-work-key'\n"
+    assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+    assert stat.S_IMODE(wrapper.stat().st_mode) & stat.S_IXUSR
+    assert "opencode-work-key" not in wrapper.read_text()
+    assert settings["providerInstances"]["opencode-work"] == {
+        "driver": "opencode", "enabled": True, "displayName": "Work", "binaryPath": str(wrapper),
+    }
+    run = subprocess.run([str(wrapper), "run", "a task"], capture_output=True, text=True, check=True)
+    assert run.stdout == "opencode-work-key|run a task\n"
+
+
+def test_an_opencode_key_with_quotes_and_shell_characters_reaches_the_binary_unchanged(tmp_path):
+    _fake_opencode(tmp_path)
+    key = "it's $HOME `id` \"quoted\" back\\slash"
+    apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path, accounts=[
+        {"instance_id": "opencode-work", "display_name": "Work", "key": key},
+    ]))
+
+    wrapper = tmp_path / ".config/opencode/accounts/opencode-work.sh"
+    run = subprocess.run([str(wrapper)], capture_output=True, text=True, check=True)
+    assert run.stdout == f"{key}|\n"
+
+
+def test_an_extra_codex_account_is_disabled_when_the_codex_runtime_is_not_installed(tmp_path):
+    env = _extra_env(tmp_path)
+    env.pop("CODEX_RUNTIME_INSTALLED")
+    settings = apply_plan(_extra_plan(tmp_path), env=env)
+
+    assert settings["providerInstances"]["codex-work"]["enabled"] is False
+    assert settings["providerInstances"]["claudeAgent-work"]["enabled"] is True
+
+
+def test_a_plan_without_accounts_writes_no_extra_instance_or_account_file(tmp_path):
+    _fake_opencode(tmp_path)
+    settings = apply_plan(_plan(tmp_path), env=_extra_env(tmp_path))
+
+    assert set(settings["providerInstances"]) == {"antigravity", "opencode", "claudeAgent", "codex"}
+    assert not (tmp_path / ".config/opencode/accounts").exists()
+
+
+def test_unsafe_keyless_or_multiline_extra_accounts_are_ignored(tmp_path):
+    _fake_opencode(tmp_path)
+    plan = _plan(tmp_path, accounts={
+        "opencode": [
+            {"instance_id": "../escape", "display_name": "Escape"},
+            {"instance_id": "opencode-empty", "display_name": "Empty"},
+            {"instance_id": "opencode-lines", "display_name": "Lines"},
+        ],
+        "codex": [
+            {"instance_id": "codex/../x", "display_name": "X", "home": str(tmp_path / "x")},
+            {"instance_id": "codex-nohome", "display_name": "NoHome"},
+        ],
+    })
+    env = _extra_env(tmp_path, accounts=[
+        {"instance_id": "../escape", "key": "escape-key"},
+        {"instance_id": "opencode-lines", "key": "line-one\nline-two"},
+    ])
+    settings = apply_plan(plan, env=env)
+
+    assert set(settings["providerInstances"]) == {"antigravity", "opencode", "claudeAgent", "codex"}
+    assert not (tmp_path / ".config/opencode/escape.env").exists()
+    assert not (tmp_path / ".config/opencode/accounts").exists()

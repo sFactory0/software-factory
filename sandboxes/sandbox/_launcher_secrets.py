@@ -64,6 +64,7 @@ _REQUEST_GATED_KEYS: tuple[str, ...] = ("MODAL_TOKENS", "CLOUDFLARE_TUNNEL_TOKEN
 _PROVIDER_LAUNCH_KEYS: frozenset[str] = frozenset(
     {
         "OPENCODE_GO_API_KEY",
+        "FACTORY_OPENCODE_ACCOUNTS",
         "EXA_API_KEY",
         "CONTEXT7_API_KEY",
         "ANTIGRAVITY_TOKENS",
@@ -145,29 +146,43 @@ def _withhold_unrequested(
 
 
 def provider_env_from_leases(leases: ProviderLeases) -> dict[str, str]:
-    """The launch environment of each shared Provider this launch leased (ADR 0204).
+    """The launch environment of each shared Provider this launch leased (ADR 0204, ADR 0214).
 
-    ``ANTIGRAVITY_TOKENS`` carries the leased Antigravity Sign-in as the one entry the sandbox reads, with its refresh
-    token and OAuth client as before; ``OPENCODE_GO_API_KEY`` carries the leased key. A Provider with no lease adds
-    nothing. Exclusive Providers never reach the environment: their files are staged by the backend.
+    Each Provider's leases are primary first. ``ANTIGRAVITY_TOKENS`` lists every leased Antigravity account, one entry
+    per lease with its instance id, the primary first. ``OPENCODE_GO_API_KEY`` carries the primary OpenCode key and
+    ``FACTORY_OPENCODE_ACCOUNTS`` the key of each further OpenCode account. A Provider with no lease adds nothing.
+    Exclusive Providers never reach the environment: their files are staged by the backend.
     """
     from sandbox.providers import sign_in_blob_names
+    from sandbox.sign_ins import instance_ids
 
     env: dict[str, str] = {}
     (antigravity_blob,) = sign_in_blob_names("antigravity")
     (opencode_blob,) = sign_in_blob_names("opencode")
-    antigravity = leases.leases.get("antigravity")
-    if antigravity is not None:
-        saved = json.loads(antigravity.files[antigravity_blob])
-        env["ANTIGRAVITY_TOKENS"] = json.dumps([{
-            "name": antigravity.account_name,
-            "token": saved["refresh_token"],
-            "client_id": saved["client_id"],
-            "client_secret": saved["client_secret"],
-        }])
-    opencode = leases.leases.get("opencode")
-    if opencode is not None:
-        env["OPENCODE_GO_API_KEY"] = opencode.files[opencode_blob].decode("utf-8")
+    antigravity = leases.leases.get("antigravity") or []
+    if antigravity:
+        ids = instance_ids("antigravity", [lease.account_name for lease in antigravity])
+        entries = []
+        for instance_id, lease in zip(ids, antigravity):
+            saved = json.loads(lease.files[antigravity_blob])
+            entries.append({
+                "instance_id": instance_id,
+                "name": lease.account_name,
+                "token": saved["refresh_token"],
+                "client_id": saved["client_id"],
+                "client_secret": saved["client_secret"],
+            })
+        env["ANTIGRAVITY_TOKENS"] = json.dumps(entries)
+    opencode = leases.leases.get("opencode") or []
+    if opencode:
+        ids = instance_ids("opencode", [lease.account_name for lease in opencode])
+        env["OPENCODE_GO_API_KEY"] = opencode[0].files[opencode_blob].decode("utf-8")
+        extra = [
+            {"instance_id": instance_id, "display_name": lease.account_name, "key": lease.files[opencode_blob].decode("utf-8")}
+            for instance_id, lease in zip(ids[1:], opencode[1:])
+        ]
+        if extra:
+            env["FACTORY_OPENCODE_ACCOUNTS"] = json.dumps(extra)
     return env
 
 

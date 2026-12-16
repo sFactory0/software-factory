@@ -33,10 +33,10 @@ def test_a_named_sign_in_that_does_not_exist_is_recorded_not_raised(signs, add_s
 def test_automatic_and_none_mean_the_same_selection(signs, add_signed_in):
     _, sign_in_id = add_signed_in("codex")
     launch = _launch(signs, ["codex"], {"codex": "automatic"})
-    assert launch.leases["codex"].sign_in_id == sign_in_id
+    assert launch.primary("codex").sign_in_id == sign_in_id
     launch.release_all()
     again = _launch(signs, ["codex"], {"codex": None})
-    assert again.leases["codex"].sign_in_id == sign_in_id
+    assert again.primary("codex").sign_in_id == sign_in_id
     again.release_all()
 
 
@@ -79,8 +79,21 @@ def test_release_all_frees_every_lease_then_raises_the_first_failure(signs, add_
     add_signed_in("antigravity", identity="google-subject-1")
     launch = _launch(signs, ["codex", "antigravity"])
     # A stale codex handle cannot release; the antigravity lease must still be released before the error surfaces.
-    launch.leases["codex"] = dataclasses.replace(launch.leases["codex"], token="0" * 32)
+    launch.leases["codex"] = [dataclasses.replace(launch.primary("codex"), token="0" * 32)]
     with pytest.raises(LeaseLost):
         launch.release_all()
     antigravity = signs.accounts("antigravity")[0]
     assert antigravity["sign_ins"][0]["leases"] == []
+
+
+def test_lines_print_one_line_per_selected_account_and_the_reason_for_a_provider_with_none(signs, add_signed_in):
+    work, _ = add_signed_in("codex", identity="work@example.test", name="Work")
+    personal, _ = add_signed_in("codex", identity="personal@example.test", name="Personal")
+    launch = _launch(signs, ["codex", "claude"], {"codex": (personal["id"], work["id"])})
+    assert launch.primary("claude") is None
+    assert launch.lines() == [
+        "Codex Sign-in: Work · Sign-in 1",
+        "Codex Sign-in: Personal · Sign-in 1",
+        "Claude Sign-in: none (none_configured)",
+    ]
+    launch.release_all()

@@ -1,23 +1,27 @@
 import type { SignInEligibilityView } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST, type ProviderId } from "@/lib/provider-ui";
-import { SignInSelect } from "@/components/sign-ins/sign-in-select";
-import { AUTOMATIC, type SignInChoice } from "@/lib/sign-ins/selection";
+import { LaunchAccountPicker } from "@/components/sign-ins/launch-account-picker";
+import { automaticLaunchChoice, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
 
 /**
  * The launch form's Sign-in choice for every Provider. Automatic is the default: the launch leases the first eligible
- * Sign-in, and a Provider with none launches for manual sign-in with the reason in its launch log.
+ * account, and a Provider with none launches for manual sign-in with the reason in its launch log. Select accounts
+ * leases each checked account in its own provider instance; the first checked account is the sandbox default.
  */
 export function LaunchSignInPreview({
   view,
   choices,
+  issues,
   disabled,
   onChoose,
   onRefresh,
 }: {
   view: SignInEligibilityView;
-  choices: Record<string, SignInChoice>;
+  choices: Record<string, LaunchSignInChoice>;
+  /** A message per Provider, shown beside its control: a launch blocked or refused for that Provider. */
+  issues: Partial<Record<string, string>>;
   disabled: boolean;
-  onChoose: (provider: ProviderId, choice: SignInChoice) => void;
+  onChoose: (provider: ProviderId, choice: LaunchSignInChoice) => void;
   onRefresh: () => void;
 }) {
   const pendingLabel = view.error ? "Sign-ins unavailable" : "Checking Sign-ins…";
@@ -41,21 +45,23 @@ export function LaunchSignInPreview({
           </p>
         )}
         {PROVIDER_UI_LIST.map((entry) => (
-          <SignInSelect
+          <LaunchAccountPicker
             key={entry.id}
             id={`launch-sign-in-${entry.id}`}
             label={`${entry.tabLabel} Sign-in`}
             providerTitle={entry.tabLabel}
             entries={view.loading || view.error ? null : (view.byProvider[entry.id] ?? [])}
             pendingLabel={pendingLabel}
-            value={choices[entry.id] ?? AUTOMATIC}
+            choice={choices[entry.id] ?? automaticLaunchChoice()}
+            issue={issues[entry.id]}
             disabled={disabled}
             onChange={(choice) => onChoose(entry.id, choice)}
           />
         ))}
       </div>
       <p className="text-muted">
-        Sign-ins are leased when the launch starts. Changes apply to the next launch.
+        Sign-ins are leased when the launch starts. Changes apply to the next launch. Each selected account runs as its own
+        provider instance, and the first selected account is the sandbox default.
       </p>
     </section>
   );

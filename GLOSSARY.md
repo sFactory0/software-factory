@@ -521,7 +521,14 @@ The single Sign-in of a shared Provider (Antigravity and OpenCode), which any nu
 One consumer's bounded use of one Sign-in. The consumers are a Modal sandbox, an OpenShell sandbox, a Docker Cloud sandbox, an Automation Run, the Quota Refresher, and a short host-side token refresh. A lease ends when its consumer releases it. A lease whose end cannot be confirmed is held, and a held exclusive lease leaves its Sign-in an Unknown Sign-in.
 
 **Automatic Sign-in Selection**:
-The choice a consumer makes when it does not name a Sign-in: the first eligible Sign-in of the Provider, ordered by its card's primary rank and then by creation order. A Sign-in is eligible when it is ready, not removal pending, not held by a login attempt and, if exclusive, not leased. An operator's **Set primary** moves a card to the front of that order.
+The choice a consumer makes when it does not name a Sign-in: the first eligible Sign-in of the Provider, ordered by its card's primary rank and then by creation order. A Sign-in is eligible when it is ready, not removal pending, not held by a login attempt and, if exclusive, not leased. An operator's **Set primary** moves a card to the front of that order. Automatic is the default for every Provider of a launch; a launch may instead name Selected Accounts.
+
+**Selected Accounts**:
+The Provider Accounts that one launch names for one Provider, instead of Automatic. The launch leases one eligible Sign-in from each selected account, in account order, and gives each account its own T3 provider instance so that concurrent threads and delegates can use them together. If any selected account cannot be leased, the launch stops before its sandbox exists, releases what it took, and reports the account and the reason; the selections remain on the form.
+_Avoid_: Multi-account launch, Sign-in list
+
+**Primary Selected Account**:
+The first of a launch's Selected Accounts in the Provider's account order. It takes the default T3 provider instance and the default CLI home of its Provider, and the Writing Model of that sandbox follows it. The Primary Selected Account is shown before launch and stays fixed for that sandbox.
 
 **Unknown Sign-in**:
 A Sign-in held because a lease could not be confirmed as saved or stopped, or because an exclusive lease outlived its time limit. It stays unavailable until an operator recovers it, which clears the held lease. The stored copy may then be older than the consumer's copy.

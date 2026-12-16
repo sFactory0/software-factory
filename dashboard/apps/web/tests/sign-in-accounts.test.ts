@@ -254,7 +254,9 @@ describe("Sign-in API contract", () => {
     });
     const rows = await api.eligibility("codex");
     expect(requested).toEqual(["/api/sign-ins/eligibility?provider=codex"]);
-    expect(rows).toEqual([{ id: "s-1", account_id: "a-1", name: "Work", eligible: true, reason: "eligible", state: "ready" }]);
+    expect(rows).toEqual([
+      { id: "s-1", account_id: "a-1", name: "Work", eligible: true, reason: "eligible", state: "ready", account_name: "", account_reason: "" },
+    ]);
   });
 });
 

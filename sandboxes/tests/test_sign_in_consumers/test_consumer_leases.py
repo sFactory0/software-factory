@@ -49,21 +49,41 @@ def test_live_leases_reattach_by_the_external_reference_and_show_a_hold(signs, a
 def test_save_back_writes_exclusive_blobs_and_never_reads_a_shared_one(signs, add_signed_in):
     codex = add_signed_in("codex")
     opencode = add_signed_in("opencode", identity=None)
-    leases = [_lease(signs, codex), _lease(signs, opencode)]
-    reads: list[tuple[str, str]] = []
+    leases = [(0, _lease(signs, codex)), (0, _lease(signs, opencode))]
+    reads: list[tuple[str, str, int]] = []
 
-    def read_blob(provider: str, filename: str) -> bytes:
-        reads.append((provider, filename))
+    def read_blob(provider: str, filename: str, index: int) -> bytes:
+        reads.append((provider, filename, index))
         return ROTATED
 
     outcome = save_back(leases, read_blob)
 
     assert outcome == {"saved": ["codex"], "held": []}
-    assert reads == [("codex", "auth.json")]
-    release_all(leases)
+    assert reads == [("codex", "auth.json", 0)]
+    release_all([lease for _, lease in leases])
     fresh = _lease(signs, codex, ref="sandbox-2")
     assert fresh.files == {"auth.json": ROTATED}
     release_all([fresh])
+
+
+def test_each_account_is_read_from_its_own_home_and_saves_only_its_own_sign_in(signs, add_signed_in):
+    primary = add_signed_in("codex", identity="first@example.test")
+    second = add_signed_in("codex", identity="second@example.test", name="Second")
+    leases = [(0, _lease(signs, primary)), (1, _lease(signs, second))]
+    rotated = {0: b'{"tokens":{"refresh_token":"primary-new"}}', 1: b'{"tokens":{"refresh_token":"second-new"}}'}
+    reads: list[int] = []
+
+    def read_blob(provider: str, filename: str, index: int) -> bytes:
+        reads.append(index)
+        return rotated[index]
+
+    outcome = save_back(leases, read_blob)
+
+    assert outcome == {"saved": ["codex", "codex"], "held": []}
+    assert reads == [0, 1]
+    release_all([lease for _, lease in leases])
+    assert _lease(signs, primary, ref="sandbox-2").files == {"auth.json": rotated[0]}
+    assert _lease(signs, second, ref="sandbox-3").files == {"auth.json": rotated[1]}
 
 
 def test_an_unreadable_blob_holds_the_lease_and_marks_the_sign_in_unknown(signs, add_signed_in):
@@ -71,10 +91,10 @@ def test_an_unreadable_blob_holds_the_lease_and_marks_the_sign_in_unknown(signs,
     lease = _lease(signs, sign_in_id)
     messages: list[str] = []
 
-    def read_blob(provider: str, filename: str) -> bytes:
+    def read_blob(provider: str, filename: str, index: int) -> bytes:
         raise OSError("device offline")
 
-    outcome = save_back([lease], read_blob, log=messages.append)
+    outcome = save_back([(0, lease)], read_blob, log=messages.append)
 
     assert outcome == {"saved": [], "held": ["codex"]}
     assert any("could not be saved" in message and "OSError" in message for message in messages)
@@ -86,7 +106,7 @@ def test_an_empty_blob_is_not_saved_as_a_credential(signs, add_signed_in):
     sign_in_id = add_signed_in("codex")
     lease = _lease(signs, sign_in_id)
 
-    assert save_back([lease], lambda provider, filename: b"") == {"saved": [], "held": ["codex"]}
+    assert save_back([(0, lease)], lambda provider, filename, index: b"") == {"saved": [], "held": ["codex"]}
     assert _live_states(signs) == {sign_in_id: "held"}
 
 
@@ -96,8 +116,8 @@ def test_a_confirmed_removal_releases_every_lease_after_the_save(signs, add_sign
     removed: list[bool] = []
 
     outcome = settle_removed(
-        [lease],
-        read_blob=lambda provider, filename: ROTATED,
+        [(0, lease)],
+        read_blob=lambda provider, filename, index: ROTATED,
         remove=lambda: removed.append(True),
         attempted=True,
     )
@@ -111,13 +131,13 @@ def test_a_confirmed_removal_releases_every_lease_after_the_save(signs, add_sign
 def test_an_unconfirmed_removal_holds_every_lease_because_the_sandbox_may_still_run(signs, add_signed_in):
     codex = add_signed_in("codex")
     opencode = add_signed_in("opencode", identity=None)
-    leases = [_lease(signs, codex), _lease(signs, opencode)]
+    leases = [(0, _lease(signs, codex)), (0, _lease(signs, opencode))]
 
     def refuse() -> None:
         raise RuntimeError("device did not confirm deletion")
 
     with pytest.raises(RuntimeError, match="did not confirm"):
-        settle_removed(leases, read_blob=lambda provider, filename: ROTATED, remove=refuse, attempted=True)
+        settle_removed(leases, read_blob=lambda provider, filename, index: ROTATED, remove=refuse, attempted=True)
 
     assert _live_states(signs) == {codex: "held", opencode: "held"}
     assert signs.sign_in(codex)["state"] == "unknown"
@@ -129,8 +149,8 @@ def test_an_attempt_that_never_started_staging_neither_reads_nor_saves(signs, ad
     reads: list[str] = []
 
     outcome = settle_removed(
-        [lease],
-        read_blob=lambda provider, filename: reads.append(filename) or ROTATED,
+        [(0, lease)],
+        read_blob=lambda provider, filename, index: reads.append(filename) or ROTATED,
         remove=lambda: None,
         attempted=False,
     )
@@ -138,6 +158,23 @@ def test_an_attempt_that_never_started_staging_neither_reads_nor_saves(signs, ad
     assert outcome == {"saved": [], "held": []}
     assert reads == []
     assert _live_states(signs) == {}
+
+
+def test_release_all_attempts_every_lease_before_it_raises_an_unexpected_failure():
+    released: list[str] = []
+
+    class Unreachable:
+        def release(self) -> None:
+            raise OSError("database is locked")
+
+    class Reachable:
+        def release(self) -> None:
+            released.append("reachable")
+
+    with pytest.raises(OSError, match="locked"):
+        release_all([Unreachable(), Reachable()])
+
+    assert released == ["reachable"]
 
 
 def test_release_all_keeps_a_held_lease_until_an_operator_recovers_it(signs, add_signed_in):

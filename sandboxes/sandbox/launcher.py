@@ -354,13 +354,16 @@ class SandboxLauncher:
             env.update(self.mint_usage_env_fn(config, sandbox_name, self._emit_log))
         with self.working_copies_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
             # A secret-free plan lets the shared interpreter configure Providers for new images;
-            # older snapshots and pinned images keep the inline startup fallback.
+            # older snapshots and pinned images keep the inline startup fallback. Extra accounts (ADR 0214) are
+            # named by instance, display name and home only; a plan never carries a credential.
+            extra_accounts = {provider: rows for provider, rows in claims.instance_plan().items() if rows}
             env["FACTORY_PROVIDER_PLAN_B64"] = base64.b64encode(json.dumps(
                 {
                     "home": "/root",
                     "t3_base": "/root/.t3",
                     "opencode_env": "/root/.config/opencode/opencode.env",
                     "t3_defaults_path": "/run/factory/t3-defaults.json",
+                    **({"accounts": extra_accounts} if extra_accounts else {}),
                 },
                 separators=(",", ":"),
             ).encode("utf-8")).decode("ascii")

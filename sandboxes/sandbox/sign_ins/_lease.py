@@ -13,6 +13,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
+from sandbox.providers import titles
+
 from . import _cards, _credentials, _logins, _selection, _store
 
 logger = logging.getLogger(__name__)
@@ -25,10 +27,25 @@ EXPIRED_HOLD_REASON = "Lease expired before its consumer released it"
 class NoSignInAvailable(Exception):
     """No Sign-in of the Provider can be leased now. ``reason`` is a selection reason, never a secret."""
 
-    def __init__(self, provider: str, reason: str) -> None:
-        super().__init__(f"No {provider} Sign-in is available ({reason})")
+    def __init__(self, provider: str, reason: str, message: str | None = None) -> None:
+        super().__init__(message or f"No {provider} Sign-in is available ({reason})")
         self.provider = provider
         self.reason = reason
+
+
+class SelectedAccountUnavailable(NoSignInAvailable):
+    """A launch selected this account and it cannot be leased now. The launch stops before any sandbox exists."""
+
+    def __init__(self, provider: str, account_id: str, account_name: str, reason: str) -> None:
+        title = titles()[provider]
+        super().__init__(provider, reason, f"The selected {title} account {account_name} is unavailable ({reason}).")
+        self.account_id = account_id
+        self.account_name = account_name
+
+    def detail(self) -> dict[str, Any]:
+        """The ``detail`` of the HTTP 409 for this refusal. Names and a reason, never a credential."""
+        return {"code": "sign_in_unavailable", "message": str(self), "provider": self.provider,
+                "account_id": self.account_id, "account_name": self.account_name, "reason": self.reason}
 
 
 class LeaseLost(RuntimeError):
@@ -112,35 +129,54 @@ def settle_all(conn: sqlite3.Connection, now: float) -> int:
     return _logins.settle(conn, now) + settle_leases(conn, now)
 
 
-def acquire(conn: sqlite3.Connection, now: float, *, database: Any, clock: Callable[[], float], provider: str,
-            consumer_kind: str, consumer_label: str, selection: str | None, ttl_seconds: float,
-            external_ref: str | None) -> Lease | NoSignInAvailable:
-    """Lease the first eligible Sign-in (automatic) or the named one. Returns the reason instead of raising.
+def _first_eligible(rows: list[sqlite3.Row], lease_map: Mapping[str, list[sqlite3.Row]], now: float
+                    ) -> tuple[sqlite3.Row | None, list[str]]:
+    """The first eligible row in order, or None with the reason of every row before it that was checked."""
+    reasons: list[str] = []
+    for row in rows:
+        code = _selection.reason(row, lease_map.get(row["id"], []), now)
+        if code == _selection.ELIGIBLE:
+            return row, reasons
+        reasons.append(code)
+    return None, reasons
 
-    Returning rather than raising keeps the expiry this transaction settled, so it commits either way.
+
+def _choose(conn: sqlite3.Connection, now: float, provider: str, selection: str | None,
+            account_id: str | None) -> sqlite3.Row | NoSignInAvailable:
+    """The Sign-in row a lease takes, or the reason none can be leased.
+
+    An account takes its first eligible Sign-in in card order. A named selection takes that Sign-in, and automatic
+    takes the first eligible Sign-in of the Provider, each with the rules it has always had.
     """
     rows = _store.ordered_sign_ins(conn, provider)
     lease_map = _store.leases_by_sign_in(conn, provider)
-    if selection in (None, AUTOMATIC):
-        if not rows:
-            return NoSignInAvailable(provider, _selection.NONE_CONFIGURED)
-        reasons: list[str] = []
-        chosen = None
-        for row in rows:
-            code = _selection.reason(row, lease_map.get(row["id"], []), now)
-            if code == _selection.ELIGIBLE:
-                chosen = row
-                break
-            reasons.append(code)
-        if chosen is None:
-            return NoSignInAvailable(provider, _selection.aggregate(reasons))
-    else:
-        chosen = next((row for row in rows if row["id"] == selection), None)
-        if chosen is None:
+    if account_id is not None:
+        card = _store.account(conn, account_id)
+        if card is None or card["provider"] != provider:
             return NoSignInAvailable(provider, _selection.NOT_FOUND)
-        code = _selection.reason(chosen, lease_map.get(chosen["id"], []), now)
-        if code != _selection.ELIGIBLE:
-            return NoSignInAvailable(provider, code)
+        rows = [row for row in rows if row["account_id"] == account_id]
+    elif selection not in (None, AUTOMATIC):
+        named = next((row for row in rows if row["id"] == selection), None)
+        if named is None:
+            return NoSignInAvailable(provider, _selection.NOT_FOUND)
+        code = _selection.reason(named, lease_map.get(named["id"], []), now)
+        return named if code == _selection.ELIGIBLE else NoSignInAvailable(provider, code)
+    if not rows:
+        return NoSignInAvailable(provider, _selection.NONE_CONFIGURED)
+    chosen, reasons = _first_eligible(rows, lease_map, now)
+    return chosen if chosen is not None else NoSignInAvailable(provider, _selection.aggregate(reasons))
+
+
+def acquire(conn: sqlite3.Connection, now: float, *, database: Any, clock: Callable[[], float], provider: str,
+            consumer_kind: str, consumer_label: str, selection: str | None, account_id: str | None,
+            ttl_seconds: float, external_ref: str | None) -> Lease | NoSignInAvailable:
+    """Lease the first eligible Sign-in (automatic), the named one, or an account's first eligible one.
+
+    Returns the reason instead of raising, so the expiry this transaction settled still commits.
+    """
+    chosen = _choose(conn, now, provider, selection, account_id)
+    if isinstance(chosen, NoSignInAvailable):
+        return chosen
     token = uuid.uuid4().hex
     _store.put_lease(conn, {
         "token": token, "sign_in_id": chosen["id"], "provider": provider, "sharing": chosen["sharing"],

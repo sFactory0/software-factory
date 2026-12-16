@@ -7,7 +7,8 @@ import {
   emptySignInEligibility,
   type SignInEligibilityView,
 } from "@/lib/launch-sign-in-preview";
-import { automaticChoices, AUTOMATIC, launchSignInLines, launchSignInText, signInIdOf, choiceOf } from "@/lib/sign-ins/selection";
+import type { LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
+import { AUTOMATIC, choiceOf, launchSignInLines, launchSignInText, signInIdOf } from "@/lib/sign-ins/selection";
 import { eligibility } from "./support/sign-ins";
 import { deferred } from "./support/render";
 
@@ -97,73 +98,99 @@ describe("launch Sign-in eligibility reads", () => {
 
 describe("launch Sign-in selector", () => {
   const loaded = (byProvider: SignInEligibilityView["byProvider"]): SignInEligibilityView => ({ loading: false, error: "", byProvider });
-  const selectOf = (html: string, id: string) => html.match(new RegExp(`<select[^>]*id="${id}"[^>]*>([\\s\\S]*?)</select>`))?.[1] ?? "";
-  /** An option's markup, with its attributes in any order, as React emits them. */
-  const option = (value: string, text: string, flags: string[] = []) =>
-    new RegExp(`<option(?=[^>]*value="${value}")${flags.map((flag) => `(?=[^>]*${flag})`).join("")}[^>]*>${text}</option>`);
-
-  it("starts every Provider on Automatic, which is the eligible Sign-in the launch will lease", () => {
-    expect(automaticChoices(PROVIDERS)).toEqual({ codex: AUTOMATIC, claude: AUTOMATIC, antigravity: AUTOMATIC, opencode: AUTOMATIC });
-    const html = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view: loaded({ codex: [eligibility({ id: "s-free", name: "Work" }), eligibility({ id: "s-busy", name: "Spare", eligible: false, reason: "all_in_use" })] }),
-      choices: automaticChoices(PROVIDERS),
+  /** One Provider's control as the form renders it: its fieldset, through the closing tag. */
+  const controlOf = (html: string, id: string) => html.match(new RegExp(`<fieldset[^>]*id="${id}"[\\s\\S]*?</fieldset>`))?.[0] ?? "";
+  /** Each account row's visible text, and whether its checkbox is disabled, in list order. */
+  const accountRows = (html: string, id: string) =>
+    [...controlOf(html, id).matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, row]) => ({
+      text: row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+      disabled: row.includes('disabled=""'),
+    }));
+  const render = (
+    view: SignInEligibilityView,
+    choices: Record<string, LaunchSignInChoice> = {},
+    issues: Partial<Record<string, string>> = {},
+  ) =>
+    renderToStaticMarkup(createElement(LaunchSignInPreview, {
+      view,
+      choices,
+      issues,
       disabled: false,
       onChoose: () => undefined,
       onRefresh: () => undefined,
     }));
-    const codex = selectOf(html, "launch-sign-in-codex");
-    expect(codex).toMatch(option("automatic", "Automatic \\(Work\\)", ['selected=""']));
-    expect(codex).toMatch(option("s-free", "Work"));
+  const selecting = (accountIds: string[]): LaunchSignInChoice => ({ mode: "accounts", accountIds });
+
+  it("starts every Provider on Automatic, naming the account it would lease", () => {
+    const html = render(loaded({ codex: [eligibility({ id: "s-free", name: "Work", account_id: "a-work", account_name: "Work" })], claude: [] }));
+    const codex = controlOf(html, "launch-sign-in-codex");
+    expect(codex).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
+    expect(codex).toContain("Automatic (Work)");
+    expect(codex).not.toContain('type="checkbox"');
+    expect(controlOf(html, "launch-sign-in-claude")).toContain("Automatic (no account is eligible now)");
   });
 
-  it("lists an ineligible Sign-in disabled, with the reason it cannot be leased", () => {
-    const html = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view: loaded({
+  it("lists accounts in account order with their state, and disables one that cannot be leased", () => {
+    const html = render(
+      loaded({
         codex: [
-          eligibility({ id: "s-busy", name: "Spare", eligible: false, reason: "all_in_use" }),
-          eligibility({ id: "s-login", name: "Renewing", eligible: false, reason: "login_in_progress" }),
-          eligibility({ id: "s-unknown", name: "Held", eligible: false, reason: "unknown_held", state: "unknown" }),
-          eligibility({ id: "s-unsigned", name: "Fresh", eligible: false, reason: "not_ready", state: "unsigned" }),
+          eligibility({ id: "s-work", name: "Work", account_id: "a-work", account_name: "Work" }),
+          eligibility({ id: "s-busy", name: "Spare", account_id: "a-spare", account_name: "Spare", eligible: false, reason: "all_in_use" }),
+          eligibility({ id: "s-login", name: "Renewing", account_id: "a-renew", account_name: "Renewing", eligible: false, reason: "login_in_progress" }),
         ],
       }),
-      choices: {},
-      disabled: false,
-      onChoose: () => undefined,
-      onRefresh: () => undefined,
-    }));
-    const codex = selectOf(html, "launch-sign-in-codex");
-    expect(codex).toMatch(option("s-busy", "Spare · In use by a running sandbox or run", ['disabled=""']));
-    expect(codex).toContain("Renewing · Signing in now");
-    expect(codex).toContain("Held · Unknown until an operator recovers it");
-    expect(codex).toContain("Fresh · Not signed in");
+      { codex: selecting(["a-work"]) },
+    );
+    expect(controlOf(html, "launch-sign-in-codex")).toMatch(/<input(?=[^>]*value="accounts")(?=[^>]*checked="")/);
+    expect(accountRows(html, "launch-sign-in-codex")).toEqual([
+      { text: "Work Eligible Primary", disabled: false },
+      { text: "Spare In use by a running sandbox or run", disabled: true },
+      { text: "Renewing Signing in now", disabled: true },
+    ]);
   });
 
-  it("keeps a chosen Sign-in visible when it is no longer offered, and selects a chosen eligible one", () => {
-    const html = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view: loaded({ codex: [eligibility({ id: "s-free", name: "Work" })], claude: [] }),
-      choices: { codex: "s-free", claude: "s-gone" },
-      disabled: false,
-      onChoose: () => undefined,
-      onRefresh: () => undefined,
-    }));
-    expect(selectOf(html, "launch-sign-in-codex")).toMatch(option("s-free", "Work", ['selected=""']));
-    expect(selectOf(html, "launch-sign-in-claude")).toMatch(option("s-gone", "Saved Sign-in is no longer available", ['disabled=""', 'selected=""']));
+  it("marks the first checked account in account order as Primary, whatever order they were checked in", () => {
+    const view = loaded({
+      codex: [
+        eligibility({ id: "s-1", name: "One", account_id: "a-1", account_name: "One" }),
+        eligibility({ id: "s-2", name: "Two", account_id: "a-2", account_name: "Two" }),
+        eligibility({ id: "s-3", name: "Three", account_id: "a-3", account_name: "Three" }),
+      ],
+    });
+    const rows = accountRows(render(view, { codex: selecting(["a-3", "a-2"]) }), "launch-sign-in-codex");
+    expect(rows.map((row) => row.text)).toEqual(["One Eligible", "Two Eligible Primary", "Three Eligible"]);
   });
 
-  it("says a Provider with no saved Sign-in leaves it to manual sign-in, and shows loading and failure states", () => {
-    const empty = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view: loaded({ claude: [] }), choices: {}, disabled: false, onChoose: () => undefined, onRefresh: () => undefined,
-    }));
-    expect(empty).toContain("No Claude Sign-in is saved. Automatic leaves this Provider for manual sign-in.");
+  it("keeps a checked account the list no longer shows, so the operator can see it and uncheck it", () => {
+    const html = render(loaded({ codex: [eligibility({ id: "s-1", account_id: "a-1", account_name: "One" })] }), {
+      codex: selecting(["a-gone"]),
+    });
+    expect(accountRows(html, "launch-sign-in-codex")).toEqual([
+      { text: "One Eligible", disabled: false },
+      { text: "Saved account is no longer available", disabled: false },
+    ]);
+  });
 
-    const loading = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view: emptySignInEligibility, choices: {}, disabled: false, onChoose: () => undefined, onRefresh: () => undefined,
-    }));
+  it("shows a Provider's message beside its own control only", () => {
+    const html = render(
+      loaded({ codex: [eligibility({ id: "s-1", account_id: "a-1", account_name: "One" })] }),
+      { codex: selecting([]) },
+      { codex: "Check at least one Codex account, or choose Automatic." },
+    );
+    const codex = controlOf(html, "launch-sign-in-codex");
+    expect(codex).toContain('role="alert"');
+    expect(codex).toContain("Check at least one Codex account, or choose Automatic.");
+    expect(controlOf(html, "launch-sign-in-claude")).not.toContain('role="alert"');
+  });
+
+  it("says a Provider with no saved account leaves it to manual sign-in, and shows loading and failure states", () => {
+    const empty = render(loaded({ claude: [] }));
+    expect(empty).toContain("No Claude account is saved. Automatic leaves this Provider for manual sign-in.");
+
+    const loading = render(emptySignInEligibility);
     expect(loading).toContain("Checking Sign-ins…");
 
-    const failed = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view: { loading: false, error: "Factory Host unreachable", byProvider: {} }, choices: {}, disabled: false, onChoose: () => undefined, onRefresh: () => undefined,
-    }));
+    const failed = render({ loading: false, error: "Factory Host unreachable", byProvider: {} });
     expect(failed).toContain('role="alert"');
     expect(failed).toContain("Factory Host unreachable");
     expect(failed).toContain("Sign-ins unavailable");

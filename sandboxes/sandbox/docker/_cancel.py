@@ -117,7 +117,7 @@ def _release_launch_signins(store, record: _launch_store.DockerLaunchRecord) -> 
     from . import _providers
     from ._launch import CONSUMER_KIND
 
-    release_all(_providers.reattach(store, record, consumer_kind=CONSUMER_KIND))
+    release_all(lease for _, lease in _providers.reattach(store, record, consumer_kind=CONSUMER_KIND))
 
 
 def _delete(store, record: _launch_store.DockerLaunchRecord) -> None:

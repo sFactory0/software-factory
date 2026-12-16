@@ -179,7 +179,7 @@ def test_a_use_that_outlives_its_shared_lease_still_completes(tmp_path):
 
 def test_the_launch_env_carries_the_leased_key_and_nothing_without_a_lease(signs, card):
     lease = signs.lease("opencode", consumer_kind="modal_sandbox", consumer_label="Sandbox", ttl_seconds=600)
-    assert provider_env_from_leases(ProviderLeases(leases={"opencode": lease})) == {"OPENCODE_GO_API_KEY": KEY}
+    assert provider_env_from_leases(ProviderLeases(leases={"opencode": [lease]})) == {"OPENCODE_GO_API_KEY": KEY}
     assert provider_env_from_leases(ProviderLeases()) == {}
 
 
@@ -188,5 +188,5 @@ def test_a_launch_secret_takes_the_leased_key_and_never_the_dotenv_key(tmp_path,
     dotenv.write_text("OPENCODE_GO_API_KEY=old-dotenv-key\n")
     lease = signs.lease("opencode", consumer_kind="modal_sandbox", consumer_label="Sandbox", ttl_seconds=600)
 
-    assert build_sandbox_secrets(dotenv, leases=ProviderLeases(leases={"opencode": lease})).env["OPENCODE_GO_API_KEY"] == KEY
+    assert build_sandbox_secrets(dotenv, leases=ProviderLeases(leases={"opencode": [lease]})).env["OPENCODE_GO_API_KEY"] == KEY
     assert "OPENCODE_GO_API_KEY" not in build_sandbox_secrets(dotenv).env

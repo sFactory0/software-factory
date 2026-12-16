@@ -87,7 +87,7 @@ def test_snapshot_and_fresh_launches_attach_available_profiles(launch_profiles, 
             assert home not in options["volumes"]
             assert key not in options["env"]
     assert [row["provider"] for row in running.response.sign_ins] == ["codex", "claude", "antigravity", "opencode"]
-    assert all(list(row) == ["provider", "sign_in_id", "name", "reason"] for row in running.response.sign_ins)
+    assert all(list(row) == ["provider", "sign_in_id", "name", "reason", "account_id", "account_name", "primary", "instance_id"] for row in running.response.sign_ins)
 
 
 def test_snapshot_without_t3_does_not_reserve_profiles(launch_profiles):
@@ -233,4 +233,4 @@ def test_a_named_sign_in_is_the_one_a_snapshot_launch_leases(launch_profiles):
         name="pinned", from_snapshot="im-snapshot", snapshot_has_t3=True, profile=PROFILE, sign_ins={"codex": first}))
     assert running.response.sign_ins[0]["sign_in_id"] == first
     assert [row["provider"] for row in running.response.sign_ins] == ["codex", "claude", "antigravity", "opencode"]
-    assert set(running.response.sign_ins[0]) == {"provider", "sign_in_id", "name", "reason"}
+    assert list(running.response.sign_ins[0]) == ["provider", "sign_in_id", "name", "reason", "account_id", "account_name", "primary", "instance_id"]

@@ -42,6 +42,9 @@ SYNTHETIC_FILES = {
     "codex": {"auth.json": b'{"tokens":{"access_token":"synthetic-access","refresh_token":"synthetic-refresh"}}'},
     "claude": {".credentials.json": b'{"claudeAiOauth":{"accessToken":"synthetic"}}', ".claude.json": b"{}"},
     "opencode": {"key": b"synthetic-opencode-key-0001"},
+    "antigravity": {
+        "credentials.json": b'{"refresh_token":"synthetic-refresh","client_id":"synthetic-client","client_secret":"synthetic-secret"}',
+    },
 }
 
 
@@ -53,17 +56,32 @@ def signs(tmp_path):
 
 
 @pytest.fixture
-def add_signed_in(signs):
+def add_account(signs):
+    """Create a Provider Account card and complete its first Sign-in. Returns ``(account id, Sign-in id)``.
+
+    ``files`` replaces the synthetic credential, so two accounts of one Provider can hold different files.
+    """
+
+    def make(provider: str = "codex", *, identity: str | None = "user@example.test", name: str = "Work",
+             files: dict[str, bytes] | None = None) -> tuple[str, str]:
+        account = signs.create_account(provider, name)
+        sign_in_id = account["sign_ins"][0]["id"]
+        credentials = files or SYNTHETIC_FILES[provider]
+        if provider in ("codex", "claude"):
+            attempt = signs.begin_login(sign_in_id)
+            signs.publish_login(sign_in_id, attempt["id"], credentials, identity, identity)
+        else:
+            signs.set_credentials(sign_in_id, credentials, identity=identity)
+        return account["id"], sign_in_id
+
+    return make
+
+
+@pytest.fixture
+def add_signed_in(add_account):
     """Create a card and complete its first Sign-in. Returns the Sign-in id."""
 
     def make(provider: str = "codex", *, identity: str | None = "user@example.test", name: str = "Work") -> str:
-        account = signs.create_account(provider, name)
-        sign_in_id = account["sign_ins"][0]["id"]
-        if provider in ("codex", "claude"):
-            attempt = signs.begin_login(sign_in_id)
-            signs.publish_login(sign_in_id, attempt["id"], SYNTHETIC_FILES[provider], identity, identity)
-        else:
-            signs.set_credentials(sign_in_id, SYNTHETIC_FILES[provider], identity=identity)
-        return sign_in_id
+        return add_account(provider, identity=identity, name=name)[1]
 
     return make

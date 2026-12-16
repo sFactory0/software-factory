@@ -605,6 +605,8 @@ entries:
       - "dashboard/apps/web/components/modals/launch-option-controls.tsx"
       - "dashboard/apps/web/components/modals/launch-result-modal.tsx"
       - "dashboard/apps/web/components/modals/launch-sign-in-preview.tsx"
+      - "dashboard/apps/web/components/sign-ins/launch-account-picker.tsx"
+      - "dashboard/apps/web/lib/sign-ins/launch-accounts.ts"
       - "dashboard/apps/web/components/modals/snapshot-create-modal.tsx"
       - "dashboard/apps/web/components/modals/snapshot-launch-modal.tsx"
     docs:

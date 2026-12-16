@@ -76,7 +76,8 @@ def factory_reservation_ledger(tmp_path_factory, monkeypatch):
 @pytest.fixture(autouse=True)
 def mock_profile_claims():
     """Launches in unit tests take no Sign-in working copies; their staging is tested in the working-copy package."""
-    no_copies = SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None, report=lambda: [], secrets=[])
+    no_copies = SimpleNamespace(bind=lambda sandbox_id: None, label=lambda provider: None, report=lambda: [], secrets=[],
+                                 instance_plan=lambda: {})
     with (
         patch("sandbox.launcher.working_copies_for_launch", side_effect=lambda *args, **kwargs: nullcontext(no_copies)) as claims,
         patch("sandbox.launcher.mint_launch_usage_env", return_value={}),

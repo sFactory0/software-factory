@@ -17,24 +17,32 @@ from sandbox.docker._launch_request import NAME_PATTERN
 from sandbox.docker._launch_store import DockerLaunchRecord
 from sandbox.github_app import GitHubAppError
 from sandbox.openshell._image import DEFAULT_LAYERS, published_repository, published_tag
+from sandbox.sign_ins import ProviderLeases
 
 DIGEST = "sha256:" + "a" * 64
 UID = "sbx-uid-1"
 HANDLE = f"sandboxes/{UID}"
 REPOSITORY = "ghcr.io/example-owner/software-factory-environment"
 T3_URL = "https://sbx-uid-1-3775.docker.example"
+REASONS = {"antigravity": "none_configured", "opencode": "none_configured", "claude": "none_configured"}
 
 
 class FakeLease:
-    def __init__(self) -> None:
+    def __init__(self, sign_in_id: str = "sign-in-1", account_name: str = "Work", files: dict | None = None) -> None:
         self.provider = "codex"
-        self.sign_in_id = "sign-in-1"
+        self.sign_in_id = sign_in_id
         self.sign_in_name = "Codex"
+        self.account_id = f"account-{sign_in_id}"
+        self.account_name = account_name
         self.sharing = "exclusive"
-        self.files = {"auth.json": b'{"token":"host"}'}
+        self.files = files or {"auth.json": b'{"token":"host"}'}
         self.saved = None
         self.released = 0
         self.held = 0
+        self.bound: list[str] = []
+
+    def bind(self, external_ref: str) -> None:
+        self.bound.append(external_ref)
 
     def save(self, files) -> None:
         self.saved = dict(files)
@@ -47,20 +55,13 @@ class FakeLease:
         self.held += 1
 
 
-class FakeLeases:
-    """The ProviderLeases shape a launch reads: Codex holds the fake lease and every other Provider has none."""
-
-    def __init__(self, lease) -> None:
-        self.order = ("antigravity", "opencode", "claude", "codex")
-        self.leases = {"codex": lease}
-        self.reasons = {"antigravity": "none_configured", "opencode": "none_configured", "claude": "none_configured"}
-        self.bound: list[str] = []
-
-    def lines(self) -> list[str]:
-        return ["Codex Sign-in: Codex"]
-
-    def bind(self, external_ref: str) -> None:
-        self.bound.append(external_ref)
+def _leases(*leases: FakeLease) -> ProviderLeases:
+    """The launch's leases: Codex holds the given accounts, primary first, and the other Providers hold none."""
+    return ProviderLeases(
+        order=("antigravity", "opencode", "claude", "codex"),
+        leases={"codex": list(leases)},
+        reasons=dict(REASONS),
+    )
 
 
 class FakeClient:
@@ -191,8 +192,8 @@ def _plan(lease: FakeLease):
     return SimpleNamespace(
         env={"FACTORY_PROVIDER_STAGE": "1", "OPENCODE_ENV_PATH": "/sandbox/.config/opencode/opencode.env"},
         plan={"files": {".config/opencode/opencode.json": base64.b64encode(b'{"theme":"dark"}').decode("ascii")}},
-        leases=[lease],
-        staged=[lease],
+        accounts=[(0, lease)],
+        staged=[(0, lease)],
         waits_for_staging=True,
         access=lambda: {"codex": "host-sign-in"},
     )
@@ -205,7 +206,7 @@ def _wire(monkeypatch, *, client=None, lease=None, digest=DIGEST, issue=None):
 
     def acquire(store, **kwargs):
         calls["claimed"].append(kwargs)
-        return FakeLeases(lease)
+        return _leases(lease)
 
     def issue_for(repository, sandbox_id):
         calls["issued"].append((repository, sandbox_id))
@@ -219,7 +220,7 @@ def _wire(monkeypatch, *, client=None, lease=None, digest=DIGEST, issue=None):
     monkeypatch.setattr("sandbox.docker._launch._provider_environment", lambda repository, log: {"OPENCODE_GO_API_KEY": "key"})
     monkeypatch.setattr("sandbox.docker._providers.acquire", acquire)
     monkeypatch.setattr("sandbox.docker._providers.build_plan", lambda **kwargs: _plan(lease))
-    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [lease])
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [(0, lease)])
     return client, lease, calls
 
 
@@ -249,7 +250,10 @@ def test_launch_creates_publishes_stages_and_pairs(monkeypatch):
     assert response.expires_at == "2026-12-15T00:00:00Z"
     assert response.providers == {"codex": "host-sign-in"}
     assert [row for row in response.sign_ins if row["sign_in_id"]] == [
-        {"provider": "codex", "sign_in_id": "sign-in-1", "name": "Codex", "reason": None},
+        {
+            "provider": "codex", "sign_in_id": "sign-in-1", "name": "Codex", "reason": None,
+            "account_id": "account-sign-in-1", "account_name": "Work", "primary": True, "instance_id": "codex",
+        },
     ]
     assert response.cloudflare_enabled is False
 
@@ -267,7 +271,10 @@ def test_launch_creates_publishes_stages_and_pairs(monkeypatch):
     assert recorder.sandbox_ids == [f"docker-{UID}"]
     assert recorder.sandboxes == [(response.sandbox_name, None, f"docker-{UID}")]
     assert [row for row in recorder.leases if row["sign_in_id"]] == [
-        {"provider": "codex", "sign_in_id": "sign-in-1", "name": "Codex", "reason": None},
+        {
+            "provider": "codex", "sign_in_id": "sign-in-1", "name": "Codex", "reason": None,
+            "account_id": "account-sign-in-1", "account_name": "Work", "primary": True, "instance_id": "codex",
+        },
     ]
     assert calls["issued"] == [("sFactory0/software-factory", f"docker-{UID}")]
     assert calls["claimed"][0]["ttl_seconds"] == 7 * 24 * 60 * 60
@@ -374,7 +381,7 @@ def test_launch_validates_backend_options_before_touching_docker(monkeypatch):
 def test_terminate_uses_the_uid_and_saves_provider_changes(monkeypatch):
     lease = FakeLease()
     revoked: list[str] = []
-    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [lease])
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [(0, lease)])
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: revoked.append(sandbox_id) or {})
     client = FakeClient()
     client.files["/sandbox/.codex-profile/auth.json"] = (HANDLE, b'{"token":"rotated"}', 0o600)

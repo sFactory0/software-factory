@@ -171,8 +171,8 @@ describe("Automations module", () => {
 
   it("selects the first Provider with a usable Sign-in on Automatic, and uses provider-specific reasoning keys", () => {
     const signIns = [
-      { id: "s-codex", account_id: "a-codex", provider: "codex" as const, name: "Codex A", eligible: true, reason: "eligible", state: "ready" },
-      { id: "s-claude", account_id: "a-claude", provider: "claude" as const, name: "Claude A", eligible: true, reason: "eligible", state: "ready" },
+      { id: "s-codex", account_id: "a-codex", provider: "codex" as const, name: "Codex A", eligible: true, reason: "eligible", state: "ready", account_name: "Codex A", account_reason: "eligible" },
+      { id: "s-claude", account_id: "a-claude", provider: "claude" as const, name: "Claude A", eligible: true, reason: "eligible", state: "ready", account_name: "Claude A", account_reason: "eligible" },
     ];
     const added = addAutomationModel([], MODELS, signIns);
     expect(added).toEqual([
