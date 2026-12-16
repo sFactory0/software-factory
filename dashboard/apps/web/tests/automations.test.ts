@@ -80,7 +80,7 @@ describe("Automations module", () => {
     const opencodeModel = {
       provider: "opencode" as const,
       model: "opencode-go/deepseek-v4.1-flash",
-      label: "OpenCode Go · DeepSeek V4.1 Flash 1017",
+      label: "OpenCode Go · DeepSeek V4.1 Flash 1214",
       option_key: "variant" as const,
       options: ["low", "high", "max"],
       default_option: "high",
