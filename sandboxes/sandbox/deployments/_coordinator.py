@@ -26,8 +26,13 @@ _WORKER_IMAGE_NAMES = ("DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKE
 
 
 def running_revision() -> str:
-    """The commit this Deployment Backend image was built from (FACTORY_REVISION, set by images.yml)."""
+    """The release revision reported by this Deployment Backend (FACTORY_REVISION)."""
     return os.environ.get("FACTORY_REVISION", UNKNOWN_REVISION)
+
+
+def running_fingerprint() -> str:
+    """The Deployment Backend input fingerprint of this running installation."""
+    return os.environ.get("FACTORY_ARTIFACT_FINGERPRINT", UNKNOWN_REVISION)
 
 
 def assert_not_downgrade(values: Mapping[str, str], running: str, target: str, *, client: httpx.Client | None = None) -> None:
@@ -75,13 +80,19 @@ def _ssh(cfg: VpsSshConfig, script: str, *, input_bytes: bytes | None = None, ru
 
 
 def stage_handoff(cfg: VpsSshConfig, values: Mapping[str, str], source: Path, *, images: Mapping[str, str],
+                  fingerprint: str | None = None, revision: str | None = None,
                   runner=subprocess.run) -> None:
     """Writes the pinned environment, compose file and upgrade script beside the running stack, which keeps running."""
     compose = (source / "deployment-backend" / "compose.yml").read_bytes()
     script = (source / "deployment-backend" / "upgrade.sh").read_bytes()
+    image_env = {name: images[name] for name in _WORKER_IMAGE_NAMES}
+    if fingerprint:
+        image_env["DEPLOYMENT_BACKEND_FINGERPRINT"] = fingerprint
+    if revision:
+        image_env["DEPLOYMENT_BACKEND_REVISION"] = revision
     environment = _render_host_env(
         {"WEB_UI_USERNAME": values.get("WEB_UI_USERNAME", ""), "WEB_UI_PASSWORD": values.get("WEB_UI_PASSWORD", "")},
-        {name: images[name] for name in _WORKER_IMAGE_NAMES},
+        image_env,
         _require_github_org(dict(values)),
     ).encode("utf-8")
     _registry_login(cfg, values)

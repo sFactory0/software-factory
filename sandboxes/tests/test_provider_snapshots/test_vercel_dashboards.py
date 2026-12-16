@@ -370,3 +370,26 @@ def test_a_partial_basic_auth_pair_is_not_sent():
         "operator",
         "secret",
     )
+
+
+def test_partial_release_preserves_unchanged_dashboard_and_verifies_per_kind_commits(tmp_path):
+    harness = Harness(tmp_path, states=READY, health=FakeHealth(dashboard=OTHER, deployer=COMMIT))
+    harness.service.deploy(OTHER)
+
+    saved = harness.service.deploy(COMMIT, kinds=["deployer"])
+
+    assert harness.source.calls == [
+        (OTHER, PROJECTS["dashboard"]), (OTHER, PROJECTS["deployer"]),
+        (COMMIT, PROJECTS["deployer"]),
+    ]
+    assert sorted(harness.api.env_sets) == [
+        ("prj-dashboard", "NEXT_PUBLIC_DASHBOARD_COMMIT", OTHER),
+        ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
+        ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", OTHER),
+    ]
+    assert saved["data"]["complete"] is False
+    refreshed = harness.service.refresh()
+    assert refreshed["data"]["complete"] is True
+    assert refreshed["data"]["deployment_commits"] == {"dashboard": OTHER, "deployer": COMMIT}
+    assert refreshed["data"]["deployments"]["dashboard"]["verified"] is True
+    assert refreshed["data"]["deployments"]["deployer"]["verified"] is True

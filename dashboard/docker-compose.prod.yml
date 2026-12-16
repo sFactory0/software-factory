@@ -98,6 +98,7 @@ services:
       HOSTNAME: 0.0.0.0
       SANDBOX_CONTROL_PLANE_URL: ${SANDBOX_CONTROL_PLANE_URL:-http://factory-backend:8000}
       NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}
+      FACTORY_RELEASE_COMMIT: ${FACTORY_RELEASE_COMMIT:-}
     depends_on:
       factory-backend:
         condition: service_healthy

@@ -29,7 +29,9 @@ STACK_IMAGE_ENV_VARS = (
 _OUTPUT_RE = re.compile(r"^(?P<key>REMOVED|FREE_BYTES)=(?P<value>\d+)$", re.MULTILINE)
 
 
-def keep_image_refs(commit: str, *sources: Mapping[str, str] | None) -> list[str]:
+def keep_image_refs(
+    commit: str, *sources: Mapping[str, str] | None, target_refs: Iterable[str] | None = None,
+) -> list[str]:
     """Image refs for the pinned release plus every previous stack source.
 
     The automation runtime image is used only when a task container starts, so no long-lived
@@ -37,13 +39,19 @@ def keep_image_refs(commit: str, *sources: Mapping[str, str] | None) -> list[str
     preserves automation work across a failed deployment and its backend restoration.
     """
     env = next((source for source in sources if source), {})
-    target = build_stack_images("dashboard", commit, env=env)
-    refs = {target[key] for key in STACK_IMAGE_ENV_VARS if key in target}
+    def clean(value: object) -> str:
+        return str(value).strip().split("@", 1)[0]
+
+    if target_refs is None:
+        target = build_stack_images("dashboard", commit, env=env)
+        refs = {clean(target[key]) for key in STACK_IMAGE_ENV_VARS if key in target}
+    else:
+        refs = {clean(ref) for ref in target_refs if clean(ref)}
     for source in sources:
         if not source:
             continue
         refs.update(
-            str(source[key]).strip()
+            clean(source[key])
             for key in STACK_IMAGE_ENV_VARS
             if source.get(key, "").strip()
         )

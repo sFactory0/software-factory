@@ -3,6 +3,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from sandbox.dashboard_self_deploy import ArtifactProvenance, ComponentOutcome, PhaseTiming
 
 
 class StoredRecord(BaseModel):
@@ -24,6 +25,9 @@ class StoredRecord(BaseModel):
     config_id: str | None = None
     claimed_by: str | None = None
     recovery_outcome: str | None = None
+    phase_timings: list[PhaseTiming] = Field(default_factory=list)
+    component_outcomes: list[ComponentOutcome] = Field(default_factory=list)
+    artifacts: list[ArtifactProvenance] = Field(default_factory=list)
 
 
 class DashboardRecord(StoredRecord):

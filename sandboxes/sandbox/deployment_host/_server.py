@@ -72,6 +72,7 @@ class DeploymentBackendStatusResponse(BaseModel):
     disk_free_bytes: int | None = None
     min_free_bytes: int
     revision: str = "unknown"
+    artifact_fingerprint: str = "unknown"
 
 
 _COMMIT_COMPARISONS = CommitComparisons()
@@ -215,12 +216,18 @@ def backend_status():
         "disk_free_bytes": alive_free[0] if alive_free else None,
         "min_free_bytes": MIN_FREE_BYTES,
         "revision": os.environ.get("FACTORY_REVISION", "unknown"),
+        "artifact_fingerprint": os.environ.get("FACTORY_ARTIFACT_FINGERPRINT", "unknown"),
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "app": "deployment-backend", "revision": os.environ.get("FACTORY_REVISION", "unknown")}
+    return {
+        "status": "ok",
+        "app": "deployment-backend",
+        "revision": os.environ.get("FACTORY_REVISION", "unknown"),
+        "fingerprint": os.environ.get("FACTORY_ARTIFACT_FINGERPRINT", "unknown"),
+    }
 
 
 @app.post("/api/config/connection", dependencies=[Depends(authenticate)])

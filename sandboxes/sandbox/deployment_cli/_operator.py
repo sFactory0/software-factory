@@ -37,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     handoff_complete = commands.add_parser("handoff-complete")
     handoff_complete.add_argument("--job", required=True)
     handoff_complete.add_argument("--commit", required=True)
+    handoff_complete.add_argument("--fingerprint")
     handoff_fail = commands.add_parser("handoff-fail")
     handoff_fail.add_argument("--reason", required=True)
     handoff_fail.add_argument("--keep-paused", action="store_true")
@@ -97,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "handoff-status":
         print(json.dumps(_handoff.pending(store), sort_keys=True))
     elif args.command == "handoff-complete":
-        _handoff.complete(store, job_id=args.job, commit=args.commit)
+        _handoff.complete(store, job_id=args.job, commit=args.commit, fingerprint=args.fingerprint)
     elif args.command == "handoff-fail":
         _handoff.fail(store, reason=args.reason, keep_paused=args.keep_paused)
     elif args.command == "handoff-clear":
