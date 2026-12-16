@@ -66,3 +66,14 @@ def test_images_workflow_declares_both_scoped_stacks():
     assert {item["name"] for item in matrix} == {
         "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
     }
+
+
+def test_environment_details_resolves_the_shared_published_repository():
+    from sandbox.deployments._artifacts import environment_details
+
+    root = Path(__file__).resolve().parents[2]
+    fingerprint, tag, repository = environment_details(root, "environment-default")
+
+    assert len(fingerprint) == 64
+    assert tag == f"env-{fingerprint}"
+    assert repository == "ghcr.io/owner/software-factory-environment"
