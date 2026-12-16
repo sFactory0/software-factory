@@ -19,6 +19,15 @@ from . import _logins, _selection, _store
 
 MAX_BLOB_BYTES = 100_000
 UNCONFIRMED = "The login did not confirm this account's identity"
+CLAUDE_CONFIG = ".claude.json"
+# Claude Code writes these runtime caches into its config; they are not account settings and can grow past the limit.
+CLAUDE_RUNTIME_CACHES = (
+    "additionalModelCostsCache",
+    "cachedExperimentData",
+    "cachedFeatureFlags",
+    "cachedGrowthBookFeatures",
+    "cachedUsageUtilization",
+)
 
 
 def encode(blobs: Mapping[str, str]) -> str:
@@ -31,7 +40,11 @@ def decode(raw: str | None) -> dict[str, bytes]:
 
 
 def validate(provider: str, files: Any) -> dict[str, str]:
-    """Check the blob names, types, size and encoding; return the UTF-8 text to store."""
+    """Check the blob names, types, size and encoding; return the UTF-8 text to store.
+
+    Claude's runtime cache fields are dropped from its config before the size check, so they cannot make a valid
+    save-back exceed the limit. A config without those fields, or not shaped as a JSON object, is left byte-for-byte.
+    """
     if not isinstance(files, Mapping):
         raise ValueError("Credential files must map each blob name to bytes")
     expected = set(sign_in_blob_names(provider))
@@ -42,6 +55,8 @@ def validate(provider: str, files: Any) -> dict[str, str]:
         value = files[name]
         if not isinstance(value, (bytes, bytearray)):
             raise ValueError("Credential files must be bytes")
+        if provider == "claude" and name == CLAUDE_CONFIG:
+            value = _without_claude_runtime_caches(value)
         if len(value) > MAX_BLOB_BYTES:
             raise ValueError(f"Credential file {name} is larger than {MAX_BLOB_BYTES} bytes")
         try:
@@ -49,6 +64,19 @@ def validate(provider: str, files: Any) -> dict[str, str]:
         except UnicodeDecodeError:
             raise ValueError("Credential files must be UTF-8 text") from None
     return checked
+
+
+def _without_claude_runtime_caches(value: bytes | bytearray) -> bytes:
+    raw = bytes(value)
+    try:
+        config = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        return raw
+    if not isinstance(config, dict) or not any(key in config for key in CLAUDE_RUNTIME_CACHES):
+        return raw
+    for key in CLAUDE_RUNTIME_CACHES:
+        config.pop(key, None)
+    return json.dumps(config, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
 def check_identity(conn: sqlite3.Connection, account: sqlite3.Row, identity: str | None) -> None:
