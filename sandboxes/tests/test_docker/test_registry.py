@@ -72,8 +72,6 @@ def test_a_docker_hub_registry_error_is_not_reported_as_missing():
         )
 
 
-def test_a_non_docker_hub_repository_uses_the_shared_ghcr_lookup(monkeypatch):
-    called = []
-    monkeypatch.setattr(_registry, "ghcr_digest", lambda repo, tag, **kw: called.append((repo, tag)) or "sha256:ghcr")
-    assert _registry.published_digest("ghcr.io/sfactory0/software-factory-environment", "env-x") == "sha256:ghcr"
-    assert called == [("ghcr.io/sfactory0/software-factory-environment", "env-x")]
+def test_a_non_docker_hub_repository_is_refused():
+    with pytest.raises(RegistryError, match="not a Docker Hub repository reference"):
+        _registry.published_digest("ghcr.io/sfactory0/software-factory-environment", "env-x")

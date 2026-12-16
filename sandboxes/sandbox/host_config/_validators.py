@@ -11,6 +11,8 @@ MAX_VALUE_LENGTH = 8192
 _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
 _TIMEZONE = re.compile(r"^[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*$")
 _DOMAIN = re.compile(r"^(https?://)?([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(:\d{1,5})?$")
+_DOCKER_HUB_HOSTS = frozenset({"docker.io", "registry-1.docker.io", "index.docker.io"})
+_DOCKER_HUB_COMPONENT = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$")
 _VOLUME_PREFIX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _GITHUB_ORG = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 _SSH_KEY_TYPES = frozenset({
@@ -69,6 +71,27 @@ def domain(value: str) -> str:
     if not _DOMAIN.match(value):
         raise Rejected("Enter a domain such as sandboxes.example.com, optionally with http:// or https://.")
     return value
+
+
+def docker_image_repository(value: str) -> str:
+    """A public Docker Hub repository for Docker Cloud, normalized to ``docker.io/<account>/<repository>``."""
+    value = _single_line(value, "a Docker image repository", 255)
+    parts = value.split("/")
+    if len(parts) != 3:
+        raise Rejected(
+            "Enter a public Docker Hub repository such as docker.io/<account>/software-factory-environment."
+        )
+    host, account, repository = parts
+    if host not in _DOCKER_HUB_HOSTS:
+        raise Rejected(
+            "Enter a public Docker Hub repository such as docker.io/<account>/software-factory-environment. "
+            "Docker Cloud launches pull the Docker Hub mirror, not ghcr.io or dhi.io."
+        )
+    if not (_DOCKER_HUB_COMPONENT.fullmatch(account) and _DOCKER_HUB_COMPONENT.fullmatch(repository)):
+        raise Rejected(
+            "Use lowercase letters, digits, and single '.', '_' or '-' separators in the Docker Hub account and repository."
+        )
+    return f"docker.io/{account}/{repository}"
 
 
 def volume_prefix(value: str) -> str:

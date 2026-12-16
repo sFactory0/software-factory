@@ -173,8 +173,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-docker",
         label: "Docker",
-        description: "Docker Cloud Sandboxes use a browser-approved Docker account. The session stays on the Factory Host.",
-        keywords: ["docker", "cloud sandbox", "sign-in", "login", "account", "session", "browser", "approval"],
+        description: "Docker Cloud Sandboxes use a browser-approved Docker account and a public Docker Hub image mirror. The session stays on the Factory Host.",
+        keywords: ["docker", "cloud sandbox", "sign-in", "login", "account", "session", "browser", "approval", "docker hub", "image", "registry", "mirror"],
       },
       {
         id: "settings-modal-profiles",
