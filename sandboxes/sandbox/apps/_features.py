@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from sandbox.core import LaunchRequest, LaunchResponse
+from sandbox.provenance import normalize_factory_commit, resolve_host_software_factory_provenance
 from sandbox.launch_options import (
     LAUNCH_OPTIONS,
     SandboxLaunchConfiguration,
@@ -59,6 +60,7 @@ class SandboxFeatures(BaseModel):
     sops: bool = False
     t3_persist: bool = False
     launch_config: SandboxLaunchConfiguration | None = None
+    software_factory_commit: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -130,6 +132,9 @@ def features_from_launch(
     active = active_options(launch_values(req))
     t3 = bool(response.t3_port is not None or response.t3_url or response.t3_pair_url)
     launch_config = launch_config_from_request(req, source_config=source_config)
+    commit = normalize_factory_commit(response.software_factory_commit)
+    if commit is None and not req.from_snapshot:
+        commit = normalize_factory_commit(resolve_host_software_factory_provenance().get("SOFTWARE_FACTORY_COMMIT"))
     return SandboxFeatures(
         sandbox_id=response.sandbox_id,
         sandbox_name=response.sandbox_name,
@@ -156,4 +161,5 @@ def features_from_launch(
         sops=bool(req.sops),
         t3_persist=t3,
         launch_config=launch_config,
+        software_factory_commit=commit,
     )

@@ -238,7 +238,7 @@ class TestSandboxLauncher(unittest.TestCase):
         )
 
         req = LaunchRequest(name="prov-app")
-        launcher.launch(req)
+        running = launcher.launch(req)
 
         mock_prov.assert_called_once()
         call_kwargs = mock_create.call_args.kwargs
@@ -252,8 +252,9 @@ class TestSandboxLauncher(unittest.TestCase):
         self.assertEqual(call_env["SOFTWARE_FACTORY_REF"], "main")
         self.assertEqual(call_env["SOFTWARE_FACTORY_DIRTY"], "1")
 
-        self.assertEqual(call_tags["software_factory_commit"], "e8a1f89")
+        self.assertEqual(call_tags["software_factory_commit"], "e8a1f89c01234567890abcdef1234567890abcde")
         self.assertEqual(call_tags["software_factory_dirty"], "1")
+        self.assertEqual(running.response.software_factory_commit, "e8a1f89c01234567890abcdef1234567890abcde")
 
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")

@@ -142,6 +142,52 @@ describe("Sandboxes page", () => {
     for (const btn of enabledBtns) expect(btn).not.toMatch(/\sdisabled=/);
   });
 
+  it("shows Factory creation commit, behind count, link, unknown revision and refresh control on cards and rows", () => {
+    const sha = `a1b2c3d${"0".repeat(33)}`;
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({
+        path: "/sandboxes",
+        initial: {
+          inventory: {
+            sandboxes: [
+              {
+                id: "sb-commit",
+                name: "Committed",
+                running: true,
+                profile: "alpha",
+                app_name: "alpha-app",
+                software_factory_commit: sha,
+              },
+              { id: "sb-unknown", name: "Unknown", running: true, profile: "alpha", software_factory_commit: null },
+            ] as never,
+            factoryCommitStatus: {
+              sandboxes: {
+                section: "sandboxes",
+                configured: true,
+                available: true,
+                repository: "acme/software-factory",
+                checked_at: "2026-12-16T10:00:00Z",
+                attempted_at: "2026-12-16T10:00:00Z",
+                error: null,
+                revisions: {
+                  [sha]: { state: "behind", behind_main: 5, ahead_of_main: 0, commit: null, error: null },
+                },
+              },
+            } as never,
+          },
+        },
+      }),
+    );
+    expect(html).toContain("a1b2c3d");
+    expect(html).toContain("5 commits behind main");
+    expect(html).toContain(`href="https://github.com/acme/software-factory/commit/${sha}"`);
+    expect(html).toContain("Unknown revision");
+    expect(html).toContain("Refresh commit status");
+    expect(html).toContain("Last checked");
+    expect(html.match(/data-testid="factory-commit-status"/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+
   it("renders a Docker Cloud sandbox with expiry, no SSH or snapshots, and a T3Code link", () => {
     const dockerSandbox = {
       id: "docker-1",

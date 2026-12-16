@@ -1,4 +1,6 @@
+import type { FactoryCommitSection } from "@dashboard/types";
 import { createStore, type Observable } from "../store";
+import { createCommitStatus, emptyCommitStatus } from "./commits";
 import { createCosts } from "./costs";
 import { createMutations, type Mutations } from "./mutations";
 import { createPoll } from "./poll";
@@ -17,8 +19,12 @@ export type { InventoryDeps, InventoryState, Slice } from "./types";
  * guard per list, the 60-second cost throttle, and the route-scoped 5-second poll.
  */
 export interface Inventory extends Observable<InventoryState>, Mutations {
+  /** Read saved Factory commit status for both sections. Never contacts GitHub. */
+  loadFactoryCommitStatus(): Promise<void>;
   /** Refresh one list. Builder Workspaces also refresh costs. */
   refresh(slice: Slice): Promise<void>;
+  /** Compare one section's distinct Factory creation commits with one Latest Main Commit. */
+  refreshFactoryCommitStatus(section: FactoryCommitSection): Promise<void>;
   /** Force-refresh sandbox costs. */
   refreshCosts(): Promise<void>;
   /** Refresh everything, showing `loading` until the current route's lists land. */
@@ -44,8 +50,14 @@ export function createInventory(deps: InventoryDeps, initial: Partial<InventoryS
     loading: false,
     autoRefresh: false,
     ...initial,
+    factoryCommitStatus: {
+      sandboxes: { ...emptyCommitStatus("sandboxes"), ...initial.factoryCommitStatus?.sandboxes },
+      snapshots: { ...emptyCommitStatus("snapshots"), ...initial.factoryCommitStatus?.snapshots },
+    },
+    factoryCommitRefreshing: { sandboxes: false, snapshots: false, ...initial.factoryCommitRefreshing },
   });
   const core: Core = { store, deps };
+  const commitStatus = createCommitStatus(core);
   const costs = createCosts(core);
   const slices = createSlices(core, costs);
   const reload = createReload(core, slices, costs);
@@ -57,7 +69,9 @@ export function createInventory(deps: InventoryDeps, initial: Partial<InventoryS
     snapshot: store.snapshot,
     subscribe: store.subscribe,
     ...mutations,
+    loadFactoryCommitStatus: commitStatus.load,
     refresh: slices.refresh,
+    refreshFactoryCommitStatus: commitStatus.refresh,
     refreshCosts: () => costs.fetch({ force: true }),
     reload: () => reload.run({ silent: false }),
     reloadSilently: () => reload.run({ silent: true }),

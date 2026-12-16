@@ -7,7 +7,42 @@ from typing import Any
 
 import modal
 
+from sandbox.provenance import normalize_factory_commit
+
 logger = logging.getLogger(__name__)
+
+
+def _dirty_flag(value: Any) -> str | None:
+    if value is None:
+        return None
+    return "1" if value in (1, True, "1", "true", "True") else "0"
+
+
+def sandbox_creation_provenance(sandbox: modal.Sandbox) -> tuple[str | None, str | None]:
+    """Reads the Factory creation commit and dirty flag recorded on a sandbox's Modal tags."""
+    try:
+        tags = sandbox.get_tags() if hasattr(sandbox, "get_tags") else {}
+        if isinstance(tags, dict):
+            return (
+                normalize_factory_commit(tags.get("software_factory_commit")),
+                _dirty_flag(tags.get("software_factory_dirty")),
+            )
+    except Exception:
+        logger.debug("Could not resolve Factory creation provenance from sandbox tags")
+    return None, None
+
+
+def snapshot_creation_provenance(image_id: str) -> tuple[str | None, str | None]:
+    """Reads the preserved Factory creation commit and dirty flag from a snapshot record."""
+    from sandbox.snapshots import get_snapshot
+
+    record = get_snapshot(image_id)
+    if not record:
+        return None, None
+    return (
+        normalize_factory_commit(record.get("software_factory_commit")),
+        _dirty_flag(record.get("software_factory_dirty")),
+    )
 
 
 def _normalize_repository_name(value: Any) -> str | None:

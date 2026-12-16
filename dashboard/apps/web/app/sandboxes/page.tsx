@@ -9,6 +9,12 @@ import { useSearchQuery } from "@/components/search-query";
 import { useInventory, useModalProfile, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
 import { T3ConnectDevicesPanel } from "@/components/t3-connect-devices-panel";
+import {
+  FactoryCommitButton,
+  FactoryCommitLastChecked,
+  FactoryCommitStatus,
+  FactoryCommitStatusError,
+} from "@/components/factory-commit";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { supportsSandboxContext } from "@/lib/sandbox-context";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
@@ -185,8 +191,11 @@ export default function SandboxesPage() {
     sandboxCosts,
     costsLoading,
     costsFetchedAt,
+    factoryCommitStatus,
+    factoryCommitRefreshing,
     terminateSandbox,
     refresh,
+    refreshFactoryCommitStatus,
     refreshCosts,
   } = useInventory();
   const {
@@ -269,7 +278,12 @@ export default function SandboxesPage() {
               {costsFetchedAt ? ` · Updated ${formatDate(costsFetchedAt)}` : ""}
             </span>
           )}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <FactoryCommitLastChecked view={factoryCommitStatus.sandboxes} />
+            <FactoryCommitButton
+              refreshing={factoryCommitRefreshing.sandboxes}
+              onClick={() => void refreshFactoryCommitStatus("sandboxes")}
+            />
             <button
               type="button"
               disabled={sandboxesRefreshing}
@@ -293,6 +307,7 @@ export default function SandboxesPage() {
           </div>
         </div>
       </div>
+      <FactoryCommitStatusError view={factoryCommitStatus.sandboxes} />
 
       <div className="md:hidden space-y-3">
         {filteredSandboxes.map((sb) => (
@@ -345,6 +360,12 @@ export default function SandboxesPage() {
                     <Copy className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              </div>
+              <div className="text-body">
+                <FactoryCommitStatus
+                  revision={sb.software_factory_commit ?? sb.features?.software_factory_commit}
+                  view={factoryCommitStatus.sandboxes}
+                />
               </div>
               <div className="w-full text-body">
                 {sb.running && sb.backend === "docker" && (sb.expires_at || sb.features?.expires_at) ? (
@@ -469,6 +490,9 @@ export default function SandboxesPage() {
                   Instance / App Name
                 </th>
                 <th scope="col" className="px-6 py-4">
+                  Factory Commit
+                </th>
+                <th scope="col" className="px-6 py-4">
                   Sandbox ID
                 </th>
                 <th scope="col" className="px-6 py-4">
@@ -512,6 +536,13 @@ export default function SandboxesPage() {
                     <div className="text-xs text-muted">
                       {sb.app_name || "default-app"}
                     </div>
+                  </td>
+
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <FactoryCommitStatus
+                      revision={sb.software_factory_commit ?? sb.features?.software_factory_commit}
+                      view={factoryCommitStatus.sandboxes}
+                    />
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-body">
@@ -627,7 +658,7 @@ export default function SandboxesPage() {
               {filteredSandboxes.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-6 py-12 text-center text-muted font-sans"
                   >
                     No matching sandboxes found in selected workspace profile.
