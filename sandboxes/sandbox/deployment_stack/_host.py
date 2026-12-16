@@ -94,6 +94,32 @@ class HostExecutor:
         if result.returncode != 0:
             raise RuntimeError(f"Could not stage {path} on the Factory Host.")
 
+    def _host_ghcr_token(self) -> str:
+        """Reads the existing Factory Host Docker registry login into memory; never logs or stores it."""
+        script = (
+            "python3 - <<'PY'\n"
+            "import base64, json, os\n"
+            "path = os.path.expanduser('~/.docker/config.json')\n"
+            "try:\n"
+            "    config = json.load(open(path))\n"
+            "    for key in ('ghcr.io', 'https://ghcr.io'):\n"
+            "        auth = (config.get('auths', {}).get(key) or {}).get('auth')\n"
+            "        if not auth:\n"
+            "            continue\n"
+            "        parts = base64.b64decode(auth).decode().split(':', 1)\n"
+            "        if len(parts) == 2 and parts[1].strip():\n"
+            "            print(parts[1].strip())\n"
+            "            break\n"
+            "except Exception:\n"
+            "    pass\n"
+            "PY"
+        )
+        try:
+            token = self._ssh(script, timeout=30).stdout.strip()
+            return token if token else ""
+        except Exception:  # noqa: BLE001 - fall back to the configured API token
+            return ""
+
     def _prepare_images(self, commit: str, source: Path) -> dict[str, str]:
         owner, repo = resolve_ghcr_coordinates(self.values)
         plan = plan_from_checkout(source, owner=owner, repo=repo)
@@ -112,6 +138,10 @@ class HostExecutor:
         org = _require_github_org(dict(self.values))["GH_ORG_NAME"]
         credentials = resolve_web_ui_credentials(repo_root=resolve_factory_root_for_env(), env=self.values, enforce=True)
         base_domain = resolve_apps_base_domain(None, dotenv=self.values)
+        if not (self.values.get("GHCR_TOKEN") or "").strip():
+            host_registry_token = self._host_ghcr_token()
+            if host_registry_token:
+                self.values["GHCR_TOKEN"] = host_registry_token
         with tempfile.TemporaryDirectory(prefix="deployment-stack-source-") as source_root:
             source = Path(source_root)
             export_github_commit(commit, source, token=token, org=org)
