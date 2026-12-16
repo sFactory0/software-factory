@@ -734,3 +734,20 @@ _Avoid_: Work on Issues skill, issue skill
 **Repository Catalog**:
 The factory's saved list of accessible GitHub repositories available for selection in the Builder, Launch Sandbox form, Scratchpad, and Factory Settings.
 _Avoid_: Repository Catalog Cache
+
+**Agent Feedback Report**:
+A structured record an agent submits from a Development Sandbox to the Factory Host. It is either a Problem Report or an Improvement Proposal, and it records its implementation provenance.
+_Avoid_: Complaint, Ticket
+
+**Problem Report**:
+An Agent Feedback Report of something that went wrong or slowed the work, such as a missing tool, a change overwritten by formatting, or a slow test run.
+
+**Improvement Proposal**:
+An Agent Feedback Report that suggests a change without reporting a failure, such as a narrower test selection or the split of an oversized module.
+
+**Agent Feedback Inbox**:
+The Factory Dashboard page where the operator reviews Agent Feedback Reports, resolves or dismisses them with a note, and deletes them.
+_Avoid_: Complaint Box
+
+**Agent Feedback Receipt**:
+The Factory Host's answer for one submitted report: its id, whether it was created or replayed, and its creation time in UTC and IST.

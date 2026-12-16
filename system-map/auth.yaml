@@ -17,19 +17,29 @@ entries:
     summary: "A repository-scoped credential that a Development Sandbox presents to register and check Automation Tasks through two dashboard API routes, which the Factory Backend verifies against stored digests."
     code: [dashboard/apps/web/middleware.ts, dashboard/apps/web/lib/control-plane.ts, sandboxes/sandbox/automations/_routes.py, sandboxes/sandbox/automations/_store.py, sandboxes/sandbox/automations_cli.py]
     docs: [docs/guides/cli.md, docs/reference/environment.md]
-    adrs: ["0147", "0194", "0208"]
+    adrs: ["0147", "0194", "0208", "0216"]
     terms: [Automation Task, Target Repository, Development Sandbox]
     related: [auth-dashboard-login, auth-sandbox-project-record-credential]
 
   - id: auth-sandbox-project-record-credential
     name: "Sandbox Project Record credential"
     kind: scoped-credential
-    summary: "A repository-scoped Factory API credential minted at Development Sandbox launch that reaches only the Project Record API, which the Factory Backend verifies against a digest kept in factory.db."
+    summary: "A Factory API credential minted at Development Sandbox launch whose project-records action reaches only the Project Record API, which the Factory Backend verifies against a digest kept in factory.db."
     code: [sandboxes/sandbox/sandbox_credentials/, sandboxes/sandbox/_auth.py]
     docs: [docs/reference/environment.md, docs/guides/control-plane.md]
-    adrs: ["0194", "0208"]
+    adrs: ["0194", "0208", "0216"]
     terms: [Development Sandbox, Factory Project]
-    related: [auth-dashboard-login, auth-automation-registration]
+    related: [auth-dashboard-login, auth-automation-registration, auth-sandbox-agent-feedback-credential]
+
+  - id: auth-sandbox-agent-feedback-credential
+    name: "Sandbox Agent Feedback credential"
+    kind: scoped-credential
+    summary: "The agent-feedback action of the Development Sandbox Factory API credential: minted at every launch and snapshot resume, with or without a Target Repository, and accepted only by the agent feedback submission route."
+    code: [sandboxes/sandbox/sandbox_credentials/, sandboxes/sandbox/_auth.py, sandboxes/sandbox/agent_feedback/]
+    docs: [docs/reference/environment.md, docs/guides/control-plane.md, docs/adr/0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md]
+    adrs: ["0194", "0208", "0216"]
+    terms: [Development Sandbox, Agent Feedback Report]
+    related: [auth-sandbox-project-record-credential]
 
   - id: auth-host-direct-transfer-grant
     name: "Direct-transfer grant"
@@ -47,7 +57,7 @@ entries:
     summary: "The global bearer credential that authorizes Resource Plane MCP and stdio administration, checked by the Resource Plane web app and kept on the Factory Host as a Connection."
     code: [resource-plane/apps/web/services/admin-token.ts, resource-plane/apps/web/lib/auth-middleware.ts, resource-plane/apps/web/routes/mcp.ts, resource-plane/apps/web/mcp/stdio.ts, resource-plane/apps/web/app/mcp/route.ts, resource-plane/apps/web/app/api/mcp/route.ts]
     docs: [resource-plane/README.md, resource-plane/docs/adr/0008-global-admin-token-for-mcp.md, docs/reference/environment.md]
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0211"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0211", "0216"]
     terms: [Admin Token, Connection, Resource Plane]
     related: [auth-credentials-transfer, auth-dashboard-login]
 
@@ -227,7 +237,7 @@ entries:
     summary: "The configuration-store decryption key, passed as a launch variable only to factory-repository Development Sandboxes, which keep it for SOPS when SOPS retention is requested and otherwise scrub it at startup. Every sandbox receives AGE_RECIPIENT, the public half that push-repo-env encrypts to."
     code: [sandboxes/sandbox/env_store.py, sandboxes/sandbox/_launcher_secrets.py, sandboxes/sandbox/host_config/_registry.py, sandboxes/shared/startup.sh, sandboxes/shared/startup.d/credentials/10-sops.sh]
     docs: [docs/architecture/secrets.md, docs/reference/environment.md, docs/guides/cli.md]
-    adrs: ["0004", "0022", "0194", "0208"]
+    adrs: ["0004", "0022", "0194", "0208", "0216"]
     terms: [Connection, Development Sandbox]
     related: [auth-staging-key, auth-github-token-modal]
 
@@ -237,7 +247,7 @@ entries:
     summary: "The age key that encrypts and decrypts staging.env, held by the Factory Host and by sandboxes launched for the factory's own repository, and never delivered to project sandboxes."
     code: [sandboxes/sandbox/staging_env.py, sandboxes/sandbox/host_key/_migrate_staging_key.py, sandboxes/sandbox/host_config/_registry.py, sandboxes/shared/startup.sh, sandboxes/shared/startup.d/credentials/10-sops.sh]
     docs: [docs/architecture/secrets.md, docs/guides/cli.md]
-    adrs: ["0136", "0154", "0182", "0194", "0208"]
+    adrs: ["0136", "0154", "0182", "0194", "0208", "0216"]
     terms: [Staging Key, Staging Credentials, Factory Host]
     related: [auth-sops-age-key-injection]
 

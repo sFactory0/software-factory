@@ -13,6 +13,7 @@ import {
   Database,
   Image as ImageIcon,
   FlaskConical,
+  Inbox,
   Layers,
   PenLine,
   Plus,
@@ -115,6 +116,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
     { href: "/testing", label: "Testing", count: null, Icon: FlaskConical, id: "nav-tab-testing" },
     { href: "/projects", label: "Projects", count: null, Icon: Layers, id: "nav-tab-projects" },
     { href: "/decisions", label: "Decisions", count: pendingDecisionCount, Icon: CheckSquare, id: "nav-tab-decisions" },
+    { href: "/agent-feedback", label: "Agent Feedback", count: null, Icon: Inbox, id: "nav-tab-agent-feedback" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {
       href: "/sandboxes",

@@ -127,7 +127,7 @@ entries:
     summary: "The JSON manifest of the App Template's Factory Features, each with its package, source, version and requirements, read by its integration tests and release workflow."
     code: ["app-template/features.json", "sandboxes/sandbox/app_scaffolder/_release.py"]
     docs: ["app-template/README.md"]
-    adrs: ["0135", "0137", "0141", "0142", "0180", "0181", "0182", "0194", "0208", "0211"]
+    adrs: ["0135", "0137", "0141", "0142", "0180", "0181", "0182", "0194", "0208", "0211", "0216"]
     terms: ["App Template", "Factory Feature", "Feature Version"]
 
   - id: reg-downloads-registry

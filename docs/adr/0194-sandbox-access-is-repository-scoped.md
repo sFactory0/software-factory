@@ -2,7 +2,7 @@
 
 **Status**: Accepted; implementation present. Amends [ADR 0182](0182-project-environments-live-in-the-project-store.md) decision 4, [ADR 0147](0147-automation-tasks-outlive-their-authoring-sandboxes.md)'s no-administrator-credential rule, and [ADR 0017](https://github.com/YoungMahesh/software-factory/blob/main/resource-plane/docs/adr/0017-isolate-seaweedfs-filer-port.md). Builds on [ADR 0153](0153-provisioning-has-one-path-and-staging-credentials-have-one-home.md), [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md), [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md), and [ADR 0188](0188-factory-reservations-serialize-live-staging-and-host-work.md).
 
-**Amended by**: [ADR 0208](0208-project-sandboxes-hold-no-age-key.md), decision 1 (project sandboxes hold no age private key).
+**Amended by**: [ADR 0208](0208-project-sandboxes-hold-no-age-key.md), decision 1 (project sandboxes hold no age private key); [ADR 0216](0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md), decision 2 (the `agent-feedback` action).
 
 The Factory Dashboard login was still delivered to every Development Sandbox through the bootstrap `.env` allowlist, and a launch-scope check compared only the bare repository name `software-factory`. A project sandbox could therefore approve Decisions, export Connections and Sign-ins, and read another project's Project Records; a repository named `software-factory` under an unrelated owner received the Staging Key, the Resource Plane admin token, and the Factory Host SSH connection. On the Factory Host, Hosted Apps joined `dbhost-network` beside SeaweedFS, so a Hosted App could reach the unauthenticated filer and master APIs that [ADR 0017](https://github.com/YoungMahesh/software-factory/blob/main/resource-plane/docs/adr/0017-isolate-seaweedfs-filer-port.md) keeps off the host.
 
@@ -26,3 +26,7 @@ The Factory Dashboard login was still delivered to every Development Sandbox thr
 ## Verification
 
 `sandboxes/tests/test_host_config/test_hc_launch.py` pins the allowlist, the full-identity check, the lookalike refusal, and the saved Factory Host connection. `sandboxes/tests/test_sandbox_credentials.py` issues, uses, scopes, and revokes a credential through the real FastAPI app. `sandboxes/tests/test_sandbox/test_snapshots.py` covers the recorded repository owner. `sandboxes/tests/test_compose_files.py` pins the internal storage network and the single published S3 proxy. Live Hosted App and browser checks remain rollout evidence, not a substitute for these tests.
+
+## Amendment (2026-12-16): agent feedback submission
+
+[ADR 0216](0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md) adds one action, `agent-feedback`, to the sandbox credential. Every Development Sandbox credential now carries it, and a standalone launch receives a feedback-only credential whose repository is the empty string. That action reaches only `POST /api/agent-feedback/submissions`. Decision 2 otherwise stands: `project-records` still reaches only `/api/project-records`, under the repository's own paths. Decisions 1, 3, 4, and 5 are unchanged.
