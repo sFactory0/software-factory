@@ -205,6 +205,7 @@ def image_fingerprint(root: Path, component: str) -> str:
 def environment_details(root: Path, component: str) -> tuple[str, str, str]:
     from shared.image._dockerfile import (
         DEFAULT_LAYERS, MODAL_ENVIRONMENT_LAYERS, checkout_context_sources, environment_fingerprint,
+        published_repository,
     )
 
     layers = DEFAULT_LAYERS if component == "environment-default" else MODAL_ENVIRONMENT_LAYERS
