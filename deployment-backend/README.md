@@ -62,8 +62,11 @@ inspect the target and reconcile its recorded checkpoints before resuming work.
 
 ## Images
 
-The image workflow publishes separate API and worker images tagged with the
-40-character source commit. The worker image includes Python, Node.js 24,
-the Vercel CLI, Wrangler (temporary Cloudflare Pages rollback), Git, SSH, age,
-and Zensical for Factory Docs jobs. It uses the project's locked tool versions
-where available; update this image only through the repository image workflow.
+The image workflow publishes separate API and worker images. Selective factory
+builds tag each image by a fingerprint of its declared inputs and again on the
+next change build only missing components; one-click deployment pins the
+resolved digest and records the original source commit as provenance (ADR 0215).
+The worker image includes Python, Node.js 24, the Vercel CLI, Wrangler
+(temporary Cloudflare Pages rollback), Git, SSH, age, and Zensical for Factory
+Docs jobs. It uses the project's locked tool versions where available; update
+this image only through the repository image workflow.

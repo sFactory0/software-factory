@@ -47,6 +47,7 @@ class LaunchResponse(BaseModel):
     app_name: str
     sandbox_name: str
     backend: str = "modal"
+    software_factory_commit: str | None = None
     device_id: str | None = None
     device_name: str | None = None
     ssh_info: tuple[str, int] | None = None

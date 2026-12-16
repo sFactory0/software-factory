@@ -86,3 +86,17 @@ def test_the_host_is_busy_while_work_runs_needs_recovery_holds_maintenance_or_ho
 
     held = [{"purpose": "Live Factory deploy", "scope": "live"}]
     assert "Live Factory deploy" in _handoff.blocker(store, reservations=held)
+
+
+def test_a_fingerprint_mismatch_cannot_complete_the_handoff(store, monkeypatch):
+    job = _queued_job(store)
+    _handoff.request(store, kind="dashboard", job_id=job.deploy_id, commit=COMMIT,
+                     from_revision=OLD, fingerprint="f" * 64)
+    monkeypatch.setenv("FACTORY_REVISION", COMMIT)
+    monkeypatch.setenv("FACTORY_ARTIFACT_FINGERPRINT", "e" * 64)
+
+    with pytest.raises(_handoff.HandoffError, match="fingerprint"):
+        _handoff.complete(store, job_id=job.deploy_id, commit=COMMIT)
+
+    _handoff.complete(store, job_id=job.deploy_id, commit=COMMIT, fingerprint="f" * 64)
+    assert store.control_status()["enabled"] is True

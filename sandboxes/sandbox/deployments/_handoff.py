@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 
-from sandbox.deployments._coordinator import running_revision
+from sandbox.deployments._coordinator import running_fingerprint, running_revision
 
 HANDOFF_KEY = "coordinator_handoff"
 TERMINAL_STATUSES = frozenset({"ready", "failed", "partial"})
@@ -25,24 +25,32 @@ def pending(store) -> dict | None:
     return json.loads(raw) if raw else None
 
 
-def request(store, *, kind: str, job_id: str, commit: str, from_revision: str) -> dict:
+def request(store, *, kind: str, job_id: str, commit: str, from_revision: str,
+            fingerprint: str | None = None) -> dict:
     """Pauses claims and records which job waits for which Deployment Backend revision."""
     if pending(store) is not None:
         raise HandoffError("A Deployment Backend handoff is already in progress.")
     record = {"kind": kind, "job": job_id, "commit": commit, "from": from_revision,
               "requested_at": datetime.now(timezone.utc).isoformat()}
+    if fingerprint:
+        record["fingerprint"] = fingerprint
     store.write_control(HANDOFF_KEY, json.dumps(record, sort_keys=True))
     store.set_enabled(False)
     return record
 
 
-def complete(store, *, job_id: str, commit: str) -> dict:
+def complete(store, *, job_id: str, commit: str, fingerprint: str | None = None) -> dict:
     """Run by the installed revision once it is healthy: the waiting job may now run (ADR 0215, decision 3)."""
     record = pending(store)
     if record is None or record["job"] != job_id or record["commit"] != commit:
         raise HandoffError(f"No handoff for job {job_id} at {commit[:12]} is pending.")
     if running_revision() != commit:
         raise HandoffError(f"This Deployment Backend runs {running_revision()[:12]}, not {commit[:12]}.")
+    expected_fp = record.get("fingerprint")
+    if expected_fp:
+        actual_fp = fingerprint or running_fingerprint()
+        if actual_fp != expected_fp:
+            raise HandoffError(f"This Deployment Backend fingerprint is {actual_fp[:12]}, not {expected_fp[:12]}.")
     store.write_control(HANDOFF_KEY, "")
     store.set_enabled(True)
     return record

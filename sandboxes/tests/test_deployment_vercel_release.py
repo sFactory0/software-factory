@@ -38,7 +38,7 @@ def _fake_sequence(script):
     return send, calls
 
 
-def _run(script, *, timeout=900.0, poll_interval=10.0):
+def _run(script, *, timeout=900.0, poll_interval=10.0, kinds=None):
     send, calls = _fake_sequence(script)
     state = {"now": 0.0}
     logs = []
@@ -56,6 +56,7 @@ def _run(script, *, timeout=900.0, poll_interval=10.0):
         auth=AUTH,
         commit=COMMIT,
         log=logs.append,
+        kinds=kinds,
         timeout=timeout,
         poll_interval=poll_interval,
         clock=lambda: state["now"],
@@ -172,3 +173,27 @@ def test_waiting_past_the_deadline_reports_the_last_state():
                 "data": {"commit": COMMIT, "complete": False, "deployments": building},
             })),
         ], timeout=20.0, poll_interval=10.0)
+
+
+def test_only_changed_dashboard_kind_is_included_in_the_release_request():
+    data, calls, logs, verified = _run([
+        ("/api/vercel/dashboards", _response(payload={"data": None})),
+        ("/api/vercel/dashboards/deploy", _response(payload={
+            "data": {
+                "commit": COMMIT, "complete": False,
+                "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT},
+                "deployments": DEPLOYMENTS_BUILDING,
+            },
+        })),
+        ("/api/vercel/dashboards/refresh", _response(payload={
+            "data": {
+                "commit": COMMIT, "complete": True,
+                "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT},
+                "deployments": DEPLOYMENTS_READY,
+            },
+        })),
+    ], kinds=["dashboard"])
+
+    assert data["complete"] is True
+    assert calls[1][2]["json"] == {"commit": COMMIT, "kinds": ["dashboard"]}
+    assert verified == [("https://api.apps.example.com", AUTH)]

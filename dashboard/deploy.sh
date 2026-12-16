@@ -6,10 +6,13 @@ cd "${SCRIPT_DIR}"
 
 LOCAL_BUILD=false
 WITH_TESTING_WORKER=false
-for arg in "$@"; do
-	case "${arg}" in
-	--local-build) LOCAL_BUILD=true ;;
-	--with-testing-worker) WITH_TESTING_WORKER=true ;;
+SERVICES=()
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	--local-build) LOCAL_BUILD=true; shift ;;
+	--with-testing-worker) WITH_TESTING_WORKER=true; shift ;;
+	--service) SERVICES+=("$2"); shift 2 ;;
+	*) shift ;;
 	esac
 done
 
@@ -65,15 +68,23 @@ if [ "${LOCAL_BUILD}" = true ] || [ "${LOCAL_BUILD_MODE:-}" = "1" ]; then
 	docker build --force-rm -f .backend-src/sandboxes/automation-runtime/Dockerfile \
 		-t "${AUTOMATION_RUNTIME_IMAGE}" .backend-src
 	export FACTORY_AUTOMATION_BASE_IMAGE="${AUTOMATION_RUNTIME_IMAGE}"
-	docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" -f "${COMPOSE_BUILD_FILE}" "${PROFILE_ARGS[@]}" up -d --build --remove-orphans
+	if [ "${#SERVICES[@]}" -gt 0 ]; then
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" -f "${COMPOSE_BUILD_FILE}" "${PROFILE_ARGS[@]}" up -d --no-deps --build "${SERVICES[@]}"
+	else
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" -f "${COMPOSE_BUILD_FILE}" "${PROFILE_ARGS[@]}" up -d --build --remove-orphans
+	fi
 else
 	REGISTRY_TOKEN="${GHCR_TOKEN:-${GH_TOKEN:-}}"
 	if [ -n "${REGISTRY_TOKEN}" ]; then
 		printf '%s' "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${GHCR_USERNAME:-x-access-token}" --password-stdin >/dev/null
 	fi
-	docker pull "${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}"
-	docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" pull
-	docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" up -d --remove-orphans
+	if [ "${#SERVICES[@]}" -gt 0 ]; then
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" up -d --no-deps "${SERVICES[@]}"
+	else
+		docker pull "${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}"
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" pull
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" up -d --remove-orphans
+	fi
 fi
 
 HEALTH_CONTAINERS=("${BACKEND_CONTAINER}" "${WORKER_CONTAINER}" "${CONTAINER_NAME}")

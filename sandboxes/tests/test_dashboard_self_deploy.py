@@ -121,7 +121,7 @@ def test_backend_first_same_commit_and_durable_logs(store):
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
     assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("verify", NEW))
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
-    assert runtime.events.index(("dashboard", NEW)) < runtime.events.index(("vercel", NEW))
+    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("vercel", NEW))
     assert result.previous_config_secret == "old-value"
     assert result.commit == NEW
     logs = store.jobs("dashboard").get(result.deploy_id).logs
@@ -134,7 +134,7 @@ def test_vercel_release_failure_is_retryable_without_redeploying_backend(store):
     partial, runtime = run(store, job(store), fail_vercel=True)
     assert partial.status == "partial" and partial.backend_verified
     assert "Vercel dashboard release failed" in partial.error
-    assert runtime.events[-1] == ("vercel", NEW)
+    assert ("vercel", NEW) in runtime.events
     retry = store.retry_dashboard(partial.deploy_id)
     result, runtime = run(store, retry)
     assert result.status == "ready"

@@ -43,6 +43,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": false,
       "codex_profile": null,
@@ -111,6 +112,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -177,6 +179,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -242,6 +245,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": false,
       "codex_profile": null,
@@ -306,6 +310,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -371,6 +376,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -438,6 +444,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -508,6 +515,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -578,6 +586,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -621,6 +630,10 @@
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "NO_REPO": "1",
       "RESUME_SNAPSHOT": "1",
+      "SOFTWARE_FACTORY_COMMIT": "unknown",
+      "SOFTWARE_FACTORY_COMMIT_SHORT": "unknown",
+      "SOFTWARE_FACTORY_DIRTY": "0",
+      "SOFTWARE_FACTORY_REF": "unknown",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "box-00000000",
       "WORKSTATION_ACCESS_FACTORY_HOST": "none",
@@ -638,6 +651,7 @@
     "image_args": null,
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -703,6 +717,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -767,6 +782,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -833,6 +849,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -899,6 +916,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -967,6 +985,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -1037,6 +1056,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,
@@ -1106,6 +1126,7 @@
     },
     "response": {
       "backend": "modal",
+      "software_factory_commit": null,
       "claude_profile": null,
       "cloudflare_enabled": true,
       "codex_profile": null,

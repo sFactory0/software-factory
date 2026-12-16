@@ -40,7 +40,13 @@ runs:
         owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
         args=(--owner "$owner")
         if [ -n "$LAYER" ]; then args+=(--layer "$LAYER"); fi
-        echo "ref=$(modal-sandbox openshell reference "${args[@]}")" >> "$GITHUB_OUTPUT"
+        ref="$(modal-sandbox openshell reference "${args[@]}")"
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+        echo "tag=${ref##*:}" >> "$GITHUB_OUTPUT"
+    - name: Read the pinned source commit
+      id: source
+      shell: bash
+      run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
     - name: Write the build context
       shell: bash
       env:
@@ -79,6 +85,9 @@ runs:
         platforms: linux/amd64
         push: true
         tags: ${{ steps.reference.outputs.ref }}
+        labels: |
+          org.opencontainers.image.revision=${{ steps.source.outputs.commit }}
+          org.sfactory.input-fingerprint=${{ steps.reference.outputs.tag }}
         cache-from: type=gha,scope=environment-${{ inputs.variant }}
         cache-to: type=gha,mode=max,scope=environment-${{ inputs.variant }}
     - name: Smoke-check the pushed image

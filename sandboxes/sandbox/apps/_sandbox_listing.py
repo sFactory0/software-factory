@@ -5,10 +5,18 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+from sandbox.provenance import normalize_factory_commit
+
 from ._coordination import _stale
 from ._hosting import SANDBOX_BOOT_STALE_SECS
 from ._models import utc_now_iso
 from ._store import FactoryStateStore
+
+
+def _factory_commit(record: Any, sandbox: dict[str, Any] | None = None) -> str | None:
+    return normalize_factory_commit(getattr(record, "software_factory_commit", None) if record else None) or (
+        normalize_factory_commit((sandbox or {}).get("software_factory_commit"))
+    )
 
 
 def enrich_sandbox_listing(
@@ -31,6 +39,7 @@ def enrich_sandbox_listing(
             **sandbox,
             "backend": sandbox.get("backend", "modal"),
             "features": records[sandbox["id"]].model_dump() if sandbox["id"] in records else None,
+            "software_factory_commit": _factory_commit(records.get(sandbox["id"]), sandbox),
             "workspace_count": hosted[sandbox["id"]],
         }
         for sandbox in sandboxes
@@ -50,6 +59,7 @@ def enrich_sandbox_listing(
                 "backend": record.backend, "device_id": record.device_id, "device_name": record.device_name,
                 "t3_url": record.t3_url, "t3_pair_url": record.t3_pair_url, "expires_at": record.expires_at,
                 "created_at": record.created_at, "features": record.model_dump(),
+                "software_factory_commit": _factory_commit(record),
                 "workspace_count": hosted[record.sandbox_id],
             })
             continue
@@ -61,6 +71,7 @@ def enrich_sandbox_listing(
             "id": record.sandbox_id, "name": record.sandbox_name or "Booting sandbox", "running": False,
             "booting": True, "exit_code": None, "app_name": record.app_name, "profile": record.profile,
             "created_at": record.created_at, "features": record.model_dump(),
+            "software_factory_commit": _factory_commit(record),
             "workspace_count": hosted[record.sandbox_id],
         })
     return listed

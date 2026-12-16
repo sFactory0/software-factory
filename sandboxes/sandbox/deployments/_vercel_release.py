@@ -89,6 +89,7 @@ def release_vercel_dashboards(
     auth: tuple[str, str],
     commit: str,
     log: Callable[[str], None],
+    kinds: list[str] | None = None,
     timeout: float = 900.0,
     poll_interval: float = 10.0,
     clock: Callable[[], float] = time.monotonic,
@@ -112,9 +113,23 @@ def release_vercel_dashboards(
 
     status = call("GET", "/api/vercel/dashboards", timeout_seconds=60)
     data = status.get("data") if isinstance(status.get("data"), dict) else None
+    requested_kinds = list(kinds) if kinds is not None else None
+    deployment_commits = data.get("deployment_commits") if isinstance(data, dict) and isinstance(data.get("deployment_commits"), dict) else {}
+    covers_requested = (
+        requested_kinds is None
+        or (
+            isinstance(data, dict)
+            and all(
+                kind in (data.get("deployments") or {})
+                and str(deployment_commits.get(kind) or data.get("commit")) == commit
+                for kind in requested_kinds
+            )
+        )
+    )
     skip_submit = (
         isinstance(data, dict)
         and data.get("commit") == commit
+        and covers_requested
         and not _failed_parts(data)
         and status.get("error") is None
     )
@@ -122,8 +137,11 @@ def release_vercel_dashboards(
         log(f"Vercel dashboard release for {commit[:7]} is already submitted; waiting for readiness.")
     else:
         log(f"Releasing Vercel Dashboards at {commit[:7]}...")
+        body: dict[str, Any] = {"commit": commit}
+        if requested_kinds is not None:
+            body["kinds"] = requested_kinds
         submitted = call(
-            "POST", "/api/vercel/dashboards/deploy", timeout_seconds=600, json={"commit": commit},
+            "POST", "/api/vercel/dashboards/deploy", timeout_seconds=600, json=body,
         )
         data = submitted.get("data") if isinstance(submitted.get("data"), dict) else None
         if not isinstance(data, dict) or data.get("commit") != commit:

@@ -103,6 +103,7 @@ services:
       FACTORY_INSTANCE_ROLE: staging
       SANDBOX_CONTROL_PLANE_URL: ${SANDBOX_CONTROL_PLANE_URL:-http://factory-staging-backend:8000}
       NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}
+      FACTORY_RELEASE_COMMIT: ${FACTORY_RELEASE_COMMIT:-}
     depends_on:
       factory-staging-backend:
         condition: service_healthy

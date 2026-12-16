@@ -58,10 +58,13 @@ def _render_host_env(credentials: dict[str, str], images: dict[str, str], settin
             + ", ".join(unusable)
         )
     safe_values = {key: values[key] for key in required}
+    for name in ("DEPLOYMENT_BACKEND_FINGERPRINT", "DEPLOYMENT_BACKEND_REVISION"):
+        if values.get(name):
+            safe_values[name] = values[name]
     # Compose expands dollar references in dotenv values; $$ preserves a literal dollar.
     for name in ("WEB_UI_USERNAME", "WEB_UI_PASSWORD"):
         safe_values[name] = safe_values[name].replace("$", "$$")
-    return serialize_dotenv({key: safe_values[key] for key in sorted(required)})
+    return serialize_dotenv({key: safe_values[key] for key in sorted(safe_values)})
 
 
 def main(argv: list[str] | None = None) -> int:
