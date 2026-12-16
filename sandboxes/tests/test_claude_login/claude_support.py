@@ -10,14 +10,24 @@ from types import SimpleNamespace
 ACCESS = "synthetic-claude-access"
 REFRESH = "synthetic-claude-refresh"
 EMAIL = "alice@example.test"
+# A token reply names the account by UUID only. Its email is never an identity source; the profile is.
 TOKEN_REPLY = {
     "access_token": ACCESS,
     "refresh_token": REFRESH,
     "expires_in": 28800,
-    "account": {"accountUuid": "account-1", "emailAddress": EMAIL},
+    "account": {"uuid": "account-1"},
     "subscription_type": "max",
     "rate_limit_tier": "default_claude_max_5x",
 }
+NOT_JSON = object()
+
+
+def profile_reply(email: str = EMAIL) -> dict:
+    """What the profile endpoint answers for an account whose email is ``email``."""
+    return {
+        "account": {"uuid": "account-1", "email": email, "display_name": "Alice"},
+        "organization": {"uuid": "organization-1"},
+    }
 
 
 class Clock:
@@ -47,6 +57,29 @@ class TokenEndpoint:
             return SimpleNamespace(is_success=False, json=lambda: {"error": "rejected"})
         reply = dict(self.reply)
         return SimpleNamespace(is_success=True, json=lambda: reply)
+
+
+class ProfileEndpoint:
+    """A scripted profile endpoint: it records each request and answers ``reply`` at ``status``, or fails."""
+
+    def __init__(self) -> None:
+        self.reply: object = profile_reply()
+        self.status = 200
+        self.transport_error: Exception | None = None
+        self.requests: list[dict] = []
+
+    def get(self, url, headers=None, timeout=None):
+        self.requests.append({"url": url, "headers": headers})
+        if self.transport_error is not None:
+            raise self.transport_error
+        reply = self.reply
+
+        def body():
+            if reply is NOT_JSON:
+                raise ValueError("Expecting value")
+            return reply
+
+        return SimpleNamespace(is_success=200 <= self.status < 300, status_code=self.status, json=body)
 
 
 def claude_blobs(access: str = "previous-access", refresh: str = "previous-refresh") -> dict[str, bytes]:

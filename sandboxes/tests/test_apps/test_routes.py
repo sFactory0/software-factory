@@ -112,7 +112,7 @@ class TestAppRoutes(unittest.TestCase):
     def test_configured_claude_is_selectable_without_changing_builder_default(self):
         signs = SignIns(self.store.database)
         card = signs.create_account("claude", "Claude")
-        signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES["claude"])
+        signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES["claude"], identity="claude@example.test")
         models = self.client.get("/api/models").json()
         claude = next(model for model in models if model["provider"] == "claudeAgent")
         self.assertEqual(claude["label"], "Claude Code · Default")
@@ -130,7 +130,7 @@ class TestAppRoutes(unittest.TestCase):
         for provider, name in (("codex", "Codex"), ("claude", "Claude"), ("opencode", "OpenCode")):
             card = signs.create_account(provider, name)
             sign_in_ids[provider] = card["sign_ins"][0]["id"]
-            signs.set_credentials(sign_in_ids[provider], SIGN_IN_FILES[provider])
+            signs.set_credentials(sign_in_ids[provider], SIGN_IN_FILES[provider], identity=f"{provider}@example.test")
 
         offered = {model["provider"] for model in self.client.get("/api/models").json()}
         self.assertEqual(offered, {"antigravity", "codex", "claudeAgent", "opencode"})

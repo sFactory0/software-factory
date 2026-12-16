@@ -70,7 +70,7 @@ def test_cancel_ends_the_attempt_and_a_new_begin_starts_another(client, codex_ca
 
 def test_begin_is_refused_with_409_while_the_sign_in_is_leased(client, signs, codex_card):
     _, sign_in_id = codex_card
-    signs.set_credentials(sign_in_id, {"auth.json": auth_file()})
+    signs.set_credentials(sign_in_id, {"auth.json": auth_file()}, identity="ops@example.test")
     lease = signs.lease("codex", consumer_kind="modal_sandbox", consumer_label="sandbox-a",
                         selection=sign_in_id, ttl_seconds=600)
     response = client.post(LOGIN.format(sign_in_id))

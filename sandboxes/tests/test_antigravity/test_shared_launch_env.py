@@ -14,7 +14,7 @@ WORK_KEY = "sk-shared-launch-key-0002"
 def _lease(signs, provider, files, name):
     card = signs.create_account(provider, name)
     sign_in_id = card["sign_ins"][0]["id"]
-    signs.set_credentials(sign_in_id, files)
+    signs.set_credentials(sign_in_id, files, identity=f"{name.lower()}@example.test")
     return signs.lease(provider, consumer_kind="modal_sandbox", consumer_label="Sandbox", selection=sign_in_id,
                        ttl_seconds=600)
 

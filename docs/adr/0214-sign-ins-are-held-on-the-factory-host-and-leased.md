@@ -1,6 +1,6 @@
 # Sign-ins Are Held on the Factory Host and Leased to Every Consumer
 
-**Status**: Accepted; supersedes the storage and Sign-in Pool decisions of [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md) and amends [ADR 0206](0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md) (Sign-ins held on the Factory Host are the only host-held Sign-ins; Modal Volumes hold leased working copies). Amended 2026-12-16 so that one launch may select several Provider Accounts, see [the amendment](#amendment-2026-12-16-a-launch-selects-provider-accounts). Device Sign-ins remain outside, per [ADR 0163](0163-device-local-codex-sign-ins.md).
+**Status**: Accepted; supersedes the storage and Sign-in Pool decisions of [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md) and amends [ADR 0206](0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md) (Sign-ins held on the Factory Host are the only host-held Sign-ins; Modal Volumes hold leased working copies). Amended 2026-12-16 so that one launch may select several Provider Accounts, see [the amendment](#amendment-2026-12-16-a-launch-selects-provider-accounts), and so that an exclusive Sign-in needs its account identity, see [the identity amendment](#amendment-2026-12-16-an-exclusive-sign-in-needs-its-account-identity). Device Sign-ins remain outside, per [ADR 0163](0163-device-local-codex-sign-ins.md).
 
 Codex and Claude Sign-ins lived in Modal Volume pools A, B, and C, one pool per Modal Profile, while Antigravity, OpenCode, and the Factory Host Sign-ins lived in `factory.db` under separate lease rules. OpenShell and Docker Cloud sandboxes had a third path. The Providers page showed one list, yet each kind of Sign-in was held, leased, and released differently. This record puts every LLM Sign-in in one store on the Factory Host and makes every consumer lease from that store.
 
@@ -63,6 +63,17 @@ This amendment changes the launch contract in Decisions 4 and 6 and the last Con
 7. **Unchanged consumers.** Automations, issue panels, and the quota refresher keep one Sign-in per Provider, and the CLI keeps its Sign-in ID form.
 
 **Consequences of the amendment.** The launch response's `sign_ins` lists one row per selected account, with the Sign-in, account, `primary`, and `instance_id`. A Provider that was not used keeps one `not_used` row. An unconfirmed save or stop on any account's lease still becomes a held lease, as before.
+
+## Amendment 2026-12-16: an exclusive Sign-in needs its account identity
+
+This amendment tightens Decision 10 for the exclusive Providers, Codex and Claude. Shared Providers are unchanged.
+
+1. **One identity source per Provider.** Claude's identity is the `account.email` of Anthropic's profile for the new access token (`GET https://api.anthropic.com/api/oauth/profile`), read at every login. The account fields of the token reply and the output of `claude auth status` are not identity sources. A login whose profile gives no email publishes nothing and ends with a safe failure, and the previous credentials stay. Codex's identity stays the account email from `account/read`.
+2. **Ready needs the identity.** The Sign-in store refuses a login or a direct write that would make an exclusive Sign-in ready while its card has no identity, and refuses one that confirms none for a card that has one. A refused login publishes nothing, and the flow ends its attempt with the refusal's safe text, as it does for a duplicate identity. Shared Sign-ins are unchanged.
+3. **Check repairs a Claude card.** When an explicit **Check** finds a Claude card with no identity and an intact saved copy, it reads the profile of the saved access token under its `host_refresh` lease and records the email on the card. It refuses an email another card holds. Check runs no login and rotates no token, and it asks the profile only for a card without an identity. If Anthropic rejects the saved access token, the card is left as it was and the operator signs in again.
+4. **Known gap.** Legacy imports can leave a Ready exclusive Sign-in on a card with no identity, for example a Claude row migrated without an account email. Check repairs a Claude card. Codex has no repair path yet, so a Codex card in that state stays without an identity until its Sign-in is signed in again.
+
+Verification: `sandboxes/tests/test_sign_ins/test_sign_ins_identity.py` covers the store rule and the lease fence, and `sandboxes/tests/test_claude_login/` covers the profile identity, the login failures and Check's repair.
 
 ## Verification
 

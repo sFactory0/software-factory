@@ -105,6 +105,12 @@ class Lease:
         with self._database.transaction() as conn:
             renew(conn, self._clock(), self, ttl_seconds)
 
+    def confirm_identity(self, identity: str, identity_label: str) -> None:
+        """Record the account this live lease confirmed for its card. A refusal changes nothing."""
+        with self._database.transaction() as conn:
+            confirm_identity(conn, self._clock(), self, identity, identity_label)
+        self.identity = identity
+
 
 def settle_leases(conn: sqlite3.Connection, now: float) -> int:
     """Apply expiry: exclusive leases become held, shared leases are dropped. Returns the count."""
@@ -241,3 +247,14 @@ def renew(conn: sqlite3.Connection, now: float, lease: Lease, ttl_seconds: float
     if row["state"] == "held":
         raise RuntimeError("A held Sign-in lease cannot be renewed")
     _store.set_lease(conn, lease.token, until=max(row["until"] or 0.0, now + ttl_seconds))
+
+
+def confirm_identity(conn: sqlite3.Connection, now: float, lease: Lease, identity: str, identity_label: str) -> None:
+    """Fenced: only an active lease records an identity. The card's own identity rules then decide the write."""
+    settle_leases(conn, now)
+    row = _current(conn, lease)
+    if row["state"] != "active":
+        raise LeaseLost(LEASE_LOST)
+    account = _store.account(conn, _store.sign_in(conn, lease.sign_in_id)["account_id"])
+    _credentials.check_identity(conn, account, identity)
+    _store.set_account(conn, account["id"], identity=identity, identity_label=identity_label)

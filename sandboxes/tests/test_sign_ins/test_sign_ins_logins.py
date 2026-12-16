@@ -135,7 +135,7 @@ def test_the_pkce_secret_is_readable_by_the_flow_and_never_in_a_view(signs):
     assert signs.login_secret(sign_in_id, attempt["id"]) == {"verifier": "synthetic-verifier-value"}
     assert "synthetic-verifier-value" not in json.dumps(signs.accounts())
     assert "synthetic-verifier-value" not in json.dumps(signs.account(account["id"]))
-    signs.publish_login(sign_in_id, attempt["id"], SYNTHETIC_FILES["claude"], None)
+    signs.publish_login(sign_in_id, attempt["id"], SYNTHETIC_FILES["claude"], "claude@example.test")
     with pytest.raises(RuntimeError, match="no longer active"):
         signs.login_secret(sign_in_id, attempt["id"])
 
