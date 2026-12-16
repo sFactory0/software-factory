@@ -58,7 +58,7 @@ Resources Dashboard deployment preserves its `.env` and persistent data, verifie
 
 The **Staging Factory** job (`staging` kind, [ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md)) pins `main` when it is created and runs the stack path of `modal-sandbox infra dashboard --staging`: it preserves `/opt/factory-staging/.data` and its `factory.db`, and it is `ready` only when the public staging origin reports `instance_role: "staging"` and the pinned `dashboard_commit`. It never closes Live maintenance or touches `/opt/sandbox-dashboard`. It shares the VPS host slot with Factory Dashboard and Resources Dashboard and holds the `staging` Factory Reservation. A failed job is terminal and is redeployed. An interrupted job is recovered with `modal-sandbox deployment recover staging <job-id> --outcome finalized` when the Staging Factory serves the pinned commit, or `--outcome failed` when it serves another healthy commit.
 
-Deployment Backend and the host Deployment Dashboard fallback are upgraded with their own CLI commands; the combined dashboard job releases the Vercel dashboards, and `modal-sandbox infra dashboards` remains the explicit manual release and recovery path. A normal job does not replace its own coordinator.
+Deploy Factory Dashboard is the one button for the whole Factory stack ([ADR 0215](../adr/0215-one-click-deploys-the-whole-factory-stack.md)). When its pinned commit differs from the running Deployment Backend, the job hands the upgrade to the Factory Host and waits in the queue until the pinned revision is verified. The same job also replaces the Deployment Dashboard's Factory Host fallback, and the combined job releases the Vercel dashboards. `modal-sandbox infra dashboards` remains the explicit manual release and recovery path, and `modal-sandbox infra deployment-backend upgrade` remains for bootstrap and recovery.
 
 ### Worker and host health
 
@@ -112,7 +112,23 @@ modal-sandbox deployment restore ./deployment-backup.zip.age --identity <host-id
 
 Restore validates identities and snapshot contents and leaves execution/submissions disabled. Rehearse against an isolated destination with no production execution before enabling a restored controller. Automatic recurring backups are outside the initial migration.
 
-## Independent upgrades
+## Upgrades
+
+Deploy Factory Dashboard upgrades the Factory stack in one click ([ADR 0215](../adr/0215-one-click-deploys-the-whole-factory-stack.md)). Its job pins the newest `main` and ensures every image for that commit. When the running Deployment Backend differs, the job stages the pinned files on the Factory Host and starts `deployment-backend/upgrade.sh` detached from both containers. The script waits until no job is running, pulls and installs the pinned revision, checks that the API reports it, and completes the handoff. The waiting job then runs under the new revision. A failed install restores the previous revision and fails the job.
+
+Claims stay paused during a handoff:
+
+```bash
+modal-sandbox deployment handoff-status
+```
+
+If the handoff cannot finish or be restored, the Factory Host stays paused. After checking the host by hand, clear the handoff, which fails the waiting job and resumes claims:
+
+```bash
+modal-sandbox deployment handoff-clear
+```
+
+The manual upgrade below is for the first installation of this mechanism and for recovery. Pause submissions and allow running work to finish first. The upgrade check refuses active deployment execution or maintenance. Preserve the separate state and snapshot directories, and verify the API and workers before reopening submissions. Update the Deployment Dashboard's Factory Host fallback with `modal-sandbox infra deployer` only when the one-click deploy cannot run.
 
 ```bash
 modal-sandbox deployment pause
@@ -120,8 +136,6 @@ modal-sandbox deployment status
 modal-sandbox infra deployment-backend upgrade --commit <40-character-commit>
 modal-sandbox deployment resume
 ```
-
-Pause submissions and allow running work to finish before upgrading. The upgrade check refuses active deployment execution or maintenance. Preserve the separate state/snapshot directories and verify the API and workers before reopening submissions. Update Deployment Dashboard independently with `modal-sandbox infra deployer`.
 
 ## Automation runtime and recovery
 

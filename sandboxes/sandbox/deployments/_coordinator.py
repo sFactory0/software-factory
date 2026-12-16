@@ -1,0 +1,99 @@
+"""The host side of the one-click Deployment Backend upgrade (ADR 0215).
+
+A Deploy Factory Dashboard job whose pinned commit differs from the running Deployment Backend cannot replace the
+container that runs it. This module stages the pinned compose file, environment and upgrade script on the Factory
+Host, then starts the script detached from both containers. The script (deployment-backend/upgrade.sh) waits for the
+Factory Host to be quiescent, installs the pinned revision, verifies it, and completes the handoff.
+"""
+
+from __future__ import annotations
+
+import os
+import shlex
+import subprocess
+from collections.abc import Mapping
+from pathlib import Path
+
+import httpx
+
+from sandbox.deployment_cli._infra import _registry_login, _render_host_env, _require_github_org
+from sandbox.deployments._ghcr import resolve_ghcr_coordinates
+from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
+
+REMOTE_DIR = "/opt/deployment-backend"
+UNKNOWN_REVISION = "unknown"
+_WORKER_IMAGE_NAMES = ("DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE")
+
+
+def running_revision() -> str:
+    """The commit this Deployment Backend image was built from (FACTORY_REVISION, set by images.yml)."""
+    return os.environ.get("FACTORY_REVISION", UNKNOWN_REVISION)
+
+
+def assert_not_downgrade(values: Mapping[str, str], running: str, target: str, *, client: httpx.Client | None = None) -> None:
+    """Refuses a pinned commit that GitHub does not show as the running revision or ahead of it (ADR 0215, decision 6)."""
+    if running == UNKNOWN_REVISION:
+        return
+    token = (values.get("GH_TOKEN") or "").strip()
+    if not token:
+        raise RuntimeError("GH_TOKEN is required to compare the pinned commit with the running Deployment Backend.")
+    owner, repo = resolve_ghcr_coordinates(values)
+    own_client = client is None
+    http = client or httpx.Client(timeout=30)
+    try:
+        response = http.get(
+            f"https://api.github.com/repos/{owner}/{repo}/compare/{running}...{target}",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            timeout=30,
+        )
+    finally:
+        if own_client:
+            http.close()
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"Could not compare {target[:12]} with the running Deployment Backend {running[:12]} "
+            f"(GitHub answered HTTP {response.status_code})."
+        )
+    status = response.json().get("status")
+    if status not in {"ahead", "identical"}:
+        raise RuntimeError(
+            f"Refusing to install Deployment Backend {target[:12]}: it is {status} of the running "
+            f"{running[:12]} on main, so the coordinator would move backwards."
+        )
+
+
+def _ssh(cfg: VpsSshConfig, script: str, *, input_bytes: bytes | None = None, runner=subprocess.run,
+         timeout: int = 180) -> None:
+    result = runner(build_ssh_cmd(cfg, script), input=input_bytes, capture_output=True, timeout=timeout, check=False)
+    if result.returncode:
+        detail = result.stderr.decode(errors="replace") if isinstance(result.stderr, bytes) else str(result.stderr or "")
+        raise RuntimeError(f"Factory Host command failed: {detail.strip()[:500]}")
+
+
+def stage_handoff(cfg: VpsSshConfig, values: Mapping[str, str], source: Path, *, images: Mapping[str, str],
+                  runner=subprocess.run) -> None:
+    """Writes the pinned environment, compose file and upgrade script beside the running stack, which keeps running."""
+    compose = (source / "deployment-backend" / "compose.yml").read_bytes()
+    script = (source / "deployment-backend" / "upgrade.sh").read_bytes()
+    environment = _render_host_env(
+        {"WEB_UI_USERNAME": values.get("WEB_UI_USERNAME", ""), "WEB_UI_PASSWORD": values.get("WEB_UI_PASSWORD", "")},
+        {name: images[name] for name in _WORKER_IMAGE_NAMES},
+        _require_github_org(dict(values)),
+    ).encode("utf-8")
+    _registry_login(cfg, values)
+    _ssh(cfg, f"umask 077 && mkdir -p {REMOTE_DIR}/incoming && cat > {REMOTE_DIR}/incoming/.env && "
+              f"chmod 600 {REMOTE_DIR}/incoming/.env", input_bytes=environment, runner=runner)
+    _ssh(cfg, f"umask 022 && cat > {REMOTE_DIR}/incoming/compose.yml", input_bytes=compose, runner=runner)
+    _ssh(cfg, f"cat > {REMOTE_DIR}/upgrade.sh.next && chmod 755 {REMOTE_DIR}/upgrade.sh.next && "
+              f"mv {REMOTE_DIR}/upgrade.sh.next {REMOTE_DIR}/upgrade.sh", input_bytes=script, runner=runner)
+
+
+def start_detached_upgrade(cfg: VpsSshConfig, *, job_id: str, commit: str, previous: str, runner=subprocess.run) -> None:
+    """Starts the staged upgrade in its own session, so it survives the replacement of this job's container."""
+    log = f"{REMOTE_DIR}/.data/state/upgrade-{job_id}.log"
+    _ssh(cfg, f"cd {REMOTE_DIR} && setsid -f ./upgrade.sh {shlex.quote(job_id)} {shlex.quote(commit)} "
+              f"{shlex.quote(previous)} >> {shlex.quote(log)} 2>&1 < /dev/null", runner=runner)
