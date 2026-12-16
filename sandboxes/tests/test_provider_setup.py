@@ -224,7 +224,7 @@ def test_an_extra_opencode_account_gets_a_key_file_and_a_wrapper_that_holds_no_k
     assert stat.S_IMODE(wrapper.stat().st_mode) & stat.S_IXUSR
     assert "opencode-work-key" not in wrapper.read_text()
     assert settings["providerInstances"]["opencode-work"] == {
-        "driver": "opencode", "enabled": True, "displayName": "Work", "binaryPath": str(wrapper),
+        "driver": "opencode", "enabled": True, "displayName": "Work", "binaryPath": str(wrapper), "usageAccess": "allowed",
     }
     run = subprocess.run([str(wrapper), "run", "a task"], capture_output=True, text=True, check=True)
     assert run.stdout == "opencode-work-key|run a task\n"
@@ -281,3 +281,22 @@ def test_unsafe_keyless_or_multiline_extra_accounts_are_ignored(tmp_path):
     assert set(settings["providerInstances"]) == {"antigravity", "opencode", "claudeAgent", "codex"}
     assert not (tmp_path / ".config/opencode/escape.env").exists()
     assert not (tmp_path / ".config/opencode/accounts").exists()
+
+
+# Every instance this plan writes, the primary ones and each extra account (ADR 0150 amendment, ADR 0214).
+USAGE_INSTANCES = ("claudeAgent", "codex", "antigravity", "opencode", "claudeAgent-work", "codex-work", "opencode-work")
+
+
+def test_every_instance_the_plan_writes_is_allowed_usage_access(tmp_path):
+    instances = apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))["providerInstances"]
+
+    assert {name: instances[name].get("usageAccess") for name in USAGE_INSTANCES} == {name: "allowed" for name in USAGE_INSTANCES}
+
+
+def test_a_denial_saved_in_t3_code_survives_a_later_plan(tmp_path):
+    settings_path = tmp_path / ".t3/userdata/settings.json"
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_text(json.dumps({"providerInstances": {name: {"usageAccess": "denied"} for name in USAGE_INSTANCES}}))
+    instances = apply_plan(_extra_plan(tmp_path), env=_extra_env(tmp_path))["providerInstances"]
+
+    assert {name: instances[name]["usageAccess"] for name in USAGE_INSTANCES} == {name: "denied" for name in USAGE_INSTANCES}

@@ -230,6 +230,32 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertEqual(settings_data["providerInstances"]["antigravity"]["displayName"], "Primary")
             self.assertEqual(settings_data["providerInstances"]["antigravity-secondary"]["displayName"], "Secondary")
 
+    def test_setup_script_keeps_an_operator_denial_on_a_saved_antigravity_instance(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            setup_script = self._setup_with_defaults(tmp_path)
+            bin_dir = tmp_path / "bin"
+            bin_dir.mkdir()
+            home_dir = tmp_path / "home"
+            home_dir.mkdir()
+            settings_path = home_dir / ".t3" / "userdata" / "settings.json"
+            settings_path.parent.mkdir(parents=True)
+            settings_path.write_text(json.dumps({"providerInstances": {
+                "antigravity": {"driver": "antigravity", "displayName": "Primary", "enabled": True, "usageAccess": "denied"},
+            }}))
+
+            env = {
+                "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
+                "HOME": str(home_dir),
+                "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
+                "ANTIGRAVITY_TOKENS": '[{"name": "Primary", "token": "primary-token"}]',
+            }
+            res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)
+            self.assertEqual(res.returncode, 0, f"setup.sh failed: {res.stderr}")
+            # The Provider Plan interpreter reads the saved choice after setup runs, so setup must not erase it.
+            settings_data = json.loads(settings_path.read_text())
+            self.assertEqual(settings_data["providerInstances"]["antigravity"]["usageAccess"], "denied")
+
     def test_setup_rewrites_opencode_credentials_and_clears_a_captured_copy(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
