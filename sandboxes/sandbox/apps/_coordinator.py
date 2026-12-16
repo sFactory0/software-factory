@@ -19,6 +19,7 @@ from sandbox.lifecycle import terminate_sandbox
 from sandbox.launch_options import parse_launch_configuration
 from sandbox.profiles import get_client_for_profile
 from sandbox.snapshots import list_snapshots, snapshot_summary_view
+from sandbox.terminations import record_observed_termination
 
 from ._github_repos import (
     CachedGitHubRepo,
@@ -41,7 +42,7 @@ from ._models import (
     utc_now_iso,
 )
 from ._pipeline import RESUMABLE_STEPS, PipelineDeps, run_launch_pipeline
-from ._hosting import check_sandbox_choice, probe_sandbox_liveness
+from ._hosting import SandboxObservation, check_sandbox_choice, probe_sandbox_observation
 from ._retire import retire_app_workspace
 from ._sandbox_t3 import mint_pairing_token
 from ._store import FactoryStateStore, get_default_store
@@ -316,14 +317,14 @@ class LaunchCoordinator:
     def _probe_sandboxes_liveness(
         self,
         pairs: list[tuple[str, str | None]],
-    ) -> dict[tuple[str, str | None], Literal["running", "terminated", "unknown"]]:
+    ) -> dict[tuple[str, str | None], SandboxObservation]:
         unique_pairs = list(dict.fromkeys(pairs))
         if not unique_pairs:
             return {}
         if len(unique_pairs) == 1:
             key = unique_pairs[0]
             return {
-                key: probe_sandbox_liveness(
+                key: probe_sandbox_observation(
                     self.client_for_profile_fn,
                     self.sandbox_from_id_fn,
                     key[0],
@@ -331,9 +332,9 @@ class LaunchCoordinator:
                 )
             }
         with ThreadPoolExecutor(max_workers=min(6, len(unique_pairs))) as executor:
-            states = list(
+            observations = list(
                 executor.map(
-                    lambda key: probe_sandbox_liveness(
+                    lambda key: probe_sandbox_observation(
                         self.client_for_profile_fn,
                         self.sandbox_from_id_fn,
                         key[0],
@@ -342,7 +343,7 @@ class LaunchCoordinator:
                     unique_pairs,
                 )
             )
-        return dict(zip(unique_pairs, states))
+        return dict(zip(unique_pairs, observations))
 
     def _to_app_view(
         self,
@@ -394,12 +395,13 @@ class LaunchCoordinator:
             for app in apps
             if app.status == "ready" and app.sandbox_id
         ]
-        liveness_cache = self._probe_sandboxes_liveness(probe_pairs)
+        observations = self._probe_sandboxes_liveness(probe_pairs)
+        liveness_cache = {key: observation.state for key, observation in observations.items()}
         terminated_sandboxes = list(
             dict.fromkeys(
                 sandbox_id
-                for (sandbox_id, _prof), state in liveness_cache.items()
-                if state == "terminated"
+                for (sandbox_id, _prof), observation in observations.items()
+                if observation.state == "terminated"
             )
         )
 
@@ -407,6 +409,18 @@ class LaunchCoordinator:
         if terminated_sandboxes:
             try:
                 with activity("Prune terminated sandbox apps"):
+                    for (sandbox_id, profile_name), observation in observations.items():
+                        if observation.state != "terminated":
+                            continue
+                        record_observed_termination(
+                            self.store,
+                            sandbox_id,
+                            exit_code=observation.exit_code,
+                            created_at=observation.created_at,
+                            timeout_secs=observation.timeout_secs,
+                            features=self.store.get_sandbox_features(sandbox_id),
+                            metadata={"profile": profile_name},
+                        )
                     for sandbox_id in terminated_sandboxes:
                         self.store.delete_apps_for_sandbox(sandbox_id, keep_provisioning=True)
                         pruned_sandboxes.add(sandbox_id)

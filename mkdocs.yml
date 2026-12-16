@@ -279,6 +279,7 @@ nav:
     - '0214: Sign-ins Are Held on the Factory Host and Leased to Every Consumer': adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md
     - '0215: One Click Deploys the Whole Factory Stack': adr/0215-one-click-deploys-the-whole-factory-stack.md
     - '0216: Agent Feedback Reports Are Submitted Through a Sandbox Credential and Triaged in the Agent Feedback Inbox': adr/0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md
+    - '0217: Recoverable Modal Launches and Sandbox Termination Evidence': adr/0217-recoverable-modal-launches-and-sandbox-termination-evidence.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

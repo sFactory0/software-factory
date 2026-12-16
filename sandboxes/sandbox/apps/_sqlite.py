@@ -105,6 +105,24 @@ CREATE TABLE IF NOT EXISTS docker_launches (
 CREATE INDEX IF NOT EXISTS idx_docker_launches_status ON docker_launches(status);
 CREATE INDEX IF NOT EXISTS idx_docker_launches_updated_at ON docker_launches(updated_at);
 
+CREATE TABLE IF NOT EXISTS modal_launches (
+    launch_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    data_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_modal_launches_status ON modal_launches(status);
+CREATE INDEX IF NOT EXISTS idx_modal_launches_updated_at ON modal_launches(updated_at);
+
+CREATE TABLE IF NOT EXISTS sandbox_terminations (
+    sandbox_id TEXT PRIMARY KEY,
+    backend TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    data_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sandbox_terminations_backend ON sandbox_terminations(backend);
+CREATE INDEX IF NOT EXISTS idx_sandbox_terminations_updated_at ON sandbox_terminations(updated_at);
+
 CREATE TABLE IF NOT EXISTS maintenance (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     owner TEXT,

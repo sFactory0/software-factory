@@ -28,7 +28,7 @@ _DIRECT_ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/drive-backup/archives/[^/]+/download$")),
     ("POST", re.compile(r"^/api/drive-backup/restore/upload$")),
     ("GET", re.compile(r"^/api/testing/runs/[^/]+/artifacts/.+$")),
-    ("GET", re.compile(r"^/api/(sandbox|docker)-launches/[^/]+/(events|stream)$")),
+    ("GET", re.compile(r"^/api/(sandbox|docker|modal)-launches/[^/]+/(events|stream)$")),
     ("POST", re.compile(r"^/api/sandboxes/stream$")),
     ("GET", re.compile(r"^/api/t3-usage/bundle$")),
 )
