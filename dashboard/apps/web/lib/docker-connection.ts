@@ -6,6 +6,20 @@ import { z } from "zod";
  */
 export const DOCKER_LOGIN_PATH = "/api/docker-login";
 
+const DOCKER_HUB_HOSTS = new Set(["docker.io", "registry-1.docker.io", "index.docker.io"]);
+const DOCKER_HUB_COMPONENT = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
+
+/** Whether a saved Docker image repository names a public Docker Hub repository (the backend remains authoritative). */
+export function isDockerImageRepository(value: string): boolean {
+  const parts = value.trim().split("/");
+  return (
+    parts.length === 3 &&
+    DOCKER_HUB_HOSTS.has(parts[0]) &&
+    DOCKER_HUB_COMPONENT.test(parts[1]) &&
+    DOCKER_HUB_COMPONENT.test(parts[2])
+  );
+}
+
 const PendingSchema = z.object({
   user_code: z.string(),
   verification_uri: z.string(),

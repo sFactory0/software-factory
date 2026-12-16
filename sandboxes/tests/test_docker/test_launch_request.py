@@ -16,13 +16,34 @@ def test_the_configured_docker_hub_mirror_is_used(monkeypatch):
     assert _launch_request.image_repository() == "docker.io/youngmahesh/software-factory-environment"
 
 
-def test_an_unconfigured_repository_keeps_the_published_ghcr_image(monkeypatch):
+def test_a_docker_hub_alias_is_normalized(monkeypatch):
+    monkeypatch.setattr(
+        "sandbox.host_config.resolve",
+        lambda name: "index.docker.io/example-owner/software-factory-environment",
+    )
+    assert _launch_request.image_repository() == "docker.io/example-owner/software-factory-environment"
+
+
+def test_an_unconfigured_repository_is_refused_before_choosing_an_image(monkeypatch):
     monkeypatch.setattr("sandbox.host_config.resolve", lambda name: None)
-    monkeypatch.setattr(_launch_request, "_owner", lambda: "sfactory0")
-    assert _launch_request.image_repository() == "ghcr.io/sfactory0/software-factory-environment"
+    with pytest.raises(DockerError, match="Docker image repository is not set") as caught:
+        _launch_request.image_repository()
+    assert "Development Sandbox Environment Image workflow" in str(caught.value)
 
 
-def test_a_repository_outside_the_supported_registries_is_refused(monkeypatch):
-    monkeypatch.setattr("sandbox.host_config.resolve", lambda name: "example.com/owner/repo")
-    with pytest.raises(DockerError, match="docker.io"):
+@pytest.mark.parametrize(
+    "value",
+    [
+        "example.com/owner/repo",
+        "ghcr.io/sfactory0/software-factory-environment",
+        "dhi.io/owner/repo",
+        "docker.io/owner/repo:tag",
+        "docker.io/owner/repo@sha256:abc",
+        "docker.io/owner",
+        "docker.io/Owner/repo",
+    ],
+)
+def test_a_repository_outside_the_supported_mirror_is_refused(monkeypatch, value):
+    monkeypatch.setattr("sandbox.host_config.resolve", lambda name: value)
+    with pytest.raises(DockerError, match="Docker image repository setting"):
         _launch_request.image_repository()

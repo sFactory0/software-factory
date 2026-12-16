@@ -1,6 +1,7 @@
 import { createElement, isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HostConfigItem } from "@dashboard/types";
 import { ConnectionsSection } from "@/components/settings/connections-section";
 import { DockerConnectionPanel, type DockerConnectionPanelProps } from "@/components/settings/docker-connection-card";
 import { filterSettingsSections, resolveSectionFromHash } from "@/components/settings/sections";
@@ -11,6 +12,7 @@ import {
   cancelDockerConnection,
   createDockerConnection,
   disconnectDockerConnection,
+  isDockerImageRepository,
   loadDockerConnection,
   pollDockerConnection,
   startDockerConnection,
@@ -315,6 +317,19 @@ describe("Docker connection routing", () => {
   });
 });
 
+const dockerRepositoryItem = (value: string | null): HostConfigItem => ({
+  key: "docker_image_repository",
+  label: "Docker image repository",
+  type: "text",
+  secret: false,
+  exportable: true,
+  section: "connections",
+  configured: Boolean(value),
+  source: value ? "saved" : null,
+  updated_at: null,
+  value,
+});
+
 describe("Docker in Factory Settings", () => {
   it("renders in Connections before the Factory Host and registers its search entry", () => {
     const html = renderWithDashboard(
@@ -328,5 +343,57 @@ describe("Docker in Factory Settings", () => {
     expect(
       filterSettingsSections("docker").flatMap((result) => result.matchingEntries.map((entry) => entry.id)),
     ).toContain("settings-docker");
+  });
+
+  it("lets the operator save the public Docker Hub mirror beside the Docker sign-in", () => {
+    const html = renderWithDashboard(
+      createElement(ConnectionsSection),
+      createDashboard({
+        initial: {
+          hostConfig: {
+            status: "ready",
+            credentials: [],
+            settings: [dockerRepositoryItem("docker.io/example-owner/software-factory-environment")],
+          },
+        },
+      }),
+    );
+    expect(html).toContain('id="settings-docker-image-repository"');
+    expect(html).toContain("Docker image repository");
+    expect(html).toContain("docker.io/example-owner/software-factory-environment");
+    expect(html).toContain("DOCKERHUB_USERNAME");
+    expect(html).toContain("DOCKERHUB_TOKEN");
+    expect(html).toContain("docker.io/&lt;account&gt;/software-factory-environment");
+  });
+
+  it("uses the standard Connections loading and retry states", () => {
+    const html = renderWithDashboard(
+      createElement(ConnectionsSection),
+      createDashboard({ initial: { hostConfig: { status: "unavailable", credentials: [], settings: [] } } }),
+    );
+    expect(html).toContain("Docker could not be loaded from the Factory Backend.");
+    expect(html).toContain("Try again");
+  });
+
+  it("recognizes Docker Hub references and accepts its aliases for the pre-launch notice", () => {
+    for (const value of [
+      "docker.io/example-owner/software-factory-environment",
+      "registry-1.docker.io/example-owner/software-factory-environment",
+      "index.docker.io/example-owner/software-factory-environment",
+      " docker.io/example-owner/software-factory-environment ",
+    ]) {
+      expect(isDockerImageRepository(value)).toBe(true);
+    }
+    for (const value of [
+      "",
+      "ghcr.io/sfactory0/software-factory-environment",
+      "dhi.io/owner/repo",
+      "docker.io/owner/repo:tag",
+      "docker.io/owner/repo@sha256:abc",
+      "docker.io/Owner/repo",
+      "docker.io/owner",
+    ]) {
+      expect(isDockerImageRepository(value)).toBe(false);
+    }
   });
 });
