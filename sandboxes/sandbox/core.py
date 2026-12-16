@@ -17,8 +17,9 @@ from sandbox.launch_options import MEMORY_ERROR, active_options, launch_values, 
 
 
 class LaunchRequest(BaseModel):
-    # Per Provider: a Sign-in id, or "automatic" (also the default when a Provider is absent).
-    sign_ins: dict[str, str] | None = None
+    # Per Provider (ADR 0214): "automatic" or absent (one automatic lease), a Sign-in id (one named lease), or a
+    # non-empty list of account ids (one lease per account, primary first; any failure stops the launch).
+    sign_ins: dict[str, str | list[str]] | None = None
     repo: str | None = None
     testing: bool = False
     github_branch: str = "main"
@@ -61,7 +62,8 @@ class LaunchResponse(BaseModel):
     codex_profile: str | None = None
     claude_profile: str | None = None
     providers: dict[str, str] = {}
-    # One entry per Provider, in launch order: {provider, sign_in_id, name, reason} (spec section 15).
+    # One row per Provider lease, primary account first, in launch order: {provider, sign_in_id, name, reason,
+    # account_id, account_name, primary, instance_id} (ADR 0214, LaunchCopies.report()).
     sign_ins: list[dict[str, Any]] = []
     t3_persist: bool = False
     t3_connect: dict[str, Any] | None = None

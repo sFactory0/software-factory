@@ -45,6 +45,8 @@ const claudeSignIn = {
   state: "ready",
   eligible: true,
   reason: "eligible",
+  account_name: "Claude Account",
+  account_reason: "eligible",
 };
 const models = [...automations.models, claudeModel];
 const signIns = [...automations.signIns, claudeSignIn];

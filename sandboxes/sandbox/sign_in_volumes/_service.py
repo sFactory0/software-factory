@@ -11,10 +11,10 @@ import threading
 from typing import Any
 
 from sandbox.factory_db import FactoryDatabase
-from sandbox.sign_ins import SignIns, sign_ins
+from sandbox.sign_ins import SignIns, sign_ins, validate_selections
 
 from . import _claim, _import, _schema, _settle
-from ._claim import ClaimPlan, ClaimSet, validate_selections
+from ._claim import ClaimPlan, ClaimSet
 from ._layout import EXCLUSIVE, layout_for, slot_prefixes, volume_name
 from ._modal import ModalAdapter
 
@@ -39,7 +39,8 @@ class WorkingCopies:
             return _claim.claim(self, plan)
 
     def claim_for_cli(self, body: dict[str, Any]) -> dict[str, Any]:
-        """A CLI launch's exclusive claims: slot, lease token and Volume identity. Blobs are staged here, never sent."""
+        """A CLI launch's exclusive claims: one entry per lease, primary first, with its slot, lease token and Volume
+        identity. Blobs are staged here, never sent. A Provider with no lease gets one entry, with its reason."""
         plan = ClaimPlan(
             modal_profile=body.get("modal_profile"), sandbox_name=body["sandbox_name"], sandbox_app=body["app_name"],
             providers=EXCLUSIVE, selections=validate_selections(body.get("sign_ins")), prefixes=slot_prefixes(),
@@ -47,17 +48,18 @@ class WorkingCopies:
         claim_set = self.claim(plan)
         providers = []
         for provider in EXCLUSIVE:
-            claim = claim_set.claims[provider]
-            volume_id = None
-            if claim.token is not None:
-                claim.volume.hydrate()
-                volume_id = claim.volume.object_id
-            providers.append({
-                "provider": provider, "sign_in_id": claim.sign_in_id, "name": claim.sign_in_name,
-                "reason": claim.reason, "lease_token": claim.token, "slot": claim.slot or None,
-                "volume": claim.volume_name or None, "volume_id": volume_id,
-                "environment": claim_set.environment if claim.token is not None else None,
-            })
+            for claim in claim_set.claims[provider]:
+                volume_id = None
+                if claim.token is not None:
+                    claim.volume.hydrate()
+                    volume_id = claim.volume.object_id
+                providers.append({
+                    "provider": provider, "sign_in_id": claim.sign_in_id, "name": claim.sign_in_name,
+                    "reason": claim.reason, "lease_token": claim.token, "slot": claim.slot or None,
+                    "volume": claim.volume_name or None, "volume_id": volume_id,
+                    "environment": claim_set.environment if claim.token is not None else None,
+                    "account_id": claim.account_id, "account_name": claim.account_name, "primary": claim.primary,
+                })
         return {"providers": providers}
 
     def bind(self, token: str, sandbox_name: str, sandbox_id: str) -> bool:

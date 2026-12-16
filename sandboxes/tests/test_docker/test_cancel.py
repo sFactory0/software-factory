@@ -96,7 +96,7 @@ def test_cancel_deletes_the_uid_and_releases_saved_leases(tmp_path, monkeypatch)
     lease = FakeLease()
     revoked: list[str] = []
     monkeypatch.setattr("sandbox.docker._launch._client", lambda: client)
-    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [lease])
+    monkeypatch.setattr("sandbox.docker._providers.reattach", lambda *args, **kwargs: [(0, lease)])
     monkeypatch.setattr("sandbox.docker._launch.revoke_launch", lambda sandbox_id: revoked.append(sandbox_id) or {})
 
     _cancel.request(store, "launch-1")

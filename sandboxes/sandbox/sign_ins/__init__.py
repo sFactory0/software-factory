@@ -4,21 +4,29 @@ Consumers call ``SignIns.lease`` (or ``acquire_for_launch``), and the Factory Ho
 Exclusive Sign-ins (Codex, Claude) allow one lease at a time; shared Sign-ins (Antigravity, OpenCode) allow many.
 """
 
-from ._lease import Lease, LeaseLost, NoSignInAvailable
-from ._launch import ProviderLeases, acquire_for_launch
+from ._instances import DEFAULT_INSTANCE_ID, account_home, instance_ids, slug
+from ._lease import Lease, LeaseLost, NoSignInAvailable, SelectedAccountUnavailable
+from ._launch import ProviderLeases, Selection, acquire_for_launch, validate_selections
 from ._routes import create_router
 from ._service import SignIns, sign_ins
 from ._store import CONSUMER_KINDS, SHARING
 
 __all__ = [
     "CONSUMER_KINDS",
+    "DEFAULT_INSTANCE_ID",
     "Lease",
     "LeaseLost",
     "NoSignInAvailable",
     "ProviderLeases",
     "SHARING",
+    "SelectedAccountUnavailable",
+    "Selection",
     "SignIns",
+    "account_home",
     "acquire_for_launch",
     "create_router",
+    "instance_ids",
     "sign_ins",
+    "slug",
+    "validate_selections",
 ]

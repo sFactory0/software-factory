@@ -8,10 +8,9 @@ import {
   type SandboxLaunchConfig,
 } from "@dashboard/types";
 import { AlertTriangle, Loader2, Play, X } from "lucide-react";
-import { extractApiError } from "@/lib/format";
 import { createSignInEligibilityObserver, emptySignInEligibility } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
-import { automaticChoices, type SignInChoice } from "@/lib/sign-ins/selection";
+import { automaticLaunchChoices, buildLaunchSignIns, launchRefusal, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
@@ -94,9 +93,10 @@ function SnapshotLaunchModalContent({
   const [submitting, setSubmitting] = useState(false);
   const [signInView, setSignInView] = useState(emptySignInEligibility);
   const [signInObserver] = useState(() => createSignInEligibilityObserver((...args) => fetch(...args), setSignInView));
-  const [signInChoices, setSignInChoices] = useState<Record<string, SignInChoice>>(() =>
-    automaticChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
+  const [signInChoices, setSignInChoices] = useState<Record<string, LaunchSignInChoice>>(() =>
+    automaticLaunchChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
   );
+  const [signInIssues, setSignInIssues] = useState<Partial<Record<string, string>>>({});
 
   useEffect(() => {
     void signInObserver.load();
@@ -105,6 +105,12 @@ function SnapshotLaunchModalContent({
 
   async function handleLaunch() {
     if (!restorable || submitting || launchBlocked) return;
+    const signIns = buildLaunchSignIns(signInChoices, signInView.byProvider);
+    if (!signIns.ok) {
+      setSignInIssues(signIns.issues);
+      return;
+    }
+    setSignInIssues({});
     setSubmitting(true);
     try {
       const res = await fetch(`/api/snapshots/${encodeURIComponent(target.image_id)}/launch`, {
@@ -113,12 +119,18 @@ function SnapshotLaunchModalContent({
         body: JSON.stringify({
           profile: profile || null,
           name: name.trim() || deriveLaunchName(target),
-          sign_ins: signInChoices,
+          sign_ins: signIns.sign_ins,
         }),
       });
       if (!res.ok) {
-        const err = await extractApiError(res, "Launch failed");
-        throw new Error(err.message);
+        const refusal = launchRefusal(res.status, await res.json().catch(() => null), "Launch failed");
+        if (refusal.kind === "account") {
+          // Nothing launched: keep every selection, and say why beside that Provider.
+          setSignInIssues({ [refusal.provider]: refusal.message });
+          void signInObserver.load();
+          return;
+        }
+        throw new Error(refusal.message);
       }
       const data = (await res.json()) as LaunchResponse;
       onLaunched(data);
@@ -168,8 +180,12 @@ function SnapshotLaunchModalContent({
           <LaunchSignInPreview
             view={signInView}
             choices={signInChoices}
+            issues={signInIssues}
             disabled={submitting}
-            onChoose={(provider, choice) => setSignInChoices((current) => ({ ...current, [provider]: choice }))}
+            onChoose={(provider, choice) => {
+              setSignInChoices((current) => ({ ...current, [provider]: choice }));
+              setSignInIssues((current) => ({ ...current, [provider]: undefined }));
+            }}
             onRefresh={() => void signInObserver.load()}
           />
 

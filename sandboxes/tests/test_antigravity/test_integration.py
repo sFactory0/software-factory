@@ -15,13 +15,13 @@ def leased(signs, ready_card):
     """The leases one launch holds: a shared lease on a ready Antigravity Sign-in named Personal."""
     _, sign_in_id = ready_card("Personal")
     lease = signs.lease("antigravity", consumer_kind="modal_sandbox", consumer_label="Sandbox", selection=sign_in_id, ttl_seconds=600)
-    return ProviderLeases(order=("antigravity",), leases={"antigravity": lease})
+    return ProviderLeases(order=("antigravity",), leases={"antigravity": [lease]})
 
 
 def test_the_launch_env_carries_the_leased_sign_in_as_the_one_entry_the_sandbox_reads(leased):
     [entry] = json.loads(provider_env_from_leases(leased)["ANTIGRAVITY_TOKENS"])
     assert entry == {
-        "name": "Personal", "token": REFRESH,
+        "instance_id": "antigravity", "name": "Personal", "token": REFRESH,
         "client_id": ANTIGRAVITY_CLIENT_ID, "client_secret": ANTIGRAVITY_CLIENT_SECRET,
     }
 

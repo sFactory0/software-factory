@@ -63,7 +63,7 @@ class SnapshotCreatePayload(BaseModel):
 
 class SnapshotLaunchPayload(BaseModel):
     name: str = "resumed-sandbox"
-    sign_ins: dict[str, str] | None = None
+    sign_ins: dict[str, str | list[str]] | None = None
     vm: bool = False
     memory: int | None = None
     no_cloudflare: bool = False
@@ -80,7 +80,7 @@ class SnapshotLaunchPayload(BaseModel):
 
 
 class FreshSandboxLaunchPayload(BaseModel):
-    sign_ins: dict[str, str] | None = None
+    sign_ins: dict[str, str | list[str]] | None = None
     mode: str = "repo"
     repo: str | None = None
     github_branch: str = "main"

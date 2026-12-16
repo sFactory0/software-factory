@@ -8,6 +8,10 @@ OpenCode environment file. It runs as root on Modal and as the unprivileged sand
 on OpenShell, so every path is relative to ``--home``/``HOME`` and no path outside it is
 written.
 
+Each extra account of a launch (``accounts`` in the plan) becomes one more provider instance. An extra OpenCode
+account reads its key from ``FACTORY_OPENCODE_ACCOUNTS`` into a 0600 file under the home, and runs through a wrapper
+that holds no key.
+
 The plan never contains a credential value. Credentials arrive in the environment, which
 the launcher delivers; this module copies only the values T3's provider drivers need.
 """
@@ -275,6 +279,109 @@ def _write_existing_runtime(settings: dict[str, Any], plan: dict[str, Any], env:
             settings["providerInstances"][driver] = instance
 
 
+# An extra account's instance id: the characters Factory uses for instance ids, so it is safe as a file name.
+_INSTANCE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+
+
+def _account_rows(plan: dict[str, Any], provider: str) -> list[dict[str, Any]]:
+    """The extra accounts the plan lists for one Provider. A malformed row or an unsafe instance id is ignored."""
+    accounts = plan.get("accounts")
+    rows = accounts.get(provider) if isinstance(accounts, dict) else None
+    if not isinstance(rows, list):
+        return []
+    return [
+        row for row in rows
+        if isinstance(row, dict) and isinstance(row.get("instance_id"), str) and _INSTANCE_ID.fullmatch(row["instance_id"])
+    ]
+
+
+def _put_instance(settings: dict[str, Any], instance_id: str, instance: dict[str, Any]) -> None:
+    """Write one provider instance, keeping the saved fields this instance does not set."""
+    current = settings["providerInstances"].get(instance_id)
+    if isinstance(current, dict):
+        current.update(instance)
+    else:
+        settings["providerInstances"][instance_id] = instance
+
+
+def _write_extra_runtimes(settings: dict[str, Any], plan: dict[str, Any], env: dict[str, str]) -> None:
+    """One codex or claude instance per extra account: the primary's enabled gate, and the account's own home."""
+    providers = plan.get("providers") or {}
+    for provider, driver, env_flag in (
+        ("claude", "claudeAgent", "CLAUDE_RUNTIME_INSTALLED"),
+        ("codex", "codex", "CODEX_RUNTIME_INSTALLED"),
+    ):
+        entry = providers.get(provider) or {}
+        enabled = bool(entry.get("enabled", True)) and bool(env.get(env_flag))
+        for row in _account_rows(plan, provider):
+            home = row.get("home")
+            if not isinstance(home, str) or not home:
+                continue
+            _put_instance(settings, row["instance_id"], {
+                "driver": driver,
+                "enabled": enabled,
+                "displayName": str(row.get("display_name") or row["instance_id"]),
+                "homePath": home,
+                "config": {"setupMode": "existing"},
+                "usageAccess": "allowed",
+            })
+
+
+def _opencode_account_keys(env: dict[str, str]) -> dict[str, str]:
+    """The key of each extra OpenCode account, by instance id, from ``FACTORY_OPENCODE_ACCOUNTS``."""
+    try:
+        parsed = json.loads(env.get("FACTORY_OPENCODE_ACCOUNTS") or "[]")
+    except ValueError:
+        return {}
+    keys: dict[str, str] = {}
+    for raw in parsed if isinstance(parsed, list) else []:
+        if not isinstance(raw, dict) or not isinstance(raw.get("instance_id"), str):
+            continue
+        key = str(raw.get("key") or "").strip()
+        if key and not re.search(r"[\r\n]", key):  # the key file holds one line
+            keys[raw["instance_id"]] = key
+    return keys
+
+
+def _sh_double_quoted(text: str) -> str:
+    """A path inside POSIX double quotes: backslash, dollar, backtick and double quote are escaped."""
+    return '"' + re.sub(r'(["\\$`])', r"\\\1", text) + '"'
+
+
+def _account_wrapper(key_file: Path, binary: str) -> str:
+    """An executable that loads one account's key file and runs the primary OpenCode binary with it."""
+    return (
+        "#!/bin/sh\n"
+        "set -a\n"
+        f". {_sh_double_quoted(str(key_file))}\n"
+        "set +a\n"
+        f'exec {_sh_double_quoted(binary)} "$@"\n'
+    )
+
+
+def _write_extra_opencode(settings: dict[str, Any], plan: dict[str, Any], env: dict[str, str], home: Path) -> None:
+    """One OpenCode instance per extra account: a 0600 key file, and a wrapper that runs the primary binary with it."""
+    rows = _account_rows(plan, "opencode")
+    keys = _opencode_account_keys(env) if rows else {}
+    entry = (plan.get("providers") or {}).get("opencode") or {}
+    binary = str(entry.get("binary") or home / ".opencode" / "bin" / "opencode")
+    for row in rows:
+        instance_id = row["instance_id"]
+        if instance_id not in keys:
+            continue
+        key_file = home / _safe_relative(f".config/opencode/accounts/{instance_id}.env")
+        wrapper = home / _safe_relative(f".config/opencode/accounts/{instance_id}.sh")
+        quoted = keys[instance_id].replace("'", "'\\''")
+        _secure_write(key_file, f"OPENCODE_GO_API_KEY='{quoted}'\n")
+        _secure_write(wrapper, _account_wrapper(key_file, binary), mode=0o755)
+        _put_instance(settings, instance_id, {
+            "driver": "opencode",
+            "enabled": True,
+            "displayName": str(row.get("display_name") or instance_id),
+            "binaryPath": str(wrapper),
+        })
+
+
 def _write_files(plan: dict[str, Any], home: Path) -> None:
     files = plan.get("files") or {}
     if not isinstance(files, dict):
@@ -325,6 +432,8 @@ def apply_plan(plan: dict[str, Any], *, env: dict[str, str] | None = None, home:
     _write_antigravity(plan, settings, values, base, t3_base)
     _write_opencode(plan, settings, values, base)
     _write_existing_runtime(settings, plan, values, base)
+    _write_extra_runtimes(settings, plan, values)
+    _write_extra_opencode(settings, plan, values, base)
     _apply_defaults(settings, plan)
     _write_files(plan, base)
     _secure_write(settings_path, _json(settings), mode=0o644)

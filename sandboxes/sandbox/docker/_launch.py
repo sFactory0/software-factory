@@ -19,8 +19,8 @@ from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
 from sandbox.host_config import sandbox_limits
 from sandbox.openshell._launch_store import redact
-from sandbox.sign_in_consumers import release_all
-from sandbox.sign_ins import Lease, ProviderLeases
+from sandbox.sign_in_consumers import AccountLease, release_all
+from sandbox.sign_ins import ProviderLeases
 from ._registry import RegistryError, published_digest
 
 from . import _control, _providers, _startup
@@ -314,7 +314,7 @@ def launch(
             except Exception:  # noqa: BLE001 - the cancel service may have removed it already
                 pass
         elif leases is not None:
-            release_all(leases.leases.values())
+            release_all(leases.all_leases())
         raise
     except Exception as exc:
         if control.cancelled.is_set():
@@ -326,7 +326,7 @@ def launch(
             except Exception:  # noqa: BLE001 - the launch failure is the one the caller needs
                 pass
         elif leases is not None:
-            release_all(leases.leases.values())
+            release_all(leases.all_leases())
         if response_id:
             _revoke_access(response_id, recorder)
         raise
@@ -334,8 +334,8 @@ def launch(
         _control.unregister(launch_id)
 
 
-def _held(leases: ProviderLeases | None) -> list[Lease]:
-    return [] if leases is None else list(leases.leases.values())
+def _held(leases: ProviderLeases | None) -> list[AccountLease]:
+    return [] if leases is None else _providers.indexed(leases)
 
 
 def _record_handle(record) -> str | None:
@@ -362,7 +362,7 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
     warnings: list[str] = []
     leases = _providers.reattach(store, record, consumer_kind=CONSUMER_KIND, log=warnings.append)
     if not handle:
-        release_all(leases)
+        release_all(lease for _, lease in leases)
         _revoke_access(sandbox_id or "docker-")
         raise DockerError("The Docker sandbox resource name is missing from its record.")
     try:

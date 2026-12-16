@@ -13,8 +13,8 @@ from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
 from sandbox.host_config import sandbox_limits
-from sandbox.sign_in_consumers import release_all, settle_removed
-from sandbox.sign_ins import Lease, ProviderLeases
+from sandbox.sign_in_consumers import AccountLease, release_all, settle_removed
+from sandbox.sign_ins import ProviderLeases
 from sandbox.trusted_devices import _state, _transport
 from sandbox.trusted_devices._models import DeviceRecord, public_device
 
@@ -272,7 +272,7 @@ def launch(
         # The cancel service owns the terminal state and the removal once a sandbox exists, so a killed
         # worker never reports failure over a pending-cleanup record. Before a sandbox exists, nothing ran.
         if leases is not None and not created:
-            release_all(leases.leases.values())
+            release_all(leases.all_leases())
         raise
     except Exception as exc:
         if control.cancelled.is_set():
@@ -285,7 +285,7 @@ def launch(
             except Exception:  # noqa: BLE001 - the launch failure is the one the caller needs
                 pass
         elif leases is not None:
-            release_all(leases.leases.values())
+            release_all(leases.all_leases())
         if response_id:
             _revoke_access(response_id, recorder)
         raise
@@ -465,8 +465,8 @@ def terminate(record, *, store, client=None) -> dict[str, Any]:
     return result
 
 
-def _held(leases: ProviderLeases | None) -> list[Lease]:
-    return [] if leases is None else list(leases.leases.values())
+def _held(leases: ProviderLeases | None) -> list[AccountLease]:
+    return [] if leases is None else _providers.indexed(leases)
 
 
 def _confirmed_removal(device: DeviceRecord, name: str, port: int | None, *, client=None) -> None:
@@ -480,7 +480,7 @@ def _settle_sandbox(
     device: DeviceRecord,
     name: str,
     port: int | None,
-    leases: list[Lease],
+    leases: list[AccountLease],
     *,
     client=None,
     attempted: bool,

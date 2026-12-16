@@ -148,12 +148,13 @@ describe("Derived launch Sign-in selectors and result lines agree with the Provi
       createElement(LaunchSignInPreview, {
         view: emptySignInEligibility,
         choices: {},
+        issues: {},
         disabled: false,
         onChoose: () => undefined,
         onRefresh: () => undefined,
       }),
     );
-    const labels = [...html.matchAll(/<label[^>]*>([^<]+)<\/label>/g)].map((m) => m[1]);
+    const labels = [...html.matchAll(/<legend[^>]*>([^<]+)<\/legend>/g)].map((m) => m[1]);
     expect(labels).toEqual(manifest.map((entry) => `${entry.title} Sign-in`));
   });
 

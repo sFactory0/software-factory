@@ -50,16 +50,19 @@ export function account(overrides: Partial<ProviderAccount> = {}): ProviderAccou
   };
 }
 
+/** An eligibility row on account `a-1` ("Account 1"). Its account reason follows the row unless overridden. */
 export function eligibility(overrides: Partial<EligibilitySignIn> = {}): EligibilitySignIn {
-  return {
+  const row = {
     id: "s-1",
     account_id: "a-1",
     name: "Sign-in 1",
     eligible: true,
     reason: "eligible",
     state: "ready",
+    account_name: "Account 1",
     ...overrides,
   };
+  return { ...row, account_reason: overrides.account_reason ?? (row.eligible ? "eligible" : row.reason) };
 }
 
 export function lease(label: string, state: "active" | "held" = "active"): SignInLease {

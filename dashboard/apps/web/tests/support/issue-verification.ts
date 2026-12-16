@@ -45,6 +45,8 @@ export const signIn: AutomationSignIn = {
   state: "ready",
   eligible: true,
   reason: "eligible",
+  account_name: "Codex Account",
+  account_reason: "eligible",
 };
 
 export const selection: AutomationSelection = {

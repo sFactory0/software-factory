@@ -116,15 +116,26 @@ def account_or_snapshot(conn: sqlite3.Connection, account_id: str, now: float,
 
 
 def eligibility(conn: sqlite3.Connection, provider: str, now: float) -> list[dict[str, Any]]:
+    """One row per Sign-in, accounts in account order. ``account_reason`` is the account's own reason."""
     lease_map = _lease_map(conn, provider)
-    result = []
-    for row in _store.ordered_sign_ins(conn, provider):
-        code = _selection.reason(row, lease_map.get(row["id"], []), now)
-        result.append({
+    rows = _store.ordered_sign_ins(conn, provider)
+    codes = [_selection.reason(row, lease_map.get(row["id"], []), now) for row in rows]
+    account_codes: dict[str, list[str]] = {}
+    for row, code in zip(rows, codes):
+        account_codes.setdefault(row["account_id"], []).append(code)
+    return [
+        {
             "id": row["id"], "account_id": row["account_id"], "name": row["name"],
             "eligible": code == _selection.ELIGIBLE, "reason": code, "state": row["state"],
-        })
-    return result
+            "account_name": row["account_name"], "account_reason": _account_reason(account_codes[row["account_id"]]),
+        }
+        for row, code in zip(rows, codes)
+    ]
+
+
+def _account_reason(codes: Sequence[str]) -> str:
+    """An account is eligible when any of its Sign-ins is; otherwise its reason is the aggregate of their reasons."""
+    return _selection.ELIGIBLE if _selection.ELIGIBLE in codes else _selection.aggregate(codes)
 
 
 def sign_in_context(conn: sqlite3.Connection, sign_in_id: str) -> dict[str, Any]:

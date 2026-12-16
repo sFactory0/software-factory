@@ -17,6 +17,7 @@ from sandbox.provenance import (
     factory_repository_identity,
     resolve_launch_repository,
 )
+from sandbox.sign_ins import Selection, validate_selections
 from sandbox.trusted_devices._models import DeviceRecord
 from sandbox.workstation import WorkstationContext
 
@@ -111,30 +112,20 @@ def default_name(repository: LaunchRepository | None) -> str:
     return f"test-{repository.name}" if repository.testing_baseline else repository.name
 
 
-SIGN_IN_PROVIDERS = ("codex", "claude", "antigravity", "opencode")
+def sign_in_selections(req: LaunchRequest) -> dict[str, Selection]:
+    """The selection each Provider was asked for (ADR 0214 amendment): automatic, a Sign-in id, or Selected Accounts.
 
-
-def sign_in_selections(req: LaunchRequest) -> dict[str, str | None]:
-    """The Sign-in each Provider was asked for: a Sign-in id, or None when automatic.
-
-    The optional ``sign_ins`` field maps Provider ids to a Sign-in id or ``automatic``; absent means automatic.
+    The optional ``sign_ins`` field maps Provider ids to a value ``validate_selections`` accepts; absent means automatic.
     """
     raw = getattr(req, "sign_ins", None)
     if raw is None:
         return {}
-    if not isinstance(raw, Mapping):
-        raise OpenShellError("sign_ins must map each Provider to a Sign-in id or automatic.")
-    selections: dict[str, str | None] = {}
-    for provider, value in raw.items():
-        if provider not in SIGN_IN_PROVIDERS:
-            raise OpenShellError("sign_ins names a Provider this launch does not use.")
-        if value is None or value == "automatic":
-            selections[provider] = None
-        elif isinstance(value, str) and value.strip():
-            selections[provider] = value.strip()
-        else:
-            raise OpenShellError("Each sign_ins value must be a Sign-in id or automatic.")
-    return selections
+    if isinstance(raw, Mapping):
+        raw = {provider: value.strip() if isinstance(value, str) else value for provider, value in raw.items()}
+    try:
+        return validate_selections(raw)
+    except ValueError as exc:
+        raise OpenShellError(str(exc)) from None
 
 
 def provider_environment(

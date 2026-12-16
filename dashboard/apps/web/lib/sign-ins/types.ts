@@ -70,7 +70,11 @@ export const SignInAccountsResponseSchema = z.object({
 });
 export type SignInAccountsResponse = z.infer<typeof SignInAccountsResponseSchema>;
 
-/** One row of `GET /api/sign-ins/eligibility`: a launch or automation choice and why it is or is not available. */
+/**
+ * One row of `GET /api/sign-ins/eligibility`: a launch or automation choice and why it is or is not available.
+ * `account_name` is the row's Provider Account and `account_reason` that account's aggregate (`eligible` when any of its
+ * Sign-ins is). An older backend reports neither, so both read as "".
+ */
 export const EligibilitySignInSchema = z.object({
   id: z.string(),
   account_id: z.string(),
@@ -78,6 +82,8 @@ export const EligibilitySignInSchema = z.object({
   eligible: z.boolean(),
   reason: z.string(),
   state: z.string(),
+  account_name: z.string().catch(""),
+  account_reason: z.string().catch(""),
 });
 export type EligibilitySignIn = z.infer<typeof EligibilitySignInSchema>;
 
@@ -85,12 +91,20 @@ export const EligibilityResponseSchema = z.object({
   sign_ins: z.array(EligibilitySignInSchema),
 });
 
-/** The per-Provider line a launch response reports (spec section 15). `sign_in_id` and `name` are null when none was leased. */
+/**
+ * The per-Provider line a launch response reports (spec section 15). `sign_in_id` and `name` are null when none was leased.
+ * A launch that selects accounts reports one line per account, primary first. The account fields, `primary` and
+ * `instance_id` are absent on an older backend and null on a Provider with no lease.
+ */
 export const LaunchSignInLineSchema = z.object({
   provider: z.string(),
   sign_in_id: z.string().nullable(),
   name: z.string().nullable(),
   reason: z.string().nullable(),
+  account_id: z.string().nullish(),
+  account_name: z.string().nullish(),
+  primary: z.boolean().nullish(),
+  instance_id: z.string().nullish(),
 });
 export type LaunchSignInLine = z.infer<typeof LaunchSignInLineSchema>;
 

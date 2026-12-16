@@ -28,11 +28,6 @@ export function signInOptionLabel(entry: EligibilitySignIn): string {
   return entry.eligible ? entry.name : `${entry.name} · ${reasonLabel(entry.reason, entry.state)}`;
 }
 
-/** Every Provider starts on Automatic, so a launch needs no choice to proceed. */
-export function automaticChoices(providers: readonly string[]): Record<string, SignInChoice> {
-  return Object.fromEntries(providers.map((provider) => [provider, AUTOMATIC]));
-}
-
 /** An automation model's stored Sign-in: a null `sign_in_id` is Automatic. */
 export const choiceOf = (signInId: string | null | undefined): SignInChoice => signInId ?? AUTOMATIC;
 export const signInIdOf = (choice: SignInChoice): string | null => (choice === AUTOMATIC ? null : choice);
@@ -51,4 +46,19 @@ export function launchSignInText(line: LaunchSignInLine): string {
   return line.sign_in_id
     ? `${title} Sign-in: ${line.name || line.sign_in_id}`
     : `${title} Sign-in: none (${reasonLabel(line.reason)})`;
+}
+
+/**
+ * One text per launch line, in order. A Provider leased to several accounts names each account, and its primary one;
+ * a Provider with one line reads exactly as `launchSignInText` does.
+ */
+export function launchSignInTexts(lines: readonly LaunchSignInLine[]): string[] {
+  const linesPerProvider = new Map<string, number>();
+  for (const line of lines) linesPerProvider.set(line.provider, (linesPerProvider.get(line.provider) ?? 0) + 1);
+  return lines.map((line) => {
+    const several = (linesPerProvider.get(line.provider) ?? 0) > 1;
+    if (!several || !line.sign_in_id || !line.account_name) return launchSignInText(line);
+    const primary = line.primary ? " (primary)" : "";
+    return `${providerLabel(line.provider)} Sign-in: ${line.account_name} · ${line.name || line.sign_in_id}${primary}`;
+  });
 }

@@ -169,6 +169,15 @@ class Harness:
                                  identity, identity)
         return sign_in_id
 
+    def account_of(self, sign_in_id: str) -> str:
+        """The Provider Account that a Sign-in belongs to: the id a launch selects."""
+        return self.signs.sign_in(sign_in_id)["account_id"]
+
+    def lease_rows(self) -> int:
+        """Every lease the Factory Host holds, live or held. A launch that stopped must leave none."""
+        with self.signs.database.read() as conn:
+            return conn.execute("SELECT COUNT(*) FROM sign_in_leases").fetchone()[0]
+
     def config(self) -> dict[str, str]:
         return {"CODEX_PROFILE_VOLUME_PREFIX": "factory-codex", "CLAUDE_PROFILE_VOLUME_PREFIX": "factory-claude"}
 
@@ -180,4 +189,14 @@ def build(tmp_path, clock: Clock | None = None, profiles: dict[str, str] | None 
     return Harness(clock, signs, modal_fake, WorkingCopies(signs, modal=modal_fake))
 
 
-__all__ = ["ABSENT", "Clock", "FINISHED", "FakeModal", "FakeVolume", "Harness", "MISMATCHED", "RUNNING", "UNKNOWN", "build", "slot_files", "synthetic_files"]
+REPORT_KEYS = ["provider", "sign_in_id", "name", "reason", "account_id", "account_name", "primary", "instance_id"]
+
+
+def unused_row(provider: str, reason: str) -> dict[str, Any]:
+    """The launch report's row for a Provider that granted no account: the reason, and no account or instance."""
+    return {"provider": provider, "sign_in_id": None, "name": None, "reason": reason, "account_id": None,
+            "account_name": None, "primary": False, "instance_id": None}
+
+
+__all__ = ["ABSENT", "Clock", "FINISHED", "FakeModal", "FakeVolume", "Harness", "MISMATCHED", "REPORT_KEYS", "RUNNING",
+           "UNKNOWN", "build", "slot_files", "synthetic_files", "unused_row"]

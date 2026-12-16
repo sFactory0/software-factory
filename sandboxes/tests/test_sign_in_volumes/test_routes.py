@@ -64,6 +64,19 @@ def test_an_unknown_provider_selection_is_refused(client):
     assert response.status_code == 400
 
 
+def test_a_selected_account_that_cannot_be_leased_is_a_409_with_its_reason(h, client):
+    accounts = [h.account_of(h.sign_in("codex", f"{name.lower()}@example.test", name=name))
+                for name in ("Work", "Personal", "Third")]
+    response = client.post("/api/sign-ins/sandbox/launch", json={
+        "sandbox_name": "sb-1", "app_name": "repo", "sign_ins": {"codex": accounts}})
+    assert response.status_code == 409
+    assert response.json() == {"detail": {
+        "code": "sign_in_unavailable", "message": "The selected Codex account Third is unavailable (all_slots_in_use).",
+        "provider": "codex", "account_id": accounts[2], "account_name": "Third", "reason": "all_slots_in_use"}}
+    assert not any(secret in response.text for secret in SECRETS)
+    assert h.lease_rows() == 0
+
+
 def test_the_import_route_reports_names_and_counts(h, client, monkeypatch):
     monkeypatch.setattr("sandbox.sign_in_volumes._import.slot_prefixes", lambda: {"codex": "factory-codex", "claude": ""})
     h.modal.put("factory-codex-a", slot_files("codex", "a@example.test"))

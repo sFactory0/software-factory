@@ -88,6 +88,6 @@ describe("snapshot launch Sign-ins", () => {
     for (const provider of ["codex", "claude", "antigravity", "opencode"]) {
       expect(html).toContain(`id="launch-sign-in-${provider}"`);
     }
-    expect(html).toMatch(/<select[^>]*id="launch-sign-in-codex"[^>]*>[\s\S]*?<option[^>]*value="automatic"[^>]*selected=""/);
+    expect(html).toMatch(/<fieldset[^>]*id="launch-sign-in-codex"[\s\S]*?<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
   });
 });

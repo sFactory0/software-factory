@@ -5,6 +5,7 @@ import {
   type SandboxCost,
   type SandboxSummary,
 } from "@dashboard/types";
+import { z } from "zod";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -208,9 +209,22 @@ export async function extractApiError(response: Response, fallback?: string): Pr
   return { message: defaultMsg };
 }
 
+/**
+ * A launch stream event as the dashboard reads it. The backend sends a launch refused for a selected account as an
+ * `error` whose detail is the refusal object; that event keeps the object in `structured`, and `detail` is its message.
+ */
+export type LaunchStreamEvent =
+  | Exclude<FreshLaunchStreamEvent, { type: "error" }>
+  | { type: "error"; detail: string; structured?: unknown };
+
+const StructuredLaunchErrorSchema = z.object({
+  type: z.literal("error"),
+  detail: z.record(z.string(), z.unknown()),
+});
+
 export async function consumeSseStream(
   response: Response,
-  onEvent: (event: FreshLaunchStreamEvent) => void,
+  onEvent: (event: LaunchStreamEvent) => void,
 ): Promise<void> {
   if (!response.body) {
     throw new Error("Response stream was unavailable.");
@@ -231,6 +245,16 @@ export async function consumeSseStream(
     const parsed = FreshLaunchStreamEventSchema.safeParse(rawJson);
     if (parsed.success) {
       onEvent(parsed.data);
+      return;
+    }
+    const structured = StructuredLaunchErrorSchema.safeParse(rawJson);
+    if (structured.success) {
+      const message = structured.data.detail.message;
+      onEvent({
+        type: "error",
+        detail: typeof message === "string" && message.trim() ? message : "The launch failed.",
+        structured: structured.data.detail,
+      });
     }
   };
 

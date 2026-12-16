@@ -22,7 +22,7 @@ import {
 import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
 import { createSignInEligibilityObserver, emptySignInEligibility } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
-import { automaticChoices, type SignInChoice } from "@/lib/sign-ins/selection";
+import { automaticLaunchChoices, buildLaunchSignIns, launchRefusal, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
@@ -336,9 +336,10 @@ function FreshSandboxModalContent({
   const logPinnedRef = useRef(true);
   const [signInView, setSignInView] = useState(emptySignInEligibility);
   const [signInObserver] = useState(() => createSignInEligibilityObserver((...args) => fetch(...args), setSignInView));
-  const [signInChoices, setSignInChoices] = useState<Record<string, SignInChoice>>(() =>
-    automaticChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
+  const [signInChoices, setSignInChoices] = useState<Record<string, LaunchSignInChoice>>(() =>
+    automaticLaunchChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
   );
+  const [signInIssues, setSignInIssues] = useState<Partial<Record<string, string>>>({});
   // Sign-ins are leased when the launch starts, so no reviewed Sign-in state gates the launch.
   const canLaunch = canLaunchWithProfileUsage(usageOverLimit, acceptedUsage, submitting, launchBlocked, true);
 
@@ -369,6 +370,12 @@ function FreshSandboxModalContent({
       onToast("Select a qualified Trusted Device for the OpenShell sandbox.", "error");
       return;
     }
+    const signIns = buildLaunchSignIns(signInChoices, signInView.byProvider);
+    if (!signIns.ok) {
+      setSignInIssues(signIns.issues);
+      return;
+    }
+    setSignInIssues({});
 
     const requestBackend = trackedBackend;
     const requestId = requestBackend ? browserLaunchId() : null;
@@ -392,7 +399,7 @@ function FreshSandboxModalContent({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          sign_ins: signInChoices,
+          sign_ins: signIns.sign_ins,
           mode,
           repo: mode === "repo" ? repo.trim() : null,
           github_branch: githubBranch.trim() || "main",
@@ -406,8 +413,15 @@ function FreshSandboxModalContent({
 
       if (!res.ok) {
         clearRequestedLaunch();
-        const err = await extractApiError(res);
-        throw new Error(err.message);
+        const refusal = launchRefusal(res.status, await res.json().catch(() => null), `Server error (${res.status})`);
+        if (refusal.kind === "account") {
+          // The launch never started: keep every selection, and say why beside that Provider.
+          setSignInIssues({ [refusal.provider]: refusal.message });
+          setLogs([]);
+          void signInObserver.load();
+          return;
+        }
+        throw new Error(refusal.message);
       }
 
       let completed = false;
@@ -440,7 +454,17 @@ function FreshSandboxModalContent({
           setLogs([...streamLogs]);
         } else if (evt.type === "error") {
           clearRequestedLaunch();
-          throw new Error(evt.detail || "Fresh sandbox launch failed");
+          // A refused account arrives as the 409 body the HTTP route would have sent; any other error is its text.
+          const refusal = launchRefusal(409, { detail: evt.structured }, evt.detail || "Fresh sandbox launch failed");
+          if (refusal.kind === "account") {
+            // The launch never started: keep every selection, and say why beside that Provider.
+            completed = true;
+            setSignInIssues({ [refusal.provider]: refusal.message });
+            setLogs([]);
+            void signInObserver.load();
+            return;
+          }
+          throw new Error(refusal.message);
         }
       });
 
@@ -679,8 +703,12 @@ function FreshSandboxModalContent({
             <LaunchSignInPreview
               view={signInView}
               choices={signInChoices}
+              issues={signInIssues}
               disabled={submitting}
-              onChoose={(provider, choice) => setSignInChoices((current) => ({ ...current, [provider]: choice }))}
+              onChoose={(provider, choice) => {
+                setSignInChoices((current) => ({ ...current, [provider]: choice }));
+                setSignInIssues((current) => ({ ...current, [provider]: undefined }));
+              }}
               onRefresh={() => void signInObserver.load()}
             />
 

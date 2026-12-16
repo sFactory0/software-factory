@@ -98,7 +98,8 @@ describe("Modal Profile on the launch form, with a Sign-in choice per Provider",
       }),
       createDashboard(),
     );
-  const selectMarkup = (html: string, id: string) => html.match(new RegExp(`<select[^>]*id="${id}"[^>]*>([\\s\\S]*?)</select>`))?.[1] ?? "";
+  /** One Provider's Sign-in control as the form renders it: its fieldset, through the closing tag. */
+  const controlMarkup = (html: string, id: string) => html.match(new RegExp(`<fieldset[^>]*id="${id}"[\\s\\S]*?</fieldset>`))?.[0] ?? "";
 
   it("keeps the Modal Profile selector on the launch form, where it chooses the Modal workspace", () => {
     const html = launch();
@@ -106,13 +107,13 @@ describe("Modal Profile on the launch form, with a Sign-in choice per Provider",
     expect(html).toMatch(/<option value="beta"[^>]*selected=""/);
   });
 
-  it("gives each Provider a Sign-in selector that starts on Automatic, in dashboard order", () => {
+  it("gives each Provider a Sign-in control that starts on Automatic, in dashboard order", () => {
     const html = launch();
     const order = PROVIDER_UI_LIST.map((entry) => html.indexOf(`id="launch-sign-in-${entry.id}"`));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     for (const entry of PROVIDER_UI_LIST) {
-      expect(selectMarkup(html, `launch-sign-in-${entry.id}`)).toMatch(/<option[^>]*value="automatic"[^>]*selected=""/);
+      expect(controlMarkup(html, `launch-sign-in-${entry.id}`)).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
     }
   });
 });
