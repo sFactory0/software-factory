@@ -148,7 +148,7 @@ class SandboxLauncher:
 
         if clean_repo:
             launch_repository = resolve_launch_repository(
-                clean_repo, default_org=default_org, testing=req.testing
+                clean_repo, default_org=default_org, testing=req.testing, on_factory_host=on_host
             )
             if launch_repository is not None:
                 org_name = launch_repository.owner

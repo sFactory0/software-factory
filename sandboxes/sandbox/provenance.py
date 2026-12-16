@@ -98,7 +98,11 @@ class LaunchRepository:
 
 
 def resolve_launch_repository(
-    raw: str | None, *, default_org: str | None, testing: bool = False
+    raw: str | None,
+    *,
+    default_org: str | None,
+    testing: bool = False,
+    on_factory_host: bool = False,
 ) -> LaunchRepository | None:
     """Resolve a launch repository to ``owner/name``, applying the ``test-`` prefix once.
 
@@ -114,6 +118,12 @@ def resolve_launch_repository(
     else:
         org = (default_org or "").strip()
         if not org:
+            if on_factory_host:
+                raise ValueError(
+                    f"Target repository '{cleaned}' has no owner prefix and no GitHub organization is connected. "
+                    f"Specify owner/repo (e.g. owner/{cleaned}) or connect a GitHub Organization in "
+                    "Factory Settings → Connections."
+                )
             raise ValueError(
                 f"Target repository '{cleaned}' has no owner prefix and GH_ORG_NAME is not set. "
                 f"Specify owner/repo (e.g. owner/{cleaned}) or set the GitHub organization in Factory Settings."

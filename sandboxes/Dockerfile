@@ -58,6 +58,7 @@ RUN pip install --no-cache-dir \
     "httpx>=0.27.0" \
     "python-dotenv>=1.0.0" \
     "PyYAML>=6.0.2" \
+    "PyJWT[crypto]>=2.8.0" \
     "pyrage>=1.4.0" \
     "tzdata>=2024.1"
 

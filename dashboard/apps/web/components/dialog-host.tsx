@@ -74,7 +74,7 @@ export function DialogHost({ children }: { children: ReactNode }) {
         t3Connect={t3.view}
         defaultRepository={launchRepositoryName(
           settings.settings?.default_repository,
-          settings.settings?.org ?? settings.catalog.org,
+          settings.settings?.org,
         )}
         onClose={() => setFreshOpen(false)}
         onToast={notify}

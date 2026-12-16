@@ -30,6 +30,8 @@ def client(tmp_path, monkeypatch):
     store.save_repo_catalog(RepositoryCatalogCache(org="owner", repos=[
         CachedGitHubRepo(full_name=f"owner/{n}", owner="owner", name=n) for n in ("software-factory", "app")]))
     set_default_store(store)
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    monkeypatch.setenv("GH_ORG_NAME", "owner")
     for key in ("CODEX_PROFILE_VOLUME_PREFIX", "CLAUDE_PROFILE_VOLUME_PREFIX", "OPENCODE_GO_API_KEY"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
@@ -74,6 +76,17 @@ def test_defaults_seed_the_repository_and_offer_only_configured_providers(client
         {"id": "xhigh", "label": "Extra High"},
     ]
     assert view["options"][0]["default_thought_level"] == "xhigh"
+
+
+def test_settings_org_comes_from_the_live_github_organization_not_the_cached_catalog(client, monkeypatch):
+    with patch("sandbox.env_store.resolve_gh_org", return_value=None):
+        stale = client.get("/api/settings").json()
+    assert stale["org"] is None
+    assert stale["default_repository"] is None
+    with patch("sandbox.env_store.resolve_gh_org", return_value="connected-org"):
+        connected = client.get("/api/settings").json()
+    assert connected["org"] == "connected-org"
+    assert connected["default_repository"] == "connected-org/software-factory"
 
 
 def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):

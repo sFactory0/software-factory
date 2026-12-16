@@ -340,6 +340,7 @@ describe("@dashboard/types Zod contracts", () => {
     expect(ApplyWritingModelResponseSchema.safeParse({ results: [{ sandbox_id: "x", name: "y", status: "bogus" }] }).success).toBe(false);
 
     expect(launchRepositoryName("sFactory0/software-factory", "sfactory0")).toBe("software-factory");
+    expect(launchRepositoryName("sFactory0/software-factory", null)).toBe("sFactory0/software-factory");
     expect(launchRepositoryName("other/app", "sFactory0")).toBe("other/app");
     expect(launchRepositoryName(null, "sFactory0")).toBe("");
   });
