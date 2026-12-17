@@ -66,7 +66,7 @@ export function ModelFallbackSection() {
                 }}
               >
                 <option value="">Select a running T3 sandbox</option>
-                {sandboxes.filter((s) => s.features?.t3 && !s.booting).map((s) => (
+                {sandboxes.filter((s) => s.running && s.features?.t3).map((s) => (
                   <option key={s.id} value={s.id}>{s.name || s.id}</option>
                 ))}
               </select>

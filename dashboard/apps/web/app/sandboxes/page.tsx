@@ -18,7 +18,6 @@ import {
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { supportsSandboxContext } from "@/lib/sandbox-context";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
-import { SandboxTermination } from "@/components/sandbox-termination";
 import { MonthlyCredits } from "@/components/monthly-credits";
 import {
   copyToClipboard,
@@ -214,7 +213,7 @@ export default function SandboxesPage() {
   const showToast = useNotify();
 
   const filteredSandboxes = useMemo(() => {
-    const visible = sandboxes.filter((s) => s.running || Boolean(s.termination));
+    const visible = sandboxes.filter((s) => s.running);
     const q = searchQuery.toLowerCase().trim();
     if (!q) return visible;
     return visible.filter(
@@ -226,8 +225,7 @@ export default function SandboxesPage() {
         (s.device_name?.toLowerCase().includes(q) ?? false),
     );
   }, [sandboxes, searchQuery]);
-  const runningCount = filteredSandboxes.filter((sandbox) => sandbox.running).length;
-  const stoppedCount = filteredSandboxes.filter((sandbox) => !sandbox.running && Boolean(sandbox.termination)).length;
+  const runningCount = filteredSandboxes.length;
 
   const costSummary = useMemo(
     () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => sandbox.running && !isDeviceOrCloudBackend(sandbox)), sandboxCosts),
@@ -254,17 +252,6 @@ export default function SandboxesPage() {
               {runningCount}
             </span>
           </span>
-          {stoppedCount > 0 && (
-            <>
-              <span className="text-hairline hidden sm:inline">|</span>
-              <span className="text-muted">
-                Recently stopped:{" "}
-                <span className="font-mono font-semibold text-ink">
-                  {stoppedCount}
-                </span>
-              </span>
-            </>
-          )}
           {runningCount > 0 && (
             <>
               <span className="text-hairline hidden sm:inline">|</span>
@@ -330,19 +317,10 @@ export default function SandboxesPage() {
             className="bg-surface-soft border border-hairline rounded-xl p-4 space-y-3 shadow-2xs"
           >
             <div className="flex items-center justify-between gap-2">
-              {sb.running ? (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/15 text-ink border border-success/40 font-mono">
-                  <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-success animate-pulse" />
-                  RUNNING
-                </span>
-              ) : (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-card text-muted border border-hairline font-mono">
-                  STOPPED
-                  {sb.exit_code !== null && sb.exit_code !== undefined
-                    ? ` (${sb.exit_code})`
-                    : ""}
-                </span>
-              )}
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/15 text-ink border border-success/40 font-mono">
+                <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-success animate-pulse" />
+                RUNNING
+              </span>
               <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary-active border border-primary/25 font-mono truncate max-w-[50%]">
                 <SandboxBackendLabel sandbox={sb} />
               </span>
@@ -390,14 +368,6 @@ export default function SandboxesPage() {
                   />
                 ) : sb.running && sb.created_at && sb.timeout_secs ? (
                   <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} compact />
-                ) : !sb.running && sb.termination ? (
-                  <SandboxTermination
-                    termination={sb.termination}
-                    exitCode={sb.exit_code}
-                    timeoutSecs={sb.timeout_secs}
-                    createdAt={sb.created_at}
-                    backend={sb.backend}
-                  />
                 ) : (
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-muted flex-shrink-0">Started</span>
@@ -542,19 +512,10 @@ export default function SandboxesPage() {
               {filteredSandboxes.map((sb) => (
                 <tr key={sb.id} className="hover:bg-surface-soft/70 transition-colors">
                   <td className="px-6 py-4 whitespace-nowrap">
-                    {sb.running ? (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/15 text-ink border border-success/40">
-                        <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-success animate-pulse" />
-                        RUNNING
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-card text-muted border border-hairline">
-                        STOPPED
-                        {sb.exit_code !== null && sb.exit_code !== undefined
-                          ? ` (${sb.exit_code})`
-                          : ""}
-                      </span>
-                    )}
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/15 text-ink border border-success/40">
+                      <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-success animate-pulse" />
+                      RUNNING
+                    </span>
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -599,14 +560,6 @@ export default function SandboxesPage() {
                       <DockerExpiry createdAt={sb.created_at} expiresAt={sb.expires_at ?? sb.features?.expires_at} />
                     ) : sb.running && sb.created_at && sb.timeout_secs ? (
                       <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} />
-                    ) : !sb.running && sb.termination ? (
-                      <SandboxTermination
-                        termination={sb.termination}
-                        exitCode={sb.exit_code}
-                        timeoutSecs={sb.timeout_secs}
-                        createdAt={sb.created_at}
-                        backend={sb.backend}
-                      />
                     ) : (
                       <>
                         <div>{formatDate(sb.created_at)}</div>

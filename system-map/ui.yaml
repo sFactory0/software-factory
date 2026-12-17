@@ -39,10 +39,9 @@ entries:
   - id: ui-factory-sandboxes-page
     name: Sandboxes page
     kind: page-family
-    summary: "The Factory Dashboard's `/sandboxes` route, which lists active Development Sandboxes with their lifespan, Modal costs and T3 Connect controls, plus recently stopped sandboxes with their termination evidence."
+    summary: "The Factory Dashboard's `/sandboxes` route, which lists running Development Sandboxes with their lifespan, Modal costs and T3 Connect controls. Stopped sandboxes are not listed (ADR 0217)."
     code:
       - "dashboard/apps/web/app/sandboxes/page.tsx"
-      - "dashboard/apps/web/components/sandbox-termination.tsx"
       - "dashboard/apps/web/lib/dashboard/inventory"
       - "dashboard/apps/web/lib/t3-connect.ts"
       - "dashboard/apps/web/lib/billing.ts"

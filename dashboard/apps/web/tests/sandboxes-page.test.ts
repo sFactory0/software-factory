@@ -68,137 +68,69 @@ describe("Sandboxes page", () => {
     expect(html).not.toContain("sb-2");
   });
 
-  it("shows a stopped sandbox with lifetime reason and stop evidence", () => {
-    const stopped = {
-      id: "sb-lifetime",
-      name: "Expired",
-      running: false,
-      profile: "alpha",
-      app_name: "expired-app",
-      backend: "modal",
-      created_at: "2026-12-15T00:00:00Z",
-      timeout_secs: 86400,
-      exit_code: 0,
-      termination: {
-        sandbox_id: "sb-lifetime",
+  it("never lists a stopped sandbox or its termination evidence, whatever the reason", () => {
+    const stopped = [
+      {
+        id: "sb-lifetime",
+        name: "Expired",
+        running: false,
+        profile: "alpha",
         backend: "modal",
-        reason: "lifetime_reached",
-        source: "observed",
-        stopped_at: null,
-        observed_at: "2026-12-16T00:05:00Z",
+        created_at: "2026-12-15T00:00:00Z",
+        timeout_secs: 86400,
         exit_code: 0,
-        timeout_secs: 86400,
-        created_at: "2026-12-15T00:00:00Z",
+        termination: {
+          sandbox_id: "sb-lifetime",
+          backend: "modal",
+          reason: "lifetime_reached",
+          source: "observed",
+          stopped_at: null,
+          observed_at: "2026-12-16T00:05:00Z",
+          exit_code: 0,
+          timeout_secs: 86400,
+          created_at: "2026-12-15T00:00:00Z",
+        },
       },
-    };
-    const html = renderWithDashboard(
-      createElement(SandboxesPage),
-      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes: [stopped] as never } } }),
-    );
-
-    expect(html).toContain("STOPPED");
-    expect(html).toContain("Lifetime reached");
-    expect(html).toContain("Detected stopped 16 Dec 2026");
-    expect(html).toContain("Exit code 0");
-    expect(html).toContain("1 day timeout");
-    expect(html).toContain("Observed from Modal");
-    expect(html).toContain("Recently stopped:");
-    expect(html).toMatch(/data-testid="sandbox-termination" data-reason="lifetime_reached"/);
-  });
-
-  it("shows Unknown without inventing a cause when only observed exit evidence exists", () => {
-    const stopped = {
-      id: "sb-unknown-reason",
-      name: "Mystery",
-      running: false,
-      profile: "alpha",
-      backend: "modal",
-      created_at: "2026-12-15T00:00:00Z",
-      timeout_secs: 86400,
-      exit_code: 137,
-      termination: {
+      {
+        id: "sb-unknown-reason",
+        name: "Mystery",
+        running: false,
+        profile: "alpha",
         backend: "modal",
-        reason: "unknown",
-        source: "observed",
-        stopped_at: null,
-        observed_at: "2026-12-15T08:00:00Z",
+        created_at: "2026-12-15T00:00:00Z",
+        timeout_secs: 86400,
         exit_code: 137,
-        timeout_secs: 86400,
-        created_at: "2026-12-15T00:00:00Z",
+        termination: { reason: "unknown", source: "observed", stopped_at: null, observed_at: "2026-12-15T08:00:00Z", exit_code: 137 },
       },
-    };
-    const html = renderWithDashboard(
-      createElement(SandboxesPage),
-      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes: [stopped] as never } } }),
-    );
-
-    expect(html).toContain("STOPPED (137)");
-    expect(html).toContain("Unknown");
-    expect(html).toContain("Exit code 137");
-    expect(html).toContain("Detected stopped 15 Dec 2026");
-    expect(html).toContain("Observed from Modal");
-    expect(html).toContain("1 day timeout");
-    expect(html).not.toContain("Terminated by operator");
-    expect(html).not.toContain("Lifetime reached");
-    expect(html).toMatch(/data-testid="sandbox-termination" data-reason="unknown"/);
-  });
-
-  it("shows operator termination with its recorded stop time and source", () => {
-    const stopped = {
-      id: "sb-operator",
-      name: "Manual Stop",
-      running: false,
-      profile: "alpha",
-      backend: "modal",
-      created_at: "2026-12-16T08:00:00Z",
-      timeout_secs: 86400,
-      exit_code: 143,
-      termination: {
+      {
+        id: "sb-operator",
+        name: "Manual Stop",
+        running: false,
+        profile: "alpha",
         backend: "modal",
-        reason: "operator_terminated",
-        source: "factory",
-        stopped_at: "2026-12-16T09:30:00Z",
-        observed_at: "2026-12-16T09:30:00Z",
-        exit_code: 143,
-        timeout_secs: 86400,
         created_at: "2026-12-16T08:00:00Z",
+        timeout_secs: 86400,
+        exit_code: 143,
+        termination: { reason: "operator_terminated", source: "factory", stopped_at: "2026-12-16T09:30:00Z", observed_at: "2026-12-16T09:30:00Z", exit_code: 143 },
       },
-    };
+    ];
     const html = renderWithDashboard(
       createElement(SandboxesPage),
-      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes: [stopped] as never } } }),
+      createDashboard({
+        path: "/sandboxes",
+        initial: { inventory: { sandboxes: [{ id: "sb-1", name: "Alpha", running: true, profile: "alpha" }, ...stopped] as never } },
+      }),
     );
 
-    expect(html).toContain("Terminated by operator");
-    expect(html).toContain("Stopped 16 Dec 2026");
-    expect(html).toContain("Recorded by Factory Backend");
-    expect(html).toContain("Exit code 143");
-    expect(html).not.toContain("Detected stopped");
+    expect(html).toContain("sb-1");
+    for (const id of ["sb-lifetime", "sb-unknown-reason", "sb-operator"]) expect(html).not.toContain(id);
+    expect(html).not.toContain("STOPPED");
+    expect(html).not.toContain("Recently stopped");
+    expect(html).not.toContain("sandbox-termination");
   });
 
-  it("disables actions on a stopped row while keeping a running row's actions enabled", () => {
-    const launchConfig = {
-      vm: true,
-      memory: 1,
-      modal: false,
-      sops: false,
-      react_native: false,
-      metro_port: 8081,
-      no_cloudflare: false,
-      xfce: false,
-      xfce_port: 3000,
-      xfce_password: null,
-      testing: false,
-      repo: "software-factory",
-      github_branch: "main",
-    };
-    const running = {
-      id: "sb-running",
-      name: "Running",
-      running: true,
-      profile: "alpha",
-      features: { sandbox_id: "sb-running", launch_config: launchConfig },
-    };
+  it("keeps a running sandbox's Terminate action enabled and leaves a stopped sandbox out", () => {
+    const running = { id: "sb-running", name: "Running", running: true, profile: "alpha" };
     const stopped = {
       id: "sb-stopped-actions",
       name: "Stopped Actions",
@@ -221,27 +153,9 @@ describe("Sandboxes page", () => {
     );
     const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
     const terminateButtons = buttons.filter((button) => button.includes("Terminate"));
+    expect(terminateButtons.length).toBeGreaterThan(0);
     expect(terminateButtons.some((button) => !/\sdisabled=""/.test(button))).toBe(true);
-
-    const stoppedHtml = renderWithDashboard(
-      createElement(SandboxesPage),
-      createDashboard({
-        path: "/sandboxes",
-        initial: { inventory: { sandboxes: [stopped] as never }, t3Connect: { view: signedIn } },
-      }),
-    );
-    const stoppedButtons = stoppedHtml.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
-    const stoppedActions = stoppedButtons.filter(
-      (button) =>
-        !button.includes("Factory Host") &&
-        ["Snapshot", "Copy SSH", "Terminate", "T3Code"].some((label) => button.includes(label)),
-    );
-    expect(stoppedActions.length).toBeGreaterThanOrEqual(6);
-    for (const button of stoppedActions) {
-      expect(button).toMatch(/\sdisabled=""/);
-    }
-    expect(stoppedHtml).toMatch(/aria-label="Link sb-stopped-actions to T3 Connect"[^>]*disabled/);
-    expect(stoppedHtml).not.toMatch(/<a[^>]*href="[^"]*"[^>]*>[\s\S]*?T3Code[\s\S]*?<\/a>/);
+    expect(html).not.toContain("sb-stopped-actions");
   });
 
   it("offers the Factory Host T3Code button below the sandbox list", () => {

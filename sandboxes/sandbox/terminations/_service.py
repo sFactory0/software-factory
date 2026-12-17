@@ -290,22 +290,3 @@ def _record_docker_expiry(store, features: Any, now: str) -> SandboxTermination:
         confirmed_reason="lifetime_reached",
         metadata={"profile": features.profile, "backend": "docker"},
     )
-
-
-def listing_entry(termination: SandboxTermination, *, workspace_count: int = 0) -> dict[str, Any]:
-    """The Sandbox summary projection for one recently stopped sandbox."""
-    return {
-        "id": termination.sandbox_id,
-        "name": termination.sandbox_name,
-        "running": False,
-        "booting": False,
-        "exit_code": termination.exit_code,
-        "app_name": termination.app_name,
-        "profile": termination.profile,
-        "backend": termination.backend,
-        "created_at": termination.created_at,
-        "timeout_secs": termination.timeout_secs,
-        "software_factory_commit": termination.software_factory_commit,
-        "workspace_count": workspace_count,
-        "termination": termination.model_dump(),
-    }

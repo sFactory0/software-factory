@@ -6,7 +6,6 @@ from collections import Counter
 from typing import Any
 
 from sandbox.provenance import normalize_factory_commit
-from sandbox.terminations import list_terminations, listing_entry
 from sandbox.terminations._models import parse_iso
 
 from ._coordination import _stale
@@ -26,21 +25,22 @@ def enrich_sandbox_listing(
     sandboxes: list[dict[str, Any]],
     *,
     profile: str | None = None,
-    app_name: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Returns the listing with `features` and `workspace_count` on every sandbox, plus sandboxes still booting.
+    """Returns the active listing with `features` and `workspace_count` on every sandbox, plus sandboxes still booting.
 
-    A booting sandbox has no Modal handle yet, so it is appended as a synthetic entry flagged `booting`.
-    Recently stopped sandboxes are appended with their termination evidence.
+    Only running sandboxes are listed. A booting sandbox has no Modal handle yet, so it is appended as a
+    synthetic entry flagged `booting`. Stopped sandboxes are left out; their termination evidence stays in
+    the Factory State Store for three days (ADR 0217).
     """
     records = {record.sandbox_id: record for record in store.list_sandbox_features()}
-    terminations = {item.sandbox_id: item for item in list_terminations(store)}
     hosted: Counter[str] = Counter()
     for app in store.list_apps():
         hosted.update({app.sandbox_id, app.requested_sandbox_id} - {None})
 
     listed = []
     for sandbox in sandboxes:
+        if not sandbox.get("running", True):
+            continue
         record = records.get(sandbox["id"])
         entry = {
             **sandbox,
@@ -49,9 +49,6 @@ def enrich_sandbox_listing(
             "software_factory_commit": _factory_commit(record, sandbox),
             "workspace_count": hosted[sandbox["id"]],
         }
-        termination = terminations.get(sandbox["id"])
-        if termination is not None and not sandbox.get("running", True):
-            entry["termination"] = termination.model_dump()
         listed.append(entry)
     now = utc_now_iso()
     now_dt = parse_iso(now)
@@ -85,13 +82,4 @@ def enrich_sandbox_listing(
             "software_factory_commit": _factory_commit(record),
             "workspace_count": hosted[record.sandbox_id],
         })
-    listed_ids = {row["id"] for row in listed}
-    for termination in terminations.values():
-        if termination.sandbox_id in listed_ids:
-            continue
-        if profile and profile != "all" and (termination.profile or None) != profile:
-            continue
-        if app_name and (termination.app_name or None) != app_name:
-            continue
-        listed.append(listing_entry(termination, workspace_count=hosted.get(termination.sandbox_id, 0)))
     return listed

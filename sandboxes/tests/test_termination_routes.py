@@ -84,7 +84,7 @@ def test_terminate_records_operator_evidence_and_cleans_up(tmp_path):
         set_default_store(None)
 
 
-def test_list_sandboxes_discovers_terminated_modal_sandbox_and_shows_unknown_with_evidence(tmp_path):
+def test_list_sandboxes_omits_terminated_modal_sandbox_and_records_unknown_evidence(tmp_path):
     store = FactoryStateStore(root_dir=tmp_path)
     set_default_store(store)
     try:
@@ -101,23 +101,17 @@ def test_list_sandboxes_discovers_terminated_modal_sandbox_and_shows_unknown_wit
             response = client.get("/api/sandboxes?all_apps=true&profile=alpha")
 
         assert response.status_code == 200
-        rows = {row["id"]: row for row in response.json()}
-        assert set(rows) == {"sb-1"}
-        row = rows["sb-1"]
-        assert row["running"] is False
-        assert row["exit_code"] == 137
-        assert row["termination"]["reason"] == "unknown"
-        assert row["termination"]["source"] == "observed"
-        assert row["termination"]["stopped_at"] is None
-        assert row["termination"]["observed_at"]
-        assert row["termination"]["exit_code"] == 137
-        assert row["termination"]["timeout_secs"] == 86400
-        assert get_termination(store, "sb-1") is not None
+        assert response.json() == []
+        evidence = get_termination(store, "sb-1")
+        assert evidence is not None
+        assert (evidence.reason, evidence.source, evidence.exit_code) == ("unknown", "observed", 137)
+        assert evidence.stopped_at is None and evidence.observed_at
+        assert evidence.timeout_secs == 86400
     finally:
         set_default_store(None)
 
 
-def test_list_sandboxes_marks_confirmed_lifetime_expiry(tmp_path):
+def test_list_sandboxes_omits_confirmed_lifetime_expiry_and_records_it(tmp_path):
     store = FactoryStateStore(root_dir=tmp_path)
     set_default_store(store)
     try:
@@ -136,15 +130,15 @@ def test_list_sandboxes_marks_confirmed_lifetime_expiry(tmp_path):
             response = client.get("/api/sandboxes?all_apps=true&profile=alpha")
 
         assert response.status_code == 200
-        row = next(item for item in response.json() if item["id"] == "sb-1")
-        assert row["termination"]["reason"] == "lifetime_reached"
-        assert row["termination"]["source"] == "observed"
-        assert row["exit_code"] == 124
+        assert all(item["id"] != "sb-1" for item in response.json())
+        evidence = get_termination(store, "sb-1")
+        assert evidence is not None
+        assert (evidence.reason, evidence.source, evidence.exit_code) == ("lifetime_reached", "observed", 124)
     finally:
         set_default_store(None)
 
 
-def test_list_sandboxes_shows_expired_docker_record_as_stopped_lifetime(tmp_path):
+def test_list_sandboxes_omits_expired_docker_record_and_records_lifetime(tmp_path):
     store = FactoryStateStore(root_dir=tmp_path)
     set_default_store(store)
     try:
@@ -159,12 +153,11 @@ def test_list_sandboxes_shows_expired_docker_record_as_stopped_lifetime(tmp_path
             response = client.get("/api/sandboxes?all_apps=true&profile=alpha")
 
         assert response.status_code == 200
-        rows = response.json()
-        assert len(rows) == 1
-        row = rows[0]
-        assert (row["id"], row["running"], row["backend"]) == ("docker-1", False, "docker")
-        assert row["termination"]["reason"] == "lifetime_reached"
-        assert row["termination"]["stopped_at"] == expires
+        assert response.json() == []
+        evidence = get_termination(store, "docker-1")
+        assert evidence is not None
+        assert (evidence.reason, evidence.backend) == ("lifetime_reached", "docker")
+        assert evidence.stopped_at == expires
     finally:
         set_default_store(None)
 

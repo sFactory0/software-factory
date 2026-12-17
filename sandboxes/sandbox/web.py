@@ -149,7 +149,7 @@ def api_list_sandboxes(
         running = get_sandboxes(app_name=app_name, all_apps=effective_all_apps, profile=profile)
         scope_app = app_name if app_name is not None else (None if effective_all_apps else "software-factory")
         reconcile_terminations(store, running, profile=profile, app_name=scope_app)
-        return enrich_sandbox_listing(store, running, profile=profile, app_name=scope_app)
+        return enrich_sandbox_listing(store, running, profile=profile)
     except Exception as exc:
         logger.error("Failed to list sandboxes: %s", exc)
         raise HTTPException(

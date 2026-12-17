@@ -15,7 +15,6 @@ from ._models import (
     utc_now_iso,
 )
 from ._service import (
-    listing_entry,
     reconcile_terminations,
     record_factory_termination,
     record_observed_termination,
@@ -39,7 +38,6 @@ __all__ = [
     "delete_termination",
     "get_termination",
     "list_terminations",
-    "listing_entry",
     "prune_terminations",
     "reconcile_terminations",
     "record_factory_termination",

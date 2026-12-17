@@ -18,7 +18,6 @@ from sandbox.terminations import (
     delete_termination,
     get_termination,
     list_terminations,
-    listing_entry,
     prune_terminations,
     reconcile_terminations,
     record_factory_termination,
@@ -215,10 +214,9 @@ def test_reconcile_probes_disappeared_modal_records_and_skips_unknown_probes(tmp
     assert (stopped.reason, stopped.source, stopped.exit_code) == ("unknown", "observed", 137)
     assert get_termination(store, "sb-unknown-probe") is None
     assert get_termination(store, "sb-other-profile") is None
-    assert listing_entry(stopped)["termination"]["reason"] == "unknown"
 
 
-def test_reconcile_records_stopped_modal_listing_entries_and_docker_expiry(tmp_path):
+def test_reconcile_records_stopped_modal_and_docker_expiry(tmp_path):
     store = FactoryStateStore(root_dir=tmp_path)
     now = datetime.now(timezone.utc)
     created = now - timedelta(hours=24, minutes=1)
@@ -293,7 +291,7 @@ def test_termination_retention_is_three_days():
     assert TERMINATION_RETENTION == timedelta(days=3)
 
 
-def test_listing_appends_recently_stopped_sandboxes_with_evidence(tmp_path):
+def test_listing_omits_stopped_sandboxes_while_keeping_their_evidence(tmp_path):
     from sandbox.apps._sandbox_listing import enrich_sandbox_listing
 
     store = FactoryStateStore(root_dir=tmp_path)
@@ -313,33 +311,18 @@ def test_listing_appends_recently_stopped_sandboxes_with_evidence(tmp_path):
             exit_code=137,
         ),
     )
-    record_termination(
-        store,
-        SandboxTermination(
-            sandbox_id="sb-other-profile",
-            backend="modal",
-            profile="beta",
-            reason="operator_terminated",
-            source="factory",
-            stopped_at="2026-12-15T04:00:00+00:00",
-            observed_at="2026-12-15T04:00:00+00:00",
-        ),
-    )
 
     listed = enrich_sandbox_listing(
         store,
-        [{"id": "sb-running", "name": "running", "running": True, "profile": "alpha"}],
+        [
+            {"id": "sb-running", "name": "running", "running": True, "profile": "alpha"},
+            {"id": "sb-exited", "name": "exited", "running": False, "profile": "alpha"},
+        ],
         profile="alpha",
     )
 
-    by_id = {row["id"]: row for row in listed}
-    assert set(by_id) == {"sb-running", "sb-stopped"}
-    stopped = by_id["sb-stopped"]
-    assert stopped["running"] is False
-    assert stopped["exit_code"] == 137
-    assert stopped["termination"]["reason"] == "unknown"
-    assert stopped["termination"]["observed_at"] == "2026-12-15T04:00:00+00:00"
-    assert "termination" not in by_id["sb-running"]
-
-    filtered = enrich_sandbox_listing(store, [], profile="alpha", app_name="other-app")
-    assert filtered == []
+    assert [row["id"] for row in listed] == ["sb-running"]
+    assert "termination" not in listed[0]
+    evidence = get_termination(store, "sb-stopped")
+    assert evidence is not None
+    assert (evidence.reason, evidence.source, evidence.exit_code) == ("unknown", "observed", 137)
