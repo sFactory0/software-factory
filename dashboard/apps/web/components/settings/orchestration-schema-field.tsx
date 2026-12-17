@@ -1,13 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { resolveSchemaRef, scaffoldSchemaValue, type JsonSchema } from "@/lib/agent-config";
+import { resolveSchemaRef, schemaFieldTitle, scaffoldSchemaValue, type JsonSchema } from "@/lib/agent-config";
+import { orchestrationFieldElementId } from "./sections";
 
 const field =
   "w-full rounded-lg border border-hairline bg-surface-card px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none";
-
-const labelOf = (key: string, schema: JsonSchema) =>
-  schema.title || key.replaceAll("_", " ").replace(/^./, (value) => value.toUpperCase());
 
 export function setAtPath(root: unknown, path: (string | number)[], value: unknown): unknown {
   if (path.length === 0) return value;
@@ -285,7 +283,7 @@ export function SchemaField({
   onChange: (path: (string | number)[], value: unknown) => void;
 }) {
   const fieldSchema = resolveSchemaRef(schema, definitions);
-  const title = labelOf(name, fieldSchema);
+  const title = schemaFieldTitle(name, fieldSchema);
 
   // Nullable unions (e.g. `Role.native`, `ModelEntry.options`, optional string overrides).
   const nullBranch = fieldSchema.anyOf?.find((candidate) => candidate.type === "null");
@@ -370,15 +368,16 @@ export function SchemaField({
           <p className="text-xs text-muted">{fieldSchema.description}</p>
         )}
         {Object.entries(properties).map(([key, child]) => (
-          <SchemaField
-            key={key}
-            name={key}
-            schema={child}
-            value={object[key]}
-            path={[...path, key]}
-            definitions={definitions}
-            onChange={onChange}
-          />
+          <div key={key} id={orchestrationFieldElementId([...path, key])}>
+            <SchemaField
+              name={key}
+              schema={child}
+              value={object[key]}
+              path={[...path, key]}
+              definitions={definitions}
+              onChange={onChange}
+            />
+          </div>
         ))}
         {dynamicSchema !== undefined && dynamicSchema !== false && (
           <DynamicMap

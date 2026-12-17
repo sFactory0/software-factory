@@ -10,18 +10,18 @@ import {
   MonitorSmartphone,
   Repeat,
   Rocket,
-  Search,
   SlidersHorizontal,
   Terminal,
-  X,
 } from "lucide-react";
 import {
   SETTINGS_GROUPS,
   SETTINGS_SECTIONS,
   filterSettingsSections,
   settingsGroupLabel,
+  type SettingsIndexExtras,
   type SettingsSectionId,
 } from "./sections";
+import { SettingsSearchField, type SettingsSearchControls } from "./settings-search-field";
 
 const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: string }>> = {
   general: SlidersHorizontal,
@@ -44,6 +44,10 @@ export interface SettingsSidebarProps {
   dirtySections: Record<SettingsSectionId, boolean>;
   onSearchChange: (value: string) => void;
   onSelect: (id: SettingsSectionId, focusTargetId?: string) => void;
+  /** Runtime search entries (Orchestration Spec sections and fields, Host Defaults items) matched alongside the registry. */
+  extras?: SettingsIndexExtras;
+  /** Keyboard handling and the highlighted result, shared with the results list in the settings panel. */
+  search?: SettingsSearchControls;
 }
 
 /** T3Code-style grouped settings navigation sidebar with client-side search and mobile switcher (ADR 0145). */
@@ -54,8 +58,10 @@ export function SettingsSidebar({
   dirtySections,
   onSearchChange,
   onSelect,
+  extras,
+  search,
 }: SettingsSidebarProps) {
-  const filtered = filterSettingsSections(searchQuery);
+  const filtered = filterSettingsSections(searchQuery, extras);
   const hasSearch = searchQuery.trim() !== "";
 
   return (
@@ -64,13 +70,19 @@ export function SettingsSidebar({
         Compact header and section selector below xl (< 1280px). They are direct children of the settings layout,
         so the selector stays pinned under the Factory Dashboard header while a long section scrolls.
       */}
-      <div className="xl:hidden w-full bg-surface-soft border border-hairline rounded-2xl p-4">
+      <div className="xl:hidden w-full bg-surface-soft border border-hairline rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-bold tracking-tight text-ink">Factory Settings</h2>
           <span className="text-xs text-muted">
             Last saved: <span className="text-ink">{lastSavedText}</span>
           </span>
         </div>
+        <SettingsSearchField
+          id="settings-mobile-search"
+          value={searchQuery}
+          onChange={onSearchChange}
+          controls={search}
+        />
       </div>
       <div className="xl:hidden sticky top-[var(--shell-header-h,4.5rem)] z-20 w-full bg-canvas/95 backdrop-blur">
         <select
@@ -110,28 +122,7 @@ export function SettingsSidebar({
           </p>
         </div>
 
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-soft pointer-events-none" />
-          <input
-            id="settings-search"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search settings…"
-            aria-label="Search settings"
-            className="w-full bg-canvas border border-hairline focus:border-primary rounded-lg pl-8 pr-7 py-2 text-sm text-ink placeholder:text-muted-soft focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onSearchChange("")}
-              aria-label="Clear settings search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-0.5"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        <SettingsSearchField id="settings-search" value={searchQuery} onChange={onSearchChange} controls={search} />
 
         <nav aria-label="Factory Settings sections" className="space-y-4">
           {SETTINGS_GROUPS.map((group) => {

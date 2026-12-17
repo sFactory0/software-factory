@@ -22,7 +22,7 @@ import {
 import { diffLines } from "@/lib/text-diff";
 import { SchemaField, setAtPath } from "./orchestration-schema-field";
 import { SettingsSection } from "./section-nav";
-import { settingsSectionMeta } from "./sections";
+import { settingsSectionMeta, type SettingsPanelProps } from "./sections";
 import { useOptionalSettingsDrafts } from "./settings-drafts";
 
 export { SchemaField };
@@ -247,14 +247,14 @@ export function RawYamlEditor({
   );
 }
 
-export function OrchestrationSection() {
+/** The schema tab is the URL's `schema` parameter; without a valid one the first schema shows. */
+export function OrchestrationSection({ params, setParam }: SettingsPanelProps = {}) {
   const dashboard = useContext(DashboardContext);
   const drafts = useOptionalSettingsDrafts();
   const [schemas, setSchemas] = useState<SectionSchema[]>([]);
   const [config, setConfig] = useState<AgentConfigResponse | null>(null);
   const [localDoc, setLocalDoc] = useState<Record<string, Record<string, unknown>> | null>(null);
   const [localRaw, setLocalRaw] = useState("");
-  const [active, setActive] = useState("");
   const [validation, setValidation] = useState<AgentConfigValidationResult | null>(null);
   const [applyResults, setApplyResults] = useState<AgentConfigApplyResult[] | null>(null);
   const [error, setError] = useState("");
@@ -265,6 +265,7 @@ export function OrchestrationSection() {
   const meta = settingsSectionMeta("orchestration");
   const document = drafts?.orchestration ?? localDoc ?? config?.document ?? null;
   const raw = drafts?.orchestrationYaml ?? localRaw;
+  const active = schemas.find((section) => section.name === params?.schema)?.name ?? schemas[0]?.name ?? "";
 
   function applySpecSnapshot(body: AgentConfigResponse, replaceSections: string[] = [], forceRaw = false) {
     setConfig(body);
@@ -308,12 +309,6 @@ export function OrchestrationSection() {
     } else {
       setLocalRaw(configBody.yaml);
     }
-    const hashMatch = window.location.hash.match(/^#settings-orchestration-schema-(.+)$/);
-    const requested = hashMatch?.[1];
-    setActive((current) => {
-      if (requested && schemaBody.sections.some((item) => item.name === requested)) return requested;
-      return current || schemaBody.sections[0]?.name || "";
-    });
   }
 
   // Reload the spec when mounted (e.g., returning from another Settings section) without discarding dirty drafts.
@@ -323,15 +318,7 @@ export function OrchestrationSection() {
         setError(reason instanceof Error ? reason.message : String(reason)),
       );
     }, 0);
-    function onHashChange() {
-      const match = window.location.hash.match(/^#settings-orchestration-schema-(.+)$/);
-      if (match?.[1]) setActive(match[1]);
-    }
-    window.addEventListener("hashchange", onHashChange);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("hashchange", onHashChange);
-    };
+    return () => window.clearTimeout(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   function change(path: (string | number)[], value: unknown) {
@@ -475,7 +462,7 @@ export function OrchestrationSection() {
                       ? "bg-primary text-on-primary"
                       : "bg-surface-soft text-ink hover:bg-canvas border border-hairline/70"
                   }`}
-                  onClick={() => setActive(section.name)}
+                  onClick={() => setParam?.("schema", section.name)}
                 >
                   <span>{section.title}</span>
                   {status?.default_changed && (
