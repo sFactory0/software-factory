@@ -487,10 +487,13 @@ entries:
   - id: ui-settings-shell-components
     name: Factory Settings shell components
     kind: component-family
-    summary: "The Factory Settings view, sidebar, section navigation, section registry and draft store that keep each section's unsaved edits."
+    summary: "The Factory Settings view, sidebar, search (results, keyboard, and runtime index), section navigation, section registry and draft store that keep each section's unsaved edits."
     code:
       - "dashboard/apps/web/components/settings/settings-view.tsx"
       - "dashboard/apps/web/components/settings/settings-sidebar.tsx"
+      - "dashboard/apps/web/components/settings/settings-search.ts"
+      - "dashboard/apps/web/components/settings/settings-search-field.tsx"
+      - "dashboard/apps/web/components/settings/host-defaults-model.ts"
       - "dashboard/apps/web/components/settings/section-nav.tsx"
       - "dashboard/apps/web/components/settings/sections.ts"
       - "dashboard/apps/web/components/settings/settings-drafts.tsx"
