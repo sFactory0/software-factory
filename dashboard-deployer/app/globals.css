@@ -49,3 +49,9 @@
     top: env(safe-area-inset-top);
   }
 }
+
+/* Factory Settings search: the card or field a result opened rings briefly, then the ring fades out. */
+.settings-arrival {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 55%, transparent);
+  transition: box-shadow 400ms ease-out;
+}

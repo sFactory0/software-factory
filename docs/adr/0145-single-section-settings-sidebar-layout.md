@@ -36,3 +36,13 @@ Provider Sign-ins were the one credential area outside Factory Settings. Operato
 5. **Search.** The sidebar indexes each Provider tab and its Sign-ins, so Provider names and "device sign-in" reach **Providers** directly.
 
 The separate [ADR 0125](0125-merge-provider-sign-ins-into-providers.md) amendment records the changed route; the Sign-in model, reservations, and credential scopes there stand.
+
+## Amendment: Search results, keyboard, and arrival (2026-12-17)
+
+**Status**: Accepted and implemented. Extends decision 3 (sidebar search and mobile navigation) and decision 4 (URL deep-linking). The two-pane layout, draft preservation, and independent Save actions stand. A modal command palette was considered and rejected: results stay in the page the operator is already reading.
+
+1. **Results in the panel.** While the query is non-empty, `#settings-panel` lists matches across all sections, grouped as `Group → Section` with each entry's label and description. A section whose heading alone matches is one result. Opening a result clears the query. The active section stays mounted but hidden (React `Activity`), so card-level inputs keep what was typed during a search.
+2. **Mobile and keyboard.** Below 768px the search box sits above the section picker. `/` or Cmd/Ctrl+K focuses the box unless focus is already in a text field. In the box, ArrowUp and ArrowDown move the highlighted result and wrap, Enter opens it, and Escape clears the query.
+3. **Sub-tab parameters.** An entry names the sub-tab that holds it: `provider` (Provider account tabs), `schema` (Orchestration Spec schema tabs, now selected through the URL as Providers already was), and `sandbox` (the Host Defaults sandbox type). Opening an entry writes those parameters and its anchor, such as `/settings?section=providers&provider=claude#provider-tab-claude`. Legacy `#settings-*` anchors take their parameters from the registry.
+4. **Arrival.** The target scrolls to the middle of the viewport and rings briefly (`.settings-arrival`). Arrival retries for about three seconds, which covers a sub-tab that renders after the jump.
+5. **Complete index.** The static registry adds **Factory Host** and **Staging key**, and a rendered-container test fails when a settings card is neither indexed nor a section root. At runtime the index adds loaded Host Defaults rows (sandbox resources carry their type) and Orchestration Spec sections and object fields. Each field has a stable element id, `settings-orchestration-field-<section>-<path>`. Array items and dynamic maps are not indexed. The schema loads on the first search. The backend declares six Orchestration Spec sections (`t3`, `models`, `writing_model`, `fallback`, `prompts`, `opencode`), so there is no Subagents section to index.

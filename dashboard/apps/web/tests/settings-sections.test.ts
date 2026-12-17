@@ -16,7 +16,10 @@ import {
   filterSettingsSections,
   resolveSectionFromHash,
   resolveSettingsSection,
+  searchSettings,
+  settingsHashParams,
   settingsSectionHref,
+  settingsSubTabParams,
 } from "@/components/settings/sections";
 import { SettingsSidebar } from "@/components/settings/settings-sidebar";
 import { createDashboard } from "@/lib/dashboard";
@@ -134,8 +137,10 @@ describe("Factory Settings section registry, routing, and search", () => {
   it("filters sections and sub-entries by keywords", () => {
     expect(filterSettingsSections("")).toHaveLength(11);
     const ssh = filterSettingsSections("ssh key");
-    expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults"]);
+    expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults", "connections"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
+    // The Factory Host card is also an SSH host that takes a private key.
+    expect(ssh[1].matchingEntries.map((e) => e.id)).toEqual(["settings-factory-host"]);
 
     const tunnel = filterSettingsSections("tunnel");
     expect(tunnel.map((r) => r.section.id)).toEqual(["connections"]);
@@ -171,8 +176,9 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(workspace[4].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
 
     const combined = filterSettingsSections("host ssh");
-    expect(combined.map((r) => r.section.id)).toEqual(["host-defaults", "devices"]);
+    expect(combined.map((r) => r.section.id)).toEqual(["host-defaults", "connections", "devices"]);
     expect(combined[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
+    expect(combined[1].matchingEntries.map((e) => e.id)).toEqual(["settings-factory-host"]);
 
     expect(filterSettingsSections("nonexistent-xyz")).toEqual([]);
   });
@@ -254,7 +260,9 @@ describe("Factory Settings single-section layout", () => {
       }),
     );
     expect(filtered).toContain("Sandbox SSH public key");
-    expect(filtered).not.toContain('id="settings-nav-connections"');
+    expect(filtered).not.toContain('id="settings-nav-prompts"');
+    expect(filtered).toContain('id="settings-nav-connections"');
+    expect(filtered).toContain("Factory Host");
     expect(filtered).toContain("Workspace · General");
 
     const tree = SettingsSidebar({
@@ -359,5 +367,89 @@ describe("Host Defaults section", () => {
     expect(html).toContain('href="/settings?section=providers&amp;provider=opencode"');
     expect(html).toContain("Open Exa API keys");
     expect(html).toContain("Open Context7 dashboard");
+  });
+});
+
+describe("Factory Settings search: deep links and index completeness", () => {
+  const entries = () => SETTINGS_SECTIONS.flatMap((section) => section.entries);
+
+  it("opens a Provider account and an Orchestration schema tab through their own query parameters", () => {
+    const claude = entries().find((entry) => entry.id === "provider-tab-claude");
+    expect(settingsSectionHref("providers", claude?.id, claude?.params)).toBe(
+      "/settings?section=providers&provider=claude#provider-tab-claude",
+    );
+    const models = entries().find((entry) => entry.id === "settings-orchestration-schema-models");
+    expect(settingsSectionHref("orchestration", models?.id, models?.params)).toBe(
+      "/settings?section=orchestration&schema=models#settings-orchestration-schema-models",
+    );
+    expect(settingsSubTabParams(new URLSearchParams("section=providers&provider=claude&schema=models"))).toEqual({
+      provider: "claude",
+      schema: "models",
+    });
+    expect(settingsHashParams("settings-orchestration-schema-fallback")).toEqual({ schema: "fallback" });
+  });
+
+  it("gives every Provider tab and every Orchestration schema tab the parameter that selects it", () => {
+    for (const entry of entries()) {
+      const provider = entry.id.match(/^provider-tab-(.+)$/)?.[1];
+      if (provider) expect(entry.params).toEqual({ provider });
+      const schema = entry.id.match(/^settings-orchestration-schema-(.+)$/)?.[1];
+      if (schema) expect(entry.params).toEqual({ schema });
+    }
+  });
+
+  it("finds Factory Host and Staging key under Connections and links to their cards", () => {
+    expect(resolveSectionFromHash("#settings-factory-host")).toBe("connections");
+    expect(resolveSectionFromHash("#settings-staging-key")).toBe("connections");
+    expect(searchSettings("staging key").map((result) => result.href)).toEqual([
+      "/settings?section=connections#settings-staging-key",
+    ]);
+    expect(searchSettings("factory host").map((result) => result.href)).toContain(
+      "/settings?section=connections#settings-factory-host",
+    );
+  });
+
+  it("returns a Provider tab with its tab link, and section-level results for a matched group", () => {
+    expect(searchSettings("claude").map((result) => result.href)).toContain(
+      "/settings?section=providers&provider=claude#provider-tab-claude",
+    );
+    expect(searchSettings("integrations").map((result) => [result.sectionId, result.entry])).toEqual([
+      ["connections", null],
+      ["devices", null],
+      ["providers", null],
+      ["model-fallback", null],
+      ["quota-refresher", null],
+    ]);
+    expect(searchSettings("integrations")[0]).toMatchObject({ href: "/settings?section=connections" });
+    expect(searchSettings("   ")).toEqual([]);
+  });
+
+  it("indexes every settings container the page renders, or reaches it as a section", () => {
+    // Section roots open their section; the page layout and read-only status panels are not search targets.
+    const sectionRoots = new Set([
+      "settings-general",
+      "settings-prompts",
+      "settings-orchestration-structured",
+      "settings-host-defaults",
+      "settings-connections",
+      "settings-devices",
+      "settings-providers",
+      "settings-model-fallback",
+      "settings-quota-refresher",
+      "settings-deployment",
+      "settings-backup-transfer",
+    ]);
+    // Layout wrappers, read-only status panels, and the OpenCode Go pointer inside its card (the card's entry leads there).
+    const notSearchable = new Set(["settings-panel", "settings-apply-results", "settings-opencode-go"]);
+    const indexed = new Set(entries().map((entry) => entry.id));
+    const unindexed: string[] = [];
+    for (const section of SETTINGS_SECTIONS) {
+      const html = render(freshHost(), { section: section.id });
+      for (const match of html.matchAll(/<(?:section|div)\b[^>]*\sid="(settings-[\w-]+)"/g)) {
+        const id = match[1];
+        if (!indexed.has(id) && !sectionRoots.has(id) && !notSearchable.has(id)) unindexed.push(`${section.id}: ${id}`);
+      }
+    }
+    expect(unindexed).toEqual([]);
   });
 });
