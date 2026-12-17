@@ -151,9 +151,9 @@ export function isEditableElement(element: { tagName?: string; isContentEditable
   return ["INPUT", "TEXTAREA", "SELECT"].includes((element.tagName ?? "").toUpperCase());
 }
 
-/** Focuses the search field for the current layout: the sidebar field at 768px and wider, the mobile field below it. */
+/** Focuses the search field for the current layout: the sidebar field at 1280px and wider, the compact field below it. */
 export function focusSettingsSearch(): void {
-  const wide = typeof window.matchMedia === "function" && window.matchMedia("(min-width: 768px)").matches;
+  const wide = typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1280px)").matches;
   const field = document.getElementById(wide ? "settings-search" : "settings-mobile-search");
   if (field instanceof HTMLInputElement) {
     field.focus();

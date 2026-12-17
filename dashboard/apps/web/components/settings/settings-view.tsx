@@ -221,7 +221,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
   };
 
   return (
-    <div className="flex flex-col md:flex-row gap-5 lg:gap-6 items-start max-w-6xl">
+    <div className="flex flex-col xl:flex-row gap-5 xl:gap-6 items-start max-w-6xl">
       <SettingsSidebar
         activeId={activeId}
         searchQuery={searchQuery}
