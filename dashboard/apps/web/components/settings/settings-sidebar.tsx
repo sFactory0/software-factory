@@ -60,14 +60,19 @@ export function SettingsSidebar({
 
   return (
     <>
-      {/* Mobile compact section selector (< 768px) */}
-      <div className="md:hidden bg-surface-soft border border-hairline rounded-2xl p-4 space-y-3">
+      {/*
+        Compact header and section selector below xl (< 1280px). They are direct children of the settings layout,
+        so the selector stays pinned under the Factory Dashboard header while a long section scrolls.
+      */}
+      <div className="xl:hidden w-full bg-surface-soft border border-hairline rounded-2xl p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-base font-bold tracking-tight text-ink">Factory Settings</h2>
           <span className="text-xs text-muted">
             Last saved: <span className="text-ink">{lastSavedText}</span>
           </span>
         </div>
+      </div>
+      <div className="xl:hidden sticky top-[var(--shell-header-h,4.5rem)] z-20 w-full bg-canvas/95 backdrop-blur">
         <select
           id="settings-mobile-section"
           aria-label="Settings section"
@@ -90,10 +95,10 @@ export function SettingsSidebar({
         </select>
       </div>
 
-      {/* Desktop left settings sidebar (>= 768px) */}
+      {/* Desktop left settings sidebar (>= 1280px), pinned under the header and scrollable on short screens */}
       <aside
         aria-label="Factory Settings navigation"
-        className="hidden md:flex md:flex-col w-64 lg:w-72 shrink-0 bg-surface-soft border border-hairline rounded-2xl p-4 shadow-sm space-y-4 md:sticky md:top-20"
+        className="hidden xl:flex xl:flex-col xl:w-64 shrink-0 bg-surface-soft border border-hairline rounded-2xl p-4 shadow-sm space-y-4 xl:sticky xl:top-[var(--shell-header-h,4.5rem)] xl:max-h-[calc(100vh_-_var(--shell-header-h,4.5rem)_-_2rem)] xl:overflow-y-auto"
       >
         <div className="space-y-0.5">
           <h2 className="text-lg font-bold tracking-tight text-ink">Factory Settings</h2>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -15,6 +15,9 @@ import {
   FlaskConical,
   Inbox,
   Layers,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   PenLine,
   Plus,
   Rocket,
@@ -34,6 +37,7 @@ import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
 import { useDecisions, useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useFactoryVersions } from "@/hooks/use-factory-versions";
+import { windowBrowser } from "@/lib/dashboard/browser";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const EXTERNAL_LINK_ICONS = {
@@ -41,6 +45,32 @@ const EXTERNAL_LINK_ICONS = {
   deployer: Rocket,
   docs: BookOpen,
 } as const;
+
+/**
+ * Per-viewer preference: whether the desktop section sidebar shows labels from lg up. Expanded unless the
+ * viewer chose the icon rail. A choice made in this page view wins even when storage is blocked.
+ */
+const NAV_EXPANDED_STORAGE_KEY = "factory-dashboard-nav-expanded";
+let navExpandedChoice: boolean | null = null;
+const navExpandedListeners = new Set<() => void>();
+
+function subscribeNavExpanded(listener: () => void) {
+  navExpandedListeners.add(listener);
+  return () => {
+    navExpandedListeners.delete(listener);
+  };
+}
+
+function readNavExpanded(): boolean {
+  if (navExpandedChoice !== null) return navExpandedChoice;
+  return windowBrowser.storage.get(NAV_EXPANDED_STORAGE_KEY) !== "false";
+}
+
+function writeNavExpanded(expanded: boolean) {
+  navExpandedChoice = expanded;
+  windowBrowser.storage.set(NAV_EXPANDED_STORAGE_KEY, String(expanded));
+  navExpandedListeners.forEach((listener) => listener());
+}
 
 interface DashboardShellProps {
   children: ReactNode;
@@ -75,6 +105,12 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const [servicesMenuOpen, setServicesMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const servicesMenuRef = useRef<HTMLDivElement | null>(null);
+  // The mobile section drawer remembers the route it opened on, so following a link or using Back closes it.
+  const [navOpenedPath, setNavOpenedPath] = useState<string | null>(null);
+  const navOpen = navOpenedPath === pathname;
+  // Desktop only: labels shown on large screens; the rail (icons only) is used otherwise.
+  const navExpanded = useSyncExternalStore(subscribeNavExpanded, readNavExpanded, () => true);
+  const headerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     function handleOutsidePointer(evt: PointerEvent) {
@@ -90,6 +126,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
       if (evt.key === "Escape") {
         setProfileMenuOpen(false);
         setServicesMenuOpen(false);
+        setNavOpenedPath(null);
       }
     }
     document.addEventListener("pointerdown", handleOutsidePointer);
@@ -98,6 +135,21 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
       document.removeEventListener("pointerdown", handleOutsidePointer);
       document.removeEventListener("keydown", handleKeyDown);
     };
+  }, []);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    // The sticky sidebars pin just below the header, whose height changes with the viewport width.
+    const publishHeaderOffset = () => {
+      const top = parseFloat(getComputedStyle(header).top) || 0;
+      document.documentElement.style.setProperty("--shell-header-h", `${top + header.offsetHeight}px`);
+    };
+    publishHeaderOffset();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(publishHeaderOffset);
+    observer.observe(header);
+    return () => observer.disconnect();
   }, []);
 
   const hasBackendCommit = Boolean(version?.commit_short && version.commit_short !== "unknown");
@@ -142,12 +194,35 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
     { href: "/settings", label: "Settings", count: null, Icon: Settings, id: "nav-tab-settings" },
   ];
 
+  const showToolbar = !isAutomationRoute && (!pathname.startsWith("/settings") || pathname.startsWith("/sandboxes"));
+  const navClassName = [
+    // Below md the sections are a slide-over drawer, shown only when opened from the header.
+    "fixed top-[env(safe-area-inset-top)] bottom-0 left-0 z-50 w-[min(18rem,85vw)] flex flex-col gap-1 overflow-y-auto overscroll-contain bg-surface-soft border-r border-hairline p-3 shadow-xl transition-[transform,visibility] duration-200",
+    navOpen ? "translate-x-0 visible" : "-translate-x-full invisible",
+    // From md up the sections are a sticky sidebar beneath the header: an icon rail, widened on large screens when expanded.
+    "md:inset-auto md:top-[var(--shell-header-h,4.5rem)] md:sticky md:z-10 md:h-[calc(100vh_-_var(--shell-header-h,4.5rem))] md:w-14 md:shrink-0 md:translate-x-0 md:visible md:rounded-2xl md:border md:p-2 md:shadow-sm",
+    navExpanded ? "lg:w-56" : "",
+  ].join(" ");
+  const railJustify = navExpanded ? "md:justify-center lg:justify-between" : "md:justify-center";
+
+  const toggleNavExpanded = () => writeNavExpanded(!navExpanded);
+
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-clip">
-      <header data-dashboard-header className="border-b border-hairline bg-surface-soft/95 backdrop-blur sticky top-0 z-30">
+      <header ref={headerRef} data-dashboard-header className="border-b border-hairline bg-surface-soft/95 backdrop-blur sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:py-2.5 flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between xl:gap-3">
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setNavOpenedPath(navOpen ? null : pathname)}
+                aria-label={navOpen ? "Close navigation" : "Open navigation"}
+                aria-expanded={navOpen}
+                aria-controls="dashboard-nav"
+                className="md:hidden inline-flex h-8 w-8 sm:h-9 sm:w-9 flex-shrink-0 items-center justify-center rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-ink transition-colors"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
               <Link
                 href="/"
                 className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg bg-primary flex-shrink-0 flex items-center justify-center font-bold text-on-primary shadow-sm"
@@ -431,12 +506,45 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
         </div>
       )}
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
-        <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
-          <nav
-            aria-label="Dashboard sections"
-            className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 bg-surface-soft p-1.5 sm:p-1 rounded-xl border border-hairline w-full"
-          >
+      <div className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 flex items-start gap-4 lg:gap-6">
+        {navOpen && (
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setNavOpenedPath(null)}
+            className="fixed inset-0 z-40 bg-ink/40 md:hidden"
+          />
+        )}
+
+        <nav id="dashboard-nav" aria-label="Dashboard sections" className={navClassName}>
+          <div className={`flex items-center justify-between gap-2 mb-1 ${railJustify}`}>
+            <span
+              className={`px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted ${
+                navExpanded ? "md:sr-only lg:not-sr-only" : "md:sr-only"
+              }`}
+            >
+              Sections
+            </span>
+            <button
+              type="button"
+              onClick={() => setNavOpenedPath(null)}
+              aria-label="Close navigation"
+              className="md:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-surface-card/60"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleNavExpanded}
+              aria-label={navExpanded ? "Collapse sidebar to icons" : "Show sidebar labels"}
+              title={navExpanded ? "Collapse sidebar to icons" : "Show sidebar labels"}
+              className="hidden lg:inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:text-ink hover:bg-surface-card/60"
+            >
+              {navExpanded ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-0.5">
             {navItems.map(({ href, label, count, Icon, id }) => {
               const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (
@@ -444,32 +552,45 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                   key={href}
                   id={id}
                   href={href}
-                  className={`px-2.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center justify-center sm:justify-start gap-1.5 min-w-0 whitespace-nowrap ${
+                  title={count !== null ? `${label} (${count})` : label}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setNavOpenedPath(null)}
+                  className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors min-w-0 whitespace-nowrap md:justify-center ${
+                    navExpanded ? "lg:justify-start" : ""
+                  } ${
                     active
                       ? "bg-primary text-on-primary shadow-xs"
                       : "text-muted hover:text-ink hover:bg-surface-card/60"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
-                  <span className="truncate">{label}</span>
-                  {count !== null && <span
-                    className={`ml-0.5 px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-xs rounded-full flex-shrink-0 ${
-                      active
-                        ? "bg-on-primary/20 text-on-primary"
-                        : href === "/decisions" && count > 0
-                          ? "bg-warning/20 text-warning font-semibold"
-                          : "bg-surface-card text-muted"
-                    }`}
-                  >
-                    {count}
-                  </span>}
+                  <Icon className="w-4 h-4 flex-shrink-0" />
+                  <span className={`truncate ${navExpanded ? "md:sr-only lg:not-sr-only" : "md:sr-only"}`}>
+                    {label}
+                  </span>
+                  {count !== null && (
+                    <span
+                      className={`ml-auto px-2 py-0.5 text-xs rounded-full flex-shrink-0 ${
+                        navExpanded ? "md:hidden lg:inline" : "md:hidden"
+                      } ${
+                        active
+                          ? "bg-on-primary/20 text-on-primary"
+                          : href === "/decisions" && count > 0
+                            ? "bg-warning/20 text-warning font-semibold"
+                            : "bg-surface-card text-muted"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
                 </Link>
               );
             })}
-          </nav>
+          </div>
+        </nav>
 
-          {!isAutomationRoute && (!pathname.startsWith("/settings") || pathname.startsWith("/sandboxes")) && (
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full xl:w-auto">
+        <main className="flex-1 min-w-0">
+          {showToolbar && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 sm:gap-3 w-full mb-5 sm:mb-6">
               {!pathname.startsWith("/settings") && (
                 <div className="relative w-full sm:w-64">
                   <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-soft pointer-events-none" />
@@ -505,10 +626,10 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               )}
             </div>
           )}
-        </div>
 
-        {children}
-      </main>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

@@ -277,7 +277,7 @@ entries:
   - id: ui-factory-shell
     name: Factory Dashboard shell
     kind: shell
-    summary: "The root layout, header with page navigation, search, service links and install affordance, the PWA manifest, icons and offline service worker, and the Basic-auth middleware that wrap every Factory Dashboard page."
+    summary: "The root layout, header, the sticky section sidebar (icon rail, labels from lg, drawer below md) with page navigation, search, service links and install affordance, the PWA manifest, icons and offline service worker, and the Basic-auth middleware that wrap every Factory Dashboard page."
     code:
       - "dashboard/apps/web/app/layout.tsx"
       - "dashboard/apps/web/components/dashboard-shell.tsx"

@@ -1,6 +1,6 @@
 # Single-Section Settings Sidebar Layout
 
-**Status**: Accepted and implemented. Amends [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (decision 14: Factory Settings layout), [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md), [ADR 0127](0127-configurable-quota-refresher-settings.md), [ADR 0128](0128-editable-issue-improvement-prompt.md), and [ADR 0132](0132-settings-export-and-credentials-transfer.md) for section layout and navigation. The [Providers amendment](#amendment-providers-section-2026-12-08) below adds the Providers section.
+**Status**: Accepted and implemented. Amends [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (decision 14: Factory Settings layout), [ADR 0123](0123-scratchpad-issue-selection-and-work-on-issues-template.md), [ADR 0127](0127-configurable-quota-refresher-settings.md), [ADR 0128](0128-editable-issue-improvement-prompt.md), and [ADR 0132](0132-settings-export-and-credentials-transfer.md) for section layout and navigation. The [Providers amendment](#amendment-providers-section-2026-12-08) below adds the Providers section. The [shell sidebar amendment](#amendment-shell-section-sidebar-2026-12-17) below moves the top-level tabs out of the horizontal bar and amends decision 1.
 
 Factory Settings previously stacked all four sections (`General`, `Connections`, `Quota Refresher`, and `Backup and Transfer`) on one long vertical page with anchor jump links, and bundled `Writing Model`, `Default Repository`, both prompts, and `Host defaults` (with two separate save flows) under `General`. Operators only want to see and work within one section at a time, using a grouped sidebar navigation pattern modeled on T3 Code's settings layout.
 
@@ -36,3 +36,17 @@ Provider Sign-ins were the one credential area outside Factory Settings. Operato
 5. **Search.** The sidebar indexes each Provider tab and its Sign-ins, so Provider names and "device sign-in" reach **Providers** directly.
 
 The separate [ADR 0125](0125-merge-provider-sign-ins-into-providers.md) amendment records the changed route; the Sign-in model, reservations, and credential scopes there stand.
+
+## Amendment: Shell section sidebar (2026-12-17)
+
+**Status**: Accepted and implemented. Amends decision 1 (shell framing). Decisions 2 to 6 stand: the grouped Settings sidebar, search, deep-linking, draft preservation, and independent Save actions are unchanged.
+
+The twelve top-level tabs sat in a horizontal bar inside the page, so an operator scrolled back to the top of a tall section such as Connections or Orchestration to reach `Quotas`, `Usage`, or any other tab. Decision 1's "seven-tab navigation bar" is replaced by the following.
+
+1. **One sticky sidebar on every Factory Dashboard page.** The twelve tabs move into a single `<nav>` beside the page content, pinned below the header and scrollable on its own on short screens. The page toolbar (the app filter and Launch Sandbox) stays at the top of the page content.
+2. **Icon rail, then labels.** From `md` the sidebar is an icon rail. Each tab keeps its name as a tooltip and for screen readers. From `lg` the labels show, and a control collapses the sidebar back to the rail. The choice is a per-viewer preference kept in browser storage, and it is not shared between viewers.
+3. **Drawer below `md`.** A menu button in the header opens the same `<nav>` as a slide-over drawer. It closes when a link is followed, on Escape, or from the backdrop. The sections exist once in the DOM, so each tab keeps a single `nav-tab-*` identifier.
+4. **Factory Settings beside the shell sidebar from `xl`.** Below `xl` the section picker (`#settings-mobile-section`) is a sticky bar beneath the header, so a long section can switch sections without scrolling up. From `xl` the Settings sidebar sits beside the shell sidebar, pinned and scrollable. Below `xl` it is not shown, so the shell rail and the settings forms keep enough width at `md` and `lg`.
+5. **Header height is published once.** The header writes its height to `--shell-header-h` on the document, and every sticky sidebar offsets from that value. This keeps the offsets right at each width and in the installed PWA's safe area ([ADR 0213](0213-factory-dashboard-installs-as-a-pwa.md)).
+
+**Considered options.** Repeating the tabs inside `/settings` only was rejected, because it fixes one page and leaves the others. Merging the eleven Settings sections into the shell sidebar was rejected, because it makes a 23-item column with two levels.
