@@ -126,6 +126,8 @@ export const SandboxContextResponseSchema = z.object({
   inspected_from: z.string().nullable().optional(),
   workstation: z
     .object({
+      json_path: z.string().nullable().optional(),
+      markdown_path: z.string().nullable().optional(),
       document: z.record(z.string(), z.unknown()).nullable().optional(),
       markdown: z.string().nullable().optional(),
       error: z.string().nullable().optional(),

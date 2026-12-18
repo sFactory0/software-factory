@@ -172,6 +172,8 @@ export function orientationSections(report: JsonObject): DetailSection[] {
   const ports = Object.entries(asObject(launch.ports)).map(([name, value]) => `${name}=${String(value)}`);
   const modal = asText(python.modal);
   const storagePath = asText(storage.path);
+  const storagePresent = asFlag(storage.present);
+  const storageState = storagePresent === null ? "unknown" : storagePresent ? "present" : "absent";
   const sections: DetailSection[] = [
     {
       title: "Sandbox",
@@ -238,10 +240,7 @@ export function orientationSections(report: JsonObject): DetailSection[] {
       title: "Persistence",
       rows: [
         field("T3 usage", asText(persistence.t3_usage)),
-        field(
-          "T3 storage",
-          storagePath ? `${storagePath} (${asFlag(storage.present) ? "present" : "absent"})` : null,
-        ),
+        field("T3 storage", storagePath ? `${storagePath} (${storageState})` : null),
         field("Snapshot resumed", yesNo(asFlag(persistence.snapshot_resumed))),
       ],
       notes: asList(persistence.boundaries),
