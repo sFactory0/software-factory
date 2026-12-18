@@ -30,6 +30,7 @@ _POLICY_TAIL = """
       - {host: %(host)s, port: 443, protocol: rest, enforcement: enforce, access: read-write}
     binaries:
       - {path: /usr/local/bin/git-credential-factory}
+      - {path: /usr/local/bin/gh}
       - {path: /usr/bin/python3}
       - {path: /usr/bin/python3.12}
 """

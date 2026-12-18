@@ -85,7 +85,7 @@ entries:
     name: GitHub App Launch Capability and runtime tokens
     kind: scoped-credential
     summary: "The Factory-owned GitHub Organization Connection's runtime token provider and one-repository Launch Capability exchanged by every Development Sandbox Backend (Modal, OpenShell, Docker Cloud) for short-lived installation tokens; the App private key stays on the Factory Host."
-    code: [sandboxes/sandbox/github_app/, sandboxes/shared/git_credential_factory.py, sandboxes/sandbox/host_config/_github_app_verify.py, "sandboxes/sandbox/github_app/_flows.py", "sandboxes/sandbox/github_app/_runtime.py", "sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_modal.py"]
+    code: [sandboxes/sandbox/github_app/, sandboxes/shared/git_credential_factory.py, sandboxes/shared/factory_github_access.py, sandboxes/shared/factory_gh.py, sandboxes/sandbox/host_config/_github_app_verify.py, "sandboxes/sandbox/github_app/_flows.py", "sandboxes/sandbox/github_app/_runtime.py", "sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_modal.py"]
     docs: [docs/guides/control-plane.md, docs/reference/environment.md, docs/guides/cli.md, "docs/reference/credentials.md"]
     adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219"]
     terms: [GitHub App Access, Launch Capability, Development Sandbox, "GitHub Organization Connection"]

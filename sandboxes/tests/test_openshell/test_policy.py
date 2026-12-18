@@ -52,6 +52,7 @@ def test_policy_keeps_the_factory_host_capability_tail():
     assert factory["endpoints"][0]["host"] == "factory.example.com"
     assert {entry["path"] for entry in factory["binaries"]} >= {
         "/usr/local/bin/git-credential-factory",
+        "/usr/local/bin/gh",
         "/usr/bin/python3",
         "/usr/bin/python3.12",
     }
