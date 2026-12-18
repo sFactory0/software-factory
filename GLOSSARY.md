@@ -426,7 +426,7 @@ The one OCI image built from the Image Manifest for Modal, Docker Cloud, and Ope
 _Avoid_: OpenShell image, Sandbox image, device build, build context
 
 **GitHub App Access**:
-The repository-scoped access path powered by a Factory's **GitHub Organization Connection**: a Development Sandbox receives a **Launch Capability**, not a token, and the Git credential helper exchanges it for a one-hour `contents: write` installation token scoped to one repository. The App private key stays on the Factory Host; a push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202, ADR 0219).
+The repository-scoped access path powered by a Factory's **GitHub Organization Connection**: a Development Sandbox receives a **Launch Capability**, not a token, and the Git credential helper and the `gh` command exchange it for a one-hour installation token scoped to one repository, with `contents`, `issues`, and `pull_requests` write access. The App private key stays on the Factory Host; a push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202, ADR 0219).
 _Avoid_: Sandbox token, repository PAT, inherited device credential
 
 **Launch Capability**:
