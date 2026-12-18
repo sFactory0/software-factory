@@ -72,7 +72,8 @@ on every commit; this amendment keeps the one-button outcome while making artifa
     deployment workers already use ([ADR 0112](0112-factory-host-deployment-backend.md)). Its compose file and script
     come from the pinned commit. HTTP containers still receive no host credential and no Docker socket.
 15. **One bootstrap.** Installing this mechanism the first time needs
-    `modal-sandbox infra deployment-backend upgrade --commit <sha>` from the operator's machine or the Factory Host,
+    `modal-sandbox infra deployment-backend upgrade --commit <sha>` from the Factory Host or a
+    factory-repository Development Sandbox through the Factory Host ([ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)),
     because the running Deployment Backend cannot hand off yet. After that, routine upgrades need no CLI step. The CLI
     remains for bootstrap and recovery.
 16. **Recovery.** If the Factory Host restarts during a handoff, the handoff stays visible and claims stay paused.

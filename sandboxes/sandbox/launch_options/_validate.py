@@ -51,6 +51,14 @@ def validate_options(
         for reference in references:
             if reference not in names:
                 raise ValueError(f"launch option {option.name!r} refers to unknown option {reference!r}")
+        if option.choices:
+            if option.kind != "value":
+                raise ValueError(f"launch option {option.name!r}: choices need a value option")
+            _unique(f"choice of {option.name!r}", [value for value, _ in option.choices])
+            if any(not value or not label for value, label in option.choices):
+                raise ValueError(f"launch option {option.name!r}: every choice needs a value and a label")
+            if option.default is not None and option.default not in {value for value, _ in option.choices}:
+                raise ValueError(f"launch option {option.name!r}: default {option.default!r} is not one of its choices")
         for var in option.env:
             if sum((var.value is not None, var.option is not None, var.instance_name)) != 1:
                 raise ValueError(f"launch option {option.name!r}: env {var.name} needs exactly one source")
@@ -105,12 +113,17 @@ def validate_stage_files(options: Sequence[LaunchOption | UnconditionalEffect], 
         raise ValueError(f"startup.d holds scripts no launch option declares: {sorted(found - declared)}")
 
 
+_BACKENDS = frozenset({"modal", "openshell", "docker"})
+
+
 def _validate_dashboard(options: Sequence[LaunchOption], names: set[str]) -> None:
     orders: list[int] = []
     for option in options:
         dash = option.dashboard
         if dash is None:
             raise ValueError(f"launch option {option.name!r}: dashboard control metadata is required")
+        if set(dash.backends) - _BACKENDS:
+            raise ValueError(f"launch option {option.name!r}: dashboard backends {sorted(set(dash.backends) - _BACKENDS)} are unknown")
         if not dash.label:
             raise ValueError(f"launch option {option.name!r}: dashboard label is required")
         if dash.fresh not in ("editable", "hidden"):

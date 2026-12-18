@@ -95,6 +95,8 @@ export function buildBackendOptionPayload(
   backendDevice: string,
 ): LaunchOptionValues {
   const payload = buildFreshOptionPayload(values, mode);
+  // A Docker Cloud size applies only to a Docker launch; a size chosen before switching backend is not sent.
+  if (backend !== "docker") payload.docker_size = null;
   if (backend === "openshell" || backend === "docker") {
     payload.vm = false;
     payload.memory = null;
@@ -770,7 +772,7 @@ function FreshSandboxModalContent({
               onChange={setOptionValues}
             />
 
-            {!nonModalBackend && t3Connect.status === "signed_in" && (
+            {!openShell && t3Connect.status === "signed_in" && (
               <label className="flex items-start gap-2 rounded-lg border border-hairline bg-surface-soft px-3 py-2.5 text-xs text-body">
                 <input type="checkbox" checked={t3ConnectRequested} onChange={(event) => setT3ConnectChoice(event.currentTarget.checked)} />
                 <span><span className="font-medium text-ink">Link to T3 Connect</span><span className="block text-muted">Request an account link when this sandbox starts.</span></span>

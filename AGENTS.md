@@ -31,7 +31,7 @@ The subsystems (Execution Plane, Factory Dashboard, Deployment Backend, Deployme
 
 ## Rules
 
-- Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. Staged and Live deploys run only from the operator machine or the Factory Host.
+- Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. Staged and Live deploys run only on the Factory Host or from a factory-repository Development Sandbox through the Factory Host.
 - A Development Sandbox has four contexts that must not be conflated: the Sandbox Virtualenv and main checkout (`/root/software-factory`), the T3 Worktree a conversation edits, the image it was launched from, and the Factory Host.
 - Access is not inherited. The Workstation Context (`/etc/factory/workstation.json`) states what a sandbox itself may reach. A credential the Dashboard delivered is a launch-time copy: refresh it in Factory Settings > Connections and relaunch.
 - A problem that is likely to recur: ask the operator "Should we modify the codebase?" (VISION principle 8). When you stop to ask or propose a patch, use the `grill-with-docs` format (principle 9). Operator decisions are taken in the Factory Dashboard, not in a sandbox or at a command line (principle 11).

@@ -405,7 +405,7 @@ describe("@dashboard/types Zod contracts", () => {
   });
 
   it("derives fresh and snapshot dialog options and validates SnapshotLaunchConfig restorability", () => {
-    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["backend", "backend_device", "profile", "full_clone", "vm", "memory"]);
+    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["backend", "backend_device", "docker_size", "profile", "full_clone", "vm", "memory"]);
     expect(SNAPSHOT_EDITABLE_OPTIONS.map((o) => o.name)).toEqual(["profile"]);
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toEqual(RETAINED_LAUNCH_OPTION_NAMES);
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toContain("modal");

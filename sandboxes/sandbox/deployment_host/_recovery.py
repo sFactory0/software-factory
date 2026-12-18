@@ -40,8 +40,9 @@ def _dashboard_state(values: dict[str, str], commit: str, *, runtime=None) -> tu
     if backend.get("dirty") or not backend.get("maintenance_tracking"):
         state = "a dirty working tree" if backend.get("dirty") else "maintenance tracking disabled"
         raise RuntimeError(
-            f"Factory Backend reports {state}; deploy it cleanly from the operator machine or Factory Host "
-            f"with `modal-sandbox infra dashboard --commit {commit}` before recovering."
+            f"Factory Backend reports {state}; deploy it cleanly on the Factory Host or from a factory-repository "
+            f"Development Sandbox through the Factory Host with `modal-sandbox infra dashboard --commit {commit}` "
+            f"before recovering."
         )
     # The apex is the Vercel dashboard (ADR 0200); read the host fallback container the job replaced.
     reported = runtime.host_dashboard_commit()

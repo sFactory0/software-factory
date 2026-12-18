@@ -35,6 +35,14 @@ def sandbox_limits(sandbox_type: str) -> SandboxLimits:
     )
 
 
+def docker_cloud_limits(size: str | None) -> SandboxLimits:
+    """One Docker Cloud launch's CPU and memory: the size the launch chose, else the saved Host Default."""
+    if size is None:
+        return sandbox_limits("docker-cloud")
+    cpus, memory_mib = _docker_size(size)
+    return SandboxLimits(cpu=cpus, memory_mib=memory_mib)
+
+
 def modal_resource_kwargs(vm: bool) -> dict[str, tuple[float, float] | tuple[int, int]]:
     """The Modal ``cpu`` and ``memory`` arguments: the fixed request minimums with the saved limits as hard limits."""
     limits = sandbox_limits("modal-vm" if vm else "modal-gvisor")

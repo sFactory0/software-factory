@@ -5,10 +5,10 @@ entries:
   - id: execution-plane
     name: Execution Plane
     kind: subsystem
-    summary: "Python sandbox engine and CLI that launch and manage Development Sandboxes on Modal, Docker Cloud, and OpenShell, run from the operator machine and the Factory Host."
+    summary: "Python sandbox engine and CLI that launch and manage Development Sandboxes on Modal, Docker Cloud, and OpenShell, run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host."
     code: ["sandboxes"]
     docs: ["docs/architecture/overview.md", "docs/architecture/runtimes.md"]
-    adrs: ["0081", "0189", "0206", "0210", "0214"]
+    adrs: ["0081", "0189", "0206", "0210", "0214", "0220"]
     terms: ["Execution Plane"]
     related: ["modal-sandbox-cli", "factory-backend-api", "sandbox-startup", "openshell-startup", "docker-cloud-backend", "automation-worker"]
 
@@ -18,7 +18,7 @@ entries:
     summary: "Python adapter in `sandboxes/sandbox/docker/` that launches, tracks, cancels, and terminates Docker Cloud Sandboxes through Docker's REST API, and holds the Docker Connection sign-in."
     code: ["sandboxes/sandbox/docker"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218"]
+    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220"]
     terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection"]
     related: ["docker-login-routes", "docker-launch-routes", "run-docker-cloud-sandbox", "execution-plane"]
 
@@ -28,7 +28,7 @@ entries:
     summary: "Independent deployment API and job workers on the Factory Host, part of the Core Deployment Stack, run as their own Compose project separate from the Factory Backend."
     code: ["deployment-backend", "sandboxes/sandbox/deployment_host"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0151", "0185", "0211", "0215", "0218"]
+    adrs: ["0112", "0151", "0185", "0211", "0215", "0218", "0220"]
     terms: ["Deployment Backend", "Core Deployment Stack"]
     related: ["deployment-backend-api", "deployment-worker", "deployment-backend-stack"]
 
@@ -38,7 +38,7 @@ entries:
     summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, released to Vercel at the App Base Domain and kept as a Factory Host fallback; its Factory Settings → Deployment section deploys the Core Deployment Stack."
     code: ["dashboard"]
     docs: ["dashboard/README.md", "docs/architecture/overview.md"]
-    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218"]
+    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220"]
     terms: ["Factory Dashboard", "Core Factory Stack", "Core Deployment Stack", "GitHub Organization Connection", "Official Release Channel"]
     related: ["factory-dashboard-web", "factory-dashboard-bff", "factory-backend-api", "host-api-origin", "live-factory-stack"]
 
@@ -68,7 +68,7 @@ entries:
     summary: "Canonical Next.js 16 and optional Expo starter blueprint that `create-app` materializes into new application workspaces, outside the factory pnpm workspace."
     code: ["app-template"]
     docs: ["app-template/README.md", "docs/guides/applications.md"]
-    adrs: ["0087", "0135", "0137", "0141", "0142", "0179", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219"]
+    adrs: ["0087", "0135", "0137", "0141", "0142", "0179", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["App Template"]
     related: ["app-template-web", "create-app-cli", "local-environment-compose"]
 
@@ -76,7 +76,7 @@ entries:
   - id: modal-sandbox-cli
     name: Modal Sandbox CLI
     kind: cli
-    summary: "Command-line interface for launching and managing Development Sandboxes, with infra, deployment, openshell, workstation, projects, host, doctor, state, t3-usage, automations, and onboard command groups, run from the operator machine or the Factory Host."
+    summary: "Command-line interface for launching and managing Development Sandboxes, with infra, deployment, openshell, workstation, projects, host, doctor, state, t3-usage, automations, and onboard command groups, run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host."
     code: ["sandboxes/sandbox/main.py", "sandboxes/sandbox/cli.py", "sandboxes/sandbox/onboarding/", "sandboxes/sandbox/release_channel/"]
     docs: ["docs/guides/cli.md"]
     adrs: ["0013", "0098", "0099", "0150", "0218", "0219"]
@@ -119,7 +119,7 @@ entries:
     summary: "Commands that encrypt a repository's local environment files into the Project Store with `push-repo-env`, and decrypt them back to a local `.env` with `pull-repo-env`."
     code: ["sandboxes/scripts/push_repo_env.py", "sandboxes/scripts/pull_repo_env.py", "sandboxes/sandbox/env_store.py", "sandboxes/sandbox/env_store_push"]
     docs: ["docs/guides/cli.md", "docs/architecture/secrets.md"]
-    adrs: ["0065", "0182", "0194", "0208", "0216", "0219"]
+    adrs: ["0065", "0182", "0194", "0208", "0216", "0219", "0220"]
     terms: ["Project Store", "Environment Mapping Manifest"]
     commands: ["push-repo-env", "pull-repo-env"]
 
@@ -193,7 +193,7 @@ entries:
     summary: "The per-Factory GitHub App organization connection routes and runtime provider: App Manifest/install callbacks, manual credential import verification, connection status/error/pending-cleanup state, and short-lived installation tokens with Metadata read and Contents/Workflows/Issues/Pull requests read/write."
     code: ["sandboxes/sandbox/github_app/"]
     docs: ["docs/guides/control-plane.md", "docs/guides/cli.md", "docs/reference/credentials.md"]
-    adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220"]
     terms: ["GitHub Organization Connection", "GitHub App Access", "Launch Capability"]
     related: ["factory-backend-api", "auth-github-organization-connection", "auth-github-app-launch-capability"]
   - id: factory-backend-api
@@ -202,7 +202,7 @@ entries:
     summary: "FastAPI application served by one uvicorn worker on the Factory Host and in a Local Factory, backing the Factory Dashboard and the CLI; part of the Core Factory Stack, with the Factory Settings → Deployment route starting the Core Deployment Stack host-side upgrade."
     code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "sandboxes/sandbox/web_routers.py", "sandboxes/sandbox/web_app.py"]
     docs: ["docs/guides/control-plane.md", "docs/architecture/overview.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0220"]
     terms: ["Factory Backend", "Core Factory Stack", "Core Deployment Stack"]
     related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker", "docker-login-routes", "docker-launch-routes", "modal-launch-routes"]
 
@@ -212,7 +212,7 @@ entries:
     summary: "Factory Backend routes under `/api/agent-feedback`: sandboxes submit Agent Feedback Report batches, and the operator pages, resolves, dismisses and deletes them in the Agent Feedback Inbox."
     code: ["sandboxes/sandbox/agent_feedback/", "sandboxes/sandbox/_auth.py"]
     docs: ["docs/guides/control-plane.md", "docs/adr/0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md"]
-    adrs: ["0175", "0194", "0208", "0216", "0219"]
+    adrs: ["0175", "0194", "0208", "0216", "0219", "0220"]
     terms: ["Agent Feedback Report", "Problem Report", "Improvement Proposal", "Agent Feedback Inbox", "Agent Feedback Receipt"]
     related: ["factory-backend-api", "auth-sandbox-agent-feedback-credential"]
 
@@ -222,7 +222,7 @@ entries:
     summary: "Factory Backend routes under `/api/docker-login` that start Docker's device flow, publish the user code, poll the approval, report the Docker Connection, disconnect it without returning a token, and start or report the **Sandbox Image Publication** (ADR 0210 decision 9) on `/api/docker-login/publish`."
     code: ["sandboxes/sandbox/docker/_login_routes.py", "sandboxes/sandbox/docker/_auth.py", "sandboxes/sandbox/docker/_hub_auth.py", "sandboxes/sandbox/docker/_publish.py", "sandboxes/sandbox/docker/_hub.py", "sandboxes/shared/image/_copy.py"]
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
-    adrs: ["0210"]
+    adrs: ["0210", "0220"]
     terms: ["Docker Connection", "Docker Cloud Sandbox"]
     related: ["docker-cloud-backend", "auth-docker-connection", "factory-backend-api"]
 
@@ -232,7 +232,7 @@ entries:
     summary: "Factory Backend routes under `/api/docker-launches` that list active Docker Cloud launches, read a launch record and its redacted transcript, replay the transcript stream, and cancel a launch; starting and terminating use the shared sandbox routes."
     code: ["sandboxes/sandbox/docker/_api.py", "sandboxes/sandbox/docker/_launch.py"]
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
-    adrs: ["0210"]
+    adrs: ["0210", "0220"]
     terms: ["Docker Cloud Sandbox", "Launch Request"]
     related: ["docker-cloud-backend", "factory-backend-api", "auth-docker-connection"]
 
@@ -242,7 +242,7 @@ entries:
     summary: "Factory Backend routes under `/api/modal-launches` that read and follow a durable Modal launch attempt with its redacted transcript and result, so the Dashboard can recover the same attempt without creating another sandbox."
     code: ["sandboxes/sandbox/modal_launches/_api.py", "sandboxes/sandbox/modal_launches/_store.py"]
     docs: ["docs/guides/control-plane.md"]
-    adrs: ["0118", "0205", "0210", "0217"]
+    adrs: ["0118", "0205", "0210", "0217", "0220"]
     terms: ["Launch Request", "Development Sandbox"]
     related: ["factory-backend-api", "factory-dashboard-bff", "modal-sandbox-cli"]
 
@@ -252,7 +252,7 @@ entries:
     summary: "Authenticated origin at the api subdomain of the App Base Domain on the Factory Host, which Vercel-hosted dashboards call for bounded host requests and direct bulk transfers."
     code: ["sandboxes/sandbox/host_api"]
     docs: ["docs/guides/vercel-dashboards.md", "docs/architecture/overview.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220"]
     terms: ["Host API origin", "Direct-transfer grant"]
 
   - id: deployment-backend-api
@@ -261,7 +261,7 @@ entries:
     summary: "Private HTTP API of the Deployment Backend, part of the Core Deployment Stack, reachable only on private Docker networks and on Factory Host loopback."
     code: ["sandboxes/sandbox/deployment_host/_server.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0185", "0211", "0215", "0218"]
+    adrs: ["0112", "0185", "0211", "0215", "0218", "0220"]
     terms: ["Deployment Backend", "Core Deployment Stack", "Commit Comparison"]
     related: ["deployment-backend", "deployment-dashboard-bff", "deployment-worker"]
 
@@ -271,7 +271,7 @@ entries:
     summary: "HTTP route handlers of the Resources Dashboard for health, the root CA certificate and the ingress summary, next to its MCP transport."
     code: ["resource-plane/apps/web/app/api"]
     docs: ["docs/architecture/resource-plane.md", "resource-plane/README.md"]
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220"]
     terms: ["Resources API"]
     related: ["resources-api-mcp", "resources-dashboard-web"]
 
@@ -302,7 +302,7 @@ entries:
     summary: "MCP server exposing the Resources API tools, served by the Resources Dashboard at `/api/mcp` and `/mcp` and run over stdio with `pnpm mcp` in `resource-plane`."
     code: ["resource-plane/apps/web/mcp/server.ts", "resource-plane/apps/web/mcp/stdio.ts", "resource-plane/apps/web/routes/mcp.ts", "resource-plane/apps/web/app/api/mcp/route.ts", "resource-plane/apps/web/app/mcp/route.ts"]
     docs: ["resource-plane/README.md", "docs/architecture/resource-plane.md", "docs/guides/resource-plane-deployment.md", "resource-plane/docs/adr/0007-dual-mcp-transport.md", "resource-plane/docs/adr/0008-global-admin-token-for-mcp.md"]
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220"]
     terms: ["Admin Token", "Resources API"]
     related: ["resources-api", "resource-plane"]
 
@@ -323,7 +323,7 @@ entries:
     summary: "Queue consumer for one Deploy Kind per container (Core Factory Stack via `dashboard`, resources, docs and staging), running each job under a Factory Reservation."
     code: ["sandboxes/sandbox/deployment_host/_worker.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0151", "0185", "0188", "0211", "0215", "0218"]
+    adrs: ["0112", "0151", "0185", "0188", "0211", "0215", "0218", "0220"]
     terms: ["Deploy Kind", "Factory Reservation", "Staging Factory", "Core Factory Stack"]
     related: ["deployment-backend", "deployment-backend-stack"]
 
@@ -333,7 +333,7 @@ entries:
     summary: "Docker-owning scheduler container that runs queued Automation Runs and Issue Verification Sessions in automation containers on the Live and Staging Factory stacks."
     code: ["sandboxes/sandbox/automation_runtime/_worker.py", "sandboxes/Dockerfile"]
     docs: ["docs/guides/issue-workspace.md", "docs/guides/control-plane.md"]
-    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218"]
+    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220"]
     terms: ["Automation Run", "Issue Verification Session"]
     related: ["automation-runtime-container", "live-factory-stack", "staging-factory-stack"]
 
@@ -445,7 +445,7 @@ entries:
     summary: "Non-root startup script that runs as the sandbox user in an OpenShell or Docker Cloud Sandbox, starting the Workstation Context, the repository checkout and the T3 Code Server."
     code: ["sandboxes/shared/openshell-startup.sh", "sandboxes/sandbox/openshell/_scripts.py"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0205", "0206", "0210", "0214", "0215", "0218"]
+    adrs: ["0189", "0201", "0205", "0206", "0210", "0214", "0215", "0218", "0220"]
     terms: ["OpenShell Sandbox", "Docker Cloud Sandbox", "Workstation Context"]
 
   - id: git-credential-helper
@@ -454,7 +454,7 @@ entries:
     summary: "Git credential helper that, inside every repository-scoped Development Sandbox (Modal, OpenShell, or Docker Cloud), exchanges its Launch Capability for a short-lived GitHub App installation token it never writes to disk; elsewhere it prints nothing and the next helper applies."
     code: ["sandboxes/shared/git_credential_factory.py", "sandboxes/shared/factory_github_access.py"]
     docs: ["docs/architecture/secrets.md"]
-    adrs: ["0202", "0210", "0219"]
+    adrs: ["0202", "0210", "0219", "0220"]
     terms: ["GitHub App Access", "Launch Capability"]
 
   - id: gh-sandbox-wrapper
@@ -472,7 +472,7 @@ entries:
     summary: "Global git `post-checkout` hook in each sandbox that copies the Repository Environment Cache files into a new worktree without overwriting existing files, and copies the main checkout's root `.env` files and `.secrets/` when no environment map exists."
     code: ["sandboxes/shared/git-hooks/post-checkout"]
     docs: ["docs/architecture/secrets.md"]
-    adrs: ["0067", "0182", "0194", "0208", "0216", "0219"]
+    adrs: ["0067", "0182", "0194", "0208", "0216", "0219", "0220"]
     terms: ["Repository Environment Cache"]
 
   - id: automation-runtime-container
@@ -492,7 +492,7 @@ entries:
     summary: "Strict Zensical build published as a Vercel prebuilt static site by the Deployment Backend docs worker through the shared host-side Vercel connection; `deploy-docs.sh` remains a temporary Cloudflare Pages rollback path."
     code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/sandbox/vercel/_docs.py", "sandboxes/sandbox/vercel/_static.py", "sandboxes/sandbox/vercel/_credentials.py", "sandboxes/scripts/deploy-docs.sh"]
     docs: ["docs/guides/deploying-documentation.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0068", "0100", "0112", "0185", "0211", "0215", "0218"]
+    adrs: ["0068", "0100", "0112", "0185", "0211", "0215", "0218", "0220"]
     terms: ["Factory Docs", "Live Docs Commit"]
     related: ["docs-workflow", "deployment-backend"]
 
@@ -502,7 +502,7 @@ entries:
     summary: "Static landing page published to Cloudflare Pages with Wrangler, describing the Factory and linking to the installer, Factory Docs and source."
     code: ["landing", "scripts/deploy-landing.sh"]
     docs: ["docs/guides/landing-page.md"]
-    adrs: ["0100", "0112", "0179", "0185", "0209", "0211", "0215", "0218"]
+    adrs: ["0100", "0112", "0179", "0185", "0209", "0211", "0215", "0218", "0220"]
     terms: ["Factory Installer", "Factory Docs"]
     related: ["factory-installer", "factory-docs-pages"]
 
@@ -570,7 +570,7 @@ entries:
     summary: "Manual GitHub Actions workflow that builds and pushes commit-tagged container images for the factory services to GHCR."
     code: [".github/workflows/images.yml"]
     docs: ["deployment-backend/README.md", "dashboard-deployer/README.md"]
-    adrs: ["0112", "0179", "0185", "0211", "0215", "0218"]
+    adrs: ["0112", "0179", "0185", "0211", "0215", "0218", "0220"]
     terms: ["Factory Backend", "Factory Dashboard"]
 
   - id: local-factory-images-release-workflow
@@ -609,7 +609,7 @@ entries:
     summary: "Compose project for the Live Factory: the Factory Backend, its automation worker, an opt-in testing worker and the Factory Dashboard fallback container."
     code: ["dashboard/docker-compose.prod.yml", "dashboard/docker-compose.build.yml"]
     docs: ["dashboard/README.md", "docs/guides/control-plane.md"]
-    adrs: ["0105", "0112", "0184", "0185", "0211", "0212", "0215", "0218"]
+    adrs: ["0105", "0112", "0184", "0185", "0211", "0212", "0215", "0218", "0220"]
     terms: ["Live Factory"]
     related: ["factory-backend-api", "automation-worker", "testing-worker", "factory-dashboard"]
 
@@ -628,7 +628,7 @@ entries:
     summary: "Compose project at the Deployment Backend's host path, holding the private API and one worker container per Deploy Kind on a private network; part of the Core Deployment Stack."
     code: ["deployment-backend/compose.yml", "deployment-backend/upgrade.sh"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0185", "0211", "0215", "0218"]
+    adrs: ["0112", "0185", "0211", "0215", "0218", "0220"]
     terms: ["Deployment Backend", "Core Deployment Stack"]
 
   - id: deployment-dashboard-stack
@@ -665,7 +665,7 @@ entries:
     summary: "Compose project for the Factory Host's own T3 Code Server container, whose entrypoint writes the host's Workstation Context before T3 starts."
     code: ["sandboxes/t3-host/docker-compose.prod.yml", "sandboxes/t3-host/entrypoint.sh"]
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
-    adrs: ["0168", "0189", "0206", "0214"]
+    adrs: ["0168", "0189", "0206", "0214", "0220"]
     terms: ["Factory Host T3 Code Server", "Workstation Context"]
 
   - id: local-environment-compose
@@ -704,7 +704,7 @@ entries:
     summary: "Next.js 16 and React 19 console for Resource Plane Projects, databases, buckets and Host Ingress Proxy management, served from the Factory Host at the resources subdomain."
     code: ["resource-plane/apps/web"]
     docs: ["resource-plane/README.md", "docs/guides/resource-plane-deployment.md"]
-    adrs: ["0103", "0107", "0109", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218"]
+    adrs: ["0103", "0107", "0109", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220"]
     terms: ["Resources Dashboard"]
     related: ["resource-plane", "resources-api"]
 

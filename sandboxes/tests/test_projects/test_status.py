@@ -199,4 +199,4 @@ def test_status_command_names_an_unavailable_project_store_without_crashing(tmp_
     assert projects_main(["status", "my-app", "--offline", "--dir", "."]) == 0
     output = capsys.readouterr().out
     assert "Project Store read failed (ConfigStoreError)" in output
-    assert "Run the status command where the Project Store is reachable" in output
+    assert "Run the status command on the Factory Host or from a factory-repository Development Sandbox through the Factory Host" in output

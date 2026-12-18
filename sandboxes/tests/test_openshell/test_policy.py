@@ -56,3 +56,18 @@ def test_policy_keeps_the_factory_host_capability_tail():
         "/usr/bin/python3",
         "/usr/bin/python3.12",
     }
+
+
+def test_policy_allows_ssh_to_the_factory_host_for_a_factory_repository_launch():
+    policy = yaml.safe_load(policy_text(
+        factory_host="https://factory.example.com", ssh_host="factory.example.com", ssh_port=2222,
+    ))
+    ssh = policy["network_policies"]["factory_host_ssh"]
+    assert ssh["endpoints"] == [{"host": "factory.example.com", "port": 2222, "protocol": "tcp"}]
+    assert {entry["path"] for entry in ssh["binaries"]} == {"/usr/bin/ssh", "/usr/bin/scp"}
+
+
+def test_policy_adds_no_ssh_rule_when_the_connection_is_absent_or_invalid():
+    assert "factory_host_ssh" not in yaml.safe_load(policy_text())
+    assert "factory_host_ssh" not in yaml.safe_load(policy_text(ssh_host="factory.example.com", ssh_port=0))
+    assert "factory_host_ssh" not in yaml.safe_load(policy_text(ssh_host="factory.example.com", ssh_port=None))

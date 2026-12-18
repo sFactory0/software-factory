@@ -14,10 +14,14 @@ class SandboxAccessError(RuntimeError):
     """A sanitized sandbox error that never includes issued credentials."""
 
 
+# The T3 data directory inside a Modal sandbox. Both scripts take the directory as their first argument, so a Docker
+# Cloud sandbox, whose T3 lives under its own home, runs the same text with its directory (see _docker_sandbox.py).
+MODAL_T3_BASE = "/root/.t3"
+
 _DESCRIBE = r"""
-import json, os
+import json, os, sys
 from pathlib import Path
-base = Path('/root/.t3')
+base = Path(sys.argv[1])
 try:
     runtime = json.loads((base / 'userdata/server-runtime.json').read_text())
 except FileNotFoundError:
@@ -36,21 +40,22 @@ _MANAGE = r"""
 import json, os, subprocess, sys, urllib.request
 from pathlib import Path
 
-operation = sys.argv[1]
+base = sys.argv[1]
+operation = sys.argv[2]
 paths = {'proof': '/api/connect/link-proof',
          'config': '/api/connect/relay-config', 'unlink': '/api/connect/unlink'}
 session = None
 try:
     payload = json.load(sys.stdin)
     try:
-        runtime = json.loads(Path('/root/.t3/userdata/server-runtime.json').read_text())
+        runtime = json.loads(Path(base, 'userdata/server-runtime.json').read_text())
     except FileNotFoundError:
         runtime = {}
     port = int(runtime.get('port') or os.environ.get('T3_PORT', '0'))
     if not isinstance(port, int) or not 1 <= port <= 65535:
         raise ValueError('invalid runtime port')
     issued = subprocess.run(
-        ['t3', 'auth', 'session', 'issue', '--base-dir', '/root/.t3',
+        ['t3', 'auth', 'session', 'issue', '--base-dir', base,
          '--scope', 'relay:write' if operation == 'unlink' else 'relay:configure',
          '--ttl', '2m', '--label', 'Factory Connect', '--json'],
         capture_output=True, text=True, timeout=20, check=True)
@@ -82,7 +87,7 @@ finally:
     if isinstance(session, dict) and session.get('sessionId'):
         try:
             subprocess.run(['t3', 'auth', 'session', 'revoke', session['sessionId'],
-                            '--base-dir', '/root/.t3'], capture_output=True, timeout=10)
+                            '--base-dir', base], capture_output=True, timeout=10)
         except Exception:
             pass  # The credential expires after two minutes even if revoke fails.
 """.strip()
@@ -122,7 +127,7 @@ class SandboxAdapter:
     def _exec(sandbox: Any, script: str, operation: str | None = None,
               payload: dict | None = None) -> Any:
         try:
-            args = ("python3", "-c", script) + ((operation,) if operation else ())
+            args = ("python3", "-c", script, MODAL_T3_BASE) + ((operation,) if operation else ())
             proc = sandbox.exec(*args, timeout=70)
             if operation:
                 proc.stdin.write(json.dumps(payload or {}))

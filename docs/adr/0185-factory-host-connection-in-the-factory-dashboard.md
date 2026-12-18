@@ -2,6 +2,8 @@
 
 **Status**: Accepted; implementation present, with the explicit Project Store candidate added on 2026-12-11. Amends [ADR 0112](0112-factory-host-deployment-backend.md) (the Factory Backend may hold the Factory Host SSH connection), [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) (one more Connection, managed by a dedicated panel), and [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) (a connection activated in the Dashboard owns its pin). Builds on [ADR 0093](0093-central-config-store-and-dashboard-scratchpad.md) and [ADR 0175](0175-factory-db-has-one-owner.md); **Amended by** [ADR 0211](0211-factory-config-store-lives-on-the-factory-host.md) (the pin is stored in the Factory Config Store on the Factory Host); **Amended 2026-12-16**: the Factory Backend uses the saved connection to stage pinned files and start the fixed Core Deployment Stack host-side upgrade script, with no Docker socket or arbitrary SSH command in the HTTP container.
 
+**Amended by**: [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md) (factory-repository delivery on every Sandbox Backend).
+
 The Factory Host's SSH address, user, port, private key, and pinned host keys were Bootstrap Configuration: changing them meant editing `.env` and redeploying. The operator asked for the Factory Dashboard to manage the complete connection, including host-key confirmation and an SSH test, so that factory-repository sandboxes and new deployment jobs use it without a manual `.env` edit. ADR 0112 deliberately kept host-administration credentials out of the Factory Backend and gave them only to Deployment Backend workers and recovery tooling. This decision reopens that boundary in one narrow place.
 
 ## Decisions
@@ -59,6 +61,10 @@ This is a separate typed consumer from the Projects page: decision 5 of [ADR 018
 **Status**: Accepted. Amends decision 4.
 
 The Factory Host connection's launch and deployment fields use `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`, `FACTORY_HOST_SSH_PORT`, and `FACTORY_HOST_SSH_PRIVATE_KEY`. The saved `factory_host_connection` record is unchanged. New launches and deployment snapshots use the canonical names; the older `RESOURCE_PLANE_SSH_*` names and `DEPLOYMENT_HOST_SSH_*` overrides remain accepted compatibility aliases during migration, with canonical names taking precedence. Existing immutable snapshots stay readable, and activating or refreshing configuration writes canonical fields.
+
+## Amendment (2026-12-18): factory-repository delivery on every Sandbox Backend
+
+[ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md) extends decision 4's scoped delivery to Modal, Docker Cloud and OpenShell: every launch for the exact factory repository receives the saved Factory Host connection in its canonical `FACTORY_HOST_SSH_*` fields and the pinned host key, plus `FACTORY_REPOSITORY_SANDBOX=1`; project and standalone launches receive none. The saved connection still outranks `.env`.
 
 ## Amendment (2026-12-16): the saved connection starts the Core Deployment Stack upgrade
 

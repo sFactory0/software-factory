@@ -5,12 +5,31 @@ from typing import Callable
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, StrictBool
 
+from sandbox.sandbox_backend import sandbox_backend
+
 from . import _service
 
 
 class LinkRequest(BaseModel):
     enabled: StrictBool
     profile: str | None = None
+
+
+def _set_docker_link(store, sandbox_id: str, payload: LinkRequest) -> dict:
+    """Request or remove a Docker Cloud sandbox's link. It has no Modal Profile, and it is linked only while running."""
+    from ._docker_sandbox import DockerSandboxAdapter
+    from ._sandbox import SandboxAccessError
+
+    if payload.profile is not None:
+        raise HTTPException(status_code=400, detail="Docker Cloud sandboxes have no Modal Profile.")
+    if payload.enabled:
+        try:
+            running = DockerSandboxAdapter().is_running(sandbox_id)
+        except SandboxAccessError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if not running:
+            raise HTTPException(status_code=409, detail="Sandbox is not running.")
+    return _service.request_link(store, sandbox_id, None, payload.enabled, None)
 
 
 def create_router(store_getter: Callable | None = None, *, management_permission: Callable | None = None, protocol_factory: Callable | None = None, adapter_factory: Callable | None = None) -> APIRouter:
@@ -77,6 +96,8 @@ def create_router(store_getter: Callable | None = None, *, management_permission
         if payload.profile == "all":
             raise HTTPException(status_code=400, detail="A specific owning profile is required.")
         try:
+            if sandbox_backend(get_store(), sandbox_id) == "docker":
+                return _set_docker_link(get_store(), sandbox_id, payload)
             from sandbox.lifecycle import lookup_sandbox
             from sandbox.profiles import get_active_profile_name, load_profiles_config
             configured = load_profiles_config()

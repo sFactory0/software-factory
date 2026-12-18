@@ -99,7 +99,7 @@ Report these separately, never as one success claim:
 - Upgrading is not the same as adopting a feature; do not add an unapproved feature to satisfy a dependency.
 - Keep Factory-Owned files factory-owned. Product logic and project migrations stay in the project.
 - Never put Staging Credentials, `staging.env`, Factory Host credentials, or the Resource Plane admin token in the checkout, a command argument, or a report.
-- Verification and deployment run on the operator's machine, the Factory Host, or a sandbox launched for the factory repository. A project sandbox hands off the exact command.
+- Verification and deployment run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host. A project sandbox hands off the exact command.
 
 ## Report a Problem
 

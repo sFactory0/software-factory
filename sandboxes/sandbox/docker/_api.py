@@ -21,8 +21,11 @@ _NO_STORE = {"Cache-Control": "no-store"}
 _LAUNCH_API = "/api/docker-launches"
 
 
-def start(store, req: LaunchRequest, *, launch_id: str | None = None) -> str:
-    """Create the durable record and begin one tracked Docker Cloud launch."""
+def start(store, req: LaunchRequest, *, launch_id: str | None = None, t3_connect: bool = False) -> str:
+    """Create the durable record and begin one tracked Docker Cloud launch.
+
+    ``t3_connect`` asks for a T3 Connect link once the sandbox runs, as a Sandboxes-section launch does (ADR 0114).
+    """
     import re
 
     launch_id = (launch_id or "").strip()
@@ -46,6 +49,7 @@ def start(store, req: LaunchRequest, *, launch_id: str | None = None) -> str:
                 defer_success=True,
             )
             _record_features(req, running.response, recorder.log)
+            _auto_link(running.response, enabled=t3_connect, log=recorder.log)
             recorder.succeed(running.response)
         except _launch.DockerCancelled:
             pass
@@ -135,6 +139,13 @@ def _event_stream(store, launch_id: str) -> Iterator[str]:
 
 def _event(kind: str, **fields: Any) -> str:
     return f"data: {json.dumps({'type': kind, **fields})}\n\n"
+
+
+def _auto_link(response, *, enabled: bool, log) -> None:
+    """Request the launch's T3 Connect link; a Docker Cloud sandbox is recorded with no Modal Profile."""
+    from sandbox.t3_connect import auto_link_launch
+
+    auto_link_launch(response, enabled=enabled, profile=None, log_cb=log, backend="docker")
 
 
 def _record_features(req: LaunchRequest, response, log) -> None:

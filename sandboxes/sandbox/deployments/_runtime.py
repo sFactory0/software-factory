@@ -117,7 +117,8 @@ class DeploymentRuntime:
             state = "a dirty working tree" if data.get("dirty") else "maintenance tracking disabled"
             raise RuntimeError(
                 f"Live Factory Backend {commit[:7] or 'unknown'} reports {state}, so Deployment Backend cannot "
-                f"take it over. Deploy it cleanly from the operator machine or Factory Host with "
+                f"take it over. Deploy it cleanly on the Factory Host or from a factory-repository Development "
+                f"Sandbox through the Factory Host with "
                 f"`modal-sandbox infra dashboard --commit {commit or '<commit>'}` and retry."
             )
         return data

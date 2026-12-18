@@ -268,11 +268,47 @@ def test_workstation_context_reports_repository_read_write_access():
         "box",
         "sFactory0/software-factory",
         repository_access=True,
+        factory_host_access=True,
     )
     without_access = workstation_context(_request(), _device(), "box", None)
 
     assert with_access.access["github"] == "repository-read-write"
+    assert with_access.access["factory_host"] == "available"
     assert without_access.access["github"] == "none"
+    assert without_access.access["factory_host"] == "none"
+
+
+def test_a_factory_repository_launch_delivers_the_factory_host_connection_and_ssh_policy(monkeypatch):
+    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    client = FakeClient()
+    factory_env = {
+        "FACTORY_HOST_SSH_HOST": "factory.example.com",
+        "FACTORY_HOST_SSH_USER": "root",
+        "FACTORY_HOST_SSH_PORT": "2222",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "key-material",
+        "FACTORY_HOST_KNOWN_HOSTS": "pin",
+        "FACTORY_REPOSITORY_SANDBOX": "1",
+    }
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+        patch("sandbox.openshell._launch.issue_for_launch", return_value={}),
+        patch("sandbox.openshell._launch._factory_host_environment", return_value=factory_env),
+        patch(
+            "sandbox.openshell._launch.policy_text",
+            wraps=__import__("sandbox.openshell._image", fromlist=["policy_text"]).policy_text,
+        ) as policy,
+    ):
+        launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
+
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    assert "FACTORY_REPOSITORY_SANDBOX=1" in create
+    assert "FACTORY_HOST_SSH_HOST=factory.example.com" in create
+    assert "FACTORY_HOST_SSH_PRIVATE_KEY=key-material" in create
+    assert "WORKSTATION_ACCESS_FACTORY_HOST=available" in create
+    assert policy.call_args.kwargs == {
+        "factory_host": None, "ssh_host": "factory.example.com", "ssh_port": 2222,
+    }
 
 
 def test_a_failed_launch_keeps_github_cleanup_visible(monkeypatch):

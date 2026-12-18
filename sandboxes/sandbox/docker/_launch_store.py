@@ -26,6 +26,8 @@ class DockerLaunchRecord(BaseModel):
     sandbox_name: str | None = None
     sandbox_id: str | None = None
     expires_at: str | None = None
+    # T3 Code Pairing URLs minted after launch for this sandbox (the launch's own link is in ``response``).
+    pairing_links: list[dict[str, Any]] = Field(default_factory=list)
     provider_leases: list[dict[str, Any]] = Field(default_factory=list)
     created_at: str = Field(default_factory=now_iso)
     updated_at: str = Field(default_factory=now_iso)
@@ -100,6 +102,19 @@ def append(store, launch_id: str, lines: list[str], *, limit: int = MAX_LOGS) ->
             (updated.updated_at, updated.model_dump_json(), launch_id),
         )
     return updated
+
+
+def find_by_sandbox(store, sandbox_id: str) -> DockerLaunchRecord | None:
+    """The launch record of one Docker Cloud sandbox, or None when no record names it."""
+    return next((row for row in _all(store) if row.sandbox_id == sandbox_id), None)
+
+
+def add_pairing_link(store, sandbox_id: str, link: dict[str, Any]) -> DockerLaunchRecord | None:
+    """Append one minted Pairing URL to the sandbox's launch record; None when no record names the sandbox."""
+    record = find_by_sandbox(store, sandbox_id)
+    if record is None:
+        return None
+    return update(store, record.launch_id, pairing_links=[*record.pairing_links, link])
 
 
 def active(store) -> list[DockerLaunchRecord]:

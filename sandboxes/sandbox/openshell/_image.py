@@ -35,19 +35,46 @@ _POLICY_TAIL = """
       - {path: /usr/bin/python3.12}
 """
 
+_POLICY_SSH_TAIL = """
+  factory_host_ssh:
+    endpoints:
+      - {host: %(host)s, port: %(port)d, protocol: tcp}
+    binaries:
+      - {path: /usr/bin/ssh}
+      - {path: /usr/bin/scp}
+"""
 
-def policy_text(*, factory_host: str | None = None) -> str:
-    """The policy applied when a sandbox is created, optionally allowing the Factory's token endpoint.
 
-    The GitHub credential helper reaches only the Factory Host's public origin. The capability URL it
-    carries names one launch and one repository; the App private key and the GitHub token never enter
-    the policy or the image.
+def policy_text(
+    *, factory_host: str | None = None, ssh_host: str | None = None, ssh_port: int | None = None
+) -> str:
+    """The policy applied when a sandbox is created.
+
+    ``factory_host`` optionally allows the Factory's token endpoint; the GitHub credential helper reaches only the
+    Factory Host's public origin. When a factory-repository launch receives the Factory Host Connection, ``ssh_host``
+    and ``ssh_port`` add one native-TCP rule for ``ssh`` and ``scp`` to that endpoint (ADR 0220). The App private key
+    and the GitHub token never enter the policy or the image.
     """
     text = (SHARED_DIR / POLICY_NAME).read_text(encoding="utf-8")
+    blocks = []
     host = _policy_host(factory_host)
-    if host is None:
+    if host is not None:
+        blocks.append(_POLICY_TAIL % {"host": host})
+    ssh = _policy_hostname(ssh_host)
+    if ssh is not None and isinstance(ssh_port, int) and not isinstance(ssh_port, bool) and 1 <= ssh_port <= 65535:
+        blocks.append(_POLICY_SSH_TAIL % {"host": ssh, "port": ssh_port})
+    if not blocks:
         return text
-    return text.rstrip("\n") + (_POLICY_TAIL % {"host": host})
+    return text.rstrip("\n") + "".join("\n\n" + block.strip("\n") for block in blocks) + "\n"
+
+
+def _policy_hostname(value: str | None) -> str | None:
+    if not value:
+        return None
+    host = value.strip()
+    if not host or any(character.isspace() for character in host) or "#" in host or ":" in host:
+        return None
+    return host
 
 
 def _policy_host(origin: str | None) -> str | None:

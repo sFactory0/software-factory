@@ -200,7 +200,7 @@ def test_verify_refuses_inside_a_project_sandbox_before_any_work(tmp_path):
     harness = Harness(tmp_path, preflight=inside_sandbox)
     report = run(harness)
     assert report.failed_stage == "preflight" and "Project sandboxes are refused" in report.message
-    assert "run verify on your operator machine or Factory Host" in report.message
+    assert "run verify on the Factory Host or from a factory-repository Development Sandbox through the Factory Host" in report.message
     assert harness.project.fetched == [] and harness.head.calls == 0 and harness.manifest_unchanged()
 
 

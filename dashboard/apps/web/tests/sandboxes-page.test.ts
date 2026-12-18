@@ -296,13 +296,14 @@ describe("Sandboxes page", () => {
     expect(html).toContain("Docker Cloud");
     expect(html.match(/data-testid="docker-expiry"/g)?.length).toBeGreaterThanOrEqual(2);
     expect(html).toContain("Ends");
-    expect(html).toContain('href="https://t3.docker.test"');
+    expect(html).not.toContain('href="https://t3.docker.test"');
+    expect(html).toMatch(/<button[^>]*title="View or generate T3 Code pairing links"[^>]*>/);
     expect(html).toContain("T3Code");
 
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Docker Cloud does not support filesystem snapshots"/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Docker Cloud sandboxes are reached through their T3 Code link"/);
     expect(html).not.toMatch(/<button[^>]*title="Capture a filesystem snapshot"[^>]*>/);
     expect(html).not.toMatch(/<button[^>]*title="Copy SSH command"[^>]*>/);
-    expect(html).not.toContain("Link docker-1 to T3 Connect");
+    expect(html).toContain("Link docker-1 to T3 Connect");
   });
 });

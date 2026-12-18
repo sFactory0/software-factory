@@ -12,7 +12,7 @@ from ._launch import apply_to_secrets, drop_stale_aliases, git_identity, modal_t
 from ._pools import pool_prefix
 from ._registry import REGISTRY, Key, Registry
 from ._routes import router
-from ._sandbox_resources import SandboxLimits, modal_resource_kwargs, sandbox_limits
+from ._sandbox_resources import SandboxLimits, docker_cloud_limits, modal_resource_kwargs, sandbox_limits
 from ._service import HostConfig, resolve
 
 __all__ = [
@@ -21,5 +21,5 @@ __all__ = [
     "factory_host_router",
     "factory_host_delivered",
     "age_private_key", "drop_stale_aliases", "overlay_connections", "resource_plane_domain", "resource_plane_token",
-    "pool_prefix", "SandboxLimits", "modal_resource_kwargs", "sandbox_limits",
+    "pool_prefix", "SandboxLimits", "docker_cloud_limits", "modal_resource_kwargs", "sandbox_limits",
 ]

@@ -12,7 +12,7 @@ from uuid import uuid4
 from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
-from sandbox.host_config import sandbox_limits
+from sandbox.host_config import factory_host_delivered, sandbox_limits
 from sandbox.sign_in_consumers import AccountLease, release_all, settle_removed
 from sandbox.sign_ins import ProviderLeases
 from sandbox.trusted_devices import _state, _transport
@@ -23,6 +23,9 @@ from ._errors import OpenShellCancelled, OpenShellError
 from ._image import local_image_tag, policy_text, published_repository, published_tag
 from ._launch_request import (
     default_name as _default_name,
+    factory_access_host as _access_host,
+    factory_host_environment as _factory_host_environment,
+    factory_host_ssh_policy as _factory_host_ssh_policy,
     layers as _layers,
     owner as _owner,
     provider_environment as _provider_environment,
@@ -174,6 +177,7 @@ def launch(
             record_sandbox_id(response_id)
         access_env = _repository_access(repository_name, response_id, recorder)
         provider_env = _provider_environment(repository, recorder.log)
+        factory_env = _factory_host_environment(repository)
         leases = _providers.acquire(
             store, consumer_kind=CONSUMER_KIND, label=f"OpenShell sandbox {response_id}",
             selections=_sign_in_selections(req), ttl_seconds=LEASE_TTL_SECONDS,
@@ -186,20 +190,22 @@ def launch(
         context = workstation_context(
             req, device, sandbox_name, repository_name,
             repository_access=bool(access_env), provider_access=_providers.attachments_for(leases),
+            factory_host_access=factory_host_delivered(factory_env),
         )
         provider_plan = _providers.build_plan(
             env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,
         )
         env_args, labels = _create_arguments(
             context, req, repository_name, sandbox_name, device.id,
-            access_env=access_env, provider_env=provider_plan.env,
+            access_env=access_env, provider_env=provider_plan.env, factory_env=factory_env,
         )
         recorder.sandbox(sandbox_name, None, sandbox_id=response_id)
+        policy_kwargs = {"factory_host": _access_host(access_env), **_factory_host_ssh_policy(factory_env)}
         command = _scripts.prepare(
             image_ref=f"{image_repository}@{digest}",
             local_image=local_image_tag(digest),
             policy_b64=base64.b64encode(
-                policy_text(factory_host=_access_host(access_env)).encode("utf-8")
+                policy_text(**policy_kwargs).encode("utf-8")
             ).decode("ascii"),
             name=sandbox_name,
             env_args=env_args,
@@ -312,14 +318,6 @@ def _repository_access(
     return env
 
 
-def _access_host(access_env: dict[str, str]) -> str | None:
-    from urllib.parse import urlsplit
-
-    url = access_env.get("FACTORY_GITHUB_TOKEN_URL", "")
-    parsed = urlsplit(url)
-    return f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else None
-
-
 def _revoke_access(sandbox_id: str, recorder: LaunchRecorder | _Recorder | None = None) -> None:
     """Disable the launch capability and its tokens; a GitHub failure stays visible."""
     try:
@@ -339,6 +337,7 @@ def _create_arguments(
     *,
     access_env: dict[str, str] | None = None,
     provider_env: dict[str, str] | None = None,
+    factory_env: dict[str, str] | None = None,
 ) -> tuple[str, str]:
     import shlex
 
@@ -360,6 +359,8 @@ def _create_arguments(
         env.update(access_env)
     if provider_env:
         env.update(provider_env)
+    if factory_env:
+        env.update(factory_env)
     if repository:
         env["GH_REPO"] = repository
         env["GITHUB_BRANCH"] = req.github_branch or "main"

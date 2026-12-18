@@ -17,6 +17,7 @@ import {
 } from "@/components/factory-commit";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 import { supportsSandboxContext } from "@/lib/sandbox-context";
+import { supportsT3ConnectToggle, usesDirectT3Link } from "@/lib/sandbox-t3-actions";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
 import { MonthlyCredits } from "@/components/monthly-credits";
 import {
@@ -385,7 +386,7 @@ export default function SandboxesPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
-              {!isDeviceOrCloudBackend(sb) && (() => {
+              {supportsT3ConnectToggle(sb) && (() => {
                 const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
                 const desired = link?.desired ?? false;
                 const connectBlocked = t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!desired && t3Connect.status !== "signed_in");
@@ -412,7 +413,7 @@ export default function SandboxesPage() {
                 Copy SSH
               </button>
 
-              {isDeviceOrCloudBackend(sb) ? (
+              {usesDirectT3Link(sb) ? (
                 sb.running ? (
                   <a
                     href={sb.t3_pair_url || sb.t3_url || "#"}
@@ -573,7 +574,7 @@ export default function SandboxesPage() {
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right font-sans space-x-2">
-                    {!isDeviceOrCloudBackend(sb) && (() => {
+                    {supportsT3ConnectToggle(sb) && (() => {
                       const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
                       const disabled = !sb.running || t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!(link?.desired ?? false) && t3Connect.status !== "signed_in");
                       return <div className="inline-flex items-center gap-1.5"><T3ConnectSandboxControl sandboxId={sb.id} status={link?.status ?? "unlinked"} desired={link?.desired ?? false} disabled={disabled} message={link?.status === "capacity" || link?.status === "error" ? link.error || (link.status === "capacity" ? "Account machine limit reached. Remove an unused host or check account eligibility." : "Connect link failed.") : null} onChange={(enabled) => void setSandboxLink(sb.id, enabled, sb.profile)} />{(link?.status === "capacity" || link?.status === "error") && <button type="button" disabled={disabled || t3Connect.status !== "signed_in"} onClick={() => void setSandboxLink(sb.id, true, sb.profile)} className="text-xs text-warning underline disabled:opacity-50">Retry</button>}</div>;
@@ -604,7 +605,7 @@ export default function SandboxesPage() {
                       SSH
                     </button>
 
-                    {isDeviceOrCloudBackend(sb) ? (
+                    {usesDirectT3Link(sb) ? (
                       sb.running ? (
                         <a
                           href={sb.t3_pair_url || sb.t3_url || "#"}

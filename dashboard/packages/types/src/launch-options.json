@@ -13,6 +13,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Sandbox Backend",
       "description": "Modal runs in the cloud. OpenShell runs on a qualified Trusted Device. Docker runs in Docker Cloud for 24 hours.",
@@ -28,7 +29,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -47,6 +50,7 @@
     ],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Trusted Device",
       "description": "The Linux x86_64 Trusted Device that runs the OpenShell sandbox.",
@@ -62,7 +66,67 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
+    }
+  },
+  {
+    "name": "docker_size",
+    "flag": "--docker-size",
+    "aliases": [],
+    "kind": "value",
+    "default": null,
+    "help": "Docker Cloud size for a --backend docker launch: micro, small, medium, large or xl. Omit it to use the saved Host Default.",
+    "value_type": "string",
+    "matched": false,
+    "feature": null,
+    "feature_rank": null,
+    "requires": [],
+    "implies": [],
+    "conflicts": [],
+    "choices": [
+      {
+        "value": "micro",
+        "label": "1 CPU, 2 GiB (micro)"
+      },
+      {
+        "value": "small",
+        "label": "2 CPU, 4 GiB (small)"
+      },
+      {
+        "value": "medium",
+        "label": "4 CPU, 8 GiB (medium)"
+      },
+      {
+        "value": "large",
+        "label": "8 CPU, 16 GiB (large)"
+      },
+      {
+        "value": "xl",
+        "label": "16 CPU, 32 GiB (xl)"
+      }
+    ],
+    "dashboard": {
+      "label": "Docker Cloud size",
+      "description": "The CPU and memory pair for this Docker Cloud sandbox. Omit it to use the saved Host Default.",
+      "order": 2,
+      "fresh": "editable",
+      "snapshot": "omitted",
+      "fresh_default": null,
+      "fresh_scope": "all",
+      "retained": false,
+      "applies_when": null,
+      "min_value": null,
+      "max_value": null,
+      "placeholder": null,
+      "inverted_label": false,
+      "secret": false,
+      "omit_when_hidden_in_fresh": false,
+      "backends": [
+        "docker"
+      ],
+      "host_default": "docker_cloud_size"
     }
   },
   {
@@ -79,6 +143,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Full Git clone (bypass depth 50 limit)",
       "description": "",
@@ -94,7 +159,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -111,6 +178,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "React Native",
       "description": "",
@@ -126,7 +194,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -143,6 +213,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Modal SDK",
       "description": "",
@@ -158,7 +229,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": true
+      "omit_when_hidden_in_fresh": true,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -175,6 +248,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Target Modal Profile Workspace",
       "description": "",
@@ -190,7 +264,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -207,6 +283,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Metro Bundler Port",
       "description": "",
@@ -222,7 +299,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -239,6 +318,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Linux VM Sandbox Mode",
       "description": "Enables virtualized hardware and Docker daemon",
@@ -254,7 +334,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -273,6 +355,7 @@
     ],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Swap base (GB)",
       "description": "The swapfile is 2 x this value. VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).",
@@ -288,7 +371,9 @@
       "placeholder": "1",
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -305,6 +390,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "Cloudflare Tunnel",
       "description": "",
@@ -320,7 +406,9 @@
       "placeholder": null,
       "inverted_label": true,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -337,6 +425,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "SOPS",
       "description": "",
@@ -352,7 +441,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": true
+      "omit_when_hidden_in_fresh": true,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -371,6 +462,7 @@
       "vm"
     ],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "XFCE Desktop",
       "description": "",
@@ -386,7 +478,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -403,6 +497,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "XFCE noVNC Port",
       "description": "",
@@ -418,7 +513,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": false,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   },
   {
@@ -435,6 +532,7 @@
     "requires": [],
     "implies": [],
     "conflicts": [],
+    "choices": [],
     "dashboard": {
       "label": "VNC Password",
       "description": "",
@@ -450,7 +548,9 @@
       "placeholder": null,
       "inverted_label": false,
       "secret": true,
-      "omit_when_hidden_in_fresh": false
+      "omit_when_hidden_in_fresh": false,
+      "backends": [],
+      "host_default": null
     }
   }
 ]

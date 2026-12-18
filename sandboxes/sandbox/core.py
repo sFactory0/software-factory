@@ -13,6 +13,7 @@ from sandbox.config import (
     DEFAULT_WEB_PORT,
     DEFAULT_XFCE_PORT,
 )
+from sandbox.docker_cloud_sizes import DOCKER_CLOUD_SIZES
 from sandbox.launch_options import MEMORY_ERROR, active_options, launch_values, option_error
 
 
@@ -31,6 +32,7 @@ class LaunchRequest(BaseModel):
     backend_device: str | None = None
     vm: bool = False
     memory: int | None = None
+    docker_size: str | None = None
     no_cloudflare: bool = False
     react_native: bool = False
     metro_port: int = DEFAULT_METRO_PORT
@@ -130,6 +132,12 @@ def validate_launch_request(req: LaunchRequest) -> None:
                 f"--backend {req.backend} does not support {', '.join(unsupported)}. "
                 f"These features remain Modal-only in {scope}."
             )
+    if req.docker_size is not None:
+        if req.backend != "docker":
+            raise ValueError("--docker-size can only be used with --backend docker.")
+        if req.docker_size not in {name for name, _, _ in DOCKER_CLOUD_SIZES}:
+            names = ", ".join(name for name, _, _ in DOCKER_CLOUD_SIZES)
+            raise ValueError(f"--docker-size must be one of: {names}.")
     if req.memory is not None and req.memory < 1:
         raise ValueError(MEMORY_ERROR)
     message = option_error(values)

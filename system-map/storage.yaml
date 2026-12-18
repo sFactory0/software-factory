@@ -14,7 +14,7 @@ entries:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220"]
     terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-project-store", "store-deployment-backend-db"]
 
@@ -37,7 +37,7 @@ entries:
     summary: "The `github_app_connection` and one-time `github_app_flows` tables in factory.db, plus launch capabilities and recorded installation tokens in the GitHub launch store; App ID, installation ID and write-only private key stay in Host Configuration while metadata, errors, expiry and cleanup_pending survive restarts."
     code: ["sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_store.py"]
     docs: ["docs/guides/control-plane.md", "docs/reference/credentials.md"]
-    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219", "0220"]
     terms: ["GitHub Organization Connection", "Launch Capability", "Factory State Store"]
     related: ["store-factory-state-db", "github-organization-connection"]
 
@@ -61,7 +61,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219"]
+    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Project Store", "Factory Project", "Environment Mapping Manifest", "Staging Credentials"]
     related: ["store-factory-state-db", "store-central-config", "store-repository-environment-cache"]
 
@@ -75,7 +75,7 @@ entries:
     docs:
       - "docs/guides/control-plane.md"
       - "docs/guides/cli.md"
-    adrs: ["0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219"]
+    adrs: ["0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Factory Config Store"]
     related: ["store-factory-state-db", "store-project-store", "store-central-config", "store-scratchpad-raw-notes", "store-pinned-host-key-copy"]
 
@@ -90,7 +90,7 @@ entries:
       - "docs/architecture/ingress.md"
       - "docs/guides/control-plane.md"
       - "docs/guides/cli.md"
-    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219"]
+    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Central Config Store"]
     related: ["store-factory-config", "store-host-ingress-config", "store-pinned-host-key-copy", "store-project-store"]
 
@@ -119,7 +119,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0112", "0185", "0211", "0215", "0218"]
+    adrs: ["0112", "0185", "0211", "0215", "0218", "0220"]
     terms: ["Deployment Backend", "Factory Host"]
     related: ["store-deployment-config-snapshots", "store-commit-comparison", "store-factory-reservations"]
 
@@ -133,7 +133,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0112", "0143", "0185", "0211", "0215", "0218"]
+    adrs: ["0112", "0143", "0185", "0211", "0215", "0218", "0220"]
     terms: ["Deployment Backend", "Factory Host Connection"]
     related: ["store-deployment-backend-db"]
 
@@ -146,7 +146,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220"]
     terms: ["Commit Comparison"]
     related: ["store-deployment-backend-db"]
 
@@ -161,7 +161,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218"]
+    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220"]
     terms: ["Factory Reservation", "Live Factory", "Staging Factory", "Factory Host"]
     related: ["store-deployment-backend-db"]
 
@@ -268,7 +268,7 @@ entries:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/overview.md"
-    adrs: ["0130", "0145", "0169", "0172", "0173", "0185", "0211", "0219"]
+    adrs: ["0130", "0145", "0169", "0172", "0173", "0185", "0211", "0219", "0220"]
     terms: ["T3 Usage Backup", "Software Factory Backups Folder", "Recovery Passphrase"]
     related: ["store-t3-usage-host"]
 
@@ -308,7 +308,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0065", "0067", "0182", "0194", "0208", "0216", "0219"]
+    adrs: ["0065", "0067", "0182", "0194", "0208", "0216", "0219", "0220"]
     terms: ["Repository Environment Cache", "Target Repository", "Environment Mapping Manifest"]
     related: ["store-project-store", "store-development-sandbox-filesystem"]
 
@@ -366,7 +366,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0143", "0185", "0211"]
+    adrs: ["0143", "0185", "0211", "0220"]
     terms: ["Pinned Host Key", "Factory Host Connection", "Factory Config Store"]
     related: ["store-factory-config", "store-central-config"]
 
@@ -381,7 +381,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/guides/cli.md"
-    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219"]
+    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219", "0220"]
     terms: ["Bootstrap Configuration", "Factory Host"]
     related: ["store-secrets-directory", "store-factory-state-db"]
 

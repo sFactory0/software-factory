@@ -68,6 +68,7 @@ def add_launch_arguments(
                 default=argparse.SUPPRESS if suppress_defaults else option.default,
                 type=option.type,
                 metavar=option.metavar,
+                choices=[value for value, _ in option.choices] or None,
             )
         parser.add_argument(*option.flags, **kwargs)
         if after and option.name in after:

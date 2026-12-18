@@ -208,8 +208,8 @@ explain that and get explicit agreement before deployment. With auth, staging si
 deployment. Verification runs install, typecheck and production build, checks payload files, deploys (unless the
 project is linked to Vercel hosting, where deployment is requested from the Factory Dashboard), and reads
 Staging Credentials itself. It does not run project tests. The Clean-Room Run is frozen by ADR 0144 and appears as
-skipped. Docker is no longer required. `verify` may run on the operator's machine, the Factory Host, or in a
-sandbox launched for the factory repository; project sandboxes are refused. In integration-only mode the dashboard
+skipped. Docker is no longer required. `verify` may run on the Factory Host or in a factory-repository Development Sandbox
+through the Factory Host; project sandboxes are refused. In integration-only mode the dashboard
 has already recorded the prerequisites, so hand off verification rather than running it. If data transfer requires
 credentials, the operator explicitly pulls them outside the sandbox with
 `pull-repo-env -r <repo> --name staging.env --dest <operator-controlled-path>`. Only successful verification of

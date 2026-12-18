@@ -282,6 +282,7 @@ nav:
     - '0217: Recoverable Modal Launches and Sandbox Termination Evidence': adr/0217-recoverable-modal-launches-and-sandbox-termination-evidence.md
     - '0218: Consumers Install and Update From an Official Release Channel': adr/0218-official-release-channel-and-consumer-deployments.md
     - '0219: One GitHub Organization Connection Replaces Runtime PATs and Every Sandbox Uses a Launch Capability': adr/0219-github-organization-connection-replaces-runtime-pats.md
+    - '0220: Live Verification Runs From Factory-Repository Sandboxes Through the Factory Host': adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
