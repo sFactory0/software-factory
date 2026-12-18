@@ -212,6 +212,27 @@ class ContextReportTests(unittest.TestCase):
             self.assertTrue(any("target_dir" in item for item in report["unknowns"]))
 
 
+    def test_unreadable_t3_storage_is_reported_unknown_not_raised(self):
+        import tempfile
+
+        class Unreadable:
+            def __str__(self):
+                return "/root/.t3-storage"
+
+            def exists(self):
+                raise PermissionError(13, "Permission denied", "/root/.t3-storage")
+
+        with tempfile.TemporaryDirectory() as tmpdir, patch.object(sandbox_context, "T3_STORAGE", Unreadable()):
+            report = sandbox_context.gather(
+                cwd=Path(tmpdir), env=_environment(), version_file=Path(tmpdir) / "absent.json"
+            )
+
+        self.assertIsNone(report["persistence"]["t3_storage"]["present"])
+        self.assertIsNone(report["persistence"]["t3_storage"]["mounted"])
+        text = sandbox_context.format_context(report)
+        self.assertIn("/root/.t3-storage (unknown)", text)
+
+
 class ProvenanceOutputTests(unittest.TestCase):
     def test_comparison_url_requires_an_organization_and_never_doubles_the_slash(self):
         import tempfile

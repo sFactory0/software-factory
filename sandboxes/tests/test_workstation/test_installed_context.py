@@ -174,6 +174,19 @@ def test_reports_each_agent_copy_against_the_stored_context_and_the_checkout_rep
     assert sb.execs[1]["workdir"] == str(tree.checkout)
 
 
+def test_a_plain_heading_block_without_markers_is_read_as_the_instruction_copy(tree, client, monkeypatch):
+    tree.install_stored(CURRENT)
+    tree.write("claude", "# Existing notes\n\n" + CURRENT.markdown())
+    tree.write("codex", "prefix\n\n" + CURRENT.markdown())
+    _serve(monkeypatch, LocalSandbox(tree))
+
+    copies = {item["agent"]: item for item in client.get("/api/sandboxes/sb-1/context").json()["instructions"]}
+
+    assert copies["claude"]["state"] == "matches"
+    assert copies["codex"]["state"] == "matches"
+    assert copies["claude"]["markdown"].strip() == CURRENT.markdown().strip()
+
+
 def test_names_an_absent_instruction_file_and_a_file_without_the_block(tree, client, monkeypatch):
     tree.install_stored(CURRENT)
     tree.write("codex", "model = 'some-model'\n")

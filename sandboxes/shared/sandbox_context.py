@@ -288,6 +288,19 @@ def _workstation_report(env: dict[str, str]) -> dict[str, Any]:
     }
 
 
+def _t3_storage_state() -> dict[str, Any]:
+    """Describe the T3 usage volume; a non-root sandbox may be unable to inspect /root instead of failing."""
+    try:
+        present = T3_STORAGE.exists()
+    except OSError:
+        return {"path": str(T3_STORAGE), "present": None, "mounted": None}
+    try:
+        mounted = os.path.ismount(T3_STORAGE) if present else False
+    except OSError:
+        mounted = None
+    return {"path": str(T3_STORAGE), "present": present, "mounted": mounted}
+
+
 def _persistence_report(env: dict[str, str], version: dict[str, Any], target_dir: str | None) -> dict[str, Any]:
     raw = _env(env, "ENABLE_T3_PERSISTENCE")
     if raw == "0":
@@ -303,7 +316,7 @@ def _persistence_report(env: dict[str, str], version: dict[str, Any], target_dir
     }
     return {
         "t3_usage": usage,
-        "t3_storage": {"path": str(T3_STORAGE), "present": T3_STORAGE.exists(), "mounted": os.path.ismount(T3_STORAGE)},
+        "t3_storage": _t3_storage_state(),
         "snapshot_resumed": _env(env, "RESUME_SNAPSHOT") == "1" or bool(version.get("resumed_at")),
         "lineage": lineage,
         "target_dir": target_dir,

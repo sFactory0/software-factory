@@ -26,9 +26,11 @@ export function SandboxContextView({ response, onCopy }: SandboxContextViewProps
   const document = response.workstation?.document ?? null;
   const markdown = response.workstation?.markdown ?? null;
   const report = response.orientation?.report ?? null;
+  const jsonPath = response.workstation?.json_path ?? WORKSTATION_JSON_PATH;
+  const markdownPath = response.workstation?.markdown_path ?? WORKSTATION_MARKDOWN_PATH;
   return (
     <div className="space-y-6">
-      <Section title="Workstation Context" caption={`${WORKSTATION_JSON_PATH} and ${WORKSTATION_MARKDOWN_PATH}`}>
+      <Section title="Workstation Context" caption={`${jsonPath} and ${markdownPath}`}>
         {response.workstation?.error && <Notice tone="warn">{response.workstation.error}</Notice>}
         {document && <DetailRows rows={workstationRows(asObject(document))} />}
         {markdown && <CopyBlock title="Context text" text={markdown} onCopy={onCopy} />}
