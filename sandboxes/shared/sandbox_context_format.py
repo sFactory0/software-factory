@@ -9,6 +9,10 @@ def _row(label: str, value: Any) -> str:
     return f"  {label + ':':<20} {value if value not in (None, '') else 'unknown'}"
 
 
+def _presence(value: Any) -> str:
+    return "present" if value is True else "absent" if value is False else "unknown"
+
+
 def format_context(data: dict[str, Any]) -> str:
     sandbox, launch, preview = data["sandbox"], data["launch"], data["preview"]
     repo, python, persistence, workstation = data["repository"], data["python"], data["persistence"], data["workstation"]
@@ -65,7 +69,7 @@ def format_context(data: dict[str, Any]) -> str:
     lines.extend(["", "Persistence"])
     lines.extend([
         _row("T3 usage", persistence["t3_usage"]),
-        _row("T3 storage", f"{persistence['t3_storage']['path']} ({'present' if persistence['t3_storage']['present'] else 'absent'})"),
+        _row("T3 storage", f"{persistence['t3_storage']['path']} ({_presence(persistence['t3_storage']['present'])})"),
         _row("Snapshot resumed", "yes" if persistence["snapshot_resumed"] else "no"),
     ])
     for boundary in persistence["boundaries"]:

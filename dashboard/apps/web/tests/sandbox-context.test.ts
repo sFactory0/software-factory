@@ -189,6 +189,34 @@ describe("View context rendering", () => {
     expect(html).toContain("Copy report JSON");
   });
 
+  it("shows the paths a Docker Cloud sandbox reports and marks an unreadable T3 storage as unknown", () => {
+    const docker = SandboxContextResponseSchema.parse({
+      ...response,
+      inspected_from: "/sandbox/software-factory",
+      workstation: {
+        ...response.workstation,
+        json_path: "/sandbox/.config/software-factory/workstation.json",
+        markdown_path: "/sandbox/.config/software-factory/workstation.md",
+      },
+      orientation: {
+        ...response.orientation,
+        report: {
+          ...orientationReport,
+          persistence: {
+            ...orientationReport.persistence,
+            t3_storage: { path: "/root/.t3-storage", present: null },
+          },
+        },
+      },
+    });
+    const html = renderToStaticMarkup(createElement(SandboxContextView, { response: docker, onCopy: () => undefined }));
+
+    expect(html).toContain("/sandbox/.config/software-factory/workstation.json");
+    expect(html).toContain("/sandbox/.config/software-factory/workstation.md");
+    expect(html).not.toContain("/etc/factory/workstation.json");
+    expect(html).toContain("/root/.t3-storage (unknown)");
+  });
+
   it("shows a failed orientation report beside the stored context instead of hiding either", () => {
     const failed = SandboxContextResponseSchema.parse({
       ...response,
