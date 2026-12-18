@@ -231,18 +231,6 @@ def test_a_refresh_takes_the_account_from_the_refreshed_session(clock, fake):
     assert _auth.refresh_connection(connection, transport=fake).account == "youngmahesh"
 
 
-def test_a_refresh_keeps_the_stored_registry_token(clock, fake):
-    connection = _auth.DockerConnection(
-        "operator", "old-access", REFRESH, clock.now + 30, registry_token="dckr_pat_secret"
-    )
-    fake.refresh = (
-        200,
-        {"access_token": "new-access", "refresh_token": ROTATED, "token_type": "bearer", "expires_in": 3600},
-    )
-
-    assert _auth.refresh_connection(connection, transport=fake).registry_token == "dckr_pat_secret"
-
-
 def test_a_rejected_refresh_needs_a_new_browser_sign_in(clock, fake):
     connection = _auth.DockerConnection("operator", "old-access", REFRESH, clock.now + 30)
     fake.refresh = (400, {"error": "invalid_grant"})

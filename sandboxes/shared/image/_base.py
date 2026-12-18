@@ -9,7 +9,7 @@ from pathlib import Path
 
 import modal
 
-from ._dockerfile import DEFAULT_LAYERS, published_repository, published_tag
+from ._dockerfile import DEFAULT_LAYERS, published_repository, published_tag, resolve_owner
 from ._manifest import UvToolStep, manifest
 from ._paths import SHARED_DIR
 from ._registry import RegistryError, published_digest
@@ -63,26 +63,24 @@ def add_local_files_if_present(
 def environment_reference(
     *, layers: Iterable[str] = DEFAULT_LAYERS, owner: str | None = None
 ) -> str:
-    """The public GHCR reference of the environment image for these layers.
+    """The public Docker Hub reference of the environment image for these layers.
 
-    A launch refuses rather than building when the tag is not published (ADR 0201).
+    A launch refuses rather than building when the tag is not published (ADR 0201, ADR 0221).
     """
     if owner is None:
-        from sandbox.deployments._ghcr import resolve_ghcr_coordinates
-
-        owner = resolve_ghcr_coordinates()[0]
+        owner = resolve_owner()
     repository = published_repository(owner)
     tag = published_tag(layers=layers)
     try:
         digest = published_digest(repository, tag)
     except RegistryError as exc:
         raise RuntimeError(
-            f"The Development Sandbox environment image could not be checked on GHCR. {exc} Retry shortly."
+            f"The Development Sandbox environment image could not be checked on Docker Hub. {exc} Retry shortly."
         ) from None
     if digest is None:
         raise RuntimeError(
-            "The Development Sandbox environment image for this Factory revision is not published on GHCR. "
-            "Run the Development Sandbox Environment Image workflow for this revision, make its package public, "
+            "The Development Sandbox environment image for this Factory revision is not published on Docker Hub. "
+            "Run the Development Sandbox Environment Image workflow for this revision, make its repository public, "
             f"then retry. A launch never builds it ({repository}:{tag})."
         )
     return f"{repository}@{digest}"

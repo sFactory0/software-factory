@@ -23,6 +23,8 @@ from sandbox.deployments._artifact_resolution import ensure_deployment_artifacts
 from sandbox.deployments._artifacts import core_deployment_plan, plan_from_checkout
 from sandbox.deployments._ghcr import ghcr_registry_env, resolve_ghcr_coordinates
 from sandbox.host_key import explain_ssh_failure
+from shared.image._dockerfile import resolve_owner
+
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.vercel._source import export_github_commit
 
@@ -136,7 +138,9 @@ class HostExecutor:
 
             return release_image_vars_for(self._release)
         owner, repo = resolve_ghcr_coordinates(self.values)
-        plan = plan_from_checkout(source, owner=owner, repo=repo)
+        plan = plan_from_checkout(
+            source, owner=owner, repo=repo, dockerhub_owner=resolve_owner(self.values)
+        )
         plan["commit"] = plan.get("commit") or commit
         resolution = ensure_deployment_artifacts(
             core_deployment_plan(plan), gh_token=self.values.get("GH_TOKEN"), env=self.values,

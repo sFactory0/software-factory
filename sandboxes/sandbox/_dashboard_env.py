@@ -56,6 +56,7 @@ DEFAULT_DEPLOYER_UPSTREAM = "dashboard-deployer-web:3000"
 FACTORY_BACKEND_PASSTHROUGH_KEYS: tuple[str, ...] = (
     "GH_TOKEN",
     "GH_ORG_NAME",
+    "DOCKERHUB_OWNER",
     "DEPLOYMENT_BACKEND_URL",
     "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
     "FACTORY_DEPLOYER_VERCEL_PROJECT_ID",
@@ -255,7 +256,7 @@ def build_factory_backend_remote_env(
     official = official_release_mode(env_map)
     collected = collect_control_plane_secrets_dict(repo_root=root, env=dict(env_map))
     for key in FACTORY_BACKEND_PASSTHROUGH_KEYS:
-        if official and key in ("GH_TOKEN", "GH_ORG_NAME"):
+        if official and key in ("GH_TOKEN", "GH_ORG_NAME", "DOCKERHUB_OWNER"):
             continue
         val = (env_map.get(key) or collected.get(key) or os.environ.get(key) or "").strip()
         if val:
@@ -334,7 +335,7 @@ def build_staging_remote_env(
     official = official_release_mode(env_map)
     collected = collect_control_plane_secrets_dict(repo_root=root, env=dict(env_map))
     # Staging must never reach the Live Deployment Backend or inherit its credentials.
-    for key in ("GH_TOKEN", "GH_ORG_NAME"):
+    for key in ("GH_TOKEN", "GH_ORG_NAME", "DOCKERHUB_OWNER"):
         if official:
             continue
         val = (env_map.get(key) or collected.get(key) or os.environ.get(key) or "").strip()

@@ -12,7 +12,7 @@ from .test_launch import RecordingRecorder, _request, _wire
 
 
 def test_a_factory_repository_launch_delivers_the_factory_host_connection(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setattr("sandbox.docker._launch.factory_host_environment", lambda repository: {
         "FACTORY_HOST_SSH_HOST": "factory.example.com",
         "FACTORY_HOST_SSH_USER": "root",
@@ -36,7 +36,7 @@ def test_a_factory_repository_launch_delivers_the_factory_host_connection(monkey
 
 
 def test_a_project_docker_launch_reports_no_factory_host_access(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setattr("sandbox.docker._launch.factory_host_environment", lambda repository: {})
     client, _lease, _calls = _wire(monkeypatch)
 

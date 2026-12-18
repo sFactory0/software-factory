@@ -126,61 +126,6 @@ describe("the dashboard's Launch Options manifest", () => {
     expect(allScopeHtml).not.toContain("Swap base (GB)");
   });
 
-  it("warns before launch when Docker Cloud has no valid public Docker Hub mirror", async () => {
-    const { createElement } = await import("react");
-    const { SandboxBackendSelect } = await import("@/components/modals/launch-option-controls");
-    const { createDashboard } = await import("@/lib/dashboard");
-    const { renderWithDashboard } = await import("./support/render");
-    const repositoryItem = (value: string | null) => ({
-      key: "docker_image_repository",
-      label: "Docker image repository",
-      type: "text",
-      secret: false,
-      exportable: true,
-      section: "connections" as const,
-      configured: Boolean(value),
-      source: value ? ("saved" as const) : null,
-      updated_at: null,
-      value,
-    });
-    const render = (
-      backend: string,
-      status: "idle" | "ready" | "unavailable",
-      settings: ReturnType<typeof repositoryItem>[] = [],
-    ) =>
-      renderWithDashboard(
-        createElement(SandboxBackendSelect, {
-          backend,
-          device: "",
-          devices: [],
-          onBackendChange: () => {},
-          onDeviceChange: () => {},
-        }),
-        createDashboard({
-          initial: { hostConfig: { status, credentials: [], settings } },
-        }),
-      );
-    const notice = (html: string) => {
-      const match = html.match(/<p[^>]*id="docker-image-repository-notice"[^>]*>[\s\S]*?<\/p>/);
-      return match?.[0] ?? "";
-    };
-
-    const missing = render("docker", "ready");
-    expect(notice(missing)).toContain("Docker Cloud needs the sandbox image in a public Docker Hub repository.");
-    expect(notice(missing)).toContain('href="/settings?section=connections#settings-docker"');
-    expect(notice(missing)).toContain("Publish sandbox image in Connections → Docker");
-
-    expect(notice(render("docker", "ready", [repositoryItem("ghcr.io/sfactory0/software-factory-environment")])))
-      .toContain("public Docker Hub repository");
-    expect(notice(render("docker", "ready", [repositoryItem("docker.io/example-owner/software-factory-environment")])))
-      .toBe("");
-    expect(notice(render("docker", "ready", [repositoryItem("index.docker.io/example-owner/software-factory-environment")])))
-      .toBe("");
-    expect(notice(render("docker", "idle"))).toBe("");
-    expect(notice(render("docker", "unavailable"))).toBe("");
-    expect(notice(render("modal", "ready"))).toBe("");
-  });
-
   it("forces the Docker payload onto the shared image defaults", async () => {
     const { buildBackendOptionPayload } = await import("@/components/modals/fresh-sandbox-modal");
     const { initialFreshOptionValues } = await import("@dashboard/types");

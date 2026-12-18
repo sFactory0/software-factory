@@ -11,7 +11,7 @@ _COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 _DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _VERSION_RE = re.compile(r"^v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
-_IMAGE_REPO_RE = re.compile(r"^ghcr\.io/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$")
+_IMAGE_REPO_RE = re.compile(r"^(?:ghcr\.io|docker\.io)/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$")
 _TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
 _HTTP_RE = re.compile(r"^https?://[^\s]+$")
 
@@ -51,7 +51,7 @@ class ReleaseImage(BaseModel):
     def _repository(cls, value: str) -> str:
         clean = value.strip().lower()
         if not _IMAGE_REPO_RE.fullmatch(clean):
-            raise ValueError("image repository must be a lowercase ghcr.io/<owner>/<name> reference")
+            raise ValueError("image repository must be a lowercase ghcr.io or docker.io reference")
         return clean
 
     @field_validator("tag")

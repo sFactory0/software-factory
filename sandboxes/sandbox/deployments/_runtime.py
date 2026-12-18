@@ -154,8 +154,9 @@ class DeploymentRuntime:
     def plan_artifacts(self, commit: str, checkout_root: Path) -> dict:
         if self._official:
             return _release_runtime.plan_artifacts(self, commit, checkout_root)
+        from shared.image._dockerfile import resolve_owner
         owner, repo = resolve_ghcr_coordinates(self.values)
-        plan = plan_from_checkout(checkout_root, owner=owner, repo=repo)
+        plan = plan_from_checkout(checkout_root, owner=owner, repo=repo, dockerhub_owner=resolve_owner(self.values))
         plan["commit"] = plan.get("commit") or commit
         self._plans[commit] = plan
         return plan

@@ -115,11 +115,11 @@ def _published_digest(repository: str, tag: str) -> str:
     try:
         digest = published_digest(repository, tag)
     except RegistryError as exc:
-        raise OpenShellError(f"The OpenShell environment image could not be checked on GHCR. {exc} Retry shortly.") from None
+        raise OpenShellError(f"The OpenShell environment image could not be checked on Docker Hub. {exc} Retry shortly.") from None
     if digest is None:
         raise OpenShellError(
-            "The Development Sandbox environment image for this Factory revision is not published on GHCR. "
-            "Run the Development Sandbox Environment Image workflow for this revision, make its package public, "
+            "The Development Sandbox environment image for this Factory revision is not published on Docker Hub. "
+            "Run the Development Sandbox Environment Image workflow for this revision, make its repository public, "
             f"then retry. A launch never builds it ({repository}:{tag})."
         )
     return digest

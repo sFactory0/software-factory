@@ -9,7 +9,7 @@ from shared.image import manifest_digest
 
 from sandbox.core import LaunchRequest
 from sandbox.openshell._errors import OpenShellError
-from sandbox.openshell._image import published_tag
+from sandbox.openshell._image import published_repository, published_tag
 from sandbox.openshell._launch_request import (
     default_name as _default_name,
     layers as _layers,
@@ -53,26 +53,12 @@ def owner() -> str:
 
 
 def image_repository() -> str:
-    """The configured public Docker Hub mirror Docker Cloud pulls (ADR 0210).
+    """The one public Docker Hub repository every Sandbox Backend pulls (ADR 0221).
 
-    Docker Cloud refuses ``ghcr.io`` inline references. There is no fallback: an
-    unconfigured or invalid mirror stops the launch before any registry or Docker call.
+    Docker Cloud refuses ``ghcr.io`` inline references, so the shared environment
+    image is published only to Docker Hub and all three backends resolve it there.
     """
-    from sandbox.host_config import REGISTRY, Rejected, resolve
-
-    raw = (resolve("docker_image_repository") or "").strip()
-    if not raw:
-        raise DockerError(
-            "No Docker Hub repository holds the Development Sandbox environment image yet, so Docker Cloud cannot "
-            "pull it. In Factory Settings > Connections > Docker, press Publish sandbox image, then retry."
-        )
-    try:
-        return REGISTRY.get("docker_image_repository").validate(raw)
-    except Rejected as exc:
-        raise DockerError(
-            "The Docker image repository setting in Factory Settings > Connections > Docker is invalid: "
-            f"{exc}"
-        ) from None
+    return published_repository(owner())
 
 
 def image_tag(req: LaunchRequest) -> str:

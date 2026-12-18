@@ -18,7 +18,7 @@ from .test_launch import DIGEST, HANDLE, REPOSITORY, UID, FakeClient, FakeLease,
 
 def _wire_accounts(monkeypatch, leases: ProviderLeases) -> None:
     """Launch with the real Provider Plan and staging, and the given leases as this launch's Sign-ins."""
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
     monkeypatch.setattr("sandbox.docker._launch._image_repository", lambda: REPOSITORY)
     monkeypatch.setattr("sandbox.docker._launch.published_digest", lambda repository, tag: DIGEST)

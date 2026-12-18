@@ -71,7 +71,7 @@ def _manifest_payload(version="v1.2.3", commit=COMMIT_NEW, source_sha="0" * 64, 
         }
     for component in ("environment-default", "environment-modal"):
         images[component] = {
-            "repository": "ghcr.io/youngmahesh/software-factory-environment",
+            "repository": "docker.io/youngmahesh/software-factory-environment",
             "tag": f"env-{component}", "digest": "sha256:" + "2" * 64,
         }
     payload = {
@@ -132,7 +132,7 @@ def test_manifest_requires_official_channel_digests_and_full_commit():
     with pytest.raises(Exception):
         OfficialReleaseManifest.model_validate(broken)
     broken = json.loads(json.dumps(payload))
-    broken["images"]["factory-backend"]["repository"] = "docker.io/evil/app"
+    broken["images"]["factory-backend"]["repository"] = "example.com/evil/app"
     with pytest.raises(Exception):
         OfficialReleaseManifest.model_validate(broken)
 
@@ -329,7 +329,11 @@ def test_publisher_builds_an_anonymous_digest_pinned_manifest_for_all_12_images(
 
         def head(self, url, **kwargs):
             calls.append(("HEAD", url, kwargs))
-            return SimpleNamespace(status_code=200, headers={"docker-content-digest": "sha256:" + "a" * 64})
+            headers = {
+                "docker-content-digest": "sha256:" + "a" * 64,
+                "Docker-Content-Digest": "sha256:" + "a" * 64,
+            }
+            return SimpleNamespace(status_code=200, headers=headers)
 
     root = Path(__file__).resolve().parents[2]
     manifest = build_manifest(
@@ -340,6 +344,7 @@ def test_publisher_builds_an_anonymous_digest_pinned_manifest_for_all_12_images(
         source_url="https://github.com/YoungMahesh/software-factory/releases/download/v1.0.0/software-factory-v1.0.0.tar.gz",
         source_file=source,
         root=root,
+        dockerhub_owner="youngmahesh",
         http_client=Client(),
     )
 
@@ -349,8 +354,25 @@ def test_publisher_builds_an_anonymous_digest_pinned_manifest_for_all_12_images(
     assert manifest["source"]["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
     assert set(manifest["images"]) == {*IMAGE_ENV_VARS, "environment-default", "environment-modal"}
     assert all(image["digest"] == "sha256:" + "a" * 64 for image in manifest["images"].values())
+    for component in ("environment-default", "environment-modal"):
+        assert manifest["images"][component]["repository"] == "docker.io/youngmahesh/software-factory-environment"
+    assert manifest["images"]["factory-backend"]["repository"] == "ghcr.io/youngmahesh/software-factory-factory-backend"
     heads = [call for call in calls if call[0] == "HEAD"]
     assert len(heads) == 12
     assert all(call[2]["headers"]["Authorization"] == "Bearer anonymous-token" for call in heads)
     assert all("Authorization" not in call[2].get("headers", {}) for call in calls if call[0] == "GET")
 
+
+
+def test_release_validation_requires_ghcr_stack_images_and_docker_hub_environment_images(tmp_path):
+    stack_on_hub = _manifest_payload()
+    stack_on_hub["images"]["factory-backend"]["repository"] = "docker.io/youngmahesh/software-factory-factory-backend"
+    channel = _channel(tmp_path / "a", {"https://example.com/latest.json": json.dumps(stack_on_hub).encode()})
+    with pytest.raises(ReleaseValidationError, match="official GHCR repository convention"):
+        channel.resolve(verify_images=False)
+
+    env_on_ghcr = _manifest_payload()
+    env_on_ghcr["images"]["environment-default"]["repository"] = "ghcr.io/youngmahesh/software-factory-environment"
+    channel = _channel(tmp_path / "b", {"https://example.com/latest.json": json.dumps(env_on_ghcr).encode()})
+    with pytest.raises(ReleaseValidationError, match="official environment repository"):
+        channel.resolve(verify_images=False)

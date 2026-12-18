@@ -46,7 +46,6 @@ class DockerConnection:
     refresh_token: str = field(repr=False)
     expires_at: float
     scope: str = OAUTH_SCOPE
-    registry_token: str = field(default="", repr=False)
 
     @classmethod
     def from_json(cls, raw: str | None) -> "DockerConnection | None":
@@ -72,7 +71,6 @@ class DockerConnection:
             refresh_token=refresh,
             expires_at=expires_at,
             scope=str(data.get("scope") or OAUTH_SCOPE),
-            registry_token=str(data.get("registry_token") or ""),
         )
 
     def to_json(self) -> str:
@@ -83,7 +81,6 @@ class DockerConnection:
                 "refresh_token": self.refresh_token,
                 "expires_at": self.expires_at,
                 "scope": self.scope,
-                "registry_token": self.registry_token,
             },
             separators=(",", ":"),
         )
@@ -243,7 +240,6 @@ def refresh_connection(
         refresh_token=str(payload.get("refresh_token") or connection.refresh_token),
         expires_at=_expiry(access, payload.get("expires_in")),
         scope=str(payload.get("scope") or connection.scope),
-        registry_token=connection.registry_token,
     )
 
 

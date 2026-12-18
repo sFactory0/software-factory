@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   FRESH_DIALOG_OPTIONS,
   SNAPSHOT_READONLY_OPTIONS,
@@ -14,7 +13,6 @@ import {
 } from "@dashboard/types";
 import { Lock } from "lucide-react";
 import { useHostConfig } from "@/hooks/use-dashboard";
-import { isDockerImageRepository } from "@/lib/docker-connection";
 
 const MODAL_ONLY_OPTIONS = new Set([
   "vm", "memory", "xfce", "xfce_port", "xfce_password", "react_native", "metro_port",
@@ -35,12 +33,6 @@ export function SandboxBackendSelect({
   onDeviceChange: (device: string) => void;
 }) {
   const ready = devices.filter((item) => item.workstation.openshell.ready);
-  const hostConfig = useHostConfig();
-  const dockerRepository = hostConfig.settings.find((item) => item.key === "docker_image_repository");
-  const dockerRepositoryMissing =
-    backend === "docker" &&
-    hostConfig.status === "ready" &&
-    !isDockerImageRepository(dockerRepository?.value ?? "");
   return (
     <div className="space-y-3">
       <div>
@@ -64,18 +56,6 @@ export function SandboxBackendSelect({
               ? "Docker Cloud uses the shared environment image, expires after 24 hours, and deletes the sandbox."
               : "Runs in a Modal gVisor or VM sandbox in the cloud."}
         </p>
-        {dockerRepositoryMissing && (
-          <p id="docker-image-repository-notice" className="text-[11px] text-error mt-1" role="status">
-            Docker Cloud needs the sandbox image in a public Docker Hub repository.{" "}
-            <Link
-              href="/settings?section=connections#settings-docker"
-              className="text-primary hover:underline"
-            >
-              Publish sandbox image in Connections → Docker
-            </Link>{" "}
-            before launching.
-          </p>
-        )}
       </div>
       {backend === "openshell" && (
         <div>

@@ -36,7 +36,7 @@ def _manifest() -> OfficialReleaseManifest:
         images[component] = {"repository": repo, "tag": "sha-" + COMMIT, "digest": "sha256:" + "3" * 64}
     for component in ("environment-default", "environment-modal"):
         images[component] = {
-            "repository": "ghcr.io/youngmahesh/software-factory-environment",
+            "repository": "docker.io/youngmahesh/software-factory-environment",
             "tag": "env-" + component, "digest": "sha256:" + "4" * 64,
         }
     return OfficialReleaseManifest.model_validate({

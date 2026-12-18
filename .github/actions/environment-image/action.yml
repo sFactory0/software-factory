@@ -1,5 +1,5 @@
 name: Development Sandbox Environment Image
-description: Builds, smoke-checks and publishes one environment variant for the checked-out commit (ADR 0201, ADR 0215).
+description: Builds, smoke-checks and publishes one environment variant directly to Docker Hub for the checked-out commit (ADR 0201, ADR 0215, ADR 0221).
 
 inputs:
   variant:
@@ -10,16 +10,15 @@ inputs:
     required: false
     default: ""
   github-token:
-    description: Token that may push packages to GHCR for this repository.
-    required: true
+    description: Deprecated and ignored; kept so existing workflow callers remain compatible.
+    required: false
+    default: ""
   dockerhub-username:
-    description: Docker Hub account for the mirror (optional).
-    required: false
-    default: ""
+    description: Docker Hub namespace that owns the single public environment image repository.
+    required: true
   dockerhub-token:
-    description: Docker Hub token for the mirror (optional). When empty, the mirror is skipped.
-    required: false
-    default: ""
+    description: Docker Hub token that may push to the environment image repository.
+    required: true
 
 runs:
   using: composite
@@ -34,7 +33,7 @@ runs:
       id: reference
       shell: bash
       env:
-        OWNER: ${{ github.repository_owner }}
+        OWNER: ${{ inputs.dockerhub-username }}
         LAYER: ${{ inputs.layer }}
       run: |
         owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
@@ -60,9 +59,9 @@ runs:
     - uses: docker/setup-buildx-action@v3
     - uses: docker/login-action@v3
       with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ inputs.github-token }}
+        registry: docker.io
+        username: ${{ inputs.dockerhub-username }}
+        password: ${{ inputs.dockerhub-token }}
     - name: Stop when this fingerprint is already published
       id: existing
       shell: bash
@@ -100,17 +99,3 @@ runs:
           'test -x /usr/local/bin/t3 && test -f /sandbox/.startup/openshell-startup.sh && test -f /root/.startup/startup.sh && test -f /opt/sandboxes/sandbox/__init__.py && test -f /opt/app-template/base/package.json'
         docker run --rm --entrypoint /bin/bash "$REF" -c 'test "$(id -u)" = 1000'
         echo "Published $REF at ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
-    - name: Mirror to Docker Hub
-      if: inputs.dockerhub-token != ''
-      shell: bash
-      env:
-        REF: ${{ steps.reference.outputs.ref }}
-        DOCKERHUB_USERNAME: ${{ inputs.dockerhub-username }}
-        DOCKERHUB_TOKEN: ${{ inputs.dockerhub-token }}
-      run: |
-        set -euo pipefail
-        tag="${REF##*:}"
-        echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
-        docker buildx imagetools create \
-          --tag "docker.io/$DOCKERHUB_USERNAME/software-factory-environment:$tag" "$REF"
-        echo "Mirrored $REF to docker.io/$DOCKERHUB_USERNAME/software-factory-environment:$tag" >> "$GITHUB_STEP_SUMMARY"
