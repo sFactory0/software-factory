@@ -35,7 +35,7 @@ def _features(sandbox_id: str = "sb-1", **overrides) -> SandboxFeatures:
         t3=True,
         timeout_secs=86400,
         software_factory_commit="b" * 40,
-        created_at="2026-12-15T00:00:00+00:00",
+        created_at=_iso(datetime.now(timezone.utc) - timedelta(hours=1)),
     )
     base.update(overrides)
     return SandboxFeatures(**base)
