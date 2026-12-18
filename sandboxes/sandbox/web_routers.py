@@ -18,6 +18,8 @@ def include_routers(router) -> None:
     from sandbox.device_signins import create_router as create_device_signins_router
     from sandbox.docker._api import router as docker_launches_router
     from sandbox.docker._login_routes import router as docker_login_router
+    from sandbox.docker._usage import DockerUsageService
+    from sandbox.docker._usage_routes import create_router as create_docker_usage_router
     from sandbox.docs_deploy import docs_deploy_router
     from sandbox.deployment_stack import create_router as create_deployment_stack_router
     from sandbox.host_config import modal_profiles_router
@@ -85,6 +87,16 @@ def include_routers(router) -> None:
             vercel_token,
         )
 
+    def docker_usage():
+        from sandbox.apps._store import get_default_store
+        from sandbox.docker import _auth
+
+        return DockerUsageService(
+            ProviderSnapshotStore(get_default_store().database),
+            _auth.load_connection,
+            _auth.token_source(),
+        )
+
     for feature in (
         fallback_router,
         agent_config_router,
@@ -108,6 +120,7 @@ def include_routers(router) -> None:
         docker_launches_router,
         modal_launches_router,
         docker_login_router,
+        create_docker_usage_router(docker_usage),
         context7_login_router,
         modal_profiles_router,
         host_config_router,
