@@ -12,6 +12,7 @@ describe("DeployerConsole Core Factory Stack copy", () => {
     expect(html).toContain("Factory Settings → Deployment");
     expect(html).toContain("Latest Core Factory Stack Deployment");
     expect(html).toContain("No Core Factory Stack deployments recorded yet.");
+    expect(html).toContain("data-dashboard-header");
     expect(html).not.toContain("Target Production Stack");
     expect(html).not.toContain("Deploy Factory Dashboard");
     expect(html).not.toContain("Latest Dashboard Deployment");

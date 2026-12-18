@@ -29,6 +29,12 @@ Every stack card shows a **Commit Comparison** panel. The **Core Factory Stack**
 
 Loading or reloading the page never contacts GitHub. Only a card's **Refresh from GitHub** button does, and it refreshes all four live commits, then Deployment Backend saves the result with the time of the last successful lookup. A failed lookup keeps the saved result and shows when the latest attempt failed and why (a rate-limit failure includes GitHub's reset time). If a live commit changes after a deployment, that card shows "Not checked for this commit" until the next refresh. Against a Deployment Backend that predates per-target comparisons, the Resources Dashboard and Factory Docs panels show "Deployment Backend needs upgrading" while the Core Factory Stack panel keeps working through the older dashboard-only response; upgrade Deployment Backend first, then this dashboard.
 
+## Installable App (PWA)
+
+The Deployment Dashboard installs to a phone or desktop home screen with its own icon and standalone window ([ADR 0213](../docs/adr/0213-factory-dashboard-installs-as-a-pwa.md)). The header's **Install app** button starts the browser's install prompt where one is offered, and shows the Share sheet steps on iPhone and iPad Safari or **File → Add to Dock** on macOS Safari. Installation requires HTTPS or localhost, so both the Vercel release and the HTTPS Factory Host fallback install.
+
+The manifest, service worker, offline page, and icons carry no deployment data and are the only paths exempt from Basic Auth. The service worker handles one case: a page navigation that cannot reach the network shows **Connection unavailable** with a **Retry** link, and it caches only `/offline.html`. It never caches deployment status, logs, commits, pages, `/api/` responses, or assets, and registers no push, background sync, or periodic sync handlers, so it cannot show stale deployment state or refresh in the background. Installed-window CSS keeps the header and content inside the iOS safe areas.
+
 ## WebMCP tools (experimental)
 
 When the browser exposes `document.modelContext` (or the legacy `navigator.modelContext`), the console registers three read-only WebMCP tools (the `target` enum includes `staging`):

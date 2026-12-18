@@ -39,6 +39,7 @@ import {
 } from "@/lib/deployment-controls";
 import { pollDeployRecord } from "@/lib/deploy-poll";
 import { useDeploymentWebMcp } from "@/lib/webmcp/use-deployment-webmcp";
+import { InstallAppButton } from "./pwa/install-app-button";
 import { CommitComparisonPanel } from "./commit-comparison-panel";
 
 type ConfirmTarget = "dashboard" | "resources" | "docs" | "staging" | "retry" | null;
@@ -561,7 +562,7 @@ export function DeployerConsole() {
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
-      <header className="border-b border-hairline bg-surface-soft/90 backdrop-blur sticky top-0 z-30">
+      <header data-dashboard-header className="border-b border-hairline bg-surface-soft/90 backdrop-blur sticky top-0 z-30">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-9 w-9 rounded-lg bg-primary flex items-center justify-center text-on-primary shadow-sm flex-shrink-0">
@@ -591,15 +592,18 @@ export function DeployerConsole() {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void loadStatus(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs sm:text-sm font-medium text-ink transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-primary" : ""}`} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <InstallAppButton />
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void loadStatus(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-canvas hover:bg-surface-card border border-hairline text-xs sm:text-sm font-medium text-ink transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-primary" : ""}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
       </header>
 
