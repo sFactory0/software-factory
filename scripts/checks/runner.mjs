@@ -1,7 +1,7 @@
 // Runs declared developer checks and turns each outcome into one status (ADR 0187).
 //   passed      every step exited 0 and no test was skipped
 //   failed      a step exited non-zero (later steps of that check do not run)
-//   incomplete  a declared prerequisite is missing, or tests were skipped; the evidence is missing, not passing
+//   incomplete  a declared prerequisite is missing, a preparation could not run, or tests were skipped; the evidence is missing, not passing
 //   covered     another selected check already runs these tests in this run, so they are not repeated
 // Checks run concurrently, up to `jobs` at a time. Checks that share a `group` never run at once.
 import {spawn} from "node:child_process";
@@ -56,6 +56,9 @@ export function skipReasons(output, limit = 3) {
 
 const renderStep = (step) => step.argv.map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(" ");
 
+/** The last non-empty line of a step's output: the message a preparation or check script ends with. */
+const lastLine = (output) => String(output ?? "").split("\n").map((line) => line.trim()).filter(Boolean).pop() ?? "";
+
 /**
  * The environment of one step: the inherited variables with the step's own values added. A null value removes the
  * variable, so an operator setting cannot change what a check tests (testing.md, controlled environment).
@@ -91,7 +94,7 @@ export function runStep({argv, cwd, env, logPath}) {
 }
 
 /**
- * Runs the steps of one check that has its prerequisites and a free slot. Times the check from its first step.
+ * Runs the preparations, then the steps, of one check that has its prerequisites and a free slot. Times the check from its first step.
  * `ran` is true once a step has started, so a check that never started is not counted as on-demand time.
  */
 async function runOne(check, {logPath, exec, log}) {
@@ -104,6 +107,19 @@ async function runOne(check, {logPath, exec, log}) {
   for (const step of check.steps) {
     if (step.env?.DOCKER_CONFIG) ensureAnonymousDockerConfig(step.env.DOCKER_CONFIG);
   }
+  const base = () => {
+    const finished = Date.now();
+    return {id: check.id, subsystem: check.subsystem, tier: check.tier, label: check.label, ran: true, logPath, startedAt: started, finishedAt: finished, durationMs: finished - started};
+  };
+  // A preparation makes evidence the check reads available before any step runs (ADR 0187 decision 3). When it fails,
+  // the check cannot give its evidence: it is incomplete, and none of its steps run.
+  for (const step of check.prepare ?? []) {
+    const result = await exec({argv: step.argv, cwd: step.cwd, env: step.env, logPath});
+    if (result.status !== 0) {
+      const detail = lastLine(result.output);
+      return {...base(), status: "incomplete", reason: `could not prepare: ${renderStep(step)} exited ${result.status}${detail ? `: ${detail}` : ""} (log: ${logPath})`};
+    }
+  }
   let output = "";
   let failure = null;
   for (const [index, step] of check.steps.entries()) {
@@ -114,15 +130,13 @@ async function runOne(check, {logPath, exec, log}) {
       break;
     }
   }
-  const finished = Date.now();
-  const base = {id: check.id, subsystem: check.subsystem, tier: check.tier, label: check.label, ran: true, logPath, startedAt: started, finishedAt: finished, durationMs: finished - started};
-  if (failure) return {...base, status: "failed", reason: failure};
+  if (failure) return {...base(), status: "failed", reason: failure};
   const skipped = check.reportsSkips ? skipCount(output) : 0;
   if (skipped > 0) {
     const reasons = skipReasons(output).join("; ");
-    return {...base, status: "incomplete", reason: `${skipped} test${skipped === 1 ? "" : "s"} skipped, so the check is missing evidence${reasons ? `: ${reasons}` : ""} (log: ${logPath})`};
+    return {...base(), status: "incomplete", reason: `${skipped} test${skipped === 1 ? "" : "s"} skipped, so the check is missing evidence${reasons ? `: ${reasons}` : ""} (log: ${logPath})`};
   }
-  return {...base, status: "passed", reason: ""};
+  return {...base(), status: "passed", reason: ""};
 }
 
 /**

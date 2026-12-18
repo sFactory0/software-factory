@@ -149,6 +149,9 @@ export function developerChecks(repoRoot) {
   // The frozen Clean-Room test file is left out by name and named in the output; a skip would make the check incomplete.
   const sandboxEnv = {TZ: null, DEFAULT_TIMEZONE: null, ...anonymousDocker};
   const sandboxIgnores = FROZEN_TESTS.map((item) => `--ignore=${item.path}`);
+  // Three sandbox tests read the App Template release tags and skip without them, and a skip makes the check incomplete.
+  // A fresh Development Sandbox clone is shallow and has none, so the check fetches them first (ADR 0187, amended 2026-12-18).
+  const releaseTags = {cwd: repoRoot, argv: [process.execPath, at("scripts", "checks", "app-template-tags.mjs"), repoRoot]};
   const pytestStep = (markerExpression) => ({
     cwd: repoRoot,
     argv: [python, "-m", "pytest", "-q", "-rs", "-m", markerExpression, ...sandboxIgnores],
@@ -181,6 +184,7 @@ export function developerChecks(repoRoot) {
       label: "Sandbox Python suite, regular tier (also runs the dev runner's Node tests and the documentation contracts)",
       requires: ["python-venv"],
       group: sandboxGroup,
+      prepare: [releaseTags],
       steps: [pytestStep(regularExpression)],
       excluded: FROZEN_TESTS,
       reportsSkips: true,

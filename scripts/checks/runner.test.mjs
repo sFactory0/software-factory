@@ -91,6 +91,23 @@ test("a failing step fails the check and stops its later steps", async () => {
   assert.deepEqual(calls, ["unit-a"]);
 });
 
+test("a preparation runs before the steps of its check", async () => {
+  const checks = fixtureChecks().slice(0, 1).map((check) => ({...check, prepare: [{cwd: "/repo", argv: ["prep"]}]}));
+  const {exec, calls} = recordingExec();
+  const results = await run(checks, {exec});
+  assert.equal(results[0].status, "passed");
+  assert.deepEqual(calls, ["prep", "unit-a", "unit-b"]);
+});
+
+test("a failed preparation makes the check incomplete, names what failed, and never runs its steps", async () => {
+  const checks = fixtureChecks().slice(0, 1).map((check) => ({...check, prepare: [{cwd: "/repo", argv: ["prep"]}]}));
+  const {exec, calls} = recordingExec({prep: {status: 3, output: "fetch refused\nno release tags are available\n"}});
+  const results = await run(checks, {exec});
+  assert.equal(results[0].status, "incomplete");
+  assert.match(results[0].reason, /^could not prepare: prep exited 3: no release tags are available \(log: /);
+  assert.deepEqual(calls, ["prep"]);
+});
+
 test("skipped tests make a passing check incomplete and name the skip reasons", async () => {
   const output = "3 passed, 2 skipped in 1.2s\nSKIPPED [1] sandboxes/tests/test_a.py:9: needs Docker\nSKIPPED [1] sandboxes/tests/test_b.py:4: root user\n";
   const {exec} = recordingExec({"unit-a": {status: 0, output}});
