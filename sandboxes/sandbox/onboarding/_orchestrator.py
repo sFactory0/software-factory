@@ -14,7 +14,7 @@ from ._models import BootstrapDraft, OnboardingStep
 
 SCRUBBED_ENV_KEYS = (
     "GH_TOKEN", "GITHUB_TOKEN", "GH_ORG_NAME", "GH_ORG", "GHCR_TOKEN", "GHCR_USERNAME",
-    "GHCR_OWNER", "GHCR_REPO", "FACTORY_GITHUB_CAPABILITY", "FACTORY_GITHUB_TOKEN_URL",
+    "GHCR_OWNER", "GHCR_REPO", "DOCKERHUB_OWNER", "FACTORY_GITHUB_CAPABILITY", "FACTORY_GITHUB_TOKEN_URL",
 )
 INSTALL_STEPS: tuple[tuple[str, str], ...] = (
     ("release", "Verify Official Release and checksummed source"),

@@ -22,7 +22,7 @@ from sandbox.openshell._launch_request import factory_host_environment
 from sandbox.openshell._launch_store import redact
 from sandbox.sign_in_consumers import AccountLease, release_all
 from sandbox.sign_ins import ProviderLeases
-from ._registry import RegistryError, published_digest
+from shared.image._registry import RegistryError, published_digest
 
 from . import _control, _providers, _startup
 from ._client import DockerClient
@@ -111,14 +111,14 @@ def _published_digest(repository: str, tag: str) -> str:
         digest = published_digest(repository, tag)
     except RegistryError as exc:
         raise DockerError(
-            "The Development Sandbox environment image could not be checked in the configured Docker Hub "
-            f"mirror ({repository}:{tag}). {exc} Retry shortly."
+            "The Development Sandbox environment image could not be checked on Docker Hub "
+            f"({repository}:{tag}). {exc} Retry shortly."
         ) from None
     if digest is None:
         raise DockerError(
             "The Development Sandbox environment image for this Factory revision is not published in the "
-            f"saved Docker Hub repository ({repository}:{tag}). In Factory Settings > Connections > Docker, "
-            "press Publish sandbox image (or Publish updated image), then retry. A launch never builds it."
+            f"public Docker Hub repository ({repository}:{tag}). Run the Development Sandbox Environment Image "
+            "workflow for this revision, make its repository public, then retry. A launch never builds it."
         )
     return digest
 

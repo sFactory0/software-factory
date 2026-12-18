@@ -240,15 +240,21 @@ def _checkout_tree(root: Path) -> Path:
 
 
 def _factory_handler(published: set[str], *, dispatches: list, runs_status=None, on_dispatch=None):
-    """A GitHub and GHCR stand-in: references in `published` exist; a dispatch can publish more (`on_dispatch`)."""
+    """A GitHub, GHCR, and Docker Hub stand-in: tags in `published` exist; a dispatch can publish more."""
     polls = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
-        if path == "/token":
+        if request.url.host == "ghcr.io" and path == "/token":
             return httpx.Response(200, json={"token": "tok"})
-        if request.url.host == "ghcr.io":
+        if request.url.host == "ghcr.io" and request.method == "HEAD":
             return httpx.Response(200 if path.rsplit("/", 1)[-1] in published else 404)
+        if request.url.host == "auth.docker.io" and path == "/token":
+            return httpx.Response(200, json={"token": "hub-tok"})
+        if request.url.host == "registry-1.docker.io" and request.method == "HEAD":
+            present = path.rsplit("/", 1)[-1] in published
+            headers = {"Docker-Content-Digest": "sha256:" + "a" * 64} if present else {}
+            return httpx.Response(200 if present else 404, headers=headers)
         if request.method == "POST" and path == FACTORY_DISPATCH_PATH:
             dispatches.append(json.loads(request.read()))
             if on_dispatch:
@@ -280,7 +286,7 @@ def test_factory_images_dispatch_nothing_when_every_image_and_environment_tag_is
     logs: list[str] = []
     with httpx.Client(transport=httpx.MockTransport(_factory_handler(published, dispatches=dispatches))) as client:
         imgs = ensure_factory_images(
-            COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0"},
+            COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0", "DOCKERHUB_OWNER": "Example-Owner"},
             log=logs.append, http_client=client, sleep_fn=lambda _s: None,
         )
     assert dispatches == []
@@ -299,7 +305,7 @@ def test_factory_images_run_one_images_workflow_for_missing_environment_tags_and
     handler = _factory_handler(published, dispatches=dispatches, on_dispatch=lambda done: done.update(tags))
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         ensure_factory_images(
-            COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0"},
+            COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0", "DOCKERHUB_OWNER": "Example-Owner"},
             http_client=client, sleep_fn=lambda _s: None,
         )
     assert dispatches == [{"ref": "main", "inputs": {"commit": COMMIT, "stack": "factory"}}]
@@ -312,7 +318,7 @@ def test_factory_images_fail_before_maintenance_when_an_environment_tag_is_still
     with httpx.Client(transport=httpx.MockTransport(_factory_handler(published, dispatches=[]))) as client:
         with pytest.raises(RuntimeError, match=r"remain missing: .*env-"):
             ensure_factory_images(
-                COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0"},
+                COMMIT, gh_token="ghp_tok", checkout_root=root, env={"GH_ORG_NAME": "sFactory0", "DOCKERHUB_OWNER": "Example-Owner"},
                 http_client=client, sleep_fn=lambda _s: None,
             )
 

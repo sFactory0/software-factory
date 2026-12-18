@@ -5,22 +5,26 @@ import pytest
 
 from sandbox.openshell._registry import RegistryError, published_digest
 
-REPOSITORY = "ghcr.io/example-owner/software-factory-openshell"
-PATH = "example-owner/software-factory-openshell"
+REPOSITORY = "docker.io/example-owner/software-factory-environment"
+PATH = "example-owner/software-factory-environment"
 TAG = "env-" + "a" * 64
 DIGEST = "sha256:" + "b" * 64
 
 
 def _registry(*, token_status=200, head_status=200, digest_header=DIGEST):
-    """A scripted GHCR: an anonymous token endpoint and one manifest tag."""
+    """A scripted Docker Hub: an anonymous token endpoint and one manifest tag."""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        if request.url.path == "/token":
+        if request.url.host == "auth.docker.io" and request.url.path == "/token":
             body = {"token": "anonymous-token"} if token_status == 200 else {"errors": []}
             return httpx.Response(token_status, json=body)
-        if request.method == "HEAD" and request.url.path == f"/v2/{PATH}/manifests/{TAG}":
+        if (
+            request.url.host == "registry-1.docker.io"
+            and request.method == "HEAD"
+            and request.url.path == f"/v2/{PATH}/manifests/{TAG}"
+        ):
             headers = {"Docker-Content-Digest": digest_header} if digest_header else {}
             return httpx.Response(head_status, headers=headers)
         return httpx.Response(500)
@@ -40,6 +44,7 @@ def test_the_digest_the_registry_names_is_returned_for_an_anonymous_pull():
 
     token_request = seen[0]
     assert token_request.url.params["scope"] == f"repository:{PATH}:pull"
+    assert token_request.url.params["service"] == "registry.docker.io"
     assert "authorization" not in {key.lower() for key in token_request.headers}
     manifest_request = seen[1]
     assert manifest_request.method == "HEAD"
@@ -55,7 +60,6 @@ def test_a_missing_or_private_tag_is_not_published_rather_than_a_fault(status):
 
 @pytest.mark.parametrize("status", [401, 403, 404])
 def test_a_refused_anonymous_token_means_the_package_is_not_public(status):
-    # GHCR refuses the anonymous token for a missing or private package (observed: HTTP 403).
     handler, seen = _registry(token_status=status)
 
     assert _check(handler) is None
@@ -93,8 +97,11 @@ def test_an_unreachable_registry_raises_with_the_exception_kind_only():
     assert "example.invalid" not in str(caught.value)
 
 
-@pytest.mark.parametrize("repository", ["docker.io/example-owner/software-factory-openshell", "ghcr.io/software-factory-openshell"])
-def test_only_two_part_ghcr_repositories_are_checked(repository):
+@pytest.mark.parametrize(
+    "repository",
+    ["ghcr.io/example-owner/software-factory-environment", "docker.io/software-factory-environment"],
+)
+def test_only_two_part_docker_hub_repositories_are_checked(repository):
     with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(500))) as client:
-        with pytest.raises(RegistryError, match="not a GHCR repository reference"):
+        with pytest.raises(RegistryError, match="not a Docker Hub repository reference"):
             published_digest(repository, TAG, http_client=client)

@@ -1,8 +1,9 @@
-"""Resolve input-addressed GHCR artifacts to immutable digests and source provenance."""
+"""Resolve input-addressed GHCR and Docker Hub artifacts to immutable digests and source provenance."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 import base64
 import hashlib
 import os
@@ -10,6 +11,9 @@ import time
 from typing import Any
 
 import httpx
+
+from shared.image._dockerfile import DOCKER_HUB
+from shared.image._registry import RegistryError, published_digest as docker_hub_digest
 
 from ._ghcr import (
     IMAGES_WORKFLOW_FILE, _dispatch_workflow, _parse_ghcr_image_ref, _wait_for_workflow_run,
@@ -32,25 +36,55 @@ _REVISION_LABELS = (
 )
 
 
-def _registry_token(client: httpx.Client, repository: str, gh_token: str | None) -> str:
-    headers: dict[str, str] = {}
-    if gh_token:
-        basic = base64.b64encode(f"x-access-token:{gh_token}".encode()).decode("ascii")
-        headers["Authorization"] = f"Basic {basic}"
-    response = client.get(
-        f"https://ghcr.io/token?scope=repository:{repository}:pull&service=ghcr.io",
-        headers=headers, timeout=30,
-    )
+@dataclass(frozen=True)
+class _Reference:
+    registry: str
+    base: str
+    repository: str
+    tag: str
+    docker_hub: bool
+
+
+def _parse_reference(reference: str) -> _Reference:
+    clean = reference.strip()
+    if clean.startswith(f"{DOCKER_HUB}/"):
+        body = clean[len(DOCKER_HUB) + 1:]
+        if ":" not in body:
+            raise ValueError(f"Docker Hub image reference must include an explicit tag: '{reference}'.")
+        repository, tag = body.rsplit(":", 1)
+        if repository.count("/") != 1 or not tag:
+            raise ValueError(f"Invalid Docker Hub image reference: '{reference}'.")
+        return _Reference("Docker Hub", "https://registry-1.docker.io", repository, tag, True)
+    repository, tag = _parse_ghcr_image_ref(reference)
+    return _Reference("GHCR", "https://ghcr.io", repository, tag, False)
+
+
+def _registry_token(client: httpx.Client, ref: _Reference, gh_token: str | None) -> str:
+    if ref.docker_hub:
+        response = client.get(
+            "https://auth.docker.io/token",
+            params={"service": "registry.docker.io", "scope": f"repository:{ref.repository}:pull"},
+            timeout=30,
+        )
+    else:
+        headers: dict[str, str] = {}
+        if gh_token:
+            basic = base64.b64encode(f"x-access-token:{gh_token}".encode()).decode("ascii")
+            headers["Authorization"] = f"Basic {basic}"
+        response = client.get(
+            f"https://ghcr.io/token?scope=repository:{ref.repository}:pull&service=ghcr.io",
+            headers=headers, timeout=30,
+        )
     response.raise_for_status()
     token = response.json().get("token")
     if not token:
-        raise RuntimeError(f"GHCR token endpoint did not return a bearer token for {repository}.")
+        raise RuntimeError(f"{ref.registry} token endpoint did not return a bearer token for {ref.repository}.")
     return str(token)
 
 
-def _get_manifest(client: httpx.Client, repository: str, reference: str, token: str) -> tuple[str, httpx.Response]:
+def _get_manifest(client: httpx.Client, ref: _Reference, reference: str, token: str) -> tuple[str, httpx.Response]:
     response = client.get(
-        f"https://ghcr.io/v2/{repository}/manifests/{reference}",
+        f"{ref.base}/v2/{ref.repository}/manifests/{reference}",
         headers={"Authorization": f"Bearer {token}", "Accept": _MANIFEST_ACCEPT},
         timeout=30,
     )
@@ -62,10 +96,15 @@ def _get_manifest(client: httpx.Client, repository: str, reference: str, token: 
 
 
 def _manifest_digest(client: httpx.Client, reference: str, *, gh_token: str | None) -> str | None:
-    repository, tag = _parse_ghcr_image_ref(reference)
-    token = _registry_token(client, repository, gh_token)
+    ref = _parse_reference(reference)
+    if ref.docker_hub:
+        try:
+            return docker_hub_digest(f"{DOCKER_HUB}/{ref.repository}", ref.tag, http_client=client)
+        except RegistryError as exc:
+            raise RuntimeError(str(exc)) from None
+    token = _registry_token(client, ref, gh_token)
     response = client.head(
-        f"https://ghcr.io/v2/{repository}/manifests/{tag}",
+        f"{ref.base}/v2/{ref.repository}/manifests/{ref.tag}",
         headers={"Authorization": f"Bearer {token}", "Accept": _MANIFEST_ACCEPT},
         timeout=30,
     )
@@ -75,7 +114,7 @@ def _manifest_digest(client: httpx.Client, reference: str, *, gh_token: str | No
     return response.headers.get("docker-content-digest") or None
 
 
-def _image_payload(client: httpx.Client, repository: str, payload: dict[str, Any], token: str,
+def _image_payload(client: httpx.Client, ref: _Reference, payload: dict[str, Any], token: str,
                    *, depth: int = 0) -> tuple[dict[str, Any], str]:
     media = str(payload.get("mediaType") or "")
     if media in _INDEX_TYPES and depth == 0:
@@ -86,17 +125,17 @@ def _image_payload(client: httpx.Client, repository: str, payload: dict[str, Any
             manifests[0] if manifests else None,
         )
         if not isinstance(chosen, dict) or not chosen.get("digest"):
-            raise RuntimeError("GHCR image index did not name a usable manifest.")
-        child_digest, child = _get_manifest(client, repository, str(chosen["digest"]), token)
+            raise RuntimeError(f"{ref.registry} image index did not name a usable manifest.")
+        child_digest, child = _get_manifest(client, ref, str(chosen["digest"]), token)
         if not child_digest:
-            raise RuntimeError("GHCR image index manifest disappeared.")
-        return _image_payload(client, repository, child.json(), token, depth=1)
+            raise RuntimeError(f"{ref.registry} image index manifest disappeared.")
+        return _image_payload(client, ref, child.json(), token, depth=1)
     return payload, media
 
 
-def _config_labels(client: httpx.Client, repository: str, config_digest: str, token: str) -> dict[str, str]:
+def _config_labels(client: httpx.Client, ref: _Reference, config_digest: str, token: str) -> dict[str, str]:
     response = client.get(
-        f"https://ghcr.io/v2/{repository}/blobs/{config_digest}",
+        f"{ref.base}/v2/{ref.repository}/blobs/{config_digest}",
         headers={"Authorization": f"Bearer {token}"}, timeout=30, follow_redirects=True,
     )
     response.raise_for_status()
@@ -108,9 +147,9 @@ def _config_labels(client: httpx.Client, repository: str, config_digest: str, to
 def resolve_registry_artifact(reference: str, *, gh_token: str | None,
                               http_client: httpx.Client) -> dict[str, str] | None:
     """A verified tag resolves to its digest and the commit that originally built those inputs."""
-    repository, tag = _parse_ghcr_image_ref(reference)
-    token = _registry_token(http_client, repository, gh_token)
-    digest, response = _get_manifest(http_client, repository, tag, token)
+    ref = _parse_reference(reference)
+    token = _registry_token(http_client, ref, gh_token)
+    digest, response = _get_manifest(http_client, ref, ref.tag, token)
     if not digest:
         return None
     payload = response.json() if response.content else {}
@@ -118,11 +157,11 @@ def resolve_registry_artifact(reference: str, *, gh_token: str | None,
         payload = {}
     source_commit = None
     if payload:
-        image, _ = _image_payload(http_client, repository, payload, token)
+        image, _ = _image_payload(http_client, ref, payload, token)
         config = image.get("config") if isinstance(image.get("config"), dict) else {}
         config_digest = str(config.get("digest") or "")
         if config_digest:
-            labels = _config_labels(http_client, repository, config_digest, token)
+            labels = _config_labels(http_client, ref, config_digest, token)
             source_commit = next((labels[name] for name in _REVISION_LABELS if labels.get(name)), None)
     return {"digest": digest, "source_commit": source_commit or ""}
 
@@ -204,7 +243,7 @@ def ensure_deployment_artifacts(
                 "source_commit": source_commit,
             })
         if missing_after:
-            raise RuntimeError(f"Workflow completed but GHCR artifact(s) remain missing: {', '.join(missing_after)}")
+            raise RuntimeError(f"Workflow completed but artifact(s) remain missing: {', '.join(missing_after)}")
         image_vars.update(plan.get("markers") or {})
         log(
             f"✓ Factory artifacts verified for {str(plan.get('commit') or '')[:7]}: "

@@ -76,7 +76,7 @@ def test_environment_details_resolves_the_shared_published_repository():
 
     assert len(fingerprint) == 64
     assert tag == f"env-{fingerprint}"
-    assert repository == "ghcr.io/owner/software-factory-environment"
+    assert repository == "docker.io/youngmahesh/software-factory-environment"
 
 
 def test_artifact_plan_references_the_published_component_image_names_once():

@@ -230,7 +230,7 @@ def _request(name="box", **kwargs) -> LaunchRequest:
 
 
 def test_launch_creates_publishes_stages_and_pairs(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
     client, lease, calls = _wire(monkeypatch)
     recorder = RecordingRecorder()
@@ -323,40 +323,21 @@ def test_launch_creates_publishes_stages_and_pairs(monkeypatch):
     assert "create" in recorder.phases and "providers" in recorder.phases and "pair" in recorder.phases
 
 
-def test_launch_refuses_an_unconfigured_docker_hub_mirror_before_checking_or_creating(monkeypatch):
-    client = FakeClient()
-    looked: list[tuple[str, str]] = []
-    recorder = RecordingRecorder()
-    monkeypatch.setattr("sandbox.host_config.resolve", lambda name: None)
-    monkeypatch.setattr(
-        "sandbox.docker._launch.published_digest",
-        lambda repository, tag: looked.append((repository, tag)) or DIGEST,
-    )
-
-    with pytest.raises(DockerError, match="No Docker Hub repository holds") as caught:
-        launch(_request(), store=object(), client=client, recorder=recorder)
-
-    assert "Publish sandbox image" in str(caught.value)
-    assert looked == [] and client.create_calls == 0
-    assert "No Docker Hub repository holds" in recorder.failure
-
-
 def test_launch_refuses_an_unpublished_image_and_never_creates_a_sandbox(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client, lease, calls = _wire(monkeypatch, digest=None)
 
-    with pytest.raises(DockerError, match="not published in the saved Docker Hub repository") as caught:
+    with pytest.raises(DockerError, match="not published in the public Docker Hub repository") as caught:
         launch(_request(), store=object(), client=client)
 
-    assert "Publish sandbox image" in str(caught.value) and "Publish updated image" in str(caught.value)
-    assert "GHCR" not in str(caught.value)
+    assert "Docker Hub" in str(caught.value)
     assert "A launch never builds it" in str(caught.value)
     assert client.create_calls == 0
     assert calls["issued"] == [] and calls["claimed"] == []
     assert lease.released == 0
 
 
-def test_launch_reports_a_docker_hub_registry_failure_against_the_configured_mirror(monkeypatch):
+def test_launch_reports_a_docker_hub_registry_failure_as_unchecked(monkeypatch):
     from sandbox.openshell._registry import RegistryError
 
     client, lease, _calls = _wire(monkeypatch)
@@ -366,16 +347,16 @@ def test_launch_reports_a_docker_hub_registry_failure_against_the_configured_mir
         raise RegistryError("Docker Hub could not be reached (ConnectTimeout).")
 
     monkeypatch.setattr("sandbox.docker._launch.published_digest", fail)
-    with pytest.raises(DockerError, match="configured Docker Hub mirror") as caught:
+    with pytest.raises(DockerError, match="could not be checked on Docker Hub") as caught:
         launch(_request(), store=object(), client=client, recorder=recorder)
 
-    assert "GHCR" not in str(caught.value) and client.create_calls == 0
+    assert "not published" not in str(caught.value) and client.create_calls == 0
     assert lease.released == 0 and lease.held == 0
-    assert "configured Docker Hub mirror" in recorder.failure
+    assert "could not be checked on Docker Hub" in recorder.failure
 
 
 def test_a_github_issue_failure_after_create_releases_leases_and_deletes_the_sandbox(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
 
     def fail(repository, sandbox_id):
         raise GitHubAppError("The Factory has no public URL the sandbox can reach.")
@@ -393,7 +374,7 @@ def test_a_github_issue_failure_after_create_releases_leases_and_deletes_the_san
 
 
 def test_a_create_failure_leaves_nothing_to_release_or_revoke(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client = FakeClient(create_error=DockerError("Docker refused the sandbox"))
     client, lease, calls = _wire(monkeypatch, client=client)
     recorder = RecordingRecorder()
@@ -408,7 +389,7 @@ def test_a_create_failure_leaves_nothing_to_release_or_revoke(monkeypatch):
 
 
 def test_launch_validates_backend_options_before_touching_docker(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client, _, _ = _wire(monkeypatch)
 
     with pytest.raises(ValueError, match="does not support"):

@@ -97,7 +97,7 @@ def _request(**extra) -> LaunchRequest:
 
 
 def _launch(monkeypatch, client: FakeClient, store, *, request=None):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setattr(
         "sandbox.openshell._launch._provider_environment",
         lambda *args, **kwargs: {"EXA_API_KEY": "exa"},

@@ -1,10 +1,10 @@
-"""The one published Development Sandbox environment image (ADR 0201).
+"""The one published Development Sandbox environment image (ADR 0201, ADR 0221).
 
-Both Modal and OpenShell start from the same OCI image, built from the Image
-Manifest by the Environment Image workflow. The image is root-based, because
-Modal always runs containers as root, and it also carries a complete
-`/sandbox` home for the unprivileged OpenShell user. Modal ignores the image
-`USER`; OpenShell's policy selects uid 1000.
+Modal, OpenShell, and Docker Cloud start from the same OCI image, built from the
+Image Manifest by the Environment Image workflow and published to public Docker
+Hub. The image is root-based, because Modal always runs containers as root, and
+it also carries a complete `/sandbox` home for the unprivileged OpenShell user.
+Modal ignores the image `USER`; OpenShell's policy selects uid 1000.
 
 The Dockerfile is generated, not hand-written: a `run` group is one committed
 Dockerfile `RUN` so a download, its checksum, its extraction and its removal
@@ -20,7 +20,7 @@ import os
 import re
 import subprocess
 import tarfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from ._manifest import manifest
@@ -35,6 +35,8 @@ SANDBOX_HOME = "/sandbox"
 ROOT_HOME = "/root"
 DEFAULT_LAYERS = ("t3_opencode", "browser", "t3_runtime")
 ENVIRONMENT_LAYERS = frozenset(DEFAULT_LAYERS)
+DOCKER_HUB = "docker.io"
+DEFAULT_DOCKERHUB_OWNER = "youngmahesh"
 PUBLISHED_REPOSITORY = "software-factory-environment"
 PLAYWRIGHT_HOME = "/opt/ms-playwright"
 OPENCODE_HOME = "/opt/opencode"
@@ -375,9 +377,16 @@ def environment_tags_for_checkout(root: Path) -> tuple[str, ...]:
     )
 
 
+def resolve_owner(env: Mapping[str, str] | None = None) -> str:
+    """The Docker Hub namespace that holds the environment images for this Factory."""
+    source = env if env is not None else os.environ
+    owner = (source.get("DOCKERHUB_OWNER") or "").strip() or DEFAULT_DOCKERHUB_OWNER
+    return owner.lower()
+
+
 def published_repository(owner: str) -> str:
-    """The public GHCR repository that holds the environment images for one owner."""
-    return f"ghcr.io/{owner.strip().lower()}/{PUBLISHED_REPOSITORY}"
+    """The public Docker Hub repository that holds the environment images for one namespace."""
+    return f"{DOCKER_HUB}/{owner.strip().lower()}/{PUBLISHED_REPOSITORY}"
 
 
 def published_tag(*, layers: Iterable[str] = DEFAULT_LAYERS) -> str:

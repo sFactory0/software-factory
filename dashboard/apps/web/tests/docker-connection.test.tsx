@@ -11,7 +11,6 @@ import {
   cancelDockerConnection,
   createDockerConnection,
   disconnectDockerConnection,
-  isDockerImageRepository,
   loadDockerConnection,
   pollDockerConnection,
   startDockerConnection,
@@ -331,16 +330,6 @@ describe("Docker in Factory Settings", () => {
     ).toContain("settings-docker");
   });
 
-  it("asks for a Docker sign-in before offering to publish the sandbox image, and never shows a paste field", () => {
-    const html = renderWithDashboard(
-      createElement(ConnectionsSection),
-      createDashboard({ initial: { hostConfig: { status: "ready", credentials: [], settings: [] } } }),
-    );
-    expect(html).toContain("Sign in with Docker above, then publish the sandbox image for Docker Cloud launches.");
-    expect(html).not.toContain('id="settings-docker-image-repository"');
-    expect(html).not.toContain("DOCKERHUB_USERNAME");
-  });
-
   it("uses the standard Connections loading and retry states", () => {
     const html = renderWithDashboard(
       createElement(ConnectionsSection),
@@ -350,25 +339,4 @@ describe("Docker in Factory Settings", () => {
     expect(html).toContain("Try again");
   });
 
-  it("recognizes Docker Hub references and accepts its aliases for the pre-launch notice", () => {
-    for (const value of [
-      "docker.io/example-owner/software-factory-environment",
-      "registry-1.docker.io/example-owner/software-factory-environment",
-      "index.docker.io/example-owner/software-factory-environment",
-      " docker.io/example-owner/software-factory-environment ",
-    ]) {
-      expect(isDockerImageRepository(value)).toBe(true);
-    }
-    for (const value of [
-      "",
-      "ghcr.io/sfactory0/software-factory-environment",
-      "dhi.io/owner/repo",
-      "docker.io/owner/repo:tag",
-      "docker.io/owner/repo@sha256:abc",
-      "docker.io/Owner/repo",
-      "docker.io/owner",
-    ]) {
-      expect(isDockerImageRepository(value)).toBe(false);
-    }
-  });
 });

@@ -1,7 +1,8 @@
-"""The shared Development Sandbox environment image and its OpenShell policy (ADR 0201).
+"""The shared Development Sandbox environment image and its OpenShell policy (ADR 0201, ADR 0221).
 
-The image is built from the same Image Manifest for both backends; this module
-keeps the OpenShell-facing names and the runtime filesystem/network policy.
+The image is built from the same Image Manifest for all backends and published
+to Docker Hub; this module keeps the OpenShell-facing names and the runtime
+filesystem/network policy.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from shared.image._dockerfile import (
     local_image_tag,
     published_repository,
     published_tag,
+    resolve_owner,
 )
 from shared.image._paths import SHARED_DIR
 
@@ -98,4 +100,5 @@ __all__ = [
     "policy_text",
     "published_repository",
     "published_tag",
+    "resolve_owner",
 ]

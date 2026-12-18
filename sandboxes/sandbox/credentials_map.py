@@ -191,6 +191,16 @@ CREDENTIALS: tuple[Credential, ...] = (
     ),
     Credential(
         group=GROUPS[1],
+        names=("DOCKERHUB_OWNER",),
+        purpose="Docker Hub namespace that holds the Development Sandbox Environment Image "
+        "(`docker.io/<namespace>/software-factory-environment`); defaults to the public official namespace "
+        "`youngmahesh`. Consumer Deployment Mode uses the release manifest's pinned repository.",
+        location="Factory-root `.env` for Source Deployment Mode; not a Host Configuration key.",
+        holders="Factory Host deployment workers and Development Sandbox launch resolution. Not a secret.",
+        note="optional; defaults to `youngmahesh`",
+    ),
+    Credential(
+        group=GROUPS[1],
         names=("CLOUDFLARE_DNS_API_TOKEN", "CLOUDFLARE_API_TOKEN"),
         label="CLOUDFLARE_DNS_API_TOKEN",
         purpose="DNS-01 token for the wildcard TLS certificate; `CLOUDFLARE_API_TOKEN` is the fallback.",
