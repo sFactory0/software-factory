@@ -143,7 +143,7 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | **OpenCode** (`opencode`) | `settings` | Non-secret OpenCode MCP and formatter settings. |
 <!-- /generated:orchestration-sections -->
 
-The Built-in Default disables the `ruff` and `uv` formatters, so an OpenCode write or edit does not reformat Python. Prettier remains enabled for `.ts`, `.tsx`, `.js`, `.jsx`, `.json`, `.css` and `.md`.
+The Built-in Default sets OpenCode's `formatter` setting to `false`, disabling all built-in and inherited formatters for every file type.
 
 ### Delegated tasks in T3 Code
 

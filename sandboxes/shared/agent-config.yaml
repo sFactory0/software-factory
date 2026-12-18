@@ -121,17 +121,8 @@ opencode:
     provider:
       opencode-go:
         env: ["{env:OPENCODE_GO_API_KEY}"]
-    formatter:
-      # The repository does not use a Python formatter. Disable the built-ins so an
-      # agent write/edit cannot rewrite whole modules to a formatter default.
-      ruff:
-        disabled: true
-      uv:
-        disabled: true
-      prettier:
-        disabled: false
-        extensions: [.ts, .tsx, .js, .jsx, .json, .css, .md]
-        command: [pnpm, exec, prettier, --write, $FILE]
+    # Disable all built-in and inherited OpenCode formatters.
+    formatter: false
     mcp:
       # Exa is used only by the native websearch above; there is no Exa MCP server competing with it.
       context7:
