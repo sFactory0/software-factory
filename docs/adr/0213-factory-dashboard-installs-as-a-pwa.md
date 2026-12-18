@@ -1,6 +1,6 @@
 # ADR 0213: The Factory Dashboard Installs as a PWA With an Offline Page
 
-**Status**: Accepted and implemented in the repository 2026-12-15 (builds on [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md), [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), and [ADR 0203](0203-vercel-dashboards-deploy-through-the-vercel-cli.md)). Installed copies on phones and desktops are not verified yet; see Verification.
+**Status**: Accepted and implemented in the repository 2026-12-15 (builds on [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md), [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md), and [ADR 0203](0203-vercel-dashboards-deploy-through-the-vercel-cli.md)). Installed copies on phones and desktops are not verified yet; see Verification. **Amended 2026-12-18**: the Deployment Dashboard adopts the same model in `dashboard-deployer/`.
 
 The Factory Dashboard is used from phones and desktops, and it had no web app manifest, icons, or service worker. Operators wanted it on the home screen or dock, opening in its own window, and showing a clear message instead of a browser error when the connection drops. Two existing rules bound the design. [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) forbids any reconnect, prefetch, or background work that refreshes GitHub or Vercel data. [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) protects every page and API route with HTTP Basic Auth.
 
@@ -18,7 +18,13 @@ The Factory Dashboard is used from phones and desktops, and it had no web app ma
 - **Serwist or another service-worker framework.** Rejected for now. The worker has one job and a cache of one file; a framework adds build tooling and a larger surface for caching decisions that this ADR forbids.
 - **Caching the application shell for offline reloads.** Rejected. An offline reload of a private page would show stale Factory data, which [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) does not allow the browser to keep as a refresh substitute. A future shell cache needs its own ADR and a data policy.
 - **Next.js `useOffline`.** Rejected for this scope. It is experimental, it covers soft navigations and Server Actions rather than a full page load while offline, and the offline page must work when the app has never loaded.
-- **Push notifications and PWAs for the other dashboards.** Deferred. This ADR covers only the Factory Dashboard.
+- **Push notifications and PWAs for the other dashboards.** Deferred, except the Deployment Dashboard added by the 2026-12-18 amendment. This ADR covers the Factory Dashboard and that amendment.
+
+## Amendment (2026-12-18): the Deployment Dashboard adopts the same model
+
+The **Deployment Dashboard** (`dashboard-deployer/`) is the browser surface of the **Core Deployment Stack**, and it adopts the decisions above for its own application. It declares itself as **Deployment Dashboard** (`short_name` **Deployment**) with its own `app/manifest.ts`, icons generated from its existing tile glyph, `/offline.html`, and `sw.js` using the `deployment-dashboard-offline-v1` cache. Its console header offers the same **Install app** guidance and carries `data-dashboard-header`, activating the standalone safe-area CSS already present in its byte-identical copy of the Factory Dashboard stylesheet.
+
+The PWA implementation stays self-contained in `dashboard-deployer/`: that app builds from its own Docker context, syncs to `/opt/dashboard-deployer` as its own host unit, releases through its own Vercel project, and has its own artifact fingerprint. Sharing components with the Factory Dashboard would widen those boundaries for a few small files. The manifest, `/sw.js`, `/offline.html`, and four icons are the only new Basic Auth exemptions; the worker still caches only `/offline.html`, registers no push, background sync, or periodic sync handlers, and never stores deployment status, logs, commits, pages, `/api/` responses, or assets.
 
 ## Consequences
 
@@ -30,7 +36,7 @@ The Factory Dashboard is used from phones and desktops, and it had no web app ma
 
 ## Verification
 
-- `dashboard/apps/web/tests/pwa.test.ts` checks that every manifest icon exists and that its declared size matches its PNG header; that the iOS and maskable icons have no alpha channel; that only the public installable files bypass Basic Auth; that `public/sw.js` registers only install, activate, and fetch, precaches only the offline page, answers failed navigations with it, and leaves every other request to the browser, and that the offline page is self-contained; and the install-guidance rules for each platform.
+- `dashboard/apps/web/tests/pwa.test.ts` and, since the 2026-12-18 amendment, `dashboard-deployer/tests/pwa.test.ts` check that every manifest icon exists and that its declared size matches its PNG header; that the iOS and maskable icons have no alpha channel; that only the public installable files bypass Basic Auth; that `public/sw.js` registers only install, activate, and fetch, precaches only the offline page, answers failed navigations with it, and leaves every other request to the browser, and that the offline page is self-contained; and the install-guidance rules for each platform.
 - The production build passes, and the standalone server serves `/manifest.webmanifest`, `/sw.js`, `/offline.html`, and the icons without credentials, while `/` still returns `401` without them.
 - A headless Chromium check against the production standalone server confirmed that the worker activates and caches only `/offline.html`, Chrome's installability check reports no errors, a navigation while the server is stopped shows **Connection unavailable** at the requested address, Retry works while disconnected and after reconnecting, reconnecting contacts only the dashboard origin, the header shows the native install button when a prompt is offered and hides it when none is, and the 390px iPhone layout shows the Share steps without horizontal scrolling.
 - Not yet verified: installing the app and reopening it on iPhone, Android, and desktop Chrome or Edge, and whether an installed iPhone app asks for the password again. These need device checks before the behavior is described as working on those platforms.

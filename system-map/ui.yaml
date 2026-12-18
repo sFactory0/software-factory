@@ -718,14 +718,19 @@ entries:
   - id: ui-deployment-shell
     name: Deployment Dashboard shell
     kind: shell
-    summary: "The root layout, Basic-auth middleware and environment wiring of the Deployment Dashboard, run as a Factory Host container or hosted on Vercel."
+    summary: "The root layout, Basic-auth middleware, PWA manifest, icons, offline service worker and install affordance, and environment wiring of the Deployment Dashboard, run as a Factory Host container or hosted on Vercel."
     code:
       - "dashboard-deployer/app/layout.tsx"
+      - "dashboard-deployer/app/manifest.ts"
       - "dashboard-deployer/middleware.ts"
       - "dashboard-deployer/lib/env.ts"
+      - "dashboard-deployer/lib/auth.ts"
+      - "dashboard-deployer/components/pwa"
+      - "dashboard-deployer/lib/pwa"
+      - "dashboard-deployer/public"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
     terms: ["Deployment Dashboard", "App Base Domain"]
     related: ["ui-deployment-design-tokens", "ui-deployment-console-page"]
 
@@ -745,12 +750,12 @@ entries:
   - id: ui-deployment-components
     name: Deployment Dashboard components
     kind: component-family
-    summary: "The Deployment Dashboard's component library: the deployer console and the Commit Comparison panel."
+    summary: "The Deployment Dashboard's component library: the deployer console, the Commit Comparison panel, and the PWA install affordance and service-worker registration."
     code:
       - "dashboard-deployer/components"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0099", "0159"]
+    adrs: ["0099", "0159", "0213"]
     terms: ["Deployment Dashboard", "Commit Comparison"]
     related: ["ui-deployment-console-page"]
 

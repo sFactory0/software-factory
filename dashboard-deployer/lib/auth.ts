@@ -1,10 +1,23 @@
 const UTF8_ENCODER = new TextEncoder();
 
+// The installable app's files (ADR 0213, 2026-12-18 amendment). None carries deployment data, and the browser
+// must fetch the manifest, the service worker, and the offline page before it has any cached credentials to send.
+const PUBLIC_PWA_PATHS: ReadonlySet<string> = new Set([
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/offline.html",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
+  "/icons/apple-touch-icon.png",
+]);
+
 export function isExemptFromBasicAuth(pathname: string): boolean {
   if (
     pathname === "/api/health" ||
     pathname === "/favicon.ico" ||
-    pathname === "/icon.svg"
+    pathname === "/icon.svg" ||
+    PUBLIC_PWA_PATHS.has(pathname)
   ) {
     return true;
   }

@@ -48,7 +48,7 @@ entries:
     summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory; released to Vercel and kept as a Factory Host fallback. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0107", "0203"]
+    adrs: ["0099", "0107", "0203", "0213"]
     terms: ["Deployment Dashboard", "Core Factory Stack", "Core Deployment Stack"]
     related: ["deployment-dashboard-web", "deployment-dashboard-bff", "deployment-dashboard-webmcp", "deployment-dashboard-stack"]
 
@@ -701,10 +701,10 @@ entries:
   - id: deployment-dashboard-web
     name: Deployment Dashboard web app
     kind: web-app
-    summary: "Next.js 16 and React 19 deployment console released to Vercel at the deploy subdomain as part of the Core Deployment Stack, with a Factory Host fallback."
+    summary: "Next.js 16 and React 19 deployment console released to Vercel at the deploy subdomain as part of the Core Deployment Stack, with a Factory Host fallback; installs as a standalone PWA with an offline-only service worker."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0203"]
+    adrs: ["0099", "0203", "0213"]
     terms: ["Deployment Dashboard", "Core Deployment Stack"]
     related: ["deployment-dashboard", "deployment-dashboard-bff"]
 
