@@ -2,7 +2,7 @@
 
 Maintainers publish versioned release manifests and anonymously pullable GHCR images. A consumer host
 deploys and updates from verified manifest digests and the checksummed source archive without a GitHub
-token, organization name, private GHCR credential, or deployment GitHub App.
+token, organization name, private GHCR credential, or GitHub App for deployment.
 """
 
 from ._channel import (
