@@ -40,7 +40,7 @@ def _features(sandbox_id: str = "sb-1", **overrides) -> SandboxFeatures:
         t3=True,
         timeout_secs=86400,
         software_factory_commit="a" * 40,
-        created_at="2026-12-15T00:00:00+00:00",
+        created_at=_iso(datetime.now(timezone.utc) - timedelta(hours=1)),
     )
     base.update(overrides)
     return SandboxFeatures(**base)
@@ -185,7 +185,8 @@ def test_record_observed_termination_keeps_unknown_reason_and_evidence(tmp_path)
 
 def test_reconcile_probes_disappeared_modal_records_and_skips_unknown_probes(tmp_path):
     store = FactoryStateStore(root_dir=tmp_path)
-    store.record_sandbox_features(_features("sb-stopped-early", created_at="2026-12-15T00:00:00+00:00"))
+    created = _iso(datetime.now(timezone.utc) - timedelta(hours=1))
+    store.record_sandbox_features(_features("sb-stopped-early", created_at=created))
     store.record_sandbox_features(_features("sb-unknown-probe"))
     store.record_sandbox_features(_features("sb-running", profile="beta"))
     store.record_sandbox_features(_features("sb-other-profile", profile="gamma"))
@@ -195,7 +196,7 @@ def test_reconcile_probes_disappeared_modal_records_and_skips_unknown_probes(tmp
     def probe(sandbox_id: str, profile: str | None):
         probed.append((sandbox_id, profile))
         if sandbox_id == "sb-stopped-early":
-            return _obs("terminated", exit_code=137, created_at="2026-12-15T00:00:00+00:00", timeout_secs=86400)
+            return _obs("terminated", exit_code=137, created_at=created, timeout_secs=86400)
         if sandbox_id == "sb-unknown-probe":
             return _obs("unknown")
         return _obs("running")

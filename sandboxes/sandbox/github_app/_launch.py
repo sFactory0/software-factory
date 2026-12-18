@@ -179,11 +179,18 @@ def _remote_revoke(sandbox_id: str) -> dict[str, object]:
 
 
 def _factory_origin(config: dict[str, str] | None = None) -> str:
-    from sandbox.trusted_devices._bundle import public_origin
+    """The Factory API origin a sandbox posts its capability to (ADR 0200, ADR 0202).
 
-    origin = public_origin()
-    if origin:
-        return origin
+    An explicit public tunnel (`FACTORY_PUBLIC_URL`) wins. Otherwise the host API origin for the App Base
+    Domain is used. The bare apex is never a token endpoint: it is the Vercel dashboard behind Basic auth,
+    which answers 401 before the token service runs, so `public_origin()`'s apex fallback is not used here.
+    """
+    if (os.environ.get("FACTORY_PUBLIC_URL") or "").strip():
+        from sandbox.trusted_devices._bundle import public_origin
+
+        origin = public_origin()
+        if origin:
+            return origin
     from sandbox.config import resolve_factory_endpoint
 
     return resolve_factory_endpoint(config or {})

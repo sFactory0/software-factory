@@ -168,6 +168,15 @@ base:
       source: shared/git_credential_factory.py
       install: /usr/local/bin/git-credential-factory
       chmod: group
+    - name: factory-github-access
+      source: shared/factory_github_access.py
+      install: /usr/local/bin/factory_github_access.py
+      chmod: group
+    # `gh` resolves here before /usr/bin/gh (PATH order); the wrapper execs the apt binary with a launch token.
+    - name: gh
+      source: shared/factory_gh.py
+      install: /usr/local/bin/gh
+      chmod: group
     - name: setup
       source: scripts/setup.sh
       install: /root/.scripts/setup.sh
