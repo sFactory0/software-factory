@@ -26,9 +26,9 @@ def test_a_docker_hub_alias_is_normalized(monkeypatch):
 
 def test_an_unconfigured_repository_is_refused_before_choosing_an_image(monkeypatch):
     monkeypatch.setattr("sandbox.host_config.resolve", lambda name: None)
-    with pytest.raises(DockerError, match="Docker image repository is not set") as caught:
+    with pytest.raises(DockerError, match="No Docker Hub repository holds") as caught:
         _launch_request.image_repository()
-    assert "Development Sandbox Environment Image workflow" in str(caught.value)
+    assert "Publish sandbox image" in str(caught.value)
 
 
 @pytest.mark.parametrize(

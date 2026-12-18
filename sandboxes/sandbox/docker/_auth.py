@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Callable, Mapping
 
@@ -46,6 +46,7 @@ class DockerConnection:
     refresh_token: str = field(repr=False)
     expires_at: float
     scope: str = OAUTH_SCOPE
+    registry_token: str = field(default="", repr=False)
 
     @classmethod
     def from_json(cls, raw: str | None) -> "DockerConnection | None":
@@ -71,6 +72,7 @@ class DockerConnection:
             refresh_token=refresh,
             expires_at=expires_at,
             scope=str(data.get("scope") or OAUTH_SCOPE),
+            registry_token=str(data.get("registry_token") or ""),
         )
 
     def to_json(self) -> str:
@@ -81,6 +83,7 @@ class DockerConnection:
                 "refresh_token": self.refresh_token,
                 "expires_at": self.expires_at,
                 "scope": self.scope,
+                "registry_token": self.registry_token,
             },
             separators=(",", ":"),
         )
@@ -112,13 +115,25 @@ def _jwt_claims(token: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+_HUB_CLAIM = "https://hub.docker.com"
+_PLACEHOLDER_ACCOUNT = "Docker account"
+
+
+def _account_from_claims(claims: Mapping[str, Any]) -> str | None:
+    """The Docker Hub username from the top-level or namespaced Hub profile claim, when present."""
+    hub = claims.get(_HUB_CLAIM)
+    sources = [hub] if isinstance(hub, Mapping) else []
+    sources.append(claims)
+    for source in sources:
+        for key in ("username", "preferred_username", "name", "email"):
+            value = source.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return None
+
+
 def _account_name(token: str) -> str:
-    claims = _jwt_claims(token)
-    for key in ("username", "preferred_username", "name", "email"):
-        value = claims.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return "Docker account"
+    return _account_from_claims(_jwt_claims(token)) or _PLACEHOLDER_ACCOUNT
 
 
 def _expiry(token: str, expires_in: Any) -> float:
@@ -164,9 +179,14 @@ def _store():
 
 def load_connection() -> DockerConnection | None:
     try:
-        return DockerConnection.from_json(_store().resolve(CONNECTION_KEY))
+        connection = DockerConnection.from_json(_store().resolve(CONNECTION_KEY))
     except Exception as exc:  # noqa: BLE001 - a broken Host Configuration must not leak a value
         raise DockerUnavailable("The Docker Connection could not be read.") from exc
+    if connection is None or connection.account != _PLACEHOLDER_ACCOUNT:
+        return connection
+    # A session saved before the namespaced Hub claim was read still knows its username in its token.
+    username = _account_from_claims(_jwt_claims(connection.access_token))
+    return replace(connection, account=username) if username else connection
 
 
 def save_connection(connection: DockerConnection) -> None:
@@ -218,11 +238,12 @@ def refresh_connection(
     if not access or token_type != "bearer":
         raise DockerAuthError("Docker returned an invalid refreshed session. Sign in again.")
     return DockerConnection(
-        account=connection.account,
+        account=_account_from_claims(_jwt_claims(access)) or connection.account,
         access_token=access,
         refresh_token=str(payload.get("refresh_token") or connection.refresh_token),
         expires_at=_expiry(access, payload.get("expires_in")),
         scope=str(payload.get("scope") or connection.scope),
+        registry_token=connection.registry_token,
     )
 
 

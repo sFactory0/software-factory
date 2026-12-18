@@ -116,10 +116,8 @@ def _published_digest(repository: str, tag: str) -> str:
     if digest is None:
         raise DockerError(
             "The Development Sandbox environment image for this Factory revision is not published in the "
-            f"configured Docker Hub mirror ({repository}:{tag}). Run the Development Sandbox Environment Image "
-            "workflow for this revision with the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets set, "
-            "make the mirror publicly pullable, confirm Docker image repository in Factory Settings > "
-            "Connections > Docker names it, then retry. A launch never builds it."
+            f"saved Docker Hub repository ({repository}:{tag}). In Factory Settings > Connections > Docker, "
+            "press Publish sandbox image (or Publish updated image), then retry. A launch never builds it."
         )
     return digest
 

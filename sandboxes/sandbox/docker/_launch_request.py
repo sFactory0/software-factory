@@ -63,10 +63,8 @@ def image_repository() -> str:
     raw = (resolve("docker_image_repository") or "").strip()
     if not raw:
         raise DockerError(
-            "Docker image repository is not set, so Docker Cloud cannot pull the Development Sandbox "
-            "environment image. In Factory Settings > Connections > Docker, set it to the public Docker Hub "
-            "mirror produced by the Development Sandbox Environment Image workflow, such as "
-            "docker.io/<account>/software-factory-environment, then retry."
+            "No Docker Hub repository holds the Development Sandbox environment image yet, so Docker Cloud cannot "
+            "pull it. In Factory Settings > Connections > Docker, press Publish sandbox image, then retry."
         )
     try:
         return REGISTRY.get("docker_image_repository").validate(raw)

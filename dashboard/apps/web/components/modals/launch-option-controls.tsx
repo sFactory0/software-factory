@@ -66,12 +66,12 @@ export function SandboxBackendSelect({
         </p>
         {dockerRepositoryMissing && (
           <p id="docker-image-repository-notice" className="text-[11px] text-error mt-1" role="status">
-            Docker Cloud needs its public Docker Hub image mirror.{" "}
+            Docker Cloud needs the sandbox image in a public Docker Hub repository.{" "}
             <Link
               href="/settings?section=connections#settings-docker"
               className="text-primary hover:underline"
             >
-              Set Docker image repository in Connections → Docker
+              Publish sandbox image in Connections → Docker
             </Link>{" "}
             before launching.
           </p>

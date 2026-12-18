@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useHostConfig } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
 import {
   createDockerConnection,
   type DockerBusy,
   type DockerConnectionView,
 } from "@/lib/docker-connection";
-import { ConnectionCard, SettingField, primaryButton, quietButton } from "./connection-fields";
+import {
+  createDockerPublish,
+  dockerHubUrl,
+  type DockerPublishView,
+} from "@/lib/docker-publish";
+import { ConnectionCard, primaryButton, quietButton } from "./connection-fields";
 
 export interface DockerConnectionPanelProps {
   view: DockerConnectionView | null;
@@ -109,6 +115,122 @@ export function DockerConnectionPanel({ view, busy, error, onSignIn, onPoll, onC
   );
 }
 
+export interface DockerImagePanelProps {
+  connected: boolean;
+  view: DockerPublishView | null;
+  busy: boolean;
+  error: string;
+  onPublish: () => void;
+}
+
+/**
+ * The sandbox image. Publish copies this revision's environment image from GHCR to the signed-in account's public Docker
+ * Hub repository and saves the link that launches use, so no image address is pasted. A newer revision reads as
+ * Publish updated image while launches keep the saved image.
+ */
+export function DockerImagePanel({ connected, view, busy, error, onPublish }: DockerImagePanelProps) {
+  if (!connected) {
+    return (
+      <p className="text-xs text-muted">
+        Sign in with Docker above, then publish the sandbox image for Docker Cloud launches.
+      </p>
+    );
+  }
+  if (view === null) {
+    return error ? (
+      <p id="settings-docker-publish-error" role="alert" className="text-xs text-error break-words">
+        {error}
+      </p>
+    ) : (
+      <p className="text-sm text-muted">Loading the sandbox image…</p>
+    );
+  }
+
+  const { job, repository, suggested, current } = view;
+  const running = job.state === "running";
+  const failed = job.state === "failed";
+  const link = repository ? dockerHubUrl(repository) : null;
+  const label = failed
+    ? "Retry publish"
+    : repository && current === false
+      ? "Publish updated image"
+      : "Publish sandbox image";
+
+  return (
+    <div className="space-y-2 border-t border-hairline pt-3 text-sm">
+      <p className="font-medium text-ink">Sandbox image</p>
+
+      {repository ? (
+        <>
+          <p>
+            <span className="text-muted">Repository: </span>
+            {link ? (
+              <a
+                id="settings-docker-image-repository"
+                className="font-mono text-primary hover:underline"
+                href={link}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {repository}
+              </a>
+            ) : (
+              <span id="settings-docker-image-repository" className="font-mono">
+                {repository}
+              </span>
+            )}
+          </p>
+          <p className="text-xs text-muted">
+            {current === true
+              ? "Ready. Docker launches pull this image by digest."
+              : current === false
+                ? "A newer Factory revision needs its image here. Launches keep using the saved image until you publish the update."
+                : "Launches use this repository. Its current state could not be checked."}
+          </p>
+        </>
+      ) : (
+        <p className="text-xs text-muted">
+          Publishes a public repository{suggested ? ` named ${suggested}` : ""}, copied from GHCR without a rebuild.
+        </p>
+      )}
+
+      {running ? (
+        <div className="space-y-1">
+          <p role="status" className="text-xs text-muted">
+            {job.phase}
+          </p>
+          <ol className="space-y-0.5 text-xs text-muted">
+            {job.lines.map((line, index) => (
+              <li key={`${index}-${line}`}>{line}</li>
+            ))}
+          </ol>
+        </div>
+      ) : (
+        <button
+          type="button"
+          id="settings-docker-publish"
+          className={primaryButton}
+          disabled={busy}
+          onClick={onPublish}
+        >
+          {busy ? "Publishing…" : label}
+        </button>
+      )}
+
+      {failed && job.error && (
+        <p id="settings-docker-publish-error" role="alert" className="text-xs text-error break-words">
+          {job.error}
+        </p>
+      )}
+      {!failed && error && (
+        <p id="settings-docker-publish-error" role="alert" className="text-xs text-error break-words">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * Docker (Docker Cloud Sandboxes): one host-wide Docker account approved in the browser. The card polls the device
  * flow on the interval Docker returns, and every failure reads as fixed text so no part of a token can appear here.
@@ -136,6 +258,45 @@ export function DockerConnectionCard() {
     return () => window.clearInterval(timer);
   }, [client, userCode, interval]);
 
+  const [publish] = useState(createDockerPublish);
+  const [publishSnapshot, setPublishSnapshot] = useState(() => publish.snapshot());
+
+  useEffect(() => {
+    const unsubscribe = publish.subscribe(() => setPublishSnapshot(publish.snapshot()));
+    const controller = new AbortController();
+    void publish.load(controller.signal);
+    return () => {
+      controller.abort();
+      unsubscribe();
+    };
+  }, [publish]);
+
+  const publishState = publishSnapshot.view?.job.state;
+  const publishRunning = publishState === "running";
+  const connectedAccount = snapshot.view?.connection.connected ? snapshot.view.connection.account ?? "" : "";
+
+  useEffect(() => {
+    if (!publishRunning) return;
+    const timer = window.setInterval(() => void publish.poll(), 2000);
+    return () => window.clearInterval(timer);
+  }, [publish, publishRunning]);
+
+  // The suggested repository follows the signed-in account, so reload it when sign-in completes or changes.
+  useEffect(() => {
+    if (connectedAccount) void publish.load();
+  }, [publish, connectedAccount]);
+
+  // The launch notice reads the saved Host Configuration, so a finished publication reloads it.
+  const hostConfig = useHostConfig();
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (publishRunning) wasRunning.current = true;
+    else if (wasRunning.current) {
+      wasRunning.current = false;
+      void hostConfig.load();
+    }
+  }, [hostConfig, publishRunning]);
+
   return (
     <ConnectionCard
       id="settings-docker"
@@ -151,11 +312,12 @@ export function DockerConnectionCard() {
         onCancel={() => void client.cancel()}
         onDisconnect={() => void client.disconnect()}
       />
-      <SettingField
-        itemKey="docker_image_repository"
-        label="Docker image repository"
-        help="The public Docker Hub mirror of the Development Sandbox Environment Image, copied there by the Environment Image workflow using the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets. Docker Cloud launches fail before starting until this names the mirror, for example docker.io/<account>/software-factory-environment."
-        placeholder="docker.io/<account>/software-factory-environment"
+      <DockerImagePanel
+        connected={snapshot.view?.connection.connected === true}
+        view={publishSnapshot.view}
+        busy={publishSnapshot.busy}
+        error={publishSnapshot.error}
+        onPublish={() => void publish.start()}
       />
     </ConnectionCard>
   );

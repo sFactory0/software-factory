@@ -333,22 +333,22 @@ def test_launch_refuses_an_unconfigured_docker_hub_mirror_before_checking_or_cre
         lambda repository, tag: looked.append((repository, tag)) or DIGEST,
     )
 
-    with pytest.raises(DockerError, match="Docker image repository is not set") as caught:
+    with pytest.raises(DockerError, match="No Docker Hub repository holds") as caught:
         launch(_request(), store=object(), client=client, recorder=recorder)
 
-    assert "Development Sandbox Environment Image workflow" in str(caught.value)
+    assert "Publish sandbox image" in str(caught.value)
     assert looked == [] and client.create_calls == 0
-    assert "Docker image repository is not set" in recorder.failure
+    assert "No Docker Hub repository holds" in recorder.failure
 
 
 def test_launch_refuses_an_unpublished_image_and_never_creates_a_sandbox(monkeypatch):
     monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
     client, lease, calls = _wire(monkeypatch, digest=None)
 
-    with pytest.raises(DockerError, match="not published in the configured Docker Hub mirror") as caught:
+    with pytest.raises(DockerError, match="not published in the saved Docker Hub repository") as caught:
         launch(_request(), store=object(), client=client)
 
-    assert "DOCKERHUB_USERNAME" in str(caught.value) and "DOCKERHUB_TOKEN" in str(caught.value)
+    assert "Publish sandbox image" in str(caught.value) and "Publish updated image" in str(caught.value)
     assert "GHCR" not in str(caught.value)
     assert "A launch never builds it" in str(caught.value)
     assert client.create_calls == 0

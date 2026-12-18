@@ -688,6 +688,10 @@ _Avoid_: Host SSH config, VPS connection
 The one refreshable Docker OAuth session the Factory Host holds for Docker Cloud Sandboxes, established by **Sign in with Docker** in Factory Settings → Connections through Docker's device flow. The access and refresh tokens live in the hidden Host Configuration secret `docker_connection`; the Factory Host refreshes them on demand, and they are never delivered to a sandbox. A revoked or expired session is restored by signing in again (ADR 0210).
 _Avoid_: Docker token, Docker profile
 
+**Sandbox Image Publication**:
+The Factory Host's copy of this revision's Development Sandbox environment image from GHCR to the signed-in Docker account's public Docker Hub repository, started by **Publish sandbox image** in Factory Settings → Connections → Docker. It refuses before any layer moves unless the Docker account may push, verifies anonymous pull by digest, and only then saves the repository that Docker launches read (ADR 0210, decision 9).
+_Avoid_: upload, mirror push
+
 **Settings Export**:
 A portable file of an operator's Factory Settings that another Factory Dashboard can import. It never contains a Connection or a Sign-in, so it is safe to share.
 _Avoid_: Backup, config dump
