@@ -27,15 +27,7 @@ OPENCODE_GOLDEN = {
     "websearch": {"provider": "exa"},
     "lsp": True,
     "provider": {"opencode-go": {"env": ["OPENCODE_GO_API_KEY"]}},
-    "formatter": {
-        "ruff": {"disabled": True},
-        "uv": {"disabled": True},
-        "prettier": {
-            "disabled": False,
-            "extensions": [".ts", ".tsx", ".js", ".jsx", ".json", ".css", ".md"],
-            "command": ["pnpm", "exec", "prettier", "--write", "$FILE"],
-        },
-    },
+    "formatter": False,
     "mcp": {
         "context7": {"type": "remote", "url": "https://mcp.context7.com/mcp", "oauth": False,
                      "headers": {"CONTEXT7_API_KEY": "{env:CONTEXT7_API_KEY}"}, "enabled": True},
