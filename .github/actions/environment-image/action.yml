@@ -9,6 +9,10 @@ inputs:
     description: Optional image layer. Empty for the default layers, modal_tooling for the Modal variant.
     required: false
     default: ""
+  github-token:
+    description: Deprecated and ignored; kept so existing workflow callers remain compatible.
+    required: false
+    default: ""
   dockerhub-username:
     description: Docker Hub namespace that owns the single public environment image repository.
     required: true

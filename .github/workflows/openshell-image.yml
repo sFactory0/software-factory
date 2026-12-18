@@ -1,6 +1,6 @@
 name: Development Sandbox Environment Image
 
-# Publishes the one environment image shared by Modal, OpenShell, and Docker Cloud to Docker Hub (ADR 0221).
+# Publishes the one environment image shared by Modal and OpenShell (ADR 0201).
 # A launch never builds: it fails with a pointer here when the image for its
 # fingerprint is missing. A published tag is never overwritten.
 # The build lives in .github/actions/environment-image, which the Container Images
@@ -43,5 +43,6 @@ jobs:
         with:
           variant: ${{ matrix.variant.name }}
           layer: ${{ matrix.variant.layer }}
+          github-token: ${{ github.token }}
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}

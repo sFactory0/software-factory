@@ -1,9 +1,9 @@
 name: Publish Official Release Channel Manifest
 
-# Maintainer-only official release publication (ADR 0179 manual dispatch only, ADR 0218, ADR 0221).
+# Maintainer-only official release publication (ADR 0179 manual dispatch only, ADR 0218).
 # Consumers install and update from these anonymously pullable images and checksummed source archives
 # without any GitHub token, organization name, or GitHub App. Publication authenticates only here,
-# using the repository-scoped GITHUB_TOKEN for GHCR and the Docker Hub secret for the environment images.
+# using the repository-scoped GITHUB_TOKEN.
 on:
   workflow_dispatch:
     inputs:
@@ -88,7 +88,6 @@ jobs:
           set -euo pipefail
           PYTHONPATH=sandboxes python -m sandbox.release_channel._publish build \
             --root . --owner "$OWNER" --repo "$REPO" --version "$VERSION" \
-            --dockerhub-owner "${{ secrets.DOCKERHUB_USERNAME }}" \
             --commit "$COMMIT" --source-url "$source_url" \
             --source-file "$archive" --output dist/official-release.json
       - name: Publish the GitHub Release assets

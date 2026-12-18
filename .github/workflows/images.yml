@@ -423,5 +423,6 @@ jobs:
         with:
           variant: ${{ matrix.variant.name }}
           layer: ${{ matrix.variant.layer }}
+          github-token: ${{ github.token }}
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}
