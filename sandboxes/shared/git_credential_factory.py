@@ -3,7 +3,8 @@
 
 Git invokes this as `git-credential-factory get`. The sandbox holds a clean
 endpoint in `FACTORY_GITHUB_TOKEN_URL` and the launch capability in
-`FACTORY_GITHUB_CAPABILITY`; this helper posts the capability for a short-lived
+`FACTORY_GITHUB_CAPABILITY`; this helper exchanges the capability through the
+shared client (`factory_github_access`, also used by `gh`) for a short-lived
 installation token every time Git asks and never writes the token to disk.
 Without the URL it prints nothing, so the next configured helper (the `gh`
 helper Modal uses) still applies.
@@ -11,41 +12,27 @@ helper Modal uses) still applies.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:  # installed beside factory_github_access.py; tests load it by path
+    sys.path.insert(0, _HERE)
+
+from factory_github_access import AccessError, configured_access, issue_token  # noqa: E402
 
 
 def main(argv: list[str]) -> int:
     operation = argv[1] if len(argv) > 1 else "get"
     if operation != "get":
         return 0
-    endpoint = (os.environ.get("FACTORY_GITHUB_TOKEN_URL") or "").strip()
-    if not endpoint:
-        return 0
-    capability = (os.environ.get("FACTORY_GITHUB_CAPABILITY") or "").strip()
-    parsed = urllib.parse.urlsplit(endpoint)
-    if parsed.scheme != "https" or not parsed.hostname or not capability:
-        _fail("GitHub access is configured incorrectly for this sandbox.")
-        return 1
-    request = urllib.request.Request(
-        endpoint,
-        data=json.dumps({"credential": capability}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError):
-        _fail("Factory could not issue GitHub access for this sandbox.")
-        return 1
-    token = str(payload.get("token") or "") if isinstance(payload, dict) else ""
-    if not token:
-        _fail("Factory returned no GitHub access token for this sandbox.")
+        access = configured_access()
+        if access is None:
+            return 0
+        token = issue_token(*access)
+    except AccessError as exc:
+        _fail(str(exc))
         return 1
     sys.stdout.write("username=x-access-token\n")
     sys.stdout.write(f"password={token}\n")

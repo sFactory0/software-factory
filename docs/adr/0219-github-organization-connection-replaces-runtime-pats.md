@@ -1,6 +1,6 @@
 # One GitHub Organization Connection Replaces Runtime PATs and Every Sandbox Uses a Launch Capability
 
-**Status**: Accepted; implemented in the repository on 2026-12-16 (builds on [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md), [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md), [ADR 0194](0194-sandbox-access-is-repository-scoped.md), [ADR 0202](0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md), and [ADR 0218](0218-official-release-channel-and-consumer-deployments.md); amends ADR 0130 decisions 3/6/14, ADR 0186 decisions 4/5/6/8, ADR 0202 decisions 1/2/7/8, and ADR 0208 decision 4 for the runtime credential).
+**Status**: Accepted; implemented in the repository on 2026-12-16 (builds on [ADR 0130](0130-host-configuration-in-the-factory-dashboard.md), [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md), [ADR 0194](0194-sandbox-access-is-repository-scoped.md), [ADR 0202](0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md), and [ADR 0218](0218-official-release-channel-and-consumer-deployments.md); amends ADR 0130 decisions 3/6/14, ADR 0186 decisions 4/5/6/8, ADR 0202 decisions 1/2/7/8, and ADR 0208 decision 4 for the runtime credential; amended 2026-12-18 for sandbox issue and pull-request write access and the `gh` wrapper).
 
 Runtime GitHub operations previously came from a stored personal access token (`gh_token`) or environment fallback, and Modal Development Sandboxes still received that broad `GH_TOKEN` while only OpenShell and Docker Cloud used a GitHub App Launch Capability. A Factory with a GitHub Organization Connection needs one App installation for the organization, no PAT at runtime, one Application setup path in the dashboard, and the same one-repository capability boundary for every Sandbox Backend, while Trusted Devices should not carry a broad token either.
 
@@ -39,3 +39,13 @@ Runtime GitHub operations previously came from a stored personal access token (`
 - `sandboxes/tests/test_host_config/test_hc_github*.py` covers retired registry keys, credential purge, App verification/save, and runtime resolution.
 - Dashboard tests cover the new GitHub Organization Connection card, setup checklist, missing/error states, and pending cleanup rendering.
 - Live verification remains operator-run: connect an organization through the Manifest flow or import, launch Modal/OpenShell/Docker sandboxes on private repositories, confirm clone/push works and broad tokens are absent, then terminate and confirm capabilities are revoked; install a Trusted Device and confirm status/git obtain short-lived tokens without a saved token file.
+
+## Amendment (2026-12-18): Sandbox Token Permissions and the `gh` Wrapper
+
+**Status**: Accepted (2026-12-18). Amends decision 4: the one-repository sandbox token and the commands that exchange its capability.
+
+- The one-repository sandbox token requests `contents: write`, `issues: write`, `pull_requests: write`, and `metadata: read` (ADR 0202 amendment, 2026-12-18), not `contents: write` alone. Runtime tokens keep decision 3's set.
+- `gh` exchanges the launch capability through `/usr/local/bin/gh`, as Git does, so `GH_TOKEN` exists only in the `gh` child process. A sandbox still receives no `GH_TOKEN`, `GITHUB_TOKEN`, or `GH_ORG_NAME` in its launch environment, startup script, shell profile, or Workstation Context.
+- The launch endpoint is the Factory API origin, never the App Base Domain apex. The rest of decision 4 is unchanged.
+
+**Verification.** `sandboxes/tests/test_gh_factory.py` and `sandboxes/tests/test_github_launch_origin.py` cover the wrapper and the endpoint choice; `sandboxes/tests/test_github_app.py` pins the sandbox permission set.

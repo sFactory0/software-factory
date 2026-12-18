@@ -452,9 +452,18 @@ entries:
     name: Git credential helper
     kind: sandbox-entrypoint
     summary: "Git credential helper that, inside every repository-scoped Development Sandbox (Modal, OpenShell, or Docker Cloud), exchanges its Launch Capability for a short-lived GitHub App installation token it never writes to disk; elsewhere it prints nothing and the next helper applies."
-    code: ["sandboxes/shared/git_credential_factory.py"]
+    code: ["sandboxes/shared/git_credential_factory.py", "sandboxes/shared/factory_github_access.py"]
     docs: ["docs/architecture/secrets.md"]
     adrs: ["0202", "0210", "0219"]
+    terms: ["GitHub App Access", "Launch Capability"]
+
+  - id: gh-sandbox-wrapper
+    name: gh command wrapper
+    kind: sandbox-entrypoint
+    summary: "The gh command inside every repository-scoped Development Sandbox: /usr/local/bin/gh exchanges the Launch Capability through the shared client and execs the apt GitHub CLI with a GH_TOKEN that only that child process receives; without a capability it runs the real binary unchanged."
+    code: ["sandboxes/shared/factory_gh.py", "sandboxes/shared/factory_github_access.py"]
+    docs: ["docs/reference/credentials.md"]
+    adrs: ["0039", "0202", "0219"]
     terms: ["GitHub App Access", "Launch Capability"]
 
   - id: worktree-env-hook
