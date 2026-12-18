@@ -124,6 +124,17 @@ test("only App Template steps put the pnpm 12 shim first on PATH, so the sandbox
   }
 });
 
+test("the sandbox suite fetches the App Template release tags before pytest, and pytest stays the step narrowing rewrites", () => {
+  const sandbox = byId.get("sandboxes:pytest");
+  assert.equal(sandbox.prepare?.length, 1, "the sandbox suite must declare one preparation");
+  const [preparation] = sandbox.prepare;
+  assert.equal(preparation.argv[0], process.execPath, "the preparation runs on the Node binary that runs the check");
+  assert.equal(preparation.argv[1], path.join(repoRoot, "scripts", "checks", "app-template-tags.mjs"));
+  assert.equal(preparation.cwd, repoRoot);
+  assert.ok(fs.existsSync(preparation.argv[1]), "the preparation script must exist");
+  assert.ok(sandbox.steps[0].argv.includes("pytest"), "narrowing appends test files to step 0, so pytest must stay there");
+});
+
 test("the sandbox suite leaves each frozen test file out by name, names it in the check output, and keeps the file", () => {
   const sandbox = byId.get("sandboxes:pytest");
   assert.ok(FROZEN_TESTS.length > 0, "the frozen Clean-Room test file must be declared");

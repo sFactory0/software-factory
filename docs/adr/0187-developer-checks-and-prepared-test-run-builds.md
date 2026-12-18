@@ -117,3 +117,17 @@ Verification (2026-12-15):
 - `pnpm check dashboard` (focused): 3 passed (tests 10 s, typecheck 9 s, build 22 s).
 - A temporary worktree with one changed documentation guide selected 3 of 14 checks: `docs:build` whole, three Python test files and one Node test file. The graph build took about 0.5 s per selection on this checkout.
 - Complete run `pnpm check --all`: 13 passed, 0 failed, 0 incomplete, 1 covered. The sandbox regular suite passed in 98 s, native T3 in 46 s, the shipped image in 10 s, docs in 4 s, Factory Dashboard test/typecheck/build in 10/13/6 s, Deployment Dashboard in 1/5/14 s, Resource Plane in 35 s, App Template packages in 85 s and integration in 210 s.
+
+## Amendment (2026-12-18): preparations, and the App Template release tags
+
+A check may declare `prepare` steps. The runner runs them before the check's steps, in the check's log. A preparation that exits non-zero makes the check `incomplete` ("could not prepare"), and none of its steps run: a check that cannot be given its evidence cannot pass (decision 3).
+
+The sandbox suite declares one preparation, `scripts/checks/app-template-tags.mjs`. It fetches every `app-template/*` tag from origin before pytest runs. Three tests in `sandboxes/tests/test_projects/test_sync_ownership.py` read those tags and skip when `app-template/web/v1.0.0` is absent, and a shallow Development Sandbox clone carries none of them, so the regular check was incomplete unless someone fetched the tags by hand. When origin cannot be reached, the preparation passes only if the release tag is already in the clone; otherwise it reports why and the check is incomplete. The pytest step stays the first step, because affected selection narrows step 0 to the reached test files.
+
+Verification (2026-12-18):
+
+- `node --test scripts/checks/app-template-tags.test.mjs scripts/checks/runner.test.mjs scripts/checks/registry.test.mjs`: 41 passed. The new preparation and registry cases failed before the change.
+- A fresh depth-50 clone with no release tags, on the base code: `sandboxes:pytest` INCOMPLETE, 3 tests skipped, 5646 passed, exit 2.
+- The same clone with the change: PASS, 5649 passed, 0 skipped, exit 0. The preparation fetched the tags from GitHub in about 1.3 s.
+- Two tests in `sandboxes/tests/test_app_scaffolder/test_cli_and_cloud.py` require a GitHub token (`resolve_gh_token`: `GH_TOKEN`, `GITHUB_TOKEN`, the checkout's `.env`, or `gh auth token`). A clone without one fails them on the base code too, so the clone runs above set a placeholder `GH_TOKEN`.
+- Complete run `pnpm check --all` in the factory worktree: 13 passed, 0 failed, 0 incomplete, 1 covered, exit 0. `sandboxes:pytest` ran in 86 s with 5649 passed and no skips. The regular tier took 86 s elapsed against its 60 s budget. The on-demand tier ran 8 checks in 392 s elapsed.
