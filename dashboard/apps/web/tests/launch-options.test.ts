@@ -166,12 +166,12 @@ describe("the dashboard's Launch Options manifest", () => {
     };
 
     const missing = render("docker", "ready");
-    expect(notice(missing)).toContain("Docker Cloud needs its public Docker Hub image mirror.");
+    expect(notice(missing)).toContain("Docker Cloud needs the sandbox image in a public Docker Hub repository.");
     expect(notice(missing)).toContain('href="/settings?section=connections#settings-docker"');
-    expect(notice(missing)).toContain("Set Docker image repository in Connections → Docker");
+    expect(notice(missing)).toContain("Publish sandbox image in Connections → Docker");
 
     expect(notice(render("docker", "ready", [repositoryItem("ghcr.io/sfactory0/software-factory-environment")])))
-      .toContain("public Docker Hub image mirror");
+      .toContain("public Docker Hub repository");
     expect(notice(render("docker", "ready", [repositoryItem("docker.io/example-owner/software-factory-environment")])))
       .toBe("");
     expect(notice(render("docker", "ready", [repositoryItem("index.docker.io/example-owner/software-factory-environment")])))

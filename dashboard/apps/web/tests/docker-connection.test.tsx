@@ -1,7 +1,6 @@
 import { createElement, isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { HostConfigItem } from "@dashboard/types";
 import { ConnectionsSection } from "@/components/settings/connections-section";
 import { DockerConnectionPanel, type DockerConnectionPanelProps } from "@/components/settings/docker-connection-card";
 import { filterSettingsSections, resolveSectionFromHash } from "@/components/settings/sections";
@@ -317,19 +316,6 @@ describe("Docker connection routing", () => {
   });
 });
 
-const dockerRepositoryItem = (value: string | null): HostConfigItem => ({
-  key: "docker_image_repository",
-  label: "Docker image repository",
-  type: "text",
-  secret: false,
-  exportable: true,
-  section: "connections",
-  configured: Boolean(value),
-  source: value ? "saved" : null,
-  updated_at: null,
-  value,
-});
-
 describe("Docker in Factory Settings", () => {
   it("renders in Connections before the Factory Host and registers its search entry", () => {
     const html = renderWithDashboard(
@@ -345,25 +331,14 @@ describe("Docker in Factory Settings", () => {
     ).toContain("settings-docker");
   });
 
-  it("lets the operator save the public Docker Hub mirror beside the Docker sign-in", () => {
+  it("asks for a Docker sign-in before offering to publish the sandbox image, and never shows a paste field", () => {
     const html = renderWithDashboard(
       createElement(ConnectionsSection),
-      createDashboard({
-        initial: {
-          hostConfig: {
-            status: "ready",
-            credentials: [],
-            settings: [dockerRepositoryItem("docker.io/example-owner/software-factory-environment")],
-          },
-        },
-      }),
+      createDashboard({ initial: { hostConfig: { status: "ready", credentials: [], settings: [] } } }),
     );
-    expect(html).toContain('id="settings-docker-image-repository"');
-    expect(html).toContain("Docker image repository");
-    expect(html).toContain("docker.io/example-owner/software-factory-environment");
-    expect(html).toContain("DOCKERHUB_USERNAME");
-    expect(html).toContain("DOCKERHUB_TOKEN");
-    expect(html).toContain("docker.io/&lt;account&gt;/software-factory-environment");
+    expect(html).toContain("Sign in with Docker above, then publish the sandbox image for Docker Cloud launches.");
+    expect(html).not.toContain('id="settings-docker-image-repository"');
+    expect(html).not.toContain("DOCKERHUB_USERNAME");
   });
 
   it("uses the standard Connections loading and retry states", () => {

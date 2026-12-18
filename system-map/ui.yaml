@@ -544,6 +544,7 @@ entries:
       - "dashboard/apps/web/components/settings/opencode-connections-card.tsx"
       - "dashboard/apps/web/components/settings/context7-connect.tsx"
       - "dashboard/apps/web/components/settings/docker-connection-card.tsx"
+      - "dashboard/apps/web/lib/docker-publish.ts"
       - "dashboard/apps/web/components/settings/staging-key-card.tsx"
       - "dashboard/apps/web/components/settings/connection-fields.tsx"
       - "dashboard/apps/web/components/settings/credentials-transfer-card.tsx"
