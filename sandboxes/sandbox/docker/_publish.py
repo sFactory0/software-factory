@@ -22,7 +22,7 @@ from sandbox.openshell._image import PUBLISHED_REPOSITORY, published_repository,
 from sandbox.openshell._registry import RegistryError, published_digest as ghcr_digest
 from shared.image import _copy
 
-from . import _auth, _hub
+from . import _auth, _hub, _hub_auth
 from ._errors import DockerError
 from ._launch_request import owner
 from ._registry import published_digest as docker_digest
@@ -93,10 +93,14 @@ def publish_image(*, progress: Progress, client: httpx.Client | None = None) -> 
                 "Run the Development Sandbox Environment Image workflow for this revision, make the package public, "
                 "then publish again."
             )
-        session_token = _auth.token_source()()
+        connection = _hub_auth.ensure_registry_token(connection, client=http)
         progress("Checking that this Docker sign-in may push to the repository.")
         destination = _copy.open_registry(
-            _copy.DOCKER_HUB, repository_path, actions="pull,push", client=http, bearer=session_token
+            _copy.DOCKER_HUB,
+            repository_path,
+            actions="pull,push",
+            client=http,
+            basic_auth=(namespace, connection.registry_token),
         )
         granted = destination.granted(repository_path)
         if granted is not None and "push" not in granted:
@@ -106,7 +110,8 @@ def publish_image(*, progress: Progress, client: httpx.Client | None = None) -> 
                 "Docker again with an account that can publish to this namespace."
             )
         progress("Creating the public Docker Hub repository, or confirming it is public.")
-        _hub.ensure_public_repository(namespace, PUBLISHED_REPOSITORY, session_token, client=http)
+        hub_token = _hub_auth.hub_api_token(namespace, connection.registry_token, client=http)
+        _hub.ensure_public_repository(namespace, PUBLISHED_REPOSITORY, hub_token, client=http)
         progress("Copying the image from GHCR to Docker Hub. The digest stays the same.")
         origin = _copy.open_registry(_copy.GHCR, source_path, actions="pull", client=http)
         copied = _copy.copy_image(origin, source_path, tag, destination, repository_path, tag, progress=progress)

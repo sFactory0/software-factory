@@ -1,5 +1,6 @@
 """The Docker device flow, Host-held refresh, PAT fallback, and disconnect; no request reaches the network."""
 
+import base64
 import json
 from types import SimpleNamespace
 
@@ -14,6 +15,11 @@ DEVICE_CODE = "device-secret"
 ACCESS = "docker-access-secret"
 REFRESH = "docker-refresh-secret"
 ROTATED = "docker-refresh-rotated"
+
+
+def _jwt(claims: dict) -> str:
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"header.{payload}."
 
 
 class Clock:
@@ -195,6 +201,46 @@ def test_the_token_source_refreshes_an_expiring_connection_and_saves_it(clock, f
     assert fake.calls[0][1]["refresh_token"] == REFRESH
     calls = len(fake.calls)
     assert source() == ACCESS and len(fake.calls) == calls
+
+
+def test_the_account_name_comes_from_the_namespaced_docker_hub_claim():
+    token = _jwt({"sub": "auth0|1", "https://hub.docker.com": {"username": "youngmahesh"}})
+
+    assert _auth._account_name(token) == "youngmahesh"
+
+
+def test_a_saved_placeholder_account_is_read_from_its_session_token(clock, config):
+    token = _jwt({"https://hub.docker.com": {"username": "youngmahesh"}})
+    _auth.save_connection(_auth.DockerConnection("Docker account", token, REFRESH, clock.now + 3600))
+
+    assert _auth.load_connection().account == "youngmahesh"
+
+
+def test_a_refresh_takes_the_account_from_the_refreshed_session(clock, fake):
+    connection = _auth.DockerConnection("Docker account", "old-access", REFRESH, clock.now + 30)
+    fake.refresh = (
+        200,
+        {
+            "access_token": _jwt({"https://hub.docker.com": {"username": "youngmahesh"}}),
+            "refresh_token": ROTATED,
+            "token_type": "bearer",
+            "expires_in": 3600,
+        },
+    )
+
+    assert _auth.refresh_connection(connection, transport=fake).account == "youngmahesh"
+
+
+def test_a_refresh_keeps_the_stored_registry_token(clock, fake):
+    connection = _auth.DockerConnection(
+        "operator", "old-access", REFRESH, clock.now + 30, registry_token="dckr_pat_secret"
+    )
+    fake.refresh = (
+        200,
+        {"access_token": "new-access", "refresh_token": ROTATED, "token_type": "bearer", "expires_in": 3600},
+    )
+
+    assert _auth.refresh_connection(connection, transport=fake).registry_token == "dckr_pat_secret"
 
 
 def test_a_rejected_refresh_needs_a_new_browser_sign_in(clock, fake):

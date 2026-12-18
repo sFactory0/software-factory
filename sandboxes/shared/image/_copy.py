@@ -154,13 +154,15 @@ def open_registry(
     actions: str,
     client: httpx.Client,
     bearer: str | None = None,
+    basic_auth: tuple[str, str] | None = None,
 ) -> Registry:
-    """Exchange for a token that grants `actions` on `path`; anonymous unless a bearer token is given."""
+    """Exchange for a token that grants `actions` on `path`; anonymous unless credentials are given."""
     headers = {"Authorization": f"Bearer {bearer}"} if bearer else {}
     response = client.get(
         endpoint.token_url,
         params={"service": endpoint.service, "scope": f"repository:{path}:{actions}"},
         headers=headers,
+        auth=basic_auth,
         timeout=_TOKEN_TIMEOUT,
     )
     if response.status_code in {401, 403}:

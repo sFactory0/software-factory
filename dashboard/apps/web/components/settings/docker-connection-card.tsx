@@ -273,12 +273,18 @@ export function DockerConnectionCard() {
 
   const publishState = publishSnapshot.view?.job.state;
   const publishRunning = publishState === "running";
+  const connectedAccount = snapshot.view?.connection.connected ? snapshot.view.connection.account ?? "" : "";
 
   useEffect(() => {
     if (!publishRunning) return;
     const timer = window.setInterval(() => void publish.poll(), 2000);
     return () => window.clearInterval(timer);
   }, [publish, publishRunning]);
+
+  // The suggested repository follows the signed-in account, so reload it when sign-in completes or changes.
+  useEffect(() => {
+    if (connectedAccount) void publish.load();
+  }, [publish, connectedAccount]);
 
   // The launch notice reads the saved Host Configuration, so a finished publication reloads it.
   const hostConfig = useHostConfig();

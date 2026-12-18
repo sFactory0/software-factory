@@ -220,7 +220,7 @@ entries:
     name: Docker sign-in routes
     kind: http-api
     summary: "Factory Backend routes under `/api/docker-login` that start Docker's device flow, publish the user code, poll the approval, report the Docker Connection, disconnect it without returning a token, and start or report the **Sandbox Image Publication** (ADR 0210 decision 9) on `/api/docker-login/publish`."
-    code: ["sandboxes/sandbox/docker/_login_routes.py", "sandboxes/sandbox/docker/_auth.py", "sandboxes/sandbox/docker/_publish.py", "sandboxes/sandbox/docker/_hub.py", "sandboxes/shared/image/_copy.py"]
+    code: ["sandboxes/sandbox/docker/_login_routes.py", "sandboxes/sandbox/docker/_auth.py", "sandboxes/sandbox/docker/_hub_auth.py", "sandboxes/sandbox/docker/_publish.py", "sandboxes/sandbox/docker/_hub.py", "sandboxes/shared/image/_copy.py"]
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
     adrs: ["0210"]
     terms: ["Docker Connection", "Docker Cloud Sandbox"]

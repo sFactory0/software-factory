@@ -100,8 +100,11 @@ class FakeRegistries:
         return httpx.Response(404)
 
     def _token(self, request: httpx.Request) -> httpx.Response:
-        if request.url.host == "auth.docker.io" and request.headers.get("Authorization") != f"Bearer {HUB_SESSION}":
-            return httpx.Response(401)
+        if request.url.host == "auth.docker.io":
+            basic = base64.b64encode(b"example-user:hub-pat").decode()
+            accepted = {f"Bearer {HUB_SESSION}", f"Basic {basic}"}
+            if request.headers.get("Authorization") not in accepted:
+                return httpx.Response(401)
         if self.token_status != 200:
             return httpx.Response(self.token_status)
         scope = request.url.params["scope"]
@@ -202,6 +205,14 @@ def test_a_manifest_that_does_not_match_its_digest_is_refused(registries):
 
     with pytest.raises(CopyError, match="does not match"):
         source.manifest(REPO, TAG)
+
+
+def test_a_registry_token_can_be_requested_with_a_pat_basic_auth(registries, client):
+    destination = _copy.open_registry(
+        _copy.DOCKER_HUB, REPO, actions="pull,push", client=client, basic_auth=("example-user", "hub-pat")
+    )
+
+    assert destination.granted(REPO) == frozenset({"pull", "push"})
 
 
 def test_a_token_that_grants_only_pull_reports_no_push(registries, client):

@@ -689,7 +689,7 @@ The one refreshable Docker OAuth session the Factory Host holds for Docker Cloud
 _Avoid_: Docker token, Docker profile
 
 **Sandbox Image Publication**:
-The Factory Host's copy of this revision's Development Sandbox environment image from GHCR to the signed-in Docker account's public Docker Hub repository, started by **Publish sandbox image** in Factory Settings → Connections → Docker. It refuses before any layer moves unless the Docker session may push, verifies anonymous pull by digest, and only then saves the repository that Docker launches read (ADR 0210, decision 9).
+The Factory Host's copy of this revision's Development Sandbox environment image from GHCR to the signed-in Docker account's public Docker Hub repository, started by **Publish sandbox image** in Factory Settings → Connections → Docker. It refuses before any layer moves unless the Docker account may push, verifies anonymous pull by digest, and only then saves the repository that Docker launches read (ADR 0210, decision 9).
 _Avoid_: upload, mirror push
 
 **Settings Export**:

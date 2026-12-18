@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -52,10 +54,13 @@ class Harness:
         self.public_digest = DIGEST
         self.source_digest: str | None = DIGEST
         self.connection = _connection("example-user")
+        self.basic_auth: tuple[str, str] | None = None
+        self.repository_token: str | None = None
         monkeypatch.setattr(_publish, "HostConfig", lambda: self.store)
         monkeypatch.setattr(_publish, "owner", lambda: "example-owner")
         monkeypatch.setattr(_publish._auth, "load_connection", lambda: self.connection)
-        monkeypatch.setattr(_publish._auth, "token_source", lambda: (lambda: "hub-session"))
+        monkeypatch.setattr(_publish._hub_auth, "ensure_registry_token", self._registry_token)
+        monkeypatch.setattr(_publish._hub_auth, "hub_api_token", lambda username, pat, *, client=None: "hub-api-token")
         monkeypatch.setattr(_publish, "ghcr_digest", lambda repository, tag: self.source_digest)
         monkeypatch.setattr(_publish, "docker_digest", lambda repository, tag: self.public_digest)
         monkeypatch.setattr(_publish, "published_tag", lambda: TAG)
@@ -64,11 +69,18 @@ class Harness:
         monkeypatch.setattr(_publish._copy, "open_registry", self._open)
         monkeypatch.setattr(_publish._copy, "copy_image", self._copy)
 
+    def _registry_token(self, connection, *, client=None):
+        self.calls.append("registry token")
+        return replace(connection, registry_token="hub-pat")
+
     def _ensure(self, namespace, name, token, *, client):
+        self.repository_token = token
         self.calls.append(f"repository {namespace}/{name}")
 
-    def _open(self, endpoint, path, *, actions, client, bearer=None):
+    def _open(self, endpoint, path, *, actions, client, bearer=None, basic_auth=None):
         self.calls.append(f"open {endpoint.host} {actions}")
+        if basic_auth is not None:
+            self.basic_auth = basic_auth
         return Registry(self.granted) if "push" in actions else Registry(None)
 
     def _copy(self, source, source_path, reference, destination, destination_path, tag, *, progress=None):
@@ -104,11 +116,14 @@ def test_a_publication_creates_the_repository_copies_verifies_and_only_then_save
     published, phases = _run()
 
     assert harness.calls == [
+        "registry token",
         "open registry-1.docker.io pull,push",
         "repository example-user/software-factory-environment",
         "open ghcr.io pull",
         "copy",
     ]
+    assert harness.basic_auth == ("example-user", "hub-pat")
+    assert harness.repository_token == "hub-api-token"
     assert harness.store.saves == [("docker_image_repository", SAVED)]
     assert published.repository == SAVED and published.digest == DIGEST and published.tag == TAG
     assert phases[0].startswith("Reading the environment image")
