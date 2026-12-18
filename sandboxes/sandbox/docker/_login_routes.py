@@ -7,7 +7,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from . import _auth, _publish
+from . import _auth
 from ._errors import DockerAuthError, DockerUnavailable
 
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -103,23 +103,3 @@ def cancel():
 @router.delete("")
 def disconnect():
     return _call(_disconnect)
-
-
-def _publish_start() -> dict:
-    try:
-        return _publish.start()
-    except _publish.PublishBusy:
-        raise _fail(409, "An image publication is already running. Wait for it to finish.") from None
-    except _publish.PublishRefused as exc:
-        # The refusal names the step to complete first; it carries no token or response body.
-        raise _fail(422, str(exc)) from None
-
-
-@router.get("/publish")
-def publish_status():
-    return _call(_publish.status)
-
-
-@router.post("/publish")
-def publish_start():
-    return _call(_publish_start)

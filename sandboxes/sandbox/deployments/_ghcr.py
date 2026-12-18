@@ -366,29 +366,30 @@ def ensure_factory_images(
     sleep_fn: Callable[[float], None] = time.sleep,
     clock_fn: Callable[[], float] = time.monotonic,
 ) -> dict[str, str]:
-    """The images a Deploy Factory Dashboard run needs before maintenance opens (ADR 0215).
-
-    Every factory image and both environment variants for `commit` must be published. The environment tags come
-    from the pinned checkout, so they name the image that commit's launches pull. One images.yml run builds what is
-    missing; afterwards every reference is checked again, and one still missing fails the deploy before maintenance.
-    """
-    from shared.image._dockerfile import environment_tags_for_checkout, published_repository
+    """Images a Deploy Factory Dashboard run needs before maintenance opens (ADR 0215, ADR 0221)."""
+    from shared.image._dockerfile import environment_tags_for_checkout, published_repository, resolve_owner
+    from shared.image._registry import published_digest as docker_hub_digest
 
     env_map = env or {}
     token = (gh_token or "").strip() or None
     manifest_token = (env_map.get("GHCR_TOKEN") or os.environ.get("GHCR_TOKEN") or token or "").strip() or None
     owner, repo = resolve_ghcr_coordinates(env)
     images = build_stack_images("factory", commit, owner=owner, repo=repo)
-    environment = [f"{published_repository(owner)}:{tag}" for tag in environment_tags_for_checkout(checkout_root)]
+    environment = [f"{published_repository(resolve_owner(env_map))}:{tag}" for tag in environment_tags_for_checkout(checkout_root)]
     own_client = http_client is None
     client = http_client or httpx.Client(timeout=30)
     try:
         def missing() -> list[str]:
-            return [
+            absent = [
                 reference
-                for reference in (*images.values(), *environment)
+                for reference in images.values()
                 if not check_ghcr_manifest_exists(reference, gh_token=manifest_token, http_client=client)
             ]
+            for reference in environment:
+                repository, tag = reference.rsplit(":", 1)
+                if docker_hub_digest(repository, tag, http_client=client) is None:
+                    absent.append(reference)
+            return absent
 
         absent = missing()
         if not absent:
@@ -396,7 +397,7 @@ def ensure_factory_images(
             return images
         if token is None:
             raise RuntimeError(
-                f"GHCR image(s) missing for {commit[:7]} ({', '.join(absent)}), "
+                f"Image(s) missing for {commit[:7]} ({', '.join(absent)}), "
                 "and GH_TOKEN is not configured to dispatch GitHub Actions build."
             )
         dispatched_at = _dispatch_workflow(
@@ -426,7 +427,7 @@ def ensure_factory_images(
         )
         still = missing()
         if still:
-            raise RuntimeError(f"Workflow completed but GHCR manifest(s) remain missing: {', '.join(still)}")
+            raise RuntimeError(f"Workflow completed but manifest(s) remain missing: {', '.join(still)}")
         log(f"✓ Factory and environment images built and verified for {commit[:7]}.")
         return images
     finally:

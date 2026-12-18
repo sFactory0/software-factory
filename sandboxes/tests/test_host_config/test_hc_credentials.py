@@ -23,7 +23,7 @@ def test_view_all_separates_settings_from_credentials(config):
     assert names["settings"] == ["git_name", "git_email", "timezone", "tunnel_domain", "codex_pool_prefix", "claude_pool_prefix", "ssh_public_key",
         "modal_gvisor_cpu_limit", "modal_gvisor_memory_limit_gib", "modal_vm_cpu_limit", "modal_vm_memory_limit_gib",
         "openshell_cpu_limit", "openshell_memory_limit_gib", "docker_cloud_size",
-        "github_app_id", "github_app_installation_id", "docker_image_repository", "resource_plane_domain"]
+        "github_app_id", "github_app_installation_id", "resource_plane_domain"]
 
 
 def test_a_credential_lives_in_its_own_record_and_a_setting_never_does(config):

@@ -244,6 +244,7 @@ def resolve_factory_configuration(
         for k in (
             "GH_TOKEN",
             "GH_ORG_NAME",
+            "DOCKERHUB_OWNER",
             "MODAL_TOKENS",
             "AGE_PRIVATE_KEY",
             "CLOUDFLARE_TUNNEL_TOKEN",

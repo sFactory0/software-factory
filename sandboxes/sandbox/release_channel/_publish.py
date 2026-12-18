@@ -23,21 +23,36 @@ RELEASE_ASSET_ARCHIVE = "software-factory-{version}.tar.gz"
 
 
 def _anonymous_manifest_digest(client: httpx.Client, repository: str, reference: str) -> str:
-    """Resolve one GHCR tag's digest using only the anonymous pull token."""
+    """Resolve one published tag's digest using only anonymous registry pulls."""
+    if repository.startswith("docker.io/"):
+        from shared.image._registry import RegistryError, published_digest
+
+        try:
+            digest = published_digest(repository, reference, http_client=client)
+        except RegistryError as exc:
+            raise RuntimeError(f"Docker Hub could not resolve {repository}:{reference}: {exc}") from None
+        if digest is None:
+            raise RuntimeError(
+                f"{repository}:{reference} is not anonymously pullable on Docker Hub. "
+                "Run the Development Sandbox Environment Image workflow for this commit and make the repository "
+                "public before publishing the Official Release."
+            )
+        return digest
+    path = repository.removeprefix("ghcr.io/")
     token_response = client.get(
-        f"https://ghcr.io/token?scope=repository:{repository}:pull&service=ghcr.io",
+        f"https://ghcr.io/token?scope=repository:{path}:pull&service=ghcr.io",
         headers={"User-Agent": "software-factory-release-publisher"},
     )
     if token_response.status_code != 200:
         raise RuntimeError(
-            f"GHCR anonymous token failed for {repository} (HTTP {token_response.status_code}). "
+            f"GHCR anonymous token failed for {path} (HTTP {token_response.status_code}). "
             "Make the package public in GitHub Packages."
         )
     token = str(token_response.json().get("token") or "")
     if not token:
-        raise RuntimeError(f"GHCR returned no anonymous token for {repository}; the package is not public.")
+        raise RuntimeError(f"GHCR returned no anonymous token for {path}; the package is not public.")
     response = client.head(
-        f"https://ghcr.io/v2/{repository}/manifests/{reference}",
+        f"https://ghcr.io/v2/{path}/manifests/{reference}",
         headers={
             "Authorization": f"Bearer {token}",
             "Accept": ", ".join((
@@ -51,12 +66,12 @@ def _anonymous_manifest_digest(client: httpx.Client, repository: str, reference:
     )
     if response.status_code != 200:
         raise RuntimeError(
-            f"ghcr.io/{repository}:{reference} is not anonymously pullable (HTTP {response.status_code}). "
+            f"{repository}:{reference} is not anonymously pullable (HTTP {response.status_code}). "
             "Run images.yml for this commit and make the package public before publishing the Official Release."
         )
     digest = response.headers.get("docker-content-digest", "").strip().lower()
     if not digest.startswith("sha256:"):
-        raise RuntimeError(f"GHCR returned no digest for {repository}:{reference}.")
+        raise RuntimeError(f"GHCR returned no digest for {path}:{reference}.")
     return digest
 
 
@@ -69,11 +84,12 @@ def build_manifest(
     source_url: str,
     source_file: Path,
     root: Path,
+    dockerhub_owner: str | None = None,
     http_client: httpx.Client | None = None,
 ) -> dict[str, Any]:
     import hashlib
 
-    from shared.image._dockerfile import environment_tags_for_checkout
+    from shared.image._dockerfile import environment_tags_for_checkout, published_repository, resolve_owner
 
     if not version.startswith("v"):
         version = f"v{version}"
@@ -82,6 +98,7 @@ def build_manifest(
         raise RuntimeError(f"Source archive not found: {source_file}")
     source_sha = hashlib.sha256(source_file.read_bytes()).hexdigest()
     owner_lower = owner.strip().lower()
+    env_repository = published_repository(dockerhub_owner or resolve_owner())
     env_tags = environment_tags_for_checkout(Path(root))
     images: dict[str, dict[str, str]] = {}
     own = http_client is None
@@ -89,13 +106,13 @@ def build_manifest(
     try:
         for component in (*IMAGE_ENV_VARS, *ENVIRONMENT_COMPONENTS):
             if component in ENVIRONMENT_COMPONENTS:
-                repository = f"ghcr.io/{owner_lower}/software-factory-environment"
+                repository = env_repository
                 tag = env_tags[0 if component == "environment-default" else 1]
             else:
                 package = "resources-web" if component == "resources-web" else component
                 repository = f"ghcr.io/{owner_lower}/software-factory-{package}"
                 tag = f"sha-{commit}"
-            digest = _anonymous_manifest_digest(client, repository.removeprefix("ghcr.io/"), tag)
+            digest = _anonymous_manifest_digest(client, repository, tag)
             images[component] = {"repository": repository, "tag": tag, "digest": digest}
     finally:
         if own:
@@ -125,10 +142,11 @@ def build_manifest(
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sandbox.release_channel._publish")
     sub = parser.add_subparsers(dest="command", required=True)
-    build = sub.add_parser("build", help="Build and validate an Official Release manifest from public GHCR images.")
+    build = sub.add_parser("build", help="Build and validate an Official Release manifest from public images.")
     build.add_argument("--root", type=Path, default=Path("."))
     build.add_argument("--owner", required=True)
     build.add_argument("--repo", default="software-factory")
+    build.add_argument("--dockerhub-owner", default=None)
     build.add_argument("--version", required=True)
     build.add_argument("--commit", required=True)
     build.add_argument("--source-url", required=True)
@@ -151,6 +169,7 @@ def main(argv: list[str] | None = None) -> int:
                 source_url=args.source_url,
                 source_file=args.source_file,
                 root=args.root,
+                dockerhub_owner=args.dockerhub_owner,
             )
             import json
 

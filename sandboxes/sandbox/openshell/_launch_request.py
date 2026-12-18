@@ -86,9 +86,9 @@ def sandbox_name(base: str) -> str:
 
 
 def owner() -> str:
-    from sandbox.deployments._ghcr import resolve_ghcr_coordinates
+    from ._image import resolve_owner
 
-    return resolve_ghcr_coordinates()[0]
+    return resolve_owner()
 
 
 def default_org() -> str:

@@ -59,7 +59,7 @@ def test_plan_is_generated_by_the_pinned_checkout_renderer(tmp_path):
     _touch(target, "sandboxes/sandbox/__init__.py", "")
     _touch(target, "sandboxes/sandbox/deployments/__init__.py", "")
     _touch(target, "sandboxes/sandbox/deployments/_artifacts.py",
-           "def artifact_plan(root, *, owner, repo):\n"
+           "def artifact_plan(root, *, owner, repo, dockerhub_owner=None):\n"
            "    return {'owner': owner, 'repo': repo, 'marker': 'from-target'}\n")
 
     plan = _artifacts.plan_from_checkout(target, owner="Acme", repo="repo")

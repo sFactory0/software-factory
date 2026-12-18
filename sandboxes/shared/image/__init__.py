@@ -32,12 +32,15 @@ from ._base import (
     load_ssh_pub_key,
 )
 from ._dockerfile import (
+    DEFAULT_DOCKERHUB_OWNER,
     DEFAULT_LAYERS,
+    DOCKER_HUB,
     ENVIRONMENT_LAYERS,
     environment_fingerprint,
     local_image_tag,
     published_repository,
     published_tag,
+    resolve_owner,
 )
 from ._manifest import manifest, manifest_digest
 from ._paths import (
@@ -158,8 +161,10 @@ __all__ = [
     "BASE_IMAGE_FILES",
     "CLAUDE_CODE_VERSION",
     "CODEX_VERSION",
+    "DEFAULT_DOCKERHUB_OWNER",
     "DEFAULT_LAYERS",
     "DEFAULT_T3_USAGE_VOLUME",
+    "DOCKER_HUB",
     "ENVIRONMENT_LAYERS",
     "GRADLE_CACHE_PATH",
     "GRADLE_WRAPPER_PATH",
@@ -274,5 +279,6 @@ __all__ = [
     "manifest_digest",
     "published_repository",
     "published_tag",
+    "resolve_owner",
     "stage_app_template_into_image",
 ]

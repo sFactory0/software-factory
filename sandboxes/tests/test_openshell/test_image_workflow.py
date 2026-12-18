@@ -47,11 +47,13 @@ def test_a_published_tag_is_never_overwritten():
     assert "if: steps.existing.outputs.published != 'true'" in text
 
 
-def test_the_same_image_is_mirrored_to_docker_hub_for_docker_cloud():
+def test_the_image_is_pushed_directly_to_docker_hub_without_a_mirror():
     text = ACTION.read_text(encoding="utf-8")
-    assert "Mirror to Docker Hub" in text
-    assert "docker buildx imagetools create" in text
-    assert "docker.io/$DOCKERHUB_USERNAME/software-factory-environment" in text
+    assert "registry: docker.io" in text
+    assert "Build and push the environment image" in text
+    assert "Mirror to Docker Hub" not in text
+    assert "docker buildx imagetools create" not in text
+    assert "dockerhub-username" in text and "dockerhub-token" in text
 
 
 def test_the_container_images_workflow_builds_the_factory_stack_with_the_environment_variants():

@@ -38,11 +38,11 @@ The deployment machinery the Factory uses to deploy the Core Factory Stack and o
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
 
 **Official Release Channel**:
-The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public GHCR images by `sha256` digest. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218).
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public images by `sha256` digest: ten GHCR stack images and both Docker Hub environment variants. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
 _Avoid_: latest build, release branch, self-built release
 
 **Consumer Deployment Mode**:
-The deployment mode selected by `FACTORY_DEPLOYMENT_CHANNEL=official-release`: updates resolve and verify a published Official Release, extract its checksummed source archive, and deploy the digest-pinned images from public GHCR. It requires no GitHub token, organization, registry credential, or GitHub App for deployment. The default is Source Deployment Mode (ADR 0218).
+The deployment mode selected by `FACTORY_DEPLOYMENT_CHANNEL=official-release`: updates resolve and verify a published Official Release, extract its checksummed source archive, and deploy the digest-pinned images from public GHCR and Docker Hub. It requires no GitHub token, organization, registry credential, or GitHub App for deployment. The default is Source Deployment Mode (ADR 0218, ADR 0221).
 
 **Source Deployment Mode**:
 The default contributor/fork deployment mode (`FACTORY_DEPLOYMENT_CHANNEL=source`, also the behavior when the variable is unset). It checks out the configured source repository and builds or pulls commit-tagged images with deployment GitHub/GHCR credentials in the Bootstrap Configuration; those credentials are never runtime Connections or sandbox launch variables (ADR 0218).
@@ -422,7 +422,7 @@ The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Ba
 _Avoid_: Dockerfile, image config
 
 **Development Sandbox Environment Image**:
-The one OCI image built from the Image Manifest for Modal, Docker Cloud, and OpenShell, published to GHCR by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
+The one OCI image built from the Image Manifest for Modal, Docker Cloud, and OpenShell, published directly to one public Docker Hub repository by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201, ADR 0221). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
 _Avoid_: OpenShell image, Sandbox image, device build, build context
 
 **GitHub App Access**:
@@ -687,10 +687,6 @@ _Avoid_: Host SSH config, VPS connection
 **Docker Connection**:
 The one refreshable Docker OAuth session the Factory Host holds for Docker Cloud Sandboxes, established by **Sign in with Docker** in Factory Settings → Connections through Docker's device flow. The access and refresh tokens live in the hidden Host Configuration secret `docker_connection`; the Factory Host refreshes them on demand, and they are never delivered to a sandbox. A revoked or expired session is restored by signing in again (ADR 0210).
 _Avoid_: Docker token, Docker profile
-
-**Sandbox Image Publication**:
-The Factory Host's copy of this revision's Development Sandbox environment image from GHCR to the signed-in Docker account's public Docker Hub repository, started by **Publish sandbox image** in Factory Settings → Connections → Docker. It refuses before any layer moves unless the Docker account may push, verifies anonymous pull by digest, and only then saves the repository that Docker launches read (ADR 0210, decision 9).
-_Avoid_: upload, mirror push
 
 **Settings Export**:
 A portable file of an operator's Factory Settings that another Factory Dashboard can import. It never contains a Connection or a Sign-in, so it is safe to share.

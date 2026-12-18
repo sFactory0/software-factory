@@ -199,7 +199,7 @@ def test_the_fingerprint_names_the_layer_set_so_a_modal_variant_is_a_different_i
 
 
 def test_published_names_use_the_lowercase_owner_and_the_fingerprint(repository_fingerprint):
-    assert published_repository("Example-Owner") == "ghcr.io/example-owner/software-factory-environment"
+    assert published_repository("Example-Owner") == "docker.io/example-owner/software-factory-environment"
     tag = published_tag()
     assert tag == f"env-{repository_fingerprint()}"
     assert len(tag) == len("env-") + 64

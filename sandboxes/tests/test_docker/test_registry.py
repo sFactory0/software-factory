@@ -1,12 +1,10 @@
-"""The Docker Cloud image mirror resolves the same fingerprint tag from Docker Hub."""
+"""The shared Docker Hub resolver resolves the fingerprint tag for every Sandbox Backend (ADR 0221)."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
-from sandbox.docker import _registry
+from shared.image import _registry
 from sandbox.openshell._registry import RegistryError
 
 

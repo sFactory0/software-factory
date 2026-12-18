@@ -202,10 +202,10 @@ def image_fingerprint(root: Path, component: str) -> str:
     return digest.hexdigest()
 
 
-def environment_details(root: Path, component: str) -> tuple[str, str, str]:
+def environment_details(root: Path, component: str, *, owner: str | None = None) -> tuple[str, str, str]:
     from shared.image._dockerfile import (
         DEFAULT_LAYERS, MODAL_ENVIRONMENT_LAYERS, checkout_context_sources, environment_fingerprint,
-        published_repository,
+        published_repository, resolve_owner,
     )
 
     layers = DEFAULT_LAYERS if component == "environment-default" else MODAL_ENVIRONMENT_LAYERS
@@ -213,7 +213,7 @@ def environment_details(root: Path, component: str) -> tuple[str, str, str]:
         raise ValueError(f"Unknown environment component: {component}")
     sources = checkout_context_sources(root)
     fingerprint = environment_fingerprint(layers=layers, sources=sources)
-    return fingerprint, f"env-{fingerprint}", published_repository("owner")
+    return fingerprint, f"env-{fingerprint}", published_repository(owner or resolve_owner())
 
 
 def package_reference(owner: str, repo: str, package: str, tag: str) -> str:
@@ -234,13 +234,15 @@ def _group_fingerprint(root: Path, components: dict[str, dict[str, Any]], names:
     return digest.hexdigest()
 
 
-def artifact_plan(root: Path, *, owner: str = "YoungMahesh", repo: str = "software-factory") -> dict[str, Any]:
+def artifact_plan(
+    root: Path, *, owner: str = "YoungMahesh", repo: str = "software-factory", dockerhub_owner: str | None = None
+) -> dict[str, Any]:
     root = Path(root).resolve()
     components: dict[str, dict[str, Any]] = {}
     for spec in COMPONENTS:
         if spec.kind == "environment":
-            fingerprint, tag, _ = environment_details(root, spec.name)
-            reference = f"ghcr.io/{owner.strip().lower()}/software-factory-environment:{tag}"
+            fingerprint, tag, repository = environment_details(root, spec.name, owner=dockerhub_owner)
+            reference = f"{repository}:{tag}"
             inputs: list[str] = []
         else:
             fingerprint = image_fingerprint(root, spec.name)
@@ -292,20 +294,23 @@ def artifact_plan(root: Path, *, owner: str = "YoungMahesh", repo: str = "softwa
     }
 
 
-def plan_from_checkout(root: Path, *, owner: str, repo: str) -> dict[str, Any]:
+def plan_from_checkout(
+    root: Path, *, owner: str, repo: str, dockerhub_owner: str | None = None
+) -> dict[str, Any]:
     """Runs the pinned checkout's own artifact renderer in a subprocess, never the caller's modules."""
     root = Path(root).resolve()
     script = (
         "import json, sys\n"
         "from pathlib import Path\n"
         "from sandbox.deployments._artifacts import artifact_plan\n"
-        "print(json.dumps(artifact_plan(Path(sys.argv[1]), owner=sys.argv[2], repo=sys.argv[3]), sort_keys=True))\n"
+        "print(json.dumps(artifact_plan(Path(sys.argv[1]), owner=sys.argv[2], repo=sys.argv[3], "
+        "dockerhub_owner=sys.argv[4] or None), sort_keys=True))\n"
     )
     env = dict(**__import__("os").environ)
     sandboxes = str(root / "sandboxes")
     env["PYTHONPATH"] = sandboxes + (__import__("os").pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     result = subprocess.run(
-        [sys.executable, "-c", script, str(root), owner, repo],
+        [sys.executable, "-c", script, str(root), owner, repo, dockerhub_owner or ""],
         cwd=root, env=env, capture_output=True, text=True, timeout=180, check=False,
     )
     if result.returncode != 0:
@@ -328,12 +333,15 @@ def main(argv: list[str] | None = None) -> int:
         if name == "plan":
             command.add_argument("--owner", default="YoungMahesh")
             command.add_argument("--repo", default="software-factory")
+            command.add_argument("--dockerhub-owner", default=None)
         else:
             command.add_argument("--component", required=True)
     args = parser.parse_args(argv)
     root = Path(args.root)
     if args.command == "plan":
-        print(json.dumps(artifact_plan(root, owner=args.owner, repo=args.repo), sort_keys=True))
+        print(json.dumps(artifact_plan(
+            root, owner=args.owner, repo=args.repo, dockerhub_owner=args.dockerhub_owner
+        ), sort_keys=True))
         return 0
     if args.component in ENVIRONMENT_COMPONENTS:
         fingerprint, tag, _ = environment_details(root, args.component)

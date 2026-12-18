@@ -54,31 +54,6 @@ def test_domain_rejects_other_shapes(value):
         validators.domain(value)
 
 
-@pytest.mark.parametrize("value, expected", [
-    ("docker.io/example-owner/software-factory-environment", "docker.io/example-owner/software-factory-environment"),
-    ("registry-1.docker.io/example-owner/software-factory-environment", "docker.io/example-owner/software-factory-environment"),
-    (" index.docker.io/example-owner/software-factory-environment ", "docker.io/example-owner/software-factory-environment"),
-])
-def test_docker_image_repository_normalizes_docker_hub_aliases(value, expected):
-    assert validators.docker_image_repository(value) == expected
-
-
-@pytest.mark.parametrize("value", [
-    "",
-    "ghcr.io/sfactory0/software-factory-environment",
-    "dhi.io/owner/repo",
-    "docker.io/owner/repo:tag",
-    "docker.io/owner/repo@sha256:abc",
-    "docker.io/owner",
-    "docker.io/Owner/repo",
-    "docker.io/owner/repo/extra",
-    "docker.io/-owner/repo",
-])
-def test_docker_image_repository_rejects_non_mirror_references(value):
-    with pytest.raises(Rejected):
-        validators.docker_image_repository(value)
-
-
 def test_email_and_name_validation():
     assert validators.email(" ada@example.com ") == "ada@example.com"
     for bad in ("ada", "ada@", "@example.com", "a b@example.com", "ada@example"):

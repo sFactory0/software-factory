@@ -197,8 +197,6 @@ REGISTRY = validate_registry(Registry((
     # Docker Cloud Sandboxes (ADR 0210): one browser-approved OAuth session, refreshed on the Host and never
     # delivered to a sandbox. The dedicated Docker Connect panel reads and writes it; no generic field is shown.
     Key("docker_connection", "Docker Connection", secret=True, hidden=True, section="connections"),
-    # Docker Cloud cannot pull GHCR; the image workflow mirrors each fingerprint to this public Docker Hub repository.
-    Key("docker_image_repository", "Docker image repository", section="connections", validate=validators.docker_image_repository),
     # Connections without a cheap read-only check: shape is validated locally and nothing is verified over the network.
     Key("tunnel_token", "Cloudflare tunnel token", type="tunnel-token", secret=True, seed_env=("CLOUDFLARE_TUNNEL_TOKEN",), launch_env="CLOUDFLARE_TUNNEL_TOKEN", validate=connection_validators.tunnel_token, connection=True),
     # Delivered only to factory-repository sandboxes (ADR 0208 decision 1). Every sandbox receives AGE_RECIPIENT, derived from it.

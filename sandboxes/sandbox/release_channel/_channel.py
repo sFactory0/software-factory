@@ -25,11 +25,15 @@ from ._models import (
     VerifiedRelease,
     format_validation_error,
 )
+from shared.image._dockerfile import DEFAULT_DOCKERHUB_OWNER, published_repository
+from shared.image._registry import RegistryError, is_docker_hub, published_digest
+
 from ._plan import official_deployment_plan, release_fingerprint, release_image_vars, release_markers
 from ._source import extract_archive, fetch_source_bytes, cache_archive
 
 OFFICIAL_OWNER = "YoungMahesh"
 OFFICIAL_REPO = "software-factory"
+OFFICIAL_DOCKERHUB_OWNER = DEFAULT_DOCKERHUB_OWNER
 DEFAULT_MANIFEST_URL = (
     f"https://github.com/{OFFICIAL_OWNER}/{OFFICIAL_REPO}/releases/latest/download/official-release.json"
 )
@@ -190,7 +194,7 @@ class OfficialReleaseChannel:
                 "The Official Release manifest is missing required images: " + ", ".join(missing) + "."
             )
         expected_prefix = f"ghcr.io/{OFFICIAL_OWNER.lower()}/{OFFICIAL_REPO.lower()}-"
-        expected_env = f"ghcr.io/{OFFICIAL_OWNER.lower()}/software-factory-environment"
+        expected_env = published_repository(OFFICIAL_DOCKERHUB_OWNER)
         for name, image in manifest.images.items():
             if name in ENVIRONMENT_COMPONENTS:
                 if image.repository != expected_env:
@@ -312,6 +316,22 @@ class OfficialReleaseChannel:
             if not ok:
                 raise ReleaseIntegrityError(
                     f"Official Release image {image.repository}@{image.digest} is not publicly pullable."
+                )
+            return
+        if is_docker_hub(image.repository):
+            try:
+                served = published_digest(image.repository, image.digest, http_client=self._http_client)
+            except RegistryError as exc:
+                raise ReleaseUnavailable(
+                    f"Docker Hub could not be reached to verify {image.repository} ({exc})."
+                ) from None
+            if served is None:
+                raise ReleaseIntegrityError(
+                    f"Official Release image {image.repository}@{image.digest} is not published or not public."
+                )
+            if served != image.digest:
+                raise ReleaseIntegrityError(
+                    f"Official Release image {image.repository} digest does not match the manifest."
                 )
             return
         client = self._http_client
