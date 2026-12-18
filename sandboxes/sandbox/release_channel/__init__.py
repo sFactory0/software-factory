@@ -3,7 +3,7 @@
 Maintainers publish versioned release manifests and anonymously pullable GHCR stack images plus the
 Docker Hub environment images. A consumer host deploys and updates from verified manifest digests and the
 checksummed source archive without a GitHub token, organization name, private registry credential, or
-deployment GitHub App.
+GitHub App for deployment.
 """
 
 from ._channel import (

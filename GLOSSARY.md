@@ -38,11 +38,11 @@ The deployment machinery the Factory uses to deploy the Core Factory Stack and o
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
 
 **Official Release Channel**:
-The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public images by `sha256` digest: ten GHCR stack images and both Docker Hub environment variants. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or deployment GitHub App (ADR 0218, ADR 0221).
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public images by `sha256` digest: ten GHCR stack images and both Docker Hub environment variants. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
 _Avoid_: latest build, release branch, self-built release
 
 **Consumer Deployment Mode**:
-The deployment mode selected by `FACTORY_DEPLOYMENT_CHANNEL=official-release`: updates resolve and verify a published Official Release, extract its checksummed source archive, and deploy the digest-pinned images from public GHCR and Docker Hub. It requires no deployment GitHub token, organization, registry credential, or GitHub App. The default is Source Deployment Mode (ADR 0218, ADR 0221).
+The deployment mode selected by `FACTORY_DEPLOYMENT_CHANNEL=official-release`: updates resolve and verify a published Official Release, extract its checksummed source archive, and deploy the digest-pinned images from public GHCR and Docker Hub. It requires no GitHub token, organization, registry credential, or GitHub App for deployment. The default is Source Deployment Mode (ADR 0218, ADR 0221).
 
 **Source Deployment Mode**:
 The default contributor/fork deployment mode (`FACTORY_DEPLOYMENT_CHANNEL=source`, also the behavior when the variable is unset). It checks out the configured source repository and builds or pulls commit-tagged images with deployment GitHub/GHCR credentials in the Bootstrap Configuration; those credentials are never runtime Connections or sandbox launch variables (ADR 0218).
