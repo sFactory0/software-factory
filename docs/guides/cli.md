@@ -116,7 +116,7 @@ A resumed sandbox keeps the files, tools, and retained runtime/tooling launch co
 
 ## Official Release Onboarding (`modal-sandbox onboard`)
 
-`modal-sandbox onboard` starts the local **Official Release Onboarding Wizard** on the operator computer before a Factory Dashboard exists. It installs or updates a Consumer Deployment Mode Factory Host from the public **Official Release Channel** and requires no GitHub token, organization name, private GHCR credential, registry login, or deployment GitHub App ([ADR 0218](../adr/0218-official-release-channel-and-consumer-deployments.md)).
+`modal-sandbox onboard` starts the local **Official Release Onboarding Wizard** on the operator computer before a Factory Dashboard exists. It installs or updates a Consumer Deployment Mode Factory Host from the public **Official Release Channel** and requires no GitHub token, organization name, private GHCR credential, registry login, or GitHub App for deployment ([ADR 0218](../adr/0218-official-release-channel-and-consumer-deployments.md)).
 
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -684,7 +684,7 @@ Set up a clean VPS in this order. **Enforced** means the command refuses or fail
 
 ### Consumer path: Official Release
 
-For a new consumer Factory Host, run `modal-sandbox onboard` from the operator computer. The loopback wizard verifies and extracts the chosen Official Release, then runs steps 1–5 below in order with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed; the optional `t3-host` step 6 remains separate. No root `.env` GitHub token, organization, GHCR credential, registry login, or deployment GitHub App is needed.
+For a new consumer Factory Host, run `modal-sandbox onboard` from the operator computer. The loopback wizard verifies and extracts the chosen Official Release, then runs steps 1–5 below in order with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed; the optional `t3-host` step 6 remains separate. No root `.env` GitHub token, organization, GHCR credential, registry login, or GitHub App for deployment is needed.
 
 The host must have Docker Engine and Docker Compose V2 installed and usable by the SSH user; the Factory Host SSH private key path must exist on the operator computer; and the operator supplies the SSH target, App Base Domain, dashboard login, and optional Cloudflare DNS API token in the wizard. After the dashboard is reachable, connect the runtime **GitHub Organization Connection** and Provider Sign-ins under **Factory Settings**.
 
