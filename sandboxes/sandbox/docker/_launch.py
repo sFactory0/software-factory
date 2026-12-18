@@ -17,7 +17,7 @@ from sandbox import core
 from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
-from sandbox.host_config import sandbox_limits
+from sandbox.host_config import docker_cloud_limits
 from sandbox.openshell._launch_store import redact
 from sandbox.sign_in_consumers import AccountLease, release_all
 from sandbox.sign_ins import ProviderLeases
@@ -228,7 +228,7 @@ def launch(
         labels = {"factory": "software-factory", "backend": "docker"}
         if repository_name:
             labels["repository"] = repository_name
-        limits = sandbox_limits("docker-cloud")
+        limits = docker_cloud_limits(req.docker_size)
         created_resource = client.create_sandbox(
             display_name=display_name,
             image_ref=f"{image_repository}@{digest}",

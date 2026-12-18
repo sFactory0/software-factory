@@ -65,7 +65,7 @@ def test_remote_management_issues_only_required_scope_and_revokes_it(operation, 
         if not runtime_present:
             raise FileNotFoundError()
         return '{"port": 4100}'
-    with patch("sys.argv", ["manage", operation]), patch("sys.stdin", io.StringIO(json.dumps(payload))), \
+    with patch("sys.argv", ["manage", "/root/.t3", operation]), patch("sys.stdin", io.StringIO(json.dumps(payload))), \
          patch.object(Path, "read_text", side_effect=read_runtime), \
          patch("subprocess.run", return_value=issue) as run, \
          patch("urllib.request.build_opener", return_value=opener), redirect_stdout(output):
@@ -87,7 +87,7 @@ def test_runtime_discovery_supports_foreground_server_without_runtime_file(monke
             return "sandbox-environment-1"
         raise FileNotFoundError()
     output = io.StringIO()
-    with patch.object(Path, "read_text", new=read_path), redirect_stdout(output):
+    with patch("sys.argv", ["describe", "/root/.t3"]), patch.object(Path, "read_text", new=read_path), redirect_stdout(output):
         exec(compile(_DESCRIBE, "describe-runtime", "exec"), {})
     assert json.loads(output.getvalue())["environment_id"] == "sandbox-environment-1"
     assert json.loads(output.getvalue())["port"] == 4100
@@ -98,7 +98,7 @@ def test_remote_failure_redacts_provider_output_and_still_revokes_session():
     issue = subprocess.CompletedProcess([], 0, '{"sessionId":"session-1","token":"SCOPED_SECRET"}')
     opener = MagicMock()
     opener.open.side_effect = RuntimeError("upstream contained SCOPED_SECRET and ENVIRONMENT_SECRET")
-    with patch("sys.argv", ["manage", "config"]), patch("sys.stdin", io.StringIO("{}")), \
+    with patch("sys.argv", ["manage", "/root/.t3", "config"]), patch("sys.stdin", io.StringIO("{}")), \
          patch.object(Path, "read_text", return_value='{"port":4100}'), \
          patch("subprocess.run", return_value=issue) as run, \
          patch("urllib.request.build_opener", return_value=opener), \

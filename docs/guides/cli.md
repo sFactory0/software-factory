@@ -36,6 +36,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | :--- | :--- | :--- | :--- |
 | `--backend` | string | `modal` | Choose the Sandbox Backend: `modal`, `openshell`, or `docker`. Docker Cloud uses the shared environment image with a 24-hour lifetime. |
 | `--backend-device` | string | `None` | Target Trusted Device for an `openshell` launch. |
+| `--docker-size` | string | Host Default | Docker Cloud size for a `docker` launch: one named CPU and memory pair. Omitted, the saved Host Default applies. |
 | `--full-clone` | flag | `False` | Perform a full Git clone (default is shallow clone with depth 50). |
 | `--react-native` | flag | `False` | Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel. |
 | `--modal` | flag | `False` | Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`. |

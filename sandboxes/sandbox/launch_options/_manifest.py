@@ -33,6 +33,13 @@ class DashboardControlManifest(BaseModel):
     inverted_label: bool
     secret: bool
     omit_when_hidden_in_fresh: bool
+    backends: list[str]
+    host_default: str | None
+
+
+class LaunchChoiceManifest(BaseModel):
+    value: str
+    label: str
 
 
 class LaunchOptionManifest(BaseModel):
@@ -49,6 +56,7 @@ class LaunchOptionManifest(BaseModel):
     requires: list[str]
     implies: list[str]
     conflicts: list[str]
+    choices: list[LaunchChoiceManifest]
     dashboard: DashboardControlManifest
 
 
@@ -69,6 +77,8 @@ def _dashboard_entry(control: DashboardControl) -> DashboardControlManifest:
         inverted_label=control.inverted_label,
         secret=control.secret,
         omit_when_hidden_in_fresh=control.omit_when_hidden_in_fresh,
+        backends=list(control.backends),
+        host_default=control.host_default,
     )
 
 
@@ -88,6 +98,7 @@ def _entry(option: LaunchOption) -> LaunchOptionManifest:
         requires=list(option.requires),
         implies=list(option.implies),
         conflicts=list(option.conflicts),
+        choices=[LaunchChoiceManifest(value=value, label=label) for value, label in option.choices],
         dashboard=_dashboard_entry(option.dashboard),
     )
 

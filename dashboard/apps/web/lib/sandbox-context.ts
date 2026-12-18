@@ -28,9 +28,10 @@ export function buildSandboxContextPath(sandboxId: string, profile?: string | nu
   return `/api/sandboxes/${encodeURIComponent(sandboxId)}/context${query}`;
 }
 
-/** Only a running Modal sandbox holds the context files and check-sf report the viewer reads (ADR 0190). */
+/** A running Modal or Docker Cloud sandbox holds the context files and check-sf report the viewer reads (ADR 0190, ADR 0210). */
 export function supportsSandboxContext(sandbox: SandboxSummary): boolean {
-  return Boolean(sandbox.running) && !sandbox.booting && (sandbox.backend ?? "modal") === "modal";
+  const backend = sandbox.backend ?? "modal";
+  return Boolean(sandbox.running) && !sandbox.booting && (backend === "modal" || backend === "docker");
 }
 
 /** Fetches what a sandbox holds now. A failed response throws the API's message, so the viewer can show it. */

@@ -92,6 +92,7 @@ class FreshSandboxLaunchPayload(BaseModel):
     backend_device: str | None = None
     vm: bool = True
     memory: int | None = 1
+    docker_size: str | None = None
     no_cloudflare: bool = False
     t3_connect: bool = True
     modal: bool = False
@@ -248,6 +249,8 @@ def _tracked_stream(payload: FreshSandboxLaunchPayload, api, *, modal: bool = Fa
                     profile=payload.profile,
                     t3_connect=payload.t3_connect and req.backend == "modal",
                 )
+            elif req.backend == "docker":
+                launch_id = api.start(store, req, launch_id=payload.launch_id, t3_connect=payload.t3_connect)
             else:
                 launch_id = api.start(store, req, launch_id=payload.launch_id)
         except HTTPException as exc:
@@ -291,6 +294,9 @@ def api_terminate_sandbox(
             result = terminate_docker(features, store=store)
         except Exception as exc:
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        from sandbox.t3_connect import cleanup_managed_sandbox
+
+        cleanup_managed_sandbox(sandbox_id)
     else:
         result = terminate_sandbox(sandbox_id, profile=profile)
         if result.get("status") == "terminated":

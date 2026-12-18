@@ -6,6 +6,7 @@ The order is the order of the options in ``modal-sandbox --help``. Add an option
 from __future__ import annotations
 
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_WEB_PORT, DEFAULT_XFCE_PORT
+from sandbox.docker_cloud_sizes import DOCKER_CLOUD_SIZE_CHOICES
 
 from ._option import DashboardControl, EnvVar, LaunchOption, Tunnel, UnconditionalEffect
 from ._stages import Stage
@@ -43,6 +44,24 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             snapshot="omitted",
             fresh_default=None,
             retained=False,
+        ),
+    ),
+    LaunchOption(
+        "docker_size", "--docker-size", "value", None,
+        "Docker Cloud size for a --backend docker launch: micro, small, medium, large or xl. Omit it to use the saved Host Default.",
+        choices=DOCKER_CLOUD_SIZE_CHOICES,
+        doc='Docker Cloud size for a `docker` launch: one named CPU and memory pair. Omitted, the saved Host Default applies.',
+        doc_default="Host Default",
+        dashboard=DashboardControl(
+            label="Docker Cloud size",
+            description="The CPU and memory pair for this Docker Cloud sandbox. Omit it to use the saved Host Default.",
+            order=2,
+            fresh="editable",
+            snapshot="omitted",
+            fresh_default=None,
+            retained=False,
+            backends=("docker",),
+            host_default="docker_cloud_size",
         ),
     ),
     LaunchOption(

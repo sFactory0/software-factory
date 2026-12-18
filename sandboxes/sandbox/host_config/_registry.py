@@ -8,6 +8,7 @@ from . import _validators as validators
 from . import _connection_validators as connection_validators
 from ._github_app_verify import verify_github_app_private_key
 from ._pool_prefix import DEFAULT_PREFIXES, prefix_guard
+from sandbox.docker_cloud_sizes import DEFAULT_DOCKER_CLOUD_SIZE, DOCKER_CLOUD_SIZE_CHOICES, DOCKER_CLOUD_SIZES
 from sandbox.provenance import is_factory_repository
 
 FACTORY_REPOSITORY_SANDBOX_ENV = "FACTORY_REPOSITORY_SANDBOX"
@@ -155,10 +156,6 @@ def validate_registry(registry: Registry) -> Registry:
     return registry
 
 
-# Docker Cloud's supported CPU and memory pairs: (size name, CPUs, memory in MiB), as its compute sizes table lists them.
-DOCKER_CLOUD_SIZES: tuple[tuple[str, int, int], ...] = (
-    ("micro", 1, 2048), ("small", 2, 4096), ("medium", 4, 8192), ("large", 8, 16384), ("xl", 16, 32768),
-)
 
 REGISTRY = validate_registry(Registry((
     Key("git_name", "Git name", type="text", seed_env=("DEFAULT_GIT_NAME",), launch_env="DEFAULT_GIT_NAME", validate=validators.person_name),
@@ -185,9 +182,8 @@ REGISTRY = validate_registry(Registry((
     Key("modal_vm_memory_limit_gib", "Modal VM memory limit", type="memory-gib", default="16", validate=validators.memory_gib, sandbox_type="modal-vm"),
     Key("openshell_cpu_limit", "OpenShell CPU limit", type="cpu-count", validate=validators.cpu_count, sandbox_type="openshell"),
     Key("openshell_memory_limit_gib", "OpenShell memory limit", type="memory-gib", validate=validators.memory_gib, sandbox_type="openshell"),
-    Key("docker_cloud_size", "Docker Cloud size", type="sandbox-size", default="small", sandbox_type="docker-cloud",
-        validate=validators.choice(tuple(name for name, _, _ in DOCKER_CLOUD_SIZES)),
-        choices=tuple((name, f"{cpus} CPU, {memory_mib // 1024} GiB ({name})") for name, cpus, memory_mib in DOCKER_CLOUD_SIZES)),
+    Key("docker_cloud_size", "Docker Cloud size", type="sandbox-size", default=DEFAULT_DOCKER_CLOUD_SIZE, sandbox_type="docker-cloud",
+        validate=validators.choice(tuple(name for name, _, _ in DOCKER_CLOUD_SIZES)), choices=DOCKER_CLOUD_SIZE_CHOICES),
     # A Factory-owned GitHub App powers the per-Factory GitHub Organization Connection (runtime) and gives every
     # Development Sandbox read and write access to exactly one repository through a Launch Capability (ADR 0202).
     # The private key stays on the Factory Host and is never a launch variable.

@@ -15,16 +15,21 @@ logger = logging.getLogger(__name__)
 
 
 def auto_link_launch(response: Any, *, enabled: bool,
-                     profile: str | None, log_cb: Callable[[str], None] | None = None) -> Any:
-    """Enqueue only Sandboxes-section launches; Connect never rolls back a launch."""
+                     profile: str | None, log_cb: Callable[[str], None] | None = None,
+                     backend: str = "modal") -> Any:
+    """Enqueue only Sandboxes-section launches; Connect never rolls back a launch.
+
+    A Docker Cloud sandbox has no Modal Profile, so its link is recorded without one.
+    """
     if not enabled:
         return response
     try:
         store = get_default_store()
         if status(store)["status"] != "signed_in":
             return response
+        link_profile = None if backend == "docker" else (profile or get_active_profile_name() or "default")
         response.t3_connect = request_link(
-            store, response.sandbox_id, profile or get_active_profile_name() or "default", True,
+            store, response.sandbox_id, link_profile, True,
             name=response.sandbox_name,
         )
         if log_cb:

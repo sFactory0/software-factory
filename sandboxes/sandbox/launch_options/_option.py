@@ -54,6 +54,10 @@ class DashboardControl:
     inverted_label: bool = False
     secret: bool = False
     omit_when_hidden_in_fresh: bool = False
+    # Sandbox Backends whose Fresh Launch dialog shows this control; empty means every backend.
+    backends: tuple[str, ...] = ()
+    # The Host Configuration key whose saved value this control falls back to, shown beside its default choice.
+    host_default: str | None = None
 
 
 @dataclass(frozen=True)
@@ -88,8 +92,8 @@ class LaunchOption:
     implies: tuple[str, ...] = ()
     match_rank: int | None = None
     feature: str | None = None
-
-
+    # A value option that accepts only these (value, label) pairs; the CLI, the manifest and the dashboard select use them.
+    choices: tuple[tuple[str, str], ...] = ()
     check_rank: int = 0
     stage: tuple[Stage, ...] = ()
     image_layers: tuple[str, ...] = ()

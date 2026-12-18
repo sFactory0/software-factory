@@ -144,6 +144,43 @@ export function ProfileOptionSelect({
   );
 }
 
+/** A value Launch Option with named choices. Its first entry keeps the saved Host Default, so an unchanged launch
+ * sends no value and the backend applies that default. */
+function ChoiceOptionSelect({
+  option,
+  value,
+  hostDefault,
+  onChange,
+}: {
+  option: LaunchOptionManifestEntry;
+  value: string | null;
+  hostDefault: string | null;
+  onChange: (next: string | null) => void;
+}) {
+  const hostLabel = option.choices.find((choice) => choice.value === hostDefault)?.label;
+  return (
+    <div className="p-3 bg-surface-soft border border-hairline rounded-xl space-y-2">
+      <div className="text-xs font-medium text-ink">{option.dashboard.label}</div>
+      {option.dashboard.description && (
+        <div className="text-muted text-[11px]">{option.dashboard.description}</div>
+      )}
+      <select
+        aria-label={option.dashboard.label}
+        value={value ?? ""}
+        onChange={(event) => onChange(event.target.value || null)}
+        className="w-full bg-canvas border border-hairline rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-primary"
+      >
+        <option value="">{hostLabel ? `Host Default: ${hostLabel}` : "Host Default"}</option>
+        {option.choices.map((choice) => (
+          <option key={choice.value} value={choice.value}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export function FreshDialogLaunchOptions({
   values,
   scope,
@@ -156,12 +193,16 @@ export function FreshDialogLaunchOptions({
   onChange: (next: LaunchOptionValues) => void;
 }) {
   const nonModalBackend = backend === "openshell" || backend === "docker";
+  const hostConfig = useHostConfig();
+  const hostSetting = (key: string | null) =>
+    key ? (hostConfig.settings.find((item) => item.key === key)?.value ?? null) : null;
   const topLevel = FRESH_DIALOG_OPTIONS.filter(
     (option) =>
       option.name !== "profile" &&
       option.name !== "backend" &&
       option.name !== "backend_device" &&
       (!nonModalBackend || !MODAL_ONLY_OPTIONS.has(option.name)) &&
+      (option.dashboard.backends.length === 0 || option.dashboard.backends.some((item) => item === backend)) &&
       option.dashboard.fresh_scope === scope &&
       !option.dashboard.applies_when,
   );
@@ -211,6 +252,18 @@ export function FreshDialogLaunchOptions({
   return (
     <div className="space-y-3">
       {topLevel.map((option) => {
+        if (option.choices.length > 0) {
+          const current = values[option.name];
+          return (
+            <ChoiceOptionSelect
+              key={option.name}
+              option={option}
+              value={typeof current === "string" ? current : null}
+              hostDefault={hostSetting(option.dashboard.host_default)}
+              onChange={(next) => onChange({ ...values, [option.name]: next })}
+            />
+          );
+        }
         const children = FRESH_DIALOG_OPTIONS.filter(
           (child) => child.dashboard.applies_when === option.name,
         );

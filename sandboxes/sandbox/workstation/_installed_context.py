@@ -221,14 +221,33 @@ def _orientation(sb: Any, workdir: str | None) -> OrientationReport:
     return OrientationReport(report=report)
 
 
-def read_installed_context(sandbox_id: str, profile: str | None = None) -> SandboxContextResponse:
-    """Reads what a running sandbox holds now. A stopped sandbox is reported unavailable and is not inspected."""
+def _handle(sandbox_id: str, profile: str | None) -> Any:
+    """The exec and liveness handle of the sandbox's own backend: a Docker Cloud sandbox, else its Modal sandbox."""
+    from sandbox.apps._store import get_default_store
+    from sandbox.sandbox_backend import sandbox_backend
+
+    if sandbox_backend(get_default_store(), sandbox_id) == "docker":
+        from sandbox.docker._access import DockerSandbox
+        from sandbox.docker._errors import DockerError, DockerNotFound
+
+        try:
+            return DockerSandbox(sandbox_id)
+        except DockerNotFound as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except DockerError as exc:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     sb, _, error_msg = lookup_sandbox(sandbox_id, profile=profile)
     if sb is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=error_msg or f"Sandbox '{sandbox_id}' not found.",
         )
+    return sb
+
+
+def read_installed_context(sandbox_id: str, profile: str | None = None) -> SandboxContextResponse:
+    """Reads what a running sandbox holds now. A stopped sandbox is reported unavailable and is not inspected."""
+    sb = _handle(sandbox_id, profile)
     if sb.poll() is not None:
         return SandboxContextResponse(sandbox_id=sandbox_id, available=False, reason="Sandbox is not running.")
     try:
@@ -259,5 +278,5 @@ def api_read_installed_context(
     sandbox_id: str,
     profile: str | None = Query(None, description="Owning profile name"),
 ) -> SandboxContextResponse:
-    """Reads the Workstation Context and Sandbox Orientation Report of a running Modal sandbox. Read-only."""
+    """Reads the Workstation Context and Sandbox Orientation Report of a running Modal or Docker Cloud sandbox. Read-only."""
     return read_installed_context(sandbox_id, profile=profile)

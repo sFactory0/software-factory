@@ -96,10 +96,10 @@ describe("View context targets and paths", () => {
     expect(buildSandboxContextPath("sb-1", null)).toBe("/api/sandboxes/sb-1/context");
   });
 
-  it("offers the viewer only for a running Modal sandbox, including legacy records without a backend", () => {
+  it("offers the viewer for a running Modal or Docker Cloud sandbox, including legacy records without a backend", () => {
     expect(supportsSandboxContext(runningModal)).toBe(true);
     expect(supportsSandboxContext({ ...runningModal, backend: "modal" })).toBe(true);
-    expect(supportsSandboxContext({ ...runningModal, backend: "docker" })).toBe(false);
+    expect(supportsSandboxContext({ ...runningModal, backend: "docker" })).toBe(true);
     expect(supportsSandboxContext({ ...runningModal, backend: "openshell" })).toBe(false);
     expect(supportsSandboxContext({ ...runningModal, running: false })).toBe(false);
     expect(supportsSandboxContext({ ...runningModal, booting: true })).toBe(false);
@@ -222,7 +222,7 @@ describe("View context rendering", () => {
     ).toBe("");
   });
 
-  it("offers View context on each running Modal sandbox card and table row, and nowhere else", () => {
+  it("offers View context on each running Modal and Docker Cloud sandbox card and table row, and nowhere else", () => {
     const html = renderWithDashboard(
       createElement(SandboxesPage),
       createDashboard({
@@ -239,7 +239,8 @@ describe("View context rendering", () => {
       }),
     );
 
-    expect(html.match(/View context/g)?.length).toBe(2);
+    // The Modal and the Docker Cloud sandboxes each show it on their card and their row; OpenShell shows none.
+    expect(html.match(/View context/g)?.length).toBe(4);
   });
 });
 

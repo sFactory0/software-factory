@@ -194,4 +194,47 @@ describe("the dashboard's Launch Options manifest", () => {
       profile: null,
     });
   });
+
+  it("offers the Docker Cloud size choice to Docker launches only, labelled with its CPU and memory", async () => {
+    const { createElement } = await import("react");
+    const { FreshDialogLaunchOptions } = await import("@/components/modals/launch-option-controls");
+    const { initialFreshOptionValues } = await import("@dashboard/types");
+    const { renderWithDashboard } = await import("./support/render");
+
+    const dockerHtml = renderWithDashboard(
+      createElement(FreshDialogLaunchOptions, {
+        values: initialFreshOptionValues(),
+        scope: "all",
+        backend: "docker",
+        onChange: () => {},
+      }),
+    );
+    expect(dockerHtml).toContain('aria-label="Docker Cloud size"');
+    expect(dockerHtml).toContain("Host Default");
+    expect(dockerHtml).toContain("8 CPU, 16 GiB (large)");
+
+    const modalHtml = renderWithDashboard(
+      createElement(FreshDialogLaunchOptions, {
+        values: initialFreshOptionValues(),
+        scope: "all",
+        backend: "modal",
+        onChange: () => {},
+      }),
+    );
+    expect(modalHtml).not.toContain('aria-label="Docker Cloud size"');
+  });
+
+  it("sends the chosen Docker Cloud size, and null when the launch keeps the Host Default", async () => {
+    const { initialFreshOptionValues } = await import("@dashboard/types");
+    const { buildBackendOptionPayload } = await import("@/components/modals/fresh-sandbox-modal");
+
+    expect(buildBackendOptionPayload(initialFreshOptionValues(), "repo", "docker", "").docker_size).toBeNull();
+    expect(
+      buildBackendOptionPayload({ ...initialFreshOptionValues(), docker_size: "large" }, "repo", "docker", "").docker_size,
+    ).toBe("large");
+    // A size chosen before the backend was switched to Modal is not sent, so the launch is not refused.
+    expect(
+      buildBackendOptionPayload({ ...initialFreshOptionValues(), docker_size: "large" }, "repo", "modal", "").docker_size,
+    ).toBeNull();
+  });
 });
