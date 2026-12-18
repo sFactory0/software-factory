@@ -102,6 +102,7 @@ def workstation_context(
     *,
     repository_access: bool = False,
     provider_access: dict[str, str] | None = None,
+    factory_host_access: bool = False,
 ) -> WorkstationContext:
     """The Workstation Context a Docker Cloud sandbox reports; it has no parent Trusted Device."""
     capabilities = list(CAPABILITIES)
@@ -109,7 +110,7 @@ def workstation_context(
         capabilities.append("modal")
     access = {
         "github": "repository-read-write" if repository_access else "none",
-        "factory_host": "none",
+        "factory_host": "available" if factory_host_access else "none",
     }
     if provider_access:
         access.update(provider_access)

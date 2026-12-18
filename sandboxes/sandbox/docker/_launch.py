@@ -17,7 +17,8 @@ from sandbox import core
 from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
-from sandbox.host_config import docker_cloud_limits
+from sandbox.host_config import docker_cloud_limits, factory_host_delivered
+from sandbox.openshell._launch_request import factory_host_environment
 from sandbox.openshell._launch_store import redact
 from sandbox.sign_in_consumers import AccountLease, release_all
 from sandbox.sign_ins import ProviderLeases
@@ -262,9 +263,11 @@ def launch(
         recorder.provider_leases(_providers.attachment_records(leases))
         access_env = _repository_access(repository_name, response_id, recorder)
         provider_env = _provider_environment(repository, recorder.log)
+        factory_env = factory_host_environment(repository)
         context = _workstation_context(
             req, display_name, repository_name,
             repository_access=bool(access_env), provider_access=_providers.attachments_for(leases),
+            factory_host_access=factory_host_delivered(factory_env),
         )
         provider_plan = _providers.build_plan(
             env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,
@@ -272,7 +275,7 @@ def launch(
         _check(control)
         startup_env = _startup.startup_environment(
             context, req, repository_name, t3_url,
-            access_env=access_env, provider_env=provider_plan.env,
+            access_env=access_env, provider_env=provider_plan.env, factory_env=factory_env,
         )
         if provider_plan.waits_for_staging:
             # The startup script waits for /sandbox/.factory-providers-ready before it starts

@@ -24,7 +24,7 @@ Nothing is recorded from a branch.
 
 ## Where `verify` runs
 
-`verify` runs `deploy-app`, which needs the Factory Host's SSH access, and reads `staging.env` itself. It therefore runs only from an environment that already holds deploy credentials, either the operator's machine or a Factory Host, and never inside the project's sandbox. The skill ends by handing the operator the exact command.
+`verify` runs `deploy-app`, which needs the Factory Host's SSH access, and reads `staging.env` itself. It therefore runs only from the Factory Host or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)), and never inside the project's sandbox. The skill ends by handing the operator the exact command.
 
 ## Re-runs
 

@@ -31,6 +31,6 @@ Report the change, the checks that ran and their results, skipped checks with re
 ## Boundaries
 
 - Do not change or provision resources on the operator's behalf without explicit approval.
-- Deployment verification runs on the operator's machine, the Factory Host, or a sandbox launched for the factory repository. In a project sandbox, give the operator the exact deployment handoff from `deploy-project`.
+- Deployment verification runs on the Factory Host or from a factory-repository Development Sandbox through the Factory Host. In a project sandbox, give the operator the exact deployment handoff from `deploy-project`.
 - Never place Factory Host credentials, `staging.env`, or project markers in the project repository.
 - Preserve unrelated work and ask before replacing files, resetting branches, terminating unrelated processes, or discarding changes.

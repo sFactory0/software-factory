@@ -16,7 +16,7 @@ For the options and what each stage does, read `docs/guides/connecting-projects.
 
 ## Where you run it
 
-- In a sandbox launched for the factory repository (`echo $FACTORY_REPOSITORY_SANDBOX` prints `1`), on the operator's machine, or on the Factory Host: run the steps yourself. The sandbox already holds the deploy credentials; the Factory Host needs nothing installed or copied.
+- In a factory-repository Development Sandbox (`echo $FACTORY_REPOSITORY_SANDBOX` prints `1`), or on the Factory Host: run the steps yourself. The sandbox receives the Factory Host SSH connection and runs the privileged steps on the Factory Host, where the deploy credentials stay; the Factory Host needs nothing installed or copied.
 - In a project sandbox: do steps 1 to 4, then give the operator the exact step 5 command and stop. A project sandbox holds no deploy credentials by design.
 - A Vercel deployment is an operator action in the Factory Dashboard. Prepare the steps and hand over the deployment; do not call the Vercel API from a project sandbox.
 - A factory-repository sandbox launched before the marker existed has no marker; the operator relaunches it from outside.
@@ -32,7 +32,7 @@ For the options and what each stage does, read `docs/guides/connecting-projects.
    - **Factory Host:** the same command continues to deploy and health-check. The report names the URL and the exact commit it deployed. A live URL without a recorded feature is not a finished deployment.
    - **Vercel:** verify stops after recording. The operator links the Vercel project once and runs **Disable automatic deployments**, then chooses the commit verify recorded and clicks **Deploy to Vercel** in the Factory Dashboard. The deployment history lives on the Factory Host, not in the sandbox.
 6. **Read deployment evidence.** Run `modal-sandbox projects status <repo>` where the Vercel deployment history is reachable (the Factory Host or the Dashboard): it reports the deployed commit, Vercel state, URL, and, once ready, `/api/health` with the required resource checks. For a Factory Host deploy, the verify report already contains the URL and health result; confirm the recorded features with status.
-7. **Migrations are not automatic on Vercel.** A Vercel deployment does not run the Factory Host `migrate` service. When the project records `database` or `auth`, apply the project's migrations against the staging database from the operator machine or a factory-repository sandbox before expecting `checks.database` to be `ok`. The health failure names this when migrations are missing.
+7. **Migrations are not automatic on Vercel.** A Vercel deployment does not run the Factory Host `migrate` service. When the project records `database` or `auth`, apply the project's migrations against the staging database on the Factory Host or from a factory-repository Development Sandbox through the Factory Host before expecting `checks.database` to be `ok`. The health failure names this when migrations are missing.
 8. **Report** the hosting target, URL, deployed commit, recorded features, staging sign-up policy, health checks, migration state, and anything you did not verify.
 
 ## Report the result

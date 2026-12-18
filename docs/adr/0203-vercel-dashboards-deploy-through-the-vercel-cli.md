@@ -29,7 +29,7 @@ ADR 0200's live cutover used the Vercel CLI because the connected Vercel account
 
 ## Consequences
 
-- The operator needs Node and the Vercel CLI on the machine that runs the release (the Factory Host or an operator machine). The command resolves `vercel` on `PATH`, then `npx --yes vercel`; `VERCEL_CLI` overrides both.
+- The operator needs Node and the Vercel CLI on the machine that runs the release (the Factory Host or a factory-repository Development Sandbox through the Factory Host). The command resolves `vercel` on `PATH`, then `npx --yes vercel`; `VERCEL_CLI` overrides both.
 - A release uploads the tracked source tree (about 32 MB at this commit); this is deployment traffic, not Fast Data Transfer. Provider limits and the quota each release consumes are recorded in [Vercel dashboard releases](../guides/vercel-dashboards.md), verified 2026-12-13.
 - `--deploy` saves the release record but does not wait for readiness. `--refresh` marks it complete only after both deployments are `READY` and both production domains serve the recorded commit; it cannot verify a deployment that was never recorded.
 - The build guard makes the direct host origin a required production configuration. A Vercel project without it fails the build instead of deploying a dashboard whose bulk links proxy through Vercel.

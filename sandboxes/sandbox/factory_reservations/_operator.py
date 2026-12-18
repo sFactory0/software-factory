@@ -1,6 +1,6 @@
 """One reservation ledger operation, run inside the Deployment Backend worker image (ADR 0188).
 
-The operator machine sends one JSON request on stdin, so tokens never appear in a command line or process list. The
+The caller on a factory-repository Development Sandbox sends one JSON request on stdin, so tokens never appear in a command line or process list. The
 response is one JSON line on stdout: `{"ok": true, "result": ...}` or `{"ok": false, "code": ..., "error": ...}`.
 """
 

@@ -1,6 +1,6 @@
 """Reaches the Factory Host reservation ledger and runs commands under a reservation (ADR 0188).
 
-An operator machine or factory sandbox reaches the ledger over SSH by running the operator inside the Deployment
+A factory-repository Development Sandbox or the Factory Host reaches the ledger over SSH by running the operator inside the Deployment
 Backend worker image. A process on the Factory Host itself opens the ledger file directly.
 """
 

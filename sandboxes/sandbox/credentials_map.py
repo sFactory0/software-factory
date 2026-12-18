@@ -53,7 +53,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=host_ssh.names(host_ssh.HOST),
         purpose="Hostname or IP that `modal-sandbox infra`, `deploy-app` and `projects verify` SSH to.",
         location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Copied into the Deployment Backend's protected configuration snapshot.",
-        holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
+        holders="Factory Host and factory-repository Development Sandboxes. Never a project sandbox.",
         problem_when_missing=True,
     ),
     Credential(
@@ -61,7 +61,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=host_ssh.names(host_ssh.USER),
         purpose="SSH user for Factory Host commands.",
         location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `root`.",
-        holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
+        holders="Factory Host and factory-repository Development Sandboxes. Never a project sandbox.",
         default="root",
     ),
     Credential(
@@ -69,7 +69,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=host_ssh.names(host_ssh.PORT),
         purpose="SSH port for Factory Host commands.",
         location="Factory-root `.env` for bootstrap; after activation, the Factory Host connection in Factory Settings. Defaults to `22`.",
-        holders="Operator machine, Factory Host and factory-repository sandboxes. Never a project sandbox.",
+        holders="Factory Host and factory-repository Development Sandboxes. Never a project sandbox.",
         default="22",
     ),
     Credential(
@@ -86,7 +86,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         location="Factory-root `.env` for the bootstrap path, normally `.secrets/resource_plane_ssh`; after activation, "
         "the write-only Factory Host connection in Factory Settings. Key material is also in the Deployment Backend's "
         "protected configuration snapshot.",
-        holders="Operator machine, the Factory Backend, Factory Host deployment workers and factory-repository sandboxes. Never a project sandbox.",
+        holders="The Factory Backend, Factory Host deployment workers and factory-repository Development Sandboxes. Never a project sandbox.",
         problem_when_missing=True,
     ),
     Credential(
@@ -95,7 +95,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Public host key checked strictly on every SSH command; pin it once on the CLI or confirm it when activating the Factory Host connection.",
         location="Factory Config Store at `factory-host/known_hosts` on the Factory Host, or the Factory Host connection in Factory Settings; copied to "
         "`~/.config/software-factory/known_hosts` and delivered to factory-repository sandboxes.",
-        holders="Public key only; every machine and factory-repository sandbox that runs SSH commands to the Factory Host.",
+        holders="Public key only; the Factory Host and factory-repository Development Sandboxes that run SSH commands to it.",
         check="host-key",
     ),
     Credential(
@@ -104,7 +104,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Shared Basic-auth user for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
         "Resources Dashboard.",
         location="Factory-root `.env`; `/opt/*/.env` on the Factory Host.",
-        holders="Operator machine and Factory Host. Never a Development Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
+        holders="Factory Host only. Never a Development Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
     ),
     Credential(
         group=GROUPS[1],
@@ -112,14 +112,14 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Shared Basic-auth password for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
         "Resources Dashboard.",
         location="Factory-root `.env`; `/opt/*/.env` on the Factory Host.",
-        holders="Operator machine and Factory Host. Never a Development Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
+        holders="Factory Host only. Never a Development Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
     ),
     Credential(
         group=GROUPS[1],
         names=("STAGING_WEB_UI_USERNAME",),
         purpose="Optional Basic-auth user for the Staging Factory; falls back to `WEB_UI_USERNAME`.",
         location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot.",
-        holders="Operator machine and Factory Host. Never a project's deployed runtime.",
+        holders="Factory Host only. Never a project's deployed runtime.",
         note="optional; staging-specific override",
     ),
     Credential(
@@ -127,7 +127,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("STAGING_WEB_UI_PASSWORD",),
         purpose="Optional Basic-auth password for the Staging Factory; falls back to `WEB_UI_PASSWORD`.",
         location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot.",
-        holders="Operator machine and Factory Host. Never a project's deployed runtime.",
+        holders="Factory Host only. Never a project's deployed runtime.",
         note="optional; staging-specific override",
     ),
     Credential(
@@ -136,7 +136,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Root DNS domain for `https://<domain>` and the `deploy.`, `docs.`, `resources.` and hosted-app "
         "subdomains.",
         location="Factory-root `.env`.",
-        holders="Operator machine and Factory Host. Not a secret.",
+        holders="Factory Host. Not a secret.",
     ),
     Credential(
         group=GROUPS[1],
@@ -144,7 +144,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Optional public origin another device uses to reach the Factory Backend for Trusted Device access; "
         "defaults to `https://APPS_BASE_DOMAIN`.",
         location="Factory-root `.env`; the Staging Factory Compose file sets `https://staging.<APPS_BASE_DOMAIN>`.",
-        holders="Operator machine and Factory Host. Not a secret.",
+        holders="Factory Host. Not a secret.",
         note="optional; Trusted Device delivery override",
     ),
     Credential(
@@ -155,7 +155,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         "the Factory's GitHub Organization Connection, never a broad PAT; Consumer Deployment Mode requires no token.",
         location="Factory-root `.env` only for Source Deployment Mode; not a Host Configuration key and not required in "
         "Consumer Deployment Mode.",
-        holders="Operator machine and Factory Host deployment workers using Source Deployment Mode. Never a sandbox "
+        holders="Factory Host deployment workers using Source Deployment Mode. Never a sandbox "
         "or project runtime.",
         problem_when_missing=False,
     ),
@@ -165,7 +165,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Default GitHub organization for Source Deployment Mode and contributor shorthand repository names. "
         "A Factory Host's runtime organization comes from its GitHub Organization Connection.",
         location="Factory-root `.env` for Source Deployment Mode and contributor CLI use; not a Host Configuration key.",
-        holders="Operator machine, Factory Host deployment workers and the contributor CLI. Not a secret and never a "
+        holders="Factory Host deployment workers and the contributor CLI. Not a secret and never a "
         "sandbox launch variable.",
         problem_when_missing=False,
     ),
@@ -177,7 +177,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         "the fallback. Consumer Deployment Mode and Official Releases pull only anonymously accessible digest-pinned "
         "images and need no registry credential. `GHCR_USERNAME` names the registry user.",
         location="Factory-root `.env`; used by Source Deployment Mode workers for image pulls.",
-        holders="Operator machine and Factory Host deployment workers using Source Deployment Mode. Never a sandbox.",
+        holders="Factory Host deployment workers using Source Deployment Mode. Never a sandbox.",
         note="optional; falls back to GH_TOKEN",
     ),
     Credential(
@@ -185,7 +185,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("GHCR_USERNAME",),
         purpose="Optional GitHub Container Registry user for private image pulls in Source Deployment Mode.",
         location="Factory-root `.env`; used with `GHCR_TOKEN` or `GH_TOKEN` by Source Deployment Mode workers.",
-        holders="Operator machine and Factory Host deployment workers using Source Deployment Mode. Never a sandbox. "
+        holders="Factory Host deployment workers using Source Deployment Mode. Never a sandbox. "
         "Consumer Deployment Mode needs no registry login.",
         note="optional; defaults to `x-access-token`",
     ),
@@ -195,7 +195,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         label="CLOUDFLARE_DNS_API_TOKEN",
         purpose="DNS-01 token for the wildcard TLS certificate; `CLOUDFLARE_API_TOKEN` is the fallback.",
         location="Factory-root `.env`; written to `/opt/caddy/.env` on the Factory Host.",
-        holders="Operator machine and Factory Host. Never a sandbox.",
+        holders="Factory Host. Never a sandbox.",
         note="needed for wildcard TLS",
     ),
     Credential(
@@ -205,7 +205,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         "Official Release manifests, digest-pinned anonymous GHCR images and the checksummed source archive. `source` "
         "is the default contributor/fork deployment path that builds images and reads GitHub with deployment tokens.",
         location="Factory-root `.env` or the Factory Host environment; written into Deployment Backend snapshots.",
-        holders="Operator machine and Factory Host deployment workers. Not a secret.",
+        holders="Factory Host deployment workers. Not a secret.",
         note="optional; defaults to `source`",
     ),
     Credential(
@@ -215,7 +215,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Optional Official Release manifest URL override (for example a mirror or pinned release) used by "
         "Consumer Deployment Mode and `modal-sandbox onboard`.",
         location="Factory-root `.env` or the onboarding process environment.",
-        holders="Operator machine and Factory Host deployment workers. Never a credential.",
+        holders="Factory Host deployment workers and fresh-host onboarding. Never a credential.",
         note="optional; Consumer Deployment Mode only",
     ),
     Credential(
@@ -225,7 +225,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Optional local directory for the verified Official Release manifest, checksummed source archive and "
         "applied-release marker used by Consumer Deployment Mode and `modal-sandbox onboard`; holds no credential.",
         location="Factory-root `.env` or the onboarding process environment; defaults to `<FACTORY_DATA_DIR>/release-cache`.",
-        holders="Operator machine and Factory Host deployment workers. Never a credential.",
+        holders="Factory Host deployment workers and fresh-host onboarding. Never a credential.",
         note="optional; Consumer Deployment Mode only",
     ),
     Credential(
@@ -233,7 +233,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("CLOUDFLARE_ACCOUNT_ID",),
         purpose="Cloudflare account ID for the landing page and the temporary Factory Docs Cloudflare Pages rollback.",
         location="Factory-root `.env`.",
-        holders="Operator machine and Factory Host. Never a sandbox.",
+        holders="Factory Host. Never a sandbox.",
         note="optional; not needed for Vercel documentation publishing",
     ),
     Credential(
@@ -241,7 +241,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("CLOUDFLARE_API_TOKEN",),
         purpose="Cloudflare API token for the landing page, DNS fallback, and temporary Factory Docs Cloudflare Pages rollback.",
         location="Factory-root `.env`.",
-        holders="Operator machine and Factory Host. Never a sandbox.",
+        holders="Factory Host. Never a sandbox.",
         note="optional; not needed for Vercel documentation publishing",
     ),
     Credential(
@@ -250,7 +250,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         label="RESOURCE_PLANE_DOMAIN",
         purpose="Resource Plane API hostname; derived from `APPS_BASE_DOMAIN` when unset.",
         location="Factory-root `.env`; Host Configuration key `resource_plane_domain` on a Factory Host.",
-        holders="Operator machine, Factory Host and Development Sandboxes. Not a secret.",
+        holders="Factory Host and Development Sandboxes. Not a secret.",
         check="domain",
         problem_when_missing=True,
     ),
@@ -271,7 +271,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         label="AGE_PRIVATE_KEY",
         purpose="Configuration-store decryption key for repository environment files.",
         location="Host Configuration key `age_private_key`; an existing `.env` value seeds it once.",
-        holders="Operator machine, Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
+        holders="Factory Host and factory-repository Development Sandboxes only. Never a project sandbox.",
         note="optional; needed to read repository environments",
     ),
     Credential(
@@ -279,7 +279,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("AGE_RECIPIENT",),
         purpose="Public recipient of the configuration-store key; `push-repo-env` encrypts to it. Not a secret.",
         location="Derived at launch from Host Configuration key `age_private_key`; a value under this name in `.env` or the environment is never delivered.",
-        holders="Every Development Sandbox and the operator machine. The public half only.",
+        holders="Every Development Sandbox. The public half only.",
         note="optional; set in a sandbox only when a configuration-store key exists",
     ),
     Credential(
@@ -296,7 +296,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("MODAL_TOKENS",),
         purpose="JSON list of Modal Profiles for Development Sandbox launches and `--modal`.",
         location="Host Configuration Modal Profiles on a Factory Host; `~/.modal.toml` or this variable locally.",
-        holders="Operator machine, Factory Host and Development Sandboxes launched with `--modal`. No other launch receives it.",
+        holders="Factory Host and Development Sandboxes launched with `--modal`; a local launch may use a local Modal Profile. No other launch receives it.",
         note="optional; a saved Modal Profile or ~/.modal.toml also works",
     ),
     Credential(
@@ -304,7 +304,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("EXA_API_KEY",),
         purpose="Native Exa web search in OpenCode.",
         location="Host Configuration key `exa_api_key`; an existing `.env` value seeds it once.",
-        holders="Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime.",
+        holders="Factory Host and Development Sandboxes. Never a project's deployed runtime.",
         note="optional; dashboard-managed under Settings > Connections > OpenCode",
     ),
     Credential(
@@ -312,7 +312,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("CONTEXT7_API_KEY",),
         purpose="Context7 MCP documentation lookups in OpenCode.",
         location="Host Configuration key `context7_api_key`; an existing `.env` value seeds it once.",
-        holders="Operator machine, Factory Host and Development Sandboxes. Never a project's deployed runtime.",
+        holders="Factory Host and Development Sandboxes. Never a project's deployed runtime.",
         note="optional; dashboard-managed under Settings > Connections > OpenCode",
     ),
     Credential(
@@ -320,7 +320,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("DOCKER_ID", "DOCKER_PAT"),
         purpose="Optional local fallback for Docker Cloud Sandboxes. The Factory Host uses Sign in with Docker instead.",
         location="Local `.env` only. On a Factory Host the Docker Connection is a write-only OAuth session in Factory Settings > Connections; the PAT is exchanged and never stored.",
-        holders="Operator machine or a local sandbox only. The Factory Host holds the OAuth session; no Development Sandbox receives either value.",
+        holders="Local fallback only. The Factory Host holds the OAuth session; no Development Sandbox receives either value.",
         note="optional; Sign in with Docker in Settings > Connections is preferred",
     ),
     Credential(
@@ -341,7 +341,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("CLOUDFLARE_TUNNEL_TOKEN",),
         purpose="Token for the preconfigured sandbox application tunnel.",
         location="Host Configuration key `tunnel_token`; an existing `.env` value seeds it once.",
-        holders="Operator machine, Factory Host and Development Sandboxes whose launch enables the tunnel (not `--no-cloudflare`).",
+        holders="Factory Host and Development Sandboxes whose launch enables the tunnel (not `--no-cloudflare`).",
         note="optional; delivered only to launches that enable the tunnel; without a token startup skips the tunnel",
     ),
 )

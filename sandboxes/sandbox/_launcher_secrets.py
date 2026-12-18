@@ -281,6 +281,46 @@ def provider_launch_env(
     return filtered
 
 
+def factory_repository_launch_env(
+    dotenv_file: Path,
+    *,
+    target_repository_name: str | None = None,
+    factory_repository: str | None = None,
+    host_config: bool = False,
+) -> dict[str, str]:
+    """The repository marker and Factory Host Connection an exact factory-repository launch receives (ADR 0220).
+
+    Only these launch variables travel here: the marker and the Factory Host SSH connection (host, user, port, key
+    material and pinned hosts). Age keys, the Resource Plane admin token, the dashboard login, deployment tokens and
+    the Docker session never enter this launch environment. A project, standalone or lookalike launch receives nothing.
+    """
+    from sandbox.host_config._registry import factory_repository_launch_signal
+    from sandbox.provenance import factory_repository_identity, is_factory_repository
+
+    if dotenv_file.is_file():
+        from dotenv import dotenv_values
+
+        raw = {k: v for k, v in dotenv_values(dotenv_file).items() if v is not None}
+    else:
+        raw = {k: os.environ[k] for k in os.environ if os.environ[k]}
+    if factory_repository is None and host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        from sandbox import host_config as host_settings
+
+        factory_repository = factory_repository_identity(host_settings.github_org())
+    factory_repository = factory_repository or factory_repository_identity(
+        raw.get("GH_ORG_NAME") or raw.get("GH_ORG")
+    )
+    if not is_factory_repository(target_repository_name, factory_repository):
+        return {}
+    selected = {key: value for key, value in raw.items() if key in _FACTORY_HOST_ONLY_KEYS}
+    if host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
+        from sandbox.host_config._factory_host import apply_launch_secrets
+
+        apply_launch_secrets(selected, target_repository_name, factory_repository)
+    selected.update(factory_repository_launch_signal(target_repository_name, factory_repository))
+    return {key: value for key, value in selected.items() if value}
+
+
 def build_sandbox_secrets(
     dotenv_file: Path,
     *,
