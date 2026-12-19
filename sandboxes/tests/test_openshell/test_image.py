@@ -149,6 +149,18 @@ def test_the_fingerprint_follows_content_and_permissions_and_ignores_bytecode(tm
     assert environment_fingerprint(sources=sources) != changed
 
 
+def test_a_directory_outside_git_hashes_every_file_it_holds(tmp_path):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "startup.sh").write_text("echo one\n", encoding="utf-8")
+    sources = ((shared, "shared"),)
+    first = environment_fingerprint(sources=sources)
+
+    (shared / "extra.sh").write_text("echo two\n", encoding="utf-8")
+
+    assert environment_fingerprint(sources=sources) != first
+
+
 # A git checkout in a controlled environment: no operator git configuration can change what the fixture commits.
 _GIT_ENV = {"PATH": os.environ.get("PATH", ""), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
