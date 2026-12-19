@@ -9,12 +9,14 @@
 //   - Repository paths in string literals and in `/` or `join` chains of literals, including chains rooted at module-level
 //     path variables such as `ROOT = Path(__file__).resolve().parents[2]` (a single-segment directory literal resolves to
 //     the repository only when the chain is rooted at such a variable, so `web / "scripts"` does not name `scripts/`).
+//     Production references contribute exact files and modules only: a rooted production directory literal never emits
+//     a directory key that could fan out through a package. Tests and their support files still name directories.
 //   - Node `import`, `export ... from` and `import()` specifiers that start with `.`, and path literals as for Python.
 //   - Each Python test refers to the conftest.py files above it, which pytest applies to it.
 //   - Declared reads (registry.mjs DECLARED_READS) for reads that no literal shows, such as a walk of the whole tree.
-// Declared reads are reported separately from scanned references, so selection knows when a change was reached only by a
-// repository-wide sweep. A reference that none of these shows is missed. Selection widens a changed code file that no
-// scanned reference reaches to its subsystem, so such a gap costs a wider run rather than a silent skip.
+//   - Explicit dependencies (registry.mjs EXPLICIT_DEPENDENCIES): exact existing repository paths a test depends on
+//     that no scanned literal or import shows. They link into the scanned graph, so they count as specific; declared
+//     reads remain separate and never suppress conservative widening (ADR 0187 amendment 2026-12-19).
 import fs from "node:fs";
 import path from "node:path";
 
@@ -185,8 +187,8 @@ export function pathLiterals(line, vars = new Map()) {
   return found;
 }
 
-/** The keys a path literal names: a file, or a directory with its trailing slash. */
-function pathKeys(candidate, dir, ctx) {
+/** The keys a path literal names: a file, or (only for test/support files) a directory with its trailing slash. */
+function pathKeys(candidate, dir, ctx, directories) {
   const trailing = candidate.value.endsWith("/");
   const clean = candidate.value.replace(/\/+$/, "");
   const keys = [];
@@ -195,6 +197,7 @@ function pathKeys(candidate, dir, ctx) {
     const value = normalizeRepoPath(joined);
     if (!value) return;
     if (!trailing && ctx.fileSet.has(value)) keys.push(value);
+    if (!directories) return;
     const mayBeDirectory = candidate.slashy || trailing;
     if (mayBeDirectory && ctx.dirSet.has(value) && (!rootRelative || candidate.value.includes("/") || candidate.rootHint)) keys.push(`${value}/`);
   };
@@ -242,12 +245,13 @@ function pathReferences(file, text, ctx, vars) {
       // Raw strings in production code (for example an API path "sandboxes/" or a deployment file list) are not
       // repository dependencies by themselves. Tests and their support files may name repository paths directly.
       if (!testSide && !rooted) continue;
-      for (const key of pathKeys(candidate, dir, ctx)) refs.add(key);
+      for (const key of pathKeys(candidate, dir, ctx, testSide)) refs.add(key);
     }
     for (const [name, value] of vars) {
       if (!value || !new RegExp(`\\b${name}\\s*\\.(?:rglob|glob|iterdir|walk|read_text|read_bytes)\\s*\\(`).test(line)) continue;
-      if (ctx.dirSet.has(value)) refs.add(`${value}/`);
-      else if (ctx.fileSet.has(value)) refs.add(value);
+      if (ctx.dirSet.has(value)) {
+        if (testSide) refs.add(`${value}/`);
+      } else if (ctx.fileSet.has(value)) refs.add(value);
     }
   }
   return refs;
@@ -321,10 +325,11 @@ export function readMatcher(pattern) {
 /**
  * The graph over `files` (repository-relative, including deleted files that git still lists, so a reference to a deleted
  * file still links). `declaredReads` are `{test, reads}` pairs; a read of "." is the whole repository.
+ * `explicitDependencies` are `{test, paths}` pairs of exact file paths that link as specific scanned references.
  * `reachFrom` follows every edge; `specificReachFrom` follows only scanned references, not declared reads.
  * @returns {{reachFrom: Function, specificReachFrom: Function}}
  */
-export function buildReferenceGraph({repoRoot, files, declaredReads = []}) {
+export function buildReferenceGraph({repoRoot, files, declaredReads = [], explicitDependencies = []}) {
   const fileSet = new Set(files);
   const dirSet = new Set(files.flatMap((file) => ancestorsOf(directoryOf(file)).filter(Boolean)));
   const readable = files.filter((file) => (SCANNED_PYTHON.test(file) || SCANNED_NODE.test(file)) && fs.existsSync(path.join(repoRoot, file)));
@@ -361,6 +366,11 @@ export function buildReferenceGraph({repoRoot, files, declaredReads = []}) {
       }
       for (const file of files) if (matches(file)) linkDeclared(file, test);
     }
+  }
+  // Explicit dependencies are exact paths that no import or literal shows. They link into the scanned graph, so a
+  // changed code file they name has a specific dependent test and does not widen (ADR 0187 amendment 2026-12-19).
+  for (const {test, paths} of explicitDependencies) {
+    for (const dependency of paths) link(dependency, test);
   }
 
   const keyCache = new Map();
