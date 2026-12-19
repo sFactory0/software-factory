@@ -18,5 +18,5 @@ Approval authorizes the full delivery, but only on a clean run. A partial or fai
 
 5. Pull the latest remote `main` into the thread branch (`git fetch origin && git merge origin/main`). Resolve only conflicts you are certain about; stop and report if the sync fails or a conflict needs a judgement call.
 6. Implement the approved plan and run every verification step it names.
-7. Commit and push the branch. Create the PR against `main` only after the run is clean, and write its body with the `pr` skill and its evidence policy. Merge it with `gh pr merge --merge` after its checks pass. If the push, PR, checks, or merge fails, report the state and leave the PR unmerged; create no replacement PR.
+7. Before committing or pushing, check the branch for changed paths under `.github/workflows/` and apply the `save-changes` workflow-file guard. Commit and push the branch. Create the PR against `main` only after the run is clean, and write its body with the `pr` skill and its evidence policy. Merge it with `gh pr merge --merge` after its checks pass. If the push, PR, checks, or merge fails, report the state and leave the PR unmerged; create no replacement PR.
 8. Report the PR URL, merge commit, and verification results.
