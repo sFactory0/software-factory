@@ -1,44 +1,39 @@
-"""Agent Feedback Inbox backend: sandbox and operator submissions, operator triage, and the `agent_feedback` tables."""
+"""Agent Feedback API: files submitted reports as GitHub issues through the Factory GitHub connection."""
 
 from __future__ import annotations
 
+from ._github import (
+    AgentFeedbackFiler,
+    AgentFeedbackFilingError,
+    compose_issue_body,
+    get_agent_feedback_filer,
+)
 from ._models import (
     FEEDBACK_ACTION,
-    PAGE_SIZE,
-    AgentFeedbackConflictError,
+    MAX_BATCH_SIZE,
     AgentFeedbackError,
-    AgentFeedbackNotFoundError,
     AgentFeedbackValidationError,
     FeedbackBatch,
-    FeedbackDeleteResult,
+    FeedbackIssue,
     FeedbackProvenance,
-    FeedbackReceipt,
     FeedbackReport,
-    FeedbackReportPage,
-    FeedbackReportView,
     FeedbackSubmissionResult,
-    FeedbackTriageRequest,
 )
 from ._routes import router as agent_feedback_router
-from ._store import AgentFeedbackStore, default_agent_feedback_store
 
 __all__ = [
     "FEEDBACK_ACTION",
-    "PAGE_SIZE",
-    "AgentFeedbackConflictError",
+    "MAX_BATCH_SIZE",
     "AgentFeedbackError",
-    "AgentFeedbackNotFoundError",
-    "AgentFeedbackStore",
+    "AgentFeedbackFiler",
+    "AgentFeedbackFilingError",
     "AgentFeedbackValidationError",
     "FeedbackBatch",
-    "FeedbackDeleteResult",
+    "FeedbackIssue",
     "FeedbackProvenance",
-    "FeedbackReceipt",
     "FeedbackReport",
-    "FeedbackReportPage",
-    "FeedbackReportView",
     "FeedbackSubmissionResult",
-    "FeedbackTriageRequest",
     "agent_feedback_router",
-    "default_agent_feedback_store",
+    "compose_issue_body",
+    "get_agent_feedback_filer",
 ]

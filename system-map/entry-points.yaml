@@ -209,11 +209,11 @@ entries:
   - id: agent-feedback-api
     name: Agent Feedback API
     kind: http-api
-    summary: "Factory Backend routes under `/api/agent-feedback`: sandboxes submit Agent Feedback Report batches, and the operator pages, resolves, dismisses and deletes them in the Agent Feedback Inbox."
+    summary: "The Factory Backend route `POST /api/agent-feedback/submissions`: a Development Sandbox or operator submits validated reports, and the API creates one GitHub issue per report on the factory repository through the Factory GitHub connection. It keeps no report store or Inbox."
     code: ["sandboxes/sandbox/agent_feedback/", "sandboxes/sandbox/_auth.py"]
-    docs: ["docs/guides/control-plane.md", "docs/adr/0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md"]
-    adrs: ["0175", "0194", "0208", "0216", "0219", "0220"]
-    terms: ["Agent Feedback Report", "Problem Report", "Improvement Proposal", "Agent Feedback Inbox", "Agent Feedback Receipt"]
+    docs: ["docs/guides/control-plane.md", "docs/adr/0222-agent-feedback-api-files-github-issues.md"]
+    adrs: ["0175", "0194", "0208", "0216", "0219", "0220", "0222"]
+    terms: ["Agent Feedback API"]
     related: ["factory-backend-api", "auth-sandbox-agent-feedback-credential"]
 
   - id: docker-login-routes

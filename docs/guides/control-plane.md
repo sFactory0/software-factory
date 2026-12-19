@@ -83,7 +83,7 @@ modal-sandbox --remote --endpoint-url https://<factory-backend-url> \
   --name dev-box --no-cloudflare
 ```
 
-With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://api.<APPS_BASE_DOMAIN>` (the host API). Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI run by the operator authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard. A Development Sandbox never receives that login; Project Record commands use the launch-minted `FACTORY_API_TOKEN` instead. A repository launch's token carries `project-records` for that repository, and every launch's token carries `agent-feedback`.
+With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://api.<APPS_BASE_DOMAIN>` (the host API). Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI run by the operator authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard. A Development Sandbox never receives that login; Project Record commands and Agent Feedback submissions use the launch-minted `FACTORY_API_TOKEN` instead. A repository launch's token carries `project-records` for that repository, and every launch's token carries `agent-feedback` for the Agent Feedback API that files GitHub issues.
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
 
@@ -235,10 +235,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/sandbox-credentials` | Basic | Issue one revocable `<id>.<secret>` credential. `project-records` needs a repository; `agent-feedback` alone may omit it (a feedback-only credential with a `null` repository) |
 | `GET` | `/api/sandbox-credentials` | Basic | List issued sandbox credentials without their digests or secrets |
 | `DELETE` | `/api/sandbox-credentials/{credential_id}` | Basic | Revoke one sandbox credential immediately |
-| `POST` | `/api/agent-feedback/submissions` | Basic or scoped | Submit a batch of 0 to 20 Agent Feedback Reports; a sandbox credential needs the `agent-feedback` action. Every report is validated first and the batch persists whole or not at all; a replayed `idempotency_key` returns its original receipt, and a reused key with other content is 409 |
-| `GET` | `/api/agent-feedback/reports` | Basic | The Agent Feedback Inbox: `?page=N` returns three reports per page, newest first, with `total` and `pages` |
-| `POST` | `/api/agent-feedback/reports/{report_id}/triage` | Basic | Resolve or dismiss an open report with a required resolution note; 409 unless the report is still open |
-| `DELETE` | `/api/agent-feedback/reports/{report_id}` | Basic | Remove one report; its idempotency receipt is kept, so a retried submission replays and never recreates it |
+| `POST` | `/api/agent-feedback/submissions` | Basic or scoped | Validate and secret-screen a batch of 0 to 20 reports; a sandbox credential needs the `agent-feedback` action. Creates one GitHub issue per report on the factory repository named by `distribution.repository` and returns each issue URL in request order. A GitHub failure can leave earlier reports in the batch created and reports their URLs |
 | `GET` | `/api/github-app` | Basic | Read the GitHub Organization Connection state, saved App IDs, masked private key state, pending flow, and launches whose revocation is still pending; never returns a key or token |
 | `PUT` | `/api/github-app` | Basic | Import/replace existing GitHub App credentials only after verifying the App ID, installation ID, and private key with GitHub; then purge legacy runtime PAT keys |
 | `DELETE` | `/api/github-app` | Basic | Remove the GitHub Organization Connection (App keys, metadata, and pending flows) and stop issuing sandbox repository access |

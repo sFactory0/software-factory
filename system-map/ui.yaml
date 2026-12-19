@@ -98,20 +98,6 @@ entries:
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
 
-  - id: ui-factory-agent-feedback-page
-    name: Agent Feedback Inbox
-    kind: page-family
-    summary: "The Factory Dashboard's `/agent-feedback` route, the operator's inbox where Agent Feedback Reports are read, resolved, dismissed and deleted."
-    code:
-      - "dashboard/apps/web/app/agent-feedback/page.tsx"
-      - "dashboard/apps/web/components/agent-feedback-page.tsx"
-      - "dashboard/apps/web/components/agent-feedback"
-      - "dashboard/apps/web/lib/dashboard/agent-feedback.ts"
-    docs:
-      - "dashboard/README.md"
-    adrs: ["0216"]
-    terms: ["Agent Feedback Report", "Agent Feedback Inbox"]
-
   - id: ui-factory-decisions-page
     name: Decisions inbox
     kind: page-family

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sandbox.factory_db import FactoryDatabase
 from sandbox.sandbox_credentials._models import SandboxCredentialScope
 from sandbox.sandbox_credentials._store import SandboxCredentialStore
-from test_agent_feedback_support import clients  # noqa: F401 - the shared operator and sandbox clients
+from test_agent_feedback_support import clients, feedback_github  # noqa: F401 - shared test fixtures
 
 
 @pytest.fixture
@@ -166,14 +166,14 @@ def test_feedback_only_credential_reaches_no_project_records_or_dashboard_route(
     assert sandbox.get("/api/sandbox-credentials", headers=_bearer(token)).status_code == 403
 
 
-def test_feedback_only_credential_is_refused_on_the_dashboard_inbox(clients):
+def test_the_removed_inbox_routes_no_longer_exist(clients):
     operator, sandbox = clients
     token = _issue(operator, {"repository": None, "actions": ["agent-feedback"]})["credential"]
 
-    assert sandbox.get("/api/agent-feedback/reports", headers=_bearer(token)).status_code == 403
+    assert sandbox.get("/api/agent-feedback/reports", headers=_bearer(token)).status_code == 404
     assert sandbox.delete(
         "/api/agent-feedback/reports/afr-000000000000", headers=_bearer(token)
-    ).status_code == 403
+    ).status_code == 404
 
 
 def test_repository_credential_without_the_feedback_action_is_403_on_submissions(clients):

@@ -34,11 +34,11 @@ entries:
   - id: auth-sandbox-agent-feedback-credential
     name: "Sandbox Agent Feedback credential"
     kind: scoped-credential
-    summary: "The agent-feedback action of the Development Sandbox Factory API credential: minted at every launch and snapshot resume, with or without a Target Repository, and accepted only by the agent feedback submission route."
+    summary: "The agent-feedback action of the Development Sandbox Factory API credential: minted at every launch and snapshot resume, with or without a Target Repository, and accepted only by the Agent Feedback API submission route that creates GitHub issues."
     code: [sandboxes/sandbox/sandbox_credentials/, sandboxes/sandbox/_auth.py, sandboxes/sandbox/agent_feedback/]
-    docs: [docs/reference/environment.md, docs/guides/control-plane.md, docs/adr/0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md]
-    adrs: ["0194", "0208", "0216", "0219", "0220"]
-    terms: [Development Sandbox, Agent Feedback Report]
+    docs: [docs/reference/environment.md, docs/guides/control-plane.md, docs/adr/0222-agent-feedback-api-files-github-issues.md]
+    adrs: ["0194", "0208", "0216", "0219", "0220", "0222"]
+    terms: [Development Sandbox, "Agent Feedback API"]
     related: [auth-sandbox-project-record-credential]
 
   - id: auth-host-direct-transfer-grant
