@@ -59,6 +59,80 @@ function cleanEnv(extraHome) {
   return env;
 }
 
+function processStat(pid) {
+  try {
+    const raw = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+    const tail = raw.slice(raw.lastIndexOf(")") + 1).trim().split(/\s+/);
+    return { state: tail[0], ppid: Number(tail[1]) };
+  } catch {
+    return null;
+  }
+}
+
+function processAlive(pid) {
+  const stat = processStat(pid);
+  return stat !== null && stat.state !== "Z" && stat.state !== "X";
+}
+
+function descendantPids(root) {
+  if (!fs.existsSync("/proc")) return new Set();
+  const children = new Map();
+  for (const name of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(name)) continue;
+    const stat = processStat(Number(name));
+    if (!stat || !Number.isFinite(stat.ppid)) continue;
+    if (!children.has(stat.ppid)) children.set(stat.ppid, []);
+    children.get(stat.ppid).push(Number(name));
+  }
+  const found = new Set();
+  const stack = [...(children.get(root) ?? [])];
+  while (stack.length) {
+    const pid = stack.pop();
+    if (found.has(pid)) continue;
+    found.add(pid);
+    stack.push(...(children.get(pid) ?? []));
+  }
+  return found;
+}
+
+function signalPid(pid, signal) {
+  if (!processAlive(pid)) return;
+  try {
+    process.kill(pid, signal);
+  } catch {}
+}
+
+async function stopProcessTree(child, { graceMs = 5000 } = {}) {
+  const root = child.pid;
+  if (!root || !processAlive(root)) return;
+  const known = descendantPids(root);
+  signalPid(root, "SIGTERM");
+  for (const pid of known) signalPid(pid, "SIGTERM");
+  const deadline = Date.now() + graceMs;
+  while (Date.now() < deadline) {
+    if (processAlive(root)) {
+      for (const pid of descendantPids(root)) {
+        if (known.has(pid)) continue;
+        known.add(pid);
+        signalPid(pid, "SIGTERM");
+      }
+    }
+    if (!processAlive(root) && ![...known].some(processAlive)) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  if (processAlive(root)) {
+    for (const pid of descendantPids(root)) known.add(pid);
+    signalPid(root, "SIGKILL");
+  }
+  for (const pid of known) signalPid(pid, "SIGKILL");
+  if (child.exitCode === null && child.signalCode === null) {
+    await Promise.race([
+      new Promise((resolve) => child.once("exit", resolve)),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
+  }
+}
+
 test("DPoP nonce challenge creates a fresh proof with htu, htm and ath", async () => {
   const originalFetch = globalThis.fetch;
   const proofs = [];
@@ -390,7 +464,7 @@ test("isolated native T3 v0.1.11 server handles pairing exchange, minimal scopes
 
   const port = await freePort();
   const server = spawn(NATIVE_T3, ["serve", "--base-dir", baseDir, "--port", String(port), "--host", "127.0.0.1", "--no-browser"], {
-    cwd: workspaceDir, env, stdio: "ignore", detached: true,
+    cwd: workspaceDir, env, stdio: "ignore",
   });
   try {
     const deadline = Date.now() + 30000;
@@ -512,11 +586,56 @@ test("isolated native T3 v0.1.11 server handles pairing exchange, minimal scopes
     assert.match(stdinRun.output, /STDIN-OK/);
     assert.equal(stdinRun.exit_code, 0);
   } finally {
-    try { process.kill(-server.pid, "SIGTERM"); } catch {}
+    await stopProcessTree(server);
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
+
+test("stopProcessTree kills a SIGTERM-ignoring child and its descendant", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "t3-stop-tree-"));
+  const script = path.join(dir, "tree.mjs");
+  const pidFile = path.join(dir, "pids.json");
+  const childProgram = 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);';
+  fs.writeFileSync(script, [
+    'import {spawn} from "node:child_process";',
+    'import fs from "node:fs";',
+    "const pidFile = process.argv[2];",
+    'process.on("SIGTERM", () => {});',
+    `const child = spawn(process.execPath, ["-e", ${JSON.stringify(childProgram)}], {stdio: "ignore"});`,
+    "fs.writeFileSync(pidFile, JSON.stringify({parent: process.pid, child: child.pid}));",
+    "setInterval(() => {}, 1000);",
+  ].join("\n"));
+  const tree = spawn(process.execPath, [script, pidFile], { stdio: "ignore" });
+  let pids = null;
+  try {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      try {
+        const value = JSON.parse(fs.readFileSync(pidFile, "utf8"));
+        if (value.parent && value.child) {
+          pids = value;
+          break;
+        }
+      } catch {}
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.ok(pids, "the synthetic process tree must start");
+    await stopProcessTree(tree, { graceMs: 100 });
+    for (const pid of [pids.parent, pids.child]) {
+      const end = Date.now() + 3000;
+      while (processAlive(pid) && Date.now() < end) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.equal(processAlive(pid), false, `process ${pid} survived cleanup`);
+    }
+  } finally {
+    for (const pid of [pids?.parent, pids?.child, tree.pid]) {
+      if (pid && processAlive(pid)) signalPid(pid, "SIGKILL");
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("pairing target accepts direct, query, and hosted pairing URLs", () => {
   assert.deepEqual(pairingTarget("https://remote.example.com/pair#token=pairing-token"), {

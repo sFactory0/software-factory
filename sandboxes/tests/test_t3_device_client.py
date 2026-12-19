@@ -11,6 +11,7 @@ from urllib.request import urlopen
 
 import pytest
 from sandbox.t3_device_client import DeviceClient, RemoteError
+from scripts.process_tree import stop_process_tree
 
 
 @pytest.mark.native_t3
@@ -23,15 +24,28 @@ def test_node_transport_unit_and_native_protocol_suite():
         if not re.search(r"TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|PRIVATE_KEY", key, re.IGNORECASE)
         and key not in {"T3CODE_HOME", "T3_HOME", "NODE_OPTIONS"}
     }
-    result = subprocess.run(
+    node = subprocess.Popen(
         ["node", "--test", str(test_file)],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        timeout=60,
         env=env,
-        check=False,
     )
-    assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
+    try:
+        stdout, stderr = node.communicate(timeout=60)
+    except subprocess.TimeoutExpired as error:
+        stop_process_tree(node, grace=5)
+        try:
+            remaining_out, remaining_err = node.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            remaining_out, remaining_err = "", ""
+        as_text = lambda value: value.decode("utf-8", errors="replace") if isinstance(value, bytes) else (value or "")
+        stdout = as_text(error.stdout) + as_text(remaining_out)
+        stderr = as_text(error.stderr) + as_text(remaining_err)
+        raise AssertionError(
+            f"native T3 protocol suite timed out\n{stdout[-4000:]}{stderr[-2000:]}"
+        ) from None
+    assert node.returncode == 0, stdout[-4000:] + stderr[-2000:]
 
 
 def test_node_identity_contains_private_jwk_and_thumbprintable_public_key():
@@ -168,7 +182,6 @@ def test_pinned_local_t3_server_publishes_environment_descriptor(tmp_path):
         cwd=tmp_path,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        start_new_session=True,
     )
     try:
         deadline = time.monotonic() + 20
@@ -189,9 +202,4 @@ def test_pinned_local_t3_server_publishes_environment_descriptor(tmp_path):
         assert descriptor["serverVersion"]
         assert isinstance(descriptor["capabilities"], dict)
     finally:
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        stop_process_tree(process, grace=10)
