@@ -59,7 +59,6 @@ function usage(overrides: Partial<DockerUsage> = {}): DockerUsage {
     account_name: "octocat",
     available: true,
     data: {
-      account_name: "octocat",
       currency: "USD",
       recorded_usage: 15.1647,
       credits_applied: 1.25,
@@ -120,11 +119,14 @@ describe("Docker Cloud usage card", () => {
     expect(render({ ...usage(), connected: true, data: null, available: false })).not.toContain("<article");
   });
 
-  it("shows the not-yet-refreshed state and a failed refresh as an alert", () => {
+  it("shows the saved connection account in the not-yet-refreshed state and a failed refresh as an alert", () => {
     const empty = render(usage({ data: null, available: false, refreshed_at: null, attempted_at: null, error: null }));
+    expect(empty).toContain("octocat");
+    expect(empty).toContain("Docker account");
     expect(empty).toContain("No Docker Cloud usage has been refreshed yet. Click Refresh usage.");
 
     const failed = render(usage({ data: null, available: false, error: "Docker Cloud billing is temporarily unavailable. Try Refresh." }));
+    expect(failed).toContain("octocat");
     expect(failed).toContain('role="alert"');
     expect(failed).toContain("temporarily unavailable");
     expect(failed).not.toContain("$0.00");
@@ -133,7 +135,6 @@ describe("Docker Cloud usage card", () => {
   it("shows missing figures as unavailable rather than zero", () => {
     const html = render(usage({
       data: {
-        account_name: "octocat",
         currency: "USD",
         recorded_usage: null,
         credits_applied: null,
@@ -187,21 +188,39 @@ describe("Docker Cloud usage card", () => {
     expect(html).toContain("$24.00");
   });
 
-  it("titles the card with the saved connection account rather than the billing payload account", () => {
-    const html = render(usage({
-      account_name: "saved-connection-account",
-      data: { ...usage().data!, account_name: "billing-payload-account" },
-    }));
+  it("does not substitute the bill currency or USD for a balance with missing currency", () => {
+    for (const currency of [null, "", "  "]) {
+      const html = render(usage({
+        data: {
+          ...usage().data!,
+          currency: "USD",
+          credit_balances: [
+            { balance_key: "compute", name: "Compute credit", remaining: 12.5, currency },
+            { balance_key: "promo", name: "Promo credit", remaining: 3, currency: "EUR" },
+          ],
+        },
+      }));
 
-    expect(html).toContain("saved-connection-account");
-    expect(html).not.toContain("billing-payload-account");
+      expect(html).toContain("Compute credit");
+      expect(html).not.toContain("$12.50");
+      expect(html).not.toContain("12.50 USD");
+      expect(html).toContain("3.00 EUR");
+      expect(html.match(/>Unavailable</g)?.length).toBe(1);
+    }
+
+    const single = render(usage({
+      data: {
+        ...usage().data!,
+        currency: "USD",
+        credit_balances: [{ balance_key: "compute", name: "Compute credit", remaining: 12.5, currency: null }],
+      },
+    }));
+    expect(single).not.toContain("$12.50");
+    expect(single).toContain(">Unavailable<");
   });
 
   it("keeps the account caption when the connection account is literally Docker account", () => {
-    const html = render(usage({
-      account_name: "Docker account",
-      data: { ...usage().data!, account_name: "Docker account" },
-    }));
+    const html = render(usage({ account_name: "Docker account" }));
 
     expect(html.match(/Docker account/g)?.length).toBeGreaterThanOrEqual(2);
   });

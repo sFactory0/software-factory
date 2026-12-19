@@ -109,4 +109,4 @@ class DockerUsageService:
             raise
         except Exception:
             raise BillingError("Could not load Docker Cloud billing. Try Refresh.") from None
-        return {**summary, "account_name": connection.account}
+        return summary

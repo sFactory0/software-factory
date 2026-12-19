@@ -8,7 +8,6 @@ describe("DockerUsageSchema", () => {
       account_name: "octocat",
       available: true,
       data: {
-        account_name: "octocat",
         currency: "USD",
         recorded_usage: 15.1647,
         credits_applied: 1.25,
@@ -35,7 +34,6 @@ describe("DockerUsageSchema", () => {
       account_name: "octocat",
       available: true,
       data: {
-        account_name: "octocat",
         currency: "USD",
         recorded_usage: 15.1647,
         credits_applied: 1.25,
@@ -61,7 +59,6 @@ describe("DockerUsageSchema", () => {
       account_name: null,
       available: false,
       data: {
-        account_name: null,
         currency: null,
         recorded_usage: null,
         credits_applied: null,

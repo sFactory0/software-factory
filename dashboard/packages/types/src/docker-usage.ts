@@ -10,9 +10,8 @@ export type DockerCreditBalance = z.infer<typeof DockerCreditBalanceSchema>;
 
 const DockerTimestampSchema = z.string().datetime({ offset: true }).nullable().catch(null);
 
-/** Bounded account-wide summary returned by `GET /api/docker-usage`. */
+/** Fixed-shape account-wide summary returned by `GET /api/docker-usage`, keeping every reported credit balance. */
 export const DockerUsageSummarySchema = z.object({
-  account_name: z.string().nullable(),
   currency: z.string().nullable(),
   recorded_usage: z.number().finite().nonnegative().nullable(),
   credits_applied: z.number().finite().nonnegative().nullable(),

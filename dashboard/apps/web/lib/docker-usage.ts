@@ -49,42 +49,32 @@ export class DockerUsageController {
     this.listeners.forEach((listener) => listener());
   }
 
-  mount = async () => {
+  private async run(
+    start: (signal?: AbortSignal) => Promise<DockerUsage>,
+    fallback: string,
+    abortable: boolean,
+  ): Promise<void> {
     const sequence = ++this.sequence;
     this.abort?.abort();
-    const abort = new AbortController();
+    const abort = abortable ? new AbortController() : null;
     this.abort = abort;
     this.publish({ loading: true, error: null });
     try {
-      const usage = await this.load(abort.signal);
-      if (sequence !== this.sequence || abort.signal.aborted) return;
+      const usage = await start(abort?.signal);
+      if (sequence !== this.sequence || abort?.signal.aborted) return;
       this.publish({ usage, error: null, loading: false });
     } catch (err) {
-      if (sequence !== this.sequence || abort.signal.aborted) return;
+      if (sequence !== this.sequence || abort?.signal.aborted) return;
       this.publish({
-        error: err instanceof Error ? err.message : "Docker Cloud usage could not be read.",
+        error: err instanceof Error ? err.message : fallback,
         loading: false,
       });
     }
-  };
+  }
 
-  refresh = async () => {
-    const sequence = ++this.sequence;
-    this.abort?.abort();
-    this.abort = null;
-    this.publish({ loading: true, error: null });
-    try {
-      const usage = await this.reload();
-      if (sequence !== this.sequence) return;
-      this.publish({ usage, error: null, loading: false });
-    } catch (err) {
-      if (sequence !== this.sequence) return;
-      this.publish({
-        error: err instanceof Error ? err.message : "Docker Cloud usage refresh failed.",
-        loading: false,
-      });
-    }
-  };
+  mount = () => this.run(this.load, "Docker Cloud usage could not be read.", true);
+
+  refresh = () => this.run(() => this.reload(), "Docker Cloud usage refresh failed.", false);
 
   dispose = () => {
     ++this.sequence;

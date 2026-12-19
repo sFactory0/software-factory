@@ -9,9 +9,11 @@ import { formatUsdCost } from "@/lib/format";
 
 function formatUsageAmount(value: number | null | undefined, currency: string | null | undefined): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  if (!currency || currency.toUpperCase() === "USD") return formatUsdCost(value);
+  const label = currency?.trim();
+  if (!label) return null;
+  if (label.toUpperCase() === "USD") return formatUsdCost(value);
   const formatted = value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${formatted} ${currency}`;
+  return `${formatted} ${label}`;
 }
 
 function UsageAmount({ value, currency }: { value: number | null | undefined; currency: string | null | undefined }) {
@@ -20,29 +22,30 @@ function UsageAmount({ value, currency }: { value: number | null | undefined; cu
   return <span className="font-mono text-xl font-semibold tabular-nums text-ink">{formatted}</span>;
 }
 
-function billingCycleLabel(start: string | null, end: string | null): string | null {
-  if (!start || !end) return null;
-  if (!Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end))) return null;
+function formatValidDates(
+  values: Array<string | null | undefined>,
+  format: (...dates: string[]) => string,
+): string | null {
+  if (values.some((value) => !value || !Number.isFinite(Date.parse(value)))) return null;
   try {
-    return billingPeriod(start, end);
+    return format(...(values as string[]));
   } catch {
     return null;
   }
+}
+
+function billingCycleLabel(start: string | null, end: string | null): string | null {
+  return formatValidDates([start, end], billingPeriod);
 }
 
 function updatedAtLabel(timestamp: string | null | undefined): string | null {
-  if (!timestamp || !Number.isFinite(Date.parse(timestamp))) return null;
-  try {
-    return billingUpdatedAt(timestamp);
-  } catch {
-    return null;
-  }
+  return formatValidDates([timestamp], billingUpdatedAt);
 }
 
-function CreditBalances({ balances, currency }: { balances: DockerCreditBalance[]; currency: string | null }) {
+function CreditBalances({ balances }: { balances: DockerCreditBalance[] }) {
   if (balances.length === 0) return <span className="text-sm">Unavailable</span>;
   if (balances.length === 1) {
-    return <UsageAmount value={balances[0].remaining} currency={balances[0].currency ?? currency} />;
+    return <UsageAmount value={balances[0].remaining} currency={balances[0].currency} />;
   }
   return (
     <ul className="space-y-1">
@@ -52,7 +55,7 @@ function CreditBalances({ balances, currency }: { balances: DockerCreditBalance[
           className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono text-sm font-semibold tabular-nums text-ink"
         >
           <span className="font-sans text-muted">{balance.name ?? balance.balance_key ?? "Credit"}</span>
-          <UsageAmount value={balance.remaining} currency={balance.currency ?? currency} />
+          <UsageAmount value={balance.remaining} currency={balance.currency} />
         </li>
       ))}
     </ul>
@@ -98,6 +101,15 @@ export function DockerUsageView({ usage, loading, error, onRefresh }: {
           </button>
         </div>
       </div>
+      {usage?.connected && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="min-w-0">
+            <h3 className="font-semibold text-ink break-words">{account ?? "Docker account"}</h3>
+            {account && <p className="text-muted">Docker account</p>}
+          </div>
+          {stale && <span className="font-semibold text-warning">Stale · last successful values</span>}
+        </div>
+      )}
       <p className="text-xs text-muted">
         Usage and credits come directly from Docker&apos;s billing API and may be delayed.
         Covers the whole Docker account, including activity outside Software Factory.
@@ -116,13 +128,6 @@ export function DockerUsageView({ usage, loading, error, onRefresh }: {
       </div>
       {data && (
         <article className="rounded-xl border border-hairline bg-surface-card p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="min-w-0">
-              <h3 className="font-semibold text-ink break-words">{account ?? "Docker account"}</h3>
-              {account && <p className="text-muted">Docker account</p>}
-            </div>
-            {stale && <span className="font-semibold text-warning">Stale · last successful values</span>}
-          </div>
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div>
               <dt className="text-xs text-muted">Recorded usage</dt>
@@ -139,7 +144,7 @@ export function DockerUsageView({ usage, loading, error, onRefresh }: {
             <div className="col-span-2 sm:col-span-1">
               <dt className="text-xs text-muted">Available compute balance</dt>
               <dd className="mt-1">
-                <CreditBalances balances={data.credit_balances} currency={data.currency} />
+                <CreditBalances balances={data.credit_balances} />
               </dd>
             </div>
           </dl>

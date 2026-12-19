@@ -88,7 +88,7 @@ def test_billing_client_requests_the_console_service_and_keeps_balances_separate
     assert headers["Accept"] == "application/json"
     assert headers["Connect-Protocol-Version"] == "1"
     assert body == b"{}"
-    assert summary["account_name"] == "octocat"
+    assert "account_name" not in summary
     assert summary["currency"] == "USD"
     assert summary["recorded_usage"] == 15.1647
     assert summary["credits_applied"] == 1.25
@@ -150,6 +150,21 @@ def test_billing_summary_normalizes_valid_billing_dates_to_utc():
 
     assert summary["period_start"] == "2026-12-01T00:00:00Z"
     assert summary["period_end"] == "2027-01-01T00:00:00Z"
+
+
+def test_billing_summary_rejects_decimals_that_overflow_float():
+    summary = _billing.summarize_billing(
+        {
+            "nextBill": {"usageTotal": "1e400", "creditsApplied": "1e400"},
+            "credits": [{"balanceKey": "compute", "remaining": "1e400", "currency": "USD"}],
+        }
+    )
+
+    assert summary["recorded_usage"] is None
+    assert summary["credits_applied"] is None
+    assert summary["credit_balances"] == [
+        {"balance_key": "compute", "name": None, "remaining": None, "currency": "USD"}
+    ]
 
 
 def test_billing_summary_keeps_every_reported_credit_balance():
@@ -229,10 +244,10 @@ def test_saved_snapshot_is_titled_with_the_connection_account(tmp_path):
     refreshed = service.refresh()
 
     assert refreshed["account_name"] == "saved-connection-account"
-    assert refreshed["data"]["account_name"] == "saved-connection-account"
+    assert "account_name" not in refreshed["data"]
     saved = service.snapshot()
     assert saved["account_name"] == "saved-connection-account"
-    assert saved["data"]["account_name"] == "saved-connection-account"
+    assert "account_name" not in saved["data"]
 
 
 def test_snapshot_read_never_calls_docker_or_the_token_source(tmp_path):

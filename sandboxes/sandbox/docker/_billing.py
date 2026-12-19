@@ -4,7 +4,8 @@ The public Sandboxes REST API has no usage operation. Docker's Sandboxes console
 reads its Usage & billing page through ``platform.v1.BillingService`` at
 ``https://sandboxes.docker.com/api`` with the Docker access token the Factory Host
 already holds. This adapter keeps that wire shape in one place and returns only
-the bounded summary the Dashboard shows. No state is persisted here.
+the fixed-shape summary the Dashboard shows, keeping every reported credit
+balance. No state is persisted here.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 import json
+import math
 import urllib.error
 import urllib.request
 from typing import Any
@@ -22,6 +24,7 @@ from ._errors import DockerAuthError
 BASE_URL = "https://sandboxes.docker.com/api"
 BILLING_METHOD = "/platform.v1.BillingService/GetBillingSummary"
 _TIMEOUT_SECONDS = 30
+_UNREACHABLE = "Docker Cloud billing could not be reached. Try Refresh."
 
 BillingTransport = Callable[[str, Mapping[str, str], bytes], tuple[int, bytes]]
 
@@ -41,7 +44,7 @@ def post_json(
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()
     except (urllib.error.URLError, TimeoutError, OSError):
-        raise BillingError("Docker Cloud billing could not be reached. Try Refresh.") from None
+        raise BillingError(_UNREACHABLE) from None
 
 
 def _text(value: Any) -> str | None:
@@ -79,11 +82,14 @@ def _money(value: Any) -> float | None:
     parsed = _decimal(value)
     if parsed is None or parsed < 0:
         return None
-    return float(parsed)
+    converted = float(parsed)
+    if not math.isfinite(converted):
+        return None
+    return converted
 
 
 def summarize_billing(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """Turn Docker's Connect billing response into the bounded summary the Dashboard shows."""
+    """Turn Docker's Connect billing response into the fixed-shape summary the Dashboard shows."""
     bill = payload.get("nextBill")
     if not isinstance(bill, Mapping):
         bill = {}
@@ -102,7 +108,6 @@ def summarize_billing(payload: Mapping[str, Any]) -> dict[str, Any]:
                 }
             )
     return {
-        "account_name": _text(payload.get("accountName")),
         "currency": _text(bill.get("currency")),
         "recorded_usage": _money(bill.get("usageTotal")),
         "credits_applied": _money(bill.get("creditsApplied")),
@@ -155,7 +160,7 @@ class DockerBillingClient:
         except BillingError:
             raise
         except Exception:
-            raise BillingError("Docker Cloud billing could not be reached. Try Refresh.") from None
+            raise BillingError(_UNREACHABLE) from None
         if status in (401, 403):
             raise BillingError(
                 "Docker refused billing access. Reconnect Docker in Factory Settings > Connections "
