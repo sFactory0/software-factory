@@ -55,16 +55,19 @@ class FakeSource:
     """The Vercel CLI source-upload seam for one pinned commit."""
 
     def __init__(self, api: FakeApi, *, states: dict[str, str] | None = None,
-                 error: VercelError | None = None):
+                 error: VercelError | None = None,
+                 errors: dict[str, VercelError] | None = None):
         self.api = api
         self.states = states or {}
         self.error = error
+        self.errors = dict(errors or {})
         self.calls: list[tuple[str, str]] = []
 
     def __call__(self, commit: str, project_id: str) -> SourceDeployment:
         self.calls.append((commit, project_id))
-        if self.error is not None:
-            raise self.error
+        failure = self.errors.pop(project_id, None) or self.error
+        if failure is not None:
+            raise failure
         identifier = f"dpl-{project_id}"
         state = self.states.get(project_id, "QUEUED")
         url = f"{project_id}-abc.vercel.app"
@@ -97,9 +100,9 @@ class Harness:
 
     def __init__(self, tmp_path, *, env: dict[str, str] | None = None, auth: tuple[str, str] | None = None,
                  states: dict[str, str] | None = None, source_error: VercelError | None = None,
-                 health: FakeHealth | None = None):
+                 source_errors: dict[str, VercelError] | None = None, health: FakeHealth | None = None):
         self.api = FakeApi()
-        self.source = FakeSource(self.api, states=states, error=source_error)
+        self.source = FakeSource(self.api, states=states, error=source_error, errors=source_errors)
         self.health = health or FakeHealth()
         values = {
             "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": PROJECTS["dashboard"],
@@ -174,7 +177,7 @@ def test_deploy_uploads_the_pinned_commit_for_both_unlinked_projects(tmp_path):
     assert harness.snapshots.read(DATASET, SCOPE)["payload"] == saved["data"]
 
 
-def test_a_source_upload_failure_propagates_and_saves_no_record(tmp_path):
+def test_a_source_upload_failure_records_an_uncertain_attempt_without_a_deployment(tmp_path):
     failure = VercelError("The Vercel CLI could not deploy the dashboard.", status=502)
     harness = Harness(tmp_path, source_error=failure)
 
@@ -182,8 +185,21 @@ def test_a_source_upload_failure_propagates_and_saves_no_record(tmp_path):
         harness.service.deploy(COMMIT)
 
     assert error.value is failure
-    assert harness.snapshots.read(DATASET, SCOPE) is None
-    assert harness.service.status()["available"] is False
+    row = harness.snapshots.read(DATASET, SCOPE)
+    assert row is not None
+    data = row["payload"]
+    assert data["commit"] == COMMIT
+    assert data["deployments"] == {}
+    assert data["complete"] is False
+    assert data["target_kinds"] == ["dashboard", "deployer"]
+    attempt = data["submission_attempts"]["dashboard"]
+    assert attempt["commit"] == COMMIT
+    assert attempt["state"] == "uncertain"
+    assert str(failure) in attempt["error"]
+    status = harness.service.status()
+    assert status["available"] is True
+    assert status["error"] == str(failure)
+    assert status["attempted_at"] is not None
 
 
 def test_record_saves_the_matching_production_deployments_until_refresh(tmp_path):

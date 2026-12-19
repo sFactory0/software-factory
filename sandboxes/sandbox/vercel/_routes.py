@@ -21,6 +21,11 @@ class LinkBody(BaseModel):
 class DeployBody(BaseModel):
     commit: str | None = None
     kinds: list[str] | None = None
+    recover: bool = False
+
+
+class RefreshBody(BaseModel):
+    kinds: list[str] | None = None
 
 
 def _error(exc: VercelError) -> HTTPException:
@@ -90,16 +95,16 @@ def create_router(store_or_getter, hosting, *, owner_token=None, transport=None,
         if not body.commit:
             raise HTTPException(status_code=422, detail="A full commit is required.")
         try:
-            return get_dashboards().deploy(body.commit, kinds=body.kinds)
+            return get_dashboards().deploy(body.commit, kinds=body.kinds, recover=body.recover)
         except VercelError as exc:
             raise _error(exc) from None
 
     @router.post("/api/vercel/dashboards/refresh")
-    def dashboards_refresh():
+    def dashboards_refresh(body: RefreshBody | None = None):
         if get_dashboards is None:
             raise HTTPException(status_code=503, detail="Vercel dashboard hosting is not configured.")
         try:
-            return get_dashboards().refresh()
+            return get_dashboards().refresh(kinds=body.kinds if body is not None else None)
         except VercelError as exc:
             raise _error(exc) from None
 

@@ -275,6 +275,26 @@ def test_cli_source_upload_redacts_the_token_from_a_failed_command(repository, m
     assert TOKEN not in message
 
 
+def test_cli_source_upload_reports_a_timeout_as_an_uncertain_outcome(repository, monkeypatch):
+    _, commit = repository
+
+    def timeout_runner(command, **options):
+        raise subprocess.TimeoutExpired(command, options["timeout"])
+
+    monkeypatch.setenv("VERCEL_CLI", "vercel")
+    source = VercelCliSource(
+        repository[0], TOKEN, runner=timeout_runner,
+        environment={"HOME": str(repository[0].parent)},
+    )
+
+    with pytest.raises(VercelError) as error:
+        source.deploy(commit, PROJECT)
+
+    assert error.value.status == 504
+    assert "uncertain" in str(error.value)
+    assert TOKEN not in str(error.value)
+
+
 def test_cli_source_upload_redacts_the_token_from_a_json_error(repository, monkeypatch):
     _, commit = repository
     runner = FakeRunner(payload={"status": "error", "message": f"invalid token {TOKEN}"})

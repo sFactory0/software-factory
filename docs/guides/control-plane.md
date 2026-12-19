@@ -268,8 +268,8 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/vercel/usage` | Basic | Read the saved Vercel FOCUS billing summary for the selected account/team; never contacts Vercel |
 | `POST` | `/api/vercel/usage/refresh` | Basic | Explicit Refresh of the Vercel usage summary; a failure keeps the previous successful data and timestamp |
 | `GET` | `/api/vercel/dashboards` | Basic | Read the saved Vercel releases for the Factory Dashboard and Deployment Dashboard; never contacts Vercel |
-| `POST` | `/api/vercel/dashboards/deploy` | Basic | Submit the Factory Dashboard (`dashboard`) or Deployment Dashboard (`deployer`) Vercel project or projects at one full pinned commit through the CLI source upload and save the awaiting-verification record; no Git link is required |
-| `POST` | `/api/vercel/dashboards/refresh` | Basic | Explicitly check the requested deployment states and the public production domains' commits; only ready deployments serving the recorded commit mark the release complete |
+| `POST` | `/api/vercel/dashboards/deploy` | Basic | Submit the Factory Dashboard (`dashboard`) or Deployment Dashboard (`deployer`) Vercel project or projects at one full pinned commit through the CLI source upload; persists each project's submission attempt and deployment checkpoint, reuses a recorded deployment, and requires explicit `recover: true` for an uncertain attempt; no Git link is required |
+| `POST` | `/api/vercel/dashboards/refresh` | Basic | Explicitly check the requested deployment states and the public production domains' commits; optional JSON `kinds` scopes the check and leaves other saved records untouched; only ready deployments serving the recorded commit mark the release complete |
 | `GET` | `/api/projects/{repo}/vercel` | Basic | Read the Project Store Vercel link and the latest deployment facts; never contacts Vercel |
 | `PUT` | `/api/projects/{repo}/vercel` | Basic | Link the project to a Vercel project connected to the same GitHub repository |
 | `DELETE` | `/api/projects/{repo}/vercel` | Basic | Remove the Vercel link and its latest deployment facts; the Vercel project is untouched |

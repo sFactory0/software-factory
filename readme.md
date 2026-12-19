@@ -226,6 +226,10 @@ modal-sandbox infra deployer
 # so no .env, .secrets, untracked file, or build output reaches the deployment:
 modal-sandbox infra dashboards --deploy --commit <40-character-commit>
 
+# Explicitly resubmit a project after an uncertain prior submission (check
+# Vercel first, or use --record to adopt a matching provider deployment):
+modal-sandbox infra dashboards --deploy --commit <40-character-commit> --recover
+
 # Record a production release made manually with the Vercel CLI:
 modal-sandbox infra dashboards --record --commit <40-character-commit>
 

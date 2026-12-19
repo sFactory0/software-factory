@@ -174,7 +174,10 @@ def release_vercel_dashboards(
     last_summary = None
     last_error: str | None = None
     while True:
-        status = call("POST", "/api/vercel/dashboards/refresh", timeout_seconds=120)
+        refresh_body = {"kinds": requested_kinds} if requested_kinds is not None else None
+        status = call(
+            "POST", "/api/vercel/dashboards/refresh", timeout_seconds=120, json=refresh_body,
+        )
         data = status.get("data") if isinstance(status.get("data"), dict) else None
         current = data.get("commit") if isinstance(data, dict) else None
         if current != commit:
