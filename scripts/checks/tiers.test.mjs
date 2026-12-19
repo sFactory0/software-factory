@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {runChecks, tierSummary} from "./runner.mjs";
-import {parseArguments, tiersFor} from "../check.mjs";
+import {listChecks, parseArguments, tiersFor} from "../check.mjs";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -117,4 +117,20 @@ test("a tier flag picks its tiers, and no flag picks every tier", () => {
   assert.deepEqual(tiersFor({regular: false, onDemand: true}), ["ondemand"]);
   assert.deepEqual(tiersFor({regular: true, onDemand: true}), ["regular", "ondemand"]);
   assert.equal(tiersFor({regular: false, onDemand: false}), null);
+});
+
+test("check --list names the exact setup command for each missing prerequisite", () => {
+  const checks = [
+    {id: "sandboxes:pytest", subsystem: "sandboxes", tier: "regular", label: "sandbox", requires: ["python-venv"], steps: [{cwd: "/repo", argv: ["pytest"]}], unitTests: {kind: "pytest", marker: null}},
+    {id: "dashboard:test", subsystem: "dashboard", tier: "regular", label: "dashboard", requires: ["dashboard-dependencies"], steps: [{cwd: "/repo", argv: ["dashboard-test"]}], paths: ["dashboard/"]},
+  ];
+  const lines = [];
+  listChecks(checks, {
+    probes: {"python-venv": () => ({ok: false, detail: ".venv/bin/python is missing"}), "dashboard-dependencies": () => ({ok: false, detail: "dashboard/apps/web/node_modules/next/package.json"})},
+    root: "/repo",
+    write: (line = "") => lines.push(line),
+  });
+  const text = lines.join("\n");
+  assert.match(text, /missing python-venv: .*repo-bootstrap --include python/);
+  assert.match(text, /missing dashboard-dependencies: .*`pnpm install` at the repository root/);
 });

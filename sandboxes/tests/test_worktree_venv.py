@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from shared import worktree_venv
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
 
 def _executable(path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -166,3 +168,25 @@ def test_the_image_wraps_the_agreed_tool_names(name, tmp_path, monkeypatch):
     target = worktree_venv.ensure_venv(root, name, runner=runner)
 
     assert target is not None
+
+
+def test_root_gitignore_ignores_a_venv_directory_and_symlink(tmp_path):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / ".gitignore").write_text(
+        (REPO_ROOT / ".gitignore").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    subprocess.run(["git", "init", "-q"], cwd=checkout, check=True)
+    (checkout / ".venv").mkdir()
+    directory = subprocess.run(
+        ["git", "check-ignore", "-q", ".venv"], cwd=checkout
+    )
+    assert directory.returncode == 0, "the root .gitignore must ignore a .venv directory"
+    (checkout / ".venv").rmdir()
+    target = tmp_path / "shared-venv"
+    target.mkdir()
+    (checkout / ".venv").symlink_to(target)
+    symlink = subprocess.run(
+        ["git", "check-ignore", "-q", ".venv"], cwd=checkout
+    )
+    assert symlink.returncode == 0, "the root .gitignore must ignore a symlinked .venv"

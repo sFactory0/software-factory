@@ -367,7 +367,7 @@ For help choosing the right skill to create, adopt, run, inspect, modify, mainta
 
 ## Verification and documentation
 
-Ensure `.venv` is activated (`source .venv/bin/activate`) and `pnpm install` has been run at the repository root. Then run the developer checks from the repository root:
+Ensure `.venv` is activated (`source .venv/bin/activate`) and `pnpm install` has been run at the repository root. In a fresh Development Sandbox worktree, run `repo-bootstrap --include python` from the worktree root to create its Worktree Virtualenv and install workspace dependencies; on a contributor host, follow [Install the contributor CLI](#install-the-contributor-cli) to create `.venv` with `python3 -m venv .venv` and install `requirements.txt`. `pnpm check --list` and each incomplete result name any missing prerequisite's exact setup command. Then run the developer checks from the repository root:
 
 ```bash
 pnpm check                        # affected: checks and test files the branch's changes reach (origin/main; --base REF changes it)

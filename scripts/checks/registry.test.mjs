@@ -93,6 +93,18 @@ test("the Node test files of the dev runner and check runner are declared once a
   for (const file of files) assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} is declared but missing`);
 });
 
+test("actionable prerequisites name the exact setup command", () => {
+  for (const command of ["repo-bootstrap --include python", "python3 -m venv .venv", ".venv/bin/python -m pip install -r requirements.txt"]) {
+    assert.ok(PREREQUISITES["python-venv"].includes(command), `python-venv must name ${command}`);
+  }
+  for (const command of ["repo-bootstrap --include python", ".venv/bin/python -m pip install -e '.[docs]'", "python3 -m venv .venv"]) {
+    assert.ok(PREREQUISITES.zensical.includes(command), `zensical must name ${command}`);
+  }
+  for (const key of ["dashboard-dependencies", "dashboard-deployer-dependencies", "resource-plane-dependencies"]) {
+    assert.ok(PREREQUISITES[key].includes("`pnpm install` at the repository root"), `${key} must name pnpm install at the repository root`);
+  }
+});
+
 test("expandPattern returns sorted matches of a single-star final segment", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "registry-pattern-"));
   try {
