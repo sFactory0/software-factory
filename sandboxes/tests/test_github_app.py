@@ -76,6 +76,7 @@ def test_minting_names_one_repository_with_write_permissions(app):
         "repositories": ["private-app"],
         "permissions": {
             "contents": "write",
+            "actions": "write",
             "workflows": "write",
             "issues": "write",
             "pull_requests": "write",
@@ -90,9 +91,11 @@ def test_minting_names_one_repository_with_write_permissions(app):
 
 def test_sandbox_tokens_write_code_workflows_issues_and_pulls_but_never_admin():
     # ADR 0202 (amended 2026-12-19): the sandbox token may change its one repository's code, workflow files,
-    # issues and pull requests. Administration and every other App permission stay out of its reach.
+    # dispatch its workflows manually, and manage issues and pull requests. Administration and every other App
+    # permission stay out of its reach.
     assert _client.SANDBOX_PERMISSIONS == {
         "contents": "write",
+        "actions": "write",
         "workflows": "write",
         "issues": "write",
         "pull_requests": "write",

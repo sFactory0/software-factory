@@ -342,7 +342,7 @@ CREDENTIALS: tuple[Credential, ...] = (
         location="Host Configuration keys `github_app_id`, `github_app_installation_id`, and the write-only credential "
         "`github_app_private_key`; connection metadata and one-time setup flows live in `factory.db`.",
         holders="Factory Host only; the private key never reaches a Development Sandbox, Trusted Device bundle, "
-        "dashboard response or log. Development Sandboxes receive only a one-repository Launch Capability, which Git and `gh` exchange for write access to that repository's contents, workflow files, issues, and pull requests; repository workflows run only by manual dispatch (`workflow_dispatch`) with no automatic or scheduled trigger (ADR 0179). Installed Trusted "
+        "dashboard response or log. Development Sandboxes receive only a one-repository Launch Capability, which Git and `gh` exchange for write access to that repository's contents, workflow files, issues, and pull requests and for manual workflow dispatch; repository workflows run only by manual dispatch (`workflow_dispatch`) with no automatic or scheduled trigger (ADR 0179). Installed Trusted "
         "Devices fetch short-lived installation tokens with their bound client token.",
         note="replaces the retired runtime `GH_TOKEN` and `GH_ORG_NAME` Host Configuration keys",
     ),

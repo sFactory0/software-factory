@@ -28,6 +28,7 @@ const SELECTION_LABELS: Record<string, string> = {
 const PERMISSION_LABELS: Record<string, string> = {
   metadata: "Metadata: Read",
   contents: "Contents: Read and write",
+  actions: "Actions: Read and write",
   workflows: "Workflows: Read and write",
   issues: "Issues: Read and write",
   pull_requests: "Pull requests: Read and write",
@@ -244,8 +245,10 @@ export function GitHubAccessCard() {
             <div>
               <p className="text-sm font-semibold text-ink">Create or replace the GitHub App</p>
               <p className="text-xs text-muted">
-                GitHub shows the App Manifest with these permissions: Metadata read; Contents, Workflows, Issues, and
-                Pull requests read and write. Install it on the target organization and select its repositories.
+                GitHub shows the App Manifest with these permissions: Metadata read; Contents, Actions, Workflows,
+                Issues, and Pull requests read and write. Actions write is used only for manual workflow dispatch;
+                repository workflows run only by manual dispatch (ADR 0179). Install it on the target organization
+                and select its repositories.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
