@@ -19,7 +19,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const USAGE_EXIT = 64;
 const FAILED_TO_RUN_EXIT = 1;
 
-const usage = `Usage: pnpm check [--all] [--regular] [--on-demand] [--jobs N] [--base REF] [<subsystem or check id>...]
+const usage = `Usage: pnpm check [--all] [--regular] [--on-demand] [--jobs N] [--step-timeout SECONDS] [--prepare-timeout SECONDS] [--base REF] [<subsystem or check id>...]
        pnpm check --list | --help
 
   pnpm check                      Affected run: checks and test files the branch's changes reach (against --base, default origin/main).
@@ -31,6 +31,8 @@ const usage = `Usage: pnpm check [--all] [--regular] [--on-demand] [--jobs N] [-
   pnpm check SUBSYSTEM|CHECK      Focused: the named subsystems or check ids, both tiers, in full.
   pnpm check --list               The declared checks, their tier and paths, and which the current change selects.
   --jobs N                        Checks that run at once (default: the CPU count, at most 4).
+  --step-timeout SECONDS          Timeout for each step before its process group is terminated (default: 300).
+  --prepare-timeout SECONDS       Timeout for each preparation before its process group is terminated (default: 120).
   --base REF                      Branch base for affected selection (default: origin/main).
 
 Subsystems: ${Object.keys(SUBSYSTEMS).join(", ")}.
@@ -41,7 +43,7 @@ const out = (line = "") => process.stdout.write(`${line}\n`);
 
 /** Reads the flags and names. Returns {error} for a usage problem. */
 export function parseArguments(argv) {
-  const options = {all: false, regular: false, onDemand: false, list: false, jobs: null, base: null};
+  const options = {all: false, regular: false, onDemand: false, list: false, jobs: null, base: null, stepTimeout: null, prepareTimeout: null};
   const names = [];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -49,14 +51,19 @@ export function parseArguments(argv) {
     else if (arg === "--regular") options.regular = true;
     else if (arg === "--on-demand") options.onDemand = true;
     else if (arg === "--list") options.list = true;
-    else if (arg === "--jobs" || arg === "--base") {
+    else if (arg === "--jobs" || arg === "--base" || arg === "--step-timeout" || arg === "--prepare-timeout") {
       const value = argv[index + 1];
       if (value === undefined || value.startsWith("-")) return {error: `${arg} needs a value.`};
       if (arg === "--base") options.base = value;
-      else {
+      else if (arg === "--jobs") {
         const jobs = Number(value);
         if (!Number.isInteger(jobs) || jobs < 1) return {error: `--jobs needs a whole number of at least 1, not ${value}.`};
         options.jobs = jobs;
+      } else {
+        const seconds = Number(value);
+        if (!Number.isInteger(seconds) || seconds < 1) return {error: `${arg} needs a whole number of seconds of at least 1, not ${value}.`};
+        if (arg === "--step-timeout") options.stepTimeout = seconds;
+        else options.prepareTimeout = seconds;
       }
       index += 1;
     } else if (arg.startsWith("-")) return {error: `Unknown option ${arg}.`};
@@ -196,6 +203,8 @@ async function main(argv) {
     probes: defaultProbes(repoRoot),
     log: out,
     jobs,
+    stepTimeoutMs: options.stepTimeout === null ? undefined : options.stepTimeout * 1000,
+    prepareTimeoutMs: options.prepareTimeout === null ? undefined : options.prepareTimeout * 1000,
   });
   const {verdict, exitCode, counts} = verdictFor(results);
   out("");

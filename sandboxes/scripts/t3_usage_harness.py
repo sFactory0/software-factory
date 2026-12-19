@@ -16,6 +16,8 @@ from urllib.error import URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from scripts.process_tree import stop_process_tree
+
 T3_BINARY = Path("/opt/t3/t3")
 _SCAN_ENV = (
     "ANTIGRAVITY_DATA_DIR", "OPENCODE_DATA_DIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME",
@@ -196,6 +198,11 @@ def _usage_settings() -> dict[str, Any]:
     }
 
 
+def _stop_server(process: subprocess.Popen) -> None:
+    """Stop the throwaway T3 server and any provider launcher it started."""
+    stop_process_tree(process, grace=10)
+
+
 def usage_totals(
     cache_source: Path | None = None,
     transcript_sources: dict[str, Path] | None = None,
@@ -296,12 +303,7 @@ def usage_totals(
                 ticket = _http_json(ticket_url, token=token, body={})["ticket"]
                 without_transcripts = _totals(_rpc(port, ticket, time_zone=time_zone))
                 # T3 Code writes its scan cache when it stops, so stop it before reading the cache evidence.
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=5)
+                _stop_server(process)
                 codex_prefix = str(home / ".codex-profile/sessions") + "/"
                 codex_entries = [
                     key for cached in (base / "userdata").glob("usage-scan-cache-*.json")
@@ -334,12 +336,7 @@ def usage_totals(
                 }
             return totals
         finally:
-            process.terminate()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+            _stop_server(process)
             if export_cache_dir is not None and (base / "userdata").is_dir():
                 export_cache_dir.mkdir(parents=True, exist_ok=True)
                 reverse = {str(home / relative): source for source, (_, relative) in roots.items()}

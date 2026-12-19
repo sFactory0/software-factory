@@ -12,6 +12,37 @@ import {prerequisiteCache, unmetPrerequisites} from "./prerequisites.mjs";
 
 export const EXIT = Object.freeze({passed: 0, failed: 1, incomplete: 2});
 
+/** A bounded default for each step and each preparation; a step or preparation may declare its own `timeoutMs`. */
+export const DEFAULT_STEP_TIMEOUT_MS = 300_000;
+export const DEFAULT_PREPARE_TIMEOUT_MS = 120_000;
+export const DEFAULT_KILL_GRACE_MS = 5_000;
+/** The exit status reported for a timed-out step, as GNU timeout reports it. */
+const TIMEOUT_EXIT = 124;
+const SIGNAL_EXIT = Object.freeze({SIGINT: 130, SIGTERM: 143});
+
+const duration = (ms) => (ms >= 1000 ? `${Number((ms / 1000).toFixed(1))}s` : `${Math.round(ms)}ms`);
+
+/** Sends `signal` to the process group of one spawned step (or to its pid where process groups do not exist). */
+function signalProcessGroup(child, signal) {
+  if (!child.pid) return;
+  try {
+    process.kill(process.platform === "win32" ? child.pid : -child.pid, signal);
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
+}
+
+/** Whether any process remains in the group of one spawned step. */
+function processGroupAlive(child) {
+  if (!child.pid) return false;
+  try {
+    process.kill(process.platform === "win32" ? child.pid : -child.pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
+}
+
 /**
  * Makes `directory` a Docker configuration with no credentials (`config.json` holds `{}`), so pulls are anonymous. The
  * directory is created if needed; an existing configuration is left as it is (ADR 0187 decision 5).
@@ -72,24 +103,100 @@ export function stepEnvironment(inherited, overrides = {}) {
   return result;
 }
 
-/** Default step runner: streams output into the check's log and keeps the tail for skip detection. */
-export function runStep({argv, cwd, env, logPath}) {
+/**
+ * Default step runner: streams output into the check's log, keeps the tail for skip detection, and runs the command
+ * in its own process group. A step that exceeds `timeoutMs` or whose `signal` aborts has its whole group terminated
+ * and is reported as a failed step naming its command and exit status.
+ */
+export function runStep({argv, cwd, env, logPath, timeoutMs = DEFAULT_STEP_TIMEOUT_MS, graceMs = DEFAULT_KILL_GRACE_MS, signal}) {
   return new Promise((resolve) => {
     const log = createWriteStream(logPath, {flags: "a"});
     log.write(`\n$ ${argv.join(" ")}   (in ${cwd})\n`);
     let tail = "";
+    let settled = false;
+    let timer = null;
+    let killTimer = null;
+    let fallbackTimer = null;
+    let groupTimer = null;
+    let interruption = null;
+    let closedResult = null;
     const capture = (chunk) => {
       log.write(chunk);
       tail = (tail + chunk).slice(-200_000);
     };
-    const child = spawn(argv[0], argv.slice(1), {cwd, env: stepEnvironment(process.env, env), stdio: ["ignore", "pipe", "pipe"]});
+    const resultFor = (extra = {}) => {
+      const result = {output: tail, ...extra};
+      if (!interruption) return result;
+      const {kind, label} = interruption;
+      return {
+        ...result,
+        status: kind === "timeout" ? TIMEOUT_EXIT : (SIGNAL_EXIT[label] ?? 1),
+        timedOut: kind === "timeout",
+        cancelled: kind === "cancelled",
+        cancelSignal: kind === "cancelled" ? label : undefined,
+        timeoutMs: kind === "timeout" ? timeoutMs : undefined,
+      };
+    };
+    const child = spawn(argv[0], argv.slice(1), {
+      cwd,
+      env: stepEnvironment(process.env, env),
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: process.platform !== "win32",
+    });
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      if (groupTimer) clearTimeout(groupTimer);
+      if (signal) signal.removeEventListener("abort", onAbort);
+      log.end(() => resolve(result));
+    };
+    const stopGroup = (kind, label) => {
+      if (interruption) return;
+      interruption = {kind, label};
+      capture(kind === "timeout"
+        ? `\n[check runner] step timed out after ${duration(timeoutMs)}; terminating process group\n`
+        : `\n[check runner] cancelled by ${label}; terminating process group\n`);
+      signalProcessGroup(child, "SIGTERM");
+      killTimer = setTimeout(() => {
+        signalProcessGroup(child, "SIGKILL");
+        fallbackTimer = setTimeout(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          finish(resultFor(closedResult ?? {status: 1}));
+        }, 250);
+      }, graceMs);
+    };
+    const onAbort = () => {
+      if (signal?.aborted) stopGroup("cancelled", String(signal.reason ?? "signal"));
+    };
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, {once: true});
+    }
+    timer = setTimeout(() => stopGroup("timeout", null), timeoutMs);
     child.stdout.on("data", capture);
     child.stderr.on("data", capture);
     child.on("error", (error) => {
       capture(`${error.message}\n`);
-      log.end(() => resolve({status: 127, output: tail}));
+      finish(resultFor({status: 127, error: error.message}));
     });
-    child.on("close", (code) => log.end(() => resolve({status: code ?? 1, output: tail})));
+    child.on("close", (code, closeSignal) => {
+      closedResult = {status: code ?? 1, exitSignal: closeSignal};
+      if (!interruption) {
+        finish(resultFor(closedResult));
+        return;
+      }
+      // The child's stdout/stderr closed; wait for the rest of its group to exit or for the pending SIGKILL.
+      const pollGroup = () => {
+        if (settled) return;
+        if (!processGroupAlive(child)) finish(resultFor(closedResult));
+        else groupTimer = setTimeout(pollGroup, 25);
+      };
+      pollGroup();
+    });
   });
 }
 
@@ -97,7 +204,7 @@ export function runStep({argv, cwd, env, logPath}) {
  * Runs the preparations, then the steps, of one check that has its prerequisites and a free slot. Times the check from its first step.
  * `ran` is true once a step has started, so a check that never started is not counted as on-demand time.
  */
-async function runOne(check, {logPath, exec, log}) {
+async function runOne(check, {logPath, exec, log, stepTimeoutMs, prepareTimeoutMs, killGraceMs, signal}) {
   const started = Date.now();
   const exclusions = (check.excluded ?? []).map((item) => `excluded ${item.path}: ${item.reason}`);
   // Each check starts its log fresh so the file holds only the run that produced the result.
@@ -111,22 +218,48 @@ async function runOne(check, {logPath, exec, log}) {
     const finished = Date.now();
     return {id: check.id, subsystem: check.subsystem, tier: check.tier, label: check.label, ran: true, logPath, startedAt: started, finishedAt: finished, durationMs: finished - started};
   };
+  const run = (step, timeoutMs) => exec({
+    argv: step.argv,
+    cwd: step.cwd,
+    env: step.env,
+    logPath,
+    timeoutMs: step.timeoutMs ?? timeoutMs,
+    graceMs: step.graceMs ?? killGraceMs,
+    signal,
+  });
   // A preparation makes evidence the check reads available before any step runs (ADR 0187 decision 3). When it fails,
   // the check cannot give its evidence: it is incomplete, and none of its steps run.
   for (const step of check.prepare ?? []) {
-    const result = await exec({argv: step.argv, cwd: step.cwd, env: step.env, logPath});
+    if (signal?.aborted) {
+      return {...base(), status: "failed", reason: `cancelled by ${String(signal.reason ?? "signal")} before preparing: ${renderStep(step)}`};
+    }
+    const result = await run(step, prepareTimeoutMs);
+    if (result.cancelled) {
+      return {...base(), status: "failed", reason: `cancelled by ${result.cancelSignal ?? String(signal?.reason ?? "signal")} during preparation: ${renderStep(step)}`};
+    }
     if (result.status !== 0) {
-      const detail = lastLine(result.output);
+      const detail = result.timedOut
+        ? `timed out after ${duration(result.timeoutMs ?? step.timeoutMs ?? prepareTimeoutMs)}`
+        : lastLine(result.output);
       return {...base(), status: "incomplete", reason: `could not prepare: ${renderStep(step)} exited ${result.status}${detail ? `: ${detail}` : ""} (log: ${logPath})`};
     }
   }
   let output = "";
   let failure = null;
   for (const [index, step] of check.steps.entries()) {
-    const result = await exec({argv: step.argv, cwd: step.cwd, env: step.env, logPath});
+    if (signal?.aborted) {
+      failure = `cancelled by ${String(signal.reason ?? "signal")} before step ${index + 1} of ${check.steps.length}: ${renderStep(step)}`;
+      break;
+    }
+    const result = await run(step, stepTimeoutMs);
     output += result.output ?? "";
+    if (result.cancelled) {
+      failure = `step ${index + 1} of ${check.steps.length} exited ${result.status} (cancelled by ${result.cancelSignal ?? String(signal?.reason ?? "signal")}): ${renderStep(step)}`;
+      break;
+    }
     if (result.status !== 0) {
-      failure = `step ${index + 1} of ${check.steps.length} exited ${result.status}: ${renderStep(step)}`;
+      const detail = result.timedOut ? ` (timed out after ${duration(result.timeoutMs ?? step.timeoutMs ?? stepTimeoutMs)})` : "";
+      failure = `step ${index + 1} of ${check.steps.length} exited ${result.status}${detail}: ${renderStep(step)}`;
       break;
     }
   }
@@ -149,13 +282,30 @@ async function runOne(check, {logPath, exec, log}) {
  * @param {typeof runStep} [options.exec]
  * @param {(line: string) => void} [options.log]
  * @param {number} [options.jobs] checks that may run at once (default 1: one at a time)
+ * @param {number} [options.stepTimeoutMs] per-step timeout
+ * @param {number} [options.prepareTimeoutMs] per-preparation timeout
+ * @param {number} [options.killGraceMs] wait between SIGTERM and SIGKILL of a step's process group
  */
-export async function runChecks({checks, mode, repoRoot, logDir, probes = {}, exec = runStep, log = () => {}, jobs = 1}) {
+export async function runChecks({
+  checks,
+  mode,
+  repoRoot,
+  logDir,
+  probes = {},
+  exec = runStep,
+  log = () => {},
+  jobs = 1,
+  stepTimeoutMs = DEFAULT_STEP_TIMEOUT_MS,
+  prepareTimeoutMs = DEFAULT_PREPARE_TIMEOUT_MS,
+  killGraceMs = DEFAULT_KILL_GRACE_MS,
+}) {
   mkdirSync(logDir, {recursive: true});
   const prereq = prerequisiteCache(probes);
   const results = new Array(checks.length);
   const pending = checks.map((check, index) => ({check, index}));
   const busyGroups = new Set();
+  const controller = new AbortController();
+  let cancelledBy = null;
   let running = 0;
   const logPathFor = (check) => path.join(logDir, `${check.id.replace(":", "--")}.log`);
   const settle = (index, result) => {
@@ -166,44 +316,75 @@ export async function runChecks({checks, mode, repoRoot, logDir, probes = {}, ex
     id: check.id, subsystem: check.subsystem, tier: check.tier, label: check.label, status, reason, ran: false, durationMs: 0, logPath: logPathFor(check),
   });
 
-  await new Promise((resolve, reject) => {
-    const pump = () => {
-      let position = 0;
-      while (position < pending.length) {
-        const {check, index} = pending[position];
-        const coveringRuns = mode === "complete" || check.coveredByConfirmed === true;
-        if (check.coveredBy && coveringRuns) {
-          pending.splice(position, 1);
-          settle(index, unstarted(check, "covered", `run by ${check.coveredBy}`));
-          continue;
+  // The runner is the one owner of child process groups, so SIGINT/SIGTERM cancel active groups and report normal failures.
+  const cancel = (signalName) => {
+    if (cancelledBy) return;
+    cancelledBy = signalName;
+    controller.abort(signalName);
+  };
+  const onSigint = () => cancel("SIGINT");
+  const onSigterm = () => cancel("SIGTERM");
+  process.on("SIGINT", onSigint);
+  process.on("SIGTERM", onSigterm);
+  try {
+    await new Promise((resolve, reject) => {
+      const pump = () => {
+        if (cancelledBy) {
+          while (pending.length) {
+            const {check, index} = pending.shift();
+            settle(index, unstarted(check, "failed", `cancelled by ${cancelledBy} before this check started`));
+          }
+          if (running === 0) resolve();
+          return;
         }
-        const missing = unmetPrerequisites(check, prereq, repoRoot);
-        if (missing.length) {
+        let position = 0;
+        while (position < pending.length) {
+          const {check, index} = pending[position];
+          const coveringRuns = mode === "complete" || check.coveredByConfirmed === true;
+          if (check.coveredBy && coveringRuns) {
+            pending.splice(position, 1);
+            settle(index, unstarted(check, "covered", `run by ${check.coveredBy}`));
+            continue;
+          }
+          const missing = unmetPrerequisites(check, prereq, repoRoot);
+          if (missing.length) {
+            pending.splice(position, 1);
+            log(`> ${check.id}  ${check.label}`);
+            settle(index, unstarted(check, "incomplete", missing.map((item) => `missing ${item.key}: ${item.description} (${item.detail})`).join("; ")));
+            continue;
+          }
+          const groups = groupsOf(check);
+          if (running >= jobs || groups.some((group) => busyGroups.has(group))) {
+            position += 1;
+            continue;
+          }
           pending.splice(position, 1);
+          running += 1;
+          for (const group of groups) busyGroups.add(group);
           log(`> ${check.id}  ${check.label}`);
-          settle(index, unstarted(check, "incomplete", missing.map((item) => `missing ${item.key}: ${item.description} (${item.detail})`).join("; ")));
-          continue;
+          runOne(check, {
+            logPath: logPathFor(check),
+            exec,
+            log,
+            stepTimeoutMs,
+            prepareTimeoutMs,
+            killGraceMs,
+            signal: controller.signal,
+          }).then((result) => {
+            running -= 1;
+            for (const group of groups) busyGroups.delete(group);
+            settle(index, result);
+            pump();
+          }, reject);
         }
-        const groups = groupsOf(check);
-        if (running >= jobs || groups.some((group) => busyGroups.has(group))) {
-          position += 1;
-          continue;
-        }
-        pending.splice(position, 1);
-        running += 1;
-        for (const group of groups) busyGroups.add(group);
-        log(`> ${check.id}  ${check.label}`);
-        runOne(check, {logPath: logPathFor(check), exec, log}).then((result) => {
-          running -= 1;
-          for (const group of groups) busyGroups.delete(group);
-          settle(index, result);
-          pump();
-        }, reject);
-      }
-      if (running === 0 && pending.length === 0) resolve();
-    };
-    pump();
-  });
+        if (running === 0 && pending.length === 0) resolve();
+      };
+      pump();
+    });
+  } finally {
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+  }
   return results;
 }
 

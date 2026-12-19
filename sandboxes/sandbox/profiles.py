@@ -117,7 +117,11 @@ def load_profiles_config(config_path: Path | str | None = None) -> dict[str, dic
             return env_profiles
 
     path = get_config_path(config_path)
-    if not path.is_file():
+    try:
+        present = path.is_file()
+    except OSError:
+        present = False
+    if not present:
         return {}
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
