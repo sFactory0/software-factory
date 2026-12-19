@@ -24,7 +24,7 @@ export const SUBSYSTEMS = Object.freeze({
 export const SUBSYSTEM_ROOTS = Object.freeze({
   sandboxes: ["sandboxes/"],
   scripts: ["scripts/"],
-  docs: ["docs/"],
+  docs: ["docs/", ".agents/"],
   dashboard: ["dashboard/"],
   "dashboard-deployer": ["dashboard-deployer/"],
   "resource-plane": ["resource-plane/"],
@@ -237,6 +237,15 @@ export function developerChecks(repoRoot) {
       requires: ["zensical"],
       steps: [{cwd: repoRoot, argv: [zensical, "build", "--strict"]}],
       paths: ["docs/", "mkdocs.yml"],
+    },
+    {
+      id: "docs:agent-skills",
+      subsystem: "docs",
+      tier: "regular",
+      label: "Agent skill Markdown frontmatter and relative links",
+      requires: ["node"],
+      steps: [{cwd: repoRoot, argv: [process.execPath, at("scripts", "checks", "agent-skills.mjs"), repoRoot]}],
+      paths: [".agents/skills/"],
     },
     {
       id: "dashboard:test",
