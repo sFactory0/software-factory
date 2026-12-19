@@ -1,6 +1,7 @@
 """Launch paths on a Factory Host or Local Factory use store values; local CLI launches keep the environment."""
 
 import json
+import os
 from unittest.mock import MagicMock
 
 import pytest
@@ -128,7 +129,10 @@ def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, **args
             captured_tags.append(kw.get("tags", {}))
         raise RuntimeError("stop after secrets")
     monkeypatch.setattr("modal.Sandbox.create", stop_create)
-    monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
+    monkeypatch.setattr(
+        "sandbox.launcher.resolve_factory_credentials",
+        lambda **kw: MagicMock(gh_token=None, gh_org_name=os.environ.get("GH_ORG_NAME"), extra_env={}),
+    )
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or LaunchSecrets(env={}, secrets=[]))
     if args.get("from_snapshot"):
         monkeypatch.setattr(

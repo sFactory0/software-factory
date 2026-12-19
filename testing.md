@@ -44,7 +44,7 @@ The Sign-in store is an existing example of shared behavior tested once for ever
 
 - Unit tests use synthetic credentials and controlled dependencies, with no paid cloud calls or live external services. Preserve existing HTTP and state-isolation guards; mock Modal cloud calls at the adapter seam.
 - Give each test isolated mutable state. Use temporary paths, unique resource names, and test-specific database locations. Restore environment variables, working directories, module-level state, and caches during teardown.
-- Pass a controlled environment to subprocesses. Model relevant inherited variables explicitly so operator settings cannot silently change a test's result.
+- Pass a controlled environment to subprocesses. Model relevant inherited variables explicitly so operator settings cannot silently change a test's result. In particular, isolate ambient `GH_ORG`/`GH_ORG_NAME` values and supply a launch test's organization through a temporary `.env` or a resolved test double.
 - Allocate local ports dynamically and coordinate startup with bounded readiness checks. Use events or barriers for concurrency; use controllable clocks for timer rules. Real timeout tests should use the shortest interval that still checks the real timeout path reliably.
 - Clean up processes, containers, networks, volumes, and temporary credentials in `finally` blocks or fixture teardown, including on failure. Shared fixture scope is appropriate for immutable setup; mutable state must remain independent.
 - Collection and parameter ordering must be deterministic across workers. Tests must pass alone and in the complete parallel suite without depending on execution order.
