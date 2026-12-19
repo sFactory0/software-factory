@@ -29,6 +29,32 @@ describe("DockerUsageSchema", () => {
     expect(parsed.data?.credit_balances[1].remaining).toBeNull();
   });
 
+  it("marks invalid billing dates unavailable instead of rejecting the saved snapshot", () => {
+    const parsed = DockerUsageSchema.parse({
+      connected: true,
+      account_name: "octocat",
+      available: true,
+      data: {
+        account_name: "octocat",
+        currency: "USD",
+        recorded_usage: 15.1647,
+        credits_applied: 1.25,
+        period_start: "not-a-date",
+        period_end: "2026-13-40T00:00:00Z",
+        credit_balances: [],
+      },
+      refreshed_at: "also-not-a-date",
+      attempted_at: "2026-12-18T10:00:00+00:00",
+      error: null,
+    });
+
+    expect(parsed.data?.period_start).toBeNull();
+    expect(parsed.data?.period_end).toBeNull();
+    expect(parsed.data?.recorded_usage).toBe(15.1647);
+    expect(parsed.refreshed_at).toBeNull();
+    expect(parsed.attempted_at).toBe("2026-12-18T10:00:00+00:00");
+  });
+
   it("defaults a missing balance list and rejects invalid usage figures", () => {
     const parsed = DockerUsageSchema.parse({
       connected: true,

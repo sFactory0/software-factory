@@ -27,7 +27,7 @@ The Factory Dashboard's Sandboxes page shows Modal Workspace usage through Modal
 
 ## Verification
 
-- `sandboxes/tests/test_docker/test_usage.py` covers the Connect request and headers, bounded parsing with missing and invalid values kept `Unavailable`, separate credit balances, safe error mapping, saved reads without Docker or token calls, one Docker call per refresh, failure retention, account scope isolation, disconnected refresh, route methods, maintenance read-only admission, and route registration.
-- `dashboard/apps/web/tests/docker-usage.test.ts` covers the card's account, figures, cycle, link, unavailable values, stale state, disconnected omission, and the client's saved read and explicit refresh.
-- `dashboard/packages/types/tests/docker-usage.test.ts` covers the schema contract.
+- `sandboxes/tests/test_docker/test_usage.py` covers the Connect request and headers, bounded parsing with missing, invalid figures, and invalid billing-cycle dates kept `Unavailable`, every reported credit balance, the saved connection account title, safe error mapping, saved reads without Docker or token calls, one Docker call per refresh, failure retention, account scope isolation, disconnected refresh, route methods, maintenance read-only admission, and route registration.
+- `dashboard/apps/web/tests/docker-usage.test.ts` covers the card's saved connection account title, figures, cycle, malformed-date fallback, every reported balance, link, unavailable values, stale state, disconnected omission, the card controller's mount read, explicit refresh button path, abort/disposal, retained stale snapshot on a failed refresh, and the client's saved read and explicit refresh.
+- `dashboard/packages/types/tests/docker-usage.test.ts` covers the schema contract, including invalid billing dates marked unavailable.
 - Live verification with a connected Docker account remains pending: refresh once, confirm the Docker billing figures appear in the saved snapshot, reload and confirm no Docker call is made, then reject an invalid token or simulate failure and confirm the previous snapshot is retained as stale.

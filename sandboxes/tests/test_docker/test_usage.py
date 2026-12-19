@@ -103,13 +103,13 @@ def test_billing_client_requests_the_console_service_and_keeps_balances_separate
 def test_billing_summary_keeps_missing_and_invalid_figures_unavailable():
     summary = _billing.summarize_billing(
         {
-            "account_name": "octocat",
-            "credits": [{"balance_key": "compute", "remaining": "NaN", "currency": "USD"}],
-            "next_bill": {
-                "usage_total": "",
-                "credits_applied": "-2",
-                "period_start": None,
-                "period_end": "2027-01-01T00:00:00Z",
+            "accountName": "octocat",
+            "credits": [{"balanceKey": "compute", "remaining": "NaN", "currency": "USD"}],
+            "nextBill": {
+                "usageTotal": "",
+                "creditsApplied": "-2",
+                "periodStart": "not-a-date",
+                "periodEnd": "2027-01-01T00:00:00Z",
             },
         }
     )
@@ -118,10 +118,68 @@ def test_billing_summary_keeps_missing_and_invalid_figures_unavailable():
     assert summary["credits_applied"] is None
     assert summary["currency"] is None
     assert summary["period_start"] is None
+    assert summary["period_end"] == "2027-01-01T00:00:00Z"
     assert summary["credit_balances"] == [
         {"balance_key": "compute", "name": None, "remaining": None, "currency": "USD"}
     ]
     assert _billing.summarize_billing({})["credit_balances"] == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["not-a-date", "2026-12-01", "2026-12-01T00:00:00", "2026-13-40T00:00:00Z"],
+)
+def test_billing_summary_marks_invalid_billing_dates_unavailable(value):
+    summary = _billing.summarize_billing(
+        {"nextBill": {"periodStart": value, "periodEnd": "2027-01-01T00:00:00Z"}}
+    )
+
+    assert summary["period_start"] is None
+    assert summary["period_end"] == "2027-01-01T00:00:00Z"
+
+
+def test_billing_summary_normalizes_valid_billing_dates_to_utc():
+    summary = _billing.summarize_billing(
+        {
+            "nextBill": {
+                "periodStart": "2026-12-01T05:30:00+05:30",
+                "periodEnd": "2027-01-01T00:00:00Z",
+            }
+        }
+    )
+
+    assert summary["period_start"] == "2026-12-01T00:00:00Z"
+    assert summary["period_end"] == "2027-01-01T00:00:00Z"
+
+
+def test_billing_summary_keeps_every_reported_credit_balance():
+    summary = _billing.summarize_billing(
+        {
+            "credits": [
+                {
+                    "balanceKey": f"balance-{index}",
+                    "name": f"Balance {index}",
+                    "remaining": str(index),
+                    "currency": "USD",
+                }
+                for index in range(25)
+            ]
+        }
+    )
+
+    assert len(summary["credit_balances"]) == 25
+    assert summary["credit_balances"][0] == {
+        "balance_key": "balance-0",
+        "name": "Balance 0",
+        "remaining": 0.0,
+        "currency": "USD",
+    }
+    assert summary["credit_balances"][-1] == {
+        "balance_key": "balance-24",
+        "name": "Balance 24",
+        "remaining": 24.0,
+        "currency": "USD",
+    }
 
 
 @pytest.mark.parametrize(
@@ -161,6 +219,20 @@ def test_billing_client_handles_transport_auth_and_unreadable_replies():
 
     with pytest.raises(_billing.BillingError, match="missing"):
         _billing.DockerBillingClient("", transport=BillingTransport()).summary()
+
+
+def test_saved_snapshot_is_titled_with_the_connection_account(tmp_path):
+    connection = SimpleNamespace(account="saved-connection-account")
+    transport = BillingTransport([_response({**_payload(), "accountName": "billing-payload-account"})])
+    service = _service(tmp_path, connection=connection, transport=transport)
+
+    refreshed = service.refresh()
+
+    assert refreshed["account_name"] == "saved-connection-account"
+    assert refreshed["data"]["account_name"] == "saved-connection-account"
+    saved = service.snapshot()
+    assert saved["account_name"] == "saved-connection-account"
+    assert saved["data"]["account_name"] == "saved-connection-account"
 
 
 def test_snapshot_read_never_calls_docker_or_the_token_source(tmp_path):

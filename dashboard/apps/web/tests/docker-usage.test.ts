@@ -1,15 +1,57 @@
-import { createElement } from "react";
+import { createElement, isValidElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DockerUsage } from "@dashboard/types";
 import { DockerUsageView } from "@/components/docker-usage-card";
 import {
   DOCKER_USAGE_PATH,
+  DockerUsageController,
   loadDockerUsage,
   refreshDockerUsage,
 } from "@/lib/docker-usage";
 
 afterEach(() => vi.unstubAllGlobals());
+
+type Element = ReactElement<Record<string, unknown>>;
+
+function findAll(node: unknown, match: (element: Element) => boolean): Element[] {
+  if (Array.isArray(node)) return node.flatMap((child) => findAll(child, match));
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  return [...(match(node) ? [node] : []), ...findAll(node.props.children, match)];
+}
+
+function labelOf(node: unknown): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(labelOf).join("");
+  if (isValidElement<{ children?: unknown }>(node)) return labelOf(node.props.children);
+  return "";
+}
+
+function click(tree: ReactElement, label: string) {
+  const button = findAll(
+    tree,
+    (element) => element.type === "button" && labelOf(element.props.children).includes(label),
+  )[0];
+  if (!button) throw new Error(`No ${label} button in the Docker Cloud usage card.`);
+  (button.props.onClick as () => void)();
+}
+
+function panel(
+  controller: DockerUsageController,
+  onRefresh: () => void = () => void controller.refresh(),
+): ReactElement {
+  const state = controller.getSnapshot();
+  return DockerUsageView({
+    usage: state.usage,
+    loading: state.loading,
+    error: state.error,
+    onRefresh,
+  }) as ReactElement;
+}
+
+function renderController(controller: DockerUsageController): string {
+  return renderToStaticMarkup(panel(controller));
+}
 
 function usage(overrides: Partial<DockerUsage> = {}): DockerUsage {
   return {
@@ -112,6 +154,131 @@ describe("Docker Cloud usage card", () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain("could not be reached");
     expect(html).toContain("$15.16");
+  });
+
+  it("shows malformed billing dates as unavailable instead of crashing", () => {
+    const html = render(usage({
+      refreshed_at: "not-a-date",
+      data: {
+        ...usage().data!,
+        period_start: "not-a-date",
+        period_end: "2026-13-40T00:00:00Z",
+      },
+    }));
+
+    expect(html).toContain("Billing cycle unavailable · Usage recorded so far");
+    expect(html).toContain("Last updated unavailable");
+    expect(html).toContain("$15.16");
+    expect(html).not.toContain("Invalid time value");
+  });
+
+  it("shows every reported credit balance instead of dropping entries silently", () => {
+    const credit_balances = Array.from({ length: 25 }, (_, index) => ({
+      balance_key: `balance-${index}`,
+      name: `Balance ${index}`,
+      remaining: index,
+      currency: "USD",
+    }));
+    const html = render(usage({ data: { ...usage().data!, credit_balances } }));
+
+    expect(html.match(/<li/g)).toHaveLength(25);
+    expect(html).toContain("Balance 0");
+    expect(html).toContain("Balance 24");
+    expect(html).toContain("$24.00");
+  });
+
+  it("titles the card with the saved connection account rather than the billing payload account", () => {
+    const html = render(usage({
+      account_name: "saved-connection-account",
+      data: { ...usage().data!, account_name: "billing-payload-account" },
+    }));
+
+    expect(html).toContain("saved-connection-account");
+    expect(html).not.toContain("billing-payload-account");
+  });
+
+  it("keeps the account caption when the connection account is literally Docker account", () => {
+    const html = render(usage({
+      account_name: "Docker account",
+      data: { ...usage().data!, account_name: "Docker account" },
+    }));
+
+    expect(html.match(/Docker account/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Docker Cloud usage card lifecycle", () => {
+  it("loads the saved snapshot on mount and posts an explicit refresh from the button", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(usage()))
+      .mockResolvedValueOnce(Response.json(usage({ data: { ...usage().data!, recorded_usage: 20 } })));
+    vi.stubGlobal("fetch", fetcher);
+    const controller = new DockerUsageController();
+
+    const mounted = controller.mount();
+    expect(controller.getSnapshot().loading).toBe(true);
+    await mounted;
+
+    expect(fetcher.mock.calls[0][0]).toBe(DOCKER_USAGE_PATH);
+    expect(fetcher.mock.calls[0][1]?.cache).toBe("no-store");
+    const signal = fetcher.mock.calls[0][1]?.signal as AbortSignal;
+    expect(signal?.aborted).toBe(false);
+    expect(renderController(controller)).toContain("$15.16");
+
+    let refresh: Promise<void> | undefined;
+    click(panel(controller, () => { refresh = controller.refresh(); }), "Refresh usage");
+    expect(controller.getSnapshot().loading).toBe(true);
+    await refresh;
+
+    expect(fetcher.mock.calls[1][0]).toBe(`${DOCKER_USAGE_PATH}/refresh`);
+    expect(fetcher.mock.calls[1][1]).toEqual({ cache: "no-store", method: "POST" });
+    const shown = renderController(controller);
+    expect(shown).toContain("$20.00");
+    expect(shown).not.toContain("Refreshing usage…");
+    controller.dispose();
+  });
+
+  it("aborts the mount read on disposal and discards its late result", async () => {
+    let resolve!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(
+      (_input, _init) => new Promise<Response>((done) => { resolve = done; }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const controller = new DockerUsageController();
+
+    const mounted = controller.mount();
+    const signal = fetcher.mock.calls[0][1]?.signal as AbortSignal;
+    expect(signal?.aborted).toBe(false);
+
+    controller.dispose();
+    expect(signal.aborted).toBe(true);
+
+    resolve(Response.json(usage()));
+    await mounted;
+    expect(controller.getSnapshot().usage).toBeNull();
+    expect(controller.getSnapshot().loading).toBe(true);
+  });
+
+  it("retains the last saved snapshot as stale when a refresh fails", async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(usage()))
+      .mockRejectedValueOnce(new Error("Docker Cloud billing could not be reached. Try Refresh."));
+    vi.stubGlobal("fetch", fetcher);
+    const controller = new DockerUsageController();
+    await controller.mount();
+
+    let refresh: Promise<void> | undefined;
+    click(panel(controller, () => { refresh = controller.refresh(); }), "Refresh usage");
+    await refresh;
+
+    expect(controller.getSnapshot().usage?.data?.recorded_usage).toBe(15.1647);
+    expect(controller.getSnapshot().error).toBe("Docker Cloud billing could not be reached. Try Refresh.");
+    expect(controller.getSnapshot().loading).toBe(false);
+    const shown = renderController(controller);
+    expect(shown).toContain("Stale · last successful values");
+    expect(shown).toContain('role="alert"');
+    expect(shown).toContain("could not be reached");
+    expect(shown).toContain("$15.16");
   });
 });
 

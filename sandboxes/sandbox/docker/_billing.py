@@ -10,6 +10,7 @@ the bounded summary the Dashboard shows. No state is persisted here.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 import json
 import urllib.error
@@ -43,18 +44,25 @@ def post_json(
         raise BillingError("Docker Cloud billing could not be reached. Try Refresh.") from None
 
 
-def _pick(mapping: Mapping[str, Any], *keys: str) -> Any:
-    for key in keys:
-        if key in mapping and mapping[key] is not None:
-            return mapping[key]
-    return None
-
-
 def _text(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
     cleaned = value.strip()
     return cleaned or None
+
+
+def _timestamp(value: Any) -> str | None:
+    """Validate an ISO instant with an offset and normalize it to UTC."""
+    cleaned = _text(value)
+    if cleaned is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(cleaned)
+    except (ValueError, OverflowError):
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -75,31 +83,31 @@ def _money(value: Any) -> float | None:
 
 
 def summarize_billing(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """Turn Docker's billing response into the bounded summary the Dashboard shows."""
-    bill = _pick(payload, "nextBill", "next_bill")
+    """Turn Docker's Connect billing response into the bounded summary the Dashboard shows."""
+    bill = payload.get("nextBill")
     if not isinstance(bill, Mapping):
         bill = {}
-    raw_balances = _pick(payload, "credits")
+    raw_balances = payload.get("credits")
     balances: list[dict[str, Any]] = []
     if isinstance(raw_balances, list):
-        for item in raw_balances[:20]:
+        for item in raw_balances:
             if not isinstance(item, Mapping):
                 continue
             balances.append(
                 {
-                    "balance_key": _text(_pick(item, "balanceKey", "balance_key")),
+                    "balance_key": _text(item.get("balanceKey")),
                     "name": _text(item.get("name")),
                     "remaining": _money(item.get("remaining")),
                     "currency": _text(item.get("currency")),
                 }
             )
     return {
-        "account_name": _text(_pick(payload, "accountName", "account_name")),
-        "currency": _text(_pick(bill, "currency")),
-        "recorded_usage": _money(_pick(bill, "usageTotal", "usage_total")),
-        "credits_applied": _money(_pick(bill, "creditsApplied", "credits_applied")),
-        "period_start": _text(_pick(bill, "periodStart", "period_start")),
-        "period_end": _text(_pick(bill, "periodEnd", "period_end")),
+        "account_name": _text(payload.get("accountName")),
+        "currency": _text(bill.get("currency")),
+        "recorded_usage": _money(bill.get("usageTotal")),
+        "credits_applied": _money(bill.get("creditsApplied")),
+        "period_start": _timestamp(bill.get("periodStart")),
+        "period_end": _timestamp(bill.get("periodEnd")),
         "credit_balances": balances,
     }
 

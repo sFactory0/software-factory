@@ -1,24 +1,42 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { DockerCreditBalance, DockerUsage } from "@dashboard/types";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { billingPeriod, billingUpdatedAt } from "@/lib/billing";
-import { loadDockerUsage, refreshDockerUsage } from "@/lib/docker-usage";
+import { DockerUsageController } from "@/lib/docker-usage";
 import { formatUsdCost } from "@/lib/format";
 
-function usageMoney(value: number | null | undefined, currency: string | null | undefined): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) return "Unavailable";
+function formatUsageAmount(value: number | null | undefined, currency: string | null | undefined): string | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
   if (!currency || currency.toUpperCase() === "USD") return formatUsdCost(value);
   const formatted = value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `${formatted} ${currency}`;
 }
 
 function UsageAmount({ value, currency }: { value: number | null | undefined; currency: string | null | undefined }) {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return <span className="text-sm">Unavailable</span>;
+  const formatted = formatUsageAmount(value, currency);
+  if (formatted === null) return <span className="text-sm">Unavailable</span>;
+  return <span className="font-mono text-xl font-semibold tabular-nums text-ink">{formatted}</span>;
+}
+
+function billingCycleLabel(start: string | null, end: string | null): string | null {
+  if (!start || !end) return null;
+  if (!Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end))) return null;
+  try {
+    return billingPeriod(start, end);
+  } catch {
+    return null;
   }
-  return <span className="font-mono text-xl font-semibold tabular-nums text-ink">{usageMoney(value, currency)}</span>;
+}
+
+function updatedAtLabel(timestamp: string | null | undefined): string | null {
+  if (!timestamp || !Number.isFinite(Date.parse(timestamp))) return null;
+  try {
+    return billingUpdatedAt(timestamp);
+  } catch {
+    return null;
+  }
 }
 
 function CreditBalances({ balances, currency }: { balances: DockerCreditBalance[]; currency: string | null }) {
@@ -52,7 +70,9 @@ export function DockerUsageView({ usage, loading, error, onRefresh }: {
   const data = usage?.data ?? null;
   const message = error ?? usage?.error ?? null;
   const stale = Boolean(data && (error || usage?.error));
-  const account = data?.account_name ?? usage?.account_name ?? "Docker account";
+  const account = usage?.account_name?.trim() || null;
+  const cycle = data ? billingCycleLabel(data.period_start, data.period_end) : null;
+  const updated = updatedAtLabel(usage?.refreshed_at);
 
   return (
     <section aria-label="Docker Cloud usage" aria-busy={loading} className="rounded-xl border border-hairline bg-surface-soft p-4 space-y-3 shadow-2xs">
@@ -98,8 +118,8 @@ export function DockerUsageView({ usage, loading, error, onRefresh }: {
         <article className="rounded-xl border border-hairline bg-surface-card p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="min-w-0">
-              <h3 className="font-semibold text-ink break-words">{account}</h3>
-              {account !== "Docker account" && <p className="text-muted">Docker account</p>}
+              <h3 className="font-semibold text-ink break-words">{account ?? "Docker account"}</h3>
+              {account && <p className="text-muted">Docker account</p>}
             </div>
             {stale && <span className="font-semibold text-warning">Stale · last successful values</span>}
           </div>
@@ -124,14 +144,14 @@ export function DockerUsageView({ usage, loading, error, onRefresh }: {
             </div>
           </dl>
           <p className="text-[11px] text-muted">
-            {data.period_start && data.period_end
-              ? `${billingPeriod(data.period_start, data.period_end)} · Usage recorded so far`
-              : "Billing cycle unavailable · Usage recorded so far"}
+            {cycle ? `${cycle} · Usage recorded so far` : "Billing cycle unavailable · Usage recorded so far"}
           </p>
           <p className="text-[11px] text-muted">
-            {usage?.refreshed_at
-              ? `Last updated ${billingUpdatedAt(usage.refreshed_at)}`
-              : "No successful Docker billing lookup yet"}
+            {updated
+              ? `Last updated ${updated}`
+              : usage?.refreshed_at
+                ? "Last updated unavailable"
+                : "No successful Docker billing lookup yet"}
           </p>
         </article>
       )}
@@ -140,39 +160,13 @@ export function DockerUsageView({ usage, loading, error, onRefresh }: {
 }
 
 export function DockerUsageCard() {
-  const [usage, setUsage] = useState<DockerUsage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [controller] = useState(() => new DockerUsageController());
+  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
 
   useEffect(() => {
-    const controller = new AbortController();
-    loadDockerUsage(controller.signal).then(
-      (next) => {
-        if (controller.signal.aborted) return;
-        setUsage(next);
-        setError(null);
-        setLoading(false);
-      },
-      (err) => {
-        if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : "Docker Cloud usage could not be read.");
-        setLoading(false);
-      },
-    );
-    return () => controller.abort();
-  }, []);
+    void controller.mount();
+    return () => controller.dispose();
+  }, [controller]);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setUsage(await refreshDockerUsage());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Docker Cloud usage refresh failed.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  return <DockerUsageView usage={usage} loading={loading} error={error} onRefresh={() => void refresh()} />;
+  return <DockerUsageView usage={state.usage} loading={state.loading} error={state.error} onRefresh={() => void controller.refresh()} />;
 }

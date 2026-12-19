@@ -8,14 +8,16 @@ export const DockerCreditBalanceSchema = z.object({
 });
 export type DockerCreditBalance = z.infer<typeof DockerCreditBalanceSchema>;
 
+const DockerTimestampSchema = z.string().datetime({ offset: true }).nullable().catch(null);
+
 /** Bounded account-wide summary returned by `GET /api/docker-usage`. */
 export const DockerUsageSummarySchema = z.object({
   account_name: z.string().nullable(),
   currency: z.string().nullable(),
   recorded_usage: z.number().finite().nonnegative().nullable(),
   credits_applied: z.number().finite().nonnegative().nullable(),
-  period_start: z.string().nullable(),
-  period_end: z.string().nullable(),
+  period_start: DockerTimestampSchema,
+  period_end: DockerTimestampSchema,
   credit_balances: z.array(DockerCreditBalanceSchema).default([]),
 });
 export type DockerUsageSummary = z.infer<typeof DockerUsageSummarySchema>;
@@ -25,8 +27,8 @@ export const DockerUsageSchema = z.object({
   account_name: z.string().nullable(),
   available: z.boolean(),
   data: DockerUsageSummarySchema.nullable(),
-  refreshed_at: z.string().nullable(),
-  attempted_at: z.string().nullable(),
+  refreshed_at: DockerTimestampSchema,
+  attempted_at: DockerTimestampSchema,
   error: z.string().nullable(),
 });
 export type DockerUsage = z.infer<typeof DockerUsageSchema>;
