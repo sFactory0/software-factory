@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -25,11 +26,15 @@ def _linked_worktree(root: Path) -> Path:
     return root
 
 
-def _installer(*, returncode: int = 0):
+def _installer(*, returncode: int = 0, output: str = ""):
     calls: list[list[str]] = []
 
-    def runner(argv, env):
+    def runner(argv, env, *, stdout=None):
         calls.append(list(argv))
+        if output:
+            assert stdout is not None
+            stdout.write(output)
+            stdout.flush()
         if returncode == 0:
             root = Path(argv[argv.index("--directory") + 1])
             for name in ("python", "python3", "pip", "pytest", "modal-sandbox"):
@@ -110,6 +115,83 @@ def test_a_worktree_venv_is_created_once_through_repo_bootstrap(tmp_path, monkey
     assert calls == [[str(bootstrap), "--directory", str(root), "--include", "python"]]
     assert worktree_venv.ensure_venv(root, "pytest", runner=runner) == target
     assert len(calls) == 1
+
+
+def test_bootstrap_output_is_forwarded_to_stderr_only(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("ENABLE_MODAL", "1")
+    root = _linked_worktree(tmp_path / "worktree")
+    (root / "requirements.txt").write_text("-e .\n", encoding="utf-8")
+    _executable(tmp_path / "bin" / "repo-bootstrap")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    progress = "repo-bootstrap: pnpm install\nchild package manager stdout\n"
+    runner, _ = _installer(output=progress)
+
+    assert worktree_venv.ensure_venv(root, "python3", runner=runner) is not None
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert progress in captured.err
+
+
+def test_the_resolver_keeps_bootstrap_output_off_wrapped_stdout(tmp_path):
+    root = _linked_worktree(tmp_path / "worktree")
+    (root / "requirements.txt").write_text("-e .\n", encoding="utf-8")
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    pnpm = binaries / "pnpm"
+    pnpm.write_text("#!/bin/sh\necho 'pnpm child stdout'\n", encoding="utf-8")
+    pnpm.chmod(0o755)
+    bootstrap = binaries / "repo-bootstrap"
+    bootstrap.write_text(
+        "#!/bin/sh\n"
+        'root=""\n'
+        'while [ "$#" -gt 0 ]; do\n'
+        '  case "$1" in\n'
+        '    --directory) root="$2"; shift 2 ;;\n'
+        "    *) shift ;;\n"
+        "  esac\n"
+        "done\n"
+        "echo 'repo-bootstrap: pnpm install'\n"
+        "pnpm install\n"
+        'mkdir -p "$root/.venv/bin"\n'
+        "for name in python python3 pip pytest modal-sandbox; do\n"
+        '  echo "#!/bin/sh" > "$root/.venv/bin/$name"\n'
+        '  chmod 0755 "$root/.venv/bin/$name"\n'
+        "done\n"
+        'echo "#!/bin/sh" > "$root/.venv/bin/python3"\n'
+        'echo "echo wrapped-command-stdout" >> "$root/.venv/bin/python3"\n'
+        'chmod 0755 "$root/.venv/bin/python3"\n',
+        encoding="utf-8",
+    )
+    bootstrap.chmod(0o755)
+    script = tmp_path / "run_resolver.py"
+    script.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(REPO_ROOT / 'sandboxes')!r})\n"
+        'sys.argv = ["python3"]\n'
+        "from shared import worktree_venv\n"
+        "raise SystemExit(worktree_venv.main([]))\n",
+        encoding="utf-8",
+    )
+    env = {
+        "ENABLE_MODAL": "1",
+        "PATH": f"{binaries}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "TMPDIR": str(tmp_path),
+    }
+
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "wrapped-command-stdout\n"
+    assert "repo-bootstrap: pnpm install" in result.stderr
+    assert "pnpm child stdout" in result.stderr
 
 
 def test_a_failed_creation_warns_and_falls_back(tmp_path, monkeypatch, capsys):
