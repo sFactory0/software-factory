@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {DECLARED_READS, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "./registry.mjs";
+import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "./registry.mjs";
 import {readMatcher} from "./graph.mjs";
 import {buildTestSuites} from "./suites.mjs";
 
@@ -73,6 +73,35 @@ test("declared reads name existing tests, and every pattern matches a repository
     assert.ok(fs.existsSync(path.join(repoRoot, item.test)), `${item.test} is declared but missing`);
     assert.ok(item.reads.length > 0, `${item.test} declares no reads`);
     assert.ok(item.reads.some((pattern) => existing.some(readMatcher(pattern))), `${item.test} declares no pattern that matches a repository file`);
+  }
+});
+
+test("explicit dependencies name existing tests and exact existing file paths", () => {
+  assert.ok(EXPLICIT_DEPENDENCIES.length > 0, "expected declared explicit dependencies");
+  const seen = new Set();
+  for (const item of EXPLICIT_DEPENDENCIES) {
+    assert.ok(!seen.has(item.test), `${item.test} is declared more than once`);
+    seen.add(item.test);
+    const testPath = path.join(repoRoot, item.test);
+    assert.ok(fs.existsSync(testPath) && fs.statSync(testPath).isFile(), `${item.test} is declared but missing`);
+    assert.ok(item.paths?.length > 0, `${item.test} declares no dependency paths`);
+    for (const dependency of item.paths) {
+      assert.ok(!/[*?]/.test(dependency), `${item.test} dependency ${dependency} must not be a glob`);
+      assert.ok(!dependency.endsWith("/"), `${item.test} dependency ${dependency} must be an exact file, not a directory`);
+      assert.ok(!path.isAbsolute(dependency), `${item.test} dependency ${dependency} must be repository-relative`);
+      const absolute = path.join(repoRoot, dependency);
+      assert.ok(fs.existsSync(absolute), `${item.test} dependency ${dependency} is missing`);
+      assert.ok(fs.statSync(absolute).isFile(), `${item.test} dependency ${dependency} must be a file`);
+    }
+  }
+  for (const [test, dependency] of [
+    ["sandboxes/tests/test_sandbox/test_t3_startup.py", "sandboxes/scripts/setup.sh"],
+    ["sandboxes/tests/test_sandbox/test_claude_runtime.py", "sandboxes/shared/startup.sh"],
+    ["sandboxes/tests/test_openshell/test_image.py", "sandboxes/shared/image/manifest.yaml"],
+    ["sandboxes/tests/test_openshell/test_image.py", "sandboxes/shared/openshell-startup.sh"],
+  ]) {
+    const entry = EXPLICIT_DEPENDENCIES.find((item) => item.test === test);
+    assert.ok(entry?.paths.includes(dependency), `${test} must declare ${dependency}`);
   }
 });
 

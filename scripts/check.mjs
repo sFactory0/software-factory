@@ -10,7 +10,7 @@
 import os from "node:os";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
-import {DECLARED_READS, developerChecks, PREREQUISITES, SUBSYSTEMS} from "./checks/registry.mjs";
+import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, PREREQUISITES, SUBSYSTEMS} from "./checks/registry.mjs";
 import {defaultProbes, prerequisiteCache, unmetPrerequisites} from "./checks/prerequisites.mjs";
 import {changedFiles, defaultBase, selectAffected} from "./checks/selection.mjs";
 import {formatResult, runChecks, selectChecks, tierSummary, UnknownSubsystemError, verdictFor} from "./checks/runner.mjs";
@@ -148,7 +148,7 @@ async function main(argv) {
       process.stderr.write(`${error.message}\n`);
       return FAILED_TO_RUN_EXIT;
     }
-    plan = selectAffected(checks, files, {repoRoot, declaredReads: DECLARED_READS});
+    plan = selectAffected(checks, files, {repoRoot, declaredReads: DECLARED_READS, explicitDependencies: EXPLICIT_DEPENDENCIES});
   }
   if (options.list) {
     listChecks(checks, {plan});

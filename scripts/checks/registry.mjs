@@ -73,6 +73,86 @@ export const DECLARED_READS = Object.freeze([
   },
 ]);
 
+/**
+ * Exact repository files that the environment image and sandbox startup use. They are explicit dependencies below
+ * because no import or literal shows the tests reading them (ADR 0187 amendment 2026-12-19).
+ */
+const ENVIRONMENT_IMAGE_PATHS = Object.freeze([
+  "sandboxes/scripts/setup.sh",
+  "sandboxes/shared/startup.sh",
+  "sandboxes/shared/startup.d/credentials/10-sops.sh",
+  "sandboxes/shared/startup.d/daemons/10-cloudflare-tunnel.sh",
+  "sandboxes/shared/startup.d/daemons/20-docker.sh",
+  "sandboxes/shared/startup.d/services/10-xfce-desktop.sh",
+  "sandboxes/shared/startup.d/services/20-t3-server.sh",
+  "sandboxes/shared/startup.d/tooling/10-t3-profile.sh",
+  "sandboxes/shared/startup.d/tooling/20-react-native.sh",
+  "sandboxes/shared/startup.d/tooling/30-modal.sh",
+  "sandboxes/shared/startup.d/tooling/40-browser.sh",
+  "sandboxes/shared/startup.d/tooling/50-t3-inspector.sh",
+  "sandboxes/shared/startup.d/tooling/60-cloudflare-inspector.sh",
+  "sandboxes/shared/startup.d/tooling/70-xfce-inspector.sh",
+  "sandboxes/shared/image/manifest.yaml",
+  "sandboxes/shared/openshell-startup.sh",
+  "sandboxes/shared/openshell-policy.yaml",
+]);
+
+/** Genuine environment-image and sandbox-startup tests. Unrelated shared.image consumers are not declared. */
+const ENVIRONMENT_IMAGE_TESTS = Object.freeze([
+  "sandboxes/tests/test_antigravity/test_client_constants.py",
+  "sandboxes/tests/test_antigravity_version_agreement.py",
+  "sandboxes/tests/test_default_timezone_pins.py",
+  "sandboxes/tests/test_docker/test_registry.py",
+  "sandboxes/tests/test_downloads.py",
+  "sandboxes/tests/test_ghcr_images.py",
+  "sandboxes/tests/test_issue_verification_tooling.py",
+  "sandboxes/tests/test_openshell/test_image.py",
+  "sandboxes/tests/test_openshell/test_launch_script.py",
+  "sandboxes/tests/test_openshell/test_policy.py",
+  "sandboxes/tests/test_sandbox/test_claude_runtime.py",
+  "sandboxes/tests/test_sandbox/test_cli_args.py",
+  "sandboxes/tests/test_sandbox/test_codex_runtime.py",
+  "sandboxes/tests/test_sandbox/test_config_and_staging.py",
+  "sandboxes/tests/test_sandbox/test_image_golden.py",
+  "sandboxes/tests/test_sandbox/test_image_layers_pin.py",
+  "sandboxes/tests/test_sandbox/test_image_layers_registry.py",
+  "sandboxes/tests/test_sandbox/test_image_manifest.py",
+  "sandboxes/tests/test_sandbox/test_image_run_commands_golden.py",
+  "sandboxes/tests/test_sandbox/test_image_tools.py",
+  "sandboxes/tests/test_sandbox/test_launch_options_registry.py",
+  "sandboxes/tests/test_sandbox/test_modal_image_precondition.py",
+  "sandboxes/tests/test_sandbox/test_sandbox_context.py",
+  "sandboxes/tests/test_sandbox/test_snapshot_tool_refresh.py",
+  "sandboxes/tests/test_sandbox/test_snapshots_startup.py",
+  "sandboxes/tests/test_sandbox/test_startup_dependencies.py",
+  "sandboxes/tests/test_sandbox/test_startup_dispatch.py",
+  "sandboxes/tests/test_sandbox/test_startup_in_image.py",
+  "sandboxes/tests/test_sandbox/test_startup_readiness.py",
+  "sandboxes/tests/test_sandbox/test_startup_split_proof.py",
+  "sandboxes/tests/test_sandbox/test_startup_stages.py",
+  "sandboxes/tests/test_sandbox/test_startup_usage_access.py",
+  "sandboxes/tests/test_sandbox/test_t3_image.py",
+  "sandboxes/tests/test_sandbox/test_t3_launch_ssh.py",
+  "sandboxes/tests/test_sandbox/test_t3_pair.py",
+  "sandboxes/tests/test_sandbox/test_t3_startup.py",
+  "sandboxes/tests/test_sandbox/test_t3_usage_layout.py",
+  "sandboxes/tests/test_sandbox/test_tooling_precedence.py",
+  "sandboxes/tests/test_sandbox/test_usage_access_writers.py",
+  "sandboxes/tests/test_sandbox/test_xfce.py",
+  "sandboxes/tests/test_staging_env/test_delivery_exclusion.py",
+  "sandboxes/tests/test_app_scaffolder/test_cli_workspace.py",
+  "sandboxes/tests/test_t3_version_agreement.py",
+]);
+
+/**
+ * Explicit exact-file dependencies that no import or path literal shows (ADR 0187 amendment 2026-12-19). Each entry
+ * names a test and the exact existing repository files it depends on; no directories or globs. The graph treats them
+ * as specific scanned dependencies, so they prevent widening, unlike DECLARED_READS repository sweeps.
+ */
+export const EXPLICIT_DEPENDENCIES = Object.freeze(
+  ENVIRONMENT_IMAGE_TESTS.map((test) => Object.freeze({test, paths: ENVIRONMENT_IMAGE_PATHS})),
+);
+
 /** What a check needs before it can run. Each key is probed once per run by prerequisites.mjs. */
 export const PREREQUISITES = Object.freeze({
   node: "Node.js 20 or newer",
