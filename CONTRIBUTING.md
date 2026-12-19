@@ -91,7 +91,7 @@ pnpm check --list
 pytest -n 0 sandboxes/tests/test_standards.py
 ```
 
-`pnpm check` prints the files or chains that selected each check, narrows Python and `scripts/` Node checks to affected test files, and widens a changed code file with no reached dependent test to its subsystem (or an unowned file to every check). The complete run (`pnpm check --all`) includes the Docker and native T3 integration checks when those tools are installed; a skipped test makes the check incomplete, not passed. `requirements.txt` includes `pytest-xdist`. The sandbox suite inside `pnpm check` uses four parallel workers; `pytest -n 0` runs serially for debugging, and `-n 2` lowers the worker count. Focused tests usually start faster with `-n 0`.
+`pnpm check` prints the files or chains that selected each check, narrows Python and `scripts/` Node checks to affected test files, and widens a changed code file with no reached dependent test to its subsystem (or an unowned file to every check). Agent-skill Markdown under `.agents/skills/` runs `docs:agent-skills` instead of every check. The complete run (`pnpm check --all`) includes the Docker and native T3 integration checks when those tools are installed; a skipped test makes the check incomplete, not passed. `requirements.txt` includes `pytest-xdist`. The sandbox suite inside `pnpm check` uses four parallel workers; `pytest -n 0` runs serially for debugging, and `-n 2` lowers the worker count. Focused tests usually start faster with `-n 0`.
 
 The manually dispatched docs CI workflow installs the documentation extras and runs the site build and reference contract checks, so missing Zensical cannot silently skip the build there.
 
