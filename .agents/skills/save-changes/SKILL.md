@@ -11,9 +11,10 @@ Land the work already in this worktree; no planning, implementation, or review.
 **Stop before committing or pushing if the branch changes `.github/workflows/`.**
 Inspect the branch's changes against `main` — committed, staged, unstaged, and
 untracked paths — for any file under `.github/workflows/`. If any changed path
-is a workflow file, stop and report that the sandbox GitHub App token lacks
-GitHub's `workflows` permission, so GitHub rejects pushes that create or update
-workflow files, and the operator must direct how those workflow files land.
+is a workflow file, stop and report that the one-repository installation token
+exchanged from the Launch Capability has no GitHub `workflows` permission, so
+GitHub rejects pushes that create or update workflow files, and the operator
+must direct how those workflow files land.
 Never retry with another credential, bypass this restriction, or silently drop
 the workflow changes.
 
