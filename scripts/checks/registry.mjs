@@ -73,8 +73,10 @@ export const PREREQUISITES = Object.freeze({
   "pnpm-12": "pnpm 12.25.1 through scripts/checks/pnpm12/pnpm, which needs npx (the first run downloads pnpm 12 from the npm registry)",
   "npm-11": "npm 11 on PATH (the App Template URL-install test)",
   docker: "a reachable Docker daemon (`docker info` succeeds)",
-  "python-venv": "the repository `.venv` with pytest and pytest-xdist (see readme.md, Verification and documentation)",
-  zensical: "the documentation builder in `.venv` (`pip install -e '.[docs]'` in `.venv`)",
+  "python-venv":
+    "the repository `.venv` with pytest and pytest-xdist (Development Sandbox worktree: `repo-bootstrap --include python`; contributor host: `python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt`)",
+  zensical:
+    "the documentation builder in `.venv` (Development Sandbox worktree: `repo-bootstrap --include python`; contributor host: `.venv/bin/python -m pip install -e '.[docs]'` after `python3 -m venv .venv` if `.venv` is missing)",
   "dashboard-dependencies": "Factory Dashboard dependencies (`pnpm install` at the repository root)",
   "dashboard-deployer-dependencies": "Deployment Dashboard dependencies (`pnpm install` at the repository root)",
   "resource-plane-dependencies": "Resource Plane dependencies (`pnpm install` at the repository root)",
