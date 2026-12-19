@@ -1,5 +1,7 @@
-"""Agent Feedback validation (contract section 2): strict shape, field rules and boundaries, the secret screen,
-and the twenty-report limit. Every refused batch persists nothing."""
+"""Agent Feedback validation: strict shape, field rules and boundaries, the secret screen, and the batch limit.
+
+Every refused batch reaches no GitHub create call.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +11,7 @@ from test_agent_feedback_support import (
     PR_URL_300,
     SECRET_SHAPES,
     clients,
-    count_rows,
+    feedback_github,
     feedback_token,
     provenance_body,
     report_body,
@@ -24,9 +26,10 @@ from test_agent_feedback_support import (
         pytest.param({"reports": [report_body(1, severity="high")]}, id="unknown-report-field"),
         pytest.param({"reports": [provenance_body(report_body(1), severity="high")]}, id="unknown-provenance-field"),
         pytest.param({"reports": [{k: v for k, v in report_body(1).items() if k != "impact"}]}, id="missing-impact"),
+        pytest.param({"reports": [report_body(1, idempotency_key="feedback-key-0001")]}, id="retired-key"),
     ],
 )
-def test_unknown_or_missing_fields_are_422(clients, feedback_token, tmp_path, body):
+def test_unknown_or_missing_fields_are_422(clients, feedback_token, feedback_github, body):
     _, sandbox = clients
 
     response = sandbox.post(
@@ -34,7 +37,7 @@ def test_unknown_or_missing_fields_are_422(clients, feedback_token, tmp_path, bo
     )
 
     assert response.status_code == 422, response.text
-    assert count_rows(tmp_path, "agent_feedback_reports") == 0
+    assert feedback_github.issues == []
 
 
 def test_a_provenance_without_an_implementation_summary_is_422(clients, feedback_token):
@@ -48,10 +51,6 @@ def test_a_provenance_without_an_implementation_summary_is_422(clients, feedback
 
 
 REJECTED_REPORTS = [
-    pytest.param({"idempotency_key": "short"}, id="key-too-short"),
-    pytest.param({"idempotency_key": "has space key"}, id="key-with-space"),
-    pytest.param({"idempotency_key": "-leading-dash"}, id="key-leading-dash"),
-    pytest.param({"idempotency_key": "feedback-key-0001\n"}, id="key-trailing-newline"),
     pytest.param({"type": "bug"}, id="unknown-type"),
     pytest.param({"category": "misc"}, id="unknown-category"),
     pytest.param({"title": ""}, id="title-empty"),
@@ -83,30 +82,29 @@ REJECTED_PROVENANCE = [
 
 
 @pytest.mark.parametrize("changes", REJECTED_REPORTS)
-def test_an_invalid_report_is_422_and_persists_nothing(clients, feedback_token, tmp_path, changes):
+def test_an_invalid_report_is_422_and_creates_no_issue(clients, feedback_token, feedback_github, changes):
     _, sandbox = clients
 
     response = submit(sandbox, report_body(1, **changes), token=feedback_token)
 
     assert response.status_code == 422, response.text
-    assert count_rows(tmp_path, "agent_feedback_reports") == 0
+    assert feedback_github.issues == []
 
 
 @pytest.mark.parametrize("changes", REJECTED_PROVENANCE)
-def test_an_invalid_provenance_is_422_and_persists_nothing(clients, feedback_token, tmp_path, changes):
+def test_an_invalid_provenance_is_422_and_creates_no_issue(clients, feedback_token, feedback_github, changes):
     _, sandbox = clients
 
     response = submit(sandbox, provenance_body(report_body(1), **changes), token=feedback_token)
 
     assert response.status_code == 422, response.text
-    assert count_rows(tmp_path, "agent_feedback_reports") == 0
+    assert feedback_github.issues == []
 
 
-def test_boundary_lengths_are_accepted(clients, feedback_token, tmp_path):
+def test_boundary_lengths_are_accepted(clients, feedback_token, feedback_github):
     _, sandbox = clients
     batch = [
-        report_body(1, idempotency_key="abcdefgh"),
-        report_body(2, idempotency_key="k" * 128),
+        report_body(1),
         report_body(
             3,
             title="t" * 160,
@@ -132,15 +130,12 @@ def test_boundary_lengths_are_accepted(clients, feedback_token, tmp_path):
     response = submit(sandbox, *batch, token=feedback_token)
 
     assert response.status_code == 200, response.text
-    assert [item["outcome"] for item in response.json()["accepted"]] == ["created"] * 4
-    assert count_rows(tmp_path, "agent_feedback_reports") == 4
-
-
-# Secret screen: refused text is a 422 that never echoes the secret.
+    assert len(response.json()["accepted"]) == 3
+    assert len(feedback_github.issues) == 3
 
 
 @pytest.mark.parametrize("shape", sorted(SECRET_SHAPES))
-def test_each_secret_shape_is_refused_in_an_observation(clients, feedback_token, tmp_path, shape):
+def test_each_secret_shape_is_refused_in_an_observation(clients, feedback_token, feedback_github, shape):
     _, sandbox = clients
     secret = SECRET_SHAPES[shape]
 
@@ -148,7 +143,7 @@ def test_each_secret_shape_is_refused_in_an_observation(clients, feedback_token,
 
     assert response.status_code == 422
     assert secret not in response.text
-    assert count_rows(tmp_path, "agent_feedback_reports") == 0
+    assert feedback_github.issues == []
 
 
 @pytest.mark.parametrize(
@@ -210,3 +205,30 @@ def test_ordinary_words_that_name_secrets_are_accepted(clients, feedback_token):
     response = submit(sandbox, report_body(1, observation=observation), token=feedback_token)
 
     assert response.status_code == 200, response.text
+
+
+def test_one_refused_report_creates_no_issue_from_its_batch(clients, feedback_token, feedback_github):
+    _, sandbox = clients
+
+    response = submit(
+        sandbox,
+        report_body(1),
+        report_body(2, evidence="token " + SECRET_SHAPES["github-token"]),
+        token=feedback_token,
+    )
+
+    assert response.status_code == 422, response.text
+    assert feedback_github.issues == []
+
+
+def test_a_batch_holds_at_most_twenty_reports(clients, feedback_token, feedback_github):
+    _, sandbox = clients
+    twenty = [report_body(index) for index in range(1, 21)]
+
+    accepted = submit(sandbox, *twenty, token=feedback_token)
+    assert accepted.status_code == 200
+    assert len(accepted.json()["accepted"]) == 20
+
+    refused = submit(sandbox, *[report_body(index) for index in range(101, 122)], token=feedback_token)
+    assert refused.status_code == 422
+    assert len(feedback_github.issues) == 20

@@ -1,6 +1,6 @@
 # Agent Feedback Reports Are Submitted Through a Sandbox Credential and Triaged in the Agent Feedback Inbox
 
-**Status**: Accepted; implemented in the repository on 2026-12-16, rollout pending the merge. Amends [ADR 0194](0194-sandbox-access-is-repository-scoped.md) decision 2 for the `agent-feedback` action only.
+**Status**: Superseded by [ADR 0222](0222-agent-feedback-api-files-github-issues.md) on 2026-12-19. Originally accepted and implemented in the repository on 2026-12-16, rollout pending the merge; it amended [ADR 0194](0194-sandbox-access-is-repository-scoped.md) decision 2 for the `agent-feedback` action only.
 
 Agents working in Development Sandboxes meet problems the factory could fix, and they have ideas the factory never sees: a CLI tool missing from the environment, changes rewritten by auto-formatting, context too thin or too full, slow tests, oversized uploads, and architectural friction. Those observations were lost when the session ended. This record adds a channel for them. An agent submits an Agent Feedback Report from its sandbox, the Factory Host stores it, and the operator triages it in the Factory Dashboard.
 

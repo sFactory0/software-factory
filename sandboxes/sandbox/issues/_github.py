@@ -126,17 +126,16 @@ class IssueGitHub:
                 break
         return sorted(wanted & available)
 
-    def create(self, draft: IssueDraft, labels):
+    def create_issue(self, repo, title, body, labels):
         result = self.request(
             "POST",
-            f"/repos/{draft.repo}/issues",
-            json={
-                "title": draft.title,
-                "body": publication_body(draft),
-                "labels": labels,
-            },
+            f"/repos/{repo}/issues",
+            json={"title": title, "body": body, "labels": labels},
         )
-        return self.validate_receipt(draft.repo, result)
+        return self.validate_receipt(repo, result)
+
+    def create(self, draft: IssueDraft, labels):
+        return self.create_issue(draft.repo, draft.title, publication_body(draft), labels)
 
     @staticmethod
     def validate_receipt(repo, issue):

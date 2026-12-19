@@ -39,10 +39,10 @@ Land the work already in this worktree; no planning, implementation, or review.
 
 6. **Feedback.** After a confirmed merge into `main`, submit the Agent Feedback
    batch collected during this run, as the `agent-feedback` skill
-   (`sandboxes/shared/skills/agent-feedback/SKILL.md`) describes. Submit an empty
-   batch when there is nothing to report, to confirm API access. Report each
-   receipt's `created_at_ist`, or the failure and the batch file path. A failed
-   submission never undoes the merge.
+   (`sandboxes/shared/skills/agent-feedback/SKILL.md`) describes. The API files
+   one GitHub issue per report. Report each created issue URL, or the failure
+   and the batch file path. Do not submit an empty batch. A failed submission
+   never undoes the merge.
 
-**Done when** the PR is merged and feedback is submitted or its failure is
+**Done when** the PR is merged and feedback is filed or its failure is
 reported, or the PR is open and left unmerged with its check state reported.
