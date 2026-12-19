@@ -31,7 +31,7 @@ export const SHARED_ROOT_DOCS = Object.freeze(["testing.md", "CONTRIBUTING.md", 
 export const SUBSYSTEM_ROOTS = Object.freeze({
   sandboxes: ["sandboxes/"],
   scripts: ["scripts/"],
-  docs: ["docs/", ".agents/", ...SHARED_ROOT_DOCS],
+  docs: ["docs/", ".agents/", "system-map/", ...SHARED_ROOT_DOCS],
   dashboard: ["dashboard/"],
   "dashboard-deployer": ["dashboard-deployer/"],
   "resource-plane": ["resource-plane/"],

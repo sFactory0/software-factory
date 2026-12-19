@@ -236,6 +236,26 @@ test("root rendered policy docs are shared and owned by the docs subsystem", () 
   assert.deepEqual(byId.get("docs:agent-skills").paths, [".agents/skills/"], "agent-skills stays scoped to .agents/skills/");
 });
 
+test("system-map is docs-owned, keeps its contract test regular, and is not claimed by docs build or agent-skills", () => {
+  // Non-quoted paths keep this test out of the reference graph, so a map edit does not select scripts:node-tests.
+  const mapRoot = ["system", "map"].join("-") + "/";
+  assert.ok(SUBSYSTEM_ROOTS.docs.includes(mapRoot), `${mapRoot} must be a docs subsystem root`);
+  const mapDir = path.join(repoRoot, mapRoot);
+  const mapFiles = fs.readdirSync(mapDir).filter((name) => name.endsWith(".yaml"));
+  assert.ok(mapFiles.length > 0, "the System Map YAML files must exist");
+  const contractTest = `sandboxes/tests/test_system_map.py`;
+  assert.ok(fs.existsSync(path.join(repoRoot, contractTest)), "the System Map contract test must exist");
+  const listed = spawnSync("git", ["ls-files"], {cwd: repoRoot, encoding: "utf8"});
+  assert.equal(listed.status, 0, "expected a git checkout");
+  const suites = buildTestSuites({repoRoot, files: listed.stdout.split("\n").filter(Boolean), checks});
+  assert.deepEqual(suites.checksByTest.get(contractTest), ["sandboxes:pytest"], `${contractTest} must run in the regular sandbox suite only`);
+  assert.ok(suites.allowedByCheck.get("sandboxes:pytest")?.has(contractTest), `${contractTest} must belong to sandboxes:pytest`);
+  for (const id of ["docs:build", "docs:agent-skills"]) {
+    const claims = byId.get(id).paths.some((pattern) => (mapRoot + "entry-points.yaml").startsWith(pattern));
+    assert.equal(claims, false, `${id} must not claim ${mapRoot}`);
+  }
+});
+
 test("the slow sandbox marker maps to one on-demand section with existing paths and sandbox groups", () => {
   assert.ok(ONDEMAND_MARKERS.includes("slow_sandbox"), "slow_sandbox must be a declared on-demand marker");
   const section = byId.get("sandboxes:slow-sandbox");

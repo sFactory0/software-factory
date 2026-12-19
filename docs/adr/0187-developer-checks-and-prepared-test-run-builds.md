@@ -195,3 +195,25 @@ Alternatives:
 
 Consequences: the default regular tier runs 4,039 collected sandbox tests and fits the 60 s budget; the 1,621 moved tests still run in `pnpm check --all`, and affected selection runs the matching on-demand section whenever a moved test or its reachable implementation changes. Marked tests are left out of `pnpm check --regular` but stay in `pnpm check`; complete-run coverage is preserved. `testing.md` now names `slow_sandbox` among the on-demand markers, and `readme.md` lists the slow sandbox section among the on-demand checks.
 
+
+## Amendment (2026-12-19): system-map/ edits belong to the docs subsystem
+
+Editing `system-map/entry-points.yaml` and `system-map/ui.yaml` widened affected selection to every check (16 checks, including the Docker-backed Resource Plane and App Template suites) because `system-map/` belonged to no subsystem and the map validator's read was declared rather than a scanned specific dependency ([issue #637](https://github.com/sFactory0/software-factory/issues/637)). Zensical does not read that directory.
+
+1. **`system-map/` is a docs subsystem root.** `SUBSYSTEM_ROOTS.docs` includes `system-map/`. `docs:build.paths` and `docs:agent-skills.paths` stay unchanged: Zensical builds `docs/` and `mkdocs.yml` without reading `system-map/`, and `docs:agent-skills` stays scoped to `.agents/skills/`.
+2. **Selection narrows to the reached contract and standards tests.** `DECLARED_READS` keeps `sandboxes/tests/test_system_map.py` reading `.`, and the graph and selection rules are unchanged. A changed `system-map/*.yaml` file is docs-owned, reaches `sandboxes/tests/test_system_map.py`, `sandboxes/tests/test_documentation_contracts.py` and `sandboxes/tests/test_standards.py`, and selects only `sandboxes:pytest` narrowed to those files. It does not widen, is not unowned or shared configuration, and selects no full check, `docs:build`, `docs:agent-skills`, dashboard, Resource Plane or App Template check. An unexpected `system-map/*.yaml` path behaves the same.
+3. **Conservative widening is unchanged.** Shared configuration still selects every check in full; a changed code file with no reached dependent test still widens to its subsystem; an unowned file with no specific dependency still widens to every check.
+
+Alternatives:
+
+- **Add a dedicated check for System Map YAML.** Rejected: `sandboxes/tests/test_system_map.py` already validates the map and runs in the regular `sandboxes:pytest` suite. A second check would duplicate its coverage and add check-tier and prerequisite maintenance.
+- **Map `system-map/` to `docs:build`.** Rejected: the Zensical build reads `docs/` and `mkdocs.yml`, not `system-map/`, so it would add an unrelated on-demand build without verifying the map.
+- **Treat declared reads as specific dependencies.** Rejected: `test_system_map.py` reads `.` and `test_standards.py` reads `**/*.py`; treating repository-wide scans as specific would suppress conservative widening for unreferenced code files and hide graph gaps. Giving `system-map/` docs ownership fixes this gap without weakening widening.
+
+Consequences: a system-map edit runs only the narrowed regular sandbox suite (System Map, documentation contract and standards tests), not the full or on-demand checks; changes to the check runner or its registry still need the complete run.
+
+Verification (2026-12-19):
+
+- `node --test scripts/checks/selection.test.mjs scripts/checks/registry.test.mjs`: 43 passed. The new selection case asserts an existing and a new `system-map/*.yaml` path is docs-owned, selects only narrowed `sandboxes:pytest` including `sandboxes/tests/test_system_map.py`, and has no widening, unowned or shared file or full check; the registry case asserts the docs root, existing map files and contract test, regular-only test membership, and that `docs:build` and `docs:agent-skills` paths do not claim `system-map/`.
+- `.venv/bin/python -m pytest -q -n 0 sandboxes/tests/test_system_map.py`: 66 passed in 2.48 s.
+- Selection for `system-map/entry-points.yaml`, `system-map/ui.yaml` and a new `system-map/new-section.yaml` each reported 1 of 16 checks selected: narrowed `sandboxes:pytest` with `sandboxes/tests/test_documentation_contracts.py`, `sandboxes/tests/test_standards.py` and `sandboxes/tests/test_system_map.py`; no widened, unowned or shared file and no `docs:build`, Resource Plane or App Template check.
