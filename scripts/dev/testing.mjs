@@ -42,7 +42,7 @@ export function testingWorkerPlan({env, dataDir, backendUrl, login, probe = defa
       FFMPEG_PATH: env.FFMPEG_PATH || "ffmpeg",
       CHROME_PATH: chrome,
       FACTORY_AUTOMATION_BASE_IMAGE: env.FACTORY_AUTOMATION_BASE_IMAGE || "factory-automation-runtime:local",
-      ...pick("DOCKER_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GH_ORG_NAME", "GH_ORG", "OPENCODE_GO_API_KEY"),
+      ...pick("DOCKER_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GH_ORG_NAME", "OPENCODE_GO_API_KEY"),
     },
   };
 }

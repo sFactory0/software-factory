@@ -94,7 +94,7 @@ export function parseOptions(argv, env = process.env) {
     }
   }
   if (!options.repo) {
-    const org = env.GH_ORG_NAME || env.GH_ORG;
+    const org = env.GH_ORG_NAME;
     if (!org) throw new OptionError("Set --repo owner/name or GH_ORG_NAME for the fixture repository.");
     options.repo = `${org}/automation-e2e-fixture`;
   }

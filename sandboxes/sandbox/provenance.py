@@ -41,7 +41,7 @@ def is_factory_repository(
 
 def factory_repository_identity(owner: str | None = None) -> str | None:
     """The configured Factory repository identity; no owner means no Factory privileges."""
-    configured = (owner or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or "").strip()
+    configured = (owner or os.environ.get("GH_ORG_NAME") or "").strip()
     return qualify_repository(configured, FACTORY_REPOSITORY_NAME)
 
 

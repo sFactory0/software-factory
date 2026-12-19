@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from sandbox.provenance import (
+    factory_repository_identity,
     resolve_host_git_identity,
     resolve_host_software_factory_provenance,
     resolve_launch_repository,
@@ -225,6 +226,12 @@ class TestLaunchRepositoryResolution(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn("GH_ORG_NAME is not set", message)
         self.assertNotIn("GitHub Organization", message)
+
+    def test_factory_repository_identity_reads_only_gh_org_name_from_env(self):
+        with patch.dict(os.environ, {"GH_ORG": "legacy-org"}, clear=True):
+            self.assertIsNone(factory_repository_identity())
+        with patch.dict(os.environ, {"GH_ORG": "legacy-org", "GH_ORG_NAME": "acme"}, clear=True):
+            self.assertEqual(factory_repository_identity(), "acme/software-factory")
 
 
 if __name__ == "__main__":

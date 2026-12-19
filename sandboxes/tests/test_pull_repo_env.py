@@ -1,6 +1,7 @@
 """Unit tests for the pull_repo_env script."""
 
 from io import StringIO
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -70,6 +71,28 @@ class TestPullRepoEnv(unittest.TestCase):
         )
         self.assertEqual(res, "DECRYPTED")
         mock_decrypt.assert_called_once_with("CIPHERTEXT", age_private_key="AGE-TEST-KEY", target_filename="custom.pem")
+
+    @patch("scripts.pull_repo_env.fetch_vault_env_bundle")
+    def test_pull_repo_env_ignores_the_retired_gh_org_alias(self, mock_fetch_bundle):
+        mock_fetch_bundle.return_value = {"files": {"default.env": "API_KEY=123\n"}}
+        with patch.dict(os.environ, {"GH_ORG": "legacy-org", "GH_ORG_NAME": ""}, clear=False):
+            success = pull_repo_env(
+                repo_name="my-app",
+                dest_file=self.repo_dir / ".env",
+                gh_token="ghp_test",
+            )
+        self.assertTrue(success)
+        self.assertEqual(mock_fetch_bundle.call_args.kwargs["org_name"], "")
+        mock_fetch_bundle.reset_mock()
+
+        with patch.dict(os.environ, {"GH_ORG": "legacy-org", "GH_ORG_NAME": "acme"}, clear=False):
+            success = pull_repo_env(
+                repo_name="my-app",
+                dest_file=self.repo_dir / ".env2",
+                gh_token="ghp_test",
+            )
+        self.assertTrue(success)
+        self.assertEqual(mock_fetch_bundle.call_args.kwargs["org_name"], "acme")
 
     @patch("scripts.pull_repo_env.fetch_vault_env_bundle")
     def test_pull_repo_env_success_preserves_quotes_and_comments(self, mock_fetch_bundle):

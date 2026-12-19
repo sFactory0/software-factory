@@ -86,6 +86,10 @@ describe("automation e2e options", () => {
     expect(() => parseOptions([], {})).toThrow(/GH_ORG_NAME/);
   });
 
+  it("rejects the retired GH_ORG alias as the configured organization", () => {
+    expect(() => parseOptions([], {GH_ORG: "acme"})).toThrow(/GH_ORG_NAME/);
+  });
+
   it("accepts the separator pnpm passes to npm scripts", () => {
     const options = parseOptions(["--", "--timeout-minutes", "12"], {GH_ORG_NAME: "acme"});
     expect(options.timeoutMinutes).toBe(12);

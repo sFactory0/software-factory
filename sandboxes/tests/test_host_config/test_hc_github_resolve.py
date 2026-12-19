@@ -46,7 +46,29 @@ def test_off_the_host_the_environment_then_the_dotenv_is_read(monkeypatch):
     monkeypatch.delenv("GH_TOKEN")
     monkeypatch.delenv("GH_ORG_NAME")
     assert env_store.resolve_gh_token(extra={"GITHUB_TOKEN": OTHER}) == OTHER
-    assert env_store.resolve_gh_org(extra={"GH_ORG": "from-dotenv"}) == "from-dotenv"
+    assert env_store.resolve_gh_org(extra={"GH_ORG": "from-dotenv"}) is None
+    assert env_store.resolve_gh_org(extra={"GH_ORG_NAME": "from-dotenv"}) == "from-dotenv"
+
+
+def test_the_retired_gh_org_environment_variable_is_ignored(monkeypatch):
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    monkeypatch.setenv("GH_ORG", "legacy-org")
+    monkeypatch.delenv("GH_ORG_NAME", raising=False)
+    assert env_store.resolve_gh_org() is None
+    assert default_org() == ""
+    monkeypatch.setenv("GH_ORG_NAME", "acme")
+    assert env_store.resolve_gh_org() == "acme"
+
+
+def test_factory_repository_identity_requires_gh_org_name(monkeypatch):
+    from sandbox.provenance import factory_repository_identity
+
+    monkeypatch.setenv("GH_ORG", "legacy-org")
+    monkeypatch.delenv("GH_ORG_NAME", raising=False)
+    assert factory_repository_identity() is None
+    monkeypatch.setenv("GH_ORG_NAME", "acme")
+    assert factory_repository_identity() == "acme/software-factory"
+    assert factory_repository_identity("explicit") == "explicit/software-factory"
 
 
 def test_the_repository_catalog_uses_the_connection_token_and_organization(host, monkeypatch):
@@ -116,17 +138,32 @@ def test_scratchpad_and_issues_resolve_the_connection_and_explain_a_gap(host, mo
 
 def test_sandboxes_launched_from_a_host_never_receive_a_broad_github_token_or_org(host, tmp_path):
     dotenv = tmp_path / ".env"
-    dotenv.write_text(f"GH_TOKEN={OTHER}\nGH_ORG_NAME=old-dotenv-org\nEXA_API_KEY=exa\n")
+    dotenv.write_text(f"GH_TOKEN={OTHER}\nGH_ORG_NAME=old-dotenv-org\nGH_ORG=legacy-org\nEXA_API_KEY=exa\n")
     data = build_sandbox_secrets(dotenv, host_config=True).env
     assert "GH_TOKEN" not in data and "GITHUB_TOKEN" not in data and "GH_ORG_NAME" not in data
+    assert "GH_ORG" not in data
 
 
 def test_local_cli_launches_also_do_not_receive_a_broad_github_token(host, tmp_path):
     dotenv = tmp_path / ".env"
-    dotenv.write_text(f"GH_TOKEN={OTHER}\nGH_ORG_NAME=old-dotenv-org\nEXA_API_KEY=exa\n")
+    dotenv.write_text(f"GH_TOKEN={OTHER}\nGH_ORG_NAME=old-dotenv-org\nGH_ORG=legacy-org\nEXA_API_KEY=exa\n")
     data = build_sandbox_secrets(dotenv).env
-    assert "GH_TOKEN" not in data and "GH_ORG_NAME" not in data
+    assert "GH_TOKEN" not in data and "GH_ORG_NAME" not in data and "GH_ORG" not in data
     assert data["EXA_API_KEY"] == "exa"
+
+
+def test_dotenv_factory_repository_scope_requires_gh_org_name(tmp_path, monkeypatch):
+    from connection_support import AGE_KEY
+
+    monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(f"GH_ORG=legacy-org\nSOPS_AGE_KEY={AGE_KEY}\n")
+    legacy = build_sandbox_secrets(dotenv, target_repository_name="legacy-org/software-factory").env
+    assert "SOPS_AGE_KEY" not in legacy
+    dotenv.write_text(f"GH_ORG_NAME=acme\nSOPS_AGE_KEY={AGE_KEY}\n")
+    configured = build_sandbox_secrets(dotenv, target_repository_name="acme/software-factory").env
+    assert configured["SOPS_AGE_KEY"] == AGE_KEY
 
 
 def test_the_overlay_leaves_the_environment_alone_off_the_host(monkeypatch):
