@@ -22,6 +22,8 @@ from issue_implementation_support import (
     settings_task,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def setup(tmp_path):
     remote, work, first = remote_with_main(tmp_path)

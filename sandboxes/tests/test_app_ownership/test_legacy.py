@@ -8,6 +8,8 @@ import pytest
 
 from sandbox.app_deploy import deploy_app, teardown_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.mark.parametrize("operation", ["deploy", "down"])
 def test_legacy_app_with_matching_container_is_adopted(apps, operation):

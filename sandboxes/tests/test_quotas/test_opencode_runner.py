@@ -10,6 +10,9 @@ from sandbox.quotas import _leases, _models, _opencode, _runner
 from sandbox.quotas._models import QuotaState
 from sandbox.quotas._policy import NoPingPeriod, PingSettings, QuotaPolicy
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 FUTURE = (NOW + timedelta(hours=5)).isoformat()
 IST_0230 = datetime(2026, 11, 27, 21, 0, tzinfo=timezone.utc)  # Inside the default No-ping Period.
 CARD = "card-opencode"  # A stand-in Provider Account id for reservation calls.

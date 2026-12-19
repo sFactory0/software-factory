@@ -10,6 +10,9 @@ from sandbox.projects import _routes
 from sandbox.projects._manifest import ProjectManifest, ProjectManifestError
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 MANIFEST = ProjectManifest(
     1,
     {

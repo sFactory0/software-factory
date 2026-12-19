@@ -19,7 +19,12 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
+import pytest
+
 from scripts.local_dev_login import main
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 EMAIL = "local-dev@example.test"
 PASSWORD = "test-password-123"

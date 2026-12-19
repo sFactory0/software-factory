@@ -4,8 +4,12 @@ import os
 import shutil
 from unittest.mock import patch
 
+import pytest
+
 from sandbox import dashboard_deploy, dashboard_stack_deploy
 from sandbox.caddy_deploy import setup_reverse_proxy
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_dashboard_ingress_uses_selected_checkout_outside_worker_source(ingress, monkeypatch):

@@ -10,6 +10,9 @@ from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.web import app
 from sandbox.writing_model._settings import DEFAULT_WORK_ON_ISSUES_TEMPLATE, WORK_ON_ISSUES_MAX_LENGTH
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 MODEL = "antigravity-hydrogen"
 
 

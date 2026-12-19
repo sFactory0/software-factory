@@ -17,6 +17,9 @@ from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
 from startup_support import inlined_startup
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 SANDBOXES = Path(__file__).resolve().parents[2]
 
 

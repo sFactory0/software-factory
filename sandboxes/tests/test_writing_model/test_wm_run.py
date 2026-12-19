@@ -21,6 +21,9 @@ from sandbox.writing_model import WritingModelUnavailable, run_writing_json
 from sandbox.writing_model import _opencode, _run
 from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID, ANTIGRAVITY_CLIENT_SECRET
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 PAYLOAD = {"kind": "bug", "title": "Title", "body": "Body", "questions": []}
 CODEX_FILES = {"auth.json": b'{"tokens":{"access_token":"synthetic-codex"}}'}
 CLAUDE_FILES = {

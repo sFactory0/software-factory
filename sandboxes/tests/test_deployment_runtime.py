@@ -19,6 +19,9 @@ from sandbox.deployments._runtime import DeploymentRuntime
 from sandbox.deployments._source import _git
 from sandbox.host_key import HostKeyError
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 COMMIT = "a" * 40
 OLD_COMMIT = "b" * 40
 

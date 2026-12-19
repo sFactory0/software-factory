@@ -15,6 +15,8 @@ from sandbox.app_scaffolder import CloudWiringOptions, wire_cloud_resources
 from sandbox.app_scaffolder._github import ensure_github_repo_and_push_details
 from scripts.create_app import create_parser, _resolve_options, main as create_app_main
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _repo_root() -> Path:
     return Path(__file__).resolve().parents[3]

@@ -14,6 +14,9 @@ from sandbox.host_key._known_hosts import lines_for
 from sandbox.infra_deploy import resolve_vps_ssh_config
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 HOST = "factory.example.com"
 KEYS = [ScannedKey("ssh-ed25519", base64.b64encode(b"\x00\x00\x00\x0bssh-ed25519" + b"x" * 32).decode())]
 PRIVATE_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nZmFrZQ==\n-----END OPENSSH PRIVATE KEY-----\n"

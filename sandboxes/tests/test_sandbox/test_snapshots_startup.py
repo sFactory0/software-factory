@@ -4,7 +4,11 @@ import json
 from pathlib import Path
 import subprocess
 import unittest
+import pytest
+
 from startup_support import inlined_startup
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestStartupScriptResume(unittest.TestCase):

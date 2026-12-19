@@ -11,7 +11,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
+import pytest
+
 from sandbox.trusted_devices._bundle import installer_script
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 INSTALLER = Path(__file__).parents[2] / "sandbox" / "trusted_devices" / "installer.sh"
 

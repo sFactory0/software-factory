@@ -21,6 +21,8 @@ from sandbox.openshell._image import (
     published_tag,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_dockerfile_is_the_one_shared_environment_for_both_backends():
     text = dockerfile(layers=("t3_opencode", "browser", "t3_runtime", "modal_tooling"))

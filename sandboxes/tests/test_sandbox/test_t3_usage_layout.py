@@ -12,10 +12,14 @@ import time
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from sandbox.launch_options._effects import LaunchEffects
 from sandbox.launch_options._hooks import t3_persistence
 from shared.t3_usage_layout import compact, sandbox_name
 from shared.t3_usage_sync import T3UsageSync, main as sync_main
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _t3_row(
