@@ -190,7 +190,7 @@ entries:
   - id: github-organization-connection
     name: GitHub Organization Connection
     kind: http-api
-    summary: "The per-Factory GitHub App organization connection routes and runtime provider: App Manifest/install callbacks, manual credential import verification, connection status/error/pending-cleanup state, and short-lived installation tokens with Metadata read and Contents/Workflows/Issues/Pull requests read/write."
+    summary: "The per-Factory GitHub App organization connection routes and runtime provider: App Manifest/install callbacks, manual credential import verification, connection status/error/pending-cleanup state, and short-lived installation tokens with Metadata read and Contents/Actions/Workflows/Issues/Pull requests read/write; Actions write supports manual workflow dispatch only while repository workflows stay manual-dispatch only."
     code: ["sandboxes/sandbox/github_app/"]
     docs: ["docs/guides/control-plane.md", "docs/guides/cli.md", "docs/reference/credentials.md"]
     adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220"]

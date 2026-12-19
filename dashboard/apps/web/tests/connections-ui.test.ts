@@ -59,7 +59,9 @@ const githubView = (state: GitHubConnectionView["state"]): GitHubConnectionView 
     app_slug: state === "connected" ? "sf-app" : null,
     installation_id: state === "connected" ? "456" : null,
     repository_selection: state === "connected" ? "selected" : null,
-    permissions: state === "connected" ? { metadata: "read", contents: "write" } : {},
+    permissions: state === "connected"
+      ? { metadata: "read", contents: "write", actions: "write", workflows: "write", issues: "write", pull_requests: "write" }
+      : {},
     repositories_count: state === "connected" ? 5 : null,
     verified_at: state === "connected" ? "2026-12-16T10:00:00Z" : null,
     error: state === "error" ? "Reconnect the GitHub App." : null,
@@ -162,6 +164,8 @@ describe("Connections section", () => {
     expect(html).toContain('data-github-connection-org="acme"');
     expect(html).toContain("Selected repositories (5 repositories)");
     expect(html).toContain("Contents: Read and write");
+    expect(html).toContain("Actions: Read and write");
+    expect(html).toContain("Actions write is used only for manual workflow dispatch");
     expect(control(html, "github-connection-verify")).not.toBe("");
     expect(control(html, "github-connection-reconnect")).not.toBe("");
     expect(control(html, "github-connection-remove")).not.toBe("");

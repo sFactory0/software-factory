@@ -38,6 +38,7 @@ DETAILS = {
     "permissions": {
         "metadata": "read",
         "contents": "write",
+        "actions": "write",
         "workflows": "write",
         "issues": "write",
         "pull_requests": "write",
@@ -115,7 +116,7 @@ def test_manifest_flow_creates_install_flow_verifies_and_saves_without_returning
     assert manifest["redirect_url"] == "https://factory.example.com/api/github-app/connection/callback"
     assert manifest["default_permissions"] == RUNTIME_PERMISSIONS
     assert set(manifest["default_permissions"]) == {
-        "metadata", "contents", "workflows", "issues", "pull_requests",
+        "metadata", "contents", "actions", "workflows", "issues", "pull_requests",
     }
     assert all(value == "read" for key, value in manifest["default_permissions"].items() if key == "metadata")
     assert all(value == "write" for key, value in manifest["default_permissions"].items() if key != "metadata")
@@ -172,6 +173,8 @@ def test_installation_details_refuse_suspended_and_under_permissioned_apps():
         validate_installation_details(dict(DETAILS, suspended_at="2026-12-16T00:00:00Z"))
     with pytest.raises(GitHubAppError, match="missing required permissions"):
         validate_installation_details(dict(DETAILS, permissions=dict(DETAILS["permissions"], contents="read", issues="read")))
+    with pytest.raises(GitHubAppError, match=r"Actions \(write\)"):
+        validate_installation_details(dict(DETAILS, permissions=dict(DETAILS["permissions"], actions="read")))
     with pytest.raises(GitHubAppError, match="missing required permissions"):
         validate_installation_details(dict(DETAILS, permissions={"metadata": "read"}))
     with pytest.raises(GitHubAppError, match="repository selection"):

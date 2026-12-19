@@ -25,7 +25,7 @@ The repository's workflows used to start automatically: package tests on pull re
 ## Consequences
 
 - Pull requests have no automatic checks. Branch protection must not require a workflow status check that no longer runs; the agent records the manual run in the pull request.
-- The agent or operator needs Actions write permission to dispatch a workflow.
+- The agent or operator needs Actions write permission to dispatch a workflow. The GitHub Organization Connection's runtime and sandbox installation tokens carry Actions write for manual dispatch, while every workflow remains `workflow_dispatch`-only and the trigger test remains the guardrail against automatic runs (ADR 0219).
 - A forgotten package run can let a package regression reach `main`. The trigger test cannot prove a run happened, so the pull request evidence must name the manual run.
 - The release tag must exist before dispatch; `actions/checkout` fails early if it does not. The release job still refuses to replace an existing release or asset.
 - Manual dispatch is available only after the workflow exists on the default branch. A new workflow therefore needs one merge before it can be started from another branch.

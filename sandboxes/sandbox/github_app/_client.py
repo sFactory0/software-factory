@@ -17,11 +17,13 @@ import httpx
 GITHUB_API = "https://api.github.com"
 API_VERSION = "2022-11-28"
 ACCEPT = "application/vnd.github+json"
-# A sandbox token reaches one repository: its code, workflow files, issues and pull requests
-# (ADR 0202, amended 2026-12-19). Repository workflows run only by manual dispatch (ADR 0179);
-# administration and the App's other permissions are never requested for a sandbox.
+# A sandbox token reaches one repository: its code, workflow files, manual workflow dispatches,
+# issues and pull requests (ADR 0202, amended 2026-12-19). Repository workflows run only by
+# manual dispatch (ADR 0179); no automatic trigger or dispatch is authorized, and administration
+# and the App's other permissions are never requested for a sandbox.
 SANDBOX_PERMISSIONS = {
     "contents": "write",
+    "actions": "write",
     "workflows": "write",
     "issues": "write",
     "pull_requests": "write",
@@ -30,14 +32,18 @@ SANDBOX_PERMISSIONS = {
 RUNTIME_PERMISSIONS = {
     "metadata": "read",
     "contents": "write",
+    "actions": "write",
     "workflows": "write",
     "issues": "write",
     "pull_requests": "write",
 }
-REQUIRED_PERMISSION_LEVELS = {"contents": "write", "workflows": "write", "issues": "write", "pull_requests": "write"}
+REQUIRED_PERMISSION_LEVELS = {
+    "contents": "write", "actions": "write", "workflows": "write", "issues": "write", "pull_requests": "write",
+}
 _LEVELS = {"read": 1, "write": 2, "admin": 3}
 _PERMISSION_LABELS = {
-    "contents": "Contents", "workflows": "Workflows", "issues": "Issues", "pull_requests": "Pull requests",
+    "contents": "Contents", "actions": "Actions", "workflows": "Workflows", "issues": "Issues",
+    "pull_requests": "Pull requests",
 }
 
 
