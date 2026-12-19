@@ -1,4 +1,4 @@
-import {afterEach, beforeEach, describe, expect, it} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {mkdir, mkdtemp, rm, stat, symlink, writeFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -160,12 +160,18 @@ function fakeApi(overrides: Partial<Record<"heartbeat" | "finish", Call>> = {}) 
 // A fake suite that writes its artifacts into the durable report directory it was given, as the real suite does.
 // The fake returns a partial report, as a test double may; the executor only reads outcome, unwound and failures.
 type RunSuite = NonNullable<Parameters<typeof executeRun>[0]["runSuite"]>;
-function fakeSuite(outcome: string, files: string[], {unwound = true, waitForAbort = false} = {}): RunSuite {
+function fakeSuite(outcome: string, files: string[], {unwound = true, waitForAbort = false, onWaiting = () => {}} = {}): RunSuite {
   return (async (args: unknown) => {
     const {options, signal} = args as {options: {reportDir: string}; signal: AbortSignal};
     await mkdir(options.reportDir, {recursive: true});
     for (const file of files) await writeFile(path.join(options.reportDir, file), "data");
-    if (waitForAbort) await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), {once: true}));
+    if (waitForAbort) {
+      await new Promise<void>((resolve) => {
+        onWaiting();
+        if (signal.aborted) resolve();
+        else signal.addEventListener("abort", () => resolve(), {once: true});
+      });
+    }
     const finalOutcome = signal.aborted ? "cancelled" : outcome;
     return {outcome: finalOutcome, unwound, report: {outcome: finalOutcome, stages: [{id: "browser-journey", status: "passed"}], failures: []}};
   }) as unknown as RunSuite;
@@ -197,9 +203,19 @@ describe("Testing Worker run execution", () => {
         return {cancel_requested: beats >= 1};
       },
     });
-    const result = await executeRun({run, config: config(), api, env: {GH_ORG_NAME: "example"}, repoRoot: "/x", runSuite: fakeSuite("passed", ["report.json"], {waitForAbort: true}), heartbeatSeconds: 0.01});
-    expect(result.outcome).toBe("cancelled");
-    expect(calls.finish[0]).toMatchObject({outcome: "cancelled"});
+    let suiteWaiting!: () => void;
+    const waiting = new Promise<void>((resolve) => { suiteWaiting = resolve; });
+    vi.useFakeTimers();
+    try {
+      const pending = executeRun({run, config: config(), api, env: {GH_ORG_NAME: "example"}, repoRoot: "/x", runSuite: fakeSuite("passed", ["report.json"], {waitForAbort: true, onWaiting: suiteWaiting}), heartbeatSeconds: 0.01});
+      await waiting;
+      await vi.advanceTimersByTimeAsync(10);
+      const result = await pending;
+      expect(result.outcome).toBe("cancelled");
+      expect(calls.finish[0]).toMatchObject({outcome: "cancelled"});
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops and reports nothing when the lease has been taken by another owner", async () => {
@@ -209,9 +225,19 @@ describe("Testing Worker run execution", () => {
         throw error;
       },
     });
-    const result = await executeRun({run, config: config(), api, env: {GH_ORG_NAME: "example"}, repoRoot: "/x", runSuite: fakeSuite("passed", ["report.json", "video.mp4"], {waitForAbort: true}), heartbeatSeconds: 0.01});
-    expect(result.finished).toBe(false);
-    expect(calls.finish).toHaveLength(0);
+    let suiteWaiting!: () => void;
+    const waiting = new Promise<void>((resolve) => { suiteWaiting = resolve; });
+    vi.useFakeTimers();
+    try {
+      const pending = executeRun({run, config: config(), api, env: {GH_ORG_NAME: "example"}, repoRoot: "/x", runSuite: fakeSuite("passed", ["report.json", "video.mp4"], {waitForAbort: true, onWaiting: suiteWaiting}), heartbeatSeconds: 0.01});
+      await waiting;
+      await vi.advanceTimersByTimeAsync(10);
+      const result = await pending;
+      expect(result.finished).toBe(false);
+      expect(calls.finish).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the temporary state when the suite could not be confirmed unwound", async () => {
