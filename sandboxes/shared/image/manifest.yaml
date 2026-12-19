@@ -17,6 +17,8 @@ versions:
   ruff: "0.17.6"
   sops: "v3.13.3"
   yq: "v4.54.3"
+  gh_version: "2.97.0"
+  gh_sha256: "a2c9b8497e1f85b1ad0dfcb78b5a622e098801b8e461e459e88e1ee12f018112"
   t3_version: "0.1.15"
   t3_sha256: "ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4"
   codex_version: "0.171.0"
@@ -40,7 +42,6 @@ base:
   apt:
     - curl
     - git
-    - gh
     - htop
     - jq
     - openssh-server
@@ -124,6 +125,17 @@ base:
       asset: yq_linux_amd64
       destination: /usr/local/bin/yq
       chmod: true
+    # GitHub CLI official release, checksum-verified before installing (ADR 0039).
+    - kind: template
+      command: curl -fsSL {{ gh_tar_url }} -o /tmp/gh_{{ gh_version }}_linux_amd64.tar.gz
+    - kind: template
+      command: echo '{{ gh_sha256 }}  /tmp/gh_{{ gh_version }}_linux_amd64.tar.gz' | sha256sum -c -
+    - kind: template
+      command: tar -xzf /tmp/gh_{{ gh_version }}_linux_amd64.tar.gz -C /tmp
+    - kind: template
+      command: install -D -m 0755 /tmp/gh_{{ gh_version }}_linux_amd64/bin/gh /usr/bin/gh
+    - kind: template
+      command: rm -rf /tmp/gh_{{ gh_version }}_linux_amd64 /tmp/gh_{{ gh_version }}_linux_amd64.tar.gz
     - kind: uv
       install_dir: /usr/local/bin
     - kind: uv_tool
@@ -172,7 +184,7 @@ base:
       source: shared/factory_github_access.py
       install: /usr/local/bin/factory_github_access.py
       chmod: group
-    # `gh` resolves here before /usr/bin/gh (PATH order); the wrapper execs the apt binary with a launch token.
+    # `gh` resolves here before /usr/bin/gh (PATH order); the wrapper execs the pinned official release binary with a launch token.
     - name: gh
       source: shared/factory_gh.py
       install: /usr/local/bin/gh

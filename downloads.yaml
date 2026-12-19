@@ -68,6 +68,19 @@ resources:
       local build is needed and this official URL is slow, use parallel range
       requests against it and verify the checksum; never a mirror.
 
+  - id: gh-cli
+    kind: archive
+    name: GitHub CLI 2.97.0 Linux amd64
+    url: https://github.com/cli/cli/releases/download/v2.97.0/gh_2.97.0_linux_amd64.tar.gz
+    sha256: a2c9b8497e1f85b1ad0dfcb78b5a622e098801b8e461e459e88e1ee12f018112
+    size_bytes: 14770812
+    used_by: [sandbox-image, openshell-image]
+    notes: >-
+      Official GitHub CLI release installed by the shared environment image
+      build (ADR 0039, ADR 0201). The image verifies this SHA-256 before
+      extracting and installs the binary at /usr/bin/gh; `gh` is not an apt
+      package of the base image.
+
   - id: openshell-cli
     kind: archive
     name: OpenShell CLI 0.1.12 Linux x64

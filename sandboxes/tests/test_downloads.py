@@ -39,12 +39,23 @@ def _client(handler) -> httpx.Client:
 def test_the_real_registry_is_valid_and_lists_the_known_bottlenecks():
     manifest = load(DEFAULT_MANIFEST)
     ids = {resource.id for resource in manifest.resources}
-    assert {"t3-runtime", "openshell-cli", "openshell-gateway-image"} <= ids
+    assert {"t3-runtime", "gh-cli", "openshell-cli", "openshell-gateway-image"} <= ids
     assert manifest.resource("openshell-gateway-archive").alternatives == ("openshell-gateway-image",)
     assert manifest.resource("openshell-gateway-image").digest.startswith("sha256:")
     for resource in manifest.resources:
         if resource.kind == "archive":
             assert resource.sha256 or resource.sha512
+
+
+def test_the_gh_cli_resource_agrees_with_the_image_manifest_pin():
+    from shared.image._versions import GH_SHA256, GH_TAR_URL
+
+    resource = load(DEFAULT_MANIFEST).resource("gh-cli")
+    assert resource.kind == "archive"
+    assert resource.url == GH_TAR_URL
+    assert resource.sha256 == GH_SHA256
+    assert resource.size_bytes == 14_770_812
+    assert set(resource.used_by) == {"sandbox-image", "openshell-image"}
 
 
 def test_a_forbidden_mirror_is_rejected(tmp_path):

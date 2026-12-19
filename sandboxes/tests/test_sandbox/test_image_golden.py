@@ -24,7 +24,6 @@ GOLDEN_BASE_IMAGE_ENV = {
 GOLDEN_BASE_IMAGE_APT_PACKAGES = (
     "curl",
     "git",
-    "gh",
     "htop",
     "jq",
     "openssh-server",
@@ -96,6 +95,24 @@ class TestEnvironmentImageIsUnchanged(unittest.TestCase):
     def test_base_apt_packages(self):
         for package in GOLDEN_BASE_IMAGE_APT_PACKAGES:
             self.assertIn(package, self.text)
+
+    def test_base_installs_the_pinned_github_cli_release_without_apt(self):
+        self.assertIn(
+            "https://github.com/cli/cli/releases/download/v2.97.0/gh_2.97.0_linux_amd64.tar.gz",
+            self.text,
+        )
+        self.assertIn(
+            "a2c9b8497e1f85b1ad0dfcb78b5a622e098801b8e461e459e88e1ee12f018112",
+            self.text,
+        )
+        self.assertIn(
+            "install -D -m 0755 /tmp/gh_2.97.0_linux_amd64/bin/gh /usr/bin/gh",
+            self.text,
+        )
+        apt_line = next(
+            line for line in self.text.splitlines() if "apt-get install -y --no-install-recommends" in line
+        )
+        self.assertNotIn(" gh ", f" {apt_line} ")
 
     def test_every_tool_is_staged_at_its_manifest_path(self):
         for tool in TOOLS:
