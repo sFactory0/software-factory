@@ -32,3 +32,4 @@ ADR 0201 published the Development Sandbox Environment Image to GHCR and ADR 021
 - `sandboxes/tests/test_docker/test_auth.py` and the Dashboard tests cover the Docker Connection without publishing state.
 - `sandboxes/tests/test_ghcr_images.py`, `test_deployment_artifacts.py`, `test_deployment_stack_plans.py`, `test_release_channel.py`, `test_release_deployment.py`, `test_official_deploy_paths.py`, and `test_onboarding.py` cover environment-tag checks and manifest entries on Docker Hub with stack images on GHCR.
 - Live verification launches one Modal, one OpenShell, and one Docker Cloud sandbox from the same published Docker Hub digest.
+- The operator-run manual live probe for future Docker Hub backend changes is documented in [Docker Hub environment image publication](../guides/deployment-backend.md#docker-hub-environment-image-publication).

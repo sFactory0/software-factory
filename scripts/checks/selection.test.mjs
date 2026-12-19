@@ -284,6 +284,45 @@ test("the affected report explains narrowed tests, whole checks, widening and un
   });
 });
 
+test("the affected report prints every test-file reason when a change reaches more than two tests", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const changed = ["sandboxes/tests/conftest.py"];
+    const plan = selectAffected(checks, changed, {repoRoot: root, allFiles: files, declaredReads});
+    const pytest = plan.details.get("sandboxes:pytest");
+    assert.equal(pytest.full, false);
+    const reasons = [...pytest.testReasons.values()];
+    assert.ok(reasons.length > 2, `expected more than two test-file reasons, got ${reasons.length}`);
+    const lines = describeAffectedSelection(changed, "origin/main", plan, plan.checks, checks);
+    const report = lines.join("\n");
+    assert.doesNotMatch(report, /\(\+\d+ more/);
+    assert.match(report, new RegExp(`sandboxes:pytest\\s+selected ${pytest.tests.length} test files:`));
+    let lastIndex = -1;
+    for (const reason of reasons) {
+      const index = lines.indexOf(`      ${reason}`);
+      assert.ok(index > lastIndex, `every test-file reason must print once, in order: ${reason}`);
+      lastIndex = index;
+    }
+  });
+});
+
+test("the affected report prints every whole-check reason when a change supplies more than two", () => {
+  const files = {...syntheticFiles, "dashboard/apps/web/app/layout.tsx": "export default function Layout() {}\n"};
+  withRepo(files, (root, all) => {
+    const checks = syntheticChecks(root);
+    const changed = ["dashboard/apps/web/app/globals.css", "dashboard/apps/web/app/layout.tsx", "dashboard/apps/web/app/page.tsx"];
+    const plan = selectAffected(checks, changed, {repoRoot: root, allFiles: all, declaredReads});
+    const dashboard = plan.details.get("dashboard:test");
+    assert.equal(dashboard.full, true);
+    assert.equal(dashboard.reasons.length, 3);
+    const lines = describeAffectedSelection(changed, "origin/main", plan, plan.checks, checks);
+    const report = lines.join("\n");
+    assert.doesNotMatch(report, /\(\+\d+ more/);
+    const expected = `  ${"dashboard:test".padEnd(30)} run whole: ${dashboard.reasons.join("; ")}`;
+    assert.ok(lines.includes(expected), `expected complete whole-check reasons:\n${expected}\nGot:\n${report}`);
+  });
+});
+
 test("subsystemOf matches whole directory names, so dashboard-deployer is not dashboard", () => {
   assert.equal(subsystemOf("dashboard-deployer/app.tsx"), "dashboard-deployer");
   assert.equal(subsystemOf("dashboard/app.tsx"), "dashboard");
