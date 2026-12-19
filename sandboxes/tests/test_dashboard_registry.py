@@ -6,8 +6,12 @@ import shutil
 import subprocess
 from unittest.mock import patch
 
+import pytest
+
 from sandbox.dashboard_deploy import deploy_dashboard
 from sandbox.infra_deploy import VpsSshConfig
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 @patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None)

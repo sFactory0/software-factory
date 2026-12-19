@@ -9,11 +9,15 @@ import threading
 import unittest
 from unittest.mock import MagicMock
 
+import pytest
+
 from sandbox.apps import DEFAULT_APP_BASE_PORT, CreateAppPayload, FactoryStateStore, LaunchCoordinator
 from sandbox.apps._features import SandboxFeatures
 from sandbox.core import LaunchResponse
 
 from .multi_app_sandbox import MultiAppFakeSandbox
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _response(sandbox_id: str = "sb-1") -> LaunchResponse:

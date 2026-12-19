@@ -13,6 +13,7 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
@@ -20,6 +21,9 @@ from sandbox import _outcomes
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.sign_ins import SelectedAccountUnavailable, validate_selections
 from sandbox.web import app
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 LAUNCH = "sandbox.launcher.launch_sandbox"
 

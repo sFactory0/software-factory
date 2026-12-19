@@ -8,6 +8,8 @@ import typing
 import unittest
 from unittest.mock import MagicMock
 
+import pytest
+
 from sandbox.apps import CreateAppPayload, FactoryStateStore
 from sandbox.apps._models import RESUMABLE_STEPS, STEP_DEFINITIONS, LaunchStatus
 from sandbox.apps._stages import STAGES, Stage, resumable_statuses, stage, stage_follows, validate_stages
@@ -15,6 +17,9 @@ from sandbox.env_store import VaultBundle
 
 from .test_coordinator import _FakeSandbox
 from .test_launch_stages import _RecordedStages, _coordinator
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 # Statuses a Launch Request holds outside the pipeline's stages: queued, ready or failed.
 NON_STAGE_STATUSES = {"queued", "ready", "failed"}

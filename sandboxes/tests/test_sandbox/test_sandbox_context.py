@@ -12,7 +12,11 @@ import sys
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from shared import sandbox_context
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _git(*args: str, cwd: Path) -> str:

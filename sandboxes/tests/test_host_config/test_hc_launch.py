@@ -14,6 +14,8 @@ from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
 from shared.image import load_ssh_pub_key
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def host(config, monkeypatch):

@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 from github_transport_support import ScriptedTransport, json_response
 
@@ -31,6 +32,8 @@ from sandbox.apps._prompts import GENERIC_REPO_OPEN_PROMPT
 from sandbox.core import LaunchResponse
 from sandbox.env_store import VaultBundle
 from sandbox.web import app as web_router_app
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class _RepoFakeSandbox:

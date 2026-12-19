@@ -14,6 +14,9 @@ from sandbox.openshell._output import forward
 from sandbox.openshell._registry import RegistryError
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 DIGEST = "sha256:" + "a" * 64
 REPOSITORY = "docker.io/example-owner/software-factory-environment"
 

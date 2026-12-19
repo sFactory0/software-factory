@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -27,6 +28,8 @@ from issue_implementation_support import (
     service_for,
     settings_task,
 )
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def client_for(service, *, auth=lambda request: True):

@@ -15,6 +15,9 @@ from sandbox.automations import AutomationStore, ModelSelection, Task
 from sandbox.issue_workspace import IssueVersion, IssueWorkspaceStore, VerificationSession
 from sandbox.sign_ins import SignIns
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 _SPAWN = multiprocessing.get_context("spawn")
 
 

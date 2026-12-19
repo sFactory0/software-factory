@@ -7,6 +7,9 @@ from pydantic import ValidationError
 
 from sandbox.quotas._policy import NoPingPeriod, PingSettings, QuotaPolicy, describe_policy_change
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 UTC = timezone.utc
 T0 = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
 

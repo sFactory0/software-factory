@@ -2,9 +2,13 @@
 
 import json
 
+import pytest
+
 from sandbox.host_config import HostConfig, Key
 from sandbox.host_config import _state
 from st_support import CREDENTIAL, OTHER_CREDENTIAL, PREFIX_KEY, registry
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def fill_everything(store):

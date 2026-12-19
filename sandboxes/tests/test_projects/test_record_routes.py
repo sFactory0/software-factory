@@ -12,6 +12,8 @@ from sandbox.projects import _record_routes
 from sandbox.projects._record_store import ProjectRecordStore
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):

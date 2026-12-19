@@ -18,6 +18,8 @@ from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
 from shared.image import REMOTE_STARTUP_SCRIPT, restore_refresh_files
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.mark.parametrize("from_snapshot", [False, True])
 def test_launch_applies_defaults_before_startup_without_touching_profile_or_t3(tmp_path, from_snapshot):

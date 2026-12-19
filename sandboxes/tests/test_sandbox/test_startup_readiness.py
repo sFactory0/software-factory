@@ -3,11 +3,14 @@
 import json
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.launcher import SandboxLauncher
 from sandbox._sandbox_startup import wait_for_startup
 from sandbox.web import app
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_stream_reports_startup_crash_instead_of_success(tmp_path, monkeypatch):

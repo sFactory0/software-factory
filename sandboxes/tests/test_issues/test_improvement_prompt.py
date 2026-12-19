@@ -9,6 +9,8 @@ from sandbox.agent_config._core import load_default
 DEFAULT_ENTRY = load_default()["writing_model"]["selected"]
 from sandbox.writing_model._settings import DEFAULT_ISSUE_IMPROVEMENT_PROMPT
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _sent(refine):
     """The instructions before ``Input:`` and the JSON payload after it, from the latest request."""

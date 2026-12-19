@@ -8,10 +8,13 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.web import FreshSandboxLaunchPayload, SnapshotLaunchPayload, app
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestWebFreshLaunch(unittest.TestCase):
