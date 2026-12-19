@@ -9,7 +9,12 @@ import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
+import pytest
+
 from startup_support import inlined_startup
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 class TestSandboxCliArgs(unittest.TestCase):
     def setUp(self):

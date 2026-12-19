@@ -20,6 +20,8 @@ from sandbox.drive_backup._google import (
     is_archive_name,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_authorize_url_requests_only_drive_file_and_offline_consent():
     client = GoogleDriveClient(

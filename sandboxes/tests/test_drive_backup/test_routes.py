@@ -7,6 +7,7 @@ import json
 import time
 from pathlib import Path
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sandbox._auth import check_authentication
@@ -21,6 +22,8 @@ from sandbox.t3_usage import T3UsageStore
 from sandbox.t3_usage import create_router as create_t3_router
 
 from .support import PASSPHRASE, FakeDrive, MemoryCipher, seed_usage
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def basic() -> dict[str, str]:

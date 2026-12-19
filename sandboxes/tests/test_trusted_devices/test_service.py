@@ -9,6 +9,8 @@ from shared.image import T3_VERSION
 
 from .conftest import FakeClient
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _probed(store, client):
     result = _service.probe(store, "https://studio.example.com/pair#token=once", client=client)

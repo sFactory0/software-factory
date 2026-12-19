@@ -18,6 +18,9 @@ from sandbox.projects._clean_room import (
 from sandbox.projects._gate import DOCKER_ENV_KEYS, CommandResult
 from sandbox.projects._health import HealthError, fetch_health
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 CREDENTIALS = {
     "GH_TOKEN": "ghp_sentinel_token_value", "GITHUB_TOKEN": "ghs_sentinel_token_value", "AGE_PRIVATE_KEY": "AGE-SECRET-KEY-1SENTINEL",
     "FACTORY_HOST_SSH_KEY": "/keys/sentinel", "RESOURCE_PLANE_SSH_KEY": "/legacy/keys/sentinel",

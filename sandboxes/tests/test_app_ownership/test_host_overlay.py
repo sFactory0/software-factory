@@ -7,6 +7,9 @@ import pytest
 from sandbox.app_deploy import deploy_app, teardown_app
 from sandbox.app_deploy._compose import HOST_OVERLAY, HOST_OVERLAY_NAME
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 REPO = Path(__file__).resolve().parents[3]
 FILES = ["-f", "docker-compose.yml", "-f", HOST_OVERLAY_NAME]
 PORTABLE = (REPO / "app-template/packages/web/payload/docker-compose.yml").read_text(encoding="utf-8")

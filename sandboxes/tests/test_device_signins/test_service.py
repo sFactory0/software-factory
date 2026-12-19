@@ -7,6 +7,8 @@ from sandbox.apps import FactoryStateStore
 from sandbox.device_signins import _service, _store
 from sandbox.t3_connect import _state as connect_state
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 class Protocol:
     def refresh_token(self, _refresh):

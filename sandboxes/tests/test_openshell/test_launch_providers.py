@@ -19,6 +19,9 @@ from sandbox.openshell._errors import OpenShellError
 from sandbox.sign_in_consumers import live_leases
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 DIGEST = "sha256:" + "a" * 64
 PAIR = (
     "__SF_OPENSHELL_PAIR_BEGIN__\n"

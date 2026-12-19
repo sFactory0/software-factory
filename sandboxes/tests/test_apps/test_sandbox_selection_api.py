@@ -8,6 +8,7 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.apps import FactoryAppRecord, LaunchCoordinator, set_coordinator_factory, set_launch_dispatcher
@@ -16,6 +17,8 @@ from sandbox.apps._store import get_default_store
 from sandbox.web import app
 
 from .multi_app_sandbox import MultiAppFakeSandbox
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _record(sandbox_id: str = "sb-ext", **overrides) -> SandboxFeatures:

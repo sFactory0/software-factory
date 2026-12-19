@@ -6,6 +6,9 @@ from sandbox.host_config import HostConfig, _state
 from sandbox.settings_transfer import InvalidFile
 from st_support import CREDENTIAL, catalog, document
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 HOST = "host_settings"
 FACTORY = "factory_settings"
 ORCHESTRATION = "orchestration_spec"

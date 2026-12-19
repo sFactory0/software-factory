@@ -10,6 +10,7 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.apps._features import SandboxFeatures
@@ -26,6 +27,8 @@ from sandbox.launch_options import (
 from sandbox.main import main as cli_main, run_sandbox_launch
 from sandbox.snapshots import capture_sandbox_snapshot, snapshot_summary_view
 from sandbox.web import app
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def _full_config(**overrides: object) -> SandboxLaunchConfiguration:

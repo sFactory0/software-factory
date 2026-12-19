@@ -14,6 +14,7 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import modal
@@ -23,6 +24,9 @@ from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.snapshots import SnapshotResult
 from sandbox.web import app
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 LAUNCH = "sandbox.launcher.launch_sandbox"
 CLIENT_FOR_PROFILE = "sandbox.profiles.get_client_for_profile"

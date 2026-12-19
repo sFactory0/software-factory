@@ -32,6 +32,9 @@ from sandbox.release_channel import (
 )
 from sandbox.release_channel._source import extract_archive
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 COMMIT_OLD = "a" * 40
 COMMIT_NEW = "b" * 40
 

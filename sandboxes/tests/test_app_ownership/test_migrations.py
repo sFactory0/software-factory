@@ -1,6 +1,11 @@
 """deploy-app runs the compose `migrate` service when the project defines it, and reports every skip."""
 
+import pytest
+
 from sandbox.app_deploy import deploy_app
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 COMPOSE_WITH_MIGRATE = (
     "services:\n"

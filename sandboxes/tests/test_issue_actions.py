@@ -24,6 +24,8 @@ from issue_actions_support import (
     start,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def baseline(tmp_path):

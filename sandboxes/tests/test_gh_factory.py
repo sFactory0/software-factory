@@ -181,3 +181,37 @@ def test_the_image_installs_the_wrapper_as_gh_and_the_exchange_beside_it():
     assert installs["/usr/local/bin/gh"] == "shared/factory_gh.py"
     assert installs["/usr/local/bin/factory_github_access.py"] == "shared/factory_github_access.py"
     assert installs["/usr/local/bin/git-credential-factory"] == "shared/git_credential_factory.py"
+
+
+def test_the_image_pins_the_checksummed_official_gh_release_at_usr_bin_gh():
+    from shared.image._manifest import manifest
+    from shared.image._render import render_steps
+    from shared.image._versions import GH_SHA256, GH_TAR_URL, VERSION_CONTEXT
+
+    module = _load("factory_gh", "factory_gh.py")
+    assert module.REAL_GH == "/usr/bin/gh"
+    assert manifest.versions.gh_version == "2.97.0"
+    assert manifest.versions.gh_sha256 == GH_SHA256 == (
+        "a2c9b8497e1f85b1ad0dfcb78b5a622e098801b8e461e459e88e1ee12f018112"
+    )
+    assert GH_TAR_URL == (
+        "https://github.com/cli/cli/releases/download/v2.97.0/gh_2.97.0_linux_amd64.tar.gz"
+    )
+    assert VERSION_CONTEXT["gh_version"] == "2.97.0"
+    assert VERSION_CONTEXT["gh_tar_url"] == GH_TAR_URL
+    assert "gh" not in manifest.base.apt
+    commands = render_steps(manifest.base.install, VERSION_CONTEXT)
+    download = next(i for i, command in enumerate(commands) if GH_TAR_URL in command and "curl -fsSL" in command)
+    verify = next(
+        i for i, command in enumerate(commands) if GH_SHA256 in command and "sha256sum -c -" in command
+    )
+    extract = next(i for i, command in enumerate(commands) if "tar -xzf" in command and GH_SHA256 not in command)
+    install = next(i for i, command in enumerate(commands) if "/usr/bin/gh" in command)
+    cleanup = next(
+        i
+        for i, command in enumerate(commands)
+        if command.startswith("rm -rf") and "/tmp/gh_2.97.0_linux_amd64" in command
+    )
+    assert download < verify < extract < install < cleanup
+    assert commands[install].startswith("install -D -m 0755")
+    assert "gh_2.97.0_linux_amd64.tar.gz" in commands[cleanup]

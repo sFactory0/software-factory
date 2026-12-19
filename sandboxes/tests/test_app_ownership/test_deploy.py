@@ -8,6 +8,8 @@ import pytest
 from sandbox.app_deploy import AppDeployRequest, deploy_app, teardown_app
 from sandbox.app_deploy import _deploy, _image
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_image_resolver_accepts_image_that_is_ready_immediately(monkeypatch):
     monkeypatch.setattr(_image, "_resolve_commit", lambda *args: "a" * 40)

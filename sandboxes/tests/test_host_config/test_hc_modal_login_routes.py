@@ -18,6 +18,9 @@ from sandbox.host_config import ModalProfiles, _modal_login
 from sandbox.host_config._modal_login import ModalLogins, Token
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 URL = "/api/host-config/modal-profiles"
 
 

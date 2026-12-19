@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock
 
+import pytest
+
 from sandbox.apps import (
     AppNotFoundError,
     AppSandboxStoppedError,
@@ -18,6 +20,8 @@ from sandbox.apps import (
 )
 from sandbox.apps._sandbox_t3 import wait_for_t3_ready
 from sandbox.core import LaunchResponse
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class _FakeSandbox:

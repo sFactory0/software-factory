@@ -13,6 +13,8 @@ from sandbox.host_config._pool_prefix import DEFAULT_PREFIXES, LOCKED
 from sandbox.host_config._transfer import exportable_keys
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def host(monkeypatch, config):

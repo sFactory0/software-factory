@@ -13,6 +13,9 @@ from sandbox.app_scaffolder import AppScaffoldRequest, scaffold_app
 from sandbox.app_scaffolder._features import select_features
 from sandbox.projects._registry import load_registry
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 REAL_RUN = subprocess.run
 ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE = ROOT / "app-template"

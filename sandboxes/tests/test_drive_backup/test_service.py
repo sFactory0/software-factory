@@ -13,6 +13,8 @@ from sandbox.t3_usage import UsageStoreBusy
 
 from .support import FIXED, PASSPHRASE, configured, seed_usage
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_connect_stores_encrypted_connection_and_reveals_recovery_passphrase(tmp_path):
     store, fake, service = configured(tmp_path, real_cipher=True)

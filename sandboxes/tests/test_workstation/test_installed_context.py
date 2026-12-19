@@ -17,6 +17,9 @@ from sandbox.workstation import _installed_context as installed
 from sandbox.workstation._context import WorkstationContext
 from sandbox.workstation._inject import context_files, context_markdown
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 CHECK_SF = Path(__file__).resolve().parents[2] / "shared" / "sandbox_context.py"
 
 # What this launch's files say, and an earlier launch's block that an update has not reached.

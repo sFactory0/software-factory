@@ -21,12 +21,17 @@ from sandbox.openshell._image import (
     published_tag,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_dockerfile_is_the_one_shared_environment_for_both_backends():
     text = dockerfile(layers=("t3_opencode", "browser", "t3_runtime", "modal_tooling"))
     for expected in (
         "FROM ubuntu:24.04",
         "t3-0.1.15-linux-x64.tar.gz",
+        "https://github.com/cli/cli/releases/download/v2.97.0/gh_2.97.0_linux_amd64.tar.gz",
+        "a2c9b8497e1f85b1ad0dfcb78b5a622e098801b8e461e459e88e1ee12f018112",
+        "install -D -m 0755 /tmp/gh_2.97.0_linux_amd64/bin/gh /usr/bin/gh",
         "@openai/codex@0.171.0",
         "/usr/local/bin/t3",
         "COPY factory /tmp/factory",

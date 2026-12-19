@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The `gh` command for a Development Sandbox, running with its launch's one-repository access (ADR 0202, ADR 0219).
 
-Installed as `/usr/local/bin/gh`, ahead of the apt-installed `/usr/bin/gh` it runs. When the sandbox holds a
+Installed as `/usr/local/bin/gh`, ahead of the pinned official `/usr/bin/gh` release it runs. When the sandbox holds a
 Launch Capability, this wrapper exchanges it for an installation token and replaces itself with the real
 binary. The token enters only that child's environment: no shell profile, saved `gh` login or file receives
 it, and the capability is left out of the child. Without a capability the real binary runs unchanged. A

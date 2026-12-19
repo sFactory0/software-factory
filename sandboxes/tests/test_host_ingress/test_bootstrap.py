@@ -2,9 +2,13 @@
 
 import shutil
 
+import pytest
+
 from sandbox.caddy_deploy import bootstrap_caddy
 from sandbox.caddy_store import restore_caddy_from_store
 from sandbox.caddy_wildcard import ensure_wildcard_caddy
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_plain_bootstrap_stages_dockerfile_and_is_idempotent(ingress):
