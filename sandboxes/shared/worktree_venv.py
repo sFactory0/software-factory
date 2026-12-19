@@ -90,6 +90,40 @@ def _lock_path(root: Path) -> Path:
     return Path(tempfile.gettempdir()) / f"{PREFIX}-{digest}.lock"
 
 
+def _has_fileno(stream: object) -> bool:
+    fileno = getattr(stream, "fileno", None)
+    if fileno is None:
+        return False
+    try:
+        fileno()
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _run_bootstrap(
+    argv: list[str],
+    environment: dict[str, str],
+    *,
+    runner: Runner,
+) -> subprocess.CompletedProcess[str]:
+    """Run bootstrap with its stdout on stderr so wrapped stdout stays clean."""
+    if _has_fileno(sys.stderr):
+        return runner(argv, env=environment, stdout=sys.stderr)
+    # Captured or embedded stderr may have no real file descriptor. Spool to a
+    # temporary file rather than an unbounded pipe and forward it afterwards.
+    with tempfile.TemporaryFile(
+        mode="w+", encoding="utf-8", errors="replace"
+    ) as capture:
+        result = runner(argv, env=environment, stdout=capture)
+        capture.seek(0)
+        output = capture.read()
+    if output:
+        sys.stderr.write(output)
+        sys.stderr.flush()
+    return result
+
+
 def _install(
     root: Path,
     *,
@@ -101,9 +135,12 @@ def _install(
         raise FileNotFoundError(f"{BOOTSTRAP} is not on PATH")
     environment = dict(os.environ)
     environment["PATH"] = filtered_path(exclude)
-    result = runner(
+    # Bootstrap progress, including pnpm/npm/uv child output, must never reach
+    # stdout: Git reads credential-helper output there (ADR 0174, issue #641).
+    result = _run_bootstrap(
         [bootstrap, "--directory", str(root), "--include", "python"],
-        env=environment,
+        environment,
+        runner=runner,
     )
     if result.returncode != 0:
         raise RuntimeError(f"{BOOTSTRAP} exited {result.returncode}")
