@@ -131,3 +131,27 @@ Verification (2026-12-18):
 - The same clone with the change: PASS, 5649 passed, 0 skipped, exit 0. The preparation fetched the tags from GitHub in about 1.3 s.
 - Two tests in `sandboxes/tests/test_app_scaffolder/test_cli_and_cloud.py` require a GitHub token (`resolve_gh_token`: `GH_TOKEN`, `GITHUB_TOKEN`, the checkout's `.env`, or `gh auth token`). A clone without one fails them on the base code too, so the clone runs above set a placeholder `GH_TOKEN`.
 - Complete run `pnpm check --all` in the factory worktree: 13 passed, 0 failed, 0 incomplete, 1 covered, exit 0. `sandboxes:pytest` ran in 86 s with 5649 passed and no skips. The regular tier took 86 s elapsed against its 60 s budget. The on-demand tier ran 8 checks in 392 s elapsed.
+
+## Amendment (2026-12-19): agent-instruction Markdown
+
+Affected selection treated a changed `.agents/skills/<name>/SKILL.md` as an unowned file with no specific test and widened to every check (14 checks, several minutes and Docker) for an instruction-only Markdown change. No check read `.agents/skills`, so the full run gave no evidence about the skill, while `docs:build` also does not read that directory.
+
+1. **Agent instructions belong to the docs subsystem.** `.agents/` is a docs subsystem root. A changed file under `.agents/skills/` selects the new lightweight regular-tier check `docs:agent-skills`, not every check.
+2. **The check validates what the skill files actually declare.** `docs:agent-skills` runs `scripts/checks/agent-skills.mjs`, which checks every `.agents/skills/<name>/SKILL.md` for YAML frontmatter with `name` equal to its directory, a non-empty `description`, and a boolean `disable-model-invocation` when present. It also resolves relative Markdown links in skill Markdown to repository paths. Fenced code blocks are examples and third-party files under `references/` are not link-checked.
+3. **Conservative widening is unchanged.** Shared configuration still selects every check in full. A changed code file with no reached dependent test still widens to its subsystem. A changed `.agents/` file outside `.agents/skills/` stays within the docs subsystem or the tests that read it instead of selecting every check.
+
+Alternatives:
+
+- **Run only `docs:build` for skill files.** Rejected: the Zensical build reads `docs/` and `mkdocs.yml`, not `.agents/skills/`, so it would pass without checking a skill file.
+- **Silently run no check for skill Markdown.** Rejected: it reopens the silent-skip gap this ADR closed. A broken relative link or invalid frontmatter is detectable cheaply.
+- **Keep widening every skill change to all checks.** Rejected: it adds several minutes of unrelated Docker, dashboard and App Template work on every skill edit and gives no skill-specific evidence.
+
+Consequences: a skill edit runs `docs:agent-skills` in the regular tier (plus only the test files that reference `.agents/skills`), while changes to the check runner or its registry still need the complete run.
+
+Verification (2026-12-19):
+
+- `node --test scripts/checks/agent-skills.test.mjs scripts/checks/selection.test.mjs scripts/checks/registry.test.mjs`: 38 passed. The selection test checks that `.agents/skills/next-issue/SKILL.md` selects `docs:agent-skills` in full with no widening and no unowned file, while only tests that reference `.agents/skills` narrow alongside it.
+- `node --test scripts/checks/*.test.mjs scripts/dev/*.test.mjs`: 113 passed in 5.3 s.
+- `python3 -m pytest -q -n 0 sandboxes/tests/test_documentation_contracts.py sandboxes/tests/test_standards.py sandboxes/tests/test_dev_runner.py`: 33 passed in 14.9 s.
+- A changed `.agents/skills/next-issue/SKILL.md` selected `docs:agent-skills` in full plus two narrowed test files (`sandboxes:pytest` and `scripts:node-tests`), 3 of 15 checks, with no widened selection and no unowned file.
+
