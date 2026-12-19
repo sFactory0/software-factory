@@ -115,7 +115,7 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
     monkeypatch.setattr("modal.Sandbox.create", create)
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
-                        SimpleNamespace(gh_token=None, extra_env={}))
+                        SimpleNamespace(gh_token=None, gh_org_name=None, extra_env={}))
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     volume, bound = MagicMock(), []
 
@@ -154,7 +154,7 @@ def test_launcher_leaves_claude_subagent_model_unforced_for_fresh_and_restored_s
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
-                        SimpleNamespace(gh_token=None, extra_env={}))
+                        SimpleNamespace(gh_token=None, gh_org_name=None, extra_env={}))
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     if from_snapshot:
         monkeypatch.setattr(

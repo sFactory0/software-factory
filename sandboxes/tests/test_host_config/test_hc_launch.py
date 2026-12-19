@@ -119,7 +119,7 @@ def test_a_host_with_nothing_saved_has_no_maintainer_timezone_and_no_identity(ho
     assert host_config.ssh_public_key(lambda: "never-used") == load_ssh_pub_key()
 
 
-def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, **args):
+def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, gh_org_name=None, **args):
     captured = []
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
@@ -128,7 +128,10 @@ def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, **args
             captured_tags.append(kw.get("tags", {}))
         raise RuntimeError("stop after secrets")
     monkeypatch.setattr("modal.Sandbox.create", stop_create)
-    monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
+    monkeypatch.setattr(
+        "sandbox.launcher.resolve_factory_credentials",
+        lambda **kw: MagicMock(gh_token=None, gh_org_name=gh_org_name, extra_env={}),
+    )
     monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or LaunchSecrets(env={}, secrets=[]))
     if args.get("from_snapshot"):
         monkeypatch.setattr(
@@ -163,10 +166,10 @@ def test_host_launches_ask_for_host_configuration_and_local_cli_launches_do_not(
 
 def test_testing_launch_for_factory_baseline_keeps_factory_repository_scope(monkeypatch, tmp_path):
     monkeypatch.setenv("GH_TOKEN", "not-a-real-token")
-    monkeypatch.setenv("GH_ORG_NAME", "example-org")
 
     options = launch_options(
-        monkeypatch, tmp_path, on_host=False, repo="example-org/software-factory", testing=True,
+        monkeypatch, tmp_path, on_host=False, gh_org_name="example-org",
+        repo="example-org/software-factory", testing=True,
     )
 
     assert options["target_repository_name"] == "example-org/software-factory"

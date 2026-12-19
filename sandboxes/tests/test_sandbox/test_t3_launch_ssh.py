@@ -45,15 +45,18 @@ def _launch(testing: bool = False, extra_dotenv: str = ""):
                 k, v = line.split("=", 1)
                 extra_env[k.strip()] = v.strip()
         with (
+            patch.dict(os.environ, {}, clear=False) as env,
             patch("modal.Sandbox.create", return_value=sandbox) as create,
             patch("modal.App.lookup"),
             patch("sandbox.main.build_sandbox_image") as build_image,
             patch("sandbox.main.load_ssh_pub_key", return_value="ssh-ed25519 dummy"),
             patch("sandbox.launcher._configure_t3"),
             patch("sandbox.writing_model.apply_on_launch"),
-            patch("sandbox.launcher.resolve_factory_credentials", return_value=MagicMock(gh_token="dummy", extra_env=extra_env)),
+            patch("sandbox.launcher.resolve_factory_credentials", return_value=MagicMock(gh_token="dummy", gh_org_name="example", extra_env=extra_env)),
             patch("sandbox.launcher.mint_launch_usage_env", side_effect=mint_launch_usage_env),
         ):
+            env.pop("GH_ORG", None)
+            env.pop("GH_ORG_NAME", None)
             run_sandbox_launch(args, repo_root=root)
         return create.call_args.kwargs, build_image
 
@@ -73,6 +76,8 @@ def test_normal_launch_gets_fixed_t3_environment_image_tunnel_and_host_usage_cre
     assert env["T3_USAGE_URL"] == "https://api.factory.example/api/t3-usage"
     assert env["T3_USAGE_TOKEN"]
     assert env["T3_USAGE_WRITER_ID"].startswith(env["SANDBOX_NAME"])
+    assert env["GH_REPO"] == "example/repo"
+    assert env["GH_ORG"] == "example"
     build_image.assert_called_once_with(modal_tooling=False, react_native=False, xfce=False)
 
 
@@ -86,3 +91,5 @@ def test_testing_launch_syncs_usage_with_host_creds_and_mounts_no_history():
     assert env["T3_USAGE_URL"] == "https://api.factory.example/api/t3-usage"
     assert env["T3_USAGE_TOKEN"]
     assert env["T3_USAGE_WRITER_ID"].startswith(env["SANDBOX_NAME"])
+    assert env["GH_REPO"] == "example/test-repo"
+    assert env["GH_ORG"] == "example"

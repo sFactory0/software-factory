@@ -45,7 +45,7 @@ def launch_profiles(tmp_path, monkeypatch):
     for key, value in PREFIXES.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
-                        SimpleNamespace(gh_token=None, extra_env=dict(PREFIXES)))
+                        SimpleNamespace(gh_token=None, gh_org_name=None, extra_env=dict(PREFIXES)))
     harness = build(tmp_path, profiles={PROFILE: "dev"})
     launcher = SandboxLauncher(
         client=MagicMock(), repo_root=tmp_path, build_image_fn=MagicMock(), load_pubkey_fn=lambda: "test-key",

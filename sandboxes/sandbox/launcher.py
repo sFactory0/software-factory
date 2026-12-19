@@ -135,7 +135,7 @@ class SandboxLauncher:
         if spec_note:
             self._emit_log(f"ℹ️ {spec_note}")
         on_host = host_config.on_factory_host()
-        default_org = (host_config.github_org() if on_host else os.environ.get("GH_ORG_NAME")) or ""
+        default_org = (host_config.github_org() if on_host else creds.gh_org_name) or ""
         factory_repository = factory_repository_identity(default_org)
 
         if req.modal:

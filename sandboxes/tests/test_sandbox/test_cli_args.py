@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,6 +15,12 @@ class TestSandboxCliArgs(unittest.TestCase):
     def setUp(self):
         self.repo_root = Path(__file__).resolve().parents[2]
         self.sandbox_main = self.repo_root / "sandbox" / "main.py"
+        # Never inherit the operator's GitHub organization resolution into a launch test.
+        isolated = patch.dict(os.environ, {}, clear=False)
+        isolated.start()
+        self.addCleanup(isolated.stop)
+        for name in ("GH_ORG", "GH_ORG_NAME"):
+            os.environ.pop(name, None)
 
     def _main(self, *argv):
         """Runs the real sandbox.main.main in this process and returns its exit code and streams.
@@ -251,7 +258,9 @@ class TestSandboxCliArgs(unittest.TestCase):
 
             parser = create_parser()
             args = parser.parse_args(["-r", "my-project"])
-            run_sandbox_launch(args, repo_root=Path(tmpdir))
+            # An inherited shell organization must not override the repository .env (issue #644).
+            with patch.dict(os.environ, {"GH_ORG": "inherited-org", "GH_ORG_NAME": "inherited-org"}, clear=False):
+                run_sandbox_launch(args, repo_root=Path(tmpdir))
 
         mock_app_lookup.assert_called_once_with("my-project", create_if_missing=True)
         call_kwargs = mock_sandbox_create.call_args.kwargs
