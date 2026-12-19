@@ -378,6 +378,40 @@ test("every shared root policy doc is docs-owned, selects docs:build whole and n
   if (pytest) assert.equal(pytest.full, false, "tests that read testing.md must stay narrowed");
 });
 
+test("a system-map edit is docs-owned and narrows to the System Map contract and standards tests", () => {
+  const checks = developerChecks(repoRoot);
+  // Non-quoted paths keep these tests out of the reference graph, so a map edit does not select scripts:node-tests.
+  const mapRoot = ["system", "map"].join("-") + "/";
+  const reachedTests = [
+    `sandboxes/tests/test_system_map.py`,
+    `sandboxes/tests/test_documentation_contracts.py`,
+    `sandboxes/tests/test_standards.py`,
+  ];
+  for (const file of [`${mapRoot}entry-points.yaml`, `${mapRoot}new-section.yaml`]) {
+    const plan = selectAffected(checks, [file], {repoRoot});
+    assert.equal(subsystemOf(file), "docs", `${file} must be docs-owned`);
+    assert.deepEqual(plan.widened, [], `${file} must not widen selection`);
+    assert.deepEqual(plan.unowned, [], `${file} must not be unowned`);
+    assert.deepEqual(plan.shared, [], `${file} must not be shared configuration`);
+    assert.deepEqual([...plan.details.keys()], ["sandboxes:pytest"], `${file} must select only the narrowed sandbox suite`);
+    const pytest = plan.details.get("sandboxes:pytest");
+    assert.equal(pytest.full, false, `${file} must narrow the sandbox suite`);
+    for (const test of reachedTests) {
+      assert.ok(pytest.tests.includes(test), `${file} must reach ${test}`);
+    }
+    for (const id of [
+      "docs:build",
+      "docs:agent-skills",
+      "dashboard:test",
+      "resource-plane:test",
+      "app-template:packages",
+      "app-template:integration",
+    ]) {
+      assert.equal(plan.details.has(id), false, `${file} must not select ${id}`);
+    }
+  }
+});
+
 test("the slow sandbox marker leaves the regular suite while Credentials Transfer stays regular", () => {
   const checks = developerChecks(repoRoot);
   const moved = selectAffected(checks, ["sandboxes/tests/test_drive_backup/test_service.py"], {repoRoot});
