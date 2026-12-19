@@ -217,7 +217,7 @@ def provider_launch_env(
 
         factory_repository = factory_repository_identity(host_settings.github_org())
     factory_repository = factory_repository or factory_repository_identity(
-        raw.get("GH_ORG_NAME") or raw.get("GH_ORG")
+        raw.get("GH_ORG_NAME")
     )
     factory_launch = is_factory_repository(target_repository_name, factory_repository)
     allowed = set(_SANDBOX_ENV_PASSTHROUGH_KEYS)
@@ -308,7 +308,7 @@ def factory_repository_launch_env(
 
         factory_repository = factory_repository_identity(host_settings.github_org())
     factory_repository = factory_repository or factory_repository_identity(
-        raw.get("GH_ORG_NAME") or raw.get("GH_ORG")
+        raw.get("GH_ORG_NAME")
     )
     if not is_factory_repository(target_repository_name, factory_repository):
         return {}

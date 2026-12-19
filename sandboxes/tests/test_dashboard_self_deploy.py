@@ -8,6 +8,9 @@ from sandbox.deployment_host._store import DeploymentStore
 from sandbox.deployments._configuration import encode_configuration
 from sandbox.deployments._pipeline import execute
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 NEW, OLD = "a" * 40, "b" * 40
 
 

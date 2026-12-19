@@ -470,7 +470,7 @@ entries:
   - id: gh-sandbox-wrapper
     name: gh command wrapper
     kind: sandbox-entrypoint
-    summary: "The gh command inside every repository-scoped Development Sandbox: /usr/local/bin/gh exchanges the Launch Capability through the shared client and execs the apt GitHub CLI with a GH_TOKEN that only that child process receives; without a capability it runs the real binary unchanged."
+    summary: "The gh command inside every repository-scoped Development Sandbox: /usr/local/bin/gh exchanges the Launch Capability through the shared client and execs the pinned official GitHub CLI (gh 2.97.0 at /usr/bin/gh) with a GH_TOKEN that only that child process receives; without a capability it runs the real binary unchanged."
     code: ["sandboxes/shared/factory_gh.py", "sandboxes/shared/factory_github_access.py"]
     docs: ["docs/reference/credentials.md"]
     adrs: ["0039", "0202", "0219"]

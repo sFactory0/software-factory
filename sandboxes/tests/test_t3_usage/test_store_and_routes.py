@@ -31,6 +31,8 @@ from sandbox.t3_usage._cli import main as t3_usage_cli_main
 from sandbox.t3_usage._tokens import mint_launch_usage_env
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _make_sqlite_bytes(tables_sql: list[str]) -> bytes:
     import tempfile

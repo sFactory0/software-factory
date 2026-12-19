@@ -12,6 +12,8 @@ from sandbox.automations import AutomationConflict, AutomationService, Automatio
 from sandbox.automations._scheduler import AUTOMATION_TIMEZONE
 from sandbox.automation_runtime._integration import make_service
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 MODELS = [
     {"provider": "codex", "model": "gpt", "option_key": "reasoningEffort", "options": ["low", "high"]},

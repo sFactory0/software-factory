@@ -300,7 +300,6 @@ class SandboxLauncher:
         if req.from_snapshot: env["RESUME_SNAPSHOT"] = "1"
         if clean_repo is None: env["NO_REPO"] = "1"
         if target_repo: env["GH_REPO"] = target_repo
-        if org_name: env["GH_ORG"] = org_name
         env.update(effects.env)  # Launch Options: variables, tunnel ports and volumes come from the registry
         compiled_defaults = install_modal_context(
             env, effective_spec, request=req, sandbox_name=sandbox_name,

@@ -14,6 +14,9 @@ from sandbox.web import app
 from sandbox import writing_model
 from sandbox.writing_model import _apply
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 SIGN_IN_FILES = {
     "codex": {"auth.json": b'{"tokens":{"access_token":"synthetic-codex"}}'},
     "claude": {

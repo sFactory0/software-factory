@@ -10,6 +10,8 @@ from sandbox.sandbox_credentials._models import SandboxCredentialScope
 from sandbox.sandbox_credentials._store import SandboxCredentialStore
 from test_agent_feedback_support import clients, feedback_github  # noqa: F401 - shared test fixtures
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def store(tmp_path) -> SandboxCredentialStore:

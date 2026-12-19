@@ -12,6 +12,8 @@ from shared.antigravity_client import ANTIGRAVITY_CLIENT_ID
 from sandbox.antigravity import AntigravityFlow, _native, recover_interrupted_logins
 from sandbox.antigravity._flow import NOT_STARTED, RESTARTED
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def wait_for(predicate, message: str) -> None:
     deadline = time.monotonic() + 5

@@ -18,6 +18,8 @@ from test_agent_feedback_support import (
     submit,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.mark.parametrize(
     "body",

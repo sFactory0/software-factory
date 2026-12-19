@@ -77,7 +77,8 @@ def test_normal_launch_gets_fixed_t3_environment_image_tunnel_and_host_usage_cre
     assert env["T3_USAGE_TOKEN"]
     assert env["T3_USAGE_WRITER_ID"].startswith(env["SANDBOX_NAME"])
     assert env["GH_REPO"] == "example/repo"
-    assert env["GH_ORG"] == "example"
+    assert "GH_ORG" not in env
+    assert "GH_ORG_NAME" not in env
     build_image.assert_called_once_with(modal_tooling=False, react_native=False, xfce=False)
 
 
@@ -92,4 +93,5 @@ def test_testing_launch_syncs_usage_with_host_creds_and_mounts_no_history():
     assert env["T3_USAGE_TOKEN"]
     assert env["T3_USAGE_WRITER_ID"].startswith(env["SANDBOX_NAME"])
     assert env["GH_REPO"] == "example/test-repo"
-    assert env["GH_ORG"] == "example"
+    assert "GH_ORG" not in env
+    assert "GH_ORG_NAME" not in env

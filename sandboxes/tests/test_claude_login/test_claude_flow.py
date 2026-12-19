@@ -11,6 +11,9 @@ from sandbox.claude_login import FLOW as flow
 from sandbox.claude_login._flow import claude_tokens_present
 from sandbox.sign_ins import SignIns
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 FAILED = "Claude sign-in could not complete. Retry the login."
 NO_EMAIL = "Claude did not confirm the account email. Retry the login."
 CHECK_NO_EMAIL = "Claude did not confirm the account email. Sign in again to record it."

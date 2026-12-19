@@ -27,6 +27,9 @@ from sandbox.issue_workspace._implementation_progress import session_state_for_r
 from sandbox.issue_workspace._models import VerificationState
 from sandbox.issue_workspace._store import BLOCKING_STATES
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 ACTIVE = {
     "queued",
     "preparing",

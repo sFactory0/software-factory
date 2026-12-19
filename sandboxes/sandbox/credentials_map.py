@@ -161,7 +161,7 @@ CREDENTIALS: tuple[Credential, ...] = (
     ),
     Credential(
         group=GROUPS[1],
-        names=("GH_ORG_NAME", "GH_ORG"),
+        names=("GH_ORG_NAME",),
         purpose="Default GitHub organization for Source Deployment Mode and contributor shorthand repository names. "
         "A Factory Host's runtime organization comes from its GitHub Organization Connection.",
         location="Factory-root `.env` for Source Deployment Mode and contributor CLI use; not a Host Configuration key.",

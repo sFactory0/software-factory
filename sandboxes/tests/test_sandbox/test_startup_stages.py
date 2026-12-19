@@ -182,6 +182,51 @@ def test_sops_stage_does_not_claim_a_key_file_when_no_age_key_reaches_the_sandbo
     assert not (home / ".config" / "sops" / "age" / "keys.txt").exists()
 
 
+@pytest.mark.skipif(BASH is None, reason="bash is not installed, so the startup scripts cannot be run")
+@pytest.mark.parametrize("auth_exit", [0, 1])
+def test_t3_inspector_omits_the_token_line_and_keeps_account_and_scopes(tmp_path, auth_exit):
+    """#642 / ADR 0039: check-t3 filters Token: from gh auth status without hiding account or Token scopes."""
+    stage = LOCAL_STARTUP_STAGES_DIR / "tooling" / "50-t3-inspector.sh"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    check_script = tmp_path / "check-t3"
+    fake_gh = fake_bin / "gh"
+    fake_gh.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "${1:-}" = "--version" ]; then echo "gh version 2.97.0"; exit 0; fi\n'
+        'if [ "${1:-}" = "auth" ] && [ "${2:-}" = "status" ]; then\n'
+        "    cat <<'GH'\n"
+        "github.com\n"
+        "  ✓ Logged in to github.com account octocat (keyring)\n"
+        "  - Token: ghs_secret_token_material\n"
+        "  - Token scopes: 'gist', 'read:org', 'repo'\n"
+        "GH\n"
+        f"    exit {auth_exit}\n"
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_gh.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    script = stage.read_text(encoding="utf-8")
+    script = script.replace("/usr/local/bin/check-t3", str(check_script))
+    script = script.replace("/usr/local/bin/t3-usage-sync", str(tmp_path / "missing" / "t3-usage-sync"))
+    script = script.replace("/root/", f"{home}/")
+    env = {"PATH": f"{fake_bin}:{Path(BASH).parent}:/usr/bin:/bin", "ENABLE_T3": "1"}
+    generated = subprocess.run([BASH, "-c", script], env=env, capture_output=True, text=True, check=False)
+    assert generated.returncode == 0, generated.stderr
+    assert check_script.is_file()
+    result = subprocess.run([BASH, str(check_script)], env=env, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    emitted = result.stdout + result.stderr
+    assert "octocat" in emitted
+    assert "Token scopes: 'gist', 'read:org', 'repo'" in emitted
+    assert "Token:" not in emitted
+    assert "ghs_secret_token_material" not in emitted
+    assert "=== T3 Public URL ===" in emitted
+
+
 # --- sourcing from a function --------------------------------------------------------------------------------------
 
 HEREDOC = re.compile(r"<<-?\s*'?(?P<tag>\w+)'?")

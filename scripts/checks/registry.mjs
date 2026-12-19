@@ -20,11 +20,18 @@ export const SUBSYSTEMS = Object.freeze({
   "app-template": "App Template packages and integration suite (Docker and pnpm 12 required)",
 });
 
+/**
+ * Root policy documents rendered by the docs site (through docs/reference/ symlinks). Each belongs to the `docs`
+ * subsystem: editing one selects `docs:build` in full plus any tests that read it, instead of widening every check
+ * (ADR 0187 amendment 2026-12-19).
+ */
+export const SHARED_ROOT_DOCS = Object.freeze(["testing.md", "CONTRIBUTING.md", "GLOSSARY.md", "SECURITY.md"]);
+
 /** The directories each subsystem owns. A changed file under one of them, which no narrower check claims, selects that subsystem's on-demand checks. */
 export const SUBSYSTEM_ROOTS = Object.freeze({
   sandboxes: ["sandboxes/"],
   scripts: ["scripts/"],
-  docs: ["docs/", ".agents/"],
+  docs: ["docs/", ".agents/", ...SHARED_ROOT_DOCS],
   dashboard: ["dashboard/"],
   "dashboard-deployer": ["dashboard-deployer/"],
   "resource-plane": ["resource-plane/"],
@@ -42,7 +49,7 @@ export const SHARED_PATHS = Object.freeze([
 ]);
 
 /** Pytest markers of the on-demand Python sections. pyproject.toml declares them; the regular run leaves them out. */
-export const ONDEMAND_MARKERS = Object.freeze(["native_t3", "docker_daemon"]);
+export const ONDEMAND_MARKERS = Object.freeze(["native_t3", "docker_daemon", "slow_sandbox"]);
 
 /**
  * Repository reads that no path literal shows (DECLARED_READS, ADR 0187 amendment "Affected checks"). Patterns are exact
@@ -125,6 +132,74 @@ const appTemplatePaths = Object.freeze([
   "sandboxes/sandbox/template_node.py",
   "sandboxes/tests/test_app_template",
   "sandboxes/tests/test_app_scaffolder/",
+]);
+
+/** Paths whose changes select the slow on-demand sandbox section (ADR 0187 amendment 2026-12-19). */
+const slowSandboxPaths = Object.freeze([
+  "sandboxes/sandbox/_outcomes.py",
+  "sandboxes/sandbox/agent_config/",
+  "sandboxes/sandbox/agent_feedback/",
+  "sandboxes/sandbox/age_passphrase.py",
+  "sandboxes/sandbox/antigravity/",
+  "sandboxes/sandbox/app_deploy/",
+  "sandboxes/sandbox/app_scaffolder/",
+  "sandboxes/sandbox/apps/",
+  "sandboxes/sandbox/automation_runtime/",
+  "sandboxes/sandbox/automations/",
+  "sandboxes/sandbox/caddy_deploy.py",
+  "sandboxes/sandbox/caddy_store/",
+  "sandboxes/sandbox/caddy_wildcard/",
+  "sandboxes/sandbox/claude_login/",
+  "sandboxes/sandbox/codex_login/",
+  "sandboxes/sandbox/dashboard_deploy.py",
+  "sandboxes/sandbox/dashboard_self_deploy.py",
+  "sandboxes/sandbox/deployment_host/",
+  "sandboxes/sandbox/deployments/",
+  "sandboxes/sandbox/device_signins/",
+  "sandboxes/sandbox/docker/",
+  "sandboxes/sandbox/drive_backup/",
+  "sandboxes/sandbox/factory_db.py",
+  "sandboxes/sandbox/host_config/",
+  "sandboxes/sandbox/host_ingress/",
+  "sandboxes/sandbox/host_key/",
+  "sandboxes/sandbox/host_ssh.py",
+  "sandboxes/sandbox/infra_deploy.py",
+  "sandboxes/sandbox/issue_workspace/",
+  "sandboxes/sandbox/issues/",
+  "sandboxes/sandbox/launch_options/",
+  "sandboxes/sandbox/launcher.py",
+  "sandboxes/sandbox/openshell/",
+  "sandboxes/sandbox/projects/",
+  "sandboxes/sandbox/quotas/",
+  "sandboxes/sandbox/release_channel/",
+  "sandboxes/sandbox/sandbox_credentials/",
+  "sandboxes/sandbox/settings_transfer/",
+  "sandboxes/sandbox/snapshots.py",
+  "sandboxes/sandbox/state_cli.py",
+  "sandboxes/sandbox/t3.py",
+  "sandboxes/sandbox/t3_usage/",
+  "sandboxes/sandbox/trusted_devices/",
+  "sandboxes/sandbox/web.py",
+  "sandboxes/sandbox/web_app.py",
+  "sandboxes/sandbox/workstation/",
+  "sandboxes/sandbox/writing_model/",
+  "sandboxes/shared/sandbox_context.py",
+  "sandboxes/scripts/local_dev_login.py",
+  "sandboxes/tests/test_drive_backup/",
+  "sandboxes/tests/test_state_backup.py",
+  "sandboxes/tests/test_app_ownership/",
+  "sandboxes/tests/test_host_ingress/",
+  "sandboxes/tests/test_agent_feedback_validation.py",
+  "sandboxes/tests/test_agent_feedback_credentials.py",
+  "sandboxes/tests/test_agent_feedback_submission.py",
+  "sandboxes/tests/test_t3_usage/test_store_and_routes.py",
+  "sandboxes/tests/test_apps/test_coordination.py",
+  "sandboxes/tests/test_sandbox/test_outcomes.py",
+  "sandboxes/tests/test_workstation/",
+  "sandboxes/tests/test_deployment_stack_plans.py",
+  "sandboxes/tests/test_local_dev_login.py",
+  "sandboxes/tests/test_settings_transfer/test_st_import.py",
+  "sandboxes/tests/test_quotas/",
 ]);
 
 /**
@@ -224,6 +299,13 @@ export function developerChecks(repoRoot) {
       ],
       [...sandboxGroup, "docker"],
     ),
+    section(
+      "slow-sandbox",
+      "slow_sandbox",
+      "Slow sandbox tests moved out of the regular tier: backup encryption, Drive backup, host, deployment and subprocess suites",
+      ["python-venv"],
+      slowSandboxPaths,
+    ),
     {
       id: "scripts:node-tests",
       subsystem: "scripts",
@@ -242,7 +324,7 @@ export function developerChecks(repoRoot) {
       label: "Documentation build in strict mode",
       requires: ["zensical"],
       steps: [{cwd: repoRoot, argv: [zensical, "build", "--strict"]}],
-      paths: ["docs/", "mkdocs.yml"],
+      paths: ["docs/", "mkdocs.yml", ...SHARED_ROOT_DOCS],
     },
     {
       id: "docs:agent-skills",

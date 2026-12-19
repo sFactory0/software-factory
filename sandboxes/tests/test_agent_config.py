@@ -14,6 +14,8 @@ from sandbox.agent_config import _routes
 from sandbox.agent_config._models import Section, validate_registry
 from pathlib import Path
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_registry_and_builtin_default_validate():
     default = load_default()

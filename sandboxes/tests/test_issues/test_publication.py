@@ -9,6 +9,8 @@ import pytest
 from sandbox.issues._github import GitHubFailure
 from sandbox.issues._models import DraftConflict, DraftFields, publication_body
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_concurrent_submit_makes_one_external_request(setup, improved):
     _, backend, github, *_ = setup

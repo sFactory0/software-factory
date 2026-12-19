@@ -9,7 +9,11 @@ import sqlite3
 import tempfile
 import unittest
 
+import pytest
+
 from sandbox.apps import FactoryAppRecord, FactoryStateStore, LaunchRequestRecord
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestFactoryStateStore(unittest.TestCase):

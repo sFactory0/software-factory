@@ -17,6 +17,8 @@ from sandbox.caddy_wildcard._rendering import render_wildcard_site
 from sandbox.web import create_app
 from shared.t3_usage_sync import T3UsageSync
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _entry(tokens: int, provider: str = "claude", day: str = "2026-12-07") -> dict:
     return {

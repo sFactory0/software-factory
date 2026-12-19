@@ -351,6 +351,34 @@ class TestPushRepoEnvSingleFile(unittest.TestCase):
 
     @patch("scripts.push_repo_env.write_project_record")
     @patch("scripts.push_repo_env.run_sops_encrypt")
+    def test_push_repo_git_identity_ignores_the_retired_gh_org_alias(self, mock_encrypt, mock_commit):
+        mock_commit.return_value = "git_sha_alias"
+        with patch.dict(os.environ, {"GH_ORG": "legacy-org", "GH_ORG_NAME": ""}, clear=False):
+            res = push_repo_git_identity(
+                repo_dir=self.repo_dir,
+                name="Alice Developer",
+                email="alice@example.com",
+                repo_name="my-app",
+                gh_token="ghp_test",
+                recipient="age1testkey",
+            )
+        self.assertTrue(res.success)
+        self.assertEqual(res.org_name, "")
+
+        with patch.dict(os.environ, {"GH_ORG": "legacy-org", "GH_ORG_NAME": "acme"}, clear=False):
+            res = push_repo_git_identity(
+                repo_dir=self.repo_dir,
+                name="Alice Developer",
+                email="alice@example.com",
+                repo_name="my-app",
+                gh_token="ghp_test",
+                recipient="age1testkey",
+            )
+        self.assertTrue(res.success)
+        self.assertEqual(res.org_name, "acme")
+
+    @patch("scripts.push_repo_env.write_project_record")
+    @patch("scripts.push_repo_env.run_sops_encrypt")
     def test_push_repo_git_identity_success(self, mock_encrypt, mock_commit):
         mock_commit.return_value = "git_sha_456"
 

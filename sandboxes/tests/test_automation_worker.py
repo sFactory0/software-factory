@@ -1,10 +1,14 @@
 from datetime import datetime, timezone
 
+import pytest
+
 from sandbox.apps import FactoryStateStore
 from sandbox.apps._github_repos import CachedGitHubRepo, RepositoryCatalogCache
 from sandbox.automation_runtime._checks import RuntimeCheckQueue
 from sandbox.automation_runtime._worker import AutomationWorker
 from sandbox.automations import AutomationService, AutomationStore, Readiness, Task
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class FakeExecutor:

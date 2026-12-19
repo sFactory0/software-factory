@@ -18,6 +18,9 @@ import yaml
 
 from sandbox.app_deploy._compose import HOST_NETWORK, HOST_OVERLAY, HOST_OVERLAY_NAME, PROJECT_COMPOSE_NAME, compose_command, install_overlay_script
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 REPO = Path(__file__).resolve().parents[2]
 WEB = REPO / "app-template" / "packages" / "web"
 DB = REPO / "app-template" / "packages" / "db"

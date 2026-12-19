@@ -14,6 +14,8 @@ from sandbox.quotas._models import QuotaNotDue
 from sandbox.quotas._policy import PROVIDER_TITLES, PingSettings, QuotaPolicy
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def write_raw(store, data):
     with store._tx() as conn:

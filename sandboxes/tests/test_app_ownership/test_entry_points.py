@@ -12,6 +12,8 @@ from sandbox.app_deploy._config import resolve_deploy_target
 from sandbox.env_store import VaultBundle
 from scripts.create_app import main as create_app_main
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_create_app_and_deploy_app_work_without_github_owner(apps, monkeypatch):
     dotenv = apps.factory / ".env"

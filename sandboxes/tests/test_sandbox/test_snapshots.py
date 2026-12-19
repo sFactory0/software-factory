@@ -9,6 +9,9 @@ import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
+import pytest
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestSnapshotCliArgsAndValidation(unittest.TestCase):

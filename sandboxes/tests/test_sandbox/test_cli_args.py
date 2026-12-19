@@ -9,7 +9,12 @@ import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
+import pytest
+
 from startup_support import inlined_startup
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 class TestSandboxCliArgs(unittest.TestCase):
     def setUp(self):
@@ -268,6 +273,8 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertEqual(call_kwargs["env"]["APP_NAME"], call_kwargs["name"])
         self.assertEqual(call_kwargs["env"]["MODAL_APP_NAME"], "my-project")
         self.assertEqual(call_kwargs["env"]["GH_REPO"], "sFactory0/my-project")
+        self.assertNotIn("GH_ORG", call_kwargs["env"])
+        self.assertNotIn("GH_ORG_NAME", call_kwargs["env"])
 
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")

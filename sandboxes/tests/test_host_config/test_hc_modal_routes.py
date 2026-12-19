@@ -10,6 +10,9 @@ from sandbox.apps._store import set_default_store
 from sandbox.host_config import ModalProfiles
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 URL = "/api/host-config/modal-profiles"
 
 

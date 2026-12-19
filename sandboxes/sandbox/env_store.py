@@ -94,7 +94,7 @@ def resolve_gh_token(explicit_token: str | None = None, extra: Mapping[str, str]
 def resolve_gh_org(explicit_org: str | None = None, extra: Mapping[str, str] | None = None) -> str | None:
     """Resolves the GitHub organization from an explicit argument, then the saved one on a Factory Host or Local Factory.
 
-    Off the host the order is env (GH_ORG_NAME/GH_ORG), then ``extra`` (a parsed .env).
+    Off the host the order is env (GH_ORG_NAME), then ``extra`` (a parsed .env).
     """
     if explicit_org and explicit_org.strip():
         return explicit_org.strip()
@@ -103,7 +103,7 @@ def resolve_gh_org(explicit_org: str | None = None, extra: Mapping[str, str] | N
     if host_config.on_factory_host():
         return host_config.github_org()
     extra = extra or {}
-    found = os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or extra.get("GH_ORG_NAME") or extra.get("GH_ORG")
+    found = os.environ.get("GH_ORG_NAME") or extra.get("GH_ORG_NAME")
     return found.strip() if found and found.strip() else None
 
 def resolve_age_key(explicit_key: str | None = None) -> str | None:

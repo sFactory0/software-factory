@@ -6,8 +6,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {DECLARED_READS, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, SUBSYSTEMS} from "./registry.mjs";
+import {DECLARED_READS, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "./registry.mjs";
 import {readMatcher} from "./graph.mjs";
+import {buildTestSuites} from "./suites.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const checks = developerChecks(repoRoot);
@@ -221,5 +222,48 @@ test("every check that requires Docker holds the docker group, so Docker-backed 
   assert.ok(dockerChecks.length >= 3, "the sandbox image, App Template and Resource Plane checks need Docker");
   for (const check of dockerChecks) {
     assert.ok([check.group].flat().includes("docker"), `${check.id} requires Docker and must hold the docker group`);
+  }
+});
+
+test("root rendered policy docs are shared and owned by the docs subsystem", () => {
+  assert.deepEqual([...SHARED_ROOT_DOCS], ["testing.md", "CONTRIBUTING.md", "GLOSSARY.md", "SECURITY.md"]);
+  const docsBuild = byId.get("docs:build");
+  for (const file of SHARED_ROOT_DOCS) {
+    assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} is declared but missing`);
+    assert.ok(SUBSYSTEM_ROOTS.docs.includes(file), `${file} must be a docs subsystem root`);
+    assert.ok(docsBuild.paths.includes(file), `${file} must be a declared docs:build path`);
+  }
+  assert.deepEqual(byId.get("docs:agent-skills").paths, [".agents/skills/"], "agent-skills stays scoped to .agents/skills/");
+});
+
+test("the slow sandbox marker maps to one on-demand section with existing paths and sandbox groups", () => {
+  assert.ok(ONDEMAND_MARKERS.includes("slow_sandbox"), "slow_sandbox must be a declared on-demand marker");
+  const section = byId.get("sandboxes:slow-sandbox");
+  assert.ok(section, "sandboxes:slow-sandbox must be declared");
+  assert.equal(section.tier, "ondemand");
+  assert.deepEqual(section.unitTests, {kind: "pytest", marker: "slow_sandbox"});
+  assert.equal(section.steps[0].argv[section.steps[0].argv.lastIndexOf("-m") + 1], "slow_sandbox");
+  assert.ok([section.group].flat().includes("sandboxes"));
+  assert.ok([section.group].flat().includes("app-template"));
+  assert.ok(section.paths.includes("sandboxes/tests/test_drive_backup/"));
+  assert.ok(section.paths.includes("sandboxes/tests/test_state_backup.py"));
+});
+
+test("moved slow test files are on-demand only and Credentials Transfer stays regular", () => {
+  const listed = spawnSync("git", ["ls-files"], {cwd: repoRoot, encoding: "utf8"});
+  const files = listed.stdout.split("\n").filter(Boolean);
+  const suites = buildTestSuites({repoRoot, files, checks});
+  const slow = suites.allowedByCheck.get("sandboxes:slow-sandbox");
+  const regular = suites.allowedByCheck.get("sandboxes:pytest");
+  assert.ok(slow && slow.size > 0, "the slow-sandbox section must own marked test files");
+  for (const file of ["sandboxes/tests/test_drive_backup/test_service.py", "sandboxes/tests/test_state_backup.py"]) {
+    assert.ok(slow.has(file), `${file} must belong to the slow-sandbox section`);
+    assert.equal(regular.has(file), false, `${file} must leave the regular suite`);
+  }
+  const transferFiles = files.filter((file) => file.startsWith("sandboxes/tests/test_credentials_transfer/test_") && file.endsWith(".py"));
+  assert.ok(transferFiles.length > 0, "Credentials Transfer test files must exist");
+  for (const file of transferFiles) {
+    assert.ok(regular.has(file), `${file} must stay in the regular suite`);
+    assert.equal(slow.has(file), false, `${file} must not be marked slow_sandbox`);
   }
 });

@@ -205,6 +205,11 @@ fi
 ''',
         "# The sandbox never persists a broad GitHub token; Git uses the launch-scoped credential helper.\n",
     ),
+    # ADR 0039 amendment (#642): check-t3 omits the Token line from gh auth status output.
+    (
+        'echo "=== GitHub Auth Status ===" && (gh auth status 2>&1 || true)\n',
+        'echo "=== GitHub Auth Status ===" && (gh auth status 2>&1 | grep -v \'Token:\' || true)\n',
+    ),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

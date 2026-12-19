@@ -50,6 +50,7 @@ def render_image_tools() -> str:
         ("SOPS", versions.sops, "GitHub release"),
         ("cloudflared", "latest", "GitHub release"),
         ("yq", versions.yq, "GitHub release"),
+        ("GitHub CLI", versions.gh_version, "GitHub release"),
         ("T3 Code", versions.t3_version, "GitHub release"),
         ("Codex CLI", versions.codex_version, "npm"),
         ("Claude Code", versions.claude_code_version, "npm"),
