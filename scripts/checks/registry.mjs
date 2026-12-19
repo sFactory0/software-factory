@@ -233,9 +233,9 @@ export function developerChecks(repoRoot) {
   // Three sandbox tests read the App Template release tags and skip without them, and a skip makes the check incomplete.
   // A fresh Development Sandbox clone is shallow and has none, so the check fetches them first (ADR 0187, amended 2026-12-18).
   const releaseTags = {cwd: repoRoot, argv: [process.execPath, at("scripts", "checks", "app-template-tags.mjs"), repoRoot]};
-  const pytestStep = (markerExpression) => ({
+  const pytestStep = (markerExpression, extraArgv = []) => ({
     cwd: repoRoot,
-    argv: [python, "-m", "pytest", "-q", "-rs", "-m", markerExpression, ...sandboxIgnores],
+    argv: [python, "-m", "pytest", "-q", "-rs", "-m", markerExpression, ...extraArgv, ...sandboxIgnores],
     env: sandboxEnv,
   });
   // The regular sandbox run is every test that no on-demand section marks, so the sections and the regular run partition the suite.
@@ -243,14 +243,14 @@ export function developerChecks(repoRoot) {
   // The sandbox suite reads the App Template packages' build output (its environment fingerprint walks each `dist`), and the
   // App Template checks rebuild that output. They therefore never run together: every sandbox check holds this group too.
   const sandboxGroup = ["sandboxes", "app-template"];
-  const section = (id, marker, label, requires, paths, group = sandboxGroup) => ({
+  const section = (id, marker, label, requires, paths, group = sandboxGroup, extraPytestArgv = []) => ({
     id: `sandboxes:${id}`,
     subsystem: "sandboxes",
     tier: "ondemand",
     group,
     label,
     requires,
-    steps: [pytestStep(marker)],
+    steps: [pytestStep(marker, extraPytestArgv)],
     excluded: FROZEN_TESTS,
     reportsSkips: true,
     paths,
@@ -271,6 +271,7 @@ export function developerChecks(repoRoot) {
       reportsSkips: true,
       unitTests: {kind: "pytest", marker: null},
     },
+    // Real T3 servers from every native fixture contend for limited CPU and memory under xdist workers; run serially.
     section(
       "native-t3",
       "native_t3",
@@ -285,6 +286,8 @@ export function developerChecks(repoRoot) {
         "sandboxes/tests/test_automation_subagent_t3_protocol.py",
         "sandboxes/tests/test_device_signins_native.py",
       ],
+      sandboxGroup,
+      ["-n", "0"],
     ),
     section(
       "docker-daemon",

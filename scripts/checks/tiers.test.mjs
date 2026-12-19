@@ -102,13 +102,25 @@ test("the regular tier names its budget and prints nothing when no regular check
   assert.match(summary, /^Regular tests: 1 check ran in 23s elapsed, 23s summed over checks \(budget 60s\)\.$/);
 });
 
-test("arguments: flags, names, jobs and base are read, and usage mistakes are named", () => {
-  const parsed = parseArguments(["--regular", "--on-demand", "--jobs", "2", "--base", "origin/main", "docs"]);
-  assert.deepEqual(parsed.options, {all: false, regular: true, onDemand: true, list: false, jobs: 2, base: "origin/main"});
+test("arguments: flags, names, jobs, timeouts and base are read, and usage mistakes are named", () => {
+  const parsed = parseArguments(["--regular", "--on-demand", "--jobs", "2", "--base", "origin/main", "--step-timeout", "30", "--prepare-timeout", "15", "docs"]);
+  assert.deepEqual(parsed.options, {
+    all: false,
+    regular: true,
+    onDemand: true,
+    list: false,
+    jobs: 2,
+    base: "origin/main",
+    stepTimeout: 30,
+    prepareTimeout: 15,
+  });
   assert.deepEqual(parsed.names, ["docs"]);
   assert.equal(parseArguments(["--all"]).options.all, true);
+  assert.equal(parseArguments(["--all"]).options.stepTimeout, null);
   assert.match(parseArguments(["--jobs", "0"]).error, /--jobs needs a whole number/);
   assert.match(parseArguments(["--base"]).error, /--base needs a value/);
+  assert.match(parseArguments(["--step-timeout", "0"]).error, /--step-timeout needs a whole number of seconds/);
+  assert.match(parseArguments(["--prepare-timeout", "1.5"]).error, /--prepare-timeout needs a whole number of seconds/);
   assert.match(parseArguments(["--nope"]).error, /Unknown option --nope/);
 });
 
