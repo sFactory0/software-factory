@@ -53,6 +53,45 @@ The API joins the existing private Docker network as `deployment-backend-api:800
 
 For local development, forward host loopback port `18001` through SSH and set the local dashboard's `DEPLOYMENT_BACKEND_URL` to `http://127.0.0.1:18001`. There is no public Deployment Backend hostname.
 
+## Docker Hub environment image publication
+
+The Development Sandbox Environment Image is built once from the Image Manifest and published directly to one public Docker Hub repository, `docker.io/<namespace>/software-factory-environment`, under the tag `env-<fingerprint>` ([ADR 0221](../adr/0221-docker-hub-is-the-only-published-environment-image-registry.md)). Both environment variants share that repository: the default layers and the layers with `modal_tooling` each have their own fingerprint tag. The namespace is `DOCKERHUB_USERNAME` in CI and `DOCKERHUB_OWNER` at runtime, with `youngmahesh` as the public official default, and the Docker Hub repository must remain public. `.github/workflows/openshell-image.yml` (the manually dispatched **Development Sandbox Environment Image** workflow with a `commit` input) and the **environment** job of `.github/workflows/images.yml` both run the shared [environment-image action](https://github.com/YoungMahesh/software-factory/blob/main/.github/actions/environment-image/action.yml).
+
+The current CI authentication contract is:
+
+- CI logs in to `docker.io` with `docker/login-action` using the repository Actions secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, resolves the reference with `modal-sandbox openshell reference --owner <namespace>` (adding `--layer modal_tooling` for the modal variant), and pushes directly with `docker/build-push-action` to `docker.io/<namespace>/software-factory-environment:env-<fingerprint>` for `linux/amd64`.
+- Before building, the action runs `docker manifest inspect` on the resolved reference. When the tag already exists, it stops without pushing and never overwrites the tag or reruns the smoke checks.
+- After a new push, the action smoke-checks the pushed Docker Hub image: T3, both startup scripts, the sandbox package, the App Template package, and that the image's default user is uid `1000`.
+- There is no GHCR environment image, no mirror, and no Factory Host image publication path; publishing uses only the CI login above.
+- Every launch resolves the fingerprint tag through one anonymous Docker Hub digest lookup in [`sandboxes/shared/image/_registry.py`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/image/_registry.py) (`shared.image._registry.published_digest`), then pulls `docker.io/<namespace>/software-factory-environment@sha256:<digest>` on Modal, OpenShell, or Docker Cloud. A launch never builds and fails closed when the tag is missing or the registry cannot answer.
+- The **Docker Connection** in **Factory Settings → Connections** is only for Docker Cloud API access: it holds the refreshable Docker OAuth session for sandbox lifecycle, exec, and usage calls, has no publishing PAT field, and is never delivered to a sandbox.
+
+### Operator-run live probe
+
+This procedure is operator-run for future Docker Hub backend changes; recording it here is not a claim that a live probe has passed. Run it on the Factory Host, or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)); project and standalone sandboxes are not authorized. The owning repository needs `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` Actions secrets with push access to `docker.io/<namespace>/software-factory-environment`, the repository must be public, and the operator or factory-repository sandbox needs manual workflow dispatch access (`workflow_dispatch` only, [ADR 0179](../adr/0179-github-workflows-run-only-by-manual-dispatch.md)). Use one namespace consistently: `DOCKERHUB_USERNAME` in CI and the Factory Host's `DOCKERHUB_OWNER` (default `youngmahesh`). Never place a Docker Hub token in a sandbox, a Connection, a command line, or recorded evidence.
+
+1. **Choose an unpublished fingerprint tag and commit.** Use a full 40-character commit whose `env-<fingerprint>` tag is not yet on Docker Hub. A change under `sandboxes/shared`, `scripts`, `app-template`, or `sandboxes/sandbox` changes the fingerprint; an action or workflow-only change may keep an already published tag and skip the push. From a clean checkout at that commit, print the expected references with `modal-sandbox openshell reference --owner <namespace>` (default variant) and `modal-sandbox openshell reference --owner <namespace> --layer modal_tooling` (modal variant), and confirm the tag is absent with an anonymous digest lookup or `docker manifest inspect`.
+2. **Dispatch the workflow and let CI push and smoke-check.** Dispatch the Development Sandbox Environment Image workflow with the full commit:
+
+   ```bash
+   gh workflow run openshell-image.yml -f commit=<40-character-commit>
+   ```
+
+   Wait for the run to succeed. The action resolves the Docker Hub reference, logs in with `docker/login-action` using `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, pushes the unpublished fingerprint tag directly to Docker Hub, and smoke-checks the pushed image. The workflow step summary records `Published docker.io/<namespace>/software-factory-environment:env-<fingerprint> at sha256:<digest>`. A run whose step summary says the tag is already published only exercised the no-overwrite skip, not push or smoke-check; use an unpublished tag.
+3. **Resolve the digest anonymously.** Resolve the pushed tag with no Docker Hub login using the same lookup a launch calls (`shared.image._registry.published_digest` in [`sandboxes/shared/image/_registry.py`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/image/_registry.py), or an unauthenticated `auth.docker.io` pull token and `HEAD` on `registry-1.docker.io/v2/<namespace>/software-factory-environment/manifests/env-<fingerprint>`). Record the returned `sha256:` digest and compare it with the workflow's pushed digest; they must match.
+4. **Launch one sandbox from that digest and verify T3 and Workstation Context.** Launch one Development Sandbox through the Factory Host with the launcher at the same commit so its fingerprint tag is the pushed tag, using the same namespace (for example the Dashboard Fresh Launch or `modal-sandbox --remote --backend docker --repo <owner>/<repo>`). A launch from another revision resolves another fingerprint and does not test this image. Confirm the launch resolves the digest anonymously without building and reaches ready, open T3 or confirm its Pairing URL was issued, and inside the sandbox run `modal-sandbox workstation --json` and `check-sf --context` to verify the expected workstation kind/backend, repository, launch commit, and Image Manifest revision ([Workstation Context](../architecture/runtimes.md)). A Docker Cloud launch uses the saved Docker Connection only for Docker Cloud API calls.
+5. **Terminate and clean up.** Terminate the sandbox after verification (Dashboard terminate or `POST /api/sandboxes/{sandbox_id}/terminate`; cancel an in-flight Docker Cloud launch with `POST /api/docker-launches/{launch_id}/cancel`) and confirm it is gone from `/api/sandboxes` and Docker Cloud's listing. Record the confirmed operator termination evidence. Keep the published image tag; the workflow never overwrites it.
+
+Required evidence (never token values):
+
+- the full dispatched commit and the workflow run URL or ID, with successful login, push, and smoke-check steps;
+- the pushed reference and its `sha256:` digest from the workflow summary;
+- the anonymous digest resolution that matches the pushed digest, and confirmation that the tag is anonymously pullable;
+- the launch record (launch ID or sandbox ID and ready status) and the Workstation Context / `check-sf --context` fields showing the expected backend, revision, and Image Manifest, with the digest the launch resolved;
+- the confirmed termination.
+
+Pass conditions: the pushed reference, workflow digest, anonymous digest lookup, and launch digest all match; the image is anonymously pullable from Docker Hub; the launch succeeds from that digest with T3 and the expected Workstation Context; and the whole flow succeeds with no GHCR environment image or mirror and no Factory Host Docker Connection publishing PAT field or publishing PAT exchange.
+
 ## Configuration snapshots
 
 Each queued job binds an immutable configuration identity. Snapshot files preserve the complete configuration, including arbitrary factory settings and resolved SSH key material. They live in a protected directory mounted into workers, the API (only to apply the active Factory Host connection), and operator tooling, independently of the SQLite metadata mounted into the API. Public job records contain references and recovery information rather than snapshot contents.
