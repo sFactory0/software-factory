@@ -60,6 +60,10 @@ export const DECLARED_READS = Object.freeze([
     test: "sandboxes/tests/test_pnpm_lockfiles.py",
     reads: ["**/package.json", "**/pnpm-lock.yaml", "pnpm-workspace.yaml", ".github/workflows/*.yml"],
   },
+  {
+    test: "sandboxes/tests/test_github_workflows.py",
+    reads: [".github/workflows/*.yml", ".github/workflows/*.yaml"],
+  },
 ]);
 
 /** What a check needs before it can run. Each key is probed once per run by prerequisites.mjs. */

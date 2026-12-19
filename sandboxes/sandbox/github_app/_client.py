@@ -17,9 +17,16 @@ import httpx
 GITHUB_API = "https://api.github.com"
 API_VERSION = "2022-11-28"
 ACCEPT = "application/vnd.github+json"
-# A sandbox token reaches one repository: its code, its issues and its pull requests (ADR 0202, amended 2026-12-18).
-# Workflow files, administration and the App's other permissions are never requested for a sandbox.
-SANDBOX_PERMISSIONS = {"contents": "write", "issues": "write", "pull_requests": "write", "metadata": "read"}
+# A sandbox token reaches one repository: its code, workflow files, issues and pull requests
+# (ADR 0202, amended 2026-12-19). Repository workflows run only by manual dispatch (ADR 0179);
+# administration and the App's other permissions are never requested for a sandbox.
+SANDBOX_PERMISSIONS = {
+    "contents": "write",
+    "workflows": "write",
+    "issues": "write",
+    "pull_requests": "write",
+    "metadata": "read",
+}
 RUNTIME_PERMISSIONS = {
     "metadata": "read",
     "contents": "write",
