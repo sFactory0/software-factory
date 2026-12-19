@@ -27,6 +27,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     action.add_argument("--refresh", action="store_true", help="Check the submitted deployments and production health.")
     parser.add_argument("--commit", help="Full 40-character commit for --deploy or --record.")
+    parser.add_argument(
+        "--recover",
+        action="store_true",
+        help="With --deploy, explicitly resubmit a project whose previous submission outcome is uncertain.",
+    )
     return parser
 
 
@@ -54,7 +59,10 @@ def _services():
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.recover and not args.deploy:
+        parser.error("--recover requires --deploy.")
     dashboards = _services()
     if not all(project_ids(dashboards.env).values()):
         print(
@@ -76,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.commit:
                 print("--deploy requires --commit with the full 40-character revision.")
                 return 2
-            result = dashboards.deploy(args.commit)
+            result = dashboards.deploy(args.commit, recover=args.recover)
     except Exception as exc:  # noqa: BLE001 - the CLI reports a safe provider message
         print(str(exc))
         return 1

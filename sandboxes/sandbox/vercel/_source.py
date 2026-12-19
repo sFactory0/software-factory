@@ -191,15 +191,21 @@ class VercelCliSource:
                 self.exporter(commit, tree)
             else:
                 export_commit(self.repository_root, commit, tree)
-            result = self.runner(
-                command,
-                cwd=tree,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=_TIMEOUT_SECONDS,
-                check=False,
-            )
+            try:
+                result = self.runner(
+                    command,
+                    cwd=tree,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=_TIMEOUT_SECONDS,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                raise VercelError(
+                    f"The Vercel CLI timed out after {_TIMEOUT_SECONDS}s; the deployment outcome is uncertain.",
+                    status=504,
+                ) from None
         return _deployment(result, self.token)
 
 

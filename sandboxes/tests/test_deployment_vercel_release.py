@@ -91,6 +91,7 @@ def test_release_submits_both_dashboards_then_waits_for_both_domains():
     assert all(url.startswith("https://api.apps.example.com/") for _, url, _ in calls)
     assert all(kwargs["auth"] == AUTH for _, _, kwargs in calls)
     assert calls[1][2]["json"] == {"commit": COMMIT}
+    assert all(call[2]["json"] is None for call in calls if call[1].endswith("/dashboards/refresh"))
     assert verified == [("https://api.apps.example.com", AUTH)]
     assert "Releasing Vercel Dashboards at aaaaaaa..." in logs
     assert "✓ Vercel dashboard deployments submitted for both projects." in logs
@@ -196,11 +197,15 @@ def test_only_changed_dashboard_kind_is_included_in_the_release_request():
 
     assert data["complete"] is True
     assert calls[1][2]["json"] == {"commit": COMMIT, "kinds": ["dashboard"]}
+    assert all(
+        call[2]["json"] == {"kinds": ["dashboard"]}
+        for call in calls if call[1].endswith("/dashboards/refresh")
+    )
     assert verified == [("https://api.apps.example.com", AUTH)]
 
 
 def test_a_requested_kind_completes_even_when_another_dashboard_is_not_ready():
-    data, _, _, _ = _run([
+    data, calls, _, _ = _run([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
         ("/api/vercel/dashboards/deploy", _response(payload={
             "data": {
@@ -221,3 +226,8 @@ def test_a_requested_kind_completes_even_when_another_dashboard_is_not_ready():
     ], kinds=["dashboard"])
 
     assert data["complete"] is False
+    assert calls[1][2]["json"] == {"commit": COMMIT, "kinds": ["dashboard"]}
+    assert all(
+        call[2]["json"] == {"kinds": ["dashboard"]}
+        for call in calls if call[1].endswith("/dashboards/refresh")
+    )

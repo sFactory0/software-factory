@@ -10,8 +10,9 @@ The apex **Factory Dashboard** and the `deploy.` **Deployment Dashboard** are Ve
 
 1. Validates the full commit and writes `NEXT_PUBLIC_DASHBOARD_COMMIT` to the project or projects being released.
 2. Exports the commit's tracked files with `git archive` into an empty temporary tree (`sandboxes/sandbox/vercel/_source.py`); inside the Factory Backend container, which has no repository history, Source Deployment Mode downloads the exact pinned GitHub commit tarball with its GitHub access, while Consumer Deployment Mode extracts the verified Official Release source archive. Official Release deployments require no GitHub credential or broad `GH_TOKEN` (ADR 0218).
-3. Runs `vercel deploy --prod --yes --no-wait --json --project <id> --build-env NEXT_PUBLIC_DASHBOARD_COMMIT=<commit> --meta factoryCommit=<commit>` for each project being released: `factory-dashboard` for the Core Factory Stack job, `factory-deployer` for the Core Deployment Stack action, or both for the manual command.
-4. Saves the release record. `--refresh` verifies the production domains being released; `--status` reads the saved record without contacting Vercel.
+3. Persists a submission attempt per project before its CLI upload and the deployment record after it, so a crash or failure after one upload keeps that project's record and a retry reuses it. An unresolved uncertain attempt is not resubmitted until the operator confirms recovery with `--recover` (or a matching provider deployment is recorded).
+4. Runs `vercel deploy --prod --yes --no-wait --json --project <id> --build-env NEXT_PUBLIC_DASHBOARD_COMMIT=<commit> --meta factoryCommit=<commit>` for each project being released: `factory-dashboard` for the Core Factory Stack job, `factory-deployer` for the Core Deployment Stack action, or both for the manual command.
+5. Saves the release record. `--refresh` verifies the production domains being released (a stack release refreshes only its own dashboard kind); `--status` reads the saved record without contacting Vercel.
 
 For both stacks, admission stays closed through host replacement, host fallback verification, and the usage canary; a Vercel release failure reports a partial outcome with retry only when the host stack is verified healthy and compatibility is proven.
 

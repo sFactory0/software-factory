@@ -1,0 +1,52 @@
+"""CLI wiring for explicit Vercel dashboard submission recovery."""
+
+from __future__ import annotations
+
+import pytest
+
+from sandbox import dashboards_vercel_cli as cli
+
+COMMIT = "a" * 40
+
+
+class FakeDashboards:
+    env = {
+        "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": "prj-dashboard",
+        "FACTORY_DEPLOYER_VERCEL_PROJECT_ID": "prj-deployer",
+    }
+
+    def __init__(self):
+        self.calls = []
+
+    def deploy(self, commit, *, recover=False):
+        self.calls.append(("deploy", commit, recover))
+        return {"available": True}
+
+    def refresh(self):
+        self.calls.append(("refresh",))
+        return {"available": True}
+
+    def status(self):
+        self.calls.append(("status",))
+        return {"available": True}
+
+
+def test_cli_deploy_forwards_explicit_recovery(monkeypatch, capsys):
+    dashboards = FakeDashboards()
+    monkeypatch.setattr(cli, "_services", lambda: dashboards)
+
+    assert cli.main(["--deploy", "--commit", COMMIT, "--recover"]) == 0
+    assert cli.main(["--deploy", "--commit", COMMIT]) == 0
+    assert dashboards.calls == [("deploy", COMMIT, True), ("deploy", COMMIT, False)]
+    assert '"available": true' in capsys.readouterr().out
+
+
+def test_cli_recover_requires_deploy_before_loading_services(monkeypatch):
+    def fail():
+        raise AssertionError("services must not load for invalid arguments")
+
+    monkeypatch.setattr(cli, "_services", fail)
+    with pytest.raises(SystemExit) as error:
+        cli.main(["--status", "--recover"])
+
+    assert error.value.code == 2

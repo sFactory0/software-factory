@@ -29,6 +29,7 @@ _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DATASET = "vercel-dashboards"
 SCOPE = "live"
 ALL_DASHBOARD_KINDS = ("dashboard", "deployer")
+_FAILED_STATES = frozenset({"ERROR", "CANCELED", "CANCELLED"})
 
 _PROJECT_ENV = {
     "dashboard": "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
@@ -114,12 +115,10 @@ class VercelDashboardsService:
             "configured": all(project_ids(self.env).values()),
         }
 
-    def deploy(self, commit: str, kinds: Iterable[str] | None = None) -> dict[str, Any]:
+    def deploy(self, commit: str, kinds: Iterable[str] | None = None, *,
+               recover: bool = False) -> dict[str, Any]:
         clean = _valid_commit(commit)
-        selected = tuple(dict.fromkeys(kinds)) if kinds is not None else ALL_DASHBOARD_KINDS
-        unknown = [kind for kind in selected if kind not in ALL_DASHBOARD_KINDS]
-        if unknown:
-            raise VercelError(f"Unknown Vercel dashboard kind(s): {', '.join(unknown)}.", status=400)
+        selected = _selected_kinds(kinds)
         connection = self.connection()
         if connection is None:
             raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
@@ -132,33 +131,105 @@ class VercelDashboardsService:
         previous_deployments = previous.get("deployments") if isinstance(previous.get("deployments"), dict) else {}
         previous_commits = previous.get("deployment_commits") if isinstance(previous.get("deployment_commits"), dict) else {}
         previous_commit = str(previous.get("commit") or "") or None
-        to_deploy = list(selected)
+        attempts = _attempts(previous)
         deployments: dict[str, Any] = {}
         deployment_commits: dict[str, str] = {}
-        try:
-            for kind in to_deploy:
-                # The project keeps the marker, so a later build without --build-env still names its commit.
-                api.set_project_env(ids[kind], "NEXT_PUBLIC_DASHBOARD_COMMIT", clean)
-            for kind in ALL_DASHBOARD_KINDS:
-                if kind in to_deploy:
-                    deployments[kind] = _deployment_record(upload(clean, ids[kind]))
-                    deployment_commits[kind] = clean
-                else:
-                    saved = previous_deployments.get(kind)
-                    if isinstance(saved, dict):
-                        deployments[kind] = dict(saved)
-                        deployment_commits[kind] = str(previous_commits.get(kind) or previous_commit or clean)
-        except VercelApiError as exc:
-            raise VercelError(str(exc), status=exc.status or 502) from None
-        except VercelError:
-            raise
+        for kind in ALL_DASHBOARD_KINDS:
+            if kind in selected:
+                continue
+            saved = previous_deployments.get(kind)
+            if isinstance(saved, dict):
+                deployments[kind] = dict(saved)
+                deployment_commits[kind] = str(previous_commits.get(kind) or previous_commit or clean)
+        to_upload: list[str] = []
+        resolved = False
+        for kind in selected:
+            saved = previous_deployments.get(kind)
+            saved_commit = str(previous_commits.get(kind) or previous_commit or "")
+            if (
+                isinstance(saved, dict)
+                and saved.get("id")
+                and saved_commit == clean
+                and str(saved.get("state") or "").upper() not in _FAILED_STATES
+            ):
+                deployments[kind] = dict(saved)
+                deployment_commits[kind] = clean
+                attempts.pop(kind, None)
+                continue
+            attempt = attempts.get(kind)
+            if isinstance(attempt, dict):
+                attempt_commit = str(attempt.get("commit") or clean)
+                if attempt_commit == clean:
+                    try:
+                        found = _matching_deployment(api.deployments(ids[kind]), clean)
+                    except VercelApiError as exc:
+                        raise VercelError(str(exc), status=exc.status or 502) from None
+                    if found is not None:
+                        deployments[kind] = _deployment_from_row(found)
+                        deployment_commits[kind] = clean
+                        attempts.pop(kind, None)
+                        resolved = True
+                        continue
+                if not recover:
+                    raise VercelError(
+                        f"The Vercel dashboard submission for {kind} at "
+                        f"{attempt_commit[:7] or 'an earlier commit'} has an uncertain outcome. "
+                        "Check Vercel, then retry with explicit recovery.",
+                        status=409,
+                    )
+                attempts.pop(kind, None)
+            to_upload.append(kind)
         payload = {
             "commit": clean,
             "deployments": deployments,
             "deployment_commits": deployment_commits,
             "complete": False,
             "submitted_at": _now(),
+            "target_kinds": list(selected),
+            "submission_attempts": attempts,
         }
+        if resolved:
+            self.snapshots.save_success(DATASET, SCOPE, payload, _now())
+        if not to_upload:
+            self.snapshots.save_success(DATASET, SCOPE, payload, _now())
+            return self.status()
+        try:
+            for kind in to_upload:
+                # The project keeps the marker, so a later build without --build-env still names its commit.
+                api.set_project_env(ids[kind], "NEXT_PUBLIC_DASHBOARD_COMMIT", clean)
+                attempts[kind] = {
+                    "commit": clean, "project_id": ids[kind], "state": "submitting", "started_at": _now(),
+                }
+                payload["submission_attempts"] = attempts
+                self.snapshots.save_success(DATASET, SCOPE, payload, _now())
+                try:
+                    deployments[kind] = _deployment_record(upload(clean, ids[kind]))
+                except Exception as exc:  # noqa: BLE001 - preserve the uncertain attempt before reporting
+                    message = str(exc).strip() or type(exc).__name__
+                    attempts[kind] = {
+                        **attempts.get(kind, {}), "state": "uncertain",
+                        "error": message[:500], "failed_at": _now(),
+                    }
+                    payload["deployments"] = deployments
+                    payload["deployment_commits"] = deployment_commits
+                    payload["submission_attempts"] = attempts
+                    self.snapshots.save_success(DATASET, SCOPE, payload, _now())
+                    self.snapshots.save_failure(DATASET, SCOPE, message, _now())
+                    if isinstance(exc, VercelApiError):
+                        raise VercelError(str(exc), status=exc.status or 502) from None
+                    if isinstance(exc, VercelError):
+                        raise
+                    raise VercelError(message, status=502) from None
+                deployment_commits[kind] = clean
+                attempts.pop(kind, None)
+                payload["deployments"] = deployments
+                payload["deployment_commits"] = deployment_commits
+                payload["submission_attempts"] = attempts
+                self.snapshots.save_success(DATASET, SCOPE, payload, _now())
+        except VercelApiError as exc:
+            self.snapshots.save_failure(DATASET, SCOPE, str(exc), _now())
+            raise VercelError(str(exc), status=exc.status or 502) from None
+        payload["submitted_at"] = _now()
         self.snapshots.save_success(DATASET, SCOPE, payload, _now())
         return self.status()
 
@@ -180,21 +251,23 @@ class VercelDashboardsService:
                         "Deploy it first, then record it.",
                         status=404,
                     )
-                deployments[kind] = {
-                    "id": str(found.get("uid") or found.get("id") or ""),
-                    "url": _absolute_url(found.get("url")),
-                    "state": found.get("readyState"),
-                    "verified": False,
-                    "health_commit": None,
-                }
+                deployments[kind] = _deployment_from_row(found)
         except VercelApiError as exc:
             raise VercelError(str(exc), status=exc.status or 502) from None
+        previous = self.status().get("data")
+        attempts = _attempts(previous if isinstance(previous, dict) else {})
+        for kind in deployments:
+            attempt = attempts.get(kind)
+            if isinstance(attempt, dict) and str(attempt.get("commit") or clean) == clean:
+                attempts.pop(kind, None)
         payload = {
             "commit": clean,
             "deployments": deployments,
             "deployment_commits": {kind: clean for kind in deployments},
             "complete": False,
             "submitted_at": _now(),
+            "target_kinds": list(deployments),
+            "submission_attempts": attempts,
         }
         self.snapshots.save_success(DATASET, SCOPE, payload, _now())
         return self.status()
@@ -204,20 +277,23 @@ class VercelDashboardsService:
         payload = current.get("data")
         if not isinstance(payload, dict):
             raise VercelError("No dashboard release has been submitted yet.", status=404)
+        selected = _selected_kinds(kinds) if kinds is not None else None
         connection = self.connection()
         if connection is None:
             raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
         ids = project_ids(self.env)
-        if any(not ids.get(kind) for kind in payload.get("deployments", {})):
+        deployments = {key: dict(value) for key, value in payload.get("deployments", {}).items()
+                       if isinstance(value, dict)}
+        targets = [kind for kind in deployments if selected is None or kind in selected]
+        if any(not ids.get(kind) for kind in targets):
             raise VercelError("Dashboard Vercel project IDs are not configured.", status=503)
         endpoints = production_endpoints(self.env)
         api = self.api_factory(self.token(), team_id=connection.get("team_id"))
-        deployments = {key: dict(value) for key, value in payload.get("deployments", {}).items()}
         expected_commits = payload.get("deployment_commits") if isinstance(payload.get("deployment_commits"), dict) else {}
-        selected = set(dict.fromkeys(kinds)) if kinds is not None else None
+        selected_set = set(selected) if selected is not None else None
         try:
             for kind, saved in deployments.items():
-                if selected is not None and kind not in selected:
+                if selected_set is not None and kind not in selected_set:
                     continue
                 if not saved.get("id"):
                     continue
@@ -243,9 +319,8 @@ class VercelDashboardsService:
         except Exception as exc:  # noqa: BLE001 - a health failure is part of the saved result
             self.snapshots.save_failure(DATASET, SCOPE, str(exc) or type(exc).__name__, _now())
             return self.status()
-        payload = {**payload, "deployments": deployments,
-                   "complete": bool(deployments) and all(
-                       item.get("state") == "READY" and item.get("verified") for item in deployments.values())}
+        payload = {**payload, "deployments": deployments}
+        payload["complete"] = _release_complete(payload, deployments)
         self.snapshots.save_success(DATASET, SCOPE, payload, _now())
         return self.status()
 
@@ -288,6 +363,41 @@ def _source_exporter(root: Path, env: Mapping[str, str]) -> Callable[[str, Path]
     return export
 
 
+def _selected_kinds(kinds: Iterable[str] | None) -> tuple[str, ...]:
+    selected = tuple(dict.fromkeys(kinds)) if kinds is not None else ALL_DASHBOARD_KINDS
+    unknown = [kind for kind in selected if kind not in ALL_DASHBOARD_KINDS]
+    if unknown:
+        raise VercelError(f"Unknown Vercel dashboard kind(s): {', '.join(unknown)}.", status=400)
+    return selected
+
+
+def _attempts(payload: Mapping[str, Any]) -> dict[str, Any]:
+    raw = payload.get("submission_attempts")
+    if not isinstance(raw, dict):
+        return {}
+    return {kind: dict(value) for kind, value in raw.items() if isinstance(value, dict)}
+
+
+def _release_complete(payload: Mapping[str, Any], deployments: Mapping[str, Any]) -> bool:
+    if not deployments or payload.get("submission_attempts"):
+        return False
+    if not all(
+        isinstance(item, dict) and item.get("state") == "READY" and item.get("verified")
+        for item in deployments.values()
+    ):
+        return False
+    targets = payload.get("target_kinds")
+    commit = str(payload.get("commit") or "")
+    commits = payload.get("deployment_commits") if isinstance(payload.get("deployment_commits"), dict) else {}
+    if isinstance(targets, list) and targets:
+        return all(
+            isinstance(deployments.get(kind), dict)
+            and str(commits.get(kind) or commit) == commit
+            for kind in targets
+        )
+    return True
+
+
 def _valid_commit(commit: str) -> str:
     clean = (commit or "").strip()
     if not _COMMIT.fullmatch(clean):
@@ -312,6 +422,16 @@ def _matching_deployment(rows: list[dict[str, Any]], commit: str) -> dict[str, A
         if str(meta.get("factoryCommit") or "") == commit:
             return row
     return None
+
+
+def _deployment_from_row(found: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": str(found.get("uid") or found.get("id") or ""),
+        "url": _absolute_url(found.get("url")),
+        "state": found.get("readyState"),
+        "verified": False,
+        "health_commit": None,
+    }
 
 
 def _deployment_record(created: Any) -> dict[str, Any]:
