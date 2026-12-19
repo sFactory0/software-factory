@@ -8,9 +8,13 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock
 
+import pytest
+
 from sandbox.apps import FactoryAppRecord, FactoryStateStore, LaunchCoordinator
 from sandbox.apps._retire import owned_directory, retire_app_workspace
 from sandbox.apps._thread_rpc import settle_thread
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class RecordingSandbox:

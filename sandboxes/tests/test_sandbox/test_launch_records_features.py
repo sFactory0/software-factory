@@ -8,11 +8,15 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.apps._store import get_default_store
 from sandbox.core import LaunchResponse
 from sandbox.web import app
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 LAUNCH = "sandbox.launcher.launch_sandbox"
 

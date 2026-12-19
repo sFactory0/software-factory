@@ -8,6 +8,9 @@ from sandbox.automation_runtime._run_leases import SignInWait
 from sandbox.sign_in_consumers import live_leases
 from sandbox.sign_ins import SignIns
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 CODEX_FILES = {"auth.json": b'{"tokens":{"access_token":"a","refresh_token":"r"}}'}
 CLAUDE_FILES = {".credentials.json": b'{"accessToken":"a","refreshToken":"r"}', ".claude.json": b"{}"}
 

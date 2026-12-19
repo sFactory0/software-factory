@@ -11,6 +11,9 @@ from sandbox.host_key import _store
 from sandbox.projects._verify_cli import check_deploy_environment
 from sandbox.projects._verify_report import VerifyFailure
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 ROOT = Path(__file__).resolve().parents[3]
 DIRECT_SSH_ALLOWLIST = {"sandboxes/sandbox/_infra_helpers.py"}
 

@@ -14,6 +14,9 @@ from sandbox.deployment_host import _locks
 from sandbox.deployment_host._locks import remote_target_lock, target_group, target_lock
 from sandbox.host_key import FACTORY_HOST_KNOWN_HOSTS, write_job_known_hosts
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 HOST = "factory-host.test"
 
 

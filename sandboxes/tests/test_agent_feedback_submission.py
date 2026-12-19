@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from sandbox.agent_feedback import AgentFeedbackFiler, FeedbackReport
 from test_agent_feedback_support import (
     clients,
@@ -13,6 +15,8 @@ from test_agent_feedback_support import (
     report_body,
     submit,
 )
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_an_empty_batch_is_accepted_without_contacting_github(clients, feedback_token, feedback_github):

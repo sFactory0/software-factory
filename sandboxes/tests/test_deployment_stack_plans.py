@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from sandbox.deployments._artifacts import core_deployment_plan, core_factory_plan
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 PLAN = {
     "version": 1, "owner": "Acme", "repo": "software-factory", "commit": "a" * 40,

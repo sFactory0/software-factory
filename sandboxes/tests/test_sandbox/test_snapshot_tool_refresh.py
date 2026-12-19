@@ -19,6 +19,9 @@ from shared.image import (
     SHARED_DIR, restore_refresh_files,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 USAGE_FILES = {
     REMOTE_T3_USAGE_SYNC, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT_STRICT,
     REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_ROOTS,

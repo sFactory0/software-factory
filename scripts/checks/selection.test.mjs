@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {DECLARED_READS, developerChecks} from "./registry.mjs";
+import {DECLARED_READS, developerChecks, SHARED_ROOT_DOCS} from "./registry.mjs";
 import {readMatcher} from "./graph.mjs";
 import {pythonTestMarkers} from "./suites.mjs";
 import {selectAffected, subsystemOf} from "./selection.mjs";
@@ -354,4 +354,40 @@ test("repository workflow changes select the manual-dispatch trigger test withou
     );
     assert.deepEqual(plan.widened, [], `${file} must not widen selection`);
   }
+});
+
+test("every shared root policy doc is docs-owned, selects docs:build whole and never widens", () => {
+  const checks = developerChecks(repoRoot);
+  for (const file of SHARED_ROOT_DOCS) {
+    const plan = selectAffected(checks, [file], {repoRoot});
+    assert.equal(subsystemOf(file), "docs", `${file} must be docs-owned`);
+    assert.equal(plan.details.get("docs:build")?.full, true, `${file} must select docs:build in full`);
+    assert.equal(plan.details.has("docs:agent-skills"), false, `${file} must not select docs:agent-skills`);
+    assert.deepEqual(plan.widened, [], `${file} must not widen selection`);
+    assert.deepEqual(plan.unowned, [], `${file} must not be unowned`);
+    assert.deepEqual(plan.shared, [], `${file} must not be shared configuration`);
+    const whole = [...plan.details].filter(([, detail]) => detail.full).map(([id]) => id);
+    assert.deepEqual(whole, ["docs:build"], `${file} must select only docs:build in full`);
+    for (const [id, detail] of plan.details) {
+      if (id === "docs:build") continue;
+      assert.equal(detail.full, false, `${file} must not select ${id} in full`);
+    }
+  }
+  const testing = selectAffected(checks, ["testing.md"], {repoRoot});
+  const pytest = testing.details.get("sandboxes:pytest");
+  if (pytest) assert.equal(pytest.full, false, "tests that read testing.md must stay narrowed");
+});
+
+test("the slow sandbox marker leaves the regular suite while Credentials Transfer stays regular", () => {
+  const checks = developerChecks(repoRoot);
+  const moved = selectAffected(checks, ["sandboxes/tests/test_drive_backup/test_service.py"], {repoRoot});
+  assert.deepEqual(moved.details.get("sandboxes:slow-sandbox").tests, ["sandboxes/tests/test_drive_backup/test_service.py"]);
+  const movedRegular = moved.details.get("sandboxes:pytest");
+  assert.equal(movedRegular.full, false);
+  assert.ok(!movedRegular.tests.includes("sandboxes/tests/test_drive_backup/test_service.py"), "a marked file must not run in the regular suite");
+  assert.deepEqual(moved.widened, []);
+  const transfer = selectAffected(checks, ["sandboxes/tests/test_credentials_transfer/test_ct_age.py"], {repoRoot});
+  assert.ok(transfer.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_credentials_transfer/test_ct_age.py"));
+  assert.equal(transfer.details.has("sandboxes:slow-sandbox"), false);
+  assert.deepEqual(transfer.widened, []);
 });

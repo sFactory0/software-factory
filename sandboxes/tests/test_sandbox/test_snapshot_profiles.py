@@ -15,6 +15,9 @@ from sandbox.snapshots import snapshot_has_t3
 from sandbox.sign_in_volumes import working_copies_for_launch
 from sign_in_volumes_support import build
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 PROFILE = "selected-modal-profile"
 PREFIXES = {"CODEX_PROFILE_VOLUME_PREFIX": "codex", "CLAUDE_PROFILE_VOLUME_PREFIX": "claude"}
 BLOB = {"codex": "/codex-home/auth.json", "claude": "/claude-home/.credentials.json"}

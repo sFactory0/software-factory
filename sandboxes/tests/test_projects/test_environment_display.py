@@ -12,6 +12,8 @@ from sandbox.projects._manifest import ProjectManifestStore
 from sandbox.projects._record_store import ProjectRecordStore
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _records(tmp_path) -> ProjectRecordStore:
     return ProjectRecordStore(FactoryDatabase(tmp_path / "factory.db"))

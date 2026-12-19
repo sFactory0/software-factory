@@ -6,7 +6,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import pytest
+
 from startup_support import inlined_startup
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 WRITING_ENTRY = {

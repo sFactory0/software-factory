@@ -12,6 +12,9 @@ from sandbox.writing_model._settings import (
     DEFAULT_ISSUE_IMPROVEMENT_PROMPT, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH,
 )
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 MODEL = "antigravity-hydrogen"
 
 

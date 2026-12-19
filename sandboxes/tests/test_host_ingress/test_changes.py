@@ -3,10 +3,14 @@
 from concurrent.futures import ThreadPoolExecutor
 import shlex
 
+import pytest
+
 from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_route, render_app_route
 from sandbox.caddy_deploy import render_resource_plane_site, setup_reverse_proxy
 from sandbox.caddy_store import restore_caddy_from_store
 from sandbox.host_ingress import apply_configuration
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 def test_route_reload_failure_recovers_and_identical_retry_activates(ingress):

@@ -9,6 +9,9 @@ from connection_support import ADMIN_TOKEN, AGE_KEY, EVERY_SECRET, TUNNEL_TOKEN
 from sandbox.apps._store import set_default_store
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 URL = "/api/host-config"
 
 

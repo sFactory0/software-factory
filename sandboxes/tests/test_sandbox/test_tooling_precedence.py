@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 import unittest
 
+import pytest
+
 from shared.image import (
     LOCAL_PUSH_REPO_ENV,
     LOCAL_PULL_REPO_ENV,
@@ -20,6 +22,8 @@ from shared.image import (
     _resolve_file,
 )
 from startup_support import inlined_startup
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestDynamicDotDirectoryResolution(unittest.TestCase):

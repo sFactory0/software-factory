@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 from sandbox.drive_backup._crypto import BackupCryptoError, KeyFileCipher
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def test_key_file_is_created_private_and_round_trips(tmp_path):
     cipher = KeyFileCipher(tmp_path)

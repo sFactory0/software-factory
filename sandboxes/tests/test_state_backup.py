@@ -12,6 +12,9 @@ from sandbox.apps._sqlite_io import _open_plain_snapshot, _serialize_snapshot
 from sandbox.state_cli import PLAIN_BACKUP_WARNING, PASSPHRASE_ENV, main
 from test_credentials_transfer.ct_support import AGE_AVAILABLE, age_decrypt
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 PASSPHRASE = "correct horse battery staple"
 
 

@@ -14,6 +14,8 @@ from sandbox.agent_config._core import load_default
 from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.web import app
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):

@@ -12,12 +12,17 @@ import typing
 import unittest
 from unittest.mock import MagicMock
 
+import pytest
+
 from sandbox.apps import CreateAppPayload, FactoryStateStore, LaunchCoordinator
 from sandbox.apps._models import LaunchStatus
 from sandbox.core import LaunchResponse
 from sandbox.env_store import VaultBundle
 
 from .test_coordinator import _FakeSandbox
+
+pytestmark = pytest.mark.slow_sandbox
+
 
 # Statuses that are not pipeline stages: a request is queued, then ready or failed.
 TERMINAL_OR_QUEUED = {"queued", "ready", "failed"}

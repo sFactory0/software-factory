@@ -17,6 +17,9 @@ from sandbox.deployments._artifact_resolution import ensure_deployment_artifacts
 from sandbox.deployments._pipeline import execute
 from sandbox.deployments._runtime_ops import target_fingerprints
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 COMMIT = "a" * 40
 OLD = "b" * 40
 SOURCE = "c" * 40

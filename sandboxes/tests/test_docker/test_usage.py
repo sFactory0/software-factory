@@ -13,6 +13,8 @@ from sandbox.docker import _billing, _usage, _usage_routes
 from sandbox.docker._errors import DockerAuthError
 from sandbox.provider_snapshots import ProviderSnapshotStore
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _payload() -> dict:
     return {

@@ -10,6 +10,9 @@ from quota_support import NOW
 from sandbox.quotas import _antigravity, _claude, _codex, _models, _opencode
 from sandbox.quotas._models import QuotaError, QuotaNumbers, QuotaState, Window
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 UNEXPECTED = "OpenCode returned unexpected usage data"
 
 

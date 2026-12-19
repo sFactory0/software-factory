@@ -30,7 +30,7 @@ from sandbox.sandbox_credentials._models import SandboxCredentialScope
 from sandbox.web import create_app
 from scripts.pull_repo_env import pull_repo_env
 
-pytestmark = pytest.mark.skipif(shutil.which("sops") is None, reason="the sops command is not installed")
+pytestmark = [pytest.mark.skipif(shutil.which("sops") is None, reason="the sops command is not installed"), pytest.mark.slow_sandbox]
 
 SANDBOX = {"Authorization": "Bearer sandbox-token"}
 OTHER = {"Authorization": "Bearer other-token"}

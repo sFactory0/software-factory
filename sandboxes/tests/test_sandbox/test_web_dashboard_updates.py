@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from sandbox.apps import (
@@ -22,6 +23,8 @@ from sandbox.apps import (
 from sandbox.core import LaunchResponse
 from sandbox.snapshots import capture_sandbox_snapshot
 from sandbox.web import FreshSandboxLaunchPayload, app
+
+pytestmark = pytest.mark.slow_sandbox
 
 
 class TestSandboxWebDashboardUpdates(unittest.TestCase):

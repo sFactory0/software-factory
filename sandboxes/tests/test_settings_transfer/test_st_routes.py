@@ -8,6 +8,9 @@ from sandbox.host_config import HostConfig
 from sandbox.web import create_app
 from st_support import CREDENTIAL, document
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 URL = "/api/settings-transfer"
 
 

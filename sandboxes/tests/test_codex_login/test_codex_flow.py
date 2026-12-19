@@ -7,6 +7,8 @@ import pytest
 from codex_support import DEVICE_URL, SYNTHETIC_ACCESS, USER_CODE, auth_file, stored_files
 from sandbox.sign_ins import SignIns
 
+pytestmark = pytest.mark.slow_sandbox
+
 
 def _ready(signs, sign_in_id):
     """Make a Sign-in ready by a direct write, so that a lease or a check has something to read."""

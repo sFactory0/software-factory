@@ -16,7 +16,11 @@ const CODE_FILE = /\.(?:py|mjs|cjs|js|jsx|ts|tsx|sh|bash|zsh)$/i;
 export const isShared = (file) => SHARED_PATHS.some((pattern) => startsWith(file, pattern));
 
 export function subsystemOf(file) {
-  return Object.keys(SUBSYSTEM_ROOTS).find((name) => SUBSYSTEM_ROOTS[name].some((root) => startsWith(file, root))) ?? null;
+  return (
+    Object.keys(SUBSYSTEM_ROOTS).find((name) =>
+      SUBSYSTEM_ROOTS[name].some((root) => (root.endsWith("/") ? startsWith(file, root) : file === root)),
+    ) ?? null
+  );
 }
 
 const git = (cwd, args) => spawnSync("git", args, {cwd, encoding: "utf8"});

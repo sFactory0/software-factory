@@ -11,6 +11,9 @@ from sandbox.sign_ins import create_router
 from sandbox.sign_ins import _flows
 from sign_in_support import SYNTHETIC_FILES
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 SECRET_MARKERS = ("synthetic-access", "synthetic-refresh", "synthetic-opencode-key", "synthetic-route-key",
                   "synthetic-verifier")
 

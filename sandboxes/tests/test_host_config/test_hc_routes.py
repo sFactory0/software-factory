@@ -9,6 +9,9 @@ from host_config_support import ED25519, OTHER_SECRET, SECRET, Rejected, Unavail
 from sandbox.apps._store import set_default_store
 from sandbox.web import create_app
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 URL = "/api/host-config"
 
 

@@ -9,6 +9,9 @@ from sandbox.quotas import _runner
 from sandbox.quotas._models import QuotaNumbers, Window
 from sandbox.quotas._policy import NoPingPeriod, PingSettings, QuotaPolicy
 
+pytestmark = pytest.mark.slow_sandbox
+
+
 UTC = timezone.utc
 IST_0230 = datetime(2026, 11, 27, 21, 0, tzinfo=UTC)  # 02:30 in Asia/Kolkata, inside the default period
 CARD = "card-codex"  # A stand-in Provider Account id: reservations are keyed by the card, whatever its id.
