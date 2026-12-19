@@ -79,14 +79,10 @@ export function describeAffectedSelection(files, base, plan, selected, checks) {
     const detail = plan.details.get(check.id);
     if (!detail) continue;
     if (detail.full) {
-      const reasons = detail.reasons.slice(0, 2).join("; ");
-      const more = detail.reasons.length > 2 ? ` (+${detail.reasons.length - 2} more)` : "";
-      lines.push(`  ${check.id.padEnd(30)} run whole: ${reasons}${more}`);
+      lines.push(`  ${check.id.padEnd(30)} run whole: ${detail.reasons.join("; ")}`);
     } else {
       lines.push(`  ${check.id.padEnd(30)} selected ${detail.tests.length} test file${detail.tests.length === 1 ? "" : "s"}:`);
-      const reasons = [...detail.testReasons.values()];
-      for (const reason of reasons.slice(0, 2)) lines.push(`      ${reason}`);
-      if (reasons.length > 2) lines.push(`      (+${reasons.length - 2} more test file${reasons.length - 2 === 1 ? "" : "s"})`);
+      for (const reason of detail.testReasons.values()) lines.push(`      ${reason}`);
     }
   }
   if (plan.shared.length) lines.push(`  shared change (${plan.shared.join(", ")}): every check runs in full.`);
