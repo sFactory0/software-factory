@@ -16,6 +16,14 @@ PYTHON_VERSION = manifest.base.image.python
 SOPS_VERSION = _VERSIONS.sops
 YQ_VERSION = _VERSIONS.yq
 
+# GitHub CLI official release
+GH_VERSION = _VERSIONS.gh_version
+GH_SHA256 = _VERSIONS.gh_sha256
+GH_TAR_URL = (
+    f"https://github.com/cli/cli/releases/download/v{GH_VERSION}/"
+    f"gh_{GH_VERSION}_linux_amd64.tar.gz"
+)
+
 # T3 Code release and the Codex and Claude Code CLIs it drives
 T3_VERSION = _VERSIONS.t3_version
 T3_SHA256 = _VERSIONS.t3_sha256
@@ -52,6 +60,9 @@ VERSION_CONTEXT: dict[str, str | int] = {
     "ruff": RUFF_VERSION,
     "sops": SOPS_VERSION,
     "yq": YQ_VERSION,
+    "gh_version": GH_VERSION,
+    "gh_sha256": GH_SHA256,
+    "gh_tar_url": GH_TAR_URL,
     "t3_version": T3_VERSION,
     "t3_sha256": T3_SHA256,
     "codex_version": CODEX_VERSION,
