@@ -662,6 +662,12 @@ _Avoid_: Free credits used, remaining credits
 The `Credits` adjustment Modal reports against a Workspace's metered cost in a billing cycle, shown as a positive amount. It is not a remaining balance and excludes separate storage and network allowances.
 _Avoid_: Free credits remaining, verified credit balance
 
+### Docker Cloud billing and credits
+
+**Docker Cloud usage**:
+The account-wide compute usage and credits for the Docker account behind the Factory Host's Docker Connection, as reported by Docker's Sandboxes billing API and stored in the saved Docker Cloud usage snapshot. It covers activity outside Software Factory and is not a Modal Workspace.
+_Avoid_: Docker workspace usage, Docker Cloud Workspace
+
 ### Configuration and secrets
 
 **Bootstrap Configuration**:

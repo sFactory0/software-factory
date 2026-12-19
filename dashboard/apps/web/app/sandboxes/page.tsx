@@ -20,6 +20,7 @@ import { supportsSandboxContext } from "@/lib/sandbox-context";
 import { supportsT3ConnectToggle, usesDirectT3Link } from "@/lib/sandbox-t3-actions";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
 import { MonthlyCredits } from "@/components/monthly-credits";
+import { DockerUsageCard } from "@/components/docker-usage-card";
 import {
   copyToClipboard,
   formatCostBreakdown,
@@ -242,6 +243,7 @@ export default function SandboxesPage() {
   return (
     <div className="space-y-4">
       {profilesLoaded && <MonthlyCredits profile={selectedProfile} />}
+      <DockerUsageCard />
       <T3ConnectAccountControls view={t3Connect} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0 || removingDevices.length > 0} loadError={t3ConnectFetchError} onLogin={() => void startLogin()} onCancel={() => void cancelLogin()} onDisconnect={() => void disconnect()} />
       <p className="-mt-2 px-1 text-[11px] text-muted">T3 Connect has an account-wide machine limit shared across all Modal Profiles, including testing.</p>
       <T3ConnectDevicesPanel view={t3Connect} devices={t3Devices} loading={devicesLoading} error={devicesError} busy={t3ConnectBusy || t3ConnectBusyLinks.length > 0} removing={removingDevices} removalErrors={deviceRemovalErrors} onRefresh={() => void refreshDevices()} onRemove={(device, options) => void removeDevice(device, options)} />

@@ -15,12 +15,12 @@ entries:
   - id: docker-cloud-backend
     name: Docker Cloud Sandbox backend
     kind: subsystem
-    summary: "Python adapter in `sandboxes/sandbox/docker/` that launches, tracks, cancels, and terminates Docker Cloud Sandboxes through Docker's REST API, and holds the Docker Connection sign-in."
+    summary: "Python adapter in `sandboxes/sandbox/docker/` that launches, tracks, cancels, and terminates Docker Cloud Sandboxes through Docker's REST API, holds the Docker Connection sign-in, and keeps the saved Docker Cloud usage snapshot."
     code: ["sandboxes/sandbox/docker"]
-    docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221"]
-    terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection"]
-    related: ["docker-login-routes", "docker-launch-routes", "run-docker-cloud-sandbox", "execution-plane"]
+    docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md", "dashboard/README.md"]
+    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221", "0223"]
+    terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection", "Docker Cloud usage"]
+    related: ["docker-login-routes", "docker-launch-routes", "docker-usage-routes", "run-docker-cloud-sandbox", "execution-plane"]
 
   - id: deployment-backend
     name: Deployment Backend
@@ -204,7 +204,7 @@ entries:
     docs: ["docs/guides/control-plane.md", "docs/architecture/overview.md"]
     adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0220", "0221"]
     terms: ["Factory Backend", "Core Factory Stack", "Core Deployment Stack"]
-    related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker", "docker-login-routes", "docker-launch-routes", "modal-launch-routes"]
+    related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "automation-worker", "testing-worker", "docker-login-routes", "docker-launch-routes", "docker-usage-routes", "modal-launch-routes"]
 
   - id: agent-feedback-api
     name: Agent Feedback API
@@ -235,6 +235,16 @@ entries:
     adrs: ["0210", "0220", "0221"]
     terms: ["Docker Cloud Sandbox", "Launch Request"]
     related: ["docker-cloud-backend", "factory-backend-api", "auth-docker-connection"]
+
+  - id: docker-usage-routes
+    name: Docker Cloud usage routes
+    kind: http-api
+    summary: "Factory Backend routes under `/api/docker-usage` that read a saved, account-scoped Docker Cloud usage snapshot and explicitly refresh it from Docker's Sandboxes billing API using the Docker Connection."
+    code: ["sandboxes/sandbox/docker/_billing.py", "sandboxes/sandbox/docker/_usage.py", "sandboxes/sandbox/docker/_usage_routes.py"]
+    docs: ["docs/guides/control-plane.md", "dashboard/README.md"]
+    adrs: ["0223"]
+    terms: ["Docker Cloud usage", "Docker Connection", "Docker Cloud Sandbox"]
+    related: ["docker-cloud-backend", "auth-docker-connection", "factory-backend-api", "ui-factory-sandboxes-page"]
 
   - id: modal-launch-routes
     name: Modal launch routes

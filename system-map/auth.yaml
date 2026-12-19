@@ -289,4 +289,4 @@ entries:
     docs: ["docs/guides/cli.md", "docs/architecture/runtimes.md"]
     adrs: ["0210", "0220", "0221"]
     terms: ["Docker Connection", "Docker Cloud Sandbox"]
-    related: ["auth-dashboard-login", "docker-cloud-backend"]
+    related: ["auth-dashboard-login", "docker-cloud-backend", "docker-usage-routes"]

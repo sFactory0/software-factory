@@ -39,17 +39,18 @@ entries:
   - id: ui-factory-sandboxes-page
     name: Sandboxes page
     kind: page-family
-    summary: "The Factory Dashboard's `/sandboxes` route, which lists running Development Sandboxes with their lifespan, Modal costs and T3 Connect controls. Stopped sandboxes are not listed (ADR 0217)."
+    summary: "The Factory Dashboard's `/sandboxes` route, which lists running Development Sandboxes with their lifespan, Modal costs, Modal Workspace and Docker Cloud usage, and T3 Connect controls. Stopped sandboxes are not listed (ADR 0217)."
     code:
       - "dashboard/apps/web/app/sandboxes/page.tsx"
       - "dashboard/apps/web/lib/dashboard/inventory"
       - "dashboard/apps/web/lib/t3-connect.ts"
       - "dashboard/apps/web/lib/billing.ts"
+      - "dashboard/apps/web/lib/docker-usage.ts"
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217"]
-    terms: ["Development Sandbox", "Sandbox Features", "Sandbox Termination Evidence", "Modal Workspace"]
+    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217", "0223"]
+    terms: ["Development Sandbox", "Sandbox Features", "Sandbox Termination Evidence", "Modal Workspace", "Docker Cloud usage"]
     related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-sandbox-context-components", "ui-t3-connect-components"]
 
   - id: ui-factory-snapshots-page
@@ -653,14 +654,15 @@ entries:
   - id: ui-sandbox-inventory-components
     name: Sandbox inventory components
     kind: component-family
-    summary: "The lifespan progress bar and the Monthly Free Credits view, with usage and Applied Credits per Modal Profile, that the Sandboxes page shows."
+    summary: "The lifespan progress bar, the Monthly Free Credits view with usage and Applied Credits per Modal Profile, and the saved Docker Cloud usage card that the Sandboxes page shows."
     code:
       - "dashboard/apps/web/components/sandbox-lifespan.tsx"
       - "dashboard/apps/web/components/monthly-credits.tsx"
+      - "dashboard/apps/web/components/docker-usage-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0119", "0121", "0133"]
-    terms: ["Development Sandbox", "Modal Workspace", "Monthly Free Credits", "Applied Credits"]
+    adrs: ["0119", "0121", "0133", "0223"]
+    terms: ["Development Sandbox", "Modal Workspace", "Monthly Free Credits", "Applied Credits", "Docker Cloud usage"]
     related: ["ui-factory-sandboxes-page"]
 
   # ---------------------------------------------------------------
