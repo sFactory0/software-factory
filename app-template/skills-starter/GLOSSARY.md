@@ -1,6 +1,6 @@
 # Glossary
 
-Canonical language for domain concepts in this project. Engineering skills (like `/domain-modeling`, `/grill-with-docs`, and `/to-tickets`) read this file to enforce consistent terms.
+Canonical language for domain concepts in this project. Engineering skills (like `/domain-modeling` and `/grill-with-docs`) read this file to enforce consistent terms.
 
 ## Language
 

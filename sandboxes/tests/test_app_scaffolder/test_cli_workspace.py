@@ -55,7 +55,7 @@ class TestCreateAppWorkspace(unittest.TestCase):
             if c.args[1] == "/opt/app-template/_skills_source/.agents/skills"
         )
         ignore_fn = skills_call.kwargs["ignore"]
-        self.assertFalse(ignore_fn(Path("tdd/SKILL.md")))
+        self.assertFalse(ignore_fn(Path("pr/SKILL.md")))
         self.assertTrue(ignore_fn(Path("modal/SKILL.md")))
         self.assertTrue(ignore_fn(Path("close-modal-sandboxes/SKILL.md")))
 

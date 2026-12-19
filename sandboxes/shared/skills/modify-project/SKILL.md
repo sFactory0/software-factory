@@ -14,7 +14,7 @@ Use this skill when the operator asks to change an existing Factory Project. For
 1. Identify the target repository and requested outcome. If either is unclear, ask only for the missing decision.
 2. Inspect the current directory and Git status before changing files. If it is the requested repository, preserve its branch and every existing change. Never clean, reset, overwrite or switch a dirty checkout.
 3. If the checkout is absent and the repository is registered, use `run-project <repo>` in a running standalone Development Sandbox to prepare it. Continue in the checkout that skill opened. If it is not registered, use `adopt-project` first; never silently register or integrate it as part of a code change.
-4. Read the project's `README.md`, `AGENTS.md`, relevant package documentation, and available project skills. Follow its design and implementation workflow. Use `grill-with-docs` when requirements need clarification, then `plan` or `implement` when the change warrants them. Keep the project's product logic here and Factory-Owned code in the factory.
+4. Read the project's `README.md`, `AGENTS.md`, relevant package documentation, and available project skills. Follow its design and implementation workflow. Use `grill-with-docs` when requirements need clarification, then `plan` when the change warrants it. Keep the project's product logic here and Factory-Owned code in the factory.
 5. If a preview helps assess the change, use `run-app` from the current checkout. It preserves the checkout and respects the allocated port. Keep local environment values in untracked `.env`; never fetch Staging Credentials into the project sandbox.
 
 ## Check and hand off

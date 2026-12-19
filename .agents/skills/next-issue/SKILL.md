@@ -44,7 +44,7 @@ Cite `#number`, title, and URL, then rate:
 Reply with an option number (one marked recommended):
 
 1. **Implement** — implement, verify, and open a PR for review; leave it open.
-2. **Implement and merge** — implement, verify, open a PR with required evidence, and merge to `main` once `code-review` and required checks pass (recommend only for low-risk, reversible changes).
+2. **Implement and merge** — implement, verify, open a PR with required evidence, and merge to `main` once required checks pass (recommend only for low-risk, reversible changes).
 3. **Close** — change no code; close per [`docs/agents/issue-tracker.md`](../../../docs/agents/issue-tracker.md) with the stated reason.
 
 ## After approval
