@@ -98,12 +98,14 @@ export function describeAffectedSelection(files, base, plan, selected, checks) {
   return lines;
 }
 
-function listChecks(checks, {plan}) {
-  const cache = prerequisiteCache(defaultProbes(repoRoot));
-  out("Declared checks");
+export function listChecks(checks, {plan, probes = defaultProbes(repoRoot), root = repoRoot, write = out} = {}) {
+  const cache = prerequisiteCache(probes);
+  write("Declared checks");
   for (const check of checks) {
-    const missing = unmetPrerequisites(check, cache, repoRoot);
-    const state = missing.length ? `missing ${missing.map((item) => item.key).join(", ")}` : "prerequisites present";
+    const missing = unmetPrerequisites(check, cache, root);
+    const state = missing.length
+      ? missing.map((item) => `missing ${item.key}: ${item.description}`).join("; ")
+      : "prerequisites present";
     const tier = check.tier === "regular" ? "regular  " : "on-demand";
     let note = "";
     if (check.coveredBy) note = `  (complete runs skip it: covered by ${check.coveredBy})`;
@@ -112,17 +114,17 @@ function listChecks(checks, {plan}) {
       const selection = detail ? (detail.full ? "  (the current change selects it in full)" : `  (the current change selects ${detail.tests.length} test file${detail.tests.length === 1 ? "" : "s"})`) : "  (the current change does not select it)";
       note += selection;
     }
-    out(`  ${check.id.padEnd(30)} ${tier} ${state}${note}`);
-    out(`      ${check.label}`);
+    write(`  ${check.id.padEnd(30)} ${tier} ${state}${note}`);
+    write(`      ${check.label}`);
     if (check.unitTests) {
       const suite = check.unitTests.kind === "node" ? "node --test files" : check.unitTests.marker ? `pytest @${check.unitTests.marker}` : "pytest regular";
-      out(`      unit tests: ${suite}`);
+      write(`      unit tests: ${suite}`);
     }
-    if (check.paths) out(`      paths: ${check.paths.join(", ")}`);
+    if (check.paths) write(`      paths: ${check.paths.join(", ")}`);
   }
-  out("");
-  out("Prerequisites");
-  for (const [key, description] of Object.entries(PREREQUISITES)) out(`  ${key.padEnd(34)} ${description}`);
+  write("");
+  write("Prerequisites");
+  for (const [key, description] of Object.entries(PREREQUISITES)) write(`  ${key.padEnd(34)} ${description}`);
 }
 
 async function main(argv) {

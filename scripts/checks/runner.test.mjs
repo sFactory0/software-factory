@@ -83,6 +83,24 @@ test("a missing prerequisite is incomplete and its commands never run", async ()
   assert.ok(!calls.includes("docker-step"));
 });
 
+test("a missing prerequisite's incomplete reason names its exact setup command", async () => {
+  const checks = [
+    {id: "tool:python", subsystem: "tool", label: "python", requires: ["python-venv"], steps: [{cwd: "/repo", argv: ["python-step"]}]},
+    {id: "tool:deps", subsystem: "tool", label: "deps", requires: ["dashboard-dependencies"], steps: [{cwd: "/repo", argv: ["deps-step"]}]},
+  ];
+  const {exec, calls} = recordingExec();
+  const results = await run(checks, {
+    probes: {"python-venv": missingProbe, "dashboard-dependencies": missingProbe},
+    exec,
+  });
+  assert.equal(results[0].status, "incomplete");
+  assert.match(results[0].reason, /^missing python-venv: /);
+  assert.match(results[0].reason, /repo-bootstrap --include python/);
+  assert.match(results[0].reason, /\.venv\/bin\/python -m pip install -r requirements\.txt/);
+  assert.match(results[1].reason, /`pnpm install` at the repository root/);
+  assert.deepEqual(calls, []);
+});
+
 test("a failing step fails the check and stops its later steps", async () => {
   const {exec, calls} = recordingExec({"unit-a": {status: 1, output: ""}});
   const results = await run(fixtureChecks().slice(0, 1), {exec});

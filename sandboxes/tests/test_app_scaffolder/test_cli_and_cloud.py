@@ -147,22 +147,32 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
 
     def test_cloud_flags_are_explicit_and_independent(self):
         parser = create_parser()
+        credentials = MagicMock(gh_token="synthetic-token", gh_org_name="synthetic-org")
         raw = ["my-cloud-app", "--github", "--provision-db", "--mobile-app"]
-        with patch("sys.stdin.isatty", return_value=False):
+        with (
+            patch("sys.stdin.isatty", return_value=False),
+            patch("sandbox.config.resolve_factory_credentials", return_value=credentials),
+            patch("sandbox.env_store.resolve_gh_token", return_value="synthetic-token"),
+            patch("scripts.create_app._has_git_authorship", return_value=True),
+            patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "synthetic-token", "GITHUB_TOKEN": "", "GH_ORG_NAME": "synthetic-org", "GH_ORG": ""},
+                clear=False,
+            ),
+        ):
             req, cloud = _resolve_options(parser.parse_args(raw), raw)
-        self.assertTrue(req.mobile_app)
-        self.assertTrue(req.db)
-        self.assertTrue(cloud.github)
-        self.assertTrue(cloud.provision_db)
-        self.assertFalse(cloud.provision_s3)
-        self.assertFalse(hasattr(cloud, "launch"))
+            self.assertTrue(req.mobile_app)
+            self.assertTrue(req.db)
+            self.assertTrue(cloud.github)
+            self.assertTrue(cloud.provision_db)
+            self.assertFalse(cloud.provision_s3)
+            self.assertFalse(hasattr(cloud, "launch"))
 
-        raw_no_db = ["my-cloud-app", "--github", "--no-db", "--provision-s3"]
-        with patch("sys.stdin.isatty", return_value=False):
+            raw_no_db = ["my-cloud-app", "--github", "--no-db", "--provision-s3"]
             req2, cloud2 = _resolve_options(parser.parse_args(raw_no_db), raw_no_db)
-        self.assertFalse(req2.db)
-        self.assertFalse(cloud2.provision_db)
-        self.assertTrue(cloud2.provision_s3)
+            self.assertFalse(req2.db)
+            self.assertFalse(cloud2.provision_db)
+            self.assertTrue(cloud2.provision_s3)
 
     def test_provision_flags_require_github(self):
         parser = create_parser()
@@ -278,8 +288,17 @@ class TestCreateAppCliAndCloud(unittest.TestCase):
             )
 
         out = io.StringIO()
+        credentials = MagicMock(gh_token="synthetic-token", gh_org_name="synthetic-org")
         with (
             patch("scripts.create_app.scaffold_app", return_value=scaffolded),
+            patch("sandbox.config.resolve_factory_credentials", return_value=credentials),
+            patch("sandbox.env_store.resolve_gh_token", return_value="synthetic-token"),
+            patch("scripts.create_app._has_git_authorship", return_value=True),
+            patch.dict(
+                "os.environ",
+                {"GH_TOKEN": "synthetic-token", "GITHUB_TOKEN": "", "GH_ORG_NAME": "synthetic-org", "GH_ORG": ""},
+                clear=False,
+            ),
             patch(
                 "sandbox.app_scaffolder._verification.verify_app_template_project",
                 return_value=AppTemplateVerification(
