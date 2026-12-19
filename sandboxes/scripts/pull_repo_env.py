@@ -143,7 +143,7 @@ def pull_repo_env(
     cwd = Path.cwd()
     detected_org, detected_name = detect_repo_name(cwd)
     final_repo = repo_name or detected_name
-    final_org = org_name or detected_org or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG")
+    final_org = org_name or detected_org or os.environ.get("GH_ORG_NAME")
     final_dest = dest_file or (cwd / ".env")
 
     token = resolve_gh_token(gh_token) or ""

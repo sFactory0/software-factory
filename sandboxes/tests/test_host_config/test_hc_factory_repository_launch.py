@@ -34,6 +34,16 @@ def test_factory_repository_launch_env_delivers_only_the_host_connection_and_mar
         ) == {}
 
 
+def test_factory_repository_launch_env_requires_gh_org_name_in_dotenv(tmp_path):
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("FACTORY_HOST_SSH_HOST=factory.example.com\nGH_ORG=example-org\n")
+    assert factory_repository_launch_env(dotenv, target_repository_name="example-org/software-factory") == {}
+    dotenv.write_text("FACTORY_HOST_SSH_HOST=factory.example.com\nGH_ORG_NAME=example-org\n")
+    data = factory_repository_launch_env(dotenv, target_repository_name="example-org/software-factory")
+    assert data["FACTORY_HOST_SSH_HOST"] == "factory.example.com"
+    assert data["FACTORY_REPOSITORY_SANDBOX"] == "1"
+
+
 def test_factory_repository_launch_env_uses_the_saved_connection_on_the_host(tmp_path, monkeypatch):
     from sandbox.host_config._factory_host import Connection, HostKey
 

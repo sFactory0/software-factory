@@ -34,7 +34,7 @@ The checkout's `.env` is the only local file this skill may write. Keep it untra
 
 Accept `<target-repo>` (bare repository name or `<owner>/<repo>`), an optional branch/ref, an optional destination directory (default `~/<repo>`), `--port <port>` (default `3000`), and `--no-login` after the repository name. Split `<owner>/<repo>` into `<owner>` and bare `<repo>`; never hardcode an organization or repository name.
 
-1. Resolve `<owner>` from the explicit prefix or `GH_ORG_NAME` (`GH_ORG` is a retired alias).
+1. Resolve `<owner>` from the explicit prefix or `GH_ORG_NAME`.
 2. Resolve a GitHub token from `GH_TOKEN`/`GITHUB_TOKEN` or `gh auth token`.
 3. Do not resolve or print the default age key here. `pull-repo-env` reads the sandbox's own bundle through the Factory API when the sandbox holds no age key (ADR 0208). If that pull fails, the skill falls back to `.env.example` as section 4 describes.
 4. Resolve the optional local login (used only by section 7) from the environment:

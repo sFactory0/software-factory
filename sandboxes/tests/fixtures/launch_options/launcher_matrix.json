@@ -561,7 +561,6 @@
       "ENABLE_T3_PERSISTENCE": "1",
       "FLAGS_enforce_kernel_ipv6_support": "false",
       "FULL_CLONE": "1",
-      "GH_ORG": "owner",
       "GH_REPO": "owner/repo",
       "T3_PORT": "3775",
       "T3_SSH_HOST": "repo-00000000",

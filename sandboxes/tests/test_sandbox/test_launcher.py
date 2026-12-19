@@ -259,17 +259,14 @@ class TestSandboxLauncher(unittest.TestCase):
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")
     def test_launcher_unqualified_repo_without_gh_org_name_raises_value_error(self, mock_lookup, mock_create):
-        launcher = SandboxLauncher(
-            build_image_fn=MagicMock(),
-            load_pubkey_fn=MagicMock(return_value="key"),
-            repo_root=Path("/nonexistent"),
-        )
+        launcher = SandboxLauncher(build_image_fn=MagicMock(), load_pubkey_fn=MagicMock(return_value="key"), repo_root=Path("/nonexistent"))
         req = LaunchRequest(repo="bare-repo")
 
-        with patch.dict(os.environ, {"GH_TOKEN": "dummy", "GH_ORG_NAME": ""}, clear=False):
-            with self.assertRaises(ValueError) as ctx:
-                launcher.launch(req)
-            self.assertIn("has no owner prefix and GH_ORG_NAME is not set", str(ctx.exception))
+        for extra in ({"GH_ORG_NAME": ""}, {"GH_ORG": "legacy-org"}):
+            with self.subTest(extra=extra), patch.dict(os.environ, {"GH_TOKEN": "dummy", **extra}, clear=True):
+                with self.assertRaises(ValueError) as ctx:
+                    launcher.launch(req)
+                self.assertIn("has no owner prefix and GH_ORG_NAME is not set", str(ctx.exception))
 
     @patch("modal.Sandbox.create")
     @patch("modal.App.lookup")
@@ -291,7 +288,7 @@ class TestSandboxLauncher(unittest.TestCase):
             launcher.launch(req)
             call_env = mock_create.call_args.kwargs["env"]
             self.assertEqual(call_env["GH_REPO"], "custom-org/bare-repo")
-            self.assertEqual(call_env["GH_ORG"], "custom-org")
+            self.assertFalse({"GH_ORG", "GH_ORG_NAME"} & set(call_env))
 
             for repo in ("software-factory", "custom-org/software-factory"):
                 with self.subTest(repo=repo):

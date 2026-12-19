@@ -253,7 +253,7 @@ def _resolve_options(args: argparse.Namespace, argv: list[str]) -> tuple[AppScaf
             raise ValueError("GitHub token is required for --github. Configure GH_TOKEN or authenticate with `gh auth login`.")
         repository = (args.repo_name or project_name).strip().rstrip("/")
         if "/" not in repository:
-            if not (os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG") or credentials.gh_org_name):
+            if not (os.environ.get("GH_ORG_NAME") or credentials.gh_org_name):
                 raise ValueError("GitHub repository owner is required. Set GH_ORG_NAME or pass --repo-name <owner>/<repo>.")
         if not args.resume and not _has_git_authorship(scaffold_req.project_dir):
             raise ValueError("Git author name and email are required for --github. Configure `git config user.name` and `git config user.email` first.")

@@ -170,7 +170,7 @@ def _resolve_repo_context(
 
     det_org, det_name = detect_repo_name(repo_dir)
     final_repo = repo_name or det_name
-    final_org = org_name or det_org or os.environ.get("GH_ORG_NAME") or os.environ.get("GH_ORG")
+    final_org = org_name or det_org or os.environ.get("GH_ORG_NAME")
     token = resolve_gh_token(gh_token) or ""
     try:
         recip = resolve_age_recipient(recipient)
