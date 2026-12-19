@@ -9,9 +9,23 @@ SHARED_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _is_dir(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def _is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def _resolve_dir(*candidates: Path) -> Path:
     for candidate in candidates:
-        if candidate.is_dir():
+        if _is_dir(candidate):
             return candidate
     return candidates[0]
 
@@ -19,7 +33,7 @@ def _resolve_dir(*candidates: Path) -> Path:
 def _resolve_file(filename: str, *candidate_dirs: Path) -> Path:
     for candidate_dir in candidate_dirs:
         candidate_file = candidate_dir / filename
-        if candidate_file.is_file():
+        if _is_file(candidate_file):
             return candidate_file
     return candidate_dirs[0] / filename
 

@@ -8,7 +8,7 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {DECLARED_READS, EXPLICIT_DEPENDENCIES, developerChecks, expandPattern, FROZEN_TESTS, ONDEMAND_MARKERS, PREREQUISITES, SHARED_ROOT_DOCS, SUBSYSTEM_ROOTS, SUBSYSTEMS} from "./registry.mjs";
 import {readMatcher} from "./graph.mjs";
-import {buildTestSuites} from "./suites.mjs";
+import {buildTestSuites, narrowCheck} from "./suites.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const checks = developerChecks(repoRoot);
@@ -232,6 +232,25 @@ test("the regular sandbox run excludes every on-demand section, and each section
 test("every on-demand marker is declared in pyproject.toml, so pytest knows the section names", () => {
   const pyproject = fs.readFileSync(path.join(repoRoot, "pyproject.toml"), "utf8");
   for (const marker of ONDEMAND_MARKERS) assert.match(pyproject, new RegExp(`"${marker}: `), `${marker} must be declared under [tool.pytest.ini_options] markers`);
+});
+
+test("native T3 runs serially with -n 0, including after narrowing to reached test files", () => {
+  const native = byId.get("sandboxes:native-t3");
+  assert.ok(native, "the native T3 section must be declared");
+  const argv = native.steps[0].argv;
+  const workers = argv.indexOf("-n");
+  assert.notEqual(workers, -1, "native T3 must override pytest-xdist worker count");
+  assert.equal(argv[workers + 1], "0", "native T3 must run one real T3 server at a time");
+  assert.equal(argv[argv.lastIndexOf("-m") + 1], "native_t3");
+  const narrowed = narrowCheck(native, ["sandboxes/tests/test_device_signins_native.py"]);
+  const narrowedArgv = narrowed.steps[0].argv;
+  assert.equal(narrowedArgv[narrowedArgv.indexOf("-n") + 1], "0");
+  assert.equal(narrowedArgv.at(-1), "sandboxes/tests/test_device_signins_native.py");
+  for (const check of checks.filter((item) => item.id.startsWith("sandboxes:") && item.id !== "sandboxes:native-t3")) {
+    const args = check.steps[0].argv;
+    const index = args.indexOf("-n");
+    assert.ok(index === -1 || args[index + 1] !== "0", `${check.id} must keep the configured xdist concurrency`);
+  }
 });
 
 test("every sandbox check holds the sandbox suite's group, so the Python runs never overlap", () => {

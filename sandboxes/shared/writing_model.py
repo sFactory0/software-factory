@@ -27,6 +27,13 @@ def _enabled(settings: Mapping[str, Any], key: str) -> bool:
     return isinstance(entry, dict) and bool(entry.get("enabled"))
 
 
+def _is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def resolve_instance(entry_id: str, entry: Mapping[str, Any], settings: Mapping[str, Any], env: Mapping[str, str]) -> tuple[str | None, str]:
     """Return (T3 provider instance, "") when the entry is usable here, else (None, reason)."""
     if not entry or entry.get("id") != entry_id:
@@ -40,14 +47,14 @@ def resolve_instance(entry_id: str, entry: Mapping[str, Any], settings: Mapping[
     if provider == "codex":
         if not _enabled(settings, "codex"):
             return None, "the Codex provider is not enabled"
-        if not (Path(env.get("CODEX_HOME") or "/root/.codex") / "auth.json").is_file():
+        if not _is_file(Path(env.get("CODEX_HOME") or "/root/.codex") / "auth.json"):
             return None, "Codex has no saved login"
         return "codex", ""
     if provider == "claudeAgent":
         if not _enabled(settings, "claudeAgent"):
             return None, "the Claude provider is not enabled"
         home = env.get("CLAUDE_CONFIG_DIR") or instances["claudeAgent"].get("homePath") or "/root/.claude"
-        if not (Path(home) / ".credentials.json").is_file():
+        if not _is_file(Path(home) / ".credentials.json"):
             return None, "Claude has no saved login"
         return "claudeAgent", ""
     if provider == "opencode":

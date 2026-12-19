@@ -18,6 +18,13 @@ _PASSTHROUGH_ENV = {
 }
 
 
+def _is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def resolve_opencode_binary(explicit_path: str | None = None) -> str:
     """Locates the OpenCode CLI executable on PATH or standard install paths."""
     candidates = [
@@ -25,7 +32,7 @@ def resolve_opencode_binary(explicit_path: str | None = None) -> str:
         "/root/.opencode/bin/opencode", str(Path.home() / ".opencode" / "bin" / "opencode"),
     ]
     for candidate in candidates:
-        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+        if candidate and _is_file(Path(candidate)) and os.access(candidate, os.X_OK):
             return str(candidate)
     raise WritingModelUnavailable("The OpenCode CLI is not installed in the Factory Backend image.")
 

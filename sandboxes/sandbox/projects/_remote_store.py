@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from sandbox.config import (
+    is_file_accessible,
     parse_env_file,
     resolve_dotenv_candidates,
     resolve_factory_endpoint,
@@ -207,7 +208,7 @@ class RemoteProjectRecordStore:
 def _environment() -> dict[str, str]:
     values = dict(os.environ)
     for candidate in resolve_dotenv_candidates():
-        if Path(candidate).is_file():
+        if is_file_accessible(Path(candidate)):
             for key, value in parse_env_file(candidate).items():
                 values.setdefault(key, value)
             break

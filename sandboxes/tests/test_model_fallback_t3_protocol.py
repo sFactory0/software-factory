@@ -5,13 +5,14 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import socket
 import subprocess
 import time
 import uuid
 
 import pytest
+
+from scripts.process_tree import stop_process_tree
 
 NATIVE_T3 = "/opt/t3/t3" if Path("/opt/t3/t3").is_file() else shutil.which("t3")
 BRIDGE = Path(__file__).resolve().parents[1] / "shared/model_fallback/bridge.mjs"
@@ -57,7 +58,7 @@ def test_quota_continuation_handoff_reset_cancellation_and_idempotency(tmp_path)
 
     with (tmp_path / "server.log").open("w") as log:
         process = subprocess.Popen([NATIVE_T3, "serve", "--base-dir", str(base), "--port", str(port), "--host", "127.0.0.1"],
-                                   cwd=workspace, env=env, stdout=log, stderr=log, start_new_session=True)
+                                   cwd=workspace, env=env, stdout=log, stderr=log)
         try:
             deadline = time.monotonic() + 20
             while not (base / "userdata/server-runtime.json").exists():
@@ -110,9 +111,4 @@ def test_quota_continuation_handoff_reset_cancellation_and_idempotency(tmp_path)
             with pytest.raises(RuntimeError):
                 dispatch({**continuation, "commandId": str(uuid.uuid4()), "messageId": str(uuid.uuid4())})
         finally:
-            os.killpg(process.pid, signal.SIGTERM)
-            try:
-                process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                os.killpg(process.pid, signal.SIGKILL)
-                process.wait()
+            stop_process_tree(process, grace=15)

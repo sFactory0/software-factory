@@ -5,7 +5,6 @@ import json
 import os
 import re
 import shutil
-import signal
 import socket
 import ssl
 import subprocess
@@ -23,6 +22,7 @@ from sandbox.device_signins import create_router
 from sandbox.device_signins._models import DeviceRecord
 from sandbox.t3_connect import _state as connect_state
 from sandbox.t3_device_client import DeviceClient
+from scripts.process_tree import stop_process_tree
 from shared.image import T3_VERSION
 
 NATIVE_T3 = "/opt/t3/t3" if Path("/opt/t3/t3").is_file() else shutil.which("t3")
@@ -38,14 +38,8 @@ def _port() -> int:
 
 
 def _stop(process: subprocess.Popen | None) -> None:
-    if process is None or process.poll() is not None:
-        return
-    os.killpg(process.pid, signal.SIGTERM)
-    try:
-        process.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
-        process.wait()
+    if process is not None:
+        stop_process_tree(process, grace=10)
 
 
 def _run(command: list[str], env: dict[str, str], *, input: str | None = None) -> str:
@@ -98,7 +92,7 @@ def test_factory_device_refresh_uses_real_node_transport_and_isolated_native_t3(
     try:
         server = subprocess.Popen([NATIVE_T3, "serve", "--base-dir", str(base), "--port", str(native_port),
                                    "--host", "127.0.0.1", "--no-browser"], cwd=workspace, env=env,
-                                  stdout=server_log, stderr=server_log, start_new_session=True)
+                                  stdout=server_log, stderr=server_log)
         deadline = time.monotonic() + 30
         while not (base / "userdata/server-runtime.json").exists():
             assert server.poll() is None, "isolated native T3 server exited during startup"
@@ -111,7 +105,7 @@ def test_factory_device_refresh_uses_real_node_transport_and_isolated_native_t3(
               "-out", str(ca), "-days", "1", "-subj", "/CN=localhost",
               "-addext", "subjectAltName=DNS:localhost", "-addext", "basicConstraints=critical,CA:TRUE"], env)
         proxy = subprocess.Popen(["node", str(FIXTURE), str(key), str(ca), str(native_port)], env=env,
-                                 stdout=subprocess.PIPE, stderr=proxy_log, text=True, start_new_session=True)
+                                 stdout=subprocess.PIPE, stderr=proxy_log, text=True)
         proxy_port = int(proxy.stdout.readline().strip())
         origin = f"https://localhost:{proxy_port}"
         monkeypatch.setenv("NODE_EXTRA_CA_CERTS", str(ca))
