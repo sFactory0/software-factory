@@ -138,9 +138,16 @@ def _git_report(cwd: Path, env: dict[str, str]) -> dict[str, Any]:
 def _target_dir(version: dict[str, Any], git: dict[str, Any]) -> str | None:
     candidates = [version.get("target_dir"), _workspace_marker(), git.get("main_checkout")]
     for candidate in candidates:
-        if isinstance(candidate, str) and candidate and Path(candidate).is_dir():
+        if isinstance(candidate, str) and candidate and _is_dir(Path(candidate)):
             return str(Path(candidate).resolve())
     return None
+
+
+def _is_dir(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
 
 
 def _workspace_marker() -> str | None:

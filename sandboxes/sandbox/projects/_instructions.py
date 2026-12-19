@@ -49,12 +49,19 @@ def _latest_supported() -> int:
     return max(SUPPORTED_CONTRACTS)
 
 
+def _is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def read_instruction_status(skills_dir: Path | None = None) -> InstructionStatus:
     """Read the installed bundle's contract, or explain why it cannot be judged."""
     candidates = (skills_dir,) if skills_dir is not None else _candidate_dirs()
     for candidate in candidates:
         path = candidate / CONTRACT_FILE
-        if not path.is_file():
+        if not _is_file(path):
             continue
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))

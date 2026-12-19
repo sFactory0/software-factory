@@ -35,6 +35,13 @@ DEFAULT_VAULT_REPO = DEFAULT_CONFIG_REPO
 ENV_STORE_PREFIX = "env"
 SOPS_SUPPORTED_EXTENSIONS = {".env", ".json", ".yaml", ".yml", ".ini"}
 
+
+def _default_key_file_exists() -> bool:
+    try:
+        return DEFAULT_KEY_FILE.is_file()
+    except OSError:
+        return False
+
 def get_file_extension(filename: str | Path) -> str:
     """Returns lowercased suffix or .env if file is named .env."""
     name = Path(filename).name
@@ -149,9 +156,9 @@ def decrypt_sops_payload(ciphertext: str, age_private_key: str | None = None, ta
     elif _on_factory_host():
         # The saved key was already looked up by the caller; an inherited environment key is stale.
         env.pop("SOPS_AGE_KEY", None)
-        if DEFAULT_KEY_FILE.is_file():
+        if _default_key_file_exists():
             env["SOPS_AGE_KEY_FILE"] = str(DEFAULT_KEY_FILE)
-    elif "SOPS_AGE_KEY" not in env and DEFAULT_KEY_FILE.is_file():
+    elif "SOPS_AGE_KEY" not in env and _default_key_file_exists():
         env["SOPS_AGE_KEY_FILE"] = str(DEFAULT_KEY_FILE)
 
     suffix = Path(target_filename).suffix if target_filename else ".env"
@@ -220,7 +227,7 @@ def _reads_factory_api_bundle(age_key: str | None) -> bool:
     A Factory Host or Local Factory always decrypts locally. A key file counts as a key, because
     ``decrypt_sops_payload`` falls back to it, so a machine that decrypts from that file keeps doing so.
     """
-    return not _on_factory_host() and resolve_age_key(age_key) is None and not DEFAULT_KEY_FILE.is_file()
+    return not _on_factory_host() and resolve_age_key(age_key) is None and not _default_key_file_exists()
 
 def _factory_api_bundle(repo_name: str) -> dict[str, Any] | None:
     """This sandbox's own bundle, decrypted by the Factory Host through ``GET /api/project-records/bundle``."""

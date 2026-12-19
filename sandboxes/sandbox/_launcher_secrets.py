@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import modal
 
 from sandbox import host_ssh
+from sandbox.config import is_file_accessible
 
 if TYPE_CHECKING:
     from sandbox.sign_ins import ProviderLeases
@@ -206,7 +207,7 @@ def provider_launch_env(
     from sandbox.host_config._registry import launch_scope_allows
     from sandbox.provenance import factory_repository_identity, is_factory_repository
 
-    if dotenv_file.is_file():
+    if is_file_accessible(dotenv_file):
         from dotenv import dotenv_values
 
         raw = {k: v for k, v in dotenv_values(dotenv_file).items() if v is not None}
@@ -297,7 +298,7 @@ def factory_repository_launch_env(
     from sandbox.host_config._registry import factory_repository_launch_signal
     from sandbox.provenance import factory_repository_identity, is_factory_repository
 
-    if dotenv_file.is_file():
+    if is_file_accessible(dotenv_file):
         from dotenv import dotenv_values
 
         raw = {k: v for k, v in dotenv_values(dotenv_file).items() if v is not None}

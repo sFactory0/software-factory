@@ -29,7 +29,8 @@ from sandbox.provenance import (
 )
 from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
-    IDLE_TIMEOUT_SECS, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
+    IDLE_TIMEOUT_SECS, TIMEOUT_SECS, is_file_accessible, resolve_factory_credentials,
+    resolve_factory_root, resolve_timezone,
 )
 from sandbox.sign_in_volumes import working_copies_for_launch
 from sandbox.t3_usage._tokens import mint_launch_usage_env
@@ -109,7 +110,7 @@ class SandboxLauncher:
         if self.repo_root is not None:
             return self.repo_root
         root = resolve_factory_root()
-        if (root / "GLOSSARY.md").is_file() or not Path("/root/.env").is_file():
+        if is_file_accessible(root / "GLOSSARY.md") or not is_file_accessible(Path("/root/.env")):
             return root
         return Path("/root")
 

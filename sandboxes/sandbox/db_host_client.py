@@ -29,10 +29,18 @@ from sandbox.caddy_wildcard._rendering import resolve_default_resource_plane_dom
 from sandbox.env_store import detect_repo_name
 
 
+def _config_dir_exists(path: Path) -> bool:
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
+_HOME_CONFIG_DIR = Path.home() / ".config"
 DEFAULT_CONFIG_DIR = (
-    Path.home() / ".config" / "resource-plane"
-    if (Path.home() / ".config" / "resource-plane").exists()
-    else Path.home() / ".config" / "db-host"
+    _HOME_CONFIG_DIR / "resource-plane"
+    if _config_dir_exists(_HOME_CONFIG_DIR / "resource-plane")
+    else _HOME_CONFIG_DIR / "db-host"
 )
 DEFAULT_CA_FILENAME = "ca.crt"
 DEFAULT_PORT = 54320

@@ -31,6 +31,14 @@ from sandbox.bootstrap_config import DEPLOYMENT_KEYS, deployment_values
 CONTROL_PLANE_SECRET_KEYS = tuple(sorted(DEPLOYMENT_KEYS))
 
 
+def is_file_accessible(path: Path) -> bool:
+    """Whether ``path`` is a regular file; an unreadable path counts as absent (non-root sandboxes cannot stat /root)."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def parse_env_file(path_or_content: str | Path) -> dict[str, str]:
     """Parses environment variables from a file path or raw text content.
 
@@ -41,7 +49,7 @@ def parse_env_file(path_or_content: str | Path) -> dict[str, str]:
     if isinstance(path_or_content, Path) or (
         isinstance(path_or_content, str)
         and "\n" not in path_or_content
-        and Path(path_or_content).is_file()
+        and is_file_accessible(Path(path_or_content))
     ):
         try:
             text = Path(path_or_content).read_text(encoding="utf-8")
@@ -70,7 +78,7 @@ def parse_env_file(path_or_content: str | Path) -> dict[str, str]:
 def resolve_factory_root() -> Path:
     """Find the checkout root or the package parent in an installed runtime."""
     package_parent = Path(__file__).resolve().parent.parent
-    if (package_parent.parent / "GLOSSARY.md").is_file():
+    if is_file_accessible(package_parent.parent / "GLOSSARY.md"):
         return package_parent.parent
     return package_parent
 
@@ -83,7 +91,7 @@ def resolve_dotenv_candidates(repo_root: Path | None = None) -> list[Path]:
             repo_root / ".secrets" / ".env",
             repo_root / "secrets" / ".env",
         ]
-        return [p for p in candidates if p.is_file()]
+        return [p for p in candidates if is_file_accessible(p)]
     system_candidates = [
         Path("/root/.env"),
         Path.cwd() / ".env",
@@ -93,7 +101,7 @@ def resolve_dotenv_candidates(repo_root: Path | None = None) -> list[Path]:
     seen: set[Path] = set()
     result: list[Path] = []
     for p in system_candidates:
-        if p.is_file() and p not in seen:
+        if is_file_accessible(p) and p not in seen:
             seen.add(p)
             result.append(p)
     return result
@@ -321,7 +329,7 @@ def collect_control_plane_secrets_dict(
     secrets: dict[str, str] = {}
     target_root = repo_root or Path.cwd()
     dotenv_file = target_root / ".env"
-    if dotenv_file.is_file():
+    if is_file_accessible(dotenv_file):
         secrets.update(deployment_values(parse_env_file(dotenv_file)))
 
     auth_env = resolve_web_ui_credentials(repo_root=target_root, env=env)
@@ -348,7 +356,7 @@ def collect_control_plane_secrets_dict(
             key_path = Path(raw_ssh_key.strip()).expanduser()
             if not key_path.is_absolute():
                 key_path = (target_root / key_path).resolve()
-            if key_path.is_file():
+            if is_file_accessible(key_path):
                 key_text = key_path.read_text(encoding="utf-8")
                 if key_text.strip():
                     secrets[host_ssh.PRIVATE_KEY] = key_text
