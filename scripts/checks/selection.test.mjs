@@ -464,3 +464,146 @@ test("the slow sandbox marker leaves the regular suite while Credentials Transfe
   assert.equal(transfer.details.has("sandboxes:slow-sandbox"), false);
   assert.deepEqual(transfer.widened, []);
 });
+
+test("production directory literals do not fan out, while test/support files still name directories", () => {
+  const files = {
+    "sandboxes/scripts/setup.sh": "#!/bin/sh\n",
+    "sandboxes/shared/image/_paths.py": 'from pathlib import Path\nREPO = Path(__file__).resolve().parents[2]\nSCRIPTS = REPO / "scripts"\n',
+    "sandboxes/shared/image/_scan.py": 'from pathlib import Path\nREPO = Path(__file__).resolve().parents[2]\nSCRIPTS = REPO / "scripts"\nFOUND = list(SCRIPTS.rglob("*"))\n',
+    "sandboxes/shared/image/_exact.py": 'from pathlib import Path\nREPO = Path(__file__).resolve().parents[2]\nSETUP = REPO / "scripts" / "setup.sh"\n',
+    "sandboxes/shared/image/__init__.py": "from ._paths import SCRIPTS\n",
+    "sandboxes/tests/test_image_consumer.py": "from shared.image import SCRIPTS\n",
+    "sandboxes/tests/test_scan_consumer.py": "from shared.image import _scan\n",
+    "sandboxes/tests/test_exact_consumer.py": "from shared.image._exact import SETUP\n",
+    "sandboxes/tests/test_tree_sweep.py": 'from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\nSCRIPTS = ROOT / "sandboxes/scripts"\n',
+  };
+  withRepo(files, (root, all) => {
+    const checks = syntheticChecks(root);
+    const plan = selectAffected(checks, ["sandboxes/scripts/setup.sh"], {
+      repoRoot: root,
+      allFiles: all,
+      declaredReads: [],
+      explicitDependencies: [],
+    });
+    const tests = plan.details.get("sandboxes:pytest").tests;
+    assert.ok(tests.includes("sandboxes/tests/test_tree_sweep.py"), "a test-side directory literal still reaches its files");
+    assert.ok(tests.includes("sandboxes/tests/test_exact_consumer.py"), "a production exact file literal still reaches its consumer");
+    assert.ok(!tests.includes("sandboxes/tests/test_image_consumer.py"), "a production directory literal must not fan out through its package");
+    assert.ok(!tests.includes("sandboxes/tests/test_scan_consumer.py"), "a production directory scan must not fan out through its package");
+    assert.deepEqual(plan.widened, []);
+  });
+});
+
+test("explicit exact-path dependencies are specific scanned dependencies and do not widen", () => {
+  const files = {
+    "sandboxes/scripts/setup.sh": "#!/bin/sh\n",
+    "sandboxes/tests/test_setup_reader.py": "def test_setup_reader(): pass\n",
+    "sandboxes/tests/test_unrelated.py": "def test_unrelated(): pass\n",
+  };
+  withRepo(files, (root, all) => {
+    const checks = syntheticChecks(root);
+    const plan = selectAffected(checks, ["sandboxes/scripts/setup.sh"], {
+      repoRoot: root,
+      allFiles: all,
+      declaredReads: [],
+      explicitDependencies: [{test: "sandboxes/tests/test_setup_reader.py", paths: ["sandboxes/scripts/setup.sh"]}],
+    });
+    assert.deepEqual(plan.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_setup_reader.py"]);
+    assert.match(
+      plan.details.get("sandboxes:pytest").testReasons.get("sandboxes/tests/test_setup_reader.py"),
+      /sandboxes\/scripts\/setup\.sh -> sandboxes\/tests\/test_setup_reader\.py/,
+    );
+    assert.deepEqual(plan.widened, []);
+  });
+});
+
+test("whole-directory and glob declared reads never count as specific dependencies", () => {
+  const files = {
+    "sandboxes/scripts/setup.sh": "#!/bin/sh\n",
+    "sandboxes/tests/test_declared_dir.py": "def test_declared_dir(): pass\n",
+  };
+  withRepo(files, (root, all) => {
+    const checks = syntheticChecks(root);
+    for (const reads of [["sandboxes/scripts/"], ["sandboxes/**/*.sh"]]) {
+      const plan = selectAffected(checks, ["sandboxes/scripts/setup.sh"], {
+        repoRoot: root,
+        allFiles: all,
+        declaredReads: [{test: "sandboxes/tests/test_declared_dir.py", reads}],
+        explicitDependencies: [],
+      });
+      const detail = plan.details.get("sandboxes:pytest");
+      assert.deepEqual(plan.widened.map((item) => item.scope), ["sandboxes"], `${reads} must not suppress widening`);
+      assert.equal(detail.full, true, `${reads} extends selection only by widening`);
+      assert.equal(plan.details.get("sandboxes:native-t3").full, true);
+    }
+  });
+});
+
+test("the real setup selection preserves genuine image/startup tests without shared.image fan-out", () => {
+  const checks = developerChecks(repoRoot);
+  const changed = ["sandboxes/scripts/setup.sh"];
+  const plan = selectAffected(checks, changed, {repoRoot});
+  const regular = plan.details.get("sandboxes:pytest");
+  const slow = plan.details.get("sandboxes:slow-sandbox");
+  assert.equal(regular.full, false);
+  assert.equal(slow.full, false);
+  const selected = [...regular.tests, ...slow.tests];
+  for (const test of [
+    "sandboxes/tests/test_sandbox/test_t3_startup.py",
+    "sandboxes/tests/test_sandbox/test_claude_runtime.py",
+    "sandboxes/tests/test_openshell/test_image.py",
+    "sandboxes/tests/test_sandbox/test_startup_stages.py",
+    "sandboxes/tests/test_sandbox/test_image_tools.py",
+  ]) {
+    assert.ok(selected.includes(test), `setup.sh must select ${test}`);
+  }
+  for (const test of [
+    "sandboxes/tests/test_billing.py",
+    "sandboxes/tests/test_credentials_transfer/test_ct_age.py",
+    "sandboxes/tests/test_apps/test_models.py",
+    "sandboxes/tests/test_host_config/test_hc_launch.py",
+  ]) {
+    assert.ok(!selected.includes(test), `unrelated shared.image consumer ${test} must not be selected`);
+  }
+  assert.deepEqual(plan.widened, []);
+  assert.deepEqual(plan.unowned, []);
+  assert.deepEqual(plan.shared, []);
+  const lines = describeAffectedSelection(changed, "origin/main", plan, plan.checks.filter((check) => plan.details.has(check.id)), checks);
+  const report = lines.join("\n");
+  assert.doesNotMatch(report, /\(\+\d+ more/);
+  for (const detail of plan.details.values()) {
+    for (const reason of detail.testReasons.values()) assert.ok(lines.includes(`      ${reason}`), `missing reason line: ${reason}`);
+  }
+});
+
+test("the six-file PR #604 change keeps startup and image coverage with no widened, unowned or shared files", () => {
+  const checks = developerChecks(repoRoot);
+  const changed = [
+    "docs/adr/0150-launch-options-are-declared-once.md",
+    "sandboxes/scripts/setup.sh",
+    "sandboxes/shared/provider_setup.py",
+    "sandboxes/tests/test_provider_setup.py",
+    "sandboxes/tests/test_sandbox/test_t3_startup.py",
+    "sandboxes/tests/test_sandbox/test_usage_access_writers.py",
+  ];
+  const plan = selectAffected(checks, changed, {repoRoot});
+  assert.deepEqual(plan.widened, []);
+  assert.deepEqual(plan.unowned, []);
+  assert.deepEqual(plan.shared, []);
+  const regular = plan.details.get("sandboxes:pytest");
+  const slow = plan.details.get("sandboxes:slow-sandbox");
+  const selected = [...regular.tests, ...slow.tests];
+  for (const test of [
+    "sandboxes/tests/test_sandbox/test_t3_startup.py",
+    "sandboxes/tests/test_sandbox/test_claude_runtime.py",
+    "sandboxes/tests/test_openshell/test_image.py",
+    "sandboxes/tests/test_provider_setup.py",
+    "sandboxes/tests/test_sandbox/test_usage_access_writers.py",
+  ]) {
+    assert.ok(selected.includes(test), `${test} must stay selected`);
+  }
+  assert.ok(!regular.tests.includes("sandboxes/tests/test_billing.py"));
+  assert.ok(!regular.tests.includes("sandboxes/tests/test_credentials_transfer/test_ct_age.py"));
+  const whole = [...plan.details].filter(([, detail]) => detail.full).map(([id]) => id);
+  assert.deepEqual(whole, ["docs:build"], "only the docs build runs whole for the ADR change");
+});

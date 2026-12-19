@@ -6,7 +6,7 @@
 // dependency widens to every check. Shared configuration selects every check. Nothing is skipped silently.
 import {spawnSync} from "node:child_process";
 import path from "node:path";
-import {DECLARED_READS, SHARED_PATHS, SUBSYSTEM_ROOTS} from "./registry.mjs";
+import {DECLARED_READS, EXPLICIT_DEPENDENCIES, SHARED_PATHS, SUBSYSTEM_ROOTS} from "./registry.mjs";
 import {buildReferenceGraph, chainFrom} from "./graph.mjs";
 import {buildTestSuites, narrowCheck} from "./suites.mjs";
 
@@ -55,10 +55,10 @@ export function repositoryFiles(repoRoot, extra = []) {
  * @returns {{checks: object[], selected: Map<string, string[]>, details: Map<string, object>, shared: string[],
  *   widened: {file: string, scope: string, reason: string}[], unowned: string[], changed: string[]}}
  */
-export function selectAffected(checks, files, {repoRoot, allFiles = null, declaredReads = DECLARED_READS} = {}) {
+export function selectAffected(checks, files, {repoRoot, allFiles = null, declaredReads = DECLARED_READS, explicitDependencies = EXPLICIT_DEPENDENCIES} = {}) {
   const changed = [...new Set(files)].sort();
   const repository = allFiles ?? repositoryFiles(repoRoot, changed);
-  const graph = buildReferenceGraph({repoRoot, files: repository, declaredReads});
+  const graph = buildReferenceGraph({repoRoot, files: repository, declaredReads, explicitDependencies});
   const suites = buildTestSuites({repoRoot, files: repository, checks});
   const checksById = new Map(checks.map((check) => [check.id, check]));
   const entries = new Map();
