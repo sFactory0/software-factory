@@ -290,6 +290,25 @@ test("subsystemOf matches whole directory names, so dashboard-deployer is not da
   assert.equal(subsystemOf("readme.md"), null);
 });
 
+test("an agent skill change selects its lightweight check without widening, and other agent files stay within docs", () => {
+  const checks = developerChecks(repoRoot);
+  const skill = selectAffected(checks, [".agents/skills/next-issue/SKILL.md"], {repoRoot});
+  assert.equal(skill.details.get("docs:agent-skills")?.full, true);
+  assert.deepEqual([...skill.details].filter(([, detail]) => detail.full).map(([id]) => id), ["docs:agent-skills"]);
+  assert.equal(skill.details.has("docs:build"), false);
+  for (const [id, detail] of skill.details) {
+    if (id === "docs:agent-skills") continue;
+    assert.equal(detail.full, false, `${id} must narrow to the reached test files`);
+  }
+  assert.deepEqual(skill.widened, []);
+  assert.deepEqual(skill.unowned, []);
+  const otherAgentFile = selectAffected(checks, [".agents/other.md"], {repoRoot});
+  assert.ok([...otherAgentFile.details.values()].every((detail) => !detail.full));
+  assert.equal(otherAgentFile.details.has("dashboard:test"), false);
+  assert.deepEqual(otherAgentFile.widened, []);
+  assert.equal(subsystemOf(".agents/skills/next-issue/SKILL.md"), "docs");
+});
+
 test("the real registry isolates dashboard, docs, backend and script changes", () => {
   const checks = developerChecks(repoRoot);
   const dashboard = selectAffected(checks, ["dashboard/apps/web/app/page.tsx"], {repoRoot});

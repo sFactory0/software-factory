@@ -1,13 +1,13 @@
 ---
 name: agent-feedback
-description: Submit Agent Feedback Reports (problem reports and improvement proposals) to the Factory API after a change merges into main.
+description: File GitHub issues for factory problems and improvement proposals after a change merges into main.
 ---
 
 # Agent Feedback
 
-**Instruction contract: 1.** This skill submits Agent Feedback Reports, which tell operators what cost you time or blocked your work and what to change in the factory.
+**Instruction contract: 1.** This skill files Agent Feedback as GitHub issues through the Agent Feedback API, telling operators what cost you time or blocked your work and what to change in the factory.
 
-Run it after a change you made has merged into `main`; the `save-changes` skill runs it as step 6. Operators triage the reports in the Agent Feedback Inbox of the Factory Dashboard.
+Run it after a change you made has merged into `main`; the `save-changes` skill runs it as step 6. The API creates one GitHub issue per report on the factory repository and returns each issue URL. There is no inbox or local report store.
 
 ## When to file
 
@@ -23,7 +23,7 @@ File a **problem report** (`"type": "problem_report"`) when one of these cost ti
 
 File an **improvement proposal** (`"type": "improvement_proposal"`) for one concrete change to the factory, with its reason.
 
-- One report per distinct finding. If a finding recurs, add the new occurrence to its report.
+- One report per distinct finding. If a finding recurs, add the new occurrence to a new report.
 - A routine error that one step fixed is not a report, unless it recurs.
 - A normal gate, such as a refused sandbox or an unapproved decision, is not a report.
 
@@ -35,11 +35,10 @@ File an **improvement proposal** (`"type": "improvement_proposal"`) for one conc
 
 ## Fields
 
-Send every key. Use `null` for an unknown nullable field. An unknown key fails the whole batch with 422.
+Send every key. Use `null` for an unknown nullable field. An unknown key fails the whole batch with 422. Each report becomes one GitHub issue.
 
 | Report field | Value |
 | --- | --- |
-| `idempotency_key` | Matches `^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`. One per report; see Idempotency. |
 | `type` | `problem_report` or `improvement_proposal` |
 | `category` | `tooling`, `environment`, `agent_context`, `test_performance`, `artifact_size`, `architecture` or `other` |
 | `title` | 1–160 characters after trimming |
@@ -71,7 +70,6 @@ One problem report with provenance:
 {
   "reports": [
     {
-      "idempotency_key": "3f9c1a7e5b2d4e60a1c8f7d9b0e2a4c6",
       "type": "problem_report",
       "category": "tooling",
       "title": "Pre-commit formatter overwrote a staged edit",
@@ -97,12 +95,6 @@ One problem report with provenance:
 }
 ```
 
-## Idempotency
-
-- Generate one key per report: `head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'`, which prints 32 hexadecimal characters. Keep that key on every retry of the report.
-- The server keeps each key with a digest of the report. The same key with the same content returns `outcome` `replayed` and writes nothing. The same key with different content returns 409.
-- Never change a report after it was sent under its key. A changed report is a new report, with a new key.
-
 ## Submit
 
 Needs `FACTORY_API_URL` and `FACTORY_API_TOKEN`. Never print them or run with `set -x`. Shell variables do not carry over between commands, so set `BATCH_FILE` to the draft's path in the same command:
@@ -113,37 +105,40 @@ RESPONSE_FILE=$(mktemp)
 STATUS=$(curl --silent --show-error --output "$RESPONSE_FILE" --write-out '%{http_code}' -X POST "$FACTORY_API_URL/api/agent-feedback/submissions" -H "Authorization: Bearer $FACTORY_API_TOKEN" -H "Content-Type: application/json" --data-binary @"$BATCH_FILE")
 ```
 
-Read `STATUS` first. On 200, read the receipts below. Otherwise follow Retries and other statuses; `000` means no response came back (a network error). An empty batch, `{"reports": []}`, confirms access and creates nothing: it returns `{"accepted": []}`.
+Read `STATUS` first. On 200, read the created issues below. Otherwise follow Retries and other statuses; `000` means no response came back (a network error).
 
-## Receipts
+## Created issues
 
-A 200 response is `{"accepted": [...]}`, with one receipt per report in request order. Each receipt has:
+A 200 response is `{"accepted": [...]}`, with one issue per report in request order. Each entry has:
 
-- `report_id`: `afr-` plus 12 hex characters.
-- `outcome`: `created`, or `replayed` when the key and content were already received. A replay writes nothing and returns the original `report_id` and `created_at`.
-- `created_at`: UTC, RFC 3339.
-- `created_at_ist`: `YYYY-MM-DD HH:MM:SS IST`. Show each one in the final response. To list them:
+- `title`: the report title used as the issue title.
+- `issue_number`: the GitHub issue number.
+- `issue_url`: the GitHub issue URL.
+
+Show each issue URL in the final response. To list them:
 
 ```bash
-jq -r '.accepted[] | "\(.report_id) \(.outcome) \(.created_at_ist)"' "$RESPONSE_FILE"
+jq -r '.accepted[] | "\(.issue_number) \(.issue_url)"' "$RESPONSE_FILE"
 ```
+
+Do not submit an empty batch. There are no retry receipts: sending the same report again creates another GitHub issue.
 
 ## Retries and other statuses
 
-- **Network error or 5xx:** resend the same batch file, unchanged, up to two more times, waiting 5 seconds between attempts.
-- **409:** a key was reused with different content, and nothing was written. Keep the key of each report that was sent and has not changed. Give a new key, from the command above, to each report that was never sent or changed after it was sent. Then resend the batch.
-- **422:** a field failed validation, or text looked like a secret. Nothing was written. Fix the field, remove any secret-like text, keep the keys, and resend.
+- **Network error or 5xx:** the request may have created some or all issues. Do not blindly resend. On 502, read `detail.accepted` in the response: those issues already exist; report their URLs and check GitHub before retrying anything else. If the outcome is unknown, report the failure with the batch file path.
+- **422:** a field failed validation, or text looked like a secret. Nothing was created. Fix the field, remove any secret-like text, and resend.
+- **503:** the Factory GitHub connection or factory repository is not configured. Nothing was created.
 - **401, 403, 404:** do not retry. 401: the token is missing, invalid or revoked. 403: the credential lacks the `agent-feedback` action, or the path is not allowed. 404: the API URL is wrong.
 - **Any other status:** a failure.
 
 ## Failure
 
-If `FACTORY_API_URL` or `FACTORY_API_TOKEN` is unset, or the submission still fails after the rules above, do not claim success. Write `Agent feedback not submitted: <reason>` in the final response, with the batch file path, so an operator can submit it. A failed submission never undoes a merge.
+If `FACTORY_API_URL` or `FACTORY_API_TOKEN` is unset, or the submission still fails after the rules above, do not claim success. Write `Agent feedback not submitted: <reason>` in the final response, with the batch file path and any issue URLs already created, so an operator can finish it. A failed submission never undoes a merge.
 
 ## Never
 
-- Triage, resolve or delete reports. Operators do that in the Agent Feedback Inbox.
+- Triage, resolve, close or delete GitHub issues. GitHub is where operators handle them.
 - Put secrets in a report: no `.env` contents, tokens, passwords, private URLs, or the values of `FACTORY_API_URL` and `FACTORY_API_TOKEN`.
 - Paste whole logs. Quote at most two lines and name the file that holds the rest.
 - Submit a draft from a change that did not merge into `main`.
-- Resubmit an accepted report under a new key. That creates a duplicate.
+- Resubmit a report that already has an issue URL.

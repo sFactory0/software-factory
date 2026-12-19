@@ -1,14 +1,14 @@
-"""Shared fixtures and builders for the Agent Feedback tests: one application with an operator and a sandbox client.
-
-Every test module imports what it needs from here. Nothing in this module is a test.
-"""
+"""Shared fixtures and builders for the Agent Feedback API tests: one app and a fake GitHub issue client."""
 
 from __future__ import annotations
+
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
-from sandbox.factory_db import FactoryDatabase
+from sandbox.agent_feedback import AgentFeedbackFiler
+from sandbox.issues._github import GitHubFailure
 from sandbox.web import create_app
 
 OPERATOR_PASSWORD = "private-password"
@@ -24,12 +24,57 @@ SECRET_SHAPES = {
 }
 
 
+class FakeIssueGitHub:
+    """The IssueGitHub methods the Agent Feedback filer uses, without network calls."""
+
+    def __init__(self, available=("bug", "enhancement", "needs-triage")) -> None:
+        self.available = set(available)
+        self.repository = "factory-org/factory"
+        self.validated: list[str] = []
+        self.label_calls: list[tuple[str, str]] = []
+        self.issues: list[dict] = []
+        self.fail_after: int | None = None
+        self.label_error: Exception | None = None
+
+    def validate(self, repo):
+        self.validated.append(repo)
+
+    def labels(self, repo, kind):
+        self.label_calls.append((repo, kind))
+        if self.label_error is not None:
+            raise self.label_error
+        wanted = {"bug" if kind == "bug" else "enhancement", "needs-triage"}
+        return sorted(wanted & self.available)
+
+    def create_issue(self, repo, title, body, labels):
+        if self.fail_after is not None and len(self.issues) >= self.fail_after:
+            raise GitHubFailure(500, "GitHub returned HTTP 500. Check repository access and Issues permissions.")
+        number = 42 + len(self.issues)
+        created = {
+            "repository": repo,
+            "title": title,
+            "body": body,
+            "labels": list(labels),
+            "number": number,
+            "html_url": f"https://github.com/{repo}/issues/{number}",
+        }
+        self.issues.append(created)
+        return {"number": number, "html_url": created["html_url"]}
+
+
 @pytest.fixture
-def clients(monkeypatch):
+def feedback_github() -> FakeIssueGitHub:
+    return FakeIssueGitHub()
+
+
+@pytest.fixture
+def clients(monkeypatch, feedback_github):
     """An operator client (Basic login) and a sandbox client (no login, bearer headers per request)."""
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", OPERATOR_PASSWORD)
     monkeypatch.delenv("FACTORY_MAINTENANCE_TRACKING", raising=False)
+    filer = AgentFeedbackFiler(feedback_github.repository, feedback_github)
+    monkeypatch.setattr("sandbox.agent_feedback._routes.get_agent_feedback_filer", lambda: filer)
     app = create_app()
     with TestClient(app) as operator:
         operator.auth = ("operator", OPERATOR_PASSWORD)
@@ -46,25 +91,9 @@ def feedback_token(clients) -> str:
     return response.json()["credential"]
 
 
-@pytest.fixture
-def clock(monkeypatch) -> dict:
-    """A controllable UTC clock for the created_at stamps of new reports."""
-    now = {"value": "2026-12-16T04:30:00.000000+00:00"}
-    monkeypatch.setattr("sandbox.agent_feedback._store.utc_now_iso", lambda: now["value"])
-    return now
-
-
-@pytest.fixture
-def sequential_ids(monkeypatch):
-    """Report ids that increase with submission order, so the id tie-break has a known answer."""
-    counter = iter(range(1, 10_000))
-    monkeypatch.setattr("sandbox.agent_feedback._store._new_report_id", lambda conn: f"afr-{next(counter):012x}")
-
-
 def report_body(index: int = 1, **overrides) -> dict:
-    """A valid problem report, numbered so each one has its own idempotency key and title."""
+    """A valid problem report, numbered so each one has its own title."""
     report = {
-        "idempotency_key": f"feedback-key-{index:04d}",
         "type": "problem_report",
         "category": "tooling",
         "title": f"Report number {index}",
@@ -76,9 +105,9 @@ def report_body(index: int = 1, **overrides) -> dict:
         "recommendation": None,
         "observed_at": "2026-12-16T10:00:00+05:30",
         "provenance": {
-            "implementation_summary": "Wiring the agent feedback inbox into the factory backend.",
+            "implementation_summary": "Wiring the agent feedback API into the factory backend.",
             "target_repository": "example-org/my-app",
-            "branch": "t3/agent-feedback-inbox",
+            "branch": "t3/agent-feedback-issues",
             "source_revision": "514387f0",
             "uncommitted_changes": True,
             "pull_request_url": None,
@@ -101,29 +130,16 @@ def submit(client: TestClient, *reports: dict, token: str | None = None):
     return client.post("/api/agent-feedback/submissions", json={"reports": list(reports)}, headers=headers)
 
 
-def submit_one(sandbox: TestClient, token: str, report: dict) -> str:
-    """Submit one report with a sandbox credential and return its report id."""
-    response = submit(sandbox, report, token=token)
-    assert response.status_code == 200, response.text
-    return response.json()["accepted"][0]["report_id"]
-
-
-def count_rows(tmp_path, table: str) -> int:
-    """Rows in a table. A table that was never created holds nothing persisted."""
-    with FactoryDatabase(tmp_path / "factory.db").read() as conn:
-        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() is None:
-            return 0
-        return int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
-
-
-def inbox_page(operator: TestClient, page: int | None = None) -> dict:
-    params = {} if page is None else {"page": page}
-    response = operator.get("/api/agent-feedback/reports", params=params)
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
-def triage(operator: TestClient, report_id: str, status: str, note: str = "Checked and handled."):
-    return operator.post(
-        f"/api/agent-feedback/reports/{report_id}/triage", json={"status": status, "resolution_note": note}
-    )
+def has_table(tmp_path, table: str) -> bool:
+    """Whether the test state database holds a table; a missing database holds none."""
+    path = tmp_path / "factory.db"
+    if not path.exists():
+        return False
+    connection = sqlite3.connect(path)
+    try:
+        row = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone()
+        return row is not None
+    finally:
+        connection.close()

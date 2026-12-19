@@ -284,7 +284,8 @@ nav:
     - '0219: One GitHub Organization Connection Replaces Runtime PATs and Every Sandbox Uses a Launch Capability': adr/0219-github-organization-connection-replaces-runtime-pats.md
     - '0220: Live Verification Runs From Factory-Repository Sandboxes Through the Factory Host': adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md
     - '0221: Docker Hub Is the One Published Registry for the Environment Image': adr/0221-docker-hub-is-the-only-published-environment-image-registry.md
-    - '0222: Docker Cloud Usage Is a Saved Billing Snapshot From Docker''s Billing API': adr/0222-docker-cloud-usage-is-a-saved-billing-snapshot.md
+    - '0222: The Agent Feedback API Files GitHub Issues Directly': adr/0222-agent-feedback-api-files-github-issues.md
+    - '0223: Docker Cloud Usage Is a Saved Billing Snapshot From Docker''s Billing API': adr/0223-docker-cloud-usage-is-a-saved-billing-snapshot.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

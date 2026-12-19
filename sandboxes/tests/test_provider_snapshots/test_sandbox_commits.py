@@ -65,6 +65,18 @@ def service(tmp_path, github: FakeGitHub, *, repository=REPO, token=lambda: None
     )
 
 
+def test_configured_repository_and_token_use_the_wired_github_resolvers(monkeypatch):
+    from sandbox.commit_status._service import configured_repository, configured_token
+
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    monkeypatch.delenv("GH_ORG", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("GH_ORG_NAME", "acme")
+    monkeypatch.setenv("GH_TOKEN", "ghp_test")
+    assert configured_repository() == f"acme/{REPO.split('/', 1)[1]}"
+    assert configured_token() == "ghp_test"
+
+
 def test_reads_never_contact_github_and_start_not_checked(tmp_path):
     github = FakeGitHub()
     saved = service(tmp_path, github).read_all()

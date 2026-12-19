@@ -63,7 +63,8 @@ class SavedCommitStatus(BaseModel):
 
 def configured_repository() -> str | None:
     """Returns the Factory repository for this Factory Host, or None when its organization is unset."""
-    from sandbox.env_store import resolve_factory_credentials, resolve_gh_org
+    from sandbox.config import resolve_factory_credentials
+    from sandbox.env_store import resolve_gh_org
 
     try:
         extra = resolve_factory_credentials(mutate_environ=False).extra_env
@@ -75,7 +76,8 @@ def configured_repository() -> str | None:
 
 def configured_token() -> str | None:
     """Returns the configured GitHub token for an explicit refresh, or None for anonymous access."""
-    from sandbox.env_store import resolve_factory_credentials, resolve_gh_token
+    from sandbox.config import resolve_factory_credentials
+    from sandbox.env_store import resolve_gh_token
 
     try:
         extra = resolve_factory_credentials(mutate_environ=False).extra_env

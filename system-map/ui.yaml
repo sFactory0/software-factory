@@ -49,7 +49,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217", "0222"]
+    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217", "0223"]
     terms: ["Development Sandbox", "Sandbox Features", "Sandbox Termination Evidence", "Modal Workspace", "Docker Cloud usage"]
     related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-sandbox-context-components", "ui-t3-connect-components"]
 
@@ -98,20 +98,6 @@ entries:
     adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
-
-  - id: ui-factory-agent-feedback-page
-    name: Agent Feedback Inbox
-    kind: page-family
-    summary: "The Factory Dashboard's `/agent-feedback` route, the operator's inbox where Agent Feedback Reports are read, resolved, dismissed and deleted."
-    code:
-      - "dashboard/apps/web/app/agent-feedback/page.tsx"
-      - "dashboard/apps/web/components/agent-feedback-page.tsx"
-      - "dashboard/apps/web/components/agent-feedback"
-      - "dashboard/apps/web/lib/dashboard/agent-feedback.ts"
-    docs:
-      - "dashboard/README.md"
-    adrs: ["0216"]
-    terms: ["Agent Feedback Report", "Agent Feedback Inbox"]
 
   - id: ui-factory-decisions-page
     name: Decisions inbox
@@ -675,7 +661,7 @@ entries:
       - "dashboard/apps/web/components/docker-usage-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0119", "0121", "0133", "0222"]
+    adrs: ["0119", "0121", "0133", "0223"]
     terms: ["Development Sandbox", "Modal Workspace", "Monthly Free Credits", "Applied Credits", "Docker Cloud usage"]
     related: ["ui-factory-sandboxes-page"]
 
