@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const DeploymentTargetSchema = z.enum(["dashboard", "resources", "docs"]);
+export const DeploymentTargetSchema = z.enum(["dashboard", "resources", "docs", "staging"]);
 
 export const GetDeploymentInputSchema = z.strictObject({
   target: DeploymentTargetSchema,

@@ -1,0 +1,101 @@
+name: Development Sandbox Environment Image
+description: Builds, smoke-checks and publishes one environment variant directly to Docker Hub for the checked-out commit (ADR 0201, ADR 0215, ADR 0221).
+
+inputs:
+  variant:
+    description: Name of the variant (default or modal); names the build cache scope.
+    required: true
+  layer:
+    description: Optional image layer. Empty for the default layers, modal_tooling for the Modal variant.
+    required: false
+    default: ""
+  github-token:
+    description: Deprecated and ignored; kept so existing workflow callers remain compatible.
+    required: false
+    default: ""
+  dockerhub-username:
+    description: Docker Hub namespace that owns the single public environment image repository.
+    required: true
+  dockerhub-token:
+    description: Docker Hub token that may push to the environment image repository.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install the factory package
+      shell: bash
+      run: python -m pip install -e .
+    - name: Resolve the published reference
+      id: reference
+      shell: bash
+      env:
+        OWNER: ${{ inputs.dockerhub-username }}
+        LAYER: ${{ inputs.layer }}
+      run: |
+        owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+        args=(--owner "$owner")
+        if [ -n "$LAYER" ]; then args+=(--layer "$LAYER"); fi
+        ref="$(modal-sandbox openshell reference "${args[@]}")"
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+        echo "tag=${ref##*:}" >> "$GITHUB_OUTPUT"
+    - name: Read the pinned source commit
+      id: source
+      shell: bash
+      run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+    - name: Write the build context
+      shell: bash
+      env:
+        LAYER: ${{ inputs.layer }}
+      run: |
+        args=()
+        if [ -n "$LAYER" ]; then args+=(--layer "$LAYER"); fi
+        modal-sandbox openshell context "$RUNNER_TEMP/environment.tar.gz" "${args[@]}"
+        mkdir -p "$RUNNER_TEMP/environment-context"
+        tar -xzf "$RUNNER_TEMP/environment.tar.gz" -C "$RUNNER_TEMP/environment-context"
+    - uses: docker/setup-buildx-action@v3
+    - uses: docker/login-action@v3
+      with:
+        registry: docker.io
+        username: ${{ inputs.dockerhub-username }}
+        password: ${{ inputs.dockerhub-token }}
+    - name: Stop when this fingerprint is already published
+      id: existing
+      shell: bash
+      env:
+        REF: ${{ steps.reference.outputs.ref }}
+      run: |
+        if docker manifest inspect "$REF" >/dev/null 2>&1; then
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          echo "$REF is already published; a tag is never overwritten (ADR 0201)." >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "published=false" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Build and push the environment image
+      id: build
+      if: steps.existing.outputs.published != 'true'
+      uses: docker/build-push-action@v6
+      with:
+        context: ${{ runner.temp }}/environment-context
+        file: ${{ runner.temp }}/environment-context/Dockerfile
+        platforms: linux/amd64
+        push: true
+        tags: ${{ steps.reference.outputs.ref }}
+        labels: |
+          org.opencontainers.image.revision=${{ steps.source.outputs.commit }}
+          org.sfactory.input-fingerprint=${{ steps.reference.outputs.tag }}
+        cache-from: type=gha,scope=environment-${{ inputs.variant }}
+        cache-to: type=gha,mode=max,scope=environment-${{ inputs.variant }}
+    - name: Smoke-check the pushed image
+      if: steps.existing.outputs.published != 'true'
+      shell: bash
+      env:
+        REF: ${{ steps.reference.outputs.ref }}
+      run: |
+        docker run --rm --user root --entrypoint /bin/bash "$REF" -c \
+          'test -x /usr/local/bin/t3 && test -f /sandbox/.startup/openshell-startup.sh && test -f /root/.startup/startup.sh && test -f /opt/sandboxes/sandbox/__init__.py && test -f /opt/app-template/base/package.json'
+        docker run --rm --entrypoint /bin/bash "$REF" -c 'test "$(id -u)" = 1000'
+        echo "Published $REF at ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"

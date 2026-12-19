@@ -4,12 +4,14 @@ import {
   DeploymentBackendStatusSchema,
   DocsDeployStatusResponseSchema,
   ResourcesDeployStatusResponseSchema,
+  StagingDeployStatusResponseSchema,
   VersionInfoSchema,
   type DashboardDeployRecord,
   type DeploymentBackendStatus,
   type DeployerStatusPayload,
   type DocsDeployRecord,
   type ResourcesDeployRecord,
+  type StagingDeployRecord,
   type VersionInfo,
 } from "./deploy-types";
 
@@ -149,6 +151,7 @@ export async function proxyControlPlaneRequest(
     fetchImpl?: typeof fetch;
     env?: NodeJS.ProcessEnv;
     signal?: AbortSignal;
+    ifNoneMatch?: string | null;
   } = {},
 ): Promise<Response> {
   loadWorkspaceEnv();
@@ -174,6 +177,9 @@ export async function proxyControlPlaneRequest(
   if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
   }
+  if (options.ifNoneMatch) {
+    headers.set("If-None-Match", options.ifNoneMatch);
+  }
 
   let upstream: Response;
   try {
@@ -192,27 +198,39 @@ export async function proxyControlPlaneRequest(
     );
   }
 
+  // An unchanged conditional poll comes back as 304 with no body; keep its validator for the next poll.
+  const etag = upstream.headers.get("etag");
+  const validators: Record<string, string> = etag ? { ETag: etag } : {};
+  if (upstream.status === 304) {
+    return new Response(null, {
+      status: 304,
+      headers: { "Cache-Control": "no-store", ...validators },
+    });
+  }
   const upstreamType = upstream.headers.get("content-type") || "application/json; charset=utf-8";
   return new Response(upstream.body, {
     status: upstream.status,
     headers: {
       "Content-Type": upstreamType,
       "Cache-Control": "no-store",
+      ...validators,
     },
   });
 }
 
+/** Status poll for one deploy job. A client that sends its last ETag gets 304 while the record is unchanged. */
 export async function proxyDeployStatusById(
   upstreamPrefix: string,
   deployId: string,
-  signal?: AbortSignal,
+  request: Request,
 ): Promise<Response> {
   if (!deployId || !/^[A-Za-z0-9_-]+$/.test(deployId)) {
     return Response.json({ detail: "Invalid deploy ID." }, { status: 400 });
   }
   return proxyControlPlaneRequest(`${upstreamPrefix}/${encodeURIComponent(deployId)}`, {
     method: "GET",
-    signal,
+    signal: request.signal,
+    ifNoneMatch: request.headers.get("if-none-match"),
   });
 }
 
@@ -263,6 +281,17 @@ export async function fetchLiveResourcesHealth(
   );
 }
 
+/**
+ * The Staging Factory reports the same `dashboard_commit` on /api/health as the Live Factory, so its
+ * probe is the Factory Dashboard probe pointed at the staging origin.
+ */
+export function fetchLiveStagingHealth(
+  stagingTargetUrl: string | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ commit: string | null; reachable: boolean }> {
+  return fetchLiveDashboardHealth(stagingTargetUrl, fetchImpl);
+}
+
 export async function fetchLiveDocsInfo(
   docsTargetUrl: string | null,
   fetchImpl: typeof fetch = fetch,
@@ -293,10 +322,11 @@ export async function refreshCommitComparison(
   const env = options.env ?? process.env;
   const fetchImpl = options.fetchImpl ?? fetch;
   const baseDomain = normalizeBaseDomain(env.APPS_BASE_DOMAIN);
-  const [dashboard, resources, docs] = await Promise.all([
+  const [dashboard, resources, docs, staging] = await Promise.all([
     fetchLiveDashboardHealth(baseDomain ? `https://${baseDomain}` : null, fetchImpl),
     fetchLiveResourcesHealth(baseDomain ? `https://resources.${baseDomain}` : null, fetchImpl),
     fetchLiveDocsInfo(baseDomain ? `https://docs.${baseDomain}` : null, fetchImpl),
+    fetchLiveStagingHealth(baseDomain ? `https://staging.${baseDomain}` : null, fetchImpl),
   ]);
   return proxyControlPlaneRequest("/api/commits/refresh", {
     method: "POST",
@@ -306,6 +336,7 @@ export async function refreshCommitComparison(
         dashboard: dashboard.commit,
         resources: resources.commit,
         docs: docs.commit,
+        staging: staging.commit,
       },
     }),
     fetchImpl: options.fetchImpl,
@@ -325,7 +356,9 @@ export async function gatherDeployerStatus(
   const targetUrl = baseDomain ? `https://${baseDomain}` : null;
   const resourcesTargetUrl = baseDomain ? `https://resources.${baseDomain}` : null;
   const docsTargetUrl = baseDomain ? `https://docs.${baseDomain}` : null;
-  const deployerCommit = env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() || null;
+  const stagingTargetUrl = baseDomain ? `https://staging.${baseDomain}` : null;
+  const deployerCommit =
+    env.FACTORY_RELEASE_COMMIT?.trim() || env.NEXT_PUBLIC_DASHBOARD_COMMIT?.trim() || null;
 
   let backendOrigin: string | null = null;
   let deployOrigin: string | null = null;
@@ -346,20 +379,23 @@ export async function gatherDeployerStatus(
     if (!origin || !authHeader) return null;
     return fetchImpl(`${origin}${path}`, { headers, cache: "no-store", signal: AbortSignal.timeout(5000) });
   }
-  const [versionResult, deploymentResult, resourcesResult, docsResult, backendStatusResult, liveHealth, liveResources, liveDocs] = await Promise.all([
+  const [versionResult, deploymentResult, resourcesResult, docsResult, stagingResult, backendStatusResult, liveHealth, liveResources, liveDocs, liveStaging] = await Promise.all([
     probe(backendOrigin, "/api/version").catch(() => null),
     probe(deployOrigin, `${deployBasePath}/api/dashboard/deploy`).catch(() => null),
     probe(deployOrigin, `${deployBasePath}/api/resources/deploy`).catch(() => null),
     probe(deployOrigin, `${deployBasePath}/api/docs/deploy`).catch(() => null),
+    probe(deployOrigin, `${deployBasePath}/api/staging/deploy`).catch(() => null),
     probe(deployOrigin, `${deployBasePath}/api/status`).catch(() => null),
     fetchLiveDashboardHealth(targetUrl, fetchImpl),
     fetchLiveResourcesHealth(resourcesTargetUrl, fetchImpl),
     fetchLiveDocsInfo(docsTargetUrl, fetchImpl),
+    fetchLiveStagingHealth(stagingTargetUrl, fetchImpl),
   ]);
   let controlPlaneVersion: VersionInfo | null = null;
   let latestDeploy: DashboardDeployRecord | null = null;
   let latestResourcesDeploy: ResourcesDeployRecord | null = null;
   let latestDocsDeploy: DocsDeployRecord | null = null;
+  let latestStagingDeploy: StagingDeployRecord | null = null;
   let backendStatus: DeploymentBackendStatus | null = null;
   if (versionResult?.ok) {
     controlPlaneVersion = VersionInfoSchema.safeParse(await versionResult.json().catch(() => null)).data ?? null;
@@ -373,12 +409,17 @@ export async function gatherDeployerStatus(
   if (docsResult?.ok) {
     latestDocsDeploy = DocsDeployStatusResponseSchema.safeParse(await docsResult.json().catch(() => null)).data?.deploy ?? null;
   } else if (deployOrigin) { deploymentError ??= "Deployment Backend documentation status is unavailable."; }
+  // A 404 means a Deployment Backend that predates the Staging Factory kind; nothing is deployable there.
+  if (stagingResult?.ok) {
+    latestStagingDeploy = StagingDeployStatusResponseSchema.safeParse(await stagingResult.json().catch(() => null)).data?.deploy ?? null;
+  }
   // A 404 means an older Deployment Backend: worker health is simply unknown, not an error.
   if (backendStatusResult?.ok) {
     backendStatus = DeploymentBackendStatusSchema.safeParse(await backendStatusResult.json().catch(() => null)).data ?? null;
   }
   return {
     apps_base_domain: baseDomain, target_url: targetUrl, resources_target_url: resourcesTargetUrl, docs_target_url: docsTargetUrl,
+    staging_target_url: stagingTargetUrl,
     deployer_commit: deployerCommit,
     control_plane_configured: Boolean(backendOrigin && authHeader), control_plane_error: backendError,
     control_plane_version: controlPlaneVersion,
@@ -386,7 +427,9 @@ export async function gatherDeployerStatus(
     live_dashboard_commit: liveHealth.commit, live_dashboard_reachable: liveHealth.reachable,
     live_resources_commit: liveResources.commit, live_resources_reachable: liveResources.reachable,
     live_docs_commit: liveDocs.commit, live_docs_reachable: liveDocs.reachable,
+    live_staging_commit: liveStaging.commit, live_staging_reachable: liveStaging.reachable,
     latest_deploy: latestDeploy, latest_resources_deploy: latestResourcesDeploy, latest_docs_deploy: latestDocsDeploy,
+    latest_staging_deploy: latestStagingDeploy,
     workers: backendStatus?.workers ?? null,
     disk_free_bytes: backendStatus?.disk_free_bytes ?? null,
     min_free_bytes: backendStatus?.min_free_bytes ?? 8 * 1024 ** 3,

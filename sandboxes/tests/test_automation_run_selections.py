@@ -136,8 +136,16 @@ class Credentials:
     def quota_key(self, entry):
         return entry.provider, entry.sign_in_id
 
+    quiesced = False
+
     def save(self):
         pass
+
+    def settle(self):
+        self.quiesced = True
+
+    def hold_all(self, reason):
+        self.quiesced = True
 
 
 def executor(tmp_path, run_value, credentials, monkeypatch):

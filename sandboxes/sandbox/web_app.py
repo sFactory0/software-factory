@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from sandbox._auth import check_authentication
 from sandbox.automations import create_router as create_automations_router
@@ -60,8 +61,15 @@ def create_app(
     app_instance.include_router(
         create_drive_backup_router(management_permission=check_authentication)
     )
-    app_instance.include_router(web_module.codex_router)
-    app_instance.include_router(web_module.claude_router)
+    from sandbox.github_app._client import GitHubAppError
+
+    @app_instance.exception_handler(GitHubAppError)
+    async def _github_connection_error(_request, exc: GitHubAppError):
+        code = exc.status if exc.status in (400, 401, 403, 404, 409, 422) else (
+            503 if exc.status is None else 400
+        )
+        return JSONResponse({"detail": str(exc)}, status_code=code, headers={"Cache-Control": "no-store"})
+
     app_instance.add_middleware(MaintenanceMiddleware)
     origins = dashboard_origins()
     if origins:

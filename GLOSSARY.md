@@ -27,36 +27,58 @@ The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible 
 _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
 
 **Deployment Backend**:
-The backend for deploying the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs, with deployment progress and outcomes retained independently of the services it deploys.
+The backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory, with deployment progress and outcomes retained independently of the services it deploys. It is part of the Core Deployment Stack.
+
+**Core Factory Stack**:
+The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend (with its automation worker and runtime), the Factory Dashboard (its Vercel release and Factory Host fallback), both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex and `api.` origins. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`).
+_Avoid_: Factory stack (unqualified), production stack
+
+**Core Deployment Stack**:
+The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and staging workers, with its SQLite state and snapshots preserved), the Deployment Dashboard (its Vercel release and Factory Host fallback), the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit.
+_Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
+
+**Official Release Channel**:
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public images by `sha256` digest: ten GHCR stack images and both Docker Hub environment variants. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
+_Avoid_: latest build, release branch, self-built release
+
+**Consumer Deployment Mode**:
+The deployment mode selected by `FACTORY_DEPLOYMENT_CHANNEL=official-release`: updates resolve and verify a published Official Release, extract its checksummed source archive, and deploy the digest-pinned images from public GHCR and Docker Hub. It requires no GitHub token, organization, registry credential, or GitHub App for deployment. The default is Source Deployment Mode (ADR 0218, ADR 0221).
+
+**Source Deployment Mode**:
+The default contributor/fork deployment mode (`FACTORY_DEPLOYMENT_CHANNEL=source`, also the behavior when the variable is unset). It checks out the configured source repository and builds or pulls commit-tagged images with deployment GitHub/GHCR credentials in the Bootstrap Configuration; those credentials are never runtime Connections or sandbox launch variables (ADR 0218).
+
+**Official Release Onboarding Wizard**:
+The loopback-only local page and API started by `modal-sandbox onboard` before a dashboard exists. It collects the release, Factory Host SSH access, App Base Domain, dashboard login, and optional Cloudflare DNS token; it rejects GitHub credential fields, keeps secrets in process memory only, verifies and extracts the Official Release source, and runs the existing host deployment commands with GitHub credential variables scrubbed (ADR 0218).
+_Avoid_: Factory Dashboard setup page, Local Factory `/setup`
 
 **Deploy Kind**:
-One entry of the table of deployment jobs the Deployment Backend runs (the Factory Dashboard, the Factory Docs, and the Resources Dashboard). It declares the job's record, storage subdirectory, identifier prefix and conflict wording once, so adding a deploy target is one entry and one executor (ADR 0151).
+One entry of the table of deployment jobs the Deployment Backend runs (the Core Factory Stack through the `dashboard` kind, the Factory Docs, the Resources Dashboard, and the Staging Factory). It declares the job's record, identifier prefix, host slot and status once, so adding a deploy target is one entry and one executor (ADR 0151, ADR 0212).
 _Avoid_: Deploy type, Deploy target (for the table entry)
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings. A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine. When it is hosted on Vercel, its pages call the host's authenticated **Host API origin** and send bulk bytes directly there.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings (including the Deployment section). A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine. When it is hosted on Vercel, its pages call the host's authenticated **Host API origin** and send bulk bytes directly there.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
 The area of the Factory Dashboard for creating and opening Builder Workspaces, where the operator selects a running Development Sandbox with the required Sandbox Features or launches a new one.
 
 **Providers**:
-The **Factory Settings → Integrations** section for managing the saved Sign-ins of each Provider (Codex, Claude, Antigravity, and OpenCode), the Factory Host Sign-ins used by automations, and, for Codex and Claude, their Sandbox Claims.
+The **Factory Settings → Integrations** section for managing each Provider's Provider Accounts and their Sign-ins (Codex, Claude, Antigravity, and OpenCode), including the Sign-in Leases that hold them.
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, the Deployment section (the running Core Deployment Stack commits and the **Deploy Core Deployment Stack** button), Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
 **Deployment Dashboard**:
-The browser interface to the Deployment Backend for updating the Factory Backend, Factory Dashboard, Resources Dashboard, and Factory Docs.
+The browser interface to the Deployment Backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory. Its **Deploy Core Factory Stack** button deploys only the Core Factory Stack and refuses in preflight when Deployment Backend or Deployment Dashboard inputs changed, naming the Factory Dashboard's **Deploy Core Deployment Stack** button and the CLI fallback.
 _Avoid_: Dashboard Deployer, deployer dashboard, staging dashboard, self-deploy UI
 
 **Factory Docs**:
-The factory's public documentation site, hosted on Cloudflare Pages under the App Base Domain independently of the Factory Backend.
+The factory's public documentation site, built strictly with Zensical on the Factory Host and hosted on Vercel under the App Base Domain independently of the Factory Backend.
 _Avoid_: Documentation Web App, Factory Documentation, Modal docs app
 
 **Factory Backend Provenance**:
@@ -96,22 +118,26 @@ The Factory Dashboard and Factory Backend that serve the bare App Base Domain on
 _Avoid_: production factory, main factory, primary instance
 
 **Staging Factory**:
-An isolated copy of the Factory Dashboard, Factory Backend, and workers at `staging.<APPS_BASE_DOMAIN>` on the same Factory Host, with its own `factory.db`, state directories, Docker labels, and Caddy route. It exists to test a candidate change against the real host environment without touching the Live Factory. A Staging Factory is not a Factory Project's **Staging Environment**.
+An isolated copy of the Factory Dashboard, Factory Backend, and workers at `staging.<APPS_BASE_DOMAIN>` on the same Factory Host, with its own `factory.db`, state directories, Docker labels, and Caddy route. It exists to test a candidate change against the real host environment without touching the Live Factory. It deploys from the CLI (`modal-sandbox infra dashboard --staging`) or the Deployment Dashboard's Deploy Staging Factory card, which deploys the latest `main` commit through the Deployment Backend (ADR 0212). A Staging Factory is not a Factory Project's **Staging Environment**.
 _Avoid_: staging dashboard, preview factory, staging environment (for this host-level stack)
 
 **Local Factory**:
-The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, or Hosted Apps.
+The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, Deployment Backend, or Hosted Apps. The **installed** Local Factory comes from the Factory Installer and runs the Factory Host images under Docker; the **contributor** Local Factory is the `pnpm run dev` checkout of ADR 0131.
 _Avoid_: Dev server, local host, local mode
+
+**Factory Installer**:
+The one-command installer and `software-factory` launcher that installs, starts, upgrades, and removes an installed Local Factory on a Linux x64 computer. It owns the Compose stack, the generated login, the optional callback tunnel, and the optional login autostart; it is not the contributor setup and does not deploy a Factory Host.
+_Avoid_: Setup wizard, bootstrap script, local CLI
 
 **Factory Reservation**:
 A time-limited, token-protected claim on one part of the Factory Host: the Live Factory, the Staging Factory, or the whole Factory Host. An agent or operator holds it while it deploys, verifies, restores, or changes that part. Live and Staging reservations coexist; a Factory Host reservation conflicts with both. A reservation whose heartbeat has lapsed is **stale**: it still blocks other work until its previous work is confirmed stopped and it is taken over.
 _Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for this coordination; a deployment lock serializes one target's remote commands)
 
 **Setup Checklist**:
-The list at the top of the Builder showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
+The list at the top of the Builder and on the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 **Factory State Store**:
-The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Host Sign-ins, the runtime check queue, and Decisions. A Local Factory keeps its own copy in its data directory.
+The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Sign-ins and their Sign-in Leases, the runtime check queue, Decisions, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
 _Avoid_: Factory store (unqualified), state volume
 
 **Decision**:
@@ -337,22 +363,25 @@ A production build of the Factory Dashboard named by a fingerprint of its inputs
 _Avoid_: dashboard cache, dev server build
 
 **Developer Check**:
-One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another check in the same complete run already runs its tests).
+One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Each check is in the **regular** tier (inexpensive logic, contract checks and typechecks) or the **on-demand** tier (Docker services, builds, fresh installs and native journeys). By default `pnpm check` selects the checks and test files the branch's changes reach, widening uncertain impact instead of skipping; `pnpm check --all` runs every check once. Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another selected check confirmed in this run that it runs its tests).
 _Avoid_: CI job, test script
 
 ### Development sandboxes
 
 **Development Sandbox**:
-An isolated execution environment for working on source code and running development tools. It runs in the cloud on Modal (`modal` Sandbox Backend) or locally on a qualified Trusted Device (`openshell` Sandbox Backend). Several Builder Workspaces can share one, and then share its resources and lifetime.
+An isolated execution environment for working on source code and running development tools. It runs in the cloud on Modal (`modal` Sandbox Backend), in Docker's cloud (`docker` Sandbox Backend), or locally on a qualified Trusted Device (`openshell` Sandbox Backend). Several Builder Workspaces can share one, and then share its resources and lifetime.
 _Avoid_: Prime Sandbox, Persistent container
 
 **Sandbox Backend**:
-The system that executes a Development Sandbox: Modal (gVisor or VM) or OpenShell on a Trusted Device. The choice is a Launch Option; the same published environment image is shared, but access, isolation, and supported runtime features differ.
+The system that executes a Development Sandbox: Modal (gVisor or VM), Docker Cloud, or OpenShell on a Trusted Device. The choice is a Launch Option; the same published environment image is shared, but access, isolation, and supported runtime features differ.
 _Avoid_: Sandbox provider, runtime
 
 **OpenShell Sandbox**:
 A Development Sandbox created by OpenShell's Docker driver on a Linux x86_64 Trusted Device. It starts from the same published environment image as a Modal sandbox, runs its `/sandbox` home as a non-root user, starts T3 Code there, and reports the parent Trusted Device in its Workstation Context. A launch, its complete redacted log, and cancellation use Tailscale SSH from the Factory Host, so they do not depend on the parent device's T3 server. ARM64, MicroVMs, snapshots, Docker-in-sandbox, XFCE, and React Native are outside its initial scope.
 _Avoid_: Local sandbox, device sandbox
+
+**Docker Cloud Sandbox**:
+A Development Sandbox managed by Docker's Agentic Platform in Docker's cloud, with no Trusted Device. It pulls the same published environment image as a Modal or OpenShell sandbox by digest, starts T3 Code, and reports the Workstation Context kind `docker-sandbox`; launching, status, the redacted transcript, cancellation, and termination go through Docker's REST API from the Factory Host. It deletes itself 24 hours after launch, and that deadline is shown before launch and while running. Snapshots, the Builder, pause and resume, local Docker sandboxes, and cross-backend migration are outside its scope.
 
 **Workstation Context**:
 The identity an agent session receives describing where it runs: workstation kind, Sandbox Backend, isolation, parent Trusted Device where applicable, repository, Image Manifest revision and digest, capabilities, access, and explicit unknowns. It is written as `workstation.json` and `workstation.md`, exported as `WORKSTATION_*`, and compiled into managed agent instructions; a sandbox's access is separate from its parent device's access.
@@ -365,8 +394,11 @@ A Development Sandbox with a lightweight container runtime for workloads that do
 A Development Sandbox with a virtual machine runtime that supports Docker and workloads requiring virtual machine capabilities.
 
 **Standalone Sandbox**:
-A Development Sandbox launched without a selected Target Repository. It can use either runtime and can host Builder Workspaces.
+A Development Sandbox launched without a selected Target Repository. It can use any Sandbox Backend and can host Builder Workspaces when that backend offers them.
 _Avoid_: Empty sandbox, blank runner
+
+**Sandbox Termination Evidence**:
+The recorded reason and available facts for why a Development Sandbox stopped: a confirmed operator termination, a confirmed lifetime expiry, or **Unknown** with the exit code, timing, and observation source. Evidence is kept on the Factory Host for three days. The Sandboxes page lists only running sandboxes, so the dashboard does not show this evidence; missing evidence is never presented as a confirmed cause.
 
 **Sandbox Features**:
 The runtime and tooling a Development Sandbox was launched with, recorded at launch alongside its Sandbox Backend, Modal Profile where applicable, and testing mode. The Builder offers a running Development Sandbox only when its Sandbox Features include everything the operator selected. They are the Launch Options marked as matched.
@@ -386,19 +418,19 @@ A VM Sandbox with an XFCE graphical desktop available through noVNC Web Ingress.
 The factory-maintained starting filesystem shared by Standard Sandboxes, VM Sandboxes, and OpenShell Sandboxes. It is published as the Development Sandbox Environment Image (ADR 0201).
 
 **Image Manifest**:
-The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and one generated Dockerfile compiles it into the published environment image both backends pull (ADR 0162, ADR 0201).
+The YAML file `sandboxes/shared/image/manifest.yaml` that declares the Shared Base Image's pinned versions, apt packages, environment, install steps, staged tools and optional layers. A typed loader validates it and one generated Dockerfile compiles it into the published environment image every backend pulls (ADR 0162, ADR 0201).
 _Avoid_: Dockerfile, image config
 
 **Development Sandbox Environment Image**:
-The one OCI image built from the Image Manifest for both Modal and OpenShell, published to GHCR by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
+The one OCI image built from the Image Manifest for Modal, Docker Cloud, and OpenShell, published directly to one public Docker Hub repository by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201, ADR 0221). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
 _Avoid_: OpenShell image, Sandbox image, device build, build context
 
 **GitHub App Access**:
-The Factory-owned GitHub App that lets a Development Sandbox read and write exactly one repository. The App private key stays on the Factory Host; a launch receives a **Launch Capability**, not a token, and the Git credential helper exchanges it for a one-hour `contents: write` installation token scoped to that repository. A push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202).
+The repository-scoped access path powered by a Factory's **GitHub Organization Connection**: a Development Sandbox receives a **Launch Capability**, not a token, and the Git credential helper and the `gh` command exchange it for a one-hour installation token scoped to one repository, with `contents`, `issues`, and `pull_requests` write access. The App private key stays on the Factory Host; a push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202, ADR 0219).
 _Avoid_: Sandbox token, repository PAT, inherited device credential
 
 **Launch Capability**:
-A random `id.secret` issued for one Development Sandbox and one repository, stored only as a digest. It is delivered as `FACTORY_GITHUB_CAPABILITY` beside the endpoint in `FACTORY_GITHUB_TOKEN_URL`; the sandbox posts it for a short-lived GitHub installation token. It expires on its own and is revoked when the launch ends (ADR 0202).
+A random `id.secret` issued for one Development Sandbox and one repository, stored only as a digest. It is delivered as `FACTORY_GITHUB_CAPABILITY` beside the endpoint in `FACTORY_GITHUB_TOKEN_URL`; the sandbox posts it for a short-lived GitHub installation token. Every Development Sandbox Backend (Modal, OpenShell, Docker Cloud) uses it instead of a broad `GH_TOKEN`; it expires on its own and is revoked when the launch ends (ADR 0202, ADR 0219).
 _Avoid_: GitHub token, access token
 
 **Sandbox Virtualenv**:
@@ -468,7 +500,7 @@ The OpenCode coding-agent integration available through T3 Code in a Development
 An access link authorizing a browser or desktop app to connect to a Development Sandbox's, a Trusted Device's, or the Factory Host's T3 Code Server. A Pairing URL is created only when the operator asks for one, and each is single-use with a 24-hour lifetime (ADR 0168, ADR 0205).
 
 **Trusted Device**:
-An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added in **Factory Settings → Devices**, either by scanning the operator's tailnet and connecting a device (Factory mints the enrollment Pairing URL over Tailscale SSH) or by pasting a Pairing URL, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard; once its Tailscale address is known, Factory manages it over Tailscale SSH. An installed device also offers **T3Code**, which mints a separate single-use 24-hour Pairing URL for the operator's own T3 client from the saved session. A Linux x86_64 Trusted Device with Docker, the OpenShell CLI, Landlock, and Tailscale SSH can host OpenShell Sandboxes. It is not a Device Sign-in.
+An operator-approved computer running its own T3 Code Server that has Factory-installed Factory Host SSH and GitHub access. It is added in **Factory Settings → Devices**, either by scanning the operator's tailnet and connecting a device (Factory mints the enrollment Pairing URL over Tailscale SSH) or by pasting a Pairing URL, receives only the access the operator confirms, and can be tested, refreshed, or cleaned up from the dashboard; once its Tailscale address is known, Factory manages it over Tailscale SSH. An installed device stores only its bound client credential and Factory Host SSH identity; it fetches short-lived GitHub tokens through the Factory Host without holding the App key or a broad GitHub token on disk (ADR 0219). An installed device also offers **T3Code**, which mints a separate single-use 24-hour Pairing URL for the operator's own T3 client from the saved session. A Linux x86_64 Trusted Device with Docker, the OpenShell CLI, Landlock, and Tailscale SSH can host OpenShell Sandboxes. It is not a Device Sign-in.
 _Avoid_: Paired device, managed device, T3 device
 
 **Tailscale Connection**:
@@ -485,70 +517,68 @@ A named credential configuration used to select Modal access for factory operati
 _Avoid_: Unqualified profile, multi-profile configuration
 
 **Provider Account**:
-The external identity (a ChatGPT account, an Anthropic subscription, or a Google account) that a Sign-in authenticates. Several Sign-ins can belong to one Provider Account and then share its quota.
+The card for one external identity under a Provider: a ChatGPT account, an Anthropic subscription, or a Google account. It is named by that identity once the identity is known, and by the operator until then. It holds Sign-ins: zero or more for an exclusive Provider, and exactly one for a shared Provider. Sign-ins on one card authenticate the same identity and share its quota, and one identity cannot appear on two cards of the same Provider.
 _Avoid_: Unqualified account
 
 **Provider Attachment**:
-The binding of one Provider for one Development Sandbox to a credential source: a claimed Sign-in Pool profile on Modal, a leased Factory Host Sign-in on OpenShell, host-held Antigravity accounts or an OpenCode key, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206).
+The binding of one Provider for one Development Sandbox to a Sign-in Lease: the working copy of a leased exclusive Sign-in, the environment of a leased Shared Sign-in, or manual sign-in. The sandbox receives the attachment, never the parent Trusted Device's credentials (ADR 0206, ADR 0214).
 _Avoid_: Profile mount, credential copy
 
 **Provider Plan**:
-The secret-free per-sandbox list of Provider Attachments and the files T3 Code needs, built from the Provider Registry and applied by one shared interpreter before T3 starts (ADR 0206).
+The secret-free per-sandbox list of Provider Attachments and the files T3 Code needs from them, built from the Provider Registry and applied by one shared interpreter before T3 starts (ADR 0206).
 _Avoid_: Provider config blob, startup copy
 
 **Provider Registry**:
-The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, automation driver, and whether it has a Sign-in Pool or a quota (ADR 0149).
+The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, automation driver, sharing mode (exclusive or shared), and whether it has a quota (ADR 0149, ADR 0214).
 _Avoid_: Provider list, Provider enum
 
 **Sign-in**:
-One saved credential for a Provider that sandboxes and factory operations can use, such as a Codex, Claude, Antigravity, or OpenCode Sign-in.
-_Avoid_: Unqualified profile
+One saved credential for one Provider inside one Provider Account. Codex, Claude, Antigravity, and OpenCode each have Sign-ins, named by their Provider. A Sign-in is unsigned until its first login. It is ready when it holds a verified credential, sign-in required when its refresh credential was revoked, and unknown when a held lease awaits recovery.
+_Avoid_: Unqualified profile, Codex Profile, Codex Credential Profile, Claude Profile, Claude Credential Profile, Antigravity Profile, OpenCode Profile, Factory Host Sign-in (replaced by Sign-in), Sign-in Pool (replaced by Sign-in Lease), Sandbox Claim (replaced by Sign-in Lease), Profile Pool, Profile group, profile allocator
 
-**Factory Host Sign-in**:
-A Codex or Claude Sign-in dedicated to Automation Runs on the Factory Host, independent of a Modal Profile's Sign-in Pool. It may authenticate the same Provider Account as another Sign-in and share that account's quota.
+**Exclusive Sign-in**:
+A Sign-in whose credential rotates, so that one consumer at a time may hold it (Codex and Claude). Each exclusive Sign-in needs its own login; a copy of a credential is not another Sign-in. A refreshed credential is saved back before the Sign-in is leased again.
+
+**Shared Sign-in**:
+The single Sign-in of a shared Provider (Antigravity and OpenCode), which any number of consumers may hold at once. A shared card holds exactly one. An OpenCode Shared Sign-in is a saved API key rather than a browser login.
+
+**Sign-in Lease**:
+One consumer's bounded use of one Sign-in. The consumers are a Modal sandbox, an OpenShell sandbox, a Docker Cloud sandbox, an Automation Run, the Quota Refresher, and a short host-side token refresh. A lease ends when its consumer releases it. A lease whose end cannot be confirmed is held, and a held exclusive lease leaves its Sign-in an Unknown Sign-in.
+
+**Automatic Sign-in Selection**:
+The choice a consumer makes when it does not name a Sign-in: the first eligible Sign-in of the Provider, ordered by its card's primary rank and then by creation order. A Sign-in is eligible when it is ready, not removal pending, not held by a login attempt and, if exclusive, not leased. An operator's **Set primary** moves a card to the front of that order. Automatic is the default for every Provider of a launch; a launch may instead name Selected Accounts.
+
+**Selected Accounts**:
+The Provider Accounts that one launch names for one Provider, instead of Automatic. The launch leases one eligible Sign-in from each selected account, in account order, and gives each account its own T3 provider instance so that concurrent threads and delegates can use them together. If any selected account cannot be leased, the launch stops before its sandbox exists, releases what it took, and reports the account and the reason; the selections remain on the form.
+_Avoid_: Multi-account launch, Sign-in list
+
+**Primary Selected Account**:
+The first of a launch's Selected Accounts in the Provider's account order. It takes the default T3 provider instance and the default CLI home of its Provider, and the Writing Model of that sandbox follows it. The Primary Selected Account is shown before launch and stays fixed for that sandbox.
+
+**Unknown Sign-in**:
+A Sign-in held because a lease could not be confirmed as saved or stopped, or because an exclusive lease outlived its time limit. It stays unavailable until an operator recovers it, which clears the held lease. The stored copy may then be older than the consumer's copy.
+
+**Sign-in Removal**:
+Removing a Sign-in or a Provider Account from Factory. A Sign-in marked removal pending receives no new lease at once, and it is deleted when its last active or held lease ends; removing the last Sign-in of an exclusive card removes the card. Removal forgets the Sign-in in Factory and never revokes the provider's authorization.
 
 **Device Sign-in**:
 A Codex Sign-in dedicated to one operator-selected device running a T3 Code Server, for coding work on that device. Each device has a separate Sign-in, which may authenticate the same Provider Account as other Sign-ins and share its quota.
 
-**Codex Sign-in**:
-One reusable ChatGPT sign-in session for the Codex Provider. Multiple Codex Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.
-_Avoid_: Codex Profile, Codex Credential Profile, Unqualified profile
-
 **Codex Login Attempt**:
 A bounded attempt to establish or replace one Codex Sign-in's saved ChatGPT login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
-
-**Claude Sign-in**:
-One reusable Anthropic sign-in session for the Claude Provider. Multiple Claude Sign-ins can belong to the same Provider Account, and each has a dedicated usage role. Sign-ins belonging to the same Provider Account share its quota.
-_Avoid_: Claude Profile, Claude Credential Profile, Unqualified profile
 
 **Claude Login Attempt**:
 A bounded attempt to establish or replace one Claude Sign-in's saved Anthropic login through in-dashboard OAuth code submission. It retains its identity when the operator leaves and returns to the Factory Dashboard.
 
-**Sandbox Claim**:
-The recorded association between a Codex Sign-in or Claude Sign-in and the Development Sandbox using it. While held, the Sign-in cannot be used for login or by another sandbox. It is released when the sandbox ends, or by an operator's refresh once the sandbox is verifiably gone. Login and Quota Refresher holds are separate, time-limited reservations, not Sandbox Claims.
-_Avoid_: Sign-in owner, ownership
-
-**Sign-in Pool**:
-The Sign-ins A, B, and C of one Provider within one Modal Profile's environment, together with the holds placed on them: Sandbox Claims, and the time-limited Login Attempt and Quota Refresher reservations. A Sign-in has at most one such hold at a time. Antigravity and OpenCode Sign-ins are outside it.
-_Avoid_: Profile Pool, Profile group, profile allocator
-
-**Antigravity Sign-in**:
-One named, reusable Google sign-in session for the Antigravity Provider, shared across the whole Factory Host and its concurrent Development Sandboxes.
-_Avoid_: Antigravity Profile, Unqualified profile
-
 **Antigravity Login Attempt**:
 A bounded attempt to establish or replace one Antigravity Sign-in's saved Google login. It retains its identity when the operator leaves and returns to the Factory Dashboard.
-
-**OpenCode Sign-in**:
-The single saved OpenCode Go API key used by the OpenCode Provider. Unlike the other Sign-ins, it is a saved API key rather than a browser login. It is host-wide, shared by concurrent Development Sandboxes and the Quota Refresher on one allowance, and has no Sandbox Claim.
-_Avoid_: OpenCode Profile, Unqualified profile
 
 **Writing Model**:
 The single AI model, chosen in Factory Settings, that drafts text for source-control writing and text generation in newly launched Development Sandboxes and for Issue Drafts. It has no fallback model.
 _Avoid_: Text Generation Model, Source Control Writer Model (these remain only as T3 Code setting names), Fallback Model
 
 **Quota Refresher**:
-The factory capability that checks provider quota windows on a schedule and, for each Provider whose Ping Setting is on, starts eligible unused windows with a Quota Ping. The operator can also run it on demand.
+The factory capability that checks provider quota windows on a schedule and, for each Provider whose Ping Setting is on, starts eligible unused windows with a Quota Ping. It takes a Sign-in Lease on an eligible Sign-in of each Provider Account it checks, and skips an account with none. The operator can also run it on demand.
 
 **Model Fallback**:
 The factory capability that continues an explicitly enrolled coding conversation on an operator-configured alternative after a confirmed provider quota limit. When its configured choices are exhausted, it waits for a known provider reset; without a reliable reset time, it remains paused.
@@ -647,27 +677,35 @@ A region of a documentation page between `<!-- generated:name -->` and `<!-- /ge
 _Avoid_: Auto-generated docs, template section
 
 **Connection**:
-One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, GitHub access, the Cloudflare tunnel token, the configuration-store decryption key, the Resource Plane admin token, or the Factory Host connection. Managed in Factory Settings and never shown again after saving.
+One saved credential for an external service the factory uses, other than a Provider Sign-in or the T3 Connect Account: a Modal Profile, the GitHub Organization Connection, the Cloudflare tunnel token, the configuration-store decryption key, the Resource Plane admin token, the Docker Connection, or the Factory Host connection. Managed in Factory Settings and never shown again after saving.
 _Avoid_: Unqualified credential, secret setting
 
 **Factory Host Connection**:
-The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to sandboxes launched for the software-factory repository, and new deployment jobs receive it through their protected snapshot. `.env` remains the source for first installation and explicit recovery.
+The address, SSH user, port, private key, and confirmed public host keys the operator verifies under Settings → Connections → Factory Host. It is one write-only Host Configuration record (ADR 0185); it is delivered only to sandboxes launched for the software-factory repository, new deployment jobs receive it through their protected snapshot, and the Factory Backend uses it to stage pinned files and start the fixed Core Deployment Stack host-side upgrade script. `.env` remains the source for first installation and explicit recovery.
 _Avoid_: Host SSH config, VPS connection
+
+**Docker Connection**:
+The one refreshable Docker OAuth session the Factory Host holds for Docker Cloud Sandboxes, established by **Sign in with Docker** in Factory Settings → Connections through Docker's device flow. The access and refresh tokens live in the hidden Host Configuration secret `docker_connection`; the Factory Host refreshes them on demand, and they are never delivered to a sandbox. A revoked or expired session is restored by signing in again (ADR 0210).
+_Avoid_: Docker token, Docker profile
 
 **Settings Export**:
 A portable file of an operator's Factory Settings that another Factory Dashboard can import. It never contains a Connection or a Sign-in, so it is safe to share.
 _Avoid_: Backup, config dump
 
 **Credentials Transfer**:
-A separate, passphrase-encrypted file that moves Connections and the host-held Antigravity and OpenCode Sign-ins from one Factory Dashboard to another. Codex and Claude Sign-ins stay with their Modal Profile, and the host-specific Factory Host connection is never transferred.
+A separate, passphrase-encrypted file that moves Connections and the Antigravity and OpenCode Sign-ins from one Factory Dashboard to another. Codex and Claude Sign-ins are not part of it, and the host-specific Factory Host connection is never transferred.
 _Avoid_: Credentials export, secrets backup
 
 **Central Config Store**:
-The factory's shared repository for Host Ingress Proxy configuration, Raw Notes, the Pinned Host Key, and the pre-migration archive of repository environments. Project environments themselves live in the Project Store.
+The private GitHub `config` repository. It keeps the Host Ingress Proxy backup and the pre-migration archive. Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211), and project environments live in the Project Store.
 _Avoid_: Central secrets repo, env-store, caddy-store, project store
 
+**Factory Config Store**:
+The Factory Host's record of Raw Notes (`raw/`) and the Pinned Host Key (`factory-host/known_hosts`), kept in `factory.db` with the same path and compare-and-swap contract as the Project Store (ADR 0211). The Scratchpad and the CLI read these records from the Factory Host; nothing reads them from GitHub after the one-time import.
+_Avoid_: Central Config Store (for these records), config repo, config store
+
 **Pinned Host Key**:
-The Factory Host's public SSH host key, confirmed once by the operator with `modal-sandbox host pin` or by activating the Factory Host connection in Settings, and kept in the Central Config Store or that connection. Every SSH command to the Factory Host checks strictly against it; a changed key is refused and never refreshed automatically, except when the operator deliberately confirms a replacement in the Dashboard.
+The Factory Host's public SSH host key, confirmed once by the operator with `modal-sandbox host pin` or by activating the Factory Host connection in Settings, and kept in the Factory Config Store or that connection. Every SSH command to the Factory Host checks strictly against it; a changed key is refused and never refreshed automatically, except when the operator deliberately confirms a replacement in the Dashboard.
 _Avoid_: trusted key, accepted host key, known host
 
 **Environment Mapping Manifest**:
@@ -680,8 +718,8 @@ _Avoid_: Repository Vault Cache
 **In-Repo Secrets Directory**:
 A repository-local directory for private credential files kept outside version control.
 
-**Centralized Organization Credentials**:
-The GitHub token and organization the Factory Backend uses for runtime operations, kept as a Connection. Deployment tooling holds its own GitHub token in the Bootstrap Configuration.
+**GitHub Organization Connection**:
+One GitHub App and organization per Factory, managed under **Factory Settings → Connections**. The App is created through GitHub's App Manifest flow or imported from existing credentials and verified against GitHub; its App ID, installation ID, and write-only private key are Host Configuration keys (`github_app_id`, `github_app_installation_id`, `github_app_private_key`), while organization metadata, permissions, repository selection/count, errors, and one-time flows live in `factory.db`. Runtime operations use short-lived installation tokens with Metadata read and Contents, Workflows, Issues, and Pull requests read/write. The legacy runtime `gh_token`/`gh_org_name` keys are retired and purged; once connected there is no PAT fallback. A suspended, under-permissioned, or removed installation reports a clear reconnect error; responses and logs never return the App key or tokens (ADR 0219).
 
 **Modal Sandbox SSH Key**:
 The dedicated client key pair for authenticating SSH access to Development Sandboxes. The operator sets its public half in Factory Settings.
@@ -712,7 +750,7 @@ The browser access path to an XFCE Desktop Sandbox's graphical desktop.
 The area of the Factory Dashboard for capturing Raw Notes, preparing Issue Drafts, and choosing published GitHub issues of one repository to work on through the Builder.
 
 **Raw Note**:
-A Scratchpad note saved verbatim without AI refinement.
+A Scratchpad note saved verbatim without AI refinement, held in the Factory Config Store (ADR 0211).
 
 **Issue Draft**:
 An unpublished bug report or feature request prepared in the Scratchpad for user review before becoming a GitHub issue.
@@ -729,6 +767,6 @@ _Avoid_: Work on Issues skill, issue skill
 The factory's saved list of accessible GitHub repositories available for selection in the Builder, Launch Sandbox form, Scratchpad, and Factory Settings.
 _Avoid_: Repository Catalog Cache
 
-**Scratchpad Catalog**:
-The factory's saved index of Raw Notes available for browsing in the Scratchpad.
-_Avoid_: Scratchpad Catalog Cache
+**Agent Feedback API**:
+The Factory Backend route at `POST /api/agent-feedback/submissions` that an agent calls from a Development Sandbox with the `agent-feedback` credential action to file GitHub issues for problems or improvements it found. Each report becomes one GitHub issue on the factory repository; the API stores no reports and has no Inbox.
+_Avoid_: Agent Feedback Inbox, Agent Feedback Report, Agent Feedback Receipt

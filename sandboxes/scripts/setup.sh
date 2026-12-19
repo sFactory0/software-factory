@@ -274,7 +274,10 @@ for instance_id, display_name, slug, refresh_token, is_primary, account_client_i
             with open(os.path.join(cache_sub, "onboarding.json"), "w") as fp:
                 json.dump({"consumerOnboardingComplete": False, "enterpriseOnboardingComplete": False, "onboardingComplete": False}, fp)
 
+        # Merge over the saved entry: a usage denial saved in T3 Code must survive until the Provider Plan reads it.
+        saved_instance = settings["providerInstances"].get(instance_id)
         settings["providerInstances"][instance_id] = {
+            **(saved_instance if isinstance(saved_instance, dict) else {}),
             "driver": "antigravity",
             "displayName": display_name,
             "enabled": True

@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 
+from sandbox import host_ssh
 from sandbox._token_origin import credential_sources
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.credentials_map import CREDENTIALS, Credential, credential_names
@@ -60,16 +61,6 @@ def _find(names: tuple[str, ...], dotenv: Mapping[str, str]) -> tuple[str, str] 
             if str(source.get(name, "")).strip():
                 return name, where
     return None
-
-
-def _setting(names: str | tuple[str, ...], dotenv: Mapping[str, str]) -> str:
-    if isinstance(names, str):
-        names = (names,)
-    for name in names:
-        value = (os.environ.get(name) or str(dotenv.get(name, ""))).strip()
-        if value:
-            return value
-    return ""
 
 
 @contextmanager
@@ -142,7 +133,7 @@ def _host_key_line(
     if not host:
         return (
             "unknown",
-            "RESOURCE_PLANE_SSH_HOST is unset, so there is no host to check",
+            "FACTORY_HOST_SSH_HOST is unset, so there is no host to check",
         )
     status = status_fn(host, port)
     if status.state == "connection":
@@ -152,7 +143,7 @@ def _host_key_line(
     if status.state == "store":
         return (
             "pinned",
-            "from the Central Config Store; the first SSH command copies it to this machine",
+            "from the Factory Config Store; the first SSH command copies it to this machine",
         )
     if status.state == "unreachable":
         return "unknown", status.detail
@@ -247,13 +238,13 @@ def run_credentials(
 
     try:
         port = int(
-            _setting(("RESOURCE_PLANE_SSH_PORT", "DEPLOYMENT_HOST_SSH_PORT"), dotenv)
+            host_ssh.read_sources(host_ssh.PORT, environ=os.environ, dotenv=dotenv)
             or 22
         )
     except ValueError:
         port = 22
     host = (
-        _setting(("RESOURCE_PLANE_SSH_HOST", "DEPLOYMENT_HOST_SSH_HOST"), dotenv)
+        host_ssh.read_sources(host_ssh.HOST, environ=os.environ, dotenv=dotenv)
         or None
     )
 

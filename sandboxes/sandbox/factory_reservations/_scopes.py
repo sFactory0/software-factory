@@ -27,11 +27,12 @@ SCOPES: dict[str, ScopeSpec] = {
     "host": ScopeSpec("host", "Factory Host", frozenset({"live", "staging", "host"})),
 }
 
-# Deploy Kinds (ADR 0151) and the scope each one changes. Docs publish to Cloudflare Pages and change no factory.
+# Deploy Kinds (ADR 0151) and the scope each one changes. Docs publish to Vercel and change no factory.
 DEPLOY_KIND_SCOPES: dict[str, str | None] = {
     "dashboard": "live",
     "resources": "host",
     "docs": None,
+    "staging": "staging",
 }
 
 

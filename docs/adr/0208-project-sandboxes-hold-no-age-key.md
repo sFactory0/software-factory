@@ -1,6 +1,6 @@
 # Project Sandboxes Hold No Age Key
 
-**Status**: Accepted; implemented (Amends [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md), decision 1, and [ADR 0194](0194-sandbox-access-is-repository-scoped.md), decision 1).
+**Status**: Accepted; implemented (Amends [ADR 0154](0154-staging-credentials-are-encrypted-to-a-key-project-sandboxes-do-not-hold.md), decision 1, and [ADR 0194](0194-sandbox-access-is-repository-scoped.md), decision 1). **Amended by**: [ADR 0219](0219-github-organization-connection-replaces-runtime-pats.md) for decision 4 (no `GH_TOKEN` reaches any sandbox; every backend uses a Launch Capability).
 
 ADR 0057 already moved the decryption of a repository's `default.env` to the host. The launcher decrypts it, and the sandbox writes `.env` from the plaintext it receives. ADR 0154 still gives every sandbox that is not the factory's own the one age key, and says a sandbox needs that key to decrypt `default.env` at startup. That is no longer true. The key still reaches every sandbox, where the in-sandbox `pull-repo-env` command and the SOPS capability use it. The app template and the factory's own tooling use the key only through those two paths.
 
@@ -21,3 +21,8 @@ ADR 0057 already moved the decryption of a repository's `default.env` to the hos
 ## Verification
 
 Pinned by `sandboxes/tests/test_host_config/test_hc_launch.py` (the launch allowlist for each kind of sandbox), `sandboxes/tests/test_projects/test_project_bundle.py` (the bundle route's repository scope, its refusal of `staging.env`, and the local decryption path), and `sandboxes/tests/test_push_repo_env/test_recipient_only_push.py` (push with `AGE_RECIPIENT` alone).
+
+
+## Amendment: No broad GitHub token reaches a sandbox
+
+**Status**: Accepted (2026-12-16). Amends decision 4 through [ADR 0219](0219-github-organization-connection-replaces-runtime-pats.md). `GH_TOKEN` no longer stays with Modal launches or any other sandbox. Every Development Sandbox Backend receives only the launch-scoped repository capability described by [ADR 0202](0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md) and [ADR 0219](0219-github-organization-connection-replaces-runtime-pats.md); all other launch-secret scoping rules in this ADR stand.

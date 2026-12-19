@@ -13,7 +13,6 @@ from pydantic import BaseModel
 
 from ._github_repos import RepositoryCatalogCache
 from ._models import FactoryAppRecord, LaunchRequestRecord
-from ._scratchpad_cache import ScratchpadCatalogCache
 
 if TYPE_CHECKING:
     from ._sqlite import SqlStateMixin
@@ -34,8 +33,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
     Existing primary keys are never overwritten so re-running migration after live
     traffic cannot regress newer records.
     """
-    from sandbox.codex_login._models import AttemptIndex, Record
-    from sandbox.claude_login._models import AttemptIndex as ClaudeAttemptIndex, Record as ClaudeRecord
     from sandbox.issues._models import IssueDraft
     from sandbox.quotas._models import QuotaState
 
@@ -47,10 +44,6 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
         "apps": 0,
         "launches": 0,
         "issue_drafts": 0,
-        "codex_records": 0,
-        "codex_attempts": 0,
-        "claude_records": 0,
-        "claude_attempts": 0,
         "singletons": 0,
     }
 
@@ -122,55 +115,8 @@ def import_json_directory(store: SqlStateMixin, src_dir: Path | str) -> dict[str
             )
             counts["issue_drafts"] += cur.rowcount
 
-        codex_dir = root / "codex"
-        for path in sorted(codex_dir.glob("*.json")) if codex_dir.is_dir() else []:
-            rec = _read_legacy_json(path, Record)
-            cur = conn.execute(
-                """
-                INSERT OR IGNORE INTO codex_records (
-                    record_key, lease, lease_until, publication_digest, data_json
-                ) VALUES (?, ?, ?, ?, ?)
-                """,
-                (
-                    path.stem,
-                    rec.lease,
-                    rec.lease_until.isoformat() if rec.lease_until else None,
-                    rec.publication_digest,
-                    rec.model_dump_json(),
-                ),
-            )
-            counts["codex_records"] += cur.rowcount
-
-        attempts_dir = root / "codex-attempts"
-        for path in sorted(attempts_dir.glob("*.json")) if attempts_dir.is_dir() else []:
-            idx = _read_legacy_json(path, AttemptIndex)
-            cur = conn.execute(
-                """
-                INSERT OR IGNORE INTO codex_attempts (
-                    attempt_id, record_key, label, data_json
-                ) VALUES (?, ?, ?, ?)
-                """,
-                (path.stem, idx.record_key, idx.label, idx.model_dump_json()),
-            )
-            counts["codex_attempts"] += cur.rowcount
-
-        for provider, record_cls, index_cls in (("claude", ClaudeRecord, ClaudeAttemptIndex),):
-            records_dir = root / provider
-            for path in sorted(records_dir.glob("*.json")) if records_dir.is_dir() else []:
-                rec = _read_legacy_json(path, record_cls)
-                cur = conn.execute(f"INSERT OR IGNORE INTO {provider}_records (record_key, lease, lease_until, publication_digest, data_json) VALUES (?, ?, ?, ?, ?)",
-                    (path.stem, rec.lease, rec.lease_until.isoformat() if rec.lease_until else None, rec.publication_digest, rec.model_dump_json()))
-                counts[f"{provider}_records"] += cur.rowcount
-            attempts_dir = root / f"{provider}-attempts"
-            for path in sorted(attempts_dir.glob("*.json")) if attempts_dir.is_dir() else []:
-                idx = _read_legacy_json(path, index_cls)
-                cur = conn.execute(f"INSERT OR IGNORE INTO {provider}_attempts (attempt_id, record_key, label, data_json) VALUES (?, ?, ?, ?)",
-                    (path.stem, idx.record_key, idx.label, idx.model_dump_json()))
-                counts[f"{provider}_attempts"] += cur.rowcount
-
         singleton_specs = (
             ("github_repos", root / "github-repos.json", RepositoryCatalogCache, ""),
-            ("scratchpad_catalog", root / "scratchpad-catalog.json", ScratchpadCatalogCache, ""),
             ("quotas", root / "quotas.json", QuotaState, ""),
         )
         for name, file_path, model_cls, fallback_ts in singleton_specs:

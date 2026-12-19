@@ -6,7 +6,7 @@ import { deviceSignInsApi, type DeviceSignInsApi } from "@/lib/device-sign-ins-a
 
 type DeviceAction = "refresh" | "login" | "complete" | "cancel" | "signOut" | "remove";
 
-/** Local lifecycle is intentionally independent of Modal profile and Sign-in Pool state. */
+/** Local lifecycle is intentionally independent of Modal Profile and host-held Sign-in state. */
 export function useDeviceSignIns(api: DeviceSignInsApi = deviceSignInsApi) {
   const [devices, setDevices] = useState<DeviceSignIn[]>([]);
   const [hosts, setHosts] = useState<DeviceSignInHost[] | null>(null);

@@ -8,12 +8,11 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
-from typing import Any, Iterator, TypeVar
+from typing import Iterator, TypeVar
 
 from pydantic import BaseModel
 
 from sandbox.factory_db import FactoryDatabase
-from sandbox.providers import pool_ids
 
 from ._models import FactoryAppRecord, LaunchRequestRecord, utc_now_iso
 from ._sqlite_io import backup_database, backup_database_encrypted, import_json_directory, restore_database
@@ -81,31 +80,6 @@ CREATE TABLE IF NOT EXISTS issue_drafts (
 CREATE INDEX IF NOT EXISTS idx_issue_drafts_status ON issue_drafts(status);
 CREATE INDEX IF NOT EXISTS idx_issue_drafts_updated_at ON issue_drafts(updated_at);
 
-CREATE TABLE IF NOT EXISTS codex_records (
-    record_key TEXT PRIMARY KEY,
-    lease TEXT,
-    lease_until TEXT,
-    publication_digest TEXT,
-    data_json TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS codex_attempts (
-    attempt_id TEXT PRIMARY KEY,
-    record_key TEXT NOT NULL,
-    label TEXT NOT NULL,
-    data_json TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_codex_attempts_record_key ON codex_attempts(record_key);
-
-CREATE TABLE IF NOT EXISTS claude_records (
-    record_key TEXT PRIMARY KEY, lease TEXT, lease_until TEXT,
-    publication_digest TEXT, data_json TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS claude_attempts (
-    attempt_id TEXT PRIMARY KEY, record_key TEXT NOT NULL, label TEXT NOT NULL, data_json TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_claude_attempts_record_key ON claude_attempts(record_key);
-
 CREATE TABLE IF NOT EXISTS singletons (
     name TEXT PRIMARY KEY,
     updated_at TEXT NOT NULL,
@@ -121,6 +95,33 @@ CREATE TABLE IF NOT EXISTS openshell_launches (
 );
 CREATE INDEX IF NOT EXISTS idx_openshell_launches_status ON openshell_launches(status);
 CREATE INDEX IF NOT EXISTS idx_openshell_launches_updated_at ON openshell_launches(updated_at);
+
+CREATE TABLE IF NOT EXISTS docker_launches (
+    launch_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    data_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_docker_launches_status ON docker_launches(status);
+CREATE INDEX IF NOT EXISTS idx_docker_launches_updated_at ON docker_launches(updated_at);
+
+CREATE TABLE IF NOT EXISTS modal_launches (
+    launch_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    data_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_modal_launches_status ON modal_launches(status);
+CREATE INDEX IF NOT EXISTS idx_modal_launches_updated_at ON modal_launches(updated_at);
+
+CREATE TABLE IF NOT EXISTS sandbox_terminations (
+    sandbox_id TEXT PRIMARY KEY,
+    backend TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    data_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sandbox_terminations_backend ON sandbox_terminations(backend);
+CREATE INDEX IF NOT EXISTS idx_sandbox_terminations_updated_at ON sandbox_terminations(updated_at);
 
 CREATE TABLE IF NOT EXISTS maintenance (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -322,59 +323,6 @@ class SqlStateMixin:
                 data_json = excluded.data_json
             """,
             (name, ts, model.model_dump_json()),
-        )
-
-    def _db_get_profile_record(self, conn, key: str, provider: str) -> Any | None:
-        if provider not in pool_ids():
-            raise ValueError(f"Unsupported profile provider: {provider}")
-        from importlib import import_module
-        model = import_module(f"sandbox.{provider}_login._models").Record
-        row = conn.execute(f"SELECT data_json FROM {provider}_records WHERE record_key = ?", (key,)).fetchone()
-        return self._parse_model(row[0], model, f"{provider} {key}") if row else None
-
-    def _db_put_profile_record(self, conn, key: str, record: Any, provider: str) -> None:
-        if provider not in pool_ids():
-            raise ValueError(f"Unsupported profile provider: {provider}")
-        conn.execute(
-            f"""
-            INSERT INTO {provider}_records (record_key, lease, lease_until, publication_digest, data_json)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(record_key) DO UPDATE SET
-                lease = excluded.lease,
-                lease_until = excluded.lease_until,
-                publication_digest = excluded.publication_digest,
-                data_json = excluded.data_json
-            """,
-            (
-                key,
-                record.lease,
-                record.lease_until.isoformat() if record.lease_until else None,
-                record.publication_digest,
-                record.model_dump_json(),
-            ),
-        )
-
-    def _db_get_profile_attempt(self, conn, attempt_id: str, provider: str) -> Any | None:
-        if provider not in pool_ids():
-            raise ValueError(f"Unsupported profile provider: {provider}")
-        from importlib import import_module
-        model = import_module(f"sandbox.{provider}_login._models").AttemptIndex
-        row = conn.execute(f"SELECT data_json FROM {provider}_attempts WHERE attempt_id = ?", (attempt_id,)).fetchone()
-        return self._parse_model(row[0], model, f"{provider}-attempt {attempt_id}") if row else None
-
-    def _db_put_profile_attempt(self, conn, attempt_id: str, index: Any, provider: str) -> None:
-        if provider not in pool_ids():
-            raise ValueError(f"Unsupported profile provider: {provider}")
-        conn.execute(
-            f"""
-            INSERT INTO {provider}_attempts (attempt_id, record_key, label, data_json)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(attempt_id) DO UPDATE SET
-                record_key = excluded.record_key,
-                label = excluded.label,
-                data_json = excluded.data_json
-            """,
-            (attempt_id, index.record_key, index.label, index.model_dump_json()),
         )
 
     def get_maintenance_owner(self) -> str | None:

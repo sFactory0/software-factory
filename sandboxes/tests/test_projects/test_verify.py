@@ -83,12 +83,13 @@ def test_the_required_check_for_object_storage_is_checks_storage(tmp_path):
 
 def test_the_gate_runs_without_the_operators_credentials_and_in_a_scratch_checkout(tmp_path, monkeypatch):
     monkeypatch.setenv("GH_TOKEN", TOKEN)
-    monkeypatch.setenv("RESOURCE_PLANE_SSH_KEY", "/keys/id")
+    monkeypatch.setenv("FACTORY_HOST_SSH_KEY", "/keys/id")
+    monkeypatch.setenv("RESOURCE_PLANE_SSH_KEY", "/legacy/keys/id")
     monkeypatch.setenv("AGE_PRIVATE_KEY", "AGE-SECRET-KEY-1")
     harness = Harness(tmp_path)
     run(harness)
     for _, cwd, env in harness.runner.calls:
-        assert not {"GH_TOKEN", "RESOURCE_PLANE_SSH_KEY", "AGE_PRIVATE_KEY"} & env.keys()
+        assert not {"GH_TOKEN", "FACTORY_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_KEY", "AGE_PRIVATE_KEY"} & env.keys()
         assert env["HOME"] != str(__import__("pathlib").Path.home()) and env["CI"] == "1"
         assert str(cwd).startswith("/") and "factory-verify-" in str(cwd)
 

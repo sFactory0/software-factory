@@ -20,15 +20,52 @@ import {
   recordedUsageForProfile,
 } from "@/lib/billing";
 import { resolveT3ConnectLaunchRequest, t3ConnectDefaultEnabled, type T3ConnectView } from "@/lib/t3-connect";
-import { createSignInPreviewObserver, emptySignInPreview, reviewedSignInPreview } from "@/lib/launch-sign-in-preview";
+import { createSignInEligibilityObserver, emptySignInEligibility } from "@/lib/launch-sign-in-preview";
+import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
+import { automaticLaunchChoices, buildLaunchSignIns, launchRefusal, type LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
+import {
+  LAUNCH_RECONNECTING_MESSAGE,
+  isStreamTimeoutError,
+  launchRefusalFromStreamError,
+  recoverLaunch,
+  waitForRetry,
+} from "@/lib/launch-recovery";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { LaunchSignInPreview } from "./launch-sign-in-preview";
-import { ProviderPlanPreview } from "./provider-plan-preview";
 import { FreshDialogLaunchOptions, ProfileOptionSelect, SandboxBackendSelect } from "./launch-option-controls";
 import { trustedDevicesApi } from "@/lib/trusted-devices-api";
 
-const ACTIVE_LAUNCH_KEY = "factory.openshell.active-launch";
+export const ACTIVE_LAUNCH_KEYS = {
+  modal: "factory.modal.active-launch",
+  openshell: "factory.openshell.active-launch",
+  docker: "factory.docker.active-launch",
+} as const;
+
+export type TrackedBackend = keyof typeof ACTIVE_LAUNCH_KEYS;
+
+export const LAUNCH_APIS: Record<TrackedBackend, string> = {
+  modal: "/api/modal-launches",
+  openshell: "/api/sandbox-launches",
+  docker: "/api/docker-launches",
+};
+
+export function trackedBackendName(backend: string): TrackedBackend | null {
+  return backend === "modal" || backend === "openshell" || backend === "docker" ? backend : null;
+}
+
+function subscribeBrowserReconnectWake(wake: () => void): () => void {
+  if (typeof window === "undefined" || typeof document === "undefined") return () => {};
+  const onVisible = () => {
+    if (document.visibilityState === "visible") wake();
+  };
+  window.addEventListener("online", wake);
+  document.addEventListener("visibilitychange", onVisible);
+  return () => {
+    window.removeEventListener("online", wake);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
+}
 
 function activeLaunchStorage(): Storage | null {
   try {
@@ -38,16 +75,36 @@ function activeLaunchStorage(): Storage | null {
   }
 }
 
-function readActiveLaunch(): string | null {
-  return activeLaunchStorage()?.getItem(ACTIVE_LAUNCH_KEY) ?? null;
+function readActiveLaunch(backend: TrackedBackend): string | null {
+  return activeLaunchStorage()?.getItem(ACTIVE_LAUNCH_KEYS[backend]) ?? null;
 }
 
-function writeActiveLaunch(launchId: string): void {
-  activeLaunchStorage()?.setItem(ACTIVE_LAUNCH_KEY, launchId);
+function writeActiveLaunch(backend: TrackedBackend, launchId: string): void {
+  activeLaunchStorage()?.setItem(ACTIVE_LAUNCH_KEYS[backend], launchId);
 }
 
-function clearActiveLaunch(): void {
-  activeLaunchStorage()?.removeItem(ACTIVE_LAUNCH_KEY);
+function clearActiveLaunch(backend: TrackedBackend): void {
+  activeLaunchStorage()?.removeItem(ACTIVE_LAUNCH_KEYS[backend]);
+}
+
+/** Build the launch-option payload and force Docker/OpenShell onto their fixed shared-image defaults. */
+export function buildBackendOptionPayload(
+  values: LaunchOptionValues,
+  mode: "repo" | "standalone",
+  backend: string,
+  backendDevice: string,
+): LaunchOptionValues {
+  const payload = buildFreshOptionPayload(values, mode);
+  // A Docker Cloud size applies only to a Docker launch; a size chosen before switching backend is not sent.
+  if (backend !== "docker") payload.docker_size = null;
+  if (backend === "openshell" || backend === "docker") {
+    payload.vm = false;
+    payload.memory = null;
+    payload.profile = null;
+    payload.backend = backend;
+    payload.backend_device = backend === "openshell" ? backendDevice : null;
+  }
+  return payload;
 }
 
 function browserLaunchId(): string {
@@ -94,7 +151,13 @@ function FreshSandboxModalContent({
   const backend = typeof optionValues.backend === "string" ? optionValues.backend : "modal";
   const backendDevice = typeof optionValues.backend_device === "string" ? optionValues.backend_device : "";
   const openShell = backend === "openshell";
-  const launchBlocked = !openShell && modalLaunchBlocked;
+  const docker = backend === "docker";
+  // Docker Cloud and OpenShell are durable, non-Modal backends: no Modal launch gate, profile, or sign-in preview.
+  const nonModalBackend = openShell || docker;
+  const trackedBackend = trackedBackendName(backend);
+  const launchBlocked = !nonModalBackend && modalLaunchBlocked;
+  const [launchApi, setLaunchApi] = useState<string | null>(null);
+  const launchApiBase = launchApi ?? (trackedBackend ? LAUNCH_APIS[trackedBackend] : null);
   const [devices, setDevices] = useState<TrustedDevice[]>([]);
   const [devicesError, setDevicesError] = useState<string | null>(null);
   const [devicesLoading, setDevicesLoading] = useState(false);
@@ -163,119 +226,34 @@ function FreshSandboxModalContent({
   }, [openShell]);
 
   useEffect(() => {
-    if (!openShell) return;
-    const saved = readActiveLaunch();
+    if (!trackedBackend) return;
+    const saved = readActiveLaunch(trackedBackend);
     if (!saved) return;
-    let mounted = true;
+    const controller = new AbortController();
     setLaunchId(saved);
     setSubmitting(true);
-    setLogs(["Reconnecting to the OpenShell launch…"]);
-    void (async () => {
-      try {
-        const response = await fetch(`/api/sandbox-launches/${saved}`, { cache: "no-store" });
-        if (!response.ok) throw new Error("This launch is no longer available.");
-        const record = (await response.json()) as {
-          status: string;
-          logs?: string[];
-          response?: LaunchResponse;
-          error?: string | null;
-        };
-        if (!mounted) return;
-        const seen = record.logs ?? [];
-        setLogs(seen.length ? seen : ["Reconnecting to the OpenShell launch…"]);
-        if (record.status === "ready" && record.response) {
-          clearActiveLaunch();
-          setSubmitting(false);
-          onLaunched(record.response, seen);
-          return;
-        }
-        if (record.status === "failed") {
-          clearActiveLaunch();
-          setSubmitting(false);
-          setLogs([...seen, `❌ ${record.error || "The launch failed."}`]);
-          return;
-        }
-        if (record.status === "cancelled" || record.status === "cleanup_pending") {
-          clearActiveLaunch();
-          setSubmitting(false);
-          setCancelled(true);
-          setLogs([...seen, `🛑 ${record.error || "Launch cancelled."}`]);
-          return;
-        }
-        await followLaunchStream(saved, seen);
-      } catch (error) {
-        if (!mounted) return;
-        clearActiveLaunch();
-        setSubmitting(false);
-        setLogs((current) => [...current, `❌ ${error instanceof Error ? error.message : "Reconnect failed."}`]);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-    // The stream is followed once per mount; handleLaunch follows its own request.
+    setCancelling(false);
+    setCancelled(false);
+    setReconnecting(true);
+    setLogs([]);
+    void recoverTrackedLaunch(
+      trackedBackend,
+      LAUNCH_APIS[trackedBackend],
+      saved,
+      [],
+      controller.signal,
+    );
+    return () => controller.abort();
+    // The saved launch is reconciled once per backend; handleLaunch follows its own request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openShell]);
-
-  async function followLaunchStream(id: string, initial: string[]) {
-    const response = await hostDirectFetch(`/api/sandbox-launches/${id}/stream`);
-    if (!response.ok) throw new Error("The launch log could not be reopened.");
-    const lines = [...initial];
-    let finished = false;
-    await consumeSseStream(response, (event) => {
-      if (event.type === "log") {
-        lines.push(event.message);
-        setLogs([...lines]);
-        return;
-      }
-      if (event.type === "done") {
-        finished = true;
-        clearActiveLaunch();
-        setSubmitting(false);
-        onLaunched(event.response, [...lines]);
-        return;
-      }
-      if (event.type === "cancelled") {
-        finished = true;
-        clearActiveLaunch();
-        setSubmitting(false);
-        setCancelling(false);
-        setCancelled(true);
-        setLogs([...lines, `🛑 ${event.detail || "Launch cancelled."}`]);
-        return;
-      }
-      if (event.type === "cleanup_pending") {
-        finished = true;
-        clearActiveLaunch();
-        setSubmitting(false);
-        setCancelling(false);
-        setCancelled(true);
-        setLogs([...lines, `⚠️ ${event.detail || "Cancellation requested; cleanup is pending on the device."}`]);
-        onToast(event.detail || "Cleanup is pending on the device.", "error");
-        return;
-      }
-      if (event.type === "error") {
-        finished = true;
-        clearActiveLaunch();
-        setSubmitting(false);
-        setCancelling(false);
-        setLogs([...lines, `❌ ${event.detail || "The launch failed."}`]);
-        onToast(event.detail || "The launch failed.", "error");
-      }
-    });
-    if (!finished) {
-      setSubmitting(false);
-      setCancelling(false);
-      setLogs([...lines, "⚠️ Connection closed. Reopen this dialog to resume the launch log."]);
-    }
-  }
+  }, [trackedBackend]);
 
   const recordedUsage = recordedUsageForProfile(
     profile,
     allProfilesState.data,
     profileState.data,
   );
-  const usageOverLimit = !openShell && isProfileUsageOverThreshold(recordedUsage);
+  const usageOverLimit = !nonModalBackend && isProfileUsageOverThreshold(recordedUsage);
   const acceptedUsage = acceptedProfile === profile;
   const [repo, setRepo] = useState(defaultRepository);
   const [githubBranch, setGithubBranch] = useState("main");
@@ -285,27 +263,106 @@ function FreshSandboxModalContent({
   const [t3ConnectChoice, setT3ConnectChoice] = useState<boolean | null>(null);
   const t3ConnectRequested = t3ConnectChoice ?? t3ConnectDefaultEnabled(t3Connect);
   const [submitting, setSubmitting] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [launchId, setLaunchId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const logPinnedRef = useRef(true);
-  const [signInView, setSignInView] = useState(emptySignInPreview);
-  const [signInObserver] = useState(() => createSignInPreviewObserver((...args) => fetch(...args), setSignInView));
-  const reviewedSignIns = reviewedSignInPreview(signInView, profile);
-  const canLaunch = canLaunchWithProfileUsage(
-    usageOverLimit,
-    acceptedUsage,
-    submitting,
-    launchBlocked,
-    openShell || Boolean(reviewedSignIns),
+  const launchControllersRef = useRef<Set<AbortController>>(new Set());
+  const [signInView, setSignInView] = useState(emptySignInEligibility);
+  const [signInObserver] = useState(() => createSignInEligibilityObserver((...args) => fetch(...args), setSignInView));
+  const [signInChoices, setSignInChoices] = useState<Record<string, LaunchSignInChoice>>(() =>
+    automaticLaunchChoices(PROVIDER_UI_LIST.map((entry) => entry.id)),
   );
+  const [signInIssues, setSignInIssues] = useState<Partial<Record<string, string>>>({});
+  // Sign-ins are leased when the launch starts, so no reviewed Sign-in state gates the launch.
+  const canLaunch = canLaunchWithProfileUsage(usageOverLimit, acceptedUsage, submitting, launchBlocked, true);
 
   useEffect(() => {
-    if (openShell) return;
-    void signInObserver.load(profile);
+    void signInObserver.load();
     return () => signInObserver.cancel();
-  }, [signInObserver, profile, openShell]);
+  }, [signInObserver]);
+
+  useEffect(() => () => {
+    for (const controller of launchControllersRef.current) controller.abort();
+    launchControllersRef.current.clear();
+  }, []);
+
+  function recoverTrackedLaunch(
+    launchBackend: TrackedBackend,
+    launchApi: string,
+    launchIdToRecover: string,
+    initialLogs: string[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    const active = () => !signal.aborted;
+    return recoverLaunch({
+      launchApi,
+      launchId: launchIdToRecover,
+      initialLogs,
+      signal,
+      wait: (ms, waitSignal) =>
+        waitForRetry(ms, { signal: waitSignal, subscribeWake: subscribeBrowserReconnectWake }),
+      callbacks: {
+        onStarted: ({ launchId: startedId, launchApi: startedApi }) => {
+          if (!active()) return;
+          setLaunchId(startedId);
+          writeActiveLaunch(launchBackend, startedId);
+          if (startedApi) setLaunchApi(startedApi);
+        },
+        onLogs: (nextLogs) => {
+          if (!active()) return;
+          setLogs(nextLogs);
+        },
+        onReconnecting: (value) => {
+          if (!active()) return;
+          setReconnecting(value);
+        },
+        onClearAttempt: () => {
+          clearActiveLaunch(launchBackend);
+        },
+        onLaunched: (response, mergedLogs) => {
+          if (!active()) return;
+          setReconnecting(false);
+          setSubmitting(false);
+          setCancelling(false);
+          setLogs(mergedLogs);
+          onLaunched(response, mergedLogs);
+        },
+        onFailure: (refusal, mergedLogs) => {
+          if (!active()) return;
+          setReconnecting(false);
+          setSubmitting(false);
+          setCancelling(false);
+          if (refusal.kind === "account") {
+            setSignInIssues({ [refusal.provider]: refusal.message });
+            setLogs([]);
+            void signInObserver.load();
+            return;
+          }
+          setLogs([...mergedLogs, `❌ ${refusal.message}`]);
+          onToast(refusal.message, "error");
+        },
+        onCancelled: (kind, detail, mergedLogs) => {
+          if (!active()) return;
+          setReconnecting(false);
+          setSubmitting(false);
+          setCancelling(false);
+          setCancelled(true);
+          setLogs([...mergedLogs, `${kind === "cleanup_pending" ? "⚠️" : "🛑"} ${detail}`]);
+          if (kind === "cleanup_pending") onToast(detail, "error");
+        },
+        onUnavailable: (message) => {
+          if (!active()) return;
+          setReconnecting(false);
+          setSubmitting(false);
+          setCancelling(false);
+          setLogs((current) => [...current, `❌ ${message}`]);
+        },
+      },
+    });
+  }
 
   const logBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -329,107 +386,194 @@ function FreshSandboxModalContent({
       onToast("Select a qualified Trusted Device for the OpenShell sandbox.", "error");
       return;
     }
+    const signIns = buildLaunchSignIns(signInChoices, signInView.byProvider);
+    if (!signIns.ok) {
+      setSignInIssues(signIns.issues);
+      return;
+    }
+    setSignInIssues({});
 
-    const requestId = openShell ? browserLaunchId() : null;
+    const requestBackend = trackedBackend;
+    const requestId = requestBackend ? browserLaunchId() : null;
+    const clearRequestedLaunch = () => {
+      if (requestBackend) clearActiveLaunch(requestBackend);
+    };
     setSubmitting(true);
+    setReconnecting(false);
     setCancelling(false);
     setCancelled(false);
-    if (requestId) {
+    setLaunchApi(null);
+    if (requestId && requestBackend) {
       setLaunchId(requestId);
-      writeActiveLaunch(requestId);
+      writeActiveLaunch(requestBackend, requestId);
     }
     const streamLogs: string[] = ["Initiating sandbox launch pipeline..."];
     setLogs(streamLogs);
-    const optionPayload = buildFreshOptionPayload(optionValues, mode);
-    if (openShell) {
-      optionPayload.vm = false;
-      optionPayload.memory = null;
-      optionPayload.profile = null;
-      optionPayload.backend = "openshell";
-      optionPayload.backend_device = backendDevice;
-    }
+    const optionPayload = buildBackendOptionPayload(optionValues, mode, backend, backendDevice);
+    const controller = new AbortController();
+    launchControllersRef.current.add(controller);
+    const releaseController = () => {
+      launchControllersRef.current.delete(controller);
+    };
+    let recoveryLaunchId = requestId;
+    let recoveryLaunchApi = requestBackend ? LAUNCH_APIS[requestBackend] : null;
+    let handedToRecovery = false;
+    let completed = false;
+    let wasCancelled = false;
+    let streamFailure: string | null = null;
+    let streamTimedOut = false;
+
+    const recoverSameAttempt = async () => {
+      if (!requestBackend || !requestId || controller.signal.aborted) return;
+      handedToRecovery = true;
+      setReconnecting(true);
+      await recoverTrackedLaunch(
+        requestBackend,
+        recoveryLaunchApi || LAUNCH_APIS[requestBackend],
+        recoveryLaunchId || requestId,
+        [...streamLogs],
+        controller.signal,
+      );
+    };
 
     try {
-      const res = await hostDirectFetch("/api/sandboxes/stream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          profile_preview: reviewedSignIns,
-          mode,
-          repo: mode === "repo" ? repo.trim() : null,
-          github_branch: githubBranch.trim() || "main",
-          testing,
-          name: name.trim() || null,
-          t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3ConnectRequested),
-          launch_id: requestId,
-          ...optionPayload,
-        }),
-      });
-
-      if (!res.ok) {
-        clearActiveLaunch();
-        const err = await extractApiError(res);
-        throw new Error(err.message);
+      let res: Response;
+      try {
+        res = await hostDirectFetch("/api/sandboxes/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sign_ins: signIns.sign_ins,
+            mode,
+            repo: mode === "repo" ? repo.trim() : null,
+            github_branch: githubBranch.trim() || "main",
+            testing,
+            name: name.trim() || null,
+            t3_connect: resolveT3ConnectLaunchRequest(t3Connect, t3ConnectRequested),
+            launch_id: requestId,
+            ...optionPayload,
+          }),
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (requestBackend && requestId) {
+          await recoverSameAttempt();
+          return;
+        }
+        throw error;
       }
 
-      let completed = false;
-      let wasCancelled = false;
-      await consumeSseStream(res, (evt) => {
-        if (evt.type === "started") {
-          setLaunchId(evt.launch_id);
-          writeActiveLaunch(evt.launch_id);
-        } else if (evt.type === "log") {
-          streamLogs.push(evt.message);
-          setLogs([...streamLogs]);
-        } else if (evt.type === "done") {
-          completed = true;
-          clearActiveLaunch();
-          onLaunched(evt.response, [...streamLogs]);
-        } else if (evt.type === "cancelled") {
-          completed = true;
-          wasCancelled = true;
-          clearActiveLaunch();
-          setCancelled(true);
-          streamLogs.push(`🛑 ${evt.detail || "Launch cancelled."}`);
-          setLogs([...streamLogs]);
-        } else if (evt.type === "cleanup_pending") {
-          completed = true;
-          wasCancelled = true;
-          clearActiveLaunch();
-          setCancelled(true);
-          streamLogs.push(`⚠️ ${evt.detail || "Cancellation requested; cleanup is pending on the device."}`);
-          setLogs([...streamLogs]);
-        } else if (evt.type === "error") {
-          clearActiveLaunch();
-          throw new Error(evt.detail || "Fresh sandbox launch failed");
+      if (!res.ok) {
+        clearRequestedLaunch();
+        const refusal = launchRefusal(res.status, await res.json().catch(() => null), `Server error (${res.status})`);
+        if (refusal.kind === "account") {
+          // The launch never started: keep every selection, and say why beside that Provider.
+          setSignInIssues({ [refusal.provider]: refusal.message });
+          setLogs([]);
+          void signInObserver.load();
+          return;
         }
-      });
+        throw new Error(refusal.message);
+      }
 
-      if (!completed) {
-        if (openShell) {
-          setLogs([...streamLogs, "⚠️ Connection closed. Reopen this dialog to resume the launch log."]);
-        } else {
-          throw new Error("Connection closed before provisioning completed.");
+      try {
+        await consumeSseStream(res, (evt) => {
+          if (evt.type === "started") {
+            recoveryLaunchId = evt.launch_id;
+            recoveryLaunchApi = evt.launch_api || recoveryLaunchApi;
+            setLaunchId(evt.launch_id);
+            if (requestBackend) writeActiveLaunch(requestBackend, evt.launch_id);
+            setLaunchApi(evt.launch_api || (requestBackend ? LAUNCH_APIS[requestBackend] : null));
+          } else if (evt.type === "log") {
+            streamLogs.push(evt.message);
+            setLogs([...streamLogs]);
+          } else if (evt.type === "done") {
+            completed = true;
+            setReconnecting(false);
+            clearRequestedLaunch();
+            setLogs([...streamLogs]);
+            onLaunched(evt.response, [...streamLogs]);
+          } else if (evt.type === "cancelled") {
+            completed = true;
+            wasCancelled = true;
+            clearRequestedLaunch();
+            setCancelled(true);
+            streamLogs.push(`🛑 ${evt.detail || "Launch cancelled."}`);
+            setLogs([...streamLogs]);
+          } else if (evt.type === "cleanup_pending") {
+            completed = true;
+            wasCancelled = true;
+            clearRequestedLaunch();
+            setCancelled(true);
+            streamLogs.push(`⚠️ ${evt.detail || "Cancellation requested; cleanup is pending on the device."}`);
+            setLogs([...streamLogs]);
+          } else if (evt.type === "error") {
+            if (requestBackend && requestId && isStreamTimeoutError(evt)) {
+              // The stream timed out while the attempt may still be running. Confirm through the record.
+              streamTimedOut = true;
+              return;
+            }
+            clearRequestedLaunch();
+            // A refused account arrives as the 409 body the HTTP route would have sent; any other error is its text.
+            const refusal = launchRefusalFromStreamError(evt.detail, evt.structured, "Fresh sandbox launch failed");
+            if (refusal.kind === "account") {
+              // The launch never started: keep every selection, and say why beside that Provider.
+              completed = true;
+              setSignInIssues({ [refusal.provider]: refusal.message });
+              setLogs([]);
+              void signInObserver.load();
+              return;
+            }
+            streamFailure = refusal.message;
+            throw new Error(streamFailure);
+          }
+        });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (streamFailure) throw new Error(streamFailure);
+        if (completed) return;
+        if (requestBackend && requestId) {
+          await recoverSameAttempt();
+          return;
         }
+        throw error;
+      }
+
+      if (streamTimedOut && requestBackend && requestId) {
+        await recoverSameAttempt();
+        return;
+      }
+      if (streamFailure) throw new Error(streamFailure);
+      if (!completed) {
+        if (requestBackend && requestId) {
+          await recoverSameAttempt();
+          return;
+        }
+        throw new Error("Connection closed before provisioning completed.");
       }
       if (wasCancelled) return;
     } catch (err) {
+      if (controller.signal.aborted) return;
       const msg = err instanceof Error ? err.message : String(err);
       streamLogs.push(`❌ ${msg}`);
       setLogs([...streamLogs]);
-      if (!openShell) await signInObserver.load(profile);
+      if (!requestBackend || requestBackend === "modal") await signInObserver.load();
     } finally {
-      setSubmitting(false);
-      setCancelling(false);
+      if (!handedToRecovery && !controller.signal.aborted) {
+        setSubmitting(false);
+        setCancelling(false);
+      }
+      releaseController();
     }
   }
 
   async function handleCancelLaunch() {
-    if (!launchId || cancelling) return;
+    if (!launchId || !launchApiBase || cancelling) return;
     setCancelling(true);
     setLogs((current) => [...current, "Cancellation requested; stopping the launch and cleaning up…"]);
     try {
-      const response = await fetch(`/api/sandbox-launches/${launchId}/cancel`, { method: "POST" });
+      const response = await fetch(`${launchApiBase}/${launchId}/cancel`, { method: "POST" });
       if (!response.ok) {
         const err = await extractApiError(response);
         throw new Error(err.message);
@@ -522,7 +666,7 @@ function FreshSandboxModalContent({
               <p className="-mt-2 text-[11px] text-error" role="alert">{devicesError}</p>
             )}
 
-            {!openShell && (
+            {!nonModalBackend && (
               <>
                 <ProfileOptionSelect
                   profiles={profiles}
@@ -637,10 +781,17 @@ function FreshSandboxModalContent({
 
             <BlockedNotice featureId="central-config-store" />
 
-            {openShell
-              ? <ProviderPlanPreview disabled={submitting} />
-              : <LaunchSignInPreview view={signInView} profile={profile}
-                  disabled={submitting} onRefresh={() => void signInObserver.load(profile)} />}
+            <LaunchSignInPreview
+              view={signInView}
+              choices={signInChoices}
+              issues={signInIssues}
+              disabled={submitting}
+              onChoose={(provider, choice) => {
+                setSignInChoices((current) => ({ ...current, [provider]: choice }));
+                setSignInIssues((current) => ({ ...current, [provider]: undefined }));
+              }}
+              onRefresh={() => void signInObserver.load()}
+            />
 
             {(logs.length > 0 || submitting) && (
               <div className="space-y-1.5 pt-1">
@@ -687,8 +838,16 @@ function FreshSandboxModalContent({
                     </div>
                   ))}
                   {submitting && (
-                    <div className="text-accent-amber animate-pulse text-[11px]">
-                      {cancelling ? "Cancelling and cleaning up…" : "Provisioning sandbox in background..."}
+                    <div
+                      className={`text-[11px] ${
+                        reconnecting ? "text-warning" : "text-accent-amber animate-pulse"
+                      }`}
+                    >
+                      {reconnecting
+                        ? LAUNCH_RECONNECTING_MESSAGE
+                        : cancelling
+                          ? "Cancelling and cleaning up…"
+                          : "Provisioning sandbox in background..."}
                     </div>
                   )}
                   {cancelled && !submitting && (
@@ -719,7 +878,7 @@ function FreshSandboxModalContent({
         )}
 
         <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-hairline flex-shrink-0">
-          {openShell && submitting ? (
+          {nonModalBackend && submitting ? (
             <button
               type="button"
               disabled={cancelling}

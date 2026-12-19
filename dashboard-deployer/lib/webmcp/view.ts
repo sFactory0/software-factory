@@ -124,6 +124,7 @@ export function buildStatusView(
     dashboard: status.latest_deploy,
     resources: status.latest_resources_deploy,
     docs: status.latest_docs_deploy,
+    staging: status.latest_staging_deploy,
   };
 
   const target = (
@@ -145,7 +146,7 @@ export function buildStatusView(
     };
   };
 
-  const anyActive = [latest.dashboard, latest.resources, latest.docs].some(
+  const anyActive = [latest.dashboard, latest.resources, latest.docs, latest.staging].some(
     (record) => (record ? isActiveDeployStatus(record.status) : false),
   );
 
@@ -181,6 +182,13 @@ export function buildStatusView(
         status.docs_target_url ?? status.latest_docs_deploy?.target_url ?? null,
         status.live_docs_commit,
         status.live_docs_reachable,
+      ),
+      staging: target(
+        "staging",
+        status.latest_staging_deploy,
+        status.staging_target_url ?? status.latest_staging_deploy?.target_url ?? null,
+        status.live_staging_commit,
+        status.live_staging_reachable,
       ),
     },
     errors: {

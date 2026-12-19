@@ -11,7 +11,10 @@ import sys
 import tempfile
 
 from dotenv import dotenv_values
+from sandbox import host_ssh
 from sandbox.deployment_host import DeploymentStore, SnapshotStore, create_backup, import_archive, restore_backup
+from sandbox.deployments import _handoff
+from sandbox.factory_reservations import ReservationLedger
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,6 +31,16 @@ def main(argv: list[str] | None = None) -> int:
     restore.add_argument("--identity")
     commands.add_parser("import")
     commands.add_parser("upgrade-check")
+    commands.add_parser("handoff-quiescent")
+    commands.add_parser("handoff-status")
+    commands.add_parser("handoff-clear")
+    handoff_complete = commands.add_parser("handoff-complete")
+    handoff_complete.add_argument("--job", required=True)
+    handoff_complete.add_argument("--commit", required=True)
+    handoff_complete.add_argument("--fingerprint")
+    handoff_fail = commands.add_parser("handoff-fail")
+    handoff_fail.add_argument("--reason", required=True)
+    handoff_fail.add_argument("--keep-paused", action="store_true")
     args = parser.parse_args(argv)
     store, snapshots = DeploymentStore(), SnapshotStore()
     if args.command == "status":
@@ -38,15 +51,21 @@ def main(argv: list[str] | None = None) -> int:
         store.set_enabled(False)
         store.set_submissions(False)
     elif args.command == "resume":
+        if _handoff.pending(store):
+            raise RuntimeError("A Deployment Backend handoff is in progress; it completes or fails on its own.")
         if not store.control_status().get("active_config"):
             raise RuntimeError("Refresh or import configuration before enabling deployment jobs.")
         store.set_enabled(True)
         store.set_submissions(True)
     elif args.command == "refresh-config":
         values = {key: value for key, value in dotenv_values(args.path, interpolate=False).items() if value is not None}
-        encoded_key = values.pop("RESOURCE_PLANE_SSH_PRIVATE_KEY_B64", None)
+        encoded_key = None
+        for name in host_ssh.names(host_ssh.PRIVATE_KEY_B64):
+            candidate = values.pop(name, None)
+            if encoded_key is None and candidate:
+                encoded_key = candidate
         if encoded_key:
-            values["RESOURCE_PLANE_SSH_PRIVATE_KEY"] = base64.b64decode(encoded_key, validate=True).decode("utf-8")
+            values[host_ssh.PRIVATE_KEY] = base64.b64decode(encoded_key, validate=True).decode("utf-8")
         values["DEPLOYMENT_BACKEND_URL"] = "http://deployment-backend-api:8000"
         from sandbox.bootstrap_config import deployment_values
         identity = snapshots.put(deployment_values(values))
@@ -72,6 +91,18 @@ def main(argv: list[str] | None = None) -> int:
             store.set_submissions(False)
         finally:
             archive_path.unlink(missing_ok=True)
+    elif args.command == "handoff-quiescent":
+        reason = _handoff.blocker(store, reservations=ReservationLedger().status())
+        if reason:
+            raise RuntimeError(f"The Factory Host is busy: {reason}.")
+    elif args.command == "handoff-status":
+        print(json.dumps(_handoff.pending(store), sort_keys=True))
+    elif args.command == "handoff-complete":
+        _handoff.complete(store, job_id=args.job, commit=args.commit, fingerprint=args.fingerprint)
+    elif args.command == "handoff-fail":
+        _handoff.fail(store, reason=args.reason, keep_paused=args.keep_paused)
+    elif args.command == "handoff-clear":
+        _handoff.clear(store)
     elif args.command == "upgrade-check":
         status = store.control_status()
         active = [j.deploy_id for j in store.list_jobs() if j.status not in {"ready", "failed", "partial"}]

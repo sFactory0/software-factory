@@ -1,8 +1,10 @@
-"""Every writer of T3 provider instances grants usage access to claudeAgent and codex (ADR 0156, ADR 0150 amendment).
+"""Every writer of T3 provider instances grants usage access unless the operator denied it (ADR 0156, ADR 0150 amendment).
 
 T3 Code 0.1.15 scans a provider's transcripts only once its instance has usage access, and the Factory collects that
-usage. The sandbox startup stage, the operator setup script and the automation runtime each write provider instances,
-so each must grant the access unless the operator denied it. These tests run the real code on sample settings.
+usage. The Provider Plan interpreter grants every instance it writes (test_provider_setup.py). The startup fallback
+(test_startup_usage_access.py), the operator setup script and the automation runtime grant claudeAgent and codex, the
+instances they write. Each keeps an operator denial.
+These tests run the real code on sample settings.
 """
 
 from __future__ import annotations

@@ -1,18 +1,21 @@
 usage: modal-sandbox [-h] [--remote] [--endpoint-url URL] [--snapshot SANDBOX_ID]
                      [--from-snapshot IMAGE_ID] [--snapshot-ttl DAYS] [--snapshot-timeout SECONDS]
                      [--terminate] [-n NAME] [-b GITHUB_BRANCH] [--backend BACKEND]
-                     [--backend-device BACKEND_DEVICE] [--full-clone] [-r REPO] [--testing]
-                     [--react-native] [--modal] [--profile PROFILE] [--metro-port METRO_PORT]
-                     [--vm] [--memory GB] [--no-cloudflare] [--no-ssh-config] [--sops] [--xfce]
-                     [--xfce-port XFCE_PORT] [--xfce-password XFCE_PASSWORD]
+                     [--backend-device BACKEND_DEVICE]
+                     [--docker-size {micro,small,medium,large,xl}] [--full-clone] [-r REPO]
+                     [--testing] [--react-native] [--modal] [--profile PROFILE]
+                     [--metro-port METRO_PORT] [--vm] [--memory GB] [--no-cloudflare]
+                     [--no-ssh-config] [--sops] [--xfce] [--xfce-port XFCE_PORT]
+                     [--xfce-password XFCE_PASSWORD]
 
 Launch a repository in a Modal Sandbox (Standard Container or Linux VM) with SSH & Cloudflare Ingress
 
 options:
   -h, --help            show this help message and exit
   --remote              Delegate execution to the Factory Backend.
-  --endpoint-url URL    Factory Backend endpoint for --remote (default https://<APPS_BASE_DOMAIN>;
-                        MODAL_SANDBOX_ENDPOINT_URL overrides it).
+  --endpoint-url URL    Factory Backend endpoint for --remote (default
+                        https://api.<APPS_BASE_DOMAIN>, the host API; MODAL_SANDBOX_ENDPOINT_URL
+                        overrides it).
   --snapshot SANDBOX_ID
                         Capture a root filesystem snapshot of an active sandbox by ID.
   --from-snapshot IMAGE_ID
@@ -26,10 +29,13 @@ options:
   -b GITHUB_BRANCH, --github-branch GITHUB_BRANCH
                         Git branch to checkout. Only branches are supported (not tags or commits).
                         Default: main
-  --backend BACKEND     Sandbox Backend to launch in: modal (default) or openshell on a qualified
-                        Trusted Device.
+  --backend BACKEND     Sandbox Backend to launch in: modal (default), openshell on a qualified
+                        Trusted Device, or docker in Docker Cloud.
   --backend-device BACKEND_DEVICE
                         Trusted Device id (or exact name) for --backend openshell.
+  --docker-size {micro,small,medium,large,xl}
+                        Docker Cloud size for a --backend docker launch: micro, small, medium,
+                        large or xl. Omit it to use the saved Host Default.
   --full-clone          Clone complete Git commit history instead of default shallow clone
                         (--depth 50).
   -r REPO, --repo REPO  Target GitHub repository name (e.g. owner/repo or shorthand repo). When
@@ -48,7 +54,7 @@ options:
   --vm                  Launch as a full Linux VM Sandbox (virtualization, Docker daemon, custom
                         kernel privileges, swapfile allocation).
   --memory GB           With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is
-                        burstable up to 16 GB.
+                        burstable up to the VM memory limit in Host Defaults (16 GB by default).
   --no-cloudflare       Disable the default Cloudflare Tunnel for this sandbox.
   --no-ssh-config       Do not automatically append SSH connection details to ~/.ssh/config.
   --sops                Retain SOPS age private key and credentials in ~/.config/sops for
@@ -62,9 +68,10 @@ options:
                         with auto-connect).
 
 Subcommands:
+  modal-sandbox onboard                          Open the pre-dashboard Official Release onboarding wizard
   modal-sandbox infra <deploy|dashboard|deployer|dashboards|deployment-backend|t3-host|caddy>   Manage Factory Host stacks
   modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend
-  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)
+  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Factory Config Store)
   modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)
   modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)
   modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)

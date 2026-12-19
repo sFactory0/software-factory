@@ -21,7 +21,8 @@ The subsystems (Execution Plane, Factory Dashboard, Deployment Backend, Deployme
 
 ## Verify
 
-- `pnpm check`: the required complete run before you finalize (ADR 0187). `pnpm check <subsystem>` runs one subsystem; `pnpm check --list` shows each check and its prerequisites.
+- Before you finalize, run `pnpm check` (ADR 0187): it selects the checks and test files your branch and working-tree changes reach, prints why each was selected, and widens uncertain impact instead of skipping. Use `pnpm check --all` for the complete run when the change is broad or the runner or shared configuration changed. `pnpm check <subsystem>` runs one subsystem in full; `pnpm check --list` shows each check, its tier and what the change selects.
+- Final message: name each on-demand check that ran with its result and time, and copy the run's `On-demand tests:` line. When none ran, say `On-demand tests: none (0s).` If selection widened to a subsystem or every check, say why.
 - `pytest -n 0 sandboxes/tests/test_standards.py`: a focused serial Python run. Root `pytest` covers the sandbox Python suite only.
 - `python -m sandbox.docgen --check`: generated blocks match their registries. Change the registry, then run `python -m sandbox.docgen`.
 - `modal-sandbox doctor credentials`: credential names and set or unset states, never values.
@@ -30,7 +31,7 @@ The subsystems (Execution Plane, Factory Dashboard, Deployment Backend, Deployme
 
 ## Rules
 
-- Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. Staged and Live deploys run only from the operator machine or the Factory Host.
+- Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. Staged and Live deploys run only on the Factory Host or from a factory-repository Development Sandbox through the Factory Host.
 - A Development Sandbox has four contexts that must not be conflated: the Sandbox Virtualenv and main checkout (`/root/software-factory`), the T3 Worktree a conversation edits, the image it was launched from, and the Factory Host.
 - Access is not inherited. The Workstation Context (`/etc/factory/workstation.json`) states what a sandbox itself may reach. A credential the Dashboard delivered is a launch-time copy: refresh it in Factory Settings > Connections and relaunch.
 - A problem that is likely to recur: ask the operator "Should we modify the codebase?" (VISION principle 8). When you stop to ask or propose a patch, use the `grill-with-docs` format (principle 9). Operator decisions are taken in the Factory Dashboard, not in a sandbox or at a command line (principle 11).

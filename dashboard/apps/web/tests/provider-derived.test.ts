@@ -7,27 +7,21 @@ import {
   ProviderManifestSchema,
   QUOTA_PING_PROVIDERS,
   QuotaPolicySchema,
-  type ClaudeSignInView,
-  type CodexSignInView,
   type QuotaPolicy,
 } from "@dashboard/types";
-import { ClaudeSignInCard } from "@/components/claude-sign-in-card";
-import { CodexSignInCard } from "@/components/codex-sign-in-card";
-import { HostSignInsPage } from "@/components/host-sign-ins-page";
 import { LaunchResultModal } from "@/components/modals/launch-result-modal";
 import { LaunchSignInPreview } from "@/components/modals/launch-sign-in-preview";
+import { ProviderAccountsPanel } from "@/components/sign-ins/provider-accounts-panel";
 import { QuotaRefresherForm } from "@/components/settings/quota-refresher-section";
 import { createDashboard } from "@/lib/dashboard";
 import {
   AUTOMATION_PROVIDERS,
   PROVIDER_LABELS as AUTOMATION_PROVIDER_LABELS,
 } from "@/lib/dashboard/automations";
-import {
-  HOST_SIGN_IN_PROVIDER_LABELS,
-  HOST_SIGN_IN_PROVIDERS,
-  type HostSignInEntry,
-} from "@/lib/dashboard/host-sign-ins";
-import { signInPreviewScope } from "@/lib/launch-sign-in-preview";
+import { emptySignInEligibility } from "@/lib/launch-sign-in-preview";
+import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
+import { launchSignInText } from "@/lib/sign-ins/selection";
+import type { LaunchSignInLine } from "@/lib/sign-ins/types";
 import {
   policyRequestBody,
   QUOTA_PROVIDER_LABELS,
@@ -42,6 +36,11 @@ const readWebFile = (relativePath: string) => readFileSync(path.join(webRoot, re
 const manifest = ProviderManifestSchema.parse(
   JSON.parse(readFileSync(new URL("./fixtures/provider-manifest.json", import.meta.url), "utf8")),
 );
+const titleOf = (id: string) => {
+  const entry = manifest.find((item) => item.id === id);
+  if (!entry) throw new Error(`Missing ${id} in provider manifest`);
+  return entry.title;
+};
 
 function collectSourceFiles(relativeDir: string): string[] {
   const root = path.join(webRoot, relativeDir);
@@ -121,7 +120,7 @@ describe("Derived automation provider lists and labels agree with the Provider m
   });
 });
 
-describe("Derived usage labels and sign-in card titles agree with the Provider manifest", () => {
+describe("Derived usage labels and Provider account panels agree with the Provider manifest", () => {
   it("labels every manifest Provider via usageProviderLabel and falls back safely for unknown and prototype keys", () => {
     for (const entry of manifest) {
       expect(usageProviderLabel(entry.id)).toBe(entry.title);
@@ -131,136 +130,63 @@ describe("Derived usage labels and sign-in card titles agree with the Provider m
     }
   });
 
-  it("renders manifest titles on CodexSignInCard and ClaudeSignInCard", () => {
-    const codexTitle = manifest.find((entry) => entry.id === "codex")?.title;
-    const claudeTitle = manifest.find((entry) => entry.id === "claude")?.title;
-    expect(codexTitle).toBeTruthy();
-    expect(claudeTitle).toBeTruthy();
-
-    const now = Date.parse("2026-12-01T12:00:00Z");
-    const codexRow: CodexSignInView = {
-      profile: "A",
-      role: "sandbox",
-      saved_login: false,
-      state: "available",
-      owner: null,
-      account: null,
-      last_login_at: null,
-      attempt: null,
-    };
-    const claudeRow: ClaudeSignInView = {
-      profile: "A",
-      role: "sandbox",
-      saved_login: false,
-      state: "available",
-      owner: null,
-      account: null,
-      last_login_at: null,
-      attempt: null,
-    };
-
-    const codexHtml = renderToStaticMarkup(
-      createElement(CodexSignInCard, { row: codexRow, busy: false, now, act: async () => true }),
-    );
-    const claudeHtml = renderToStaticMarkup(
-      createElement(ClaudeSignInCard, { row: claudeRow, busy: false, now, act: async () => true }),
-    );
-    expect(codexHtml).toContain(`${codexTitle} Sign-in A`);
-    expect(claudeHtml).toContain(`${claudeTitle} Sign-in A`);
-  });
-});
-
-describe("Derived host sign-in provider lists and labels agree with the Provider manifest", () => {
-  const hostEntries = ["codex", "claude"].map((id) => {
-    const entry = manifest.find((item) => item.id === id);
-    if (!entry) throw new Error(`Missing ${id} in provider manifest`);
-    return entry;
-  });
-
-  it("derives HOST_SIGN_IN_PROVIDERS and HOST_SIGN_IN_PROVIDER_LABELS from the manifest titles", () => {
-    expect(HOST_SIGN_IN_PROVIDERS).toEqual(["codex", "claude"]);
-    expect(HOST_SIGN_IN_PROVIDER_LABELS).toEqual(
-      Object.fromEntries(hostEntries.map((entry) => [entry.id, entry.title])),
-    );
-  });
-
-  it("renders the HostSignInsPage provider options and card provider labels from manifest titles", () => {
-    const rows: HostSignInEntry[] = [
-      { id: "h1", provider: "codex", name: "Host Codex", ready: true, account: "codex@example.com", busy: false },
-      { id: "h2", provider: "claude", name: "Host Claude", ready: false, busy: false },
-    ];
-    const html = renderWithDashboard(
-      createElement(HostSignInsPage),
-      createDashboard({ initial: { hostSignIns: { rows } } }),
-    );
-    const selectMatch = html.match(/<select[^>]*id="host-provider"[^>]*>([\s\S]*?)<\/select>/);
-    expect(selectMatch).not.toBeNull();
-    const options = [...selectMatch![1].matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [
-      m[1],
-      m[2],
-    ]);
-    expect(options).toEqual(hostEntries.map((entry) => [entry.id, entry.title]));
-    for (const entry of hostEntries) {
-      expect(html).toContain(`${entry.title} · Factory Host`);
+  it("titles each Provider's account panel with the manifest title", () => {
+    for (const entry of manifest) {
+      const id = entry.id as (typeof PROVIDER_UI_LIST)[number]["id"];
+      const html = renderWithDashboard(
+        createElement(ProviderAccountsPanel, { provider: id }),
+        createDashboard({ initial: { signInAccounts: { accounts: [], providers: [], loaded: true, error: "", busyId: null } } }),
+      );
+      expect(html).toContain(`${entry.title} accounts</h2>`);
     }
   });
 });
 
-describe("Derived launch sign-in preview and result modal labels agree with the Provider manifest", () => {
-  it("renders LaunchSignInPreview provider titles from the manifest in claude, codex order", () => {
-    const claudeTitle = manifest.find((entry) => entry.id === "claude")?.title;
-    const codexTitle = manifest.find((entry) => entry.id === "codex")?.title;
-    expect(claudeTitle).toBeTruthy();
-    expect(codexTitle).toBeTruthy();
-
+describe("Derived launch Sign-in selectors and result lines agree with the Provider manifest", () => {
+  it("renders one Sign-in selector per Provider, labelled from the manifest titles, in dashboard order", () => {
     const html = renderToStaticMarkup(
       createElement(LaunchSignInPreview, {
-        view: {
-          scope: signInPreviewScope("alpha"),
-          loading: false,
-          error: "",
-          preview: {
-            claude: { configured: true, label: "A", saved_login: true, account: "a@example.com", fingerprint: "c1" },
-            codex: { configured: true, label: "C", saved_login: false, account: null, fingerprint: "x1" },
-          },
-        },
-        profile: "alpha",
+        view: emptySignInEligibility,
+        choices: {},
+        issues: {},
         disabled: false,
+        onChoose: () => undefined,
         onRefresh: () => undefined,
       }),
     );
-    const labels = [...html.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt>/g)].map((m) => m[1]);
-    expect(labels).toEqual([`${claudeTitle} · Sign-in A`, `${codexTitle} · Sign-in C`]);
+    const labels = [...html.matchAll(/<legend[^>]*>([^<]+)<\/legend>/g)].map((m) => m[1]);
+    expect(labels).toEqual(manifest.map((entry) => `${entry.title} Sign-in`));
   });
 
-  it("renders LaunchResultModal provider sign-in labels from the manifest titles", () => {
-    const codexTitle = manifest.find((entry) => entry.id === "codex")?.title;
-    const claudeTitle = manifest.find((entry) => entry.id === "claude")?.title;
-    expect(codexTitle).toBeTruthy();
-    expect(claudeTitle).toBeTruthy();
+  it("renders each launch line with the manifest title", () => {
+    const lines: LaunchSignInLine[] = [
+      { provider: "codex", sign_in_id: "s-1", name: "Work", reason: null },
+      { provider: "claude", sign_in_id: null, name: null, reason: "none_configured" },
+    ];
+    expect(lines.map(launchSignInText)).toEqual([`${titleOf("codex")} Sign-in: Work`, `${titleOf("claude")} Sign-in: none (No Sign-in configured)`]);
 
+    const result = {
+      sandbox_id: "sb-1",
+      app_name: "demo",
+      sandbox_name: "demo-1",
+      t3_port: 3000,
+      t3_persist: false,
+      cloudflare_enabled: true,
+      sops_enabled: false,
+      is_vm: false,
+      sign_ins: lines,
+    };
     const html = renderToStaticMarkup(
       createElement(LaunchResultModal, {
-        result: {
-          sandbox_id: "sb-1",
-          app_name: "demo",
-          sandbox_name: "demo-1",
-          t3_port: 3000,
-          codex_profile: "A",
-          claude_profile: null,
-          t3_persist: false,
-          cloudflare_enabled: true,
-          sops_enabled: false,
-          is_vm: false,
-        },
+        result,
         logs: [],
         onClose: () => undefined,
         onViewSandboxes: () => undefined,
         onToast: () => undefined,
       }),
     );
-    expect(html).toContain(`${codexTitle} Sign-in`);
-    expect(html).toContain(`${claudeTitle} Sign-in`);
+    expect(html).toContain(`${titleOf("codex")} Sign-in: Work`);
+    expect(html).toContain(`${titleOf("claude")} Sign-in: none (No Sign-in configured)`);
   });
 });
 
@@ -269,7 +195,11 @@ describe("Provider modules remain server-safe and free of duplicate label maps",
     "lib/provider-ui.ts",
     "lib/quota-policy.ts",
     "lib/dashboard/automations.ts",
-    "lib/dashboard/host-sign-ins.ts",
+    "lib/dashboard/sign-in-accounts.ts",
+    "lib/sign-ins/api.ts",
+    "lib/sign-ins/labels.ts",
+    "lib/sign-ins/selection.ts",
+    "lib/sign-ins/types.ts",
     "lib/usage.ts",
   ];
 
@@ -324,15 +254,10 @@ describe("Provider modules remain server-safe and free of duplicate label maps",
     expect(automationsSource).not.toMatch(/AUTOMATION_PROVIDERS[^=]*=\s*\[/);
     expect(automationsSource).not.toMatch(/PROVIDER_LABELS[^=]*=\s*\{/);
 
-    const hostSignInsSource = readWebFile("lib/dashboard/host-sign-ins.ts");
-    expect(hostSignInsSource).not.toMatch(/HOST_SIGN_IN_PROVIDER_LABELS[^=]*=\s*\{/);
-
     const usageSource = readWebFile("lib/usage.ts");
     expect(usageSource).not.toMatch(/\bPROVIDER_LABELS\b/);
 
-    expect(readWebFile("components/codex-sign-in-card.tsx")).not.toMatch(/\bproviderLabel\s*=\s*["']/);
-    expect(readWebFile("components/claude-sign-in-card.tsx")).not.toMatch(/\bproviderLabel\s*=\s*["']/);
-    expect(readWebFile("components/settings/quota-refresher-section.tsx")).not.toMatch(/\bQUOTA_PING_PROVIDERS\b/);
     expect(readWebFile("components/modals/launch-result-modal.tsx")).not.toMatch(/\b(?:Codex|Claude)\s+Sign-in\b/);
+    expect(readWebFile("components/settings/quota-refresher-section.tsx")).not.toMatch(/\bQUOTA_PING_PROVIDERS\b/);
   });
 });

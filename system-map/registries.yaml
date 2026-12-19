@@ -1,20 +1,31 @@
 section: registries
 description: "Where each factory fact is declared once: typed tables that code interprets (factory-registry), recorded YAML files that are the declared record (recorded-yaml), and data files that non-Python consumers read (data-file). Each entry names its table, the code that interprets it and the docs that describe it; the facts themselves stay in the table."
 entries:
+
+  - id: reg-official-release-manifest
+    name: Official Release Manifest schema
+    kind: factory-registry
+    summary: "The typed Official Release manifest (`schema_version: 1`, channel official, version/release_tag, full commit, source URL/sha256/filename and the 10 required GHCR stack and 2 Docker Hub environment image repository/tag/digest entries) read by the publisher, verifier, deployment plan, and onboarding wizard."
+    code: ["sandboxes/sandbox/release_channel/_models.py", "sandboxes/sandbox/release_channel/_plan.py", "sandboxes/sandbox/release_channel/_deploy.py"]
+    docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
+    adrs: ["0179", "0218", "0221"]
+    terms: ["Official Release Channel", "Consumer Deployment Mode"]
+    related: ["official-release-channel", "official-release-workflow", "reg-generated-blocks"]
+
   - id: reg-host-configuration
     name: Host Configuration registry
     kind: factory-registry
-    summary: "The typed table of Host Configuration keys that the Factory Backend and CLI read, stating what each holds, whether it is secret and where its first value is imported from."
+    summary: "The typed table of Host Configuration keys that the Factory Backend and CLI read, stating what each holds, whether it is secret and where its first value is imported from; includes the GitHub Organization Connection App keys and omits the retired runtime PAT/org keys."
     code: ["sandboxes/sandbox/host_config/_registry.py", "sandboxes/sandbox/host_config/_docs.py"]
     docs: ["docs/reference/environment.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
-    terms: ["Factory Registry", "Connection"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211", "0219", "0202", "0220", "0221"]
+    terms: ["Factory Registry", "Connection", "GitHub Organization Connection"]
     related: ["reg-generated-blocks", "reg-credentials-map", "reg-settings-sections"]
 
   - id: reg-provider-registry
     name: Provider Registry
     kind: factory-registry
-    summary: "The table with one row per Provider (Codex, Claude, Antigravity and OpenCode), read by the Factory Backend and Factory Dashboard for titles, credential files, automation drivers and quota behavior."
+    summary: "The table with one row per Provider (Codex, Claude, Antigravity and OpenCode), read by the Factory Backend and Factory Dashboard for titles, credential files, sharing modes, automation drivers and quota behavior."
     code: ["sandboxes/sandbox/providers/_registry.py", "sandboxes/sandbox/providers/__init__.py"]
     docs: ["docs/guides/control-plane.md"]
     adrs: ["0148", "0149", "0176", "0207"]
@@ -27,14 +38,14 @@ entries:
     summary: "The table of every Launch Option a Development Sandbox can be launched with, read by the CLI and Factory Backend, from which the launcher and CLI reference are derived."
     code: ["sandboxes/sandbox/launch_options/_table.py", "sandboxes/sandbox/launch_options/_option.py", "sandboxes/sandbox/launch_options/_docs.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0148", "0150", "0189", "0206", "0207"]
+    adrs: ["0148", "0150", "0189", "0206", "0207", "0210", "0214", "0220", "0221"]
     terms: ["Launch Option", "Sandbox Backend"]
-    related: ["run-modal-vm-sandbox", "run-modal-xfce-sandbox", "run-openshell-sandbox"]
+    related: ["run-modal-vm-sandbox", "run-modal-xfce-sandbox", "run-openshell-sandbox", "run-docker-cloud-sandbox"]
 
   - id: reg-deploy-kinds
     name: Deploy Kinds
     kind: factory-registry
-    summary: "The table of Deployment Backend job kinds (dashboard, docs and resources) that the Deployment Backend workers read, each with its record class and identifier prefix, checked when the module imports."
+    summary: "The table of Deployment Backend job kinds (dashboard, docs, resources and staging) that the Deployment Backend workers read, each with its record class, identifier prefix and host slot, checked when the module imports."
     code: ["sandboxes/sandbox/deployments/_kinds.py"]
     docs: ["docs/guides/deployment-backend.md"]
     adrs: ["0148", "0151", "0207"]
@@ -47,8 +58,8 @@ entries:
     summary: "The typed map of Factory Host and Resource Plane credential names that the doctor reads, each with its owning surface and a set or unset state, rendered into the credentials reference."
     code: ["sandboxes/sandbox/credentials_map.py"]
     docs: ["docs/reference/credentials.md"]
-    adrs: ["0143", "0148", "0185", "0207"]
-    terms: ["Connection", "Factory Host Connection"]
+    adrs: ["0143", "0148", "0185", "0207", "0211", "0219", "0220"]
+    terms: ["Connection", "Factory Host Connection", "GitHub Organization Connection"]
     related: ["reg-host-configuration", "run-resource-plane"]
 
   - id: reg-generated-blocks
@@ -67,7 +78,7 @@ entries:
     summary: "The YAML record of the Shared Base Image's pinned tool versions, packages, install steps and optional layers, read by both the Modal build and the OpenShell renderer."
     code: ["sandboxes/shared/image/manifest.yaml", "sandboxes/shared/image/_manifest.py", "sandboxes/shared/image/_render.py"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221"]
     terms: ["Image Manifest", "Shared Base Image"]
     related: ["run-shared-base-image", "run-development-sandbox-environment-image", "reg-generated-blocks"]
 
@@ -107,7 +118,7 @@ entries:
     summary: "The ordered table of Factory Settings sections and their groups, read by the Factory Dashboard sidebar with each section's search entries; the first section is the default."
     code: ["dashboard/apps/web/components/settings/sections.ts", "dashboard/apps/web/components/settings/settings-sidebar.tsx"]
     docs: ["dashboard/README.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211", "0219", "0220", "0221"]
     terms: ["Factory Settings"]
     related: ["reg-setup-checklist-rules", "reg-host-configuration"]
 
@@ -117,7 +128,7 @@ entries:
     summary: "The ordered list of Setup Checklist items, each a rule the Factory Dashboard evaluates over Host Configuration, Modal Profile and tool facts for the Builder."
     code: ["dashboard/apps/web/lib/dashboard/setup-checklist/rules.ts", "dashboard/apps/web/lib/dashboard/setup-checklist/index.ts"]
     docs: ["dashboard/README.md"]
-    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207"]
+    adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211", "0219", "0220", "0221"]
     terms: ["Setup Checklist", "Modal Profile"]
     related: ["reg-settings-sections", "reg-host-configuration"]
 
@@ -127,7 +138,7 @@ entries:
     summary: "The JSON manifest of the App Template's Factory Features, each with its package, source, version and requirements, read by its integration tests and release workflow."
     code: ["app-template/features.json", "sandboxes/sandbox/app_scaffolder/_release.py"]
     docs: ["app-template/README.md"]
-    adrs: ["0135", "0137", "0141", "0142", "0180", "0181", "0182", "0194", "0208"]
+    adrs: ["0135", "0137", "0141", "0142", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["App Template", "Factory Feature", "Feature Version"]
 
   - id: reg-downloads-registry

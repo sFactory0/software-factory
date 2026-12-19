@@ -9,6 +9,7 @@ const MAIN = "1".repeat(40);
 const OLD = "2".repeat(40);
 const RES = "3".repeat(40);
 const DOCS = "4".repeat(40);
+const STG = "5".repeat(40);
 const PANEL = { target: "dashboard" as const, targetLabel: "Factory Dashboard" };
 const ENV = {
   NODE_ENV: "test",
@@ -254,6 +255,7 @@ describe("GitHub is contacted only by an explicit refresh", () => {
       calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined });
       if (url === "https://apps.example.com/api/health") return Response.json({ dashboard_commit: OLD });
       if (url === "https://resources.apps.example.com/api/health") return Response.json({ resources_commit: RES });
+      if (url === "https://staging.apps.example.com/api/health") return Response.json({ dashboard_commit: STG, instance_role: "staging" });
       if (url === "https://docs.apps.example.com/deploy-info.json") {
         return Response.json({ commit: DOCS, commit_short: DOCS.slice(0, 7) });
       }
@@ -285,16 +287,17 @@ describe("GitHub is contacted only by an explicit refresh", () => {
     const { calls, impl } = recordingFetch();
     const response = await refreshCommitComparison({ fetchImpl: impl, env: ENV });
     expect(response.status).toBe(200);
-    expect(calls.slice(0, 3).map((c) => c.url).sort()).toEqual([
+    expect(calls.slice(0, 4).map((c) => c.url).sort()).toEqual([
       "https://apps.example.com/api/health",
       "https://docs.apps.example.com/deploy-info.json",
       "https://resources.apps.example.com/api/health",
+      "https://staging.apps.example.com/api/health",
     ]);
     const post = calls.find((c) => c.url.endsWith("/api/commits/refresh"));
     expect(post).toMatchObject({ method: "POST", url: "http://deployment-backend-api:8000/api/commits/refresh" });
     expect(JSON.parse(post!.body!)).toEqual({
       live_commit: OLD,
-      live_commits: { dashboard: OLD, resources: RES, docs: DOCS },
+      live_commits: { dashboard: OLD, resources: RES, docs: DOCS, staging: STG },
     });
   });
 

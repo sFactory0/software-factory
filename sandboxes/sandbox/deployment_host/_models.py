@@ -3,11 +3,12 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from sandbox.dashboard_self_deploy import ArtifactProvenance, ComponentOutcome, PhaseTiming
 
 
 class StoredRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["dashboard", "resources", "docs"]
+    kind: Literal["dashboard", "resources", "docs", "staging"]
     deploy_id: str
     status: str
     current_label: str
@@ -24,6 +25,9 @@ class StoredRecord(BaseModel):
     config_id: str | None = None
     claimed_by: str | None = None
     recovery_outcome: str | None = None
+    phase_timings: list[PhaseTiming] = Field(default_factory=list)
+    component_outcomes: list[ComponentOutcome] = Field(default_factory=list)
+    artifacts: list[ArtifactProvenance] = Field(default_factory=list)
 
 
 class DashboardRecord(StoredRecord):
@@ -50,4 +54,10 @@ class DocsRecord(StoredRecord):
     branch: str | None = None
 
 
-MODELS = {"dashboard": DashboardRecord, "resources": ResourcesRecord, "docs": DocsRecord}
+class StagingRecord(StoredRecord):
+    kind: Literal["staging"] = "staging"
+    status: Literal["queued", "cloning", "building", "deploying", "ready", "failed"] = "queued"
+    with_testing_worker: bool = False
+
+
+MODELS = {"dashboard": DashboardRecord, "resources": ResourcesRecord, "docs": DocsRecord, "staging": StagingRecord}

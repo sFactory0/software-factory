@@ -74,8 +74,8 @@ def store(tmp_path: Path) -> FactoryStateStore:
 @pytest.fixture
 def factory(monkeypatch, tmp_path):
     monkeypatch.setattr(_factory_host, "load", lambda: FakeConnection())
-    monkeypatch.setattr(_bundle, "github_token", lambda: "ghp_test_token")
     monkeypatch.setattr(_bundle, "github_org", lambda: "acme")
+    monkeypatch.setattr("sandbox.github_app._runtime.connection_ready", lambda: True)
     monkeypatch.setenv("APPS_BASE_DOMAIN", "factory.example.com")
     added: list[tuple[str, str]] = []
     removed: list[str] = []

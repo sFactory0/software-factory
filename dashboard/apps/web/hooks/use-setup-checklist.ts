@@ -1,23 +1,27 @@
 import { useMemo } from "react";
 import { blockedReason, evaluateChecklist, type ChecklistEntry } from "@/lib/dashboard/setup-checklist";
-import { useConnections, useHostConfig, useToolsReport } from "./use-dashboard";
+import { useConnections, useGithubConnection, useHostConfig, useToolsReport } from "./use-dashboard";
 
 /** The Setup Checklist items still missing, from the modules whose state the rules read. */
 export function useSetupChecklist(): ChecklistEntry[] {
   const hostConfig = useHostConfig();
   const modalProfiles = useConnections();
   const toolsReport = useToolsReport();
+  const githubConnection = useGithubConnection();
   const { settings, credentials, status } = hostConfig;
   const { tools, available, status: toolsStatus } = toolsReport;
   const { profiles, defaultName, status: modalStatus } = modalProfiles;
+  const githubStatus = githubConnection.status;
+  const githubView = githubConnection.view;
   return useMemo(
     () =>
       evaluateChecklist({
         hostConfig: { settings, credentials, status },
         modalProfiles: { profiles, defaultName, status: modalStatus },
         toolsReport: { tools, available, status: toolsStatus },
+        githubConnection: { status: githubStatus, view: githubView },
       }),
-    [settings, credentials, status, profiles, defaultName, modalStatus, tools, available, toolsStatus],
+    [settings, credentials, status, profiles, defaultName, modalStatus, tools, available, toolsStatus, githubStatus, githubView],
   );
 }
 

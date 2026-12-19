@@ -219,10 +219,11 @@ def test_merge_cli_writes_an_archive_without_verification(tmp_path):
         assert "cache/usage-scan-cache-v17.json" in archive.getnames()
 
 
+@pytest.mark.native_t3
 @pytest.mark.skipif(
     not t3_usage_harness.T3_BINARY.is_file(), reason="T3 binary is not installed"
 )
-def test_merge_preserves_baseline_dedupes_overlap_and_repeats_without_changes(tmp_path):
+def test_merge_preserves_baseline_dedupes_overlap_and_repeats_without_changes(tmp_path, monkeypatch):
     baseline = tmp_path / "baseline"
     later = tmp_path / "later"
     earlier = tmp_path / "earlier"
@@ -244,7 +245,7 @@ def test_merge_preserves_baseline_dedupes_overlap_and_repeats_without_changes(tm
     )
 
     # The suite-wide guard replaces urllib's opener; this test starts a local T3 server.
-    t3_usage_harness.urlopen = real_urlopen
+    monkeypatch.setattr(t3_usage_harness, "urlopen", real_urlopen, raising=False)
     result = merge_usage_dirs(baseline, [later, earlier], staging, verify=True)
 
     assert result["verified"] is True

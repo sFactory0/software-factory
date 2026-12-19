@@ -155,6 +155,15 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
         )
         self.assertEqual(derive_app_title("", repo="my-org/acme-api"), "acme-api")
 
+    def test_normalize_repo_spec_names_the_connection_on_a_factory_host(self):
+        with patch.dict(os.environ, {"FACTORY_BACKEND_LOCAL": "1"}):
+            with self.assertRaises(ValueError) as caught:
+                normalize_repo_spec("acme-api", default_org=None)
+        message = str(caught.exception)
+        self.assertIn("no GitHub organization is connected", message)
+        self.assertIn("connect a GitHub Organization in Factory Settings → Connections", message)
+        self.assertNotIn("GH_ORG_NAME", message)
+
     def test_payload_web_app_defaults_and_prompt_builder(self):
         scratch_next = CreateAppPayload(prompt="Build CRM")
         self.assertTrue(scratch_next.resolved_web_app())

@@ -30,7 +30,7 @@ def test_host_endpoint_is_derived_and_local_factory_keeps_its_loopback_url(monke
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     monkeypatch.delenv("FACTORY_LOCAL_FACTORY", raising=False)
     config = {"APPS_BASE_DOMAIN": "apps.example.com", "MODAL_SANDBOX_ENDPOINT_URL": "https://stale.example.com"}
-    assert resolve_factory_endpoint(config) == "https://apps.example.com"
+    assert resolve_factory_endpoint(config) == "https://api.apps.example.com"
     monkeypatch.setenv("FACTORY_LOCAL_FACTORY", "1")
     assert resolve_factory_endpoint({**config, "MODAL_SANDBOX_ENDPOINT_URL": "http://127.0.0.1:8000"}) == "http://127.0.0.1:8000"
 
@@ -67,7 +67,6 @@ def test_fresh_backend_boots_with_bootstrap_configuration_only(tmp_path):
              patch("sandbox.server.start_t3_connect_worker", return_value=lambda: None), \
              patch("sandbox.server.start_quota_scheduler", return_value=lambda: None), \
              patch("sandbox.server.set_launch_dispatcher"), patch("sandbox.server.set_refresh_dispatcher"), \
-             patch("sandbox.server.set_login_dispatcher"), \
              TestClient(create_server_app(db_path=tmp_path / "factory.db")) as client:
             client.auth = ("operator", "private-password")
             assert client.get("/health").status_code == 200

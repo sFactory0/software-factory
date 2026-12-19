@@ -11,17 +11,7 @@ from ._coordination import StateTransitions
 from ._feature_state import SandboxFeatureStateMixin
 from ._github_repos import RepositoryCatalogCache
 from ._models import FactoryAppRecord, LaunchRequestRecord, derive_app_slug, utc_now_iso
-from ._scratchpad_cache import (
-    CachedScratchpadNote,
-    ScratchpadCatalogCache,
-    ScratchpadSection,
-    apply_scratchpad_body,
-    apply_scratchpad_commit,
-    apply_scratchpad_delete,
-    merge_refreshed_scratchpad_catalog,
-)
 from ._sqlite import SqlStateMixin
-from sandbox.profile_pool import ProfilePoolStateMixin
 from sandbox.issues import IssueStateMixin
 from sandbox.quotas import QuotaStateMixin
 from sandbox.writing_model import FactorySettingsMixin
@@ -36,7 +26,6 @@ class FactoryStateStore(
     StateTransitions,
     SandboxFeatureStateMixin,
     QuotaStateMixin,
-    ProfilePoolStateMixin,
     IssueStateMixin,
     FactorySettingsMixin,
     FallbackStateMixin,
@@ -184,72 +173,6 @@ class FactoryStateStore(
         with self._tx() as conn:
             self._db_put_singleton(conn, "github_repos", catalog)
             return catalog
-
-    def get_scratchpad_catalog(self, *, reload: bool = True) -> ScratchpadCatalogCache:
-        """Loads the cached Scratchpad catalog without querying GitHub."""
-        del reload
-        with self._tx(read_only=True) as conn:
-            return (
-                self._db_get_singleton(conn, "scratchpad_catalog", ScratchpadCatalogCache)
-                or ScratchpadCatalogCache()
-            )
-
-    def _mutate_scratchpad_catalog(
-        self,
-        transform: Callable[[ScratchpadCatalogCache], ScratchpadCatalogCache],
-    ) -> ScratchpadCatalogCache:
-        with self._tx() as conn:
-            current = (
-                self._db_get_singleton(conn, "scratchpad_catalog", ScratchpadCatalogCache)
-                or ScratchpadCatalogCache()
-            )
-            updated = transform(current)
-            self._db_put_singleton(conn, "scratchpad_catalog", updated)
-            return updated
-
-    def save_scratchpad_catalog(
-        self,
-        config_repo: str,
-        refreshed_at: str,
-        raw: list[CachedScratchpadNote],
-    ) -> ScratchpadCatalogCache:
-        """Persists the refreshed Raw list while retaining valid matching-SHA body caches."""
-        return self._mutate_scratchpad_catalog(
-            lambda cur: merge_refreshed_scratchpad_catalog(cur, config_repo, refreshed_at, raw)
-        )
-
-    def record_scratchpad_commit(
-        self,
-        config_repo: str,
-        note: CachedScratchpadNote,
-        content: str,
-    ) -> ScratchpadCatalogCache:
-        """Records a newly committed Raw note and its body in the Scratchpad Catalog Cache."""
-        return self._mutate_scratchpad_catalog(
-            lambda cur: apply_scratchpad_commit(cur, config_repo, note, content)
-        )
-
-    def cache_scratchpad_body(
-        self,
-        config_repo: str,
-        note: CachedScratchpadNote,
-        content: str,
-    ) -> ScratchpadCatalogCache:
-        """Caches an individual lazily fetched Scratchpad note body."""
-        return self._mutate_scratchpad_catalog(
-            lambda cur: apply_scratchpad_body(cur, config_repo, note, content)
-        )
-
-    def delete_scratchpad_note_cache(
-        self,
-        config_repo: str,
-        section: ScratchpadSection,
-        filename: str,
-    ) -> ScratchpadCatalogCache:
-        """Removes a deleted note summary and cached body from Scratchpad Catalog Cache."""
-        return self._mutate_scratchpad_catalog(
-            lambda cur: apply_scratchpad_delete(cur, config_repo, section, filename)
-        )
 
 
 _DEFAULT_STORE: FactoryStateStore | None = None

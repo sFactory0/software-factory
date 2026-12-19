@@ -98,6 +98,11 @@ export function resolveSchemaRef(
   return target ? { ...target, ...schema } : schema;
 }
 
+/** The heading an Orchestration Spec field shows: its schema title, or its key in words. */
+export function schemaFieldTitle(key: string, schema: JsonSchema): string {
+  return schema.title || key.replaceAll("_", " ").replace(/^./, (value) => value.toUpperCase());
+}
+
 /** Build an initial valid-shaped placeholder value when adding an item or entry from JSON Schema. */
 export function scaffoldSchemaValue(
   rawSchema: JsonSchema | boolean | undefined,

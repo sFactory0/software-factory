@@ -29,8 +29,8 @@ from startup_support import inlined_startup
 
 STARTUP_SH = inlined_startup()
 BY_NAME = {option.name: option for option in LAUNCH_OPTIONS}
-# LaunchRequest fields that describe the target or the Profile preview, not a Launch Option.
-TARGET_FIELDS = {"profile_preview", "repo", "testing", "github_branch", "name", "from_snapshot", "snapshot_has_t3"}
+# LaunchRequest fields that describe the target or the Sign-in selection, not a Launch Option.
+TARGET_FIELDS = {"sign_ins", "repo", "testing", "github_branch", "name", "from_snapshot", "snapshot_has_t3"}
 # Command line arguments that are not Launch Options and stay written in cli.py.
 WRITTEN_FLAGS = {
     "--remote", "--endpoint-url", "--snapshot", "--from-snapshot", "--snapshot-ttl", "--snapshot-timeout",

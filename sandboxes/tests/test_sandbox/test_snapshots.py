@@ -1,10 +1,13 @@
 """Subsystem tests for Modal Sandbox runner and configuration."""
 
+import contextlib
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
 
 
@@ -12,6 +15,23 @@ class TestSnapshotCliArgsAndValidation(unittest.TestCase):
     def setUp(self):
         self.repo_root = Path(__file__).resolve().parents[2]
         self.sandbox_main = self.repo_root / "sandbox" / "main.py"
+
+    def _main(self, *argv):
+        """Runs the real sandbox.main.main in this process and returns its exit code and streams.
+
+        test_help_contains_snapshot_flags keeps the script entry point under a real subprocess. The validation
+        checks run the same parser and validation without starting an interpreter for each one.
+        """
+        from sandbox.main import main
+
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with patch.object(sys, "argv", ["main.py", *argv]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                main()
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
 
     def test_help_contains_snapshot_flags(self):
         res = subprocess.run(
@@ -51,75 +71,43 @@ class TestSnapshotCliArgsAndValidation(unittest.TestCase):
         self.assertIsNone(args.repo)
 
     def test_from_snapshot_without_secret_requires_name(self):
-        res = subprocess.run(
-            [sys.executable, str(self.sandbox_main), "--from-snapshot", "im-12345"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--from-snapshot", "im-12345")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--name is required when launching from a snapshot without -r/--repo", res.stderr)
 
     def test_snapshot_mutual_exclusion_with_from_snapshot(self):
-        res = subprocess.run(
-            [sys.executable, str(self.sandbox_main), "--snapshot", "sb-123", "--from-snapshot", "im-456"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--snapshot", "sb-123", "--from-snapshot", "im-456")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("cannot be used together", res.stderr.lower())
 
     def test_snapshot_mutual_exclusion_with_repo(self):
-        res = subprocess.run(
-            [sys.executable, str(self.sandbox_main), "--snapshot", "sb-123", "-r", "dummy"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--snapshot", "sb-123", "-r", "dummy")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("cannot be used with -r/--repo", res.stderr)
 
     def test_snapshot_mutual_exclusion_with_name(self):
-        res = subprocess.run(
-            [sys.executable, str(self.sandbox_main), "--snapshot", "sb-123", "--name", "my-app"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--snapshot", "sb-123", "--name", "my-app")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("cannot be used with --name", res.stderr)
 
     def test_snapshot_mutual_exclusion_with_launch_flags(self):
         for flag in [["--vm"], ["--memory", "2"], ["--no-cloudflare"], ["--github-branch", "feat"], ["--react-native"]]:
-            res = subprocess.run(
-                [sys.executable, str(self.sandbox_main), "--snapshot", "sb-123"] + flag,
-                capture_output=True,
-                text=True,
-            )
+            res = self._main("--snapshot", "sb-123", *flag)
             self.assertNotEqual(res.returncode, 0, f"Expected {flag} to fail with --snapshot")
             self.assertIn(f"--snapshot cannot be used with", res.stderr)
 
     def test_terminate_without_snapshot_fails(self):
-        res = subprocess.run(
-            [sys.executable, str(self.sandbox_main), "--terminate", "-r", "dummy"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--terminate", "-r", "dummy")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--terminate can only be used with --snapshot", res.stderr)
 
     def test_snapshot_ttl_without_snapshot_fails(self):
-        res = subprocess.run(
-            [sys.executable, str(self.sandbox_main), "--snapshot-ttl", "10", "-r", "dummy"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--snapshot-ttl", "10", "-r", "dummy")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--snapshot-ttl can only be used with --snapshot", res.stderr)
 
     def test_snapshot_ttl_invalid_value_fails(self):
-        res = subprocess.run(
-            [sys.executable, str(self.sandbox_main), "--snapshot", "sb-123", "--snapshot-ttl", "0"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--snapshot", "sb-123", "--snapshot-ttl", "0")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--snapshot-ttl must be a positive integer", res.stderr)
 
@@ -410,6 +398,8 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
             "sandbox.snapshots.get_snapshot",
             return_value={
                 "image_id": "im-snap-123",
+                "software_factory_commit": "a" * 40,
+                "software_factory_dirty": "1",
                 "launch_config": {
                     "vm": False, "memory": None, "modal": False, "sops": False,
                     "react_native": False, "metro_port": 8081, "no_cloudflare": False,
@@ -427,6 +417,11 @@ class TestSnapshotRunnerExecution(unittest.TestCase):
         call_kwargs = mock_sandbox_create.call_args.kwargs
         self.assertEqual(call_kwargs["image"], mock_image)
         self.assertEqual(call_kwargs["env"]["RESUME_SNAPSHOT"], "1")
+        self.assertEqual(call_kwargs["env"]["SOFTWARE_FACTORY_COMMIT"], "a" * 40)
+        self.assertEqual(call_kwargs["env"]["SOFTWARE_FACTORY_COMMIT_SHORT"], "aaaaaaa")
+        self.assertEqual(call_kwargs["env"]["SOFTWARE_FACTORY_DIRTY"], "1")
+        self.assertEqual(call_kwargs["tags"]["software_factory_commit"], "a" * 40)
+        self.assertEqual(call_kwargs["tags"]["software_factory_dirty"], "1")
         self.assertTrue(call_kwargs["name"].startswith("my-restored-app-"))
         self.assertEqual(call_kwargs["env"]["APP_NAME"], call_kwargs["name"])
         self.assertEqual(call_kwargs["env"]["MODAL_APP_NAME"], "my-restored-app")

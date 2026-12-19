@@ -1,5 +1,7 @@
 import type {
   FactoryAppView,
+  FactoryCommitSection,
+  FactoryCommitStatusView,
   SandboxCost,
   SandboxSummary,
   SnapshotSummary,
@@ -22,6 +24,9 @@ export interface InventoryState {
   /** Filesystem Snapshots. */
   snapshots: SnapshotSummary[];
   snapshotsRefreshing: boolean;
+  /** Saved Factory commit comparisons for the Sandboxes and Snapshots sections. */
+  factoryCommitStatus: Record<FactoryCommitSection, FactoryCommitStatusView>;
+  factoryCommitRefreshing: Record<FactoryCommitSection, boolean>;
   sandboxCosts: Record<string, SandboxCost>;
   costsLoading: boolean;
   costsFetchedAt: string | null;

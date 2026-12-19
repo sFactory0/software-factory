@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FreshLaunchStreamEvent } from "@dashboard/types";
 import {
   consumeSseStream,
+  type LaunchStreamEvent,
   extractApiError,
   formatBytes,
   formatCostBreakdown,
@@ -30,6 +31,31 @@ describe("format and SSE stream utilities", () => {
     expect(events).toHaveLength(2);
     expect(events[0]).toEqual({ type: "log", message: "Step 1" });
     expect(events[1].type).toBe("done");
+  });
+
+  it("keeps the refusal object of an error event, with its message as the detail, and reads a text error as before", async () => {
+    const encoder = new TextEncoder();
+    const refusal = {
+      code: "sign_in_unavailable",
+      message: "The selected Codex account Work is unavailable (all_in_use).",
+      provider: "codex",
+      account_id: "a-work",
+      account_name: "Work",
+      reason: "all_in_use",
+    };
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "error", detail: refusal })}\n\n`));
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "error", detail: "Factory Backend is busy." })}\n\n`));
+        controller.close();
+      },
+    });
+    const events: LaunchStreamEvent[] = [];
+    await consumeSseStream(new Response(stream), (evt) => events.push(evt));
+    expect(events).toEqual([
+      { type: "error", detail: "The selected Codex account Work is unavailable (all_in_use).", structured: refusal },
+      { type: "error", detail: "Factory Backend is busy." },
+    ]);
   });
 
   it("builds SSH command and config snippets from LaunchResponse and SandboxSummary", () => {

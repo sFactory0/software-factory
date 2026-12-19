@@ -9,22 +9,25 @@ import pytest
 from sandbox.app_scaffolder import AppScaffoldRequest, scaffold_app
 
 ROOT = Path(__file__).resolve().parents[3]
-TEMPLATE = ROOT / "app-template"
 
 
-def scaffold(tmp_path: Path, name: str, **options):
-    options = {"install": False, "git": False, "db": True, "auth": True, "skills": True, **options}
-    return scaffold_app(AppScaffoldRequest(
-        project_name=name,
-        project_dir=tmp_path / name,
-        template_dir=TEMPLATE,
-        skills_source_dir=ROOT,
-        **options,
-    ))
+@pytest.fixture
+def scaffold(tmp_path: Path, app_template: Path):
+    def create(name: str, **options):
+        options = {"install": False, "git": False, "db": True, "auth": True, "skills": True, **options}
+        return scaffold_app(AppScaffoldRequest(
+            project_name=name,
+            project_dir=tmp_path / name,
+            template_dir=app_template,
+            skills_source_dir=ROOT,
+            **options,
+        ))
+
+    return create
 
 
-def test_the_readme_starts_a_fresh_clone_without_an_existing_env(tmp_path):
-    project = scaffold(tmp_path, "fresh-clone").project_dir
+def test_the_readme_starts_a_fresh_clone_without_an_existing_env(scaffold):
+    project = scaffold("fresh-clone").project_dir
     readme = (project / "README.md").read_text(encoding="utf-8")
 
     for command in (
@@ -42,8 +45,8 @@ def test_the_readme_starts_a_fresh_clone_without_an_existing_env(tmp_path):
 
 
 @pytest.mark.parametrize("skills", [True, False], ids=["with-skills", "without-skills"])
-def test_agents_names_the_starting_report_workflows_and_ownership(tmp_path, skills):
-    project = scaffold(tmp_path, f"agent-guide-{skills}", skills=skills).project_dir
+def test_agents_names_the_starting_report_workflows_and_ownership(scaffold, skills):
+    project = scaffold(f"agent-guide-{skills}", skills=skills).project_dir
     agents = (project / "AGENTS.md").read_text(encoding="utf-8")
 
     assert "<!-- factory-project:start -->" in agents
@@ -61,9 +64,9 @@ def test_agents_names_the_starting_report_workflows_and_ownership(tmp_path, skil
         assert "Use `pnpm` instead of `npm`." in agents, "the starter AGENTS.md instructions were replaced"
 
 
-def test_a_web_only_scaffold_has_no_false_factory_ownership_entries(tmp_path):
+def test_a_web_only_scaffold_has_no_false_factory_ownership_entries(scaffold):
     project = scaffold(
-        tmp_path, "web-only", db=False, auth=False, skills=True
+        "web-only", db=False, auth=False, skills=True
     ).project_dir
     agents = (project / "AGENTS.md").read_text(encoding="utf-8")
 

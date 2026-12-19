@@ -26,7 +26,7 @@ These flags choose the target, the run mode and snapshots. The launch options th
 | `--from-snapshot <img-id>` | string | `None` | Launch a fresh sandbox from an existing filesystem snapshot image ID. |
 | `--snapshot-ttl <days>` | integer | `30` | Snapshot retention period in days (used with `--snapshot`). |
 | `--terminate` | flag | `False` | Terminate the sandbox immediately after taking a snapshot. |
-| `--endpoint-url` | URL | `https://<APPS_BASE_DOMAIN>` | Factory Backend endpoint for `--remote`; `MODAL_SANDBOX_ENDPOINT_URL` overrides the default for contributor CLI callers, and `--endpoint-url` takes precedence. |
+| `--endpoint-url` | URL | `https://api.<APPS_BASE_DOMAIN>` (host API) | Factory Backend endpoint for `--remote`; `MODAL_SANDBOX_ENDPOINT_URL` overrides the default for contributor CLI callers, and `--endpoint-url` takes precedence. |
 | `--snapshot-timeout` | integer | `180` | Capture timeout in seconds; only valid with `--snapshot`, must be positive. |
 
 ### Launch options
@@ -34,15 +34,16 @@ These flags choose the target, the run mode and snapshots. The launch options th
 <!-- generated:launch-options - edit the registry, then run python -m sandbox.docgen -->
 | Flag | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `--backend` | string | `modal` | Choose the Sandbox Backend: `modal` or `openshell`. OpenShell uses the same Image Manifest on a Trusted Device. |
+| `--backend` | string | `modal` | Choose the Sandbox Backend: `modal`, `openshell`, or `docker`. Docker Cloud uses the shared environment image with a 24-hour lifetime. |
 | `--backend-device` | string | `None` | Target Trusted Device for an `openshell` launch. |
+| `--docker-size` | string | Host Default | Docker Cloud size for a `docker` launch: one named CPU and memory pair. Omitted, the saved Host Default applies. |
 | `--full-clone` | flag | `False` | Perform a full Git clone (default is shallow clone with depth 50). |
 | `--react-native` | flag | `False` | Install Android SDK/NDK, OpenJDK 17, Watchman, and Metro bundler tunnel. |
 | `--modal` | flag | `False` | Create the sandbox virtualenv, install Modal and requirements.txt, and configure Modal Profiles from required `MODAL_TOKENS`. |
 | `--profile` | string | `None` | Modal Profile for launch and in-sandbox tooling. |
 | `--metro-port` | integer | `8081` | Metro port, used with `--react-native`. |
 | `--vm` | flag | `False` | Provision a Linux VM Sandbox with Docker daemon instead of standard container. |
-| `--memory` | integer | `None` | With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to 16 GB. |
+| `--memory` | integer | `None` | With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default). |
 | `--no-cloudflare` | flag | `False` | Disable Cloudflare application ingress; without a tunnel token startup also skips initialization. |
 | `--sops` | flag | `False` | Retain Age private key in `~/.config/sops` for interactive debugging. |
 | `--xfce` | flag | `False` | Provision an interactive XFCE 4 desktop and Google Chrome (automatically enforces `--vm`). |
@@ -54,8 +55,9 @@ These flags choose the target, the run mode and snapshots. The launch options th
 
 `--testing` also accepts `--test`. Every new launch includes T3 Code and headless browser tooling. T3 uses port `3775`, the sandbox instance name as its SSH alias, and Factory Host `t3-usage/` persistence for usage records, including `--testing` launches, which sync usage like any other launch. These settings are fixed rather than launch options. A snapshot without T3 restores as saved, without migration, and the launch log reports T3 as absent. See [snapshots](../architecture/snapshots.md#persistent-volumes) for what the store keeps, [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md), [setup](../getting-started/prerequisites.md) for SSH keys, and [ingress](../architecture/ingress.md) for tunnel prerequisites.
 
-`--backend openshell --backend-device <id-or-name>` launches on a qualified Trusted Device instead of Modal. OpenShell pulls the same published environment image as Modal, published by the manually dispatched Development Sandbox Environment Image workflow, and starts T3 Code as the non-root sandbox user; snapshots, VM, XFCE, React Native, SOPS, and Modal Profiles remain Modal-only and are refused. Provider access matches Modal: Antigravity accounts and the OpenCode Go, Exa, and Context7 keys arrive from the Factory Host, and the launch leases the first ready Factory Host Sign-in for Codex and Claude, stages it over stdin, and saves rotated credentials back before deleting the sandbox; without a ready Sign-in, T3 offers manual sign-in and the Fresh Launch dialog shows the Provider Plan ([ADR 0206](../adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md)). A private repository needs the Factory-owned GitHub App in **Factory Settings → Connections**; the sandbox receives a launch capability and exchanges it for a one-repository read-write installation token, so it can clone, fetch, and push to branches the repository's protection rules allow ([ADR 0202](../adr/0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md)). Settings → Devices shows whether a device is Linux x86_64 with Docker, the OpenShell CLI, Landlock, and Tailscale SSH ready. Launches and cancellation use Tailscale SSH from the Factory Host, with a durable redacted transcript in the Dashboard ([ADR 0205](../adr/0205-trusted-devices-connect-and-run-commands-over-tailscale.md)). The session receives a Workstation Context describing the sandbox, its parent device, the manifest revision, and its actual access; `modal-sandbox workstation` prints the same context on demand. See [ADR 0189](../adr/0189-workstation-context-and-openshell-sandboxes.md).
+`--backend openshell --backend-device <id-or-name>` launches on a qualified Trusted Device instead of Modal. OpenShell pulls the same public Docker Hub environment image as Modal, published by the Development Sandbox Environment Image workflow (manually dispatched, or built by the factory stack of `images.yml`, which **Deploy Core Factory Stack** runs for the commit it pins, using the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` CI secrets), and starts T3 Code as the non-root sandbox user; snapshots, VM, XFCE, React Native, SOPS, and Modal Profiles remain Modal-only and are refused. Provider access matches Modal: Antigravity accounts and the OpenCode Go, Exa, and Context7 keys arrive from the Factory Host, and the launch leases an eligible Sign-in for Codex and Claude (automatic, or the one named), stages it over stdin, and saves rotated credentials back before deleting the sandbox; without an eligible Sign-in, T3 offers manual sign-in and the Fresh Launch dialog shows the Provider Plan ([ADR 0206](../adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md)). A private repository uses the Factory's **GitHub Organization Connection** in **Factory Settings → Connections**. Like every Sandbox Backend, the launch receives only `FACTORY_GITHUB_TOKEN_URL` and a one-repository **Launch Capability** (`FACTORY_GITHUB_CAPABILITY`), exchanges it through `POST /api/device-access/github-token` for a short-lived installation token, and never receives a broad `GH_TOKEN`; it can clone, fetch, and push to branches the repository's protection rules allow ([ADR 0202](../adr/0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md), [ADR 0219](../adr/0219-github-organization-connection-replaces-runtime-pats.md)). Settings → Devices shows whether a device is Linux x86_64 with Docker, the OpenShell CLI, Landlock, and Tailscale SSH ready. Launches and cancellation use Tailscale SSH from the Factory Host, with a durable redacted transcript in the Dashboard ([ADR 0205](../adr/0205-trusted-devices-connect-and-run-commands-over-tailscale.md)). The session receives a Workstation Context describing the sandbox, its parent device, the manifest revision, and its actual access; `modal-sandbox workstation` prints the same context on demand. See [ADR 0189](../adr/0189-workstation-context-and-openshell-sandboxes.md).
 
+`--backend docker` launches a Docker Cloud Sandbox managed by Docker's Agentic Platform. It needs no Trusted Device and no `--backend-device`: sign in with Docker once under **Factory Settings → Connections**, and the Factory Host keeps and refreshes that Docker Connection without delivering it to the sandbox. The launch pulls the same public Docker Hub environment image by digest as Modal and OpenShell and starts T3 Code, so repository checkout, T3 access, status, the durable redacted transcript, cancellation, and termination behave as they do on the other backends, and the Provider Plan and repository-scoped Launch Capability are reused; Modal, OpenShell, and Docker Cloud launches all use the one-repository Launch Capability and never receive a broad `GH_TOKEN` ([ADR 0206](../adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md), [ADR 0202](../adr/0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md), [ADR 0219](../adr/0219-github-organization-connection-replaces-runtime-pats.md)). A Docker sandbox deletes itself 24 hours after launch: the deadline is shown before launch and while the sandbox runs, there is no renewal, and unpushed files are lost. The Builder, snapshots, pause and resume, local Docker sandboxes, and cross-backend migration are not offered ([ADR 0210](../adr/0210-docker-cloud-sandboxes-are-a-third-sandbox-backend.md)).
 
 ---
 
@@ -87,22 +89,50 @@ modal-sandbox --name secure-desktop --xfce --xfce-password "my-secret-pass"
 
 ### 5. Launch an OpenShell Sandbox on a Trusted Device
 ```bash
-modal-sandbox openshell reference --owner my-org        # the published image a launch pulls
+modal-sandbox openshell reference --owner my-namespace  # the public Docker Hub image a launch pulls
 modal-sandbox --remote --backend openshell --backend-device operator-laptop --repo my-app
 modal-sandbox workstation --json
 ```
 
-### 5. Capture a Snapshot and Terminate
+### 6. Launch a Docker Cloud Sandbox
+```bash
+modal-sandbox --remote --backend docker --repo my-app   # deletes itself 24 hours after launch
+modal-sandbox --remote --backend docker --name scratch-box
+```
+
+### 7. Capture a Snapshot and Terminate
 ```bash
 modal-sandbox --snapshot sb-abcdef123456 --terminate
 ```
 
-### 6. Resume from Snapshot
+### 8. Resume from Snapshot
 ```bash
 modal-sandbox --from-snapshot im-9876543210 --name resumed-dev
 ```
 
 A resumed sandbox keeps the files, tools, and retained runtime/tooling launch configuration recorded when its snapshot was captured ([ADR 0166](../adr/0166-dashboard-launch-dialogs-share-launch-options.md)). Omitting runtime/tooling flags inherits that retained configuration; `--name` and `--profile` remain configurable, while conflicting runtime/tooling overrides or frozen legacy snapshots without a complete launch record are rejected. Before any service starts, the launcher mints a fresh `T3_USAGE_WRITER_ID` and token and reinstalls the agent defaults ([ADR 0155](../adr/0155-the-orchestration-spec-declares-how-agents-and-subagents-work.md)) and the T3 usage sync tools ([ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md), [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md)), so a snapshot pulls newer cross-profile usage cleanly without overwriting other sandboxes.
+
+---
+
+## Official Release Onboarding (`modal-sandbox onboard`)
+
+`modal-sandbox onboard` starts the local **Official Release Onboarding Wizard** on the operator computer before a Factory Dashboard exists. It installs or updates a Consumer Deployment Mode Factory Host from the public **Official Release Channel** and requires no GitHub token, organization name, private GHCR credential, registry login, or GitHub App for deployment ([ADR 0218](../adr/0218-official-release-channel-and-consumer-deployments.md)).
+
+| Flag | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--host` | string | `127.0.0.1` | Loopback bind address; only `127.0.0.1`, `localhost`, or `::1` is accepted. |
+| `--port` | integer | `8777` | Local port; `0` chooses a free port. |
+| `--no-open` | flag | `False` | Do not open a browser window automatically. |
+
+The wizard lists published Official Releases from `GET /api/onboarding/releases` (selecting **Latest Official Release** omits the version), collects the Factory Host SSH target and private-key path, SSH user/port, App Base Domain, dashboard username/password, and an optional Cloudflare DNS API token, and rejects any GitHub credential field. Draft state and installation progress are available at `GET /api/onboarding/state`, `PUT`/`POST /api/onboarding/draft`, `POST /api/onboarding/install`, and `POST /api/onboarding/reset`; responses never include secret values. Installing verifies the chosen release manifest, image digests, checksummed source archive, and safe source extraction, then runs `deployment-backend bootstrap`, `infra deploy`, `infra caddy --bootstrap --wildcard`, `infra dashboard`, and `infra deployer` from the extracted source with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed. This is the consumer bootstrap for a fresh Factory Host; contributor/fork Source Deployment Mode still uses the manual steps in the [Fresh Factory Host order](#fresh-factory-host-order).
+
+```bash
+# Open the loopback Official Release onboarding wizard at http://127.0.0.1:8777/
+modal-sandbox onboard
+
+# Choose a port and do not open a browser automatically
+modal-sandbox onboard --port 0 --no-open
+```
 
 ---
 
@@ -129,7 +159,7 @@ claudeprofile login
 claudeprofile status
 ```
 
-`current` prints the attached A/C Sign-in, or `none`. `login` runs Claude Code sign-in and saves it on the attached Sign-in volume; without a Sign-in, sign-in stays local to the sandbox. `status` reports local authentication and, when `CLAUDE_STATUS_SECRET` and the HTTPS `MODAL_SANDBOX_ENDPOINT_URL` are configured, read-only pool status. Sign-in B is reserved for quota refresh. See [Claude Sign-ins](ai-tooling.md#claude-sign-ins) for dashboard login and coordinated allocation.
+`current` prints the Claude Sign-in leased to this sandbox, or `none`. `login` runs Claude Code sign-in and saves it to the sandbox's leased working copy; without a lease, sign-in stays local to the sandbox. `status` reports local authentication. Sign-ins are leased through the Factory Backend, and the CLI never receives a credential. See [Claude Sign-ins](ai-tooling.md#claude-sign-ins) for dashboard login and [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md) for the lease rules.
 
 ## Project Store CLI Utilities (`env/`)
 
@@ -204,7 +234,7 @@ modal-sandbox projects import
 
 `migrate-manifests` replaces each `app-template` entry with one entry for every feature that template release contained (`web`, `styling`, `auth`, `database`, `mobile` and `agent-skills` for `1.0.0`), derived from the release's immutable `app-template/v<version>` tag tree in the factory repository, so the tag must be present locally (`git fetch --tags`). Each new entry keeps the old entry's `verified_commit` and takes the release version. It writes one conditional update per project, leaves every other entry and every project without an `app-template` entry untouched, never overwrites an existing entry of the same id, and is a no-op when repeated. `--dry-run` shows what would change.
 
-`connect` requires `GH_ORG_NAME` and a GitHub repository-write token (`GH_TOKEN` or `--token`). Existing project names are bare repository names in that organization. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
+`connect` requires the organization and GitHub repository-write access: on a Factory Host these come from the **GitHub Organization Connection** (a short-lived installation token), while direct contributor CLI use accepts `GH_ORG_NAME` and a token via `GH_TOKEN`/`--token`. Existing project names are bare repository names in that organization. Retry receipts live under `$XDG_STATE_HOME/software-factory/project-retries/` (default `~/.local/state/software-factory/project-retries/`) and contain no GitHub token. App Template retry verifies that the default branch still points to the checked commit; rerun verification if it changed.
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
@@ -298,7 +328,7 @@ Move the project's own content (for example an extra compose service) into a fil
 
 #### `projects verify`
 
-`verify <repo> [feature...]` checks a merged project and then records its features ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 5, [ADR 0135](../adr/0135-app-template-as-separately-versioned-factory-features.md) decisions 2 and 4). Its preflight reads and decrypts an existing `staging.env` before checkout and the gate; no file yet is allowed through preflight and is reported if needed at deploy. The gate installs from the lockfile, type-checks and makes a production build; it does not run project tests. The Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md); the report shows `clean-room SKIPPED frozen (ADR 0144 amendment)`. Docker is not required. For a project linked to [Vercel hosting](../adr/0196-vercel-hosting-deploys-only-when-requested.md), `verify` needs GitHub access but not the Factory Host's deploy credentials, and steps 7 and 8 are reported as skipped because deployment is requested from the Factory Dashboard. Otherwise it needs the Factory Host's deploy credentials and may run on the operator's machine, the Factory Host, or in a sandbox launched for the factory repository. Project sandboxes are refused. Preflight fails at once for missing deploy credentials; when an existing `staging.env` needs decryption, a missing Staging Key (`staging_age_private_key` / `STAGING_AGE_PRIVATE_KEY`) or unreadable file is reported before checkout. The repository must already be connected, and its `staging.env` should already hold the credentials of the resource-backed features (`projects provision`).
+`verify <repo> [feature...]` checks a merged project and then records its features ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 5, [ADR 0135](../adr/0135-app-template-as-separately-versioned-factory-features.md) decisions 2 and 4). Its preflight reads and decrypts an existing `staging.env` before checkout and the gate; no file yet is allowed through preflight and is reported if needed at deploy. The gate installs from the lockfile, type-checks and makes a production build; it does not run project tests. The Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md); the report shows `clean-room SKIPPED frozen (ADR 0144 amendment)`. Docker is not required. For a project linked to [Vercel hosting](../adr/0196-vercel-hosting-deploys-only-when-requested.md), `verify` needs GitHub access but not the Factory Host's deploy credentials, and steps 7 and 8 are reported as skipped because deployment is requested from the Factory Dashboard. Otherwise it needs the Factory Host's deploy credentials and may run on the Factory Host or in a factory-repository Development Sandbox through the Factory Host. Project sandboxes are refused. Preflight fails at once for missing deploy credentials; when an existing `staging.env` needs decryption, a missing Staging Key (`staging_age_private_key` / `STAGING_AGE_PRIVATE_KEY`) or unreadable file is reported before checkout. The repository must already be connected, and its `staging.env` should already hold the credentials of the resource-backed features (`projects provision`).
 
 It always works on the head of the repository's default branch, takes no branch or commit argument, and records that commit. The stages run in this order, and the first failure stops the run:
 
@@ -544,9 +574,9 @@ modal-sandbox t3-usage prune --days 92
 
 ## Factory Host SSH Key and Credentials Check (`modal-sandbox host`, `modal-sandbox doctor`)
 
-Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine and sandbox then gets the pin from the Central Config Store.
+Every SSH command to the Factory Host (`deploy-app`, `projects verify`, `infra deploy` and the other `infra` subcommands, the admin-token sync, Host Ingress) checks the host's key strictly against a **Pinned Host Key** ([ADR 0143](../adr/0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md)). Pin it once; every machine then gets the pin from the Factory Config Store on the Factory Host (ADR 0211).
 
-Deployment Backend jobs and explicit recovery use the Factory Host key carried in their immutable configuration snapshot. `deployment refresh-config` reads the pin from the local copy or Central Config Store; jobs use strict verification and fail without changing the pin if the host key differs.
+Deployment Backend jobs and explicit recovery use the Factory Host key carried in their immutable configuration snapshot. `deployment refresh-config` reads the pin from the local copy or the Factory Config Store; jobs use strict verification and fail without changing the pin if the host key differs.
 
 ### `modal-sandbox host pin`
 
@@ -558,18 +588,18 @@ modal-sandbox host pin
 modal-sandbox host pin --confirm SHA256:<fingerprint>
 ```
 
-It reads `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_PORT` and `RESOURCE_PLANE_SSH_USER` (the same settings as `infra deploy`), fetches the host's public keys with `ssh-keyscan` **without trusting them**, and prints each key's type and SHA256 fingerprint with the host and port (and the key currently pinned, if any). Compare a fingerprint with one you get another way, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host or the provider's console. Nothing is written until you confirm: type `yes` at the prompt (pins every key listed), or pass `--confirm SHA256:<fingerprint>`, which must equal a fingerprint fetched by that same run and pins that key only (repeat the flag for several keys). A fingerprint that was not just fetched writes nothing.
+It reads `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_PORT` and `FACTORY_HOST_SSH_USER` (the same settings as `infra deploy`; legacy `RESOURCE_PLANE_SSH_*` names remain aliases during migration), fetches the host's public keys with `ssh-keyscan` **without trusting them**, and prints each key's type and SHA256 fingerprint with the host and port (and the key currently pinned, if any). Compare a fingerprint with one you get another way, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host or the provider's console. Nothing is written until you confirm: type `yes` at the prompt (pins every key listed), or pass `--confirm SHA256:<fingerprint>`, which must equal a fingerprint fetched by that same run and pins that key only (repeat the flag for several keys). A fingerprint that was not just fetched writes nothing.
 
-On confirmation it stores the public key lines in the Central Config Store at `factory-host/known_hosts` (conditional write; only this host's lines change) and copies them to `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`, mode `0600` in a `0700` directory). It needs `GH_TOKEN` and `GH_ORG_NAME`; if the store cannot be reached it says so and writes nothing. Only public keys are stored.
+On confirmation it writes the public key lines to `$XDG_CONFIG_HOME/software-factory/known_hosts` (else `~/.config/software-factory/known_hosts`, mode `0600` in a `0700` directory) first, then stores them in the Factory Config Store on the Factory Host at `factory-host/known_hosts` (conditional write; only this host's lines change) when that store is reachable. From a machine that is not the Factory Host, the store is reached with `MODAL_SANDBOX_ENDPOINT_URL` or `APPS_BASE_DOMAIN` and the operator login, `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`. If the store cannot be reached, the pin stays on this machine, the command says so, and running it again stores the pin. Only public keys are stored.
 
-`modal-sandbox deployment refresh-config` also requires this pin. It copies the configured Factory Host's lines into the Deployment Backend snapshot from the local pin or Central Config Store, and fails with `modal-sandbox host pin` guidance when neither has a pin. Each deployment job checks SSH strictly against its snapshot and never refreshes a changed key.
+`modal-sandbox deployment refresh-config` also requires this pin. It copies the configured Factory Host's lines into the Deployment Backend snapshot from the local pin or the Factory Config Store, and fails with `modal-sandbox host pin` guidance when neither has a pin. Each deployment job checks SSH strictly against its snapshot and never refreshes a changed key.
 
 - **`--confirm SHA256:<fingerprint>`**: confirm without a prompt. May be repeated.
 - **`--timeout SECONDS`**: key scan timeout (default 10).
 
 Exit status: `0` pinned (or already pinned), `1` refused or failed, `2` not interactive and no `--confirm` given.
 
-**First time on a new machine or sandbox**: nothing needs pinning again if the key is already in the store. The first SSH command copies it to the machine (needs `GH_TOKEN` and `GH_ORG_NAME`). If no one has pinned it yet, the command stops before connecting and names `modal-sandbox host pin`. If the host key changed (the host was rebuilt, or someone is intercepting the connection), the command stops with a message saying so and does **not** refresh the pin; check the new fingerprint another way, then run `modal-sandbox host pin` again.
+**First time on a new machine or sandbox**: nothing needs pinning again if the key is already in the Factory Config Store. The first SSH command copies it to the machine (needs the Factory Host address and the operator login, `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`). A factory-repository sandbox receives the pin at launch instead, and a project sandbox has no access to the store. If no one has pinned it yet, the command stops before connecting and names `modal-sandbox host pin`. If the host key changed (the host was rebuilt, or someone is intercepting the connection), the command stops with a message saying so and does **not** refresh the pin; check the new fingerprint another way, then run `modal-sandbox host pin` again.
 
 ### `modal-sandbox doctor credentials`
 
@@ -624,7 +654,7 @@ Keep the old Age key in Host Configuration throughout the rollback window. The m
 
 ## Factory Reservations (`modal-sandbox reservation`)
 
-A Factory Reservation holds the Live Factory, the Staging Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so every operator machine and factory sandbox with Factory Host SSH access sees the same reservations. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md).
+A Factory Reservation holds the Live Factory, the Staging Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so the Factory Host and every factory-repository Development Sandbox with Factory Host SSH access see the same reservations. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md).
 
 | Command | Purpose |
 | :--- | :--- |
@@ -640,8 +670,8 @@ The commands below reserve automatically for their own duration. A session reser
 
 | Scope | Commands |
 | :--- | :--- |
-| `live` | `infra dashboard`; `state migrate`, `import-decisions`, and `restore` on the Live Factory database; Deployment Backend `dashboard` jobs; `deployment recover dashboard`. |
-| `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Staging database. |
+| `live` | `infra dashboard`; `state migrate`, `import-decisions`, and `restore` on the Live Factory database; Deployment Backend `dashboard` (Core Factory Stack) jobs; `deployment recover dashboard`. |
+| `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Staging database; Deployment Backend `staging` jobs; `deployment recover staging`. |
 | `host` | `infra deploy`, `deployer`, `caddy` (including `caddy restore`), `deployment-backend`, and `t3-host`; `deployment restore` and `import`; Deployment Backend `resources` jobs; `deployment recover resources`. |
 
 Backups, status, logs, docs deployments, sandbox launches, and a Local Factory database take no reservation.
@@ -652,10 +682,18 @@ Not yet guarded: Factory Backend web routes (settings import, Credentials Transf
 
 Set up a clean VPS in this order. **Enforced** means the command refuses or fails without the earlier step. **Documented** means the docs require the step and the code does not check it.
 
-Before step 1, prepare the host and `.env`. No `infra` command installs these:
+### Consumer path: Official Release
 
-- Docker Engine and Docker Compose V2 are installed and usable by `RESOURCE_PLANE_SSH_USER`. `infra` commands check for Docker and do not install it.
-- Root `.env` sets `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_KEY`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `GH_ORG_NAME`, `GH_TOKEN`, and `APPS_BASE_DOMAIN`. Step 3 also needs `CLOUDFLARE_DNS_API_TOKEN`.
+For a new consumer Factory Host, run `modal-sandbox onboard` from the operator computer. The loopback wizard verifies and extracts the chosen Official Release, then runs steps 1–5 below in order with `FACTORY_DEPLOYMENT_CHANNEL=official-release` and GitHub/GHCR credential variables scrubbed; the optional `t3-host` step 6 remains separate. No root `.env` GitHub token, organization, GHCR credential, registry login, or GitHub App for deployment is needed.
+
+The host must have Docker Engine and Docker Compose V2 installed and usable by the SSH user; the Factory Host SSH private key path must exist on the operator computer; and the operator supplies the SSH target, App Base Domain, dashboard login, and optional Cloudflare DNS API token in the wizard. After the dashboard is reachable, connect the runtime **GitHub Organization Connection** and Provider Sign-ins under **Factory Settings**.
+
+### Contributor path: Source Deployment Mode
+
+In the default Source Deployment Mode (`FACTORY_DEPLOYMENT_CHANNEL=source` or unset), before step 1 prepare the host and root `.env`. No `infra` command installs these:
+
+- Docker Engine and Docker Compose V2 are installed and usable by `FACTORY_HOST_SSH_USER`. `infra` commands check for Docker and do not install it.
+- Root `.env` sets `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`, `FACTORY_HOST_SSH_KEY`, `WEB_UI_USERNAME`, `WEB_UI_PASSWORD`, `APPS_BASE_DOMAIN`, and the deployment credentials `GH_ORG_NAME` and `GH_TOKEN` (plus `GHCR_TOKEN`/`GHCR_USERNAME` for private images). These deployment credentials stay in `.env` for deployment workers and are never runtime Connections or sandbox launch variables. Step 3 also needs `CLOUDFLARE_DNS_API_TOKEN`.
 - The Factory Host key is pinned with `modal-sandbox host pin`, then confirmed with `modal-sandbox host pin --confirm SHA256:<fingerprint>`.
 
 Then, in order:
@@ -669,11 +707,13 @@ Then, in order:
 
 Steps 4 to 6 do not depend on each other. Hosted apps (`deploy-app`, `create-app --deploy`) come after step 3, and databases and buckets (`create-db`, `create-s3`) come after step 2.
 
+Fresh-host commissioning remains CLI-bootstrapped before either **Deploy Core Factory Stack** or **Deploy Core Deployment Stack** is available: a consumer uses `modal-sandbox onboard` for Official Release Consumer Deployment Mode, while Source Deployment Mode additionally prepares Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env` deployment credentials.
+
 Do not run `infra deploy` or `infra caddy` before step 1. On a host without the Deployment Backend they are refused, because the ledger they must reserve does not exist yet.
 
 ## Resource Plane & VPS Infrastructure Deployment
 
-Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `dashboards`, `deployer`, `deployment-backend`, `t3-host`, and `caddy`). All `infra` subcommands read `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`, `RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` from the root `.env` or environment and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
+Running bare `modal-sandbox infra` prints help for its explicit subcommands (`deploy`, `dashboard`, `dashboards`, `deployer`, `deployment-backend`, `t3-host`, and `caddy`). All `infra` subcommands read `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`, `FACTORY_HOST_SSH_PORT`, and `FACTORY_HOST_SSH_KEY` from the root `.env` or environment (legacy `RESOURCE_PLANE_SSH_*` and `DEPLOYMENT_HOST_SSH_*` names remain compatibility aliases) and target canonical `/opt/*` VPS directories. By default, image-based deploys pull prebuilt `:sha-<commit>` GHCR images (building on demand via `.github/workflows/images.yml` when absent); pass `--local-build` to upload local sources and build Docker images directly on the VPS instead.
 
 ### `modal-sandbox infra deploy`
 Automates turnkey deployment of the persistent **Resource Plane** (PostgreSQL 16, SeaweedFS S3 object storage, and the **Resources Dashboard**) to `/opt/resource-plane` on a remote Linux VPS over SSH.
@@ -700,7 +740,7 @@ modal-sandbox infra deploy --local-build
 | `--commit` | string | local `HEAD` | Deploy Resource Plane image for a specific Git commit SHA. |
 
 ### `modal-sandbox infra dashboard`
-Deploys **Factory Backend** (`factory-backend:8000` with SQLite `.data/factory.db`) and **Factory Dashboard** (`sandbox-dashboard-web:3000`) to `/opt/sandbox-dashboard` on the VPS using `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (default `factory-backend:8000`), and Cloudflare DNS-01 configuration from `.env`. Each deploy records `NEXT_PUBLIC_DASHBOARD_COMMIT`, pulls `:sha-<commit>` GHCR images (or uploads sources and builds on the VPS with `--local-build`, preserving `.data/`), configures Caddy apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/claude/profiles`, `/api/codex-admin/sandbox/{reserve,bind,release}`, `/api/claude-admin/sandbox/{reserve,bind,release}`, and `/api/internal/maintenance/*` to `factory-backend:8000` alongside `https://resources.<APPS_BASE_DOMAIN>` and the authenticated `https://api.<APPS_BASE_DOMAIN>` host API origin), and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
+Deploys **Factory Backend** (`factory-backend:8000` with SQLite `.data/factory.db`) and **Factory Dashboard** (`sandbox-dashboard-web:3000`) to `/opt/sandbox-dashboard` on the VPS using `FACTORY_HOST_SSH_*`, `APPS_BASE_DOMAIN`, `SANDBOX_DASHBOARD_UPSTREAM` (default `factory-backend:8000`), and Cloudflare DNS-01 configuration from `.env`. Each deploy records `NEXT_PUBLIC_DASHBOARD_COMMIT`, pulls `:sha-<commit>` GHCR images (or uploads sources and builds on the VPS with `--local-build`, preserving `.data/`), configures Caddy apex routing on `https://<APPS_BASE_DOMAIN>` (routing `/launch`, `/snapshot`, `/health`, `/api/version`, `/api/sign-ins/sandbox/*`, and `/api/internal/maintenance/*` to `factory-backend:8000` alongside `https://resources.<APPS_BASE_DOMAIN>` and the authenticated `https://api.<APPS_BASE_DOMAIN>` host API origin), and cleans up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
 # Pull prebuilt GHCR images and deploy /opt/sandbox-dashboard (https://<APPS_BASE_DOMAIN>)
@@ -716,7 +756,7 @@ modal-sandbox infra dashboard --staging --local-build
 modal-sandbox infra dashboard --staging --down
 ```
 
-`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--with-testing-worker` starts the opt-in testing worker; `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md).
+`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--with-testing-worker` starts the opt-in testing worker; `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md). The Deployment Dashboard's **Deploy Staging Factory** card runs the same stack path through the Deployment Backend from the latest `main` commit, with an opt-in **Include Testing Worker** box ([ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md)).
 
 #### `infra dashboard` Options
 
@@ -731,7 +771,7 @@ modal-sandbox infra dashboard --staging --down
 
 ### `modal-sandbox infra deployer`
 
-Requires `DEPLOYMENT_BACKEND_URL` pointing to the independently bootstrapped Factory Host Deployment Backend (`http://deployment-backend-api:8000` inside the shared Docker network). See [deployment setup and recovery](deployment-backend.md). The web button deploys Factory Backend before Factory Dashboard; the CLI subcommand here updates only the deployment console itself.
+Requires `DEPLOYMENT_BACKEND_URL` pointing to the independently bootstrapped Factory Host Deployment Backend (`http://deployment-backend-api:8000` inside the shared Docker network). See [deployment setup and recovery](deployment-backend.md). **Deploy Core Factory Stack** does not update the Deployment Dashboard; the **Deploy Core Deployment Stack** action in the Factory Dashboard's **Factory Settings → Deployment** section updates the host Deployment Dashboard fallback together with Deployment Backend, and this CLI subcommand updates only the deployment console itself.
 Deploys the standalone Next.js **Deployment Dashboard** (`dashboard-deployer/`) to `/opt/dashboard-deployer` (`dashboard-deployer-web:3000`) on the VPS, pulling its GHCR image (or building on the VPS with `--local-build`), wiring `https://deploy.<APPS_BASE_DOMAIN>` through `/opt/caddy/conf/apps/dashboard-deployer.caddy`, and cleaning up any legacy `/opt/sandbox-dashboard-staging` stack or Caddy route.
 
 ```bash
@@ -753,7 +793,7 @@ modal-sandbox infra deployer --local-build
 
 ### `modal-sandbox infra dashboards`
 
-Submits both Vercel-hosted Factory dashboards at one pinned commit, records an existing production release, refreshes the saved release, or reads it. Set `FACTORY_DASHBOARD_VERCEL_PROJECT_ID` and `FACTORY_DEPLOYER_VERCEL_PROJECT_ID` to the two Vercel project IDs first. The projects are deliberately **not** connected to GitHub, so a release needs no GitHub Login Connection and no Vercel GitHub app ([ADR 0203](../adr/0203-vercel-dashboards-deploy-through-the-vercel-cli.md)).
+Submits both Vercel-hosted Factory dashboards at one pinned commit, records an existing production release, refreshes the saved release, or reads it. Set `FACTORY_DASHBOARD_VERCEL_PROJECT_ID` and `FACTORY_DEPLOYER_VERCEL_PROJECT_ID` to the two Vercel project IDs first; the Core Factory Stack job releases the Factory Dashboard project (`dashboard` kind) automatically, and the Core Deployment Stack action releases the Deployment Dashboard project (`deployer` kind) automatically, each through the verified Factory Backend after verifying its host stack. The projects are deliberately **not** connected to GitHub, so a release needs no GitHub Login Connection and no Vercel GitHub app ([ADR 0203](../adr/0203-vercel-dashboards-deploy-through-the-vercel-cli.md)).
 
 `--deploy --commit <40-character-commit>` validates the full commit, writes `NEXT_PUBLIC_DASHBOARD_COMMIT` to both projects, exports the exact commit with `git archive` into an empty temporary tree, and runs `vercel deploy --prod --yes --no-wait --json --project <project-id> --build-env NEXT_PUBLIC_DASHBOARD_COMMIT=<commit> --meta factoryCommit=<commit>` for each project, adding `--scope <team>` when the saved connection names a team. The tree contains tracked files only: no `.env`, `.secrets`, untracked file, dependency directory, or local build output. The token is read from the saved connection and passed as `VERCEL_TOKEN` in the child environment, never in argv. The CLI resolves from `vercel` on `PATH`, then `npx --yes vercel`; set `VERCEL_CLI` to an exact command to override both. The command saves one release record with both deployment ids, URLs, and the commit; it does not wait for readiness.
 
@@ -772,14 +812,14 @@ Set each Vercel project's **Root Directory** to `dashboard/apps/web` and `dashbo
 
 ### `modal-sandbox infra deployment-backend`
 
-Installs or upgrades the independent private Deployment Backend stack at `/opt/deployment-backend`. Uses the existing `RESOURCE_PLANE_SSH_*` connection settings and shared `WEB_UI_*` authentication from root `.env`. API and worker images are pinned to one full source revision; application image builds continue in GitHub Actions. Bootstrap leaves execution disabled until configuration and any imported state have been verified. On a fresh Factory Host it also creates the shared `dbhost-network` when it is missing, so it is the first step of the [Fresh Factory Host order](#fresh-factory-host-order).
+Installs or upgrades the independent private Deployment Backend stack at `/opt/deployment-backend`. Uses the existing `FACTORY_HOST_SSH_*` connection settings and shared `WEB_UI_*` authentication from root `.env`. API and worker images are pinned to one full source revision; application image builds continue in GitHub Actions. Bootstrap leaves execution disabled until configuration and any imported state have been verified. On a fresh Factory Host it also creates the shared `dbhost-network` when it is missing, so it is the first step of the [Fresh Factory Host order](#fresh-factory-host-order).
 
 ```bash
 modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>
 modal-sandbox infra deployment-backend upgrade --commit <40-character-commit>
 ```
 
-Options: `--host`, `--user`, `--port`, and `--key` override SSH settings; `--commit` selects the image/source revision. Actions are `bootstrap`, `deploy`, and `upgrade`. Upgrade refuses active deployment execution or maintenance.
+Options: `--host`, `--user`, `--port`, and `--key` override SSH settings; `--commit` selects the image/source revision. Actions are `bootstrap`, `deploy`, and `upgrade`. Upgrade refuses active deployment execution or maintenance. Routine upgrades run through **Factory Settings → Deployment → Deploy Core Deployment Stack** in the Factory Dashboard ([ADR 0215](../adr/0215-one-click-deploys-the-whole-factory-stack.md)); this command, `modal-sandbox infra dashboard`, and `modal-sandbox infra deployer` remain for first installation and recovery. Fresh-host commissioning is CLI-bootstrapped before either button is available.
 
 ### `modal-sandbox infra t3-host`
 
@@ -805,7 +845,7 @@ Operates the independent Deployment Backend over SSH. Global `--host`, `--user`,
 | `backup <archive> --recipient <age-recipient>` | Save encrypted state and configuration outside the Factory Host. |
 | `restore <archive> --identity <identity-file>` | Validate and restore a backup, leaving execution disabled. |
 | `import <archive> --env-file <file>` | Import verified migration state and activate the new host configuration; execution remains disabled. |
-| `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, or docs job after inspecting target state. |
+| `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, docs, or staging job after inspecting target state. Staging takes `finalized` or `failed`. |
 | `export-modal --output <archive> --recipient <recipient> --identity <file>` | Export drained legacy Modal deployment history and actual configuration snapshot contents, encrypted for migration. |
 
 See [deployment operations](deployment-backend.md) for fencing the old controller, backup/restore rehearsal, supported recovery outcomes, and verified cutover. This runtime has no public hostname; local development uses an SSH tunnel to `127.0.0.1:18001`.
@@ -927,14 +967,14 @@ modal-sandbox create-app my-app --github --provision-db
 | `--base-domain` | string | `APPS_BASE_DOMAIN` | Override `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--skip-migrate` | flag | `False` | Skip the compose `migrate` service when used with `--deploy`; the deploy prints that it skipped. |
 
-`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck and build checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and staging health from the operator machine, Factory Host, or a sandbox launched for the factory repository; project sandboxes are refused. Verification does not run project tests, the Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md), and Docker is no longer required. `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
+`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck and build checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and staging health on the Factory Host or from a factory-repository Development Sandbox through the Factory Host; project sandboxes are refused. Verification does not run project tests, the Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md), and Docker is no longer required. `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
 
 ---
 
 ## Deploying Hosted Apps (`deploy-app`)
 
 ### `deploy-app` / `modal-sandbox deploy-app`
-Deploys a GitHub repository from the host workstation over SSH (`RESOURCE_PLANE_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` through the Host Overlay, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy. By default it pulls the GHCR image for the selected branch's head commit; `--build-on-host` selects the explicit host-build fallback. Run `modal-sandbox projects sync` to install the factory-owned image workflow. The owner defaults to `GH_ORG_NAME`; deployments require `--repo`.
+Deploys a GitHub repository from the host workstation over SSH (`FACTORY_HOST_SSH_KEY`) to `/root/<repo-name>` on the Resource Plane VPS, runs its container on `dbhost-network` through the Host Overlay, and exposes `https://<repo-name>.<APPS_BASE_DOMAIN>` through Caddy. By default it pulls the GHCR image for the selected branch's head commit; `--build-on-host` selects the explicit host-build fallback. Run `modal-sandbox projects sync` to install the factory-owned image workflow. The owner defaults to `GH_ORG_NAME`; deployments require `--repo`.
 
 ```bash
 # Deploy a pushed repository and its selected branch
@@ -973,13 +1013,13 @@ deploy-app down my-app --purge
 | `--purge` | `False` | With teardown, also remove the remote app directory and ownership record. |
 | `--sync` | `False` | Back up Caddy configuration to Central Config Store (`config/caddy/<profile>/`) after route updates. |
 | `--profile` | `CADDY_STORE_PROFILE` / `default` | Host Ingress Proxy configuration profile folder under `caddy/`, rather than a Modal Profile. |
-| `--host`, `--user`, `--port`, `--key` | `RESOURCE_PLANE_SSH_*` | VPS connection overrides; explicit private key required. |
+| `--host`, `--user`, `--port`, `--key` | `FACTORY_HOST_SSH_*` | VPS connection overrides; explicit private key required. |
 
 Run from the deployment host. A sandbox developer can push code and environment files, then use `deploy-app --repo owner/name` on that host. See [application deployment](applications.md) for prerequisites, ownership checks, and failure recovery.
 
 ## Host Ingress Management (`modal-sandbox infra caddy`)
 
-Reads `RESOURCE_PLANE_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` from `.env` and manages `/opt/caddy`. Passing `--domain` writes `/opt/caddy/conf/sites/resource-plane.caddy` explicitly (scheme/path stripped; never inferred from `RESOURCE_PLANE_DOMAIN`).
+Reads `FACTORY_HOST_SSH_*`, `APPS_BASE_DOMAIN`, and `CLOUDFLARE_DNS_API_TOKEN` from `.env` and manages `/opt/caddy`. Passing `--domain` writes `/opt/caddy/conf/sites/resource-plane.caddy` explicitly (scheme/path stripped; never inferred from `RESOURCE_PLANE_DOMAIN`).
 
 ```bash
 modal-sandbox infra caddy --bootstrap --domain resources.example.com

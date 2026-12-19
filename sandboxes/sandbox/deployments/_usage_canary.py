@@ -3,7 +3,8 @@
 Caddy routes `/api/t3-usage/*` directly to the Factory Backend because sandboxes authenticate
 with a writer-scoped Bearer token, not the dashboard's Basic Auth. A deployment can otherwise
 succeed while that route is stale: the same request reaches the Next.js dashboard instead and
-gets 401 before any usage write can land. This canary uses only public URL requests and the
+gets 401 before any usage write can land. Callers pass the Factory Host API origin that sandboxes
+use; a Vercel-hosted apex refuses these routes by design. This canary uses only public URL requests and the
 existing management/token and upload contracts, so a routing regression fails the deployment.
 """
 

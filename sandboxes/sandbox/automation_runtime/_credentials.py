@@ -1,12 +1,11 @@
-"""Stage task-scoped Provider credentials into an isolated T3 state directory."""
+"""Stage task-scoped Provider Sign-ins into an isolated T3 state directory, and settle the leases behind them."""
 from __future__ import annotations
 
 import hashlib
 import json
 import os
-import re
 import tempfile
-from contextlib import ExitStack
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -15,29 +14,35 @@ from sandbox.agent_config._compiler import (
     CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, OPENCODE_PATH, T3_DEFAULTS_PATH,
     compile_files,
 )
-from sandbox.providers import host_signin_files, with_automation
+from sandbox.providers import sign_in_blob_names, with_automation
+from sandbox.sign_in_consumers import UNCONFIRMED, live_leases, release_all
+from sandbox.sign_in_consumers import hold_all as hold_leases
+from sandbox.sign_ins import Lease, NoSignInAvailable, SignIns
 
-_FILES = host_signin_files()
+from ._run_leases import (
+    CONSUMER_KIND, UNAVAILABLE_TEXT, WAITABLE_REASONS, RunLeases, Selection, SignInWait,
+    acquire, selection_key, signs_for,
+)
+from ._run_leases import required_waits as required_waits  # re-exported: the wait check gates these credentials too
+from ._run_leases import get_field as _get
+from ._run_leases import selections as _selections
+
+RUN_DEFAULT_FILES = {
+    path: Path("agent-defaults") / path.lstrip("/")
+    for path in (CODEX_PATH, CLAUDE_PATH, CLAUDE_SETTINGS_PATH, OPENCODE_PATH)
+}
 _PROVIDER = {row.id: row.automation.binary for row in with_automation()}
 _T3_DRIVER = {row.id: row.automation.driver for row in with_automation()}
 # Every automation driver except Codex's, which _base_settings disables under its own key and each
 # Codex instance re-enables; then the T3 drivers Factory never uses.
 _DISABLED = tuple(row.automation.driver for row in with_automation() if row.id != "codex") + (
     "cursor", "grok", "fx", "kiro", "muse", "pi")
-RUN_DEFAULT_FILES = {
-    path: Path("agent-defaults") / path.lstrip("/")
-    for path in (CODEX_PATH, CLAUDE_PATH, CLAUDE_SETTINGS_PATH, OPENCODE_PATH)
-}
-_OPENCODE_SIGN_IN_ID = "opencode"
+_OPENCODE_INSTANCE_ID = "opencode"
 _USAGE_DRIVERS = ("claudeAgent", "codex")
 
 
 class OrchestrationSpecUnavailable(RuntimeError):
     """The Factory Backend could not provide the effective run defaults."""
-
-
-def _get(value, name, default=None):
-    return value.get(name, default) if isinstance(value, dict) else getattr(value, name, default)
 
 
 def _json_bytes(value: Any) -> bytes:
@@ -50,102 +55,182 @@ def _safe_id(value: str) -> bool:
 
 
 class RuntimeCredentials:
-    """Lease host Sign-ins and materialize only the task's available selections.
+    """Lease the Factory Host Sign-ins a run uses and materialize only the task's available selections.
 
-    ``save`` must be called after the container has stopped or been quiesced. State is
-    deliberately retained on exit so interrupted runs can be recovered.
+    ``save`` or ``settle`` must follow the runtime's stop. Leases are never dropped: on exit a saved or shared
+    lease is released, and any other unsettled exclusive lease is held. State is retained on exit so an
+    interrupted run can be recovered.
     """
 
-    def __init__(self, factory_store, task, run_id, state_directory: Path, ttl_seconds: int, run=None):
+    def __init__(self, factory_store, task, run_id, state_directory: Path, ttl_seconds: int, run=None, *,
+                 recovering: bool = False, clock=time.time):
         self.factory_store = factory_store
         self.task = task
         self.run_id = str(run_id)
         self.state_directory = Path(state_directory).resolve()
         self.ttl_seconds = int(ttl_seconds)
-        self.unavailable: list[dict[str, str]] = []
-        self._leases: dict[tuple[str, str], Any] = {}
-        self._antigravity: dict[str, tuple[Any, Any, Any]] = {}
-        self._opencode: dict[str, str] = {}
-        self._resolved: dict[tuple[str, str], str] = {}
-        self._quota_keys: dict[tuple[str, str], str] = {}
-        self.exhausted_quotas: set[tuple[str, str]] = set()
-        self._stack = ExitStack()
-        self._entered = False
         self.run = run
-        self._selections = list(_get(task, "models", []) or [])
-        for role in ("orchestrator", "subagent"):
-            selected = _get(run, role) if run is not None else None
-            if selected is not None and selected not in self._selections:
-                self._selections.append(selected)
+        self.recovering = recovering
+        self.unavailable: list[dict[str, Any]] = []
+        self.exhausted_quotas: set[tuple[str, str]] = set()
+        self._clock = clock
+        self._leases = RunLeases()
+        self._instances: dict[tuple[str, str], str] = {}
+        self._quota: dict[tuple[str, str], str] = {}
+        self._quiesced = False
+        self._signs: SignIns | None = None
+        self._t3_defaults: dict[str, Any] = {}
+
+    @property
+    def signs(self) -> SignIns:
+        if self._signs is None:
+            self._signs = signs_for(self.factory_store)
+        return self._signs
+
+    @property
+    def quiesced(self) -> bool:
+        """True once the runtime has been stopped and its leases are settled, held, or left to the exit path."""
+        return self._quiesced
 
     def __enter__(self):
-        self._entered = True
         try:
             self.state_directory.mkdir(parents=True, exist_ok=True, mode=0o700)
             self._secure_dir(self.state_directory)
             settings = self._base_settings()
-            for entry in self._selections:
-                provider = _get(entry, "provider")
-                sign_in_id = _get(entry, "sign_in_id")
-                if provider not in _PROVIDER or not isinstance(sign_in_id, str) or not sign_in_id:
-                    self._mark_unavailable(entry, "Invalid saved Sign-in selection")
-                    continue
-                try:
-                    if not _safe_id(sign_in_id):
-                        raise ValueError("Invalid Sign-in identifier")
-                    instance_id = self._prepare_entry(provider, sign_in_id)
-                    self._resolved[(provider, sign_in_id)] = instance_id
-                except Exception:
-                    self._mark_unavailable(entry, "Saved Sign-in is unavailable")
-                    continue
-                settings["providerInstances"][instance_id] = self._instance_config(provider, instance_id, sign_in_id)
-            selected = _get(self.run, "subagent") if self.run is not None else None
-            run_instance_id = None
-            if selected is not None:
-                run_instance_id = self._resolved.get(
-                    (_get(selected, "provider"), _get(selected, "sign_in_id"))
-                )
-            self._stage_agent_defaults(run_instance_id)
+            live = self._live_leases()
+            for entry, required in _selections(self.task, self.run):
+                self._open_selection(settings, entry, required, live)
+            for state, lease in live:  # this run's leftovers that no selection uses: nothing runs on them
+                if state == "active":
+                    release_all([lease])
+            self._stage_agent_defaults(self._instance_for(_get(self.run, "subagent")))
             settings.update(self._t3_defaults)
             self._write_json(self.state_directory / "t3" / "userdata" / "settings.json", settings)
             self.exhausted_quotas = self._known_exhausted_quotas()
             return self
         except Exception:
-            self._stack.close()
-            self._entered = False
+            self._leases.abort()
             raise
+
+    def _open_selection(self, settings, entry, required, live) -> None:
+        provider = _get(entry, "provider")
+        sign_in_id = _get(entry, "sign_in_id")
+        if provider not in _PROVIDER or (sign_in_id is not None and not _safe_text(sign_in_id)):
+            self._mark_unavailable(entry, "Invalid saved Sign-in selection")
+            return
+        try:
+            item = acquire(self.signs, run_id=self.run_id, provider=provider, selection=sign_in_id,
+                           ttl_seconds=self._remaining(), live=live)
+        except NoSignInAvailable as exc:
+            if required and exc.reason in WAITABLE_REASONS:
+                raise SignInWait(provider, exc.reason) from None
+            self._mark_unavailable(entry, UNAVAILABLE_TEXT.get(exc.reason, "No eligible Sign-in is available"))
+            return
+        self._leases.items.append(item)
+        try:
+            instance_id = self._stage(item)
+        except Exception:  # noqa: BLE001 - an unusable saved credential is unavailable, never substituted
+            self._drop(item)
+            self._mark_unavailable(entry, "Saved Sign-in is unavailable")
+            return
+        self._instances[(provider, item.key)] = instance_id
+        identity = item.lease.identity or item.lease.sign_in_id
+        self._quota[(provider, item.key)] = str(identity).strip().lower()
+        settings["providerInstances"][instance_id] = self._instance_config(provider, instance_id, item.lease.sign_in_id)
+
+    def _drop(self, item: Selection) -> None:
+        """Give back a lease this run just took and cannot use. A reattached lease may still have a live runtime."""
+        if not item.reattached:
+            release_all([item.lease])
+            item.settled = True
+
+    def _live_leases(self) -> list[tuple[str, Lease]]:
+        if not self.recovering:
+            return []
+        rows = live_leases(self.signs, consumer_kind=CONSUMER_KIND, external_ref=self.run_id)
+        # A shared lease carries no blobs and is never reattached: release it and lease the Sign-in afresh.
+        release_all([lease for _, lease in rows if lease.sharing != "exclusive"])
+        return [(state, lease) for state, lease in rows if lease.sharing == "exclusive"]
+
+    def _remaining(self) -> int:
+        """Seconds left until the run's deadline, or the ttl given when the run has no deadline yet."""
+        deadline = _get(self.run, "deadline_at") if self.run is not None else None
+        if not deadline:
+            return self.ttl_seconds
+        return max(1, int(datetime.fromisoformat(str(deadline)).timestamp() - self._clock()))
+
+    def _instance_for(self, entry) -> str | None:
+        if entry is None:
+            return None
+        return self._instances.get((_get(entry, "provider"), selection_key(_get(entry, "sign_in_id"))))
 
     def __exit__(self, *_):
         # Releasing reservations never removes staged data: recovery needs its state.
-        self._stack.close()
-        self._entered = False
+        self._leases.close()
+        self._quiesced = True
 
     def retain_reservations(self):
-        """Keep durable reservations until explicit recovery confirms termination."""
-        for lease in self._leases.values():
-            lease.release_allowed = False
-            lease.store.hold_reserved(lease.sign_in_id, lease.token)
+        """Keep the leases held after an unconfirmed stop, until an operator recovers them."""
+        self.hold_all(UNCONFIRMED)
+
+    def hold_all(self, reason: str) -> None:
+        """An unconfirmed stop or save: every unsettled lease is held, so no other consumer takes a credential."""
+        self._leases.hold(reason)
+        self._quiesced = True
+
+    def save(self) -> None:
+        """Persist the exclusive Sign-ins' rotations from the stopped runtime, renewing each lease for the run."""
+        failure = self._save_pending()
+        self._renew()
+        if failure is not None:
+            raise failure
+
+    def settle(self) -> None:
+        """The normal end of a runtime: save each exclusive Sign-in back, then release what is saved or shared."""
+        failure = self._save_pending()
+        self._renew()
+        self._leases.release_settled()
+        self._quiesced = True
+        if failure is not None:
+            raise failure
+
+    def _save_pending(self) -> Exception | None:
+        failure: Exception | None = None
+        for item in self._leases.unsettled():
+            if item.lease.sharing != "exclusive" or item.saved:
+                continue
+            try:
+                home = self.state_directory / "profiles" / item.lease.sign_in_id
+                files = {name: self._read_regular(home / name) for name in sign_in_blob_names(item.lease.provider)}
+                self._validate_auth(item.lease.provider, files)
+                item.lease.save(files)
+                item.saved = True
+            except Exception as exc:  # noqa: BLE001 - keep the lease rather than reuse a stale credential
+                hold_leases([item.lease], UNCONFIRMED)
+                item.settled = True
+                failure = failure or exc
+        return failure
+
+    def _renew(self) -> None:
+        for item in self._leases.unsettled():
+            if item.lease.sharing == "exclusive":
+                try:
+                    item.lease.renew(self._remaining())
+                except RuntimeError:  # a held lease cannot be renewed; it already waits for an operator
+                    pass
 
     def selection(self, entry) -> dict[str, Any]:
         provider = _get(entry, "provider")
-        sign_in_id = _get(entry, "sign_in_id")
-        if provider not in _PROVIDER or (provider, sign_in_id) not in self._active_keys():
+        instance = self._instance_for(entry) if provider in _PROVIDER else None
+        if instance is None:
             raise ValueError("Provider selection is unavailable")
-        result = {"instanceId": self._resolved[(provider, sign_in_id)], "model": _get(entry, "model")}
-        options = _get(entry, "options", {})
-        result["options"] = options
-        return result
+        return {"instanceId": instance, "model": _get(entry, "model"), "options": _get(entry, "options", {})}
 
     def quota_key(self, entry) -> tuple[str, str]:
         """Return the shared quota identity for an attempted or skipped Provider Sign-in."""
         provider = str(_get(entry, "provider") or "")
-        sign_in_id = str(_get(entry, "sign_in_id") or "")
-        return provider, self._quota_keys.get((provider, sign_in_id), sign_in_id)
-
-    def _active_keys(self):
-        return {(provider, sign_in_id) for provider, sign_in_id in self._leases} | {
-            ("antigravity", key) for key in self._antigravity
-        } | {("opencode", key) for key in self._opencode}
+        key = selection_key(_get(entry, "sign_in_id"))
+        return provider, self._quota.get((provider, key), key)
 
     def _known_exhausted_quotas(self) -> set[tuple[str, str]]:
         getter = getattr(self.factory_store, "get_quota_state", None)
@@ -177,87 +262,57 @@ class RuntimeCredentials:
                     exhausted.add((provider, candidate.strip().lower()))
         return exhausted
 
-    def _prepare_entry(self, provider, sign_in_id):
-        key = (provider, sign_in_id)
-        if provider == "opencode":
-            return self._prepare_opencode(sign_in_id)
-        if provider in _FILES:
-            if key not in self._leases:
-                from sandbox.host_signins import HostSignIns, HostSignInStore
-                database = getattr(self.factory_store, "database", None)
-                store = HostSignInStore(database if database is not None else str(self.factory_store.db_path))
-                service = HostSignIns(store)
-                cm = service.reserve(sign_in_id, self.run_id, self.ttl_seconds)
-                lease = self._stack.enter_context(cm)
-                if lease.provider != provider:
-                    raise ValueError("Sign-in provider does not match task")
-                record = store.get(sign_in_id)
-                account = (record or {}).get("account")
-                self._quota_keys[key] = account.strip().lower() if isinstance(account, str) and account.strip() else sign_in_id
-                self._stage_host_lease(lease)
-                self._leases[key] = lease
-            return "host-" + sign_in_id
-        return self._prepare_antigravity(sign_in_id)
+    def _stage(self, item: Selection) -> str:
+        if item.provider == "antigravity":
+            return self._stage_antigravity(item)
+        if item.provider == "opencode":
+            return self._stage_opencode(item)
+        self._stage_exclusive(item)
+        return "host-" + item.lease.sign_in_id
 
-    def _stage_host_lease(self, lease):
+    def _stage_exclusive(self, item: Selection) -> None:
+        lease = item.lease
         home = self.state_directory / "profiles" / lease.sign_in_id
         self._secure_dir(home)
-        if getattr(lease, "reattached", False) and all((home / name).exists() for name in _FILES[lease.provider]):
-            self._validate_auth(lease.provider, {name: self._read_regular(home / name) for name in _FILES[lease.provider]})
+        names = sign_in_blob_names(lease.provider)
+        if item.reattached and all((home / name).exists() for name in names):
+            # The staged files may be newer than the saved copy: a previous worker can have rotated them.
+            self._validate_auth(lease.provider, {name: self._read_regular(home / name) for name in names})
             return
         self._validate_auth(lease.provider, lease.files)
         for filename, data in lease.files.items():
-            if filename not in _FILES[lease.provider]:
+            if filename not in names:
                 raise ValueError("Unexpected credential file")
             self._write_bytes(home / filename, data)
 
-    def _prepare_opencode(self, selected):
-        """Reuse the one host-held OpenCode Go Sign-in; never create another secret store."""
-        if selected != _OPENCODE_SIGN_IN_ID:
-            raise ValueError("OpenCode Sign-in is unavailable")
-        if selected in self._opencode:
-            return self._opencode[selected]
-        from sandbox.opencode import SignInService
-
+    def _stage_opencode(self, item: Selection) -> str:
+        """Reuse the one Factory Host OpenCode Sign-in as an env-file; the key never enters an API response."""
         try:
-            service = SignInService(self.factory_store)
-            view = service.view().get("sign_in") or {}
-            key = service.export()
-        except Exception:
+            key = item.lease.files.get("key", b"").decode("utf-8").strip()
+        except UnicodeDecodeError:
             raise ValueError("OpenCode Sign-in is unavailable") from None
-        if view.get("status") != "signed_in" or not key or "\n" in key or "\r" in key:
+        if not key or "\n" in key or "\r" in key:
             raise ValueError("OpenCode Sign-in is unavailable")
-        # Docker reads this env-file when it starts T3; the key never enters an API response.
-        self._write_bytes(
-            self.state_directory / "opencode.env",
-            f"OPENCODE_GO_API_KEY={key}\n".encode(),
-            mode=0o600,
-        )
-        self._quota_keys[("opencode", selected)] = _OPENCODE_SIGN_IN_ID
-        self._opencode[selected] = _OPENCODE_SIGN_IN_ID
-        return _OPENCODE_SIGN_IN_ID
+        self._write_bytes(self.state_directory / "opencode.env", f"OPENCODE_GO_API_KEY={key}\n".encode(), mode=0o600)
+        return _OPENCODE_INSTANCE_ID
 
-    def _prepare_antigravity(self, selected):
-        if selected in self._antigravity:
-            return self._antigravity[selected][0]
-        from sandbox.antigravity import host_profiles
-        profiles = host_profiles(self.factory_store)
-        match_pair = next(((quota_key, source) for quota_key, source in profiles
-                           if selected in {source.account_id, source.instance_id}), None)
-        if match_pair is None or not match_pair[1].signed_in:
-            raise ValueError("Antigravity Sign-in is unavailable")
-        quota_key, match = match_pair
-        cm = match.runtime()
-        credentials, save = self._stack.enter_context(cm)
-        instance_id = "agy-" + match.account_id
+    def _stage_antigravity(self, item: Selection) -> str:
+        blob = self._decode_json(item.lease.files.get("credentials.json") or b"")
+        access_token = blob.get("access_token")
+        refresh_token = blob.get("refresh_token")
+        if not isinstance(refresh_token, str) or not refresh_token:
+            raise ValueError("Antigravity credential data is incomplete")
+        instance_id = "agy-" + item.lease.sign_in_id
         digest = hashlib.sha256(instance_id.encode("utf-8")).hexdigest()
         base = self.state_directory / "t3" / "userdata" / "providers" / "antigravity" / digest / "antigravity-acp"
         self._secure_dir(base)
-        expiry = datetime.fromtimestamp(credentials.expires_at, timezone.utc).isoformat().replace("+00:00", "Z") if credentials.expires_at else "2020-01-01T00:00:00Z"
-        oauth = {"token": {"access_token": credentials.access_token or "placeholder", "token_type": "Bearer",
-                            "refresh_token": credentials.refresh_token, "expiry": expiry}, "auth_method": "consumer"}
-        token = {"client_id": credentials.client_id, "client_secret": credentials.client_secret,
-                 "refresh_token": credentials.refresh_token, "token_uri": "https://oauth2.googleapis.com/token",
+        expires = blob.get("expires_at")
+        expiry = (datetime.fromtimestamp(float(expires), timezone.utc).isoformat().replace("+00:00", "Z")
+                  if expires else "2020-01-01T00:00:00Z")
+        oauth = {"token": {"access_token": access_token or "placeholder", "token_type": "Bearer",
+                           "refresh_token": refresh_token, "expiry": expiry}, "auth_method": "consumer"}
+        token = {"client_id": blob.get("client_id"), "client_secret": blob.get("client_secret"),
+                 "refresh_token": refresh_token, "token_uri": "https://oauth2.googleapis.com/token",
                  "scopes": ["https://www.googleapis.com/auth/cloud-platform",
                             "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/aicode"]}
         self._write_json(base / "settings.json", {"auth": {"type": "oauth-personal"}})
@@ -269,8 +324,6 @@ class RuntimeCredentials:
         self._write_json(cache / "onboarding.json", {"consumerOnboardingComplete": False,
                                                        "enterpriseOnboardingComplete": False,
                                                        "onboardingComplete": False})
-        self._quota_keys[("antigravity", selected)] = str(quota_key or match.account_id or selected).strip().lower()
-        self._antigravity[selected] = (instance_id, base / "antigravity-oauth-token", save)
         return instance_id
 
     @staticmethod
@@ -313,22 +366,6 @@ class RuntimeCredentials:
             # T3 Code scans transcripts only with usage access; the Factory collects that usage (ADR 0156).
             entry["usageAccess"] = "allowed"
         return entry
-
-    def save(self):
-        """Persist provider rotations from the quiescent container using safe files only."""
-        for (provider, sign_in_id), lease in self._leases.items():
-            home = self.state_directory / "profiles" / sign_in_id
-            expected = _FILES[provider]
-            files = {name: self._read_regular(home / name) for name in expected}
-            self._validate_auth(provider, files)
-            lease.save(files)
-        for _, (instance_id, path, save) in self._antigravity.items():
-            raw = self._read_regular(path)
-            data = self._decode_json(raw)
-            token = data.get("token") if isinstance(data, dict) else None
-            if not isinstance(token, dict) or not token.get("access_token") or not token.get("refresh_token"):
-                raise ValueError("Antigravity runtime credential data is incomplete")
-            save(data)
 
     @staticmethod
     def _validate_auth(provider, files):
@@ -416,6 +453,11 @@ class RuntimeCredentials:
         return ancestors
 
     def _mark_unavailable(self, entry, reason):
+        sign_in_id = _get(entry, "sign_in_id")
         self.unavailable.append({"provider": str(_get(entry, "provider", "unknown")),
-                                 "sign_in_id": str(_get(entry, "sign_in_id", ""))[:100],
+                                 "sign_in_id": None if sign_in_id is None else str(sign_in_id)[:100],
                                  "reason": reason})
+
+
+def _safe_text(value: Any) -> bool:
+    return isinstance(value, str) and _safe_id(value)

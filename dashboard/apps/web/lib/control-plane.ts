@@ -1,13 +1,17 @@
 import { loadWorkspaceEnv } from "./env";
 
-const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "DELETE"]);
+const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 
 const BULK_BFF_PATHS = [
   /^\/sandboxes\/stream$/,
   /^\/sandbox-launches\/[^/]+\/stream$/,
+  /^\/docker-launches\/[^/]+\/stream$/,
+  /^\/modal-launches\/[^/]+\/stream$/,
   /^\/testing\/runs\/[^/]+\/artifacts\//,
   /^\/drive-backup\/archives\/[^/]+\/download$/,
   /^\/drive-backup\/restore\/upload$/,
+  // Sandbox usage sync (ADR 0199 decision 4). Stale sandboxes still point at the Vercel apex.
+  /^\/t3-usage(?:\/|$)/,
 ];
 
 /** Whether this path carries bulk bytes that must go to api.<domain>, never through a Vercel function. */
@@ -155,12 +159,13 @@ export async function proxyToControlPlane(
   }
 
   if (env.VERCEL === "1" && isBulkBffPath(pathSegments)) {
+    const detail = pathSegments[0] === "t3-usage"
+      ? "T3 usage must sync directly to the Factory Host API. " +
+        "Relaunch this sandbox so T3_USAGE_URL points at the Factory Host API origin."
+      : "This bulk transfer must go directly to the Factory Host. " +
+        "Reload the dashboard so it uses NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN.";
     return Response.json(
-      {
-        detail:
-          "This bulk transfer must go directly to the Factory Host. " +
-          "Reload the dashboard so it uses NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN.",
-      },
+      { detail },
       { status: 409, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -187,6 +192,7 @@ export async function proxyToControlPlane(
     inboundAuth.toLowerCase().startsWith("bearer ");
   headers.set("Authorization", usageBearer ? inboundAuth : authHeader);
   for (const name of [
+    "origin",
     "x-automation-credential-id",
     "x-automation-credential",
     "x-backup-passphrase",

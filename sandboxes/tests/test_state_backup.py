@@ -15,11 +15,33 @@ from test_credentials_transfer.ct_support import AGE_AVAILABLE, age_decrypt
 PASSPHRASE = "correct horse battery staple"
 
 
-@pytest.fixture
-def db(tmp_path):
-    store = FactoryStateStore(db_path=tmp_path / "data" / "factory.db")
+def _seeded_store(root) -> FactoryStateStore:
+    store = FactoryStateStore(db_path=root / "data" / "factory.db")
     store.save_app(FactoryAppRecord(app_id="app_1", slug="one", title="One", prompt="p"))
     return store
+
+
+@pytest.fixture
+def db(tmp_path):
+    return _seeded_store(tmp_path)
+
+
+@pytest.fixture(scope="module")
+def encrypted_backup(tmp_path_factory) -> bytes:
+    """One real encrypted backup of the seeded store, made once per module with PASSPHRASE from the environment.
+
+    The bytes are immutable; each test writes them into its own directory before it restores or decrypts them.
+    """
+    root = tmp_path_factory.mktemp("encrypted_backup")
+    store = _seeded_store(root)
+    out = root / "factory.db.age"
+    # Pinned here because a module-scoped fixture runs before the function-scoped autouse isolation fixture.
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv(PASSPHRASE_ENV, PASSPHRASE)
+        env.setenv("FACTORY_STATE_DB_PATH", str(store.db_path))
+        assert main(["backup", "--db-path", str(store.db_path), "--output", str(out), "--encrypt"]) == 0
+    assert age.looks_encrypted(out.read_bytes())
+    return out.read_bytes()
 
 
 def mode(path) -> int:
@@ -78,14 +100,18 @@ def test_an_encrypted_backup_round_trips_and_leaves_no_plaintext(db, tmp_path, c
     assert db.get_app("app_1") is not None
 
 
-def test_the_passphrase_may_come_from_the_environment(db, tmp_path, monkeypatch):
+def test_the_passphrase_may_come_from_the_environment(db, tmp_path, monkeypatch, encrypted_backup):
     monkeypatch.setenv(PASSPHRASE_ENV, PASSPHRASE)
     out = tmp_path / "e.age"
-    assert main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--encrypt"]) == 0
+    out.write_bytes(encrypted_backup)
+    db.delete_app("app_1")
     assert main(["restore", "--db-path", str(db.db_path), "--input", str(out), "--yes"]) == 0
+    assert db.get_app("app_1") is not None
 
 
 def test_the_passphrase_may_be_prompted_for_twice(db, tmp_path, monkeypatch):
+    # The prompt is the subject; the real encryption is covered by the round-trip tests above, so this skips its scrypt step.
+    monkeypatch.setattr("sandbox.age_passphrase.encrypt", lambda data, passphrase, **kwargs: b"opaque-backup")
     answers = iter([PASSPHRASE, PASSPHRASE])
     monkeypatch.delenv(PASSPHRASE_ENV, raising=False)
     monkeypatch.setattr("getpass.getpass", lambda prompt="": next(answers))
@@ -105,10 +131,9 @@ def test_a_short_passphrase_writes_nothing(db, tmp_path, monkeypatch):
     assert not out.exists()
 
 
-def test_a_wrong_passphrase_restores_nothing(db, tmp_path, monkeypatch):
-    monkeypatch.setenv(PASSPHRASE_ENV, PASSPHRASE)
+def test_a_wrong_passphrase_restores_nothing(db, tmp_path, monkeypatch, encrypted_backup):
     out = tmp_path / "w.age"
-    main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--encrypt"])
+    out.write_bytes(encrypted_backup)
     db.delete_app("app_1")
     monkeypatch.setenv(PASSPHRASE_ENV, "another passphrase here")
     with pytest.raises(SystemExit):
@@ -125,10 +150,9 @@ def test_the_plain_restore_still_works(db, tmp_path):
 
 
 @pytest.mark.skipif(not AGE_AVAILABLE, reason="the age command is not installed")
-def test_the_encrypted_backup_opens_with_the_age_command_as_a_database(db, tmp_path, monkeypatch):
-    monkeypatch.setenv(PASSPHRASE_ENV, PASSPHRASE)
+def test_the_encrypted_backup_opens_with_the_age_command_as_a_database(tmp_path, encrypted_backup):
     out = tmp_path / "x.age"
-    main(["backup", "--db-path", str(db.db_path), "--output", str(out), "--encrypt"])
+    out.write_bytes(encrypted_backup)
     assert age_decrypt(out, PASSPHRASE, tmp_path / "x.db") == 0
     assert (tmp_path / "x.db").read_bytes().startswith(b"SQLite format 3")
 

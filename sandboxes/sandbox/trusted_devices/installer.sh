@@ -30,10 +30,8 @@ ENCRYPTION_CERT="$CONFIG_DIR/enc.crt"
 WORKSTATION_JSON="$CONFIG_DIR/workstation.json"
 WORKSTATION_MARKDOWN="$CONFIG_DIR/workstation.md"
 DEVICE_NAME_FILE="$CONFIG_DIR/device_name"
-GITHUB_TOKEN_FILE="$CONFIG_DIR/github_token"
 GITHUB_ORG_FILE="$CONFIG_DIR/github_org"
-GIT_CREDENTIALS="$CONFIG_DIR/git-credentials"
-GIT_HELPER="store --file='$GIT_CREDENTIALS'"
+GIT_HELPER="$CONFIG_DIR/git-credential-device"
 
 BLOCK_BEGIN="# BEGIN software-factory trusted device"
 BLOCK_END="# END software-factory trusted device"
@@ -192,7 +190,7 @@ append_env_block() {
 	remove_block "$file" "$BLOCK_BEGIN" "$BLOCK_END" || return 1
 	{
 		printf '%s\n' "$BLOCK_BEGIN"
-		printf 'if [ -r "%s" ]; then GH_TOKEN="$(cat "%s")"; export GH_TOKEN; fi\n' "$GITHUB_TOKEN_FILE" "$GITHUB_TOKEN_FILE"
+		printf 'if [ -x "%s" ]; then GH_TOKEN="$("%s" github-token 2>/dev/null || true)"; [ -n "$GH_TOKEN" ] && export GH_TOKEN; fi\n' "$AGENT" "$AGENT"
 		printf 'if [ -r "%s" ]; then GH_ORG_NAME="$(cat "%s")"; export GH_ORG_NAME; fi\n' "$GITHUB_ORG_FILE" "$GITHUB_ORG_FILE"
 		printf 'export WORKSTATION_KIND=trusted-device\n'
 		printf 'export WORKSTATION_LABEL="Trusted Device"\n'
@@ -241,17 +239,26 @@ apply_ssh_config() {
 }
 
 apply_github_config() {
-	token="$1"
-	org="$2"
-	printf '%s\n' "$token" >"$GITHUB_TOKEN_FILE"
-	chmod 600 "$GITHUB_TOKEN_FILE"
-	printf '%s\n' "$org" >"$GITHUB_ORG_FILE"
-	chmod 600 "$GITHUB_ORG_FILE"
-	printf 'https://x-access-token:%s@github.com\n' "$token" >"$GIT_CREDENTIALS"
-	chmod 600 "$GIT_CREDENTIALS"
+	org="${1:-}"
+	if [ -n "$org" ]; then
+		printf '%s\n' "$org" >"$GITHUB_ORG_FILE"
+		chmod 600 "$GITHUB_ORG_FILE"
+	else
+		rm -f "$GITHUB_ORG_FILE"
+	fi
+	mkdir -p "$CONFIG_DIR"
+	cat >"$GIT_HELPER" <<'EOF'
+#!/bin/sh
+[ "${1:-}" = get ] || exit 0
+token="$("$HOME/.local/bin/software-factory-device" github-token 2>/dev/null)" || exit 1
+[ -n "$token" ] || exit 1
+printf 'username=x-access-token\npassword=%s\n' "$token"
+EOF
+	chmod 700 "$GIT_HELPER"
+	rm -f "$CONFIG_DIR/github_token" "$CONFIG_DIR/git-credentials"
 	if command -v git >/dev/null 2>&1; then
 		git config --global --replace-all credential.https://github.com.helper \
-			"store --file=$GIT_CREDENTIALS" >/dev/null 2>&1 || true
+			"$GIT_HELPER" >/dev/null 2>&1 || true
 	fi
 }
 
@@ -264,14 +271,12 @@ apply_bundle() {
 	user="$(value factory_host_user)"
 	port="$(value factory_host_port)"
 	known="$(value factory_host_known_hosts_b64)"
-	token="$(value github_token_b64)"
 	org="$(value github_org)"
 	client="$(value client_token_b64)"
 	device="$(value device_id)"
 	backend="$(value backend)"
 	[ -n "$host" ] && [ -n "$user" ] && [ -n "$port" ] || fail "The Factory bundle is missing its Factory Host connection."
 	[ -n "$known" ] || fail "The Factory bundle is missing the Factory Host host key."
-	[ -n "$token" ] || fail "The Factory bundle is missing GitHub access."
 	[ -n "$client" ] || fail "The Factory bundle is missing its device credential."
 
 	mkdir -p "$CONFIG_DIR" "$SSH_DIR" "$AGENT_DIR"
@@ -279,9 +284,6 @@ apply_bundle() {
 
 	printf '%s' "$known" | b64d >"$SSH_KNOWN_HOSTS" || fail "The Factory Host host key could not be read."
 	chmod 600 "$SSH_KNOWN_HOSTS"
-	printf '%s' "$token" | b64d >/tmp/sf-github-token.$$ || fail "The GitHub token could not be read."
-	github_token_value="$(cat /tmp/sf-github-token.$$)"
-	rm -f /tmp/sf-github-token.$$
 	printf '%s' "$client" | b64d >/tmp/sf-client-token.$$ || fail "The device credential could not be read."
 	client_token_value="$(cat /tmp/sf-client-token.$$)"
 	rm -f /tmp/sf-client-token.$$
@@ -292,7 +294,7 @@ apply_bundle() {
 		printf 'CLIENT_TOKEN=%s\n' "$client_token_value"
 	} >"$DEVICE_ENV"
 	chmod 600 "$DEVICE_ENV"
-	apply_github_config "$github_token_value" "$org"
+	apply_github_config "$org"
 	apply_ssh_config "$host" "$user" "$port"
 	apply_shell_environment
 	write_workstation_context "$device"
@@ -313,6 +315,28 @@ load_identity() {
 	return 0
 }
 
+fetch_github_token() {
+	[ -f "$DEVICE_ENV" ] || return 1
+	. "$DEVICE_ENV"
+	[ -n "${DEVICE_ID:-}" ] && [ -n "${BACKEND:-}" ] && [ -n "${CLIENT_TOKEN:-}" ] || return 1
+	tmp="$(mktemp)" || return 1
+	code="$(curl -sS --max-time 20 -o "$tmp" -w '%{http_code}' \
+		-H "Authorization: Bearer $CLIENT_TOKEN" \
+		--data-urlencode "device_id=$DEVICE_ID" \
+		"${BACKEND%/}/api/device-access/device-token" 2>/dev/null)" || {
+		rm -f "$tmp"
+		return 1
+	}
+	if [ "$code" != "200" ]; then
+		rm -f "$tmp"
+		return 1
+	fi
+	token="$(sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$tmp" | head -n 1)"
+	rm -f "$tmp"
+	[ -n "$token" ] || return 1
+	printf '%s' "$token"
+}
+
 run_status() {
 	if ! load_identity >/dev/null 2>&1; then
 		printf 'installed=no\n'
@@ -323,13 +347,14 @@ run_status() {
 	printf 'installed=yes\n'
 	status_line device_id "$DEVICE_ID"
 	if [ -f "$SSH_KEY" ] && [ -f "$SSH_KNOWN_HOSTS" ]; then status_line ssh_key present; else status_line ssh_key missing; fi
-	if [ -f "$GITHUB_TOKEN_FILE" ]; then
-		status_line github_token present
-		if curl -fsS --max-time 15 -o /dev/null -H "Authorization: Bearer $(cat "$GITHUB_TOKEN_FILE")" https://api.github.com/user 2>/dev/null; then
+	if token="$(fetch_github_token)" && [ -n "$token" ]; then
+		status_line github_token available
+		if curl -fsS --max-time 15 -o /dev/null -H "Authorization: Bearer $token" https://api.github.com/user 2>/dev/null; then
 			status_line github ok
 		else
 			status_line github failed
 		fi
+		unset token
 	else
 		status_line github_token missing
 		status_line github failed
@@ -339,7 +364,7 @@ run_status() {
 	else
 		status_line factory_host failed
 	fi
-	if command -v git >/dev/null 2>&1 && [ -f "$GIT_CREDENTIALS" ]; then
+	if command -v git >/dev/null 2>&1 && [ -f "$GIT_HELPER" ]; then
 		status_line git configured
 	else
 		status_line git missing
@@ -429,10 +454,10 @@ install_mode() {
 	chmod 600 "$SSH_KEY"
 	cp "$TMP_DIR/id_ed25519.pub" "$SSH_KEY.pub"
 	chmod 644 "$SSH_KEY.pub"
-	apply_bundle "$TMP_DIR/bundle.env"
 	mkdir -p "$AGENT_DIR"
 	cp "$0" "$AGENT" || fail "The local device agent could not be installed."
 	chmod 755 "$AGENT"
+	apply_bundle "$TMP_DIR/bundle.env"
 	printf '\n__SF_DEVICE_INSTALLED__ installed\n'
 	run_status || true
 	exit 0
@@ -479,11 +504,10 @@ remove_mode() {
 		remove_block "$file" "$WS_BEGIN" "$WS_END" 2>/dev/null || true
 	done
 	if command -v git >/dev/null 2>&1; then
-		git config --global --unset credential.https://github.com.helper \
-			"store --file=$GIT_CREDENTIALS" >/dev/null 2>&1 || true
+		git config --global --unset-all credential.https://github.com.helper >/dev/null 2>&1 || true
 	fi
 	rm -f "$SSH_KEY" "$SSH_KEY.pub" "$SSH_KNOWN_HOSTS"
-	rm -f "$GITHUB_TOKEN_FILE" "$GITHUB_ORG_FILE" "$GIT_CREDENTIALS" "$ENCRYPTION_KEY" "$ENCRYPTION_CERT" "$DEVICE_ENV"
+	rm -f "$GIT_HELPER" "$GITHUB_ORG_FILE" "$CONFIG_DIR/github_token" "$CONFIG_DIR/git-credentials" "$ENCRYPTION_KEY" "$ENCRYPTION_CERT" "$DEVICE_ENV"
 	rm -f "$WORKSTATION_JSON" "$WORKSTATION_MARKDOWN" "$DEVICE_NAME_FILE"
 	rm -rf "$CONFIG_DIR"
 	rm -f "$AGENT"
@@ -501,9 +525,10 @@ context)
 	shift
 	context_mode "$@"
 	;;
+github-token) fetch_github_token || exit 1 ;;
 remove) remove_mode ;;
 *)
-	printf 'Usage: %s <install|status|refresh|context|remove>\n' "$0"
+	printf 'Usage: %s <install|status|refresh|context|github-token|remove>\n' "$0"
 	exit 2
 	;;
 esac

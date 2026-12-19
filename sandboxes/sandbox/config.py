@@ -25,6 +25,7 @@ DEFAULT_SNAPSHOT_TIMEOUT = 180
 FACTORY_DEFAULT_TIMEZONE = "Asia/Kolkata"
 DEFAULT_TIMEZONE = os.environ.get("DEFAULT_TIMEZONE") or os.environ.get("TZ") or FACTORY_DEFAULT_TIMEZONE
 
+from sandbox import host_ssh
 from sandbox.bootstrap_config import DEPLOYMENT_KEYS, deployment_values
 
 CONTROL_PLANE_SECRET_KEYS = tuple(sorted(DEPLOYMENT_KEYS))
@@ -108,8 +109,6 @@ class FactoryConfiguration:
     default_timezone: str | None = None
     web_ui_username: str | None = None
     web_ui_password: str | None = None
-    codex_status_secret: str | None = None
-    claude_status_secret: str | None = None
     extra_env: dict[str, str] = field(default_factory=dict)
 
 
@@ -203,14 +202,20 @@ def default_org() -> str:
 
 
 def resolve_factory_endpoint(extra: dict[str, str] | None = None) -> str:
-    """Public Factory URL from the App Base Domain; direct contributor CLI callers may override it."""
+    """Public Factory Backend URL: the host API origin for the App Base Domain (ADR 0200).
+
+    The apex is served by the Vercel dashboard, which does not route `/launch`, so it is not the endpoint.
+    Direct contributor CLI callers may still override it.
+    """
     values = {**os.environ, **(extra or {})}
     explicit = values.get("MODAL_SANDBOX_ENDPOINT_URL", "").strip()
     if explicit and (values.get("FACTORY_BACKEND_LOCAL") != "1" or values.get("FACTORY_LOCAL_FACTORY") == "1"):
         return explicit.rstrip("/")
     from sandbox.caddy_wildcard import resolve_apps_base_domain
+    from sandbox.host_api import resolve_host_api_origin
     try:
-        return "https://" + resolve_apps_base_domain(values.get("APPS_BASE_DOMAIN"), dotenv=values)
+        base = resolve_apps_base_domain(values.get("APPS_BASE_DOMAIN"), dotenv=values)
+        return resolve_host_api_origin(base, dotenv=values)
     except ValueError:
         return ""
 
@@ -239,6 +244,7 @@ def resolve_factory_configuration(
         for k in (
             "GH_TOKEN",
             "GH_ORG_NAME",
+            "DOCKERHUB_OWNER",
             "MODAL_TOKENS",
             "AGE_PRIVATE_KEY",
             "CLOUDFLARE_TUNNEL_TOKEN",
@@ -246,8 +252,6 @@ def resolve_factory_configuration(
             "TZ",
             "WEB_UI_USERNAME",
             "WEB_UI_PASSWORD",
-            "CODEX_STATUS_SECRET",
-            "CLAUDE_STATUS_SECRET",
             "CLAUDE_PROFILE_VOLUME_PREFIX",
         ):
             if k in parsed and parsed[k] and not os.environ.get(k):
@@ -271,8 +275,6 @@ def resolve_factory_configuration(
     tz = resolve_timezone(repo_root=repo_root, env=parsed)
     web_user = parsed.get("WEB_UI_USERNAME") or os.environ.get("WEB_UI_USERNAME")
     web_pass = parsed.get("WEB_UI_PASSWORD") or os.environ.get("WEB_UI_PASSWORD")
-    codex_status = parsed.get("CODEX_STATUS_SECRET") or os.environ.get("CODEX_STATUS_SECRET")
-    claude_status = parsed.get("CLAUDE_STATUS_SECRET") or os.environ.get("CLAUDE_STATUS_SECRET")
 
     if os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
         parsed["MODAL_SANDBOX_ENDPOINT_URL"] = resolve_factory_endpoint(parsed)
@@ -286,8 +288,6 @@ def resolve_factory_configuration(
         default_timezone=tz,
         web_ui_username=web_user,
         web_ui_password=web_pass,
-        codex_status_secret=codex_status,
-        claude_status_secret=claude_status,
         extra_env=parsed,
     )
 
@@ -308,8 +308,6 @@ def resolve_factory_credentials(
         default_timezone=config.default_timezone,
         web_ui_username=config.web_ui_username,
         web_ui_password=config.web_ui_password,
-        codex_status_secret=config.codex_status_secret,
-        claude_status_secret=config.claude_status_secret,
         extra_env=config.extra_env,
     )
 
@@ -340,11 +338,11 @@ def collect_control_plane_secrets_dict(
         if val and key not in secrets:
             secrets[key] = val
 
-    if not secrets.get("RESOURCE_PLANE_SSH_PRIVATE_KEY"):
+    if not secrets.get(host_ssh.PRIVATE_KEY):
         raw_ssh_key = (
-            secrets.get("RESOURCE_PLANE_SSH_KEY")
-            or (env.get("RESOURCE_PLANE_SSH_KEY") if env is not None else None)
-            or os.environ.get("RESOURCE_PLANE_SSH_KEY")
+            host_ssh.read(secrets, host_ssh.KEY)
+            or host_ssh.read(env, host_ssh.KEY)
+            or host_ssh.read(os.environ, host_ssh.KEY)
         )
         if raw_ssh_key and raw_ssh_key.strip():
             key_path = Path(raw_ssh_key.strip()).expanduser()
@@ -353,6 +351,6 @@ def collect_control_plane_secrets_dict(
             if key_path.is_file():
                 key_text = key_path.read_text(encoding="utf-8")
                 if key_text.strip():
-                    secrets["RESOURCE_PLANE_SSH_PRIVATE_KEY"] = key_text
+                    secrets[host_ssh.PRIVATE_KEY] = key_text
 
-    return secrets
+    return host_ssh.canonicalize(secrets)

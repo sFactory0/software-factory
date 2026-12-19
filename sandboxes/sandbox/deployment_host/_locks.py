@@ -8,17 +8,16 @@ import shlex
 import subprocess
 import tempfile
 
+from sandbox import host_ssh
+from sandbox.deployments._kinds import kind as declared_kind
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 
 
 def target_group(kind: str) -> str:
-    if kind in {"dashboard", "resources"}:
-        return "vps"
-    if kind == "docs":
-        return "docs"
-    raise ValueError(f"Unknown deployment kind: {kind}")
+    """The host slot a kind runs in (ADR 0151, ADR 0212): kinds in one group share one lock."""
+    return declared_kind(kind).group
 
 
 @contextmanager
@@ -45,12 +44,12 @@ def remote_target_lock(kind: str, values: dict[str, str]):
     ensure_headless_ssh_config()
     with tempfile.TemporaryDirectory(prefix="deployment-target-lock-") as tmp:
         key = Path(tmp) / "ssh-key"
-        key.write_text(values["RESOURCE_PLANE_SSH_PRIVATE_KEY"].rstrip() + "\n", encoding="utf-8")
+        key.write_text(host_ssh.read(values, host_ssh.PRIVATE_KEY).rstrip() + "\n", encoding="utf-8")
         key.chmod(0o600)
-        port = values.get("RESOURCE_PLANE_SSH_PORT", "").strip()
+        port = host_ssh.read(values, host_ssh.PORT).strip()
         cfg = resolve_vps_ssh_config(
-            host=values["RESOURCE_PLANE_SSH_HOST"],
-            user=values.get("RESOURCE_PLANE_SSH_USER") or None,
+            host=host_ssh.read(values, host_ssh.HOST),
+            user=host_ssh.read(values, host_ssh.USER) or None,
             port=int(port) if port else None,
             key_path=key,
             dotenv=values,

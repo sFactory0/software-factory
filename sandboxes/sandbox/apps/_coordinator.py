@@ -19,11 +19,13 @@ from sandbox.lifecycle import terminate_sandbox
 from sandbox.launch_options import parse_launch_configuration
 from sandbox.profiles import get_client_for_profile
 from sandbox.snapshots import list_snapshots, snapshot_summary_view
+from sandbox.terminations import record_observed_termination
 
 from ._github_repos import (
     CachedGitHubRepo,
     RepositoryCatalogCache,
     fetch_github_org_repos,
+    fetch_github_repos_for_connection,
     normalize_repo_spec,
 )
 from ._models import (
@@ -41,7 +43,7 @@ from ._models import (
     utc_now_iso,
 )
 from ._pipeline import RESUMABLE_STEPS, PipelineDeps, run_launch_pipeline
-from ._hosting import check_sandbox_choice, probe_sandbox_liveness
+from ._hosting import SandboxObservation, check_sandbox_choice, probe_sandbox_observation
 from ._retire import retire_app_workspace
 from ._sandbox_t3 import mint_pairing_token
 from ._store import FactoryStateStore, get_default_store
@@ -95,7 +97,7 @@ class LaunchCoordinator:
         self.sandbox_wait_timeout_secs = sandbox_wait_timeout_secs
         self.sandbox_poll_interval_secs = sandbox_poll_interval_secs
         self.resolve_bundle_fn = resolve_bundle_fn
-        self.fetch_github_repos_fn = fetch_github_repos_fn or fetch_github_org_repos
+        self.fetch_github_repos_fn = fetch_github_repos_fn or fetch_github_repos_for_connection
 
     def _effective_env(self) -> dict[str, str]:
         if self.env is not None:
@@ -105,15 +107,21 @@ class LaunchCoordinator:
         return host_config.overlay_connections(host_config.overlay_github({**creds.extra_env, **os.environ}))
 
     def list_available_models(self) -> list[ModelChoice]:
-        """Returns advertised builder model choices based on factory configuration."""
+        """Returns advertised builder model choices: Antigravity is always listed, and other Providers while one of
+        their Sign-ins is eligible."""
+        from sandbox.sign_ins import SignIns
+
         configured = self.store.get_agent_config()[0]["models"]["builder"]
-        env = self._effective_env()
-        from sandbox.opencode import is_available as opencode_available
+        signs = SignIns(self.store.database)
+
+        def offered(provider: str) -> bool:
+            return any(row["eligible"] for row in signs.eligibility(provider))
+
         available = {
             "antigravity": True,
-            "opencode": opencode_available(env, self.store),
-            "codex": host_config.pool_prefix("codex", env),
-            "claudeAgent": host_config.pool_prefix("claude", env),
+            "opencode": offered("opencode"),
+            "codex": offered("codex"),
+            "claudeAgent": offered("claude"),
         }
         return [ModelChoice.model_validate(row) for row in configured if available.get(row["provider"], True)]
 
@@ -126,10 +134,15 @@ class LaunchCoordinator:
         env = self._effective_env()
         org = (env.get("GH_ORG_NAME") or default_org() or "").strip()
         if not org:
-            raise ValueError("The GitHub organization is not configured. Set it under GitHub access in Factory Settings > Connections.")
+            raise ValueError(
+                "The GitHub organization is not configured. Connect a GitHub Organization in "
+                "Factory Settings > Connections."
+            )
         token = resolve_gh_token(env.get("GH_TOKEN") or env.get("GITHUB_TOKEN"))
         if not token:
-            raise ValueError("GitHub is not connected. Add a GitHub token under GitHub access in Factory Settings > Connections.")
+            raise ValueError(
+                "GitHub is not connected. Connect a GitHub Organization in Factory Settings > Connections."
+            )
         repos = self.fetch_github_repos_fn(org, token)
         catalog = RepositoryCatalogCache(org=org, refreshed_at=utc_now_iso(), repos=repos)
         return self.store.save_repo_catalog(catalog)
@@ -310,14 +323,14 @@ class LaunchCoordinator:
     def _probe_sandboxes_liveness(
         self,
         pairs: list[tuple[str, str | None]],
-    ) -> dict[tuple[str, str | None], Literal["running", "terminated", "unknown"]]:
+    ) -> dict[tuple[str, str | None], SandboxObservation]:
         unique_pairs = list(dict.fromkeys(pairs))
         if not unique_pairs:
             return {}
         if len(unique_pairs) == 1:
             key = unique_pairs[0]
             return {
-                key: probe_sandbox_liveness(
+                key: probe_sandbox_observation(
                     self.client_for_profile_fn,
                     self.sandbox_from_id_fn,
                     key[0],
@@ -325,9 +338,9 @@ class LaunchCoordinator:
                 )
             }
         with ThreadPoolExecutor(max_workers=min(6, len(unique_pairs))) as executor:
-            states = list(
+            observations = list(
                 executor.map(
-                    lambda key: probe_sandbox_liveness(
+                    lambda key: probe_sandbox_observation(
                         self.client_for_profile_fn,
                         self.sandbox_from_id_fn,
                         key[0],
@@ -336,7 +349,7 @@ class LaunchCoordinator:
                     unique_pairs,
                 )
             )
-        return dict(zip(unique_pairs, states))
+        return dict(zip(unique_pairs, observations))
 
     def _to_app_view(
         self,
@@ -388,12 +401,13 @@ class LaunchCoordinator:
             for app in apps
             if app.status == "ready" and app.sandbox_id
         ]
-        liveness_cache = self._probe_sandboxes_liveness(probe_pairs)
+        observations = self._probe_sandboxes_liveness(probe_pairs)
+        liveness_cache = {key: observation.state for key, observation in observations.items()}
         terminated_sandboxes = list(
             dict.fromkeys(
                 sandbox_id
-                for (sandbox_id, _prof), state in liveness_cache.items()
-                if state == "terminated"
+                for (sandbox_id, _prof), observation in observations.items()
+                if observation.state == "terminated"
             )
         )
 
@@ -401,6 +415,18 @@ class LaunchCoordinator:
         if terminated_sandboxes:
             try:
                 with activity("Prune terminated sandbox apps"):
+                    for (sandbox_id, profile_name), observation in observations.items():
+                        if observation.state != "terminated":
+                            continue
+                        record_observed_termination(
+                            self.store,
+                            sandbox_id,
+                            exit_code=observation.exit_code,
+                            created_at=observation.created_at,
+                            timeout_secs=observation.timeout_secs,
+                            features=self.store.get_sandbox_features(sandbox_id),
+                            metadata={"profile": profile_name},
+                        )
                     for sandbox_id in terminated_sandboxes:
                         self.store.delete_apps_for_sandbox(sandbox_id, keep_provisioning=True)
                         pruned_sandboxes.add(sandbox_id)

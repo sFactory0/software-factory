@@ -5,7 +5,7 @@ from __future__ import annotations
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from . import _bundle, _client_links, _service, _state, _tailscale_service
@@ -191,6 +191,17 @@ async def install_device(request: Request):
         form.get("ssh_public_key"),
     )
     return Response(ciphertext, media_type="application/x-pem-file", headers=_NO_STORE)
+
+
+@device_router.post("/device-token")
+async def device_token(request: Request):
+    """Return a short-lived GitHub installation token to an installed device; the App key stays on the host."""
+    token = _bearer(request)
+    form = await _form(request)
+    from . import _token
+
+    result = _call(_token.device_token, _store(), form.get("device_id", ""), token)
+    return JSONResponse(result, headers=_NO_STORE)
 
 
 @device_router.post("/bundle")

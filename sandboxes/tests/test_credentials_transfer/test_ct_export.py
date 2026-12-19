@@ -5,7 +5,7 @@ import json
 import pytest
 
 from ct_support import (AGE_AVAILABLE, AGY_CLIENT_SECRET, EVERY_SECRET, GITHUB, MODAL_ID, MODAL_SECRET, OPENCODE, PASSPHRASE, REFRESH,
-                        TEST_TOKEN, FAST_CRYPTO, REAL_CRYPTO, age_decrypt)
+                        TEST_TOKEN, FAST_CRYPTO, age_decrypt)
 from sandbox import age_passphrase as age
 from sandbox.credentials_transfer import EXCLUDED_SECRET_KEYS, NothingToTransfer, carried_keys
 
@@ -14,8 +14,8 @@ def contents(file: bytes) -> dict:
     return json.loads(FAST_CRYPTO.decrypt(file, PASSPHRASE))
 
 
-def test_the_file_holds_no_plaintext_credential(source):
-    file = source.transfer(REAL_CRYPTO).export_file(PASSPHRASE)
+def test_the_file_holds_no_plaintext_credential(shared_export):
+    file = shared_export
     assert file.startswith(b"-----BEGIN AGE ENCRYPTED FILE-----")
     for secret in EVERY_SECRET:
         assert secret.encode() not in file
@@ -33,7 +33,7 @@ def test_it_carries_connections_and_the_host_held_sign_ins_and_nothing_else(sour
         by_type.setdefault(item["type"], []).append(item)
     assert {p["name"]: (p["token_id"], p["token_secret"], p["default"]) for p in by_type["modal_profile"]} == {
         "work": (MODAL_ID, MODAL_SECRET, False), "side": ("ak-test-id-0000000000z9", "as-test-secret-0000000y8x7", True)}
-    assert {c["key"]: c["value"] for c in by_type["connection"]} == {"gh_token": GITHUB, "test_token": TEST_TOKEN}
+    assert {c["key"]: c["value"] for c in by_type["connection"]} == {"github_token_test": GITHUB, "test_token": TEST_TOKEN}
     assert by_type["opencode_sign_in"] == [{"type": "opencode_sign_in", "key": OPENCODE}]
     [agy] = by_type["antigravity_sign_in"]
     assert (agy["refresh_token"], agy["client_secret"], agy["subject"]) == (REFRESH, AGY_CLIENT_SECRET, "google-sub")
@@ -43,9 +43,8 @@ def test_it_carries_connections_and_the_host_held_sign_ins_and_nothing_else(sour
 
 
 def test_a_sign_in_that_needs_signing_in_again_has_nothing_to_move(source):
-    from sandbox.antigravity import _state
-
-    _state.modify(source.store, lambda state: setattr(state.accounts[0], "sign_in_required", True))
+    [card] = source.signs.accounts("antigravity")
+    source.signs.mark_sign_in_required(card["sign_ins"][0]["id"])
     types = [item["type"] for item in contents(source.transfer().export_file(PASSPHRASE))["items"]]
     assert "antigravity_sign_in" not in types
 
@@ -95,21 +94,9 @@ def test_an_empty_factory_has_nothing_to_transfer(target):
 
 
 @pytest.mark.skipif(not AGE_AVAILABLE, reason="the age command is not installed")
-def test_the_file_opens_with_the_age_command(source, tmp_path):
+def test_the_file_opens_with_the_age_command(shared_export, tmp_path):
     path = tmp_path / "transfer.age"
-    path.write_bytes(source.transfer(REAL_CRYPTO).export_file(PASSPHRASE))
+    path.write_bytes(shared_export)
     assert age_decrypt(path, PASSPHRASE, tmp_path / "plain.json") == 0
     document = json.loads((tmp_path / "plain.json").read_text())
     assert document["kind"] == "software-factory-credentials-transfer" and document["schema_version"] == 1
-
-
-def test_generated_status_secrets_stay_on_their_host(source, target):
-    names = ("codex_status_secret", "claude_status_secret")
-    before = {name: target.config.resolve(name) for name in names}
-    source_values = {name: source.config.resolve(name) for name in names}
-    file = source.transfer().export_file(PASSPHRASE)
-    document = contents(file)
-    assert not ({item.get("key") for item in document["items"]} & set(names))
-    target.transfer().import_file(file, PASSPHRASE)
-    assert {name: target.config.resolve(name) for name in names} == before
-    assert all(source_values[name] != before[name] for name in names)

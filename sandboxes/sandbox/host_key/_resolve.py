@@ -39,7 +39,7 @@ def _store_text(host: str, port: int) -> str | None:
     except _store.StoreNotConfigured as exc:
         raise HostKeyStoreUnreachable(host, port, str(exc)) from None
     except ConfigStoreError as exc:
-        raise HostKeyStoreUnreachable(host, port, f"the Central Config Store could not be read ({exc})") from None
+        raise HostKeyStoreUnreachable(host, port, f"the Factory Config Store could not be read ({exc})") from None
 
 
 def _configured_text(host: str, port: int) -> str | None:

@@ -99,7 +99,7 @@ def test_mint_launch_usage_env_supports_host_secret_and_basic_auth_endpoint(monk
         {"APPS_BASE_DOMAIN": "example.com", "T3_USAGE_SECRET": "sec-abc"},
         "alpha-1",
     )
-    assert creds["T3_USAGE_URL"] == "https://example.com/api/t3-usage"
+    assert creds["T3_USAGE_URL"] == "https://api.example.com/api/t3-usage"
     assert decode_usage_token(creds["T3_USAGE_TOKEN"], "sec-abc") == creds["T3_USAGE_WRITER_ID"]
 
     # Off-host Basic auth minting over injected urlopen mock.
@@ -272,7 +272,7 @@ def test_host_state_and_t3_usage_backups_include_usage_store_plain_and_encrypted
 
     data_dir = tmp_path / "host"
     store = FactoryStateStore(data_dir)
-    HostConfig(store).save("gh_org_name", "sFactory0")
+    HostConfig(store).save("git_name", "sFactory0")
     usage = T3UsageStore(data_dir)
     delta_bytes = json.dumps({"version": 17, "files": {}, "models": [], "sessions": []}).encode()
     usage.put_writer_file("w1", "cache/deltas/w1.json", delta_bytes)

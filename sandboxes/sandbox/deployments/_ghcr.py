@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 from datetime import datetime, timedelta, timezone
 import os
+from pathlib import Path
 import sys
 import time
 from typing import Callable, Mapping
@@ -36,6 +37,11 @@ _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
         ("DEPLOYMENT_BACKEND_WORKER_IMAGE", "deployment-backend-worker"),
     ),
 }
+_STACK_IMAGE_VARS["factory"] = (
+    *_STACK_IMAGE_VARS["dashboard"],
+    *_STACK_IMAGE_VARS["deployment-backend"],
+    *_STACK_IMAGE_VARS["deployer"],
+)
 
 _MANIFEST_ACCEPT = ", ".join(
     (
@@ -66,7 +72,7 @@ def resolve_ghcr_coordinates(
 
 
 def build_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
     commit: str,
     *,
     env: Mapping[str, str] | None = None,
@@ -165,14 +171,53 @@ def _parse_gh_timestamp(raw: str | None) -> datetime | None:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
-def _dispatch_and_wait_workflow(
+def _github_headers(gh_token: str) -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {gh_token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+
+def _dispatch_workflow(
     client: httpx.Client,
     *,
     owner: str,
     repo: str,
-    commit: str,
-    stack: str,
+    workflow_file: str,
+    inputs: Mapping[str, str],
     ref: str,
+    gh_token: str,
+    label: str,
+    log: Callable[[str], None],
+) -> datetime:
+    """Dispatches one workflow and returns the time its run is matched from."""
+    dispatched_at = datetime.now(timezone.utc) - timedelta(seconds=10)
+    base_api = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}"
+
+    log(f"==> Triggering GitHub Actions build ({workflow_file}) for {label}...")
+    dispatch_resp = client.post(
+        f"{base_api}/dispatches",
+        headers=_github_headers(gh_token),
+        json={"ref": ref, "inputs": dict(inputs)},
+        timeout=30,
+    )
+    if dispatch_resp.status_code not in (201, 204):
+        raise RuntimeError(
+            f"Failed dispatching GitHub Actions workflow '{workflow_file}' "
+            f"(HTTP {dispatch_resp.status_code}): {dispatch_resp.text.strip()}"
+        )
+    return dispatched_at
+
+
+def _wait_for_workflow_run(
+    client: httpx.Client,
+    *,
+    owner: str,
+    repo: str,
+    workflow_file: str,
+    commit: str,
+    dispatched_at: datetime,
     gh_token: str,
     timeout_secs: int,
     poll_interval: float,
@@ -180,27 +225,9 @@ def _dispatch_and_wait_workflow(
     sleep_fn: Callable[[float], None],
     clock_fn: Callable[[], float],
 ) -> None:
-    headers = {
-        "Authorization": f"Bearer {gh_token}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-    dispatched_at = datetime.now(timezone.utc) - timedelta(seconds=10)
-    base_api = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{IMAGES_WORKFLOW_FILE}"
-
-    log(f"==> Triggering GitHub Actions build ({IMAGES_WORKFLOW_FILE}) for {commit[:7]} (stack={stack})...")
-    dispatch_resp = client.post(
-        f"{base_api}/dispatches",
-        headers=headers,
-        json={"ref": ref, "inputs": {"commit": commit, "stack": stack}},
-        timeout=30,
-    )
-    if dispatch_resp.status_code not in (201, 204):
-        raise RuntimeError(
-            f"Failed dispatching GitHub Actions workflow '{IMAGES_WORKFLOW_FILE}' "
-            f"(HTTP {dispatch_resp.status_code}): {dispatch_resp.text.strip()}"
-        )
-
+    """Waits for the run dispatched at `dispatched_at`; raises unless it completes with success."""
+    headers = _github_headers(gh_token)
+    base_api = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}"
     deadline = clock_fn() + timeout_secs
     run_id: int | None = None
     last_status = "queued"
@@ -226,20 +253,20 @@ def _dispatch_and_wait_workflow(
             status_val = str(candidate.get("status") or "")
             if status_val != last_status:
                 last_status = status_val
-                log(f"   GHCR build run #{candidate.get('id')}: {status_val}")
+                log(f"   {workflow_file} run #{candidate.get('id')}: {status_val}")
             if status_val == "completed":
                 conclusion = candidate.get("conclusion")
                 url = candidate.get("html_url") or base_api
                 if conclusion != "success":
-                    raise RuntimeError(f"GHCR image build workflow failed ({conclusion}): {url}")
+                    raise RuntimeError(f"GitHub Actions workflow '{workflow_file}' failed ({conclusion}): {url}")
                 return
         sleep_fn(poll_interval)
 
-    raise TimeoutError(f"Timed out after {timeout_secs}s waiting for {IMAGES_WORKFLOW_FILE} run for {commit[:7]}.")
+    raise TimeoutError(f"Timed out after {timeout_secs}s waiting for {workflow_file} run for {commit[:7]}.")
 
 
 def ensure_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
     commit: str,
     *,
     gh_token: str | None = None,
@@ -284,13 +311,24 @@ def ensure_stack_images(
                 f"GHCR image(s) missing for {commit[:7]} ({', '.join(missing)}), "
                 "and GH_TOKEN is not configured to dispatch GitHub Actions build."
             )
-        _dispatch_and_wait_workflow(
+        dispatched_at = _dispatch_workflow(
             client,
             owner=resolved_owner,
             repo=resolved_repo,
-            commit=commit,
-            stack=stack,
+            workflow_file=IMAGES_WORKFLOW_FILE,
+            inputs={"commit": commit, "stack": stack},
             ref=ref,
+            gh_token=gh_token.strip(),
+            label=f"{commit[:7]} (stack={stack})",
+            log=log,
+        )
+        _wait_for_workflow_run(
+            client,
+            owner=resolved_owner,
+            repo=resolved_repo,
+            workflow_file=IMAGES_WORKFLOW_FILE,
+            commit=commit,
+            dispatched_at=dispatched_at,
             gh_token=gh_token.strip(),
             timeout_secs=timeout_secs,
             poll_interval=poll_interval,
@@ -308,6 +346,89 @@ def ensure_stack_images(
                 f"Workflow completed but GHCR manifest(s) remain missing: {', '.join(still_missing)}"
             )
         log(f"✓ GHCR images built and verified for {commit[:7]} ({stack}).")
+        return images
+    finally:
+        if own_client:
+            client.close()
+
+
+def ensure_factory_images(
+    commit: str,
+    *,
+    gh_token: str | None,
+    checkout_root: Path,
+    env: Mapping[str, str] | None = None,
+    ref: str = "main",
+    timeout_secs: int = 1800,
+    poll_interval: float = 10.0,
+    log: Callable[[str], None] = print,
+    http_client: httpx.Client | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    clock_fn: Callable[[], float] = time.monotonic,
+) -> dict[str, str]:
+    """Images a Deploy Factory Dashboard run needs before maintenance opens (ADR 0215, ADR 0221)."""
+    from shared.image._dockerfile import environment_tags_for_checkout, published_repository, resolve_owner
+    from shared.image._registry import published_digest as docker_hub_digest
+
+    env_map = env or {}
+    token = (gh_token or "").strip() or None
+    manifest_token = (env_map.get("GHCR_TOKEN") or os.environ.get("GHCR_TOKEN") or token or "").strip() or None
+    owner, repo = resolve_ghcr_coordinates(env)
+    images = build_stack_images("factory", commit, owner=owner, repo=repo)
+    environment = [f"{published_repository(resolve_owner(env_map))}:{tag}" for tag in environment_tags_for_checkout(checkout_root)]
+    own_client = http_client is None
+    client = http_client or httpx.Client(timeout=30)
+    try:
+        def missing() -> list[str]:
+            absent = [
+                reference
+                for reference in images.values()
+                if not check_ghcr_manifest_exists(reference, gh_token=manifest_token, http_client=client)
+            ]
+            for reference in environment:
+                repository, tag = reference.rsplit(":", 1)
+                if docker_hub_digest(repository, tag, http_client=client) is None:
+                    absent.append(reference)
+            return absent
+
+        absent = missing()
+        if not absent:
+            log(f"✓ Factory and environment images verified for {commit[:7]}.")
+            return images
+        if token is None:
+            raise RuntimeError(
+                f"Image(s) missing for {commit[:7]} ({', '.join(absent)}), "
+                "and GH_TOKEN is not configured to dispatch GitHub Actions build."
+            )
+        dispatched_at = _dispatch_workflow(
+            client,
+            owner=owner,
+            repo=repo,
+            workflow_file=IMAGES_WORKFLOW_FILE,
+            inputs={"commit": commit, "stack": "factory"},
+            ref=ref,
+            gh_token=token,
+            label=f"{commit[:7]} (stack=factory)",
+            log=log,
+        )
+        _wait_for_workflow_run(
+            client,
+            owner=owner,
+            repo=repo,
+            workflow_file=IMAGES_WORKFLOW_FILE,
+            commit=commit,
+            dispatched_at=dispatched_at,
+            gh_token=token,
+            timeout_secs=timeout_secs,
+            poll_interval=poll_interval,
+            log=log,
+            sleep_fn=sleep_fn,
+            clock_fn=clock_fn,
+        )
+        still = missing()
+        if still:
+            raise RuntimeError(f"Workflow completed but manifest(s) remain missing: {', '.join(still)}")
+        log(f"✓ Factory and environment images built and verified for {commit[:7]}.")
         return images
     finally:
         if own_client:
@@ -337,7 +458,7 @@ def ghcr_registry_env(
 
 
 def resolve_or_build_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend"],
+    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
     target_sha: str | None,
     *,
     env: Mapping[str, str] | None = None,

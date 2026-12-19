@@ -8,7 +8,11 @@ services:
       FACTORY_DEPLOYMENT_SNAPSHOT_DIR: /snapshots
       WEB_UI_USERNAME: ${WEB_UI_USERNAME:?set shared dashboard username}
       WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:?set shared dashboard password}
-      GH_ORG_NAME: ${GH_ORG_NAME:?set GH_ORG_NAME}
+      GH_ORG_NAME: ${GH_ORG_NAME:-}
+      FACTORY_REVISION: ${DEPLOYMENT_BACKEND_REVISION:-unknown}
+      FACTORY_ARTIFACT_FINGERPRINT: ${DEPLOYMENT_BACKEND_FINGERPRINT:-unknown}
+      FACTORY_DEPLOYMENT_CHANNEL: ${FACTORY_DEPLOYMENT_CHANNEL:-}
+      FACTORY_RELEASE_MANIFEST_URL: ${FACTORY_RELEASE_MANIFEST_URL:-}
       HOST: 0.0.0.0
       PORT: 8000
     volumes:
@@ -34,6 +38,8 @@ services:
     environment: &worker-env
       FACTORY_DEPLOYMENT_DIR: /state
       FACTORY_DEPLOYMENT_SNAPSHOT_DIR: /snapshots
+      FACTORY_REVISION: ${DEPLOYMENT_BACKEND_REVISION:-unknown}
+      FACTORY_ARTIFACT_FINGERPRINT: ${DEPLOYMENT_BACKEND_FINGERPRINT:-unknown}
     volumes: &worker-volumes
       - ./.data/state:/state
       - ./.data/snapshots:/snapshots
@@ -45,12 +51,25 @@ services:
     environment: *worker-env
     volumes: *worker-volumes
     networks: [deployment-private]
+  staging-worker:
+    image: ${DEPLOYMENT_BACKEND_WORKER_IMAGE:?set DEPLOYMENT_BACKEND_WORKER_IMAGE}
+    restart: unless-stopped
+    command: ["--kind", "staging"]
+    environment: *worker-env
+    volumes: *worker-volumes
+    networks: [deployment-private]
   docs-worker:
     image: ${DEPLOYMENT_BACKEND_WORKER_IMAGE:?set DEPLOYMENT_BACKEND_WORKER_IMAGE}
     restart: unless-stopped
     command: ["--kind", "docs"]
-    environment: *worker-env
-    volumes: *worker-volumes
+    environment:
+      FACTORY_DEPLOYMENT_DIR: /state
+      FACTORY_DEPLOYMENT_SNAPSHOT_DIR: /snapshots
+      FACTORY_STATE_DB_PATH: /factory-state/factory.db
+    volumes:
+      - ./.data/state:/state
+      - ./.data/snapshots:/snapshots
+      - ../sandbox-dashboard/.data:/factory-state
     networks: [deployment-private]
 networks:
   deployment-private:

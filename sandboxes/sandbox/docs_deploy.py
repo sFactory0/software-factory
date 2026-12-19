@@ -1,4 +1,4 @@
-"""Control-plane-backed Cloudflare Pages build and deploy endpoints for Factory Docs."""
+"""Factory Docs build and deploy endpoints: strict Zensical build, Vercel prebuilt upload."""
 
 from __future__ import annotations
 
@@ -19,9 +19,11 @@ from sandbox._deploy_state import utc_now_iso
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.env_store import resolve_gh_org, resolve_gh_token
 from sandbox._deployment_forwarding import forward_deployment
+from sandbox.vercel._docs import publish_docs_to_vercel
 
 DocsDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
 
+# Kept for the temporary Cloudflare Pages rollback script and older records.
 DEFAULT_CLOUDFLARE_PAGES_PROJECT = "modal-sandboxes-docs"
 DEFAULT_CLOUDFLARE_PAGES_BRANCH = "main"
 
@@ -33,7 +35,7 @@ class DocsDeployRecord(BaseModel):
 
     deploy_id: str
     status: DocsDeployStatus = "queued"
-    current_label: str = "Queued documentation deploy (Cloudflare Pages)"
+    current_label: str = "Queued documentation deploy (Vercel)"
     target_url: str | None = None
     project_name: str | None = None
     branch: str | None = None
@@ -191,7 +193,7 @@ def execute_docs_deploy(
     build_fn: Callable[..., Path] | None = None,
     publish_fn: Callable[..., None] | None = None,
 ) -> DocsDeployRecord:
-    """Executes one queued documentation build and Cloudflare Pages deployment job."""
+    """Executes one queued documentation build and Vercel deployment job."""
     from sandbox.apps._store import get_default_store
 
     active_store = store or get_default_store()
@@ -213,22 +215,24 @@ def execute_docs_deploy(
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="sf-docs-deploy-"))
     try:
+        from sandbox.release_channel import official_release_mode
+
+        official = official_release_mode(dict(os.environ))
         org_name = (resolve_gh_org() or "").strip()
-        gh_token = resolve_gh_token()
-        if not org_name or not gh_token:
+        gh_token = "" if official and clone_fn is not None else resolve_gh_token()
+        if not official and (not org_name or not gh_token):
             raise ValueError("A GitHub organization and token are required: set them under GitHub access in Factory Settings > Connections.")
 
-        account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
-        api_token = os.environ.get("CLOUDFLARE_API_TOKEN", "").strip()
-        if not account_id or not api_token:
+        project_id = (os.environ.get("FACTORY_DOCS_VERCEL_PROJECT_ID") or "").strip()
+        if not project_id:
             raise ValueError(
-                "CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required in Factory Backend secrets."
+                "FACTORY_DOCS_VERCEL_PROJECT_ID is required in the deployment configuration snapshot."
             )
 
         clean_base = resolve_apps_base_domain(None, dotenv=dict(os.environ))
         target_url = f"https://docs.{clean_base}"
-        project_name = (os.environ.get("CLOUDFLARE_PAGES_PROJECT") or "").strip() or DEFAULT_CLOUDFLARE_PAGES_PROJECT
-        branch = (os.environ.get("CLOUDFLARE_PAGES_BRANCH") or "").strip() or DEFAULT_CLOUDFLARE_PAGES_BRANCH
+        project_name = project_id
+        branch = None
 
         active_store.jobs("docs").update(
             deploy_id,
@@ -242,7 +246,9 @@ def execute_docs_deploy(
         repo_dir = tmp_dir / "repo"
         commit_short = (clone_fn or clone_latest_main)(repo_dir, org_name=org_name, gh_token=gh_token)
         commit_full = read_full_head_commit(repo_dir, commit_short)
-        _log(f"Cloned {org_name}/software-factory@main ({commit_short}).")
+        if official and len(commit_full) != 40:
+            commit_full = str(getattr(record, "commit", "") or "").strip()
+        _log(f"Cloned the pinned Factory Docs source ({commit_short}).")
 
         active_store.jobs("docs").update(
             deploy_id,
@@ -267,16 +273,15 @@ def execute_docs_deploy(
             append_logs=_take_new_logs() or None,
         )
 
-        (publish_fn or publish_docs_to_cloudflare)(
+        (publish_fn or publish_docs_to_vercel)(
             site_dir,
-            project_name=project_name,
-            branch=branch,
-            account_id=account_id,
-            api_token=api_token,
+            project_id=project_id,
+            commit=commit_full,
+            target_url=target_url,
             repo_dir=repo_dir,
             log_cb=_log,
         )
-        _log(f"✅ Factory Docs deployed to {target_url} (project: {project_name}, branch: {branch}).")
+        _log(f"✅ Factory Docs deployed to {target_url} (Vercel project: {project_id}).")
 
         return active_store.jobs("docs").update(
             deploy_id,
@@ -309,7 +314,7 @@ def execute_docs_deploy(
     status_code=status.HTTP_202_ACCEPTED,
 )
 def api_trigger_docs_deploy() -> DocsDeployRecord:
-    """Queues an async Zensical build and Cloudflare Pages deployment from GitHub main."""
+    """Queues an async Zensical build and Vercel deployment from GitHub main."""
     return DocsDeployRecord.model_validate(forward_deployment("/api/docs/deploy", method="POST"))
 
 

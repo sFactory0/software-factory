@@ -6,6 +6,7 @@ import { createBuilder, type Builder, type BuilderState } from "./builder";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createConnections, type Connections, type ModalProfilesState } from "./connections";
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
+import { createGithubConnection, type GithubConnection, type GithubConnectionState } from "./github-connection";
 import { createToolsReport, type ToolsReport, type ToolsReportState } from "./tools-report";
 import { createSettingsTransfer, type DownloadPort, type SettingsTransfer, type SettingsTransferState } from "./settings-transfer";
 import { createDriveBackup, type DriveBackup, type DriveBackupState } from "./drive-backup";
@@ -16,7 +17,7 @@ import { createOpenIssues, type OpenIssues, type OpenIssuesRequest, type OpenIss
 import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState } from "./scratchpad-notes";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 import { createAutomations, type Automations, type AutomationState } from "./automations";
-import { createHostSignIns, type HostSignIns, type HostSignInsState } from "./host-sign-ins";
+import { createSignInAccounts, type SignInAccounts, type SignInAccountsState } from "./sign-in-accounts";
 import { createAutomationInbox, type AutomationInbox, type AutomationInboxState } from "./automation-inbox";
 import { createDecisions, type Decisions, type DecisionsState } from "./decisions";
 import { createAutomationGraph, type AutomationGraph, type AutomationGraphState } from "./automation-dependency-graph";
@@ -40,6 +41,8 @@ export interface Dashboard {
   factorySettings: FactorySettings;
   /** Host Configuration: git identity, timezone, tunnel domain, SSH public key; also feeds the Setup Checklist. */
   hostConfig: HostConfig;
+  /** The per-Factory GitHub Organization Connection (App Manifest flow, verification, runtime access). */
+  githubConnection: GithubConnection;
   /** Stored Modal Profiles (the Connections section); also feeds the Setup Checklist. */
   connections: Connections;
   /** The Local Factory's startup tool report; feeds the Setup Checklist. */
@@ -54,7 +57,7 @@ export interface Dashboard {
   automationInbox: AutomationInbox;
   automationGraph: AutomationGraph;
   issueWorkspace: IssueWorkspace;
-  hostSignIns: HostSignIns;
+  signInAccounts: SignInAccounts;
   decisions: Decisions;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
@@ -81,6 +84,7 @@ export interface DashboardOptions {
     t3Connect?: Partial<T3ConnectState>;
     factorySettings?: Partial<FactorySettingsState>;
     hostConfig?: Partial<HostConfigState>;
+    githubConnection?: Partial<GithubConnectionState>;
     connections?: Partial<ModalProfilesState>;
     toolsReport?: Partial<ToolsReportState>;
     settingsTransfer?: Partial<SettingsTransferState>;
@@ -91,7 +95,7 @@ export interface DashboardOptions {
     automationInbox?: Partial<AutomationInboxState>;
     automationGraph?: Partial<AutomationGraphState>;
     issueWorkspace?: Partial<IssueWorkspaceState>;
-    hostSignIns?: Partial<HostSignInsState>;
+    signInAccounts?: Partial<SignInAccountsState>;
     decisions?: Partial<DecisionsState>;
   };
 }
@@ -122,6 +126,10 @@ export function createDashboard({
   const t3Connect = createT3Connect({ route, notify: feedback.notify, confirm: feedback.confirm }, initial.t3Connect);
   const factorySettings = createFactorySettings({ notify: feedback.notify }, initial.factorySettings);
   const hostConfig = createHostConfig({ notify: feedback.notify, timezone }, initial.hostConfig);
+  const githubConnection = createGithubConnection(
+    { notify: feedback.notify, confirm: feedback.confirm },
+    initial.githubConnection,
+  );
   const connections = createConnections(
     { notify: feedback.notify, confirm: feedback.confirm, reloadSelector: modalProfile.load },
     initial.connections,
@@ -155,7 +163,7 @@ export function createDashboard({
   const automationInbox = createAutomationInbox({ runs: automations }, initial.automationInbox);
   const automationGraph = createAutomationGraph({}, initial.automationGraph);
   const issueWorkspace = createIssueWorkspace({}, initial.issueWorkspace);
-  const hostSignIns = createHostSignIns({ notify: feedback.notify }, initial.hostSignIns);
+  const signInAccounts = createSignInAccounts({}, initial.signInAccounts);
   const decisions = createDecisions({ notify: feedback.notify }, initial.decisions);
 
   let bootstrapped = false;
@@ -169,6 +177,7 @@ export function createDashboard({
    */
   async function bootstrap() {
     void hostConfig.load();
+    void githubConnection.load();
     void connections.load();
     void toolsReport.load();
     void decisions.load(true);
@@ -180,7 +189,7 @@ export function createDashboard({
       scratchpadNotes.load(),
     ]);
     builder.preselectDefaultRepository();
-    await inventory.reload();
+    await Promise.all([inventory.reload(), inventory.loadFactoryCommitStatus()]);
     const pendingLaunch = browser.pendingLaunchId();
     if (pendingLaunch) await builder.track(pendingLaunch);
   }
@@ -196,6 +205,7 @@ export function createDashboard({
     modelFallback,
     factorySettings,
     hostConfig,
+    githubConnection,
     connections,
     toolsReport,
     settingsTransfer,
@@ -206,7 +216,7 @@ export function createDashboard({
     automationInbox,
     automationGraph,
     issueWorkspace,
-    hostSignIns,
+    signInAccounts,
     decisions,
     start() {
       const stopInventory = inventory.start();

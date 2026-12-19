@@ -67,9 +67,10 @@ def _add_no_ssh_config(parser: argparse.ArgumentParser, *, suppress_defaults: bo
 def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser:
     epilog = (
         "Subcommands:\n"
+        "  modal-sandbox onboard                          Open the pre-dashboard Official Release onboarding wizard\n"
         "  modal-sandbox infra <deploy|dashboard|deployer|dashboards|deployment-backend|t3-host|caddy>   Manage Factory Host stacks\n"
         "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
-        "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Central Config Store)\n"
+        "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Factory Config Store)\n"
         "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
         "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"
         "  modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)\n"
@@ -111,7 +112,7 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
     parser.add_argument(
         "--endpoint-url",
         metavar="URL",
-        help="Factory Backend endpoint for --remote (default https://<APPS_BASE_DOMAIN>; MODAL_SANDBOX_ENDPOINT_URL overrides it).",
+        help="Factory Backend endpoint for --remote (default https://api.<APPS_BASE_DOMAIN>, the host API; MODAL_SANDBOX_ENDPOINT_URL overrides it).",
         **_d(None),
     )
 

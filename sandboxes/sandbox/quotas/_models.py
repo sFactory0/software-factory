@@ -51,8 +51,10 @@ class QuotaNumbers(BaseModel):
 
 class ProfileResult(BaseModel):
     provider: Literal["antigravity", "codex", "claude", "opencode"]
-    profile: str
-    display_name: str | None = None
+    profile: str  # The Provider Account card's id: the key this row's history is kept under.
+    display_name: str | None = None  # The card's name.
+    sign_in_name: str | None = None  # The Sign-in that was checked, for example "Sign-in 2".
+    skip_reason: str | None = None  # Why no Sign-in could be leased; set when action is "skipped".
     checked_at: datetime | None = None
     quota: QuotaNumbers | None = None
     last_ping_at: datetime | None = None

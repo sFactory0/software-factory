@@ -19,8 +19,6 @@ def _pool_keys():
     return (
         Key("codex_pool_prefix", "Codex prefix", type="volume-prefix", seed_env=("CODEX_PROFILE_VOLUME_PREFIX",), default="factory-codex"),
         Key("claude_pool_prefix", "Claude prefix", type="volume-prefix", seed_env=("CLAUDE_PROFILE_VOLUME_PREFIX",), default="factory-claude"),
-        Key("codex_status_secret", "Codex secret", secret=True, generated=True, seed_env=("CODEX_STATUS_SECRET",)),
-        Key("claude_status_secret", "Claude secret", secret=True, generated=True, seed_env=("CLAUDE_STATUS_SECRET",)),
     )
 
 
@@ -59,7 +57,7 @@ def test_a_key_without_a_label_is_refused():
         validate_registry(Registry(_pool_keys() + (Key("nameless", ""),)))
 
 
-@pytest.mark.parametrize("missing", ["codex_pool_prefix", "claude_status_secret"])
+@pytest.mark.parametrize("missing", ["codex_pool_prefix", "claude_pool_prefix"])
 def test_a_sign_in_pool_that_refers_to_an_unregistered_key_is_refused(missing):
     keys = tuple(key for key in _pool_keys() if key.name != missing)
     with pytest.raises(ValueError, match=f"refers to {missing!r}, which is not registered"):
@@ -104,10 +102,10 @@ def test_staging_key_is_a_scoped_secret_and_does_not_seed_from_the_default_age_k
     assert key.seed_env == ()
 
 
-def test_the_sign_in_pool_variables_are_the_seed_variables_of_their_keys():
+def test_the_sign_in_working_volume_variables_are_the_seed_variables_of_their_keys():
     assert _pools.VARIABLES == {
-        "codex": ("CODEX_PROFILE_VOLUME_PREFIX", "CODEX_STATUS_SECRET"),
-        "claude": ("CLAUDE_PROFILE_VOLUME_PREFIX", "CLAUDE_STATUS_SECRET"),
+        "codex": "CODEX_PROFILE_VOLUME_PREFIX",
+        "claude": "CLAUDE_PROFILE_VOLUME_PREFIX",
     }
     assert set(_pools.VARIABLES) == set(DEFAULT_PREFIXES)
 
@@ -143,5 +141,5 @@ def test_secret_composition_honors_a_scope_on_an_unrelated_registry_key(tmp_path
     dotenv.write_text("UNRELATED_SCOPED_VALUE=present\n")
 
     factory = "example-org/software-factory"
-    assert build_sandbox_secrets(dotenv, target_repository_name="example-org/some-project", factory_repository=factory) == []
-    assert build_sandbox_secrets(dotenv, target_repository_name=factory, factory_repository=factory)[0] == {"UNRELATED_SCOPED_VALUE": "present"}
+    assert build_sandbox_secrets(dotenv, target_repository_name="example-org/some-project", factory_repository=factory).secrets == []
+    assert build_sandbox_secrets(dotenv, target_repository_name=factory, factory_repository=factory).env == {"UNRELATED_SCOPED_VALUE": "present"}

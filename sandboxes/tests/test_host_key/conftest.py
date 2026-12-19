@@ -10,6 +10,6 @@ def pinned_factory_host(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
     def no_real_store():
-        raise AssertionError("A test reached for the real Central Config Store; inject a fake one.")
+        raise AssertionError("A test reached for the real Factory Config Store; inject a fake one.")
 
     monkeypatch.setattr("sandbox.host_key._store.open_store", no_real_store)

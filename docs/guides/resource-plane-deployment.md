@@ -28,18 +28,18 @@ Add your VPS connection details to your local `.env` file:
 # ------------------------------------------------------------------------------
 # Resource Plane VPS Deployment Automation
 # ------------------------------------------------------------------------------
-RESOURCE_PLANE_SSH_HOST=203.0.113.10
-RESOURCE_PLANE_SSH_USER=root
-RESOURCE_PLANE_SSH_PORT=22
-RESOURCE_PLANE_SSH_KEY=.secrets/resource_plane_ssh
+FACTORY_HOST_SSH_HOST=203.0.113.10
+FACTORY_HOST_SSH_USER=root
+FACTORY_HOST_SSH_PORT=22
+FACTORY_HOST_SSH_KEY=.secrets/resource_plane_ssh
 ```
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `RESOURCE_PLANE_SSH_HOST` | *(Required)* | IP address or hostname of the target Linux VPS. |
-| `RESOURCE_PLANE_SSH_USER` | `root` | SSH user with permissions to run Docker. |
-| `RESOURCE_PLANE_SSH_PORT` | `22` | Remote SSH port. |
-| `RESOURCE_PLANE_SSH_KEY` | *(Required)* | Path to private SSH key file (canonically placed in `.secrets/resource_plane_ssh`). Ambient fallbacks are disabled. |
+| `FACTORY_HOST_SSH_HOST` | *(Required)* | IP address or hostname of the target Linux VPS. |
+| `FACTORY_HOST_SSH_USER` | `root` | SSH user with permissions to run Docker. |
+| `FACTORY_HOST_SSH_PORT` | `22` | Remote SSH port. |
+| `FACTORY_HOST_SSH_KEY` | *(Required)* | Path to private SSH key file (canonically placed in `.secrets/resource_plane_ssh`). Ambient fallbacks are disabled. |
 
 #### Pin the Factory Host's SSH key (first time on a new machine)
 
@@ -139,7 +139,7 @@ modal-sandbox infra caddy --check-only
 
 - `/opt/caddy` lives as a sibling stack to `/opt/resource-plane` (strictly canonical with no `.env` path overrides).
 - Resource Plane routes are isolated in `/opt/caddy/conf/sites/resource-plane.caddy` via `import /etc/caddy/sites/*.caddy`, keeping co-located VPS apps isolated. `--domain` and `--s3-domain` are normalized (stripping accidental schemes/paths) and never fall back implicitly to `RESOURCE_PLANE_DOMAIN` in `.env`.
-- Wildcard Hosted App ingress uses `resource-plane/caddy/Dockerfile` (`caddy-dns/cloudflare`), writes `CLOUDFLARE_DNS_API_TOKEN` to `/opt/caddy/.env` (`0600`), configures `/opt/caddy/conf/sites/apps-wildcard.caddy` for `<APPS_BASE_DOMAIN>, *.<APPS_BASE_DOMAIN>`, routes `https://resources.<APPS_BASE_DOMAIN>` to `resources-web:3000` (`/opt/caddy/conf/apps/resource-plane.caddy`), and imports per-app snippets from `/opt/caddy/conf/apps/*.caddy` so new apps add zero Let's Encrypt round-trips. `modal-sandbox infra caddy --wildcard` configures Factory Backend apex routes (`/launch`, `/snapshot`, `/health`, `/api/version`, `/api/codex/profiles`, `/api/codex-admin/sandbox/{reserve,bind,release}`, `/api/claude-admin/sandbox/{reserve,bind,release}`, and `/api/internal/maintenance/*` -> `factory-backend:8000`) with HTTP `404` on browser paths until `modal-sandbox infra dashboard` deploys the apex Next.js Factory Dashboard (`sandbox-dashboard-web:3000`).
+- Wildcard Hosted App ingress uses `resource-plane/caddy/Dockerfile` (`caddy-dns/cloudflare`), writes `CLOUDFLARE_DNS_API_TOKEN` to `/opt/caddy/.env` (`0600`), configures `/opt/caddy/conf/sites/apps-wildcard.caddy` for `<APPS_BASE_DOMAIN>, *.<APPS_BASE_DOMAIN>`, routes `https://resources.<APPS_BASE_DOMAIN>` to `resources-web:3000` (`/opt/caddy/conf/apps/resource-plane.caddy`), and imports per-app snippets from `/opt/caddy/conf/apps/*.caddy` so new apps add zero Let's Encrypt round-trips. `modal-sandbox infra caddy --wildcard` configures Factory Backend apex routes (`/launch`, `/snapshot`, `/health`, `/api/version`, `/api/sign-ins/sandbox/*`, and `/api/internal/maintenance/*` -> `factory-backend:8000`) with HTTP `404` on browser paths until `modal-sandbox infra dashboard` deploys the apex Next.js Factory Dashboard (`sandbox-dashboard-web:3000`).
 
 #### Persisting and Restoring `/opt/caddy` via Central Config Store (`config/caddy/`)
 

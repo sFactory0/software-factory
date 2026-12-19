@@ -64,4 +64,4 @@ Production data lives under `/opt/resource-plane/.data/`, including `postgres/`,
 
 ## Deployment boundary
 
-Host deployment commands use `RESOURCE_PLANE_SSH_KEY` over SSH. Runtime clients use the Resources API Admin Token, database Resource Roles, and bucket-scoped Storage Credentials. Keep deployment keys on the deployment host; avoid mapping them into application repositories through `env/`. See [secrets](secrets.md) for actual injection and filesystem behavior.
+Host deployment commands use `FACTORY_HOST_SSH_KEY` over SSH. Runtime clients use the Resources API Admin Token, database Resource Roles, and bucket-scoped Storage Credentials. Keep deployment keys on the deployment host; avoid mapping them into application repositories through `env/`. See [secrets](secrets.md) for actual injection and filesystem behavior.

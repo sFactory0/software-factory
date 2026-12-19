@@ -1,8 +1,12 @@
 """Subsystem tests for Modal Sandbox runner and configuration."""
 
+import contextlib
+import io
 from pathlib import Path
 import subprocess
+import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
 from startup_support import inlined_startup
 
@@ -10,6 +14,23 @@ class TestSandboxCliArgs(unittest.TestCase):
     def setUp(self):
         self.repo_root = Path(__file__).resolve().parents[2]
         self.sandbox_main = self.repo_root / "sandbox" / "main.py"
+
+    def _main(self, *argv):
+        """Runs the real sandbox.main.main in this process and returns its exit code and streams.
+
+        test_help_contains_sops_flag keeps the script entry point under a real subprocess. The other checks run
+        the same parser and validation without starting an interpreter for each one.
+        """
+        from sandbox.main import main
+
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with patch.object(sys, "argv", ["main.py", *argv]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                main()
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
 
     def test_help_contains_sops_flag(self):
         res = subprocess.run(
@@ -22,29 +43,17 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertIn("Retain SOPS age private key", res.stdout)
 
     def test_missing_repo_without_name_fails(self):
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--sops"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--sops")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--name is required when launching without -r/--repo", res.stderr)
 
     def test_launch_without_repo_with_branch_fails(self):
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--name", "my-app", "-b", "dev"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--name", "my-app", "-b", "dev")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--github-branch cannot be used without -r/--repo", res.stderr)
 
     def test_launch_without_repo_with_testing_fails(self):
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--name", "my-app", "--testing"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--name", "my-app", "--testing")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--testing cannot be used without -r/--repo", res.stderr)
 
@@ -85,22 +94,14 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertNotIn("GH_REPO", call_kwargs["env"])
 
     def test_help_contains_github_branch_flag(self):
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--help"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--help")
         self.assertEqual(res.returncode, 0)
         self.assertIn("--github-branch", res.stdout)
         self.assertIn("-b", res.stdout)
         self.assertNotIn("--github-ref", res.stdout)
 
     def test_github_ref_flag_is_rejected(self):
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "-r", "dummy", "--github-ref", "main"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("-r", "dummy", "--github-ref", "main")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("unrecognized arguments: --github-ref", res.stderr)
 
@@ -111,11 +112,6 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertNotIn('REF="${1:-main}"', content)
         self.assertIn("git symbolic-ref -q HEAD", content)
         self.assertIn("Only Git branches are supported", content)
-
-    def test_startup_script_shallow_clone_depth_limit(self):
-        startup_sh = inlined_startup()
-        content = startup_sh.read_text()
-        self.assertIn("git clone --quiet --depth 50 --branch", content)
 
     def test_startup_script_does_not_mutate_bashrc_working_directory(self):
         startup_sh = inlined_startup()
@@ -156,6 +152,9 @@ class TestSandboxCliArgs(unittest.TestCase):
             sed -e 's|/root|{fake_root}|g' \
                 -e 's|/usr/local/bin|{fake_bin}|g' \
                 -e 's|/etc/software-factory-version.json|{tmpdir}/etc-software-factory-version.json|g' \
+                -e 's|/etc/environment|{tmpdir}/etc-environment|g' \
+                -e 's|/etc/timezone|{tmpdir}/etc-timezone|g' \
+                -e 's|/etc/localtime|{tmpdir}/etc-localtime|g' \
                 -e 's|/usr/sbin/sshd|true|g' \
                 -e 's|exec sleep infinity|exit 0|g' \
                 "{startup_sh}" > "{tmpdir}/run_startup.sh"
@@ -224,11 +223,7 @@ class TestSandboxCliArgs(unittest.TestCase):
             self.assertNotEqual(res_tag.returncode, 0)
 
     def test_name_and_repo_mutually_exclusive(self):
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "-r", "dummy", "--name", "my-app"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("-r", "dummy", "--name", "my-app")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--name cannot be used with -r/--repo", res.stderr)
 
@@ -397,11 +392,7 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertNotIn("ENABLE_DOCKER", call_kwargs["env"])
 
     def test_help_contains_full_clone_flag(self):
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--help"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--help")
         self.assertEqual(res.returncode, 0)
         self.assertIn("--full-clone", res.stdout)
 
@@ -416,27 +407,15 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertFalse(args_default.full_clone)
 
     def test_full_clone_validation(self):
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--name", "my-app", "--full-clone"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--name", "my-app", "--full-clone")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--full-clone cannot be used without -r/--repo", res.stderr)
 
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--snapshot", "sb-123", "--full-clone"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--snapshot", "sb-123", "--full-clone")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--snapshot cannot be used with launch configuration arguments", res.stderr)
 
-        res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--from-snapshot", "im-123", "--name", "my-app", "--full-clone"],
-            capture_output=True,
-            text=True,
-        )
+        res = self._main("--from-snapshot", "im-123", "--name", "my-app", "--full-clone")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--full-clone cannot be used with --from-snapshot", res.stderr)
 

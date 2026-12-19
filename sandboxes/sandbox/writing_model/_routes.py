@@ -33,9 +33,9 @@ def _store():
     return get_default_store()
 
 
-def _org(store) -> str:
+def _org() -> str:
     from sandbox.env_store import resolve_gh_org
-    return (store.get_repo_catalog().org or resolve_gh_org() or "").strip()
+    return (resolve_gh_org() or "").strip()
 
 
 def _view(store) -> dict:
@@ -43,7 +43,7 @@ def _view(store) -> dict:
 
     saved = store.get_factory_settings()
     document, _ = store.get_agent_config()
-    org = _org(store)
+    org = _org()
     selected_writing = document["writing_model"]["selected"]
     writing_entry = resolve_writing_entry(document)
     return {
@@ -89,7 +89,7 @@ def put_settings(payload: SettingsUpdate):
     efforts = catalog[payload.writing_model].get("efforts") or []
     if payload.writing_effort is not None and efforts and payload.writing_effort not in efforts:
         raise HTTPException(400, f"Unknown Thinking Effort '{payload.writing_effort}' for '{payload.writing_model}'")
-    repository = _validated_repository(store, payload.default_repository, _org(store))
+    repository = _validated_repository(store, payload.default_repository, _org())
     current = store.get_agent_config()[0]["prompts"]
     template = current["work_on_issues_template"] if payload.work_on_issues_template is None else payload.work_on_issues_template
     prompt = current["issue_improvement_prompt"] if payload.issue_improvement_prompt is None else payload.issue_improvement_prompt

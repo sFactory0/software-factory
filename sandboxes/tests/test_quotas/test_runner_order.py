@@ -1,53 +1,63 @@
-"""Characterization: the Quota Refresher's account order and skip behavior (Antigravity, then Codex and Claude B, then OpenCode)."""
+"""Characterization: the refresher checks Antigravity cards, then Codex and Claude, then OpenCode, card by card."""
 
-import pytest
+import logging
+import sqlite3
 
-from sandbox.quotas import _runner
-from sandbox.quotas._models import ProfileResult, QuotaError
-
-
-@pytest.fixture
-def recorded(monkeypatch):
-    """Record each account the runner checks, in order, without touching any provider."""
-    calls = []
-
-    def fake_check(store, run, provider, name, open_profile, display_name=None):
-        calls.append((provider, name))
-        return ProfileResult(provider=provider, profile=name, action="pinged")
-
-    monkeypatch.setattr(_runner, "_check_profile", fake_check)
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles",
-                        lambda store=None: [("first", "t1"), ("second", "t2")])
-    monkeypatch.setattr(_runner._opencode, "signed_in", lambda store: True)
-    monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "profiles")
-    monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "claude-profiles")
-    return calls
+from quota_support import seed_card
+from sandbox.quotas import _leases, _runner
 
 
-def test_every_configured_account_is_checked_in_refresher_order(store, recorded):
-    run = store.claim_quota_run("check")
-    result = _runner.execute_refresh(store, run)
-    assert recorded == [("antigravity", "first"), ("antigravity", "second"),
-                        ("codex", "B"), ("claude", "B"), ("opencode", "Sign-in")]
-    assert result.last_run.status == "ok"
+def test_every_card_is_checked_in_refresher_order(store, signs, scripted):
+    seed_card(signs, "antigravity", "first")
+    seed_card(signs, "antigravity", "second")
+    seed_card(signs, "codex", "Work", identity="work@example.test")
+    seed_card(signs, "claude", "Main", identity="main@example.test")
+    seed_card(signs, "opencode", "Go")
+    state = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert [(row.provider, row.display_name) for row in state.profiles] == [
+        ("antigravity", "first"), ("antigravity", "second"), ("codex", "Work"), ("claude", "Main"), ("opencode", "Go"),
+    ]
+    assert state.last_run.status == "ok"
 
 
-def test_unconfigured_pools_and_signed_out_opencode_are_skipped(store, recorded, monkeypatch):
-    monkeypatch.delenv("CLAUDE_PROFILE_VOLUME_PREFIX", raising=False)
-    monkeypatch.setattr(_runner._opencode, "signed_in", lambda store: False)
-    run = store.claim_quota_run("check")
-    _runner.execute_refresh(store, run)
-    assert recorded == [("antigravity", "first"), ("antigravity", "second"), ("codex", "B")]
+def test_cards_of_one_provider_are_checked_in_primary_order(store, signs, scripted):
+    seed_card(signs, "antigravity", "first")
+    second = seed_card(signs, "antigravity", "second")
+    signs.set_primary(second)
+    state = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert [row.display_name for row in state.profiles] == ["second", "first"]
 
 
-def test_antigravity_configuration_error_is_one_row_and_does_not_stop_the_run(store, recorded, monkeypatch):
-    def broken(store=None):
-        raise QuotaError("Antigravity accounts are misconfigured")
+def test_a_provider_with_no_card_adds_no_row_and_the_log_names_it(store, signs, scripted, caplog):
+    seed_card(signs, "codex", "Work", identity="work@example.test")
+    with caplog.at_level(logging.INFO, logger="sandbox.quotas._runner"):
+        state = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert [row.provider for row in state.profiles] == ["codex"]
+    for title in ("Antigravity", "Claude", "OpenCode"):
+        assert f"Quota Refresher skipped {title}: no Provider Account is added" in caplog.text
 
-    monkeypatch.setattr(_runner._antigravity, "configured_profiles", broken)
-    run = store.claim_quota_run("check")
-    result = _runner.execute_refresh(store, run)
-    assert recorded == [("codex", "B"), ("claude", "B"), ("opencode", "Sign-in")]
-    assert [(row.provider, row.profile, row.action) for row in result.profiles[:1]] == [
-        ("antigravity", "Configuration", "error")]
-    assert result.last_run.status == "partial"
+
+def test_a_card_whose_lease_fails_is_an_error_row_and_the_other_cards_are_still_checked(store, signs, scripted, monkeypatch):
+    seed_card(signs, "antigravity", "first")
+    seed_card(signs, "antigravity", "second")
+    take_lease = _leases.acquire
+
+    def locked_for_first(signs_, provider, card):
+        if card.name == "first":
+            raise sqlite3.OperationalError("database is locked")
+        return take_lease(signs_, provider, card)
+
+    monkeypatch.setattr(_leases, "acquire", locked_for_first)
+    state = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert [(row.display_name, row.action, row.error) for row in state.profiles] == [
+        ("first", "error", "Quota operation failed (OperationalError)"),
+        ("second", "check_only", None),
+    ]
+    assert state.last_run.status == "partial"
+    assert len(scripted.constructed("antigravity")) == 1
+
+
+def test_a_run_with_no_card_at_all_is_an_error_that_says_so(store, signs, scripted):
+    state = _runner.execute_refresh(store, store.claim_quota_run("check"))
+    assert (state.last_run.status, state.last_run.error) == ("error", "No quota profiles are configured")
+    assert state.profiles == []

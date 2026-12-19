@@ -1,106 +1,220 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { FreshSandboxLaunchPayloadSchema, type SandboxSignInsPreview } from "@dashboard/types";
 import { LaunchSignInPreview } from "@/components/modals/launch-sign-in-preview";
-import { createSignInPreviewObserver, emptySignInPreview, signInPreviewScope, reviewedSignInPreview, type SignInPreviewView } from "@/lib/launch-sign-in-preview";
+import {
+  createSignInEligibilityObserver,
+  emptySignInEligibility,
+  type SignInEligibilityView,
+} from "@/lib/launch-sign-in-preview";
+import type { LaunchSignInChoice } from "@/lib/sign-ins/launch-accounts";
+import { AUTOMATIC, choiceOf, launchSignInLines, launchSignInText, signInIdOf } from "@/lib/sign-ins/selection";
+import { eligibility } from "./support/sign-ins";
+import { deferred } from "./support/render";
 
-const preview: SandboxSignInsPreview = {
-  claude: { configured: true, label: "A", saved_login: true, account: "person@example.com", fingerprint: "claude-revision" },
-  codex: { configured: true, label: "C", saved_login: false, account: null, fingerprint: "codex-revision" },
-};
-const response = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+const PROVIDERS = ["codex", "claude", "antigravity", "opencode"];
+const reply = (signIns: unknown[]) => Response.json({ sign_ins: signIns });
+
+/** One answer per Provider, in dashboard order: Codex has a free Sign-in and a busy one, the rest are empty. */
+function answers(): Response[] {
+  return PROVIDERS.map((provider) =>
+    provider === "codex"
+      ? reply([
+          eligibility({ id: "s-free", name: "Work", eligible: true, reason: "eligible" }),
+          eligibility({ id: "s-busy", name: "Spare", eligible: false, reason: "all_in_use" }),
+        ])
+      : reply([]),
+  );
 }
 
-describe("launch Sign-in preview", () => {
-  it("shows both provider labels, saved account, and manual sign-in", () => {
-    const html = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view: { scope: signInPreviewScope("one"), loading: false, preview, error: "" },
-      profile: "one", disabled: false, onRefresh: vi.fn(),
-    }));
-    expect(html).toContain("Claude · Sign-in A");
-    expect(html).toContain("person@example.com");
-    expect(html).toContain("Codex · Sign-in C");
-    expect(html).toContain("Manual sign-in required");
+describe("launch Sign-in eligibility reads", () => {
+  it("reads every Provider's Sign-ins in dashboard order, and publishes them together", async () => {
+    const requested: string[] = [];
+    const replies = answers();
+    const request = vi.fn(async (path: string) => {
+      requested.push(path);
+      return replies[PROVIDERS.indexOf(new URLSearchParams(path.split("?")[1]).get("provider") ?? "")];
+    });
+    const published: SignInEligibilityView[] = [];
+    await createSignInEligibilityObserver(request, (view) => published.push(view)).load();
+
+    expect(requested).toEqual(PROVIDERS.map((provider) => `/api/sign-ins/eligibility?provider=${provider}`));
+    expect(published[0]).toEqual({ loading: true, error: "", byProvider: {} });
+    const last = published.at(-1);
+    expect(last?.loading).toBe(false);
+    expect(Object.keys(last?.byProvider ?? {})).toEqual(PROVIDERS);
+    expect(last?.byProvider.codex?.map((entry) => entry.id)).toEqual(["s-free", "s-busy"]);
   });
 
-  it("distinguishes exhausted pools from unconfigured pools", () => {
-    const html = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view: { scope: signInPreviewScope("one"), loading: false, error: "", preview: {
-        claude: { ...preview.claude, label: null, saved_login: false, account: null },
-        codex: { ...preview.codex, label: null, configured: false },
-      } }, profile: "one", disabled: false, onRefresh: vi.fn(),
-    }));
-    expect(html).toContain("No available sign-in");
-    expect(html).toContain("No Sign-in Pool configured");
+  it("discards an answer that arrives after a newer read started", async () => {
+    const first = PROVIDERS.map(() => deferred<Response>());
+    let round = 0;
+    const request = vi.fn(async (path: string) => {
+      const provider = new URLSearchParams(path.split("?")[1]).get("provider") ?? "";
+      if (round === 0) return first[PROVIDERS.indexOf(provider)].promise;
+      return reply([eligibility({ id: "s-new", name: "Newer" })]);
+    });
+    let view = emptySignInEligibility;
+    const observer = createSignInEligibilityObserver(request, (next) => { view = next; });
+    const stale = observer.load();
+    round = 1;
+    await observer.load();
+    expect(view.byProvider.codex?.map((entry) => entry.id)).toEqual(["s-new"]);
+    first.forEach((item) => item.resolve(reply([eligibility({ id: "s-stale", name: "Older" })])));
+    await stale;
+    expect(view.byProvider.codex?.map((entry) => entry.id)).toEqual(["s-new"]);
   });
 
-  it("invalidates the reviewed selection while refreshing and carries it in the launch contract", async () => {
-    let view = emptySignInPreview;
-    const pending = deferred<Response>();
-    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(response(preview)).mockReturnValueOnce(pending.promise);
-    const observer = createSignInPreviewObserver(request, (next) => { view = next; });
-    await observer.load("one");
-    const reviewed = reviewedSignInPreview(view, "one");
-    expect(FreshSandboxLaunchPayloadSchema.parse({ profile_preview: reviewed }).profile_preview).toEqual(preview);
-    expect(request.mock.calls[0][0]).toBe("/api/sandboxes/launch-profiles?profile=one");
-    expect(request.mock.calls[0][1]?.cache).toBe("no-store");
-    const refresh = observer.load("one");
-    expect(reviewedSignInPreview(view, "one")).toBeNull();
-    pending.resolve(response(preview));
-    await refresh;
-    expect(reviewedSignInPreview(view, "one")).toEqual(preview);
+  it("publishes the read's error and no partial list when a Provider's read fails", async () => {
+    const request = vi.fn(async (path: string) =>
+      path.endsWith("provider=claude")
+        ? Response.json({ detail: "Factory Host unreachable" }, { status: 503 })
+        : reply([]),
+    );
+    let view = emptySignInEligibility;
+    await createSignInEligibilityObserver(request, (next) => { view = next; }).load();
+    expect(view).toEqual({ loading: false, error: "Factory Host unreachable", byProvider: {} });
   });
 
-  it("ignores late scope responses and blocks old selections before the next effect runs", async () => {
-    let view = emptySignInPreview;
-    const pending = deferred<Response>();
-    const request = vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(response(preview));
-    const observer = createSignInPreviewObserver(request, (next) => { view = next; });
-    const oldLoad = observer.load("one");
-    const oldSignal = request.mock.calls[0][1]?.signal;
-    await observer.load("two");
-    pending.resolve(response({ ...preview, codex: { ...preview.codex, label: "A" } }));
-    await oldLoad;
-    expect(oldSignal?.aborted).toBe(true);
-    expect(reviewedSignInPreview(view, "two")).toEqual(preview);
-    expect(reviewedSignInPreview(view, "one")).toBeNull();
+  it("refuses an answer it cannot read with a plain message", async () => {
+    const request = vi.fn(async () => reply([{ id: "s-1" }]));
+    let view = emptySignInEligibility;
+    await createSignInEligibilityObserver(request, (next) => { view = next; }).load();
+    expect(view.error).toBe("The Factory Host sent a Sign-in answer this dashboard cannot read.");
   });
 
-  it("blocks launch on errors and supports retry", async () => {
-    let view = emptySignInPreview;
-    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('{"detail":"Unavailable"}', { status: 503 }))
-      .mockResolvedValueOnce(response(preview));
-    const observer = createSignInPreviewObserver(request, (next) => { view = next; });
-    await observer.load("one");
-    expect(reviewedSignInPreview(view, "one")).toBeNull();
-    expect(view.error).toContain("Unavailable");
-    const html = renderToStaticMarkup(createElement(LaunchSignInPreview, {
-      view, profile: "one", disabled: false, onRefresh: vi.fn(),
-    }));
-    expect(html).toContain('role="alert"');
-    await observer.load("one");
-    expect(reviewedSignInPreview(view, "one")).toEqual(preview);
-    expect(request).toHaveBeenCalledTimes(2);
-    expect(view.preview).toEqual(preview);
-  });
-
-  it("discards results after modal cleanup and rejects malformed backend responses", async () => {
-    const publish = vi.fn<(view: SignInPreviewView) => void>();
-    const pending = deferred<Response>();
-    const request = vi.fn<typeof fetch>().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(response({}));
-    const observer = createSignInPreviewObserver(request, publish);
-    const loading = observer.load("one");
+  it("drops a read that is cancelled while it is in flight", async () => {
+    const gate = deferred<Response>();
+    const request = vi.fn(async () => gate.promise);
+    const published: SignInEligibilityView[] = [];
+    const observer = createSignInEligibilityObserver(request, (view) => published.push(view));
+    const pending = observer.load();
     observer.cancel();
-    pending.resolve(response(preview));
-    await loading;
-    expect(publish).toHaveBeenCalledTimes(1);
-    await observer.load("one");
-    expect(publish.mock.lastCall?.[0].preview).toBeNull();
-    expect(publish.mock.lastCall?.[0].error).not.toBe("");
+    gate.resolve(reply([]));
+    await pending;
+    expect(published.map((view) => view.loading)).toEqual([true]);
+  });
+});
+
+describe("launch Sign-in selector", () => {
+  const loaded = (byProvider: SignInEligibilityView["byProvider"]): SignInEligibilityView => ({ loading: false, error: "", byProvider });
+  /** One Provider's control as the form renders it: its fieldset, through the closing tag. */
+  const controlOf = (html: string, id: string) => html.match(new RegExp(`<fieldset[^>]*id="${id}"[\\s\\S]*?</fieldset>`))?.[0] ?? "";
+  /** Each account row's visible text, and whether its checkbox is disabled, in list order. */
+  const accountRows = (html: string, id: string) =>
+    [...controlOf(html, id).matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, row]) => ({
+      text: row.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+      disabled: row.includes('disabled=""'),
+    }));
+  const render = (
+    view: SignInEligibilityView,
+    choices: Record<string, LaunchSignInChoice> = {},
+    issues: Partial<Record<string, string>> = {},
+  ) =>
+    renderToStaticMarkup(createElement(LaunchSignInPreview, {
+      view,
+      choices,
+      issues,
+      disabled: false,
+      onChoose: () => undefined,
+      onRefresh: () => undefined,
+    }));
+  const selecting = (accountIds: string[]): LaunchSignInChoice => ({ mode: "accounts", accountIds });
+
+  it("starts every Provider on Automatic, naming the account it would lease", () => {
+    const html = render(loaded({ codex: [eligibility({ id: "s-free", name: "Work", account_id: "a-work", account_name: "Work" })], claude: [] }));
+    const codex = controlOf(html, "launch-sign-in-codex");
+    expect(codex).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
+    expect(codex).toContain("Automatic (Work)");
+    expect(codex).not.toContain('type="checkbox"');
+    expect(controlOf(html, "launch-sign-in-claude")).toContain("Automatic (no account is eligible now)");
+  });
+
+  it("lists accounts in account order with their state, and disables one that cannot be leased", () => {
+    const html = render(
+      loaded({
+        codex: [
+          eligibility({ id: "s-work", name: "Work", account_id: "a-work", account_name: "Work" }),
+          eligibility({ id: "s-busy", name: "Spare", account_id: "a-spare", account_name: "Spare", eligible: false, reason: "all_in_use" }),
+          eligibility({ id: "s-login", name: "Renewing", account_id: "a-renew", account_name: "Renewing", eligible: false, reason: "login_in_progress" }),
+        ],
+      }),
+      { codex: selecting(["a-work"]) },
+    );
+    expect(controlOf(html, "launch-sign-in-codex")).toMatch(/<input(?=[^>]*value="accounts")(?=[^>]*checked="")/);
+    expect(accountRows(html, "launch-sign-in-codex")).toEqual([
+      { text: "Work Eligible Primary", disabled: false },
+      { text: "Spare In use by a running sandbox or run", disabled: true },
+      { text: "Renewing Signing in now", disabled: true },
+    ]);
+  });
+
+  it("marks the first checked account in account order as Primary, whatever order they were checked in", () => {
+    const view = loaded({
+      codex: [
+        eligibility({ id: "s-1", name: "One", account_id: "a-1", account_name: "One" }),
+        eligibility({ id: "s-2", name: "Two", account_id: "a-2", account_name: "Two" }),
+        eligibility({ id: "s-3", name: "Three", account_id: "a-3", account_name: "Three" }),
+      ],
+    });
+    const rows = accountRows(render(view, { codex: selecting(["a-3", "a-2"]) }), "launch-sign-in-codex");
+    expect(rows.map((row) => row.text)).toEqual(["One Eligible", "Two Eligible Primary", "Three Eligible"]);
+  });
+
+  it("keeps a checked account the list no longer shows, so the operator can see it and uncheck it", () => {
+    const html = render(loaded({ codex: [eligibility({ id: "s-1", account_id: "a-1", account_name: "One" })] }), {
+      codex: selecting(["a-gone"]),
+    });
+    expect(accountRows(html, "launch-sign-in-codex")).toEqual([
+      { text: "One Eligible", disabled: false },
+      { text: "Saved account is no longer available", disabled: false },
+    ]);
+  });
+
+  it("shows a Provider's message beside its own control only", () => {
+    const html = render(
+      loaded({ codex: [eligibility({ id: "s-1", account_id: "a-1", account_name: "One" })] }),
+      { codex: selecting([]) },
+      { codex: "Check at least one Codex account, or choose Automatic." },
+    );
+    const codex = controlOf(html, "launch-sign-in-codex");
+    expect(codex).toContain('role="alert"');
+    expect(codex).toContain("Check at least one Codex account, or choose Automatic.");
+    expect(controlOf(html, "launch-sign-in-claude")).not.toContain('role="alert"');
+  });
+
+  it("says a Provider with no saved account leaves it to manual sign-in, and shows loading and failure states", () => {
+    const empty = render(loaded({ claude: [] }));
+    expect(empty).toContain("No Claude account is saved. Automatic leaves this Provider for manual sign-in.");
+
+    const loading = render(emptySignInEligibility);
+    expect(loading).toContain("Checking Sign-ins…");
+
+    const failed = render({ loading: false, error: "Factory Host unreachable", byProvider: {} });
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain("Factory Host unreachable");
+    expect(failed).toContain("Sign-ins unavailable");
+  });
+});
+
+describe("Sign-in choices and launch lines", () => {
+  it("maps Automatic to no Sign-in id, and a Sign-in id to itself", () => {
+    expect(signInIdOf(AUTOMATIC)).toBeNull();
+    expect(signInIdOf("s-free")).toBe("s-free");
+    expect(choiceOf(null)).toBe(AUTOMATIC);
+    expect(choiceOf("s-free")).toBe("s-free");
+  });
+
+  it("reads the per-Provider lines a launch response reports, and words each one", () => {
+    const response = {
+      sandbox_id: "sb-1",
+      sign_ins: [
+        { provider: "codex", sign_in_id: "s-free", name: "Work", reason: null },
+        { provider: "claude", sign_in_id: null, name: null, reason: "all_in_use" },
+      ],
+    };
+    const lines = launchSignInLines(response);
+    expect(lines.map(launchSignInText)).toEqual(["Codex Sign-in: Work", "Claude Sign-in: none (In use by a running sandbox or run)"]);
+    expect(launchSignInLines({ sandbox_id: "sb-1" })).toEqual([]);
   });
 });

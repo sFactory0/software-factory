@@ -10,7 +10,11 @@ export type SettingsSectionId =
   | "providers"
   | "model-fallback"
   | "quota-refresher"
+  | "deployment"
   | "backup-transfer";
+
+/** Query parameters that select the sub-tab holding an entry: `provider`, `schema`, or `sandbox`. */
+export type SettingsParams = Readonly<Record<string, string>>;
 
 export interface SettingsEntryMeta {
   /** Element ID of the card or control inside the section, used for search jump targets. */
@@ -18,7 +22,18 @@ export interface SettingsEntryMeta {
   label: string;
   description: string;
   keywords: readonly string[];
+  /** Sub-tab selection the entry needs, applied to the URL when the entry is opened (e.g. `provider=claude`). */
+  params?: SettingsParams;
 }
+
+/** What every Factory Settings section panel receives: the URL's sub-tab parameters and a way to change one. */
+export interface SettingsPanelProps {
+  params?: SettingsParams;
+  setParam?: (name: string, value: string) => void;
+}
+
+/** Runtime search entries (Orchestration Spec sections and fields, Host Defaults items) keyed by the section that shows them. */
+export type SettingsIndexExtras = Readonly<Partial<Record<SettingsSectionId, readonly SettingsEntryMeta[]>>>;
 
 export interface SettingsSectionMeta {
   id: SettingsSectionId;
@@ -91,12 +106,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     description: "Agent roles, model catalogs, prompts, and runtime defaults for new sandboxes.",
     entries: [
       { id: "settings-orchestration-structured", label: "Structured controls", description: "Schema-driven controls for every Orchestration Spec section.", keywords: ["agents", "models", "t3", "opencode"] },
-      { id: "settings-orchestration-schema-t3", label: "T3 defaults", description: "Default T3 Code thread and runtime settings.", keywords: ["thread", "environment", "mode", "sandbox", "default", "worktree"] },
-      { id: "settings-orchestration-schema-models", label: "Model catalogs", description: "Writing and provider model catalog entries.", keywords: ["catalog", "writing", "provider", "model", "effort", "antigravity", "codex", "claude", "opencode"] },
-      { id: "settings-orchestration-schema-writing_model", label: "Writing Model spec", description: "Selected Writing Model catalog entry.", keywords: ["writing", "selected", "model", "scratchpad", "builder"] },
-      { id: "settings-orchestration-schema-fallback", label: "Model Fallback spec", description: "Ordered model fallback defaults for new enrollments.", keywords: ["fallback", "rules", "provider", "model", "sequence", "quota"] },
-      { id: "settings-orchestration-schema-prompts", label: "Prompt spec", description: "Work on Issues and Issue Improvement prompts.", keywords: ["prompts", "template", "work_on_issues_template", "issue_improvement_prompt", "scratchpad", "builder"] },
-      { id: "settings-orchestration-schema-opencode", label: "OpenCode spec", description: "OpenCode defaults and configuration.", keywords: ["opencode", "default", "provider", "model", "configuration"] },
+      { id: "settings-orchestration-schema-t3", label: "T3 defaults", description: "Default T3 Code thread and runtime settings.", keywords: ["thread", "environment", "mode", "sandbox", "default", "worktree"], params: { schema: "t3" } },
+      { id: "settings-orchestration-schema-models", label: "Model catalogs", description: "Writing and provider model catalog entries.", keywords: ["catalog", "writing", "provider", "model", "effort", "antigravity", "codex", "claude", "opencode"], params: { schema: "models" } },
+      { id: "settings-orchestration-schema-writing_model", label: "Writing Model spec", description: "Selected Writing Model catalog entry.", keywords: ["writing", "selected", "model", "scratchpad", "builder"], params: { schema: "writing_model" } },
+      { id: "settings-orchestration-schema-fallback", label: "Model Fallback spec", description: "Ordered model fallback defaults for new enrollments.", keywords: ["fallback", "rules", "provider", "model", "sequence", "quota"], params: { schema: "fallback" } },
+      { id: "settings-orchestration-schema-prompts", label: "Prompt spec", description: "Work on Issues and Issue Improvement prompts.", keywords: ["prompts", "template", "work_on_issues_template", "issue_improvement_prompt", "scratchpad", "builder"], params: { schema: "prompts" } },
+      { id: "settings-orchestration-schema-opencode", label: "OpenCode spec", description: "OpenCode defaults and configuration.", keywords: ["opencode", "default", "provider", "model", "configuration"], params: { schema: "opencode" } },
       { id: "settings-orchestration-yaml", label: "Raw YAML editor", description: "Edit, validate, compare, upload, and download the Orchestration Spec.", keywords: ["yaml", "validate", "diff", "upload", "download"] },
       { id: "settings-orchestration-apply", label: "Apply to running sandboxes", description: "Apply the saved Orchestration Spec to running sandboxes.", keywords: ["apply", "running", "sandbox", "session", "relaunch"] },
     ],
@@ -131,6 +146,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         description: "Public key sandboxes accept for SSH access.",
         keywords: ["ssh", "key", "public", "ed25519", "authorized"],
       },
+      {
+        id: "settings-host-sandbox-resources",
+        label: "Sandbox resources",
+        description: "CPU and memory limits for new Modal gVisor, Modal VM, OpenShell and Docker Cloud sandboxes.",
+        keywords: ["cpu", "memory", "ram", "gib", "limit", "resources", "size", "gvisor", "vm", "openshell", "docker"],
+      },
     ],
   },
   {
@@ -164,6 +185,18 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         keywords: ["context7", "documentation", "docs", "mcp", "api key"],
       },
       {
+        id: "settings-docker",
+        label: "Docker",
+        description: "Docker Cloud Sandboxes use a browser-approved Docker account and a public Docker Hub image mirror. The session stays on the Factory Host.",
+        keywords: ["docker", "cloud sandbox", "sign-in", "login", "account", "session", "browser", "approval", "docker hub", "image", "registry", "mirror"],
+      },
+      {
+        id: "settings-factory-host",
+        label: "Factory Host",
+        description: "Address, SSH user, port, and write-only private key for the host this Factory uses, confirmed by fingerprint before it is activated.",
+        keywords: ["factory host", "host", "ssh", "fingerprint", "address", "port", "private key", "activate", "probe"],
+      },
+      {
         id: "settings-modal-profiles",
         label: "Modal Profiles",
         description: "Modal workspaces and tokens sandboxes run in.",
@@ -171,9 +204,9 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       },
       {
         id: "settings-github-access",
-        label: "GitHub access",
-        description: "Runtime GitHub token and organization for Repository Catalog and Issues.",
-        keywords: ["github", "token", "organization", "org", "catalog"],
+        label: "GitHub Organization Connection",
+        description: "One GitHub App and organization for the Repository Catalog, Issues, and runtime access.",
+        keywords: ["github", "app", "organization", "org", "catalog", "connection"],
       },
       {
         id: "settings-cloudflare-tunnel",
@@ -186,6 +219,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         label: "Configuration store",
         description: "Age decryption key for encrypted environment files in Central Config Store.",
         keywords: ["age", "sops", "decryption", "key", "central config store"],
+      },
+      {
+        id: "settings-staging-key",
+        label: "Staging key",
+        description: "The age secret key for staging.env, delivered only to new sandboxes launched for the software-factory repository.",
+        keywords: ["staging", "staging.env", "age", "decryption", "secret", "sops", "private key"],
       },
       {
         id: "settings-resource-plane",
@@ -225,37 +264,35 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "providers",
     group: "integrations",
     label: "Providers",
-    description: "Saved Sign-ins for sandboxes, Factory Host automations, and the Quota Refresher. Credentials are never shown again after saving.",
+    description: "Provider accounts and their Sign-ins, held by the Factory Host for sandboxes, automations, and the Quota Refresher. Credentials are never shown again after saving.",
     entries: [
       {
         id: "provider-tab-codex",
-        label: "Codex Sign-ins",
-        description: "ChatGPT Sign-ins A/B/C for sandboxes and the Quota Refresher, plus Device Sign-ins.",
-        keywords: ["codex", "chatgpt", "openai", "sign-in", "login", "device", "sandbox", "quota"],
+        label: "Codex accounts",
+        description: "ChatGPT accounts and their Sign-ins for sandboxes, automations, and the Quota Refresher, plus Device Sign-ins.",
+        keywords: ["codex", "chatgpt", "openai", "sign-in", "login", "device", "sandbox", "quota", "account"],
+        params: { provider: "codex" },
       },
       {
         id: "provider-tab-claude",
-        label: "Claude Sign-ins",
-        description: "Anthropic Sign-ins A/B/C for sandboxes and the Quota Refresher.",
-        keywords: ["claude", "anthropic", "sign-in", "login", "sandbox", "quota"],
+        label: "Claude accounts",
+        description: "Anthropic accounts and their Sign-ins for sandboxes, automations, and the Quota Refresher.",
+        keywords: ["claude", "anthropic", "sign-in", "login", "sandbox", "quota", "account"],
+        params: { provider: "claude" },
       },
       {
         id: "provider-tab-antigravity",
-        label: "Antigravity Sign-ins",
-        description: "Host-wide Google Sign-ins shared by sandboxes and Factory operations.",
-        keywords: ["antigravity", "google", "gemini", "sign-in", "login", "host-wide"],
+        label: "Antigravity accounts",
+        description: "Google accounts, each with one shared Sign-in that sandboxes and automations use together.",
+        keywords: ["antigravity", "google", "gemini", "sign-in", "login", "account"],
+        params: { provider: "antigravity" },
       },
       {
         id: "provider-tab-opencode",
         label: "OpenCode Sign-in",
-        description: "Links to the OpenCode credentials in Connections.",
-        keywords: ["opencode", "api key", "sign-in", "login", "host-wide", "links", "connections"],
-      },
-      {
-        id: "provider-tab-host",
-        label: "Factory Host Sign-ins",
-        description: "Named Codex and Claude Sign-ins reserved for Factory Host automations.",
-        keywords: ["factory host", "automation", "codex", "claude", "sign-in"],
+        description: "The OpenCode Go API key, shared by sandboxes and automations.",
+        keywords: ["opencode", "api key", "sign-in", "key", "go"],
+        params: { provider: "opencode" },
       },
     ],
   },
@@ -300,6 +337,20 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
   {
+    id: "deployment",
+    group: "data",
+    label: "Deployment",
+    description: "Upgrade the Core Deployment Stack — Deployment Backend, Deployment Dashboard and deployment workers/images — so the Deployment Dashboard and deployment jobs stay current.",
+    entries: [
+      {
+        id: "settings-deployment-stack",
+        label: "Core Deployment Stack",
+        description: "Deploy one pinned commit of the Deployment Backend and Deployment Dashboard (Vercel) and update deployment workers/images.",
+        keywords: ["deployment", "deployer", "deployment stack", "backend", "core deployment stack", "upgrade", "workers", "images", "vercel"],
+      },
+    ],
+  },
+  {
     id: "backup-transfer",
     group: "data",
     label: "Backup & Transfer",
@@ -340,6 +391,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
 ];
 
 const HASH_SECTION_PREFIXES: readonly [string, SettingsSectionId][] = [
+  ["settings-orchestration-", "orchestration"],
   ["settings-host-", "host-defaults"],
   ["settings-providers", "providers"],
   ["settings-quota-", "quota-refresher"],
@@ -376,13 +428,18 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-opencode-go": "connections",
   "settings-exa": "connections",
   "settings-context7": "connections",
+  "settings-docker": "connections",
   "settings-modal-profiles": "connections",
   "settings-github-access": "connections",
   "settings-cloudflare-tunnel": "connections",
   "settings-config-store": "connections",
+  "settings-factory-host": "connections",
+  "settings-staging-key": "connections",
   "settings-resource-plane": "connections",
   "settings-model-fallback": "model-fallback",
   "settings-quota-refresher": "quota-refresher",
+  "settings-deployment": "deployment",
+  "settings-deployment-stack": "deployment",
   "settings-backup-transfer": "backup-transfer",
   "settings-drive-backup": "backup-transfer",
   "settings-drive-restore": "backup-transfer",
@@ -399,8 +456,11 @@ export function settingsGroupLabel(group: SettingsGroupId): string {
   return SETTINGS_GROUPS.find((g) => g.id === group)?.label ?? "";
 }
 
-export function settingsSectionHref(id: SettingsSectionId, hash?: string): string {
-  const base = `${SETTINGS_PATH}?section=${encodeURIComponent(id)}`;
+/** Settings URL for a section, with a sub-tab's query parameters and an optional arrival anchor. */
+export function settingsSectionHref(id: SettingsSectionId, hash?: string, params?: SettingsParams): string {
+  const pairs: [string, string][] = [["section", id], ...Object.entries(params ?? {})];
+  const query = pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&");
+  const base = `${SETTINGS_PATH}?${query}`;
   if (!hash) return base;
   const cleanHash = hash.startsWith("#") ? hash.slice(1) : hash;
   return cleanHash ? `${base}#${cleanHash}` : base;
@@ -437,7 +497,7 @@ function matchesAllTerms(text: string, terms: readonly string[]): boolean {
 }
 
 /** Filter sections and their sub-entries for the Settings sidebar search input. */
-export function filterSettingsSections(query: string): FilteredSettingsSection[] {
+export function filterSettingsSections(query: string, extras: SettingsIndexExtras = {}): FilteredSettingsSection[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) {
     return SETTINGS_SECTIONS.map((section) => ({ section, matchingEntries: [] }));
@@ -447,7 +507,7 @@ export function filterSettingsSections(query: string): FilteredSettingsSection[]
   for (const section of SETTINGS_SECTIONS) {
     const groupText = settingsGroupLabel(section.group).toLowerCase();
     const sectionText = `${section.label} ${section.description} ${groupText}`.toLowerCase();
-    const matchingEntries = section.entries.filter((entry) => {
+    const matchingEntries = settingsSectionEntries(section, extras).filter((entry) => {
       const ownText = `${entry.label} ${entry.description} ${entry.keywords.join(" ")}`.toLowerCase();
       return terms.some((term) => ownText.includes(term)) && matchesAllTerms(`${sectionText} ${ownText}`, terms);
     });
@@ -456,4 +516,77 @@ export function filterSettingsSections(query: string): FilteredSettingsSection[]
     }
   }
   return results;
+}
+
+/** A section's static entries plus runtime entries whose ids the registry does not declare; the static entry wins a shared id. */
+export function settingsSectionEntries(
+  section: SettingsSectionMeta,
+  extras: SettingsIndexExtras = {},
+): readonly SettingsEntryMeta[] {
+  const declared = new Set(section.entries.map((entry) => entry.id));
+  const runtime = (extras[section.id] ?? []).filter((entry) => {
+    if (declared.has(entry.id)) return false;
+    declared.add(entry.id);
+    return true;
+  });
+  return runtime.length === 0 ? section.entries : [...section.entries, ...runtime];
+}
+
+/** The entry a Settings target id names within its section, including runtime entries. */
+export function findSettingsEntry(
+  sectionId: SettingsSectionId,
+  entryId: string,
+  extras: SettingsIndexExtras = {},
+): SettingsEntryMeta | undefined {
+  return settingsSectionEntries(settingsSectionMeta(sectionId), extras).find((entry) => entry.id === entryId);
+}
+
+/** Sub-tab parameters a legacy `#settings-*` anchor implies, such as `schema=models` for the Models schema tab. */
+export function settingsHashParams(targetId: string): SettingsParams | undefined {
+  return SETTINGS_SECTIONS.flatMap((section) => section.entries).find((entry) => entry.id === targetId)?.params;
+}
+
+/** The sub-tab parameters in a Settings URL: every query parameter except `section`. */
+export function settingsSubTabParams(search: URLSearchParams): SettingsParams {
+  const params: Record<string, string> = {};
+  search.forEach((value, key) => {
+    if (key !== "section") params[key] = value;
+  });
+  return params;
+}
+
+/** Element id of an Orchestration Spec field, built from its schema path with the section name first. */
+export function orchestrationFieldElementId(path: readonly (string | number)[]): string {
+  return `settings-orchestration-field-${path.map(String).join("-")}`;
+}
+
+export interface SettingsSearchResult {
+  sectionId: SettingsSectionId;
+  groupLabel: string;
+  sectionLabel: string;
+  sectionDescription: string;
+  /** The matching sub-entry, or null when only the section's own heading matched. */
+  entry: SettingsEntryMeta | null;
+  href: string;
+}
+
+/** Flat results for the cross-section results list, in registry order: each matching sub-entry, or the section when only its heading matched. */
+export function searchSettings(query: string, extras: SettingsIndexExtras = {}): SettingsSearchResult[] {
+  if (!query.trim()) return [];
+  return filterSettingsSections(query, extras).flatMap(({ section, matchingEntries }): SettingsSearchResult[] => {
+    const base = {
+      sectionId: section.id,
+      groupLabel: settingsGroupLabel(section.group),
+      sectionLabel: section.label,
+      sectionDescription: section.description,
+    };
+    if (matchingEntries.length === 0) {
+      return [{ ...base, entry: null, href: settingsSectionHref(section.id) }];
+    }
+    return matchingEntries.map((entry) => ({
+      ...base,
+      entry,
+      href: settingsSectionHref(section.id, entry.id, entry.params),
+    }));
+  });
 }

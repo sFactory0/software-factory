@@ -52,3 +52,106 @@ Measured on the working tree of this change, before any commit:
 - A real prepared build of the dashboard: the first call built it in about 25 s; the second call reused it without running `next build`. Its standalone server started through the suite's own start helper and answered `/api/health`, `/testing`, and an authenticated automation route.
 
 Not verified here: a live Test Run. The GitHub fixture, the OpenCode sign-in, the automation base image, Chromium and ffmpeg are operator resources. The time a prepared build saves is measured only as build versus reuse in the run above, not as a Test Run's total.
+
+## Amendment (2026-12-14): anonymous Docker pulls, and frozen tests named in the output
+
+- The Docker steps (the sandbox suite, and the App Template packages and integration steps) run with `DOCKER_CONFIG` set to `.cache/checks/docker-anonymous`, an empty Docker configuration that the runner creates. Public image pulls are then anonymous, and the operator's Docker login cannot change a result. This extends decision 5.
+- While the Clean-Room Run is frozen ([ADR 0144](0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md) amendment), the sandbox suite leaves `sandboxes/tests/test_projects/test_clean_room_docker.py` out by name (`FROZEN_TESTS` in `scripts/checks/registry.mjs`). The check log and output name each excluded file. An exclusion is not a skip, so decision 3 still holds.
+
+## Amendment (2026-12-14): regular, on-demand and complete tiers
+
+Testing time grew with every check run in every change. Each declared check now has one of two tiers, and a run chooses which tiers it executes.
+
+1. **Regular tier** (`pnpm check --regular`). Inexpensive logic, contract checks and typechecks, with a one-minute target on a prepared sandbox. Credentials Transfer security tests stay here ([testing policy](https://github.com/YoungMahesh/software-factory/blob/main/testing.md), "Preserve expensive contracts"). The sandbox suite excludes the pytest markers `native_t3` and `docker_daemon`, so the regular run and the on-demand sections partition the suite.
+2. **On-demand tier** (`pnpm check --on-demand`). Docker services, application builds, fresh image installs, native T3 journeys and the App Template packaging run section by section. Each on-demand check declares `paths`. A changed file (from the branch against `origin/main`, or `--base`) selects every on-demand check whose paths contain it. A file that no check claims selects the on-demand checks of its subsystem, since a shared module could reach them. A file in the shared list (`package.json`, the lockfile, `pyproject.toml`, `scripts/check.mjs`, `scripts/checks/`) selects them all. A file outside every subsystem is listed as not covered, so the author decides whether the complete check is needed. Named on-demand checks run whether or not the change touched them.
+3. **Complete run** (`pnpm check`). Every check, each run once. It remains the required verification for a broad or uncertain change. Before finalizing an ordinary change, the author runs `pnpm check --regular --on-demand`.
+4. **Bounded parallelism.** Checks run up to `--jobs` at once (default the CPU count, at most 4). Checks that share a `group` run in turn: the sandbox suite (its regular run and every section), the Factory Dashboard, the Deployment Dashboard, the App Template packages and integration suite (which rebuild shared packages), and a `docker` group that holds every check requiring Docker. The `docker` group exists because the first complete run with overlapping Docker checks failed `app-template:integration`: a SeaweedFS container became unhealthy during the suite's restart step while the Resource Plane and shipped-image checks were starting containers on the same four CPUs. The failure was not reproduced in isolation; the rerun below is the evidence. A third run showed a second overlap: the sandbox suite's environment fingerprint walks `app-template/packages/*/dist` while `app-template:packages` rebuilds it, and a file vanished between listing and `stat`. Every sandbox check therefore also holds the `app-template` group, so the two never run together. The cost: when both are selected, one chain waits for the other, which lengthens the complete run.
+5. **Reports.** A run prints a `Regular tests:` line and an `On-demand tests:` line. The on-demand line names each check that ran with its time and elapsed time for the tier, or says `On-demand tests: none (0s).`. It also names any required on-demand check that did not run, with the reason. Elapsed time (first start to last finish) and summed check time are reported separately.
+
+Measured on this sandbox (4 CPUs; the kernel reports about 3.6 GB of memory):
+
+- `pnpm check --regular` passed. The sandbox suite took **144 s** of wall time (4 workers, 4,956 tests), dashboard tests 24 s, dashboard typecheck 15 s, Deployment Dashboard tests and typecheck 1 s and 6 s. Elapsed regular time was 144 s, against a 60 s target. **The one-minute target is not met.** The remaining regular Python tests total about 470 test-seconds; the largest are Credentials Transfer (82 s), Drive backup (62 s), T3 usage slim and harness (about 30 s), App ownership (36 s), Apps coordination (25 s) and state backup (23 s).
+- Moving the native T3 and Docker tests out of the regular run removed about 124 test-seconds of 597 recorded (4,966 tests in 166 s before the split).
+
+Alternatives:
+
+- **Move Credentials Transfer and backup encryption to on-demand.** Rejected for Credentials Transfer by the testing policy. The backup encryption tests are a separate decision, and are the next lever if the one-minute target must hold.
+- **Narrow on-demand sections by import analysis.** Deferred. Declared paths are explicit and conservative.
+
+- The complete run (`pnpm check`) on the final state passed: 13 passed, 0 failed, 1 covered, exit 0. Wall time was **556 s**. Its regular tier ran in 184 s (the sandbox suite shares the CPUs with the dashboard checks), and its eight on-demand checks took 436 s summed. The wall time exceeds the summed on-demand time because the sandbox checks and the App Template checks share the `app-template` group and cannot overlap. The serial runner before this amendment took 691 s on the same checks.
+- The Python split keeps the suite whole: 4,956 regular tests passed, plus 9 `native_t3` and 1 `docker_daemon` test, which is the same 4,966 tests as before the split.
+- Three complete runs failed before the final one: run 1 on overlapping Docker checks, run 2 on a broken link in this amendment that the strict docs build rejected, and run 3 on the sandbox suite and the App Template build running at once. The first and third were fixed with resource groups, not by rerunning, and the second by correcting the link.
+
+Consequences: the agent's finalize step is `pnpm check --regular --on-demand`, not the complete run. A branch that touches the runner, its registry or shared configuration selects every on-demand check, so the on-demand time is large for those changes.
+
+## Amendment (2026-12-15): affected checks by default
+
+Even after the tier split, the regular tier still ran every regular check on every change: the recorded baseline was 144 s against the 60 s target, and the complete run was 556 s. The regular tier is now selected from the change as well, and the complete suite is explicit.
+
+1. **Affected run by default** (`pnpm check`). The runner compares the branch and working tree, including staged, unstaged and untracked files, against the merge base with `origin/main` (`--base REF` changes it). It builds a reference graph (`scripts/checks/graph.mjs`) from the repository files and follows it forward to dependents and backward to tests:
+   - Python imports and exact dotted module targets in strings; Node relative imports.
+   - Repository paths in string literals and `/` or `join` chains, including chains rooted at module-level `Path(__file__)` path variables. Directory literals in production code are ignored so an API path fragment such as `"sandboxes/"` does not link unrelated tests; tests and their support files may name directories directly.
+   - `conftest.py` ancestors for each Python test. A conftest change reaches the tests it applies to, but a module imported *by* conftest does not automatically reach every test through it.
+   - Declared reads (`DECLARED_READS` in `scripts/checks/registry.mjs`) for repository-wide scans that no literal shows: the standards ratchet, the System Map validator, Compose files and pnpm lockfiles. Patterns are exact paths, directory prefixes, `.` for the whole repository, or `*`/`**` globs.
+   - Transitive dependents propagate through module names and exact paths, not through ancestor directories, so a test under `sandboxes/` does not make every file that reads `sandboxes/` depend on that test.
+2. **Test-file narrowing**. Selectable checks declare `unitTests` and narrow to the reached test files: Python tests map to the regular check or to the on-demand section whose marker they use (a marker on only some tests keeps the file in the regular run too); `scripts/*/*.test.mjs` files narrow `scripts:node-tests`. Checks without `unitTests` declare `paths` and run whole when a changed file falls under one of them: Factory Dashboard and Deployment Dashboard tests, typechecks and builds, the documentation build, the Resource Plane suite, and the App Template packages and integration suite. Typechecks and builds therefore remain whole-project checks within an affected project. Frozen tests stay excluded.
+3. **Conservative widening; no silent skips**. Shared configuration (`SHARED_PATHS`) selects every check in full. A changed code file whose scanned references reach no test widens to every check of its subsystem; a changed Python `__init__.py` widens its sandbox subsystem because package importers may depend on it indirectly. A file outside every subsystem that reaches no specific test (including directory sweeps and declared reads) widens to every check. Tests that read a whole directory or use declared reads do not count as the specific dependent that suppresses widening. Reached directory-sweep tests still run alongside a widened selection.
+4. **Commands and reports**. `pnpm check --all` is the complete run: every check, each run once. `pnpm check --regular` and `pnpm check --on-demand` restrict affected selection to one tier; combining both equals the default. Naming a subsystem or check id still runs the named checks in full (`focused`). `pnpm check --list` shows each check's tier, selection suite or paths, prerequisites, and what the current change selects. The affected run prints every selected check, the file chain or condition that selected it, any widening, shared changes and unowned files, followed by the existing `Regular tests:` and `On-demand tests:` lines.
+5. **Coverage is reported only when the covering tests run**. A covered check is skipped in affected mode only when its covering check is selected in that run and either runs whole or includes every test named in the new `coverageTests` list. `scripts:node-tests` is covered by `sandboxes:pytest` only when `sandboxes/tests/test_dev_runner.py`, which runs every script Node test, is among the selected pytest files; otherwise `scripts:node-tests` runs its narrowed file list directly. Complete runs keep the existing `coveredBy` rule.
+6. **Security tests follow the same rule**. Credentials Transfer encryption and roundtrip tests run whenever their implementation, dependencies or contracts are affected, and always in `pnpm check --all`. This revises the every-change rule in the testing policy.
+
+Alternatives:
+
+- **Keep an always-running regular tier.** Rejected: the recorded 144 s regular baseline persisted for every change, which was the original complaint.
+- **Use import analysis alone.** Rejected: it misses conftest fixtures, test support modules, declared repository walks, cross-language path contracts (for example Python tests checking dashboard stylesheets) and data files.
+- **Run the complete suite when a change is uncertain.** Kept only for unowned files and shared configuration; subsystem widening keeps an unreferenced sandbox file from forcing the App Template and dashboard builds.
+- **Silently treat an unreferenced file as no tests needed.** Rejected by the widening rules above.
+
+Consequences: affected selection adds roughly 0.5 s for the reference graph on this repository before checks start. The finalize command is `pnpm check`; broad or runner/config changes use `pnpm check --all` or a named subsystem. A branch that touches the runner, its registry or shared configuration still selects every check in full, as the rule above requires. Dependency discovery is best-effort text scanning; the widening rules bound its gaps instead of claiming completeness.
+
+Verification (2026-12-15):
+
+- `node --test scripts/checks/*.test.mjs`: 55 passed, including synthetic selection tests for transitive imports, conftest and support files, declared reads, cross-language path literals, consumer selection, widening, package initializers, Node narrowing and coverage confirmation, plus real-registry checks for dashboard, docs, backend, scripts and shared changes.
+- `node --test scripts/checks/*.test.mjs scripts/dev/*.test.mjs`: 99 passed in 3.3 s.
+- Focused contract run (`pytest -n 0` on the documentation contracts, standards, System Map and dev-runner tests): 99 passed in 8.4 s.
+- `pnpm check dashboard` (focused): 3 passed (tests 10 s, typecheck 9 s, build 22 s).
+- A temporary worktree with one changed documentation guide selected 3 of 14 checks: `docs:build` whole, three Python test files and one Node test file. The graph build took about 0.5 s per selection on this checkout.
+- Complete run `pnpm check --all`: 13 passed, 0 failed, 0 incomplete, 1 covered. The sandbox regular suite passed in 98 s, native T3 in 46 s, the shipped image in 10 s, docs in 4 s, Factory Dashboard test/typecheck/build in 10/13/6 s, Deployment Dashboard in 1/5/14 s, Resource Plane in 35 s, App Template packages in 85 s and integration in 210 s.
+
+## Amendment (2026-12-18): preparations, and the App Template release tags
+
+A check may declare `prepare` steps. The runner runs them before the check's steps, in the check's log. A preparation that exits non-zero makes the check `incomplete` ("could not prepare"), and none of its steps run: a check that cannot be given its evidence cannot pass (decision 3).
+
+The sandbox suite declares one preparation, `scripts/checks/app-template-tags.mjs`. It fetches every `app-template/*` tag from origin before pytest runs. Three tests in `sandboxes/tests/test_projects/test_sync_ownership.py` read those tags and skip when `app-template/web/v1.0.0` is absent, and a shallow Development Sandbox clone carries none of them, so the regular check was incomplete unless someone fetched the tags by hand. When origin cannot be reached, the preparation passes only if the release tag is already in the clone; otherwise it reports why and the check is incomplete. The pytest step stays the first step, because affected selection narrows step 0 to the reached test files.
+
+Verification (2026-12-18):
+
+- `node --test scripts/checks/app-template-tags.test.mjs scripts/checks/runner.test.mjs scripts/checks/registry.test.mjs`: 41 passed. The new preparation and registry cases failed before the change.
+- A fresh depth-50 clone with no release tags, on the base code: `sandboxes:pytest` INCOMPLETE, 3 tests skipped, 5646 passed, exit 2.
+- The same clone with the change: PASS, 5649 passed, 0 skipped, exit 0. The preparation fetched the tags from GitHub in about 1.3 s.
+- Two tests in `sandboxes/tests/test_app_scaffolder/test_cli_and_cloud.py` require a GitHub token (`resolve_gh_token`: `GH_TOKEN`, `GITHUB_TOKEN`, the checkout's `.env`, or `gh auth token`). A clone without one fails them on the base code too, so the clone runs above set a placeholder `GH_TOKEN`.
+- Complete run `pnpm check --all` in the factory worktree: 13 passed, 0 failed, 0 incomplete, 1 covered, exit 0. `sandboxes:pytest` ran in 86 s with 5649 passed and no skips. The regular tier took 86 s elapsed against its 60 s budget. The on-demand tier ran 8 checks in 392 s elapsed.
+
+## Amendment (2026-12-19): agent-instruction Markdown
+
+Affected selection treated a changed `.agents/skills/<name>/SKILL.md` as an unowned file with no specific test and widened to every check (14 checks, several minutes and Docker) for an instruction-only Markdown change. No check read `.agents/skills`, so the full run gave no evidence about the skill, while `docs:build` also does not read that directory.
+
+1. **Agent instructions belong to the docs subsystem.** `.agents/` is a docs subsystem root. A changed file under `.agents/skills/` selects the new lightweight regular-tier check `docs:agent-skills`, not every check.
+2. **The check validates what the skill files actually declare.** `docs:agent-skills` runs `scripts/checks/agent-skills.mjs`, which checks every `.agents/skills/<name>/SKILL.md` for YAML frontmatter with `name` equal to its directory, a non-empty `description`, and a boolean `disable-model-invocation` when present. It also resolves relative Markdown links in skill Markdown to repository paths. Fenced code blocks are examples and third-party files under `references/` are not link-checked.
+3. **Conservative widening is unchanged.** Shared configuration still selects every check in full. A changed code file with no reached dependent test still widens to its subsystem. A changed `.agents/` file outside `.agents/skills/` stays within the docs subsystem or the tests that read it instead of selecting every check.
+
+Alternatives:
+
+- **Run only `docs:build` for skill files.** Rejected: the Zensical build reads `docs/` and `mkdocs.yml`, not `.agents/skills/`, so it would pass without checking a skill file.
+- **Silently run no check for skill Markdown.** Rejected: it reopens the silent-skip gap this ADR closed. A broken relative link or invalid frontmatter is detectable cheaply.
+- **Keep widening every skill change to all checks.** Rejected: it adds several minutes of unrelated Docker, dashboard and App Template work on every skill edit and gives no skill-specific evidence.
+
+Consequences: a skill edit runs `docs:agent-skills` in the regular tier (plus only the test files that reference `.agents/skills`), while changes to the check runner or its registry still need the complete run.
+
+Verification (2026-12-19):
+
+- `node --test scripts/checks/agent-skills.test.mjs scripts/checks/selection.test.mjs scripts/checks/registry.test.mjs`: 38 passed. The selection test checks that `.agents/skills/next-issue/SKILL.md` selects `docs:agent-skills` in full with no widening and no unowned file, while only tests that reference `.agents/skills` narrow alongside it.
+- `node --test scripts/checks/*.test.mjs scripts/dev/*.test.mjs`: 113 passed in 5.3 s.
+- `python3 -m pytest -q -n 0 sandboxes/tests/test_documentation_contracts.py sandboxes/tests/test_standards.py sandboxes/tests/test_dev_runner.py`: 33 passed in 14.9 s.
+- A changed `.agents/skills/next-issue/SKILL.md` selected `docs:agent-skills` in full plus two narrowed test files (`sandboxes:pytest` and `scripts:node-tests`), 3 of 15 checks, with no widened selection and no unowned file.
+

@@ -1,22 +1,27 @@
 """Private authenticated HTTP interface for the Factory Host Deployment Backend."""
 
+import hashlib
 import hmac
+import json
 import os
 import re
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
-from sandbox.dashboard_self_deploy import DashboardDeployRecord, DashboardDeployStatusResponse
+from sandbox import host_ssh
+from sandbox.dashboard_self_deploy import DashboardDeployRecord
 from sandbox.deployments._host_storage import MIN_FREE_BYTES
 from sandbox.deployments._kinds import DEPLOY_KINDS
-from sandbox.docs_deploy import DocsDeployStatusResponse
+from sandbox.deployments._source import resolve_main
 from sandbox.factory_reservations import ReservationConflict, ReservationLedger, deploy_kind_scope
-from sandbox.resources_deploy import ResourcesDeployStatusResponse
 from ._commits import (
     CommitComparisonResponse, CommitComparisons, CommitLookupNotConfigured, public_comparison,
 )
+from ._snapshots import SnapshotStore
 from ._store import DeploymentStore
 
 app = FastAPI(title="Factory Host Deployment Backend")
@@ -24,11 +29,19 @@ security = HTTPBasic()
 COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 KINDS = {kind.name for kind in DEPLOY_KINDS}
 RECORD_MODELS = {kind.name: kind.record for kind in DEPLOY_KINDS}
-STATUS_MODELS = {"dashboard": DashboardDeployStatusResponse, "resources": ResourcesDeployStatusResponse, "docs": DocsDeployStatusResponse}
+STATUS_MODELS = {kind.name: kind.status for kind in DEPLOY_KINDS}
 
 
 class EnqueueRequest(BaseModel):
     commit: str | None = None
+
+
+class StagingEnqueueRequest(EnqueueRequest):
+    with_testing_worker: bool = False
+
+
+# Kinds that take submission options beyond the commit (ADR 0212).
+REQUEST_MODELS = {"staging": StagingEnqueueRequest}
 
 
 class ConnectionConfigRequest(BaseModel):
@@ -58,6 +71,8 @@ class DeploymentBackendStatusResponse(BaseModel):
     workers: dict[str, WorkerStatusResponse]
     disk_free_bytes: int | None = None
     min_free_bytes: int
+    revision: str = "unknown"
+    artifact_fingerprint: str = "unknown"
 
 
 _COMMIT_COMPARISONS = CommitComparisons()
@@ -91,6 +106,16 @@ def authenticate(credentials: HTTPBasicCredentials = Depends(security)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials", headers={"WWW-Authenticate": "Basic"})
 
 
+def _resolve_main_for_submission() -> str:
+    """Pins main at submission for the Staging Factory, so the card shows the commit the job will deploy."""
+    active = _store().control_status().get("active_config")
+    try:
+        values = SnapshotStore().get(active)
+        return resolve_main(values)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        raise HTTPException(503, f"Could not pin main for the Staging Factory: {exc}") from exc
+
+
 def _enqueue(kind: str, payload: EnqueueRequest | None):
     commit = payload.commit if payload else None
     if commit is not None and not COMMIT_RE.fullmatch(commit):
@@ -108,8 +133,12 @@ def _enqueue(kind: str, payload: EnqueueRequest | None):
             ReservationLedger().check(scope=scope)
         except ReservationConflict as exc:
             raise HTTPException(409, str(exc)) from exc
+    options = {}
+    if kind == "staging":
+        commit = commit or _resolve_main_for_submission()
+        options["with_testing_worker"] = bool(getattr(payload, "with_testing_worker", False))
     try:
-        return _public_record(kind, _store().enqueue(kind, commit=commit))
+        return _public_record(kind, _store().enqueue(kind, commit=commit, **options))
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -119,10 +148,21 @@ def _public_record(kind: str, record):
     return model.model_dump(exclude={"config_secret", "previous_config_secret"})
 
 
+def _record_response(request: Request, payload: dict):
+    """Serve a job record with a content ETag, so an unchanged poll returns 304 without the log body."""
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    etag = f'"{digest[:32]}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    return JSONResponse(content=jsonable_encoder(payload), headers={"ETag": etag})
+
+
 for _kind in KINDS:
     def _install_routes(kind):
+        request_model = REQUEST_MODELS.get(kind, EnqueueRequest)
+
         @app.post(f"/api/{kind}/deploy", status_code=202, response_model=RECORD_MODELS[kind], dependencies=[Depends(authenticate)])
-        def submit(payload: EnqueueRequest | None = None):
+        def submit(payload: request_model | None = None):
             return _enqueue(kind, payload)
 
         @app.get(f"/api/{kind}/deploy", response_model=STATUS_MODELS[kind], dependencies=[Depends(authenticate)])
@@ -131,11 +171,11 @@ for _kind in KINDS:
             return {"deploy": _public_record(kind, latest_record) if latest_record else None}
 
         @app.get(f"/api/{kind}/deploy/{{deploy_id}}", response_model=RECORD_MODELS[kind], dependencies=[Depends(authenticate)])
-        def get_job(deploy_id: str):
+        def get_job(deploy_id: str, request: Request):
             record = _store().get(kind, deploy_id)
             if record is None:
                 raise HTTPException(404, "Deployment not found")
-            return _public_record(kind, record)
+            return _record_response(request, _public_record(kind, record))
 
     _install_routes(_kind)
 
@@ -175,12 +215,19 @@ def backend_status():
         "workers": workers,
         "disk_free_bytes": alive_free[0] if alive_free else None,
         "min_free_bytes": MIN_FREE_BYTES,
+        "revision": os.environ.get("FACTORY_REVISION", "unknown"),
+        "artifact_fingerprint": os.environ.get("FACTORY_ARTIFACT_FINGERPRINT", "unknown"),
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "app": "deployment-backend"}
+    return {
+        "status": "ok",
+        "app": "deployment-backend",
+        "revision": os.environ.get("FACTORY_REVISION", "unknown"),
+        "fingerprint": os.environ.get("FACTORY_ARTIFACT_FINGERPRINT", "unknown"),
+    }
 
 
 @app.post("/api/config/connection", dependencies=[Depends(authenticate)])
@@ -208,14 +255,13 @@ def update_factory_host_connection(payload: ConnectionConfigRequest):
         values = snapshots.get(active)
     except (KeyError, ValueError) as exc:
         raise HTTPException(409, "The active deployment configuration is unavailable") from exc
-    for key in ("RESOURCE_PLANE_SSH_KEY", "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER",
-                "DEPLOYMENT_HOST_SSH_PORT", "DEPLOYMENT_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY_B64"):
+    for key in host_ssh.ALL_NAMES:
         values.pop(key, None)
     values.update({
-        "RESOURCE_PLANE_SSH_HOST": host,
-        "RESOURCE_PLANE_SSH_USER": user,
-        "RESOURCE_PLANE_SSH_PORT": str(payload.port),
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": payload.private_key.replace("\r\n", "\n").rstrip() + "\n",
+        host_ssh.HOST: host,
+        host_ssh.USER: user,
+        host_ssh.PORT: str(payload.port),
+        host_ssh.PRIVATE_KEY: payload.private_key.replace("\r\n", "\n").rstrip() + "\n",
         "FACTORY_HOST_KNOWN_HOSTS": payload.known_hosts.replace("\r\n", "\n").rstrip() + "\n",
     })
     identity = snapshots.put(deployment_values(values))

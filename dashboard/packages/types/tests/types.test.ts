@@ -12,6 +12,7 @@ import {
   SandboxCostSchema,
   SandboxCostsResponseSchema,
   SandboxSummarySchema,
+  SandboxContextResponseSchema,
   SandboxT3LinksResponseSchema,
   ToolsReportSchema,
   ScratchpadCatalogResponseSchema,
@@ -94,7 +95,6 @@ describe("@dashboard/types Zod contracts", () => {
     expect(repos.repos[0].default_branch).toBe("main");
 
     const catalog = ScratchpadCatalogResponseSchema.parse({
-      config_repo: "sFactory0/config",
       raw_directory: "raw",
       // Legacy Idea Notes (ADR 0115) are not part of the catalog any more.
       ideas: [{ section: "ideas", filename: "my-idea.md", slug: "my-idea", path: "scratchpad/my-idea.md" }],
@@ -208,10 +208,10 @@ describe("@dashboard/types Zod contracts", () => {
       app_name: "app",
       sandbox_name: "box-1",
       providers: { codex: "host-sign-in" },
-      provider_leases: [{ provider: "codex", sign_in_id: "sign-in-1", name: "Work" }],
+      sign_ins: [{ provider: "codex", sign_in_id: "sign-in-1", name: "Work", reason: null }],
     });
     expect(response.providers?.codex).toBe("host-sign-in");
-    expect(response.provider_leases?.[0].sign_in_id).toBe("sign-in-1");
+    expect(response.sign_ins?.[0].sign_in_id).toBe("sign-in-1");
 
     const cost = SandboxCostSchema.parse({
       sandbox_id: "sb-1",
@@ -233,6 +233,42 @@ describe("@dashboard/types Zod contracts", () => {
     });
     expect(costsResponse.costs["sb-2"].cost_usd).toBeNull();
     expect(costsResponse.costs["sb-2"].cost_by_resource_usd).toEqual({});
+
+    const dockerSandbox = SandboxSummarySchema.parse({
+      id: "docker-1",
+      running: true,
+      backend: "docker",
+      expires_at: "2026-12-15T10:00:00Z",
+      features: {
+        sandbox_id: "docker-1",
+        backend: "docker",
+        expires_at: "2026-12-15T10:00:00Z",
+      },
+    });
+    expect(dockerSandbox.backend).toBe("docker");
+    expect(dockerSandbox.expires_at).toBe("2026-12-15T10:00:00Z");
+    expect(dockerSandbox.features?.backend).toBe("docker");
+    expect(SandboxSummarySchema.safeParse({ id: "sb-1", running: true, backend: "unknown" }).success).toBe(false);
+
+    const dockerResponse = LaunchResponseSchema.parse({
+      sandbox_id: "docker-1",
+      app_name: "app",
+      sandbox_name: "docker-1",
+      backend: "docker",
+      expires_at: "2026-12-15T10:00:00Z",
+    });
+    expect(dockerResponse.backend).toBe("docker");
+    expect(dockerResponse.expires_at).toBe("2026-12-15T10:00:00Z");
+
+    const startedEvt = FreshLaunchStreamEventSchema.parse({
+      type: "started",
+      launch_id: "launch-1",
+      launch_api: "/api/docker-launches",
+    });
+    expect(startedEvt.type).toBe("started");
+    if (startedEvt.type === "started") {
+      expect(startedEvt.launch_api).toBe("/api/docker-launches");
+    }
 
     const linkEntry = T3PairingLinkEntrySchema.parse({
       id: "link-1",
@@ -260,6 +296,26 @@ describe("@dashboard/types Zod contracts", () => {
     ).toThrow();
   });
 
+  it("parses a sandbox's View context and rejects an instruction-copy state the viewer does not know", () => {
+    const parsed = SandboxContextResponseSchema.parse({
+      sandbox_id: "sb-1",
+      available: true,
+      observed_at: "2026-12-15T10:00:00Z",
+      workstation: { document: { kind: "modal-vm-sandbox" }, markdown: "## Workstation Context\n", error: null },
+      orientation: { report: { schema: 1, unknown_future_field: true }, error: null },
+    });
+    expect(parsed.instructions).toEqual([]);
+    expect(parsed.orientation?.report).toEqual({ schema: 1, unknown_future_field: true });
+
+    expect(() =>
+      SandboxContextResponseSchema.parse({
+        sandbox_id: "sb-1",
+        available: true,
+        instructions: [{ agent: "claude", path: "/etc/claude-code/CLAUDE.md", state: "stale" }],
+      }),
+    ).toThrow();
+  });
+
   it("parses Factory Settings, Apply results, and Launch form repository names", () => {
     const settings = FactorySettingsViewSchema.parse({
       writing_model: "claude-haiku",
@@ -284,6 +340,7 @@ describe("@dashboard/types Zod contracts", () => {
     expect(ApplyWritingModelResponseSchema.safeParse({ results: [{ sandbox_id: "x", name: "y", status: "bogus" }] }).success).toBe(false);
 
     expect(launchRepositoryName("sFactory0/software-factory", "sfactory0")).toBe("software-factory");
+    expect(launchRepositoryName("sFactory0/software-factory", null)).toBe("sFactory0/software-factory");
     expect(launchRepositoryName("other/app", "sFactory0")).toBe("other/app");
     expect(launchRepositoryName(null, "sFactory0")).toBe("");
   });
@@ -348,7 +405,7 @@ describe("@dashboard/types Zod contracts", () => {
   });
 
   it("derives fresh and snapshot dialog options and validates SnapshotLaunchConfig restorability", () => {
-    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["backend", "backend_device", "profile", "full_clone", "vm", "memory"]);
+    expect(FRESH_DIALOG_OPTIONS.map((o) => o.name)).toEqual(["backend", "backend_device", "docker_size", "profile", "full_clone", "vm", "memory"]);
     expect(SNAPSHOT_EDITABLE_OPTIONS.map((o) => o.name)).toEqual(["profile"]);
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toEqual(RETAINED_LAUNCH_OPTION_NAMES);
     expect(SNAPSHOT_READONLY_OPTIONS.map((o) => o.name)).toContain("modal");

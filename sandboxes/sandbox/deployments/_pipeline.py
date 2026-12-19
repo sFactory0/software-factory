@@ -1,17 +1,32 @@
-"""Backend-first deployment policy, with durable checkpoints and distinct recovery paths."""
+"""Selective Core Factory Stack deployment with rollback-before-admission (ADR 0215 amendment)."""
+
+from __future__ import annotations
 
 from pathlib import Path
 import tempfile
 import time
 import uuid
 
+from ._progress import DeploymentProgress
 from ._runtime import DeploymentRuntime
+from ._runtime_ops import target_fingerprints
 from ._source import validate_commit
+
+_COMPONENTS = {
+    "backend": "factory-backend",
+    "dashboard_web": "factory-dashboard-web",
+    "vercel_dashboard": "vercel-dashboard",
+}
+_CORE_KEYS = ("backend", "dashboard_web", "vercel_dashboard")
+
+
+def _supports(runtime, name: str) -> bool:
+    return callable(getattr(type(runtime), name, None))
 
 
 def _close_gates(store, runtime, deploy_id: str) -> None:
     store.close_admission(deploy_id)
-    if hasattr(runtime, "close_maintenance"):
+    if _supports(runtime, "close_maintenance"):
         try:
             runtime.close_maintenance(deploy_id)
         except Exception:
@@ -24,7 +39,7 @@ def _close_gates(store, runtime, deploy_id: str) -> None:
 
 def _open_gates(store, runtime, deploy_id: str) -> None:
     errs: list[Exception] = []
-    if hasattr(runtime, "open_maintenance"):
+    if _supports(runtime, "open_maintenance"):
         try:
             runtime.open_maintenance(deploy_id)
         except Exception as exc:
@@ -37,30 +52,92 @@ def _open_gates(store, runtime, deploy_id: str) -> None:
         raise errs[0]
 
 
-def _reclaim_host_storage(runtime, commit: str, update) -> None:
-    """Free old image tags before maintenance or a dashboard-only retry can pull."""
-    if not hasattr(runtime, "reclaim_host_storage"):
-        return
-    update(status="building", current_label="Reclaiming Factory Host disk space")
-    runtime.reclaim_host_storage(commit)
+def _record_artifacts(progress: DeploymentProgress, runtime, commit: str) -> None:
+    artifacts = runtime.artifacts_for(commit) if _supports(runtime, "artifacts_for") else []
+    if artifacts:
+        progress.artifacts(artifacts)
+    outcomes = runtime.outcomes_for(commit) if _supports(runtime, "outcomes_for") else []
+    for outcome in outcomes:
+        component = outcome.get("component")
+        action = outcome.get("action")
+        existing = progress.outcomes_for(component) if component else []
+        if any(item.get("action") == action and item.get("fingerprint") == outcome.get("fingerprint")
+               and item.get("status") == outcome.get("status") for item in existing):
+            continue
+        fields = {k: v for k, v in outcome.items() if k not in {"component", "action", "status"}}
+        progress.outcome(component, action, status=outcome.get("status", "passed"), **fields)
+
+
+def _compute_changes(progress: DeploymentProgress, runtime, plan, commit: str, old_values: dict):
+    if plan is not None:
+        all_targets = target_fingerprints(plan, runtime.values)
+        targets = {key: all_targets[key] for key in _CORE_KEYS if key in all_targets}
+        applied = progress.applied()
+        if applied:
+            changes = {key: applied.get(key) != value for key, value in targets.items()}
+        else:
+            changes = {key: True for key in targets}
+        return changes, targets
+    targets = {}
+    if _supports(runtime, "component_changes"):
+        changes = runtime.component_changes(commit, old_values or {})
+    else:
+        changes = {key: True for key in _CORE_KEYS}
+    return {key: bool(changes.get(key)) for key in _CORE_KEYS}, targets
+
+
+def _should_run(progress: DeploymentProgress, key: str, changes: dict, component: str) -> bool:
+    if not changes.get(key, False):
+        return False
+    last = progress.last_outcome(component)
+    if last and last.get("status") == "passed" and last.get("action") in {"updated", "unchanged", "verified"}:
+        return False
+    return True
+
+
+def _complete(progress: DeploymentProgress, key: str, changes: dict, targets: dict, *, action: str = "updated",
+              detail: str | None = None):
+    component = _COMPONENTS[key]
+    fingerprint = targets.get(key)
+    progress.outcome(component, action, fingerprint=fingerprint, detail=detail)
+    if action == "updated" and fingerprint:
+        progress.mark_applied(key, fingerprint)
+
+
+def _replace_backend(runtime, source: Path, new_secret: str, commit: str) -> None:
+    runtime.stop_backend()
+    runtime.deploy_backend(source, new_secret)
+    runtime.verify_backend(commit)
+
+
+def _restore(runtime, record, previous: dict, old_values: dict, *, backend: bool, dashboard: bool) -> None:
+    with tempfile.TemporaryDirectory(prefix="factory-restore-") as temporary:
+        source = runtime.checkout(Path(temporary) / "previous", previous["commit"])
+        if backend:
+            runtime.stop_backend()
+            runtime.deploy_backend(source, record.previous_config_secret)
+            runtime.verify_backend(previous["commit"])
+        if dashboard:
+            runtime.restore_dashboard(source, previous["commit"], old_values)
 
 
 def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.monotonic, sleep=time.sleep):
     owner = uuid.uuid4().hex
     if not store.jobs("dashboard").claim(deploy_id, owner):
         return store.jobs("dashboard").get(deploy_id)
-    record = store.jobs("dashboard").get(deploy_id)
-
-    def update(**fields):
-        nonlocal record
-        record = store.jobs("dashboard").update(deploy_id, **fields)
-        return record
-
-    def log(message):
-        update(append_logs=[message])
+    progress = DeploymentProgress(store, deploy_id)
+    update = progress.update
+    log = progress.log
+    record = progress.record
 
     closed = False
     stopped = False
+    backend_replaced = False
+    dashboard_attempted = False
+    host_stack_ready = False
+    previous: dict | None = None
+    old_values: dict[str, str] = {}
+    changes: dict[str, bool] = {}
     runtime = None
     try:
         runtime = runtime_factory(log)
@@ -68,76 +145,175 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
         with tempfile.TemporaryDirectory(prefix="factory-deployment-") as temporary:
             root = Path(temporary)
             update(status="cloning", current_label=f"Checking out {record.commit_short}")
-            source = runtime.checkout(root / "release", record.commit)
+            source = progress.phase("checkout", lambda: runtime.checkout(root / "release", record.commit))
+            plan = None
+            if _supports(runtime, "plan_artifacts"):
+                plan = progress.phase("plan", lambda: runtime.plan_artifacts(record.commit, source))
+            if plan is not None and _supports(runtime, "deployment_machinery_preflight"):
+                progress.phase(
+                    "machinery-preflight",
+                    lambda: runtime.deployment_machinery_preflight(plan, record.commit),
+                )
+
+            targets: dict[str, str] = {}
             if record.dashboard_only:
-                runtime.verify_backend(record.commit)
-                runtime.use_verified_configuration(record.config_secret)
-                _reclaim_host_storage(runtime, record.commit, update)
+                last_backend = progress.last_outcome("factory-backend")
+                backend_unchanged = bool(last_backend and last_backend.get("action") == "unchanged")
+                expected_backend = (
+                    progress.record.previous_commit if backend_unchanged and progress.record.previous_commit
+                    else record.commit
+                )
+                config_secret = (
+                    progress.record.previous_config_secret if backend_unchanged and progress.record.previous_config_secret
+                    else record.config_secret
+                )
+                previous = {"commit": expected_backend}
+                progress.phase("backend-verify", lambda: runtime.verify_backend(expected_backend))
+                runtime.use_verified_configuration(config_secret)
+                old_values = getattr(runtime, "_previous_values", None) or runtime.previous_configuration()
+                if plan is not None and _supports(runtime, "ensure_images"):
+                    if _supports(runtime, "require_free_space"):
+                        progress.phase("storage-check", runtime.require_free_space)
+                    update(status="building", current_label=f"Preparing artifacts ({record.commit_short})")
+                    progress.phase("images", lambda: runtime.ensure_images(record.commit, source, plan))
+                    _record_artifacts(progress, runtime, record.commit)
+                changes, targets = _compute_changes(progress, runtime, plan, record.commit, old_values)
+                changes["backend"] = False
+                progress.outcome("factory-backend", "unchanged", detail="verified backend retained")
             else:
                 old_values = runtime.previous_configuration()
                 previous = runtime.version()
                 previous_secret = runtime.snapshot(old_values)
                 new_secret = runtime.snapshot(runtime.values)
                 update(
-                    previous_commit=previous["commit"],
-                    previous_config_secret=previous_secret,
-                    config_secret=new_secret,
-                    control_plane_url=runtime.origin,
+                    previous_commit=previous["commit"], previous_config_secret=previous_secret,
+                    config_secret=new_secret, control_plane_url=runtime.origin,
                 )
                 previous_source = runtime.checkout(root / "previous", previous["commit"])
                 for directory in (source, previous_source):
                     if not (directory / "sandboxes/sandbox/server.py").is_file():
                         raise RuntimeError("Pinned backend deployment definition is missing.")
                     runtime.preflight_backend(directory)
-                if hasattr(runtime, "ensure_images"):
-                    if hasattr(runtime, "require_free_space"):
-                        runtime.require_free_space()
-                    update(status="building", current_label=f"Preparing GHCR images ({record.commit_short})")
-                    runtime.ensure_images(record.commit)
-                _reclaim_host_storage(runtime, record.commit, update)
-                update(status="draining", current_label="Waiting for backend operations to finish (up to 15 minutes)")
-                _close_gates(store, runtime, deploy_id)
-                closed = True
-                deadline = clock() + 900
-                while True:
-                    active = (
-                        runtime.maintenance_status()["active"]
-                        if hasattr(runtime, "maintenance_status")
-                        else store.admission_status()["active"]
-                    )
-                    if not active:
-                        break
-                    if clock() >= deadline:
-                        raise TimeoutError("Drain timed out; active operations: " + ", ".join(active.values()))
-                    sleep(2)
-                update(status="backend", current_label="Deploying Factory Backend")
-                stopped = True
-                runtime.stop_backend()
-                runtime.deploy_backend(source, new_secret)
-                runtime.verify_backend(record.commit)
-                update(backend_verified=True, current_label="Factory Backend verified")
+                if _supports(runtime, "ensure_images"):
+                    if _supports(runtime, "require_free_space"):
+                        progress.phase("storage-check", runtime.require_free_space)
+                    update(status="building", current_label=f"Preparing artifacts ({record.commit_short})")
+                    if plan is not None:
+                        progress.phase("images", lambda: runtime.ensure_images(record.commit, source, plan))
+                    else:
+                        progress.phase("images", lambda: runtime.ensure_images(record.commit, source))
+                    _record_artifacts(progress, runtime, record.commit)
+                changes, targets = _compute_changes(progress, runtime, plan, record.commit, old_values)
+
+            if _supports(runtime, "reclaim_host_storage"):
+                update(status="building", current_label="Reclaiming Factory Host disk space")
+                progress.phase("storage-reclaim", lambda: runtime.reclaim_host_storage(record.commit))
+            if _supports(runtime, "pre_pull_images"):
+                if any(changes.get(key) for key in ("backend", "dashboard_web")):
+                    progress.phase("pre-pull", lambda: runtime.pre_pull_images(record.commit))
+                else:
+                    progress.skip_phase("pre-pull", "no host image changed")
+
+            if not record.dashboard_only:
+                if changes.get("backend", True):
+                    update(status="draining", current_label="Waiting for backend operations to finish (up to 15 minutes)")
+                    _close_gates(store, runtime, deploy_id)
+                    closed = True
+                    deadline = clock() + 900
+                    while True:
+                        active = (
+                            runtime.maintenance_status()["active"]
+                            if _supports(runtime, "maintenance_status")
+                            else store.admission_status()["active"]
+                        )
+                        if not active:
+                            break
+                        if clock() >= deadline:
+                            raise TimeoutError("Drain timed out; active operations: " + ", ".join(active.values()))
+                        sleep(2)
+                    update(status="backend", current_label="Deploying Factory Backend")
+                    stopped = True
+                    try:
+                        progress.phase(
+                            "factory-backend-replace",
+                            lambda: _replace_backend(runtime, source, new_secret, record.commit),
+                        )
+                    except BaseException as exc:
+                        progress.outcome("factory-backend", "failed", status="failed", detail=str(exc))
+                        raise
+                    backend_replaced = True
+                    update(backend_verified=True, current_label="Factory Backend verified")
+                    _complete(progress, "backend", changes, targets)
+                else:
+                    progress.phase("factory-backend-verify", lambda: runtime.verify_backend(previous["commit"]))
+                    update(backend_verified=True, current_label="Factory Backend unchanged")
+                    _complete(progress, "backend", changes, targets, action="unchanged", detail="inputs unchanged")
+
+            target = getattr(runtime, "origin", None) or (
+                f"https://{runtime.domain}" if getattr(runtime, "domain", None) else None
+            )
+            update(status="deploying", current_label="Deploying Factory Dashboard")
+            if _should_run(progress, "dashboard_web", changes, "factory-dashboard-web"):
+                dashboard_attempted = True
+                result = progress.phase(
+                    "factory-dashboard-host",
+                    lambda: runtime.deploy_dashboard(source, record.commit, verify_usage=False),
+                )
+                if result:
+                    target = result
+                _complete(progress, "dashboard_web", changes, targets)
+            else:
+                progress.skip_phase("factory-dashboard-host", "Factory Dashboard inputs unchanged")
+                _complete(progress, "dashboard_web", changes, targets, action="unchanged", detail="inputs unchanged")
+
+            if _supports(runtime, "verify_backend_dashboard_compatibility"):
+                progress.phase("compatibility", runtime.verify_backend_dashboard_compatibility)
+            if _supports(runtime, "verify_usage_route"):
+                progress.phase("usage-route", runtime.verify_usage_route)
+            host_stack_ready = True
+            if closed:
                 _open_gates(store, runtime, deploy_id)
                 closed = False
-            update(status="deploying", current_label="Deploying Factory Dashboard")
-            target = runtime.deploy_dashboard(source, record.commit)
+            if _supports(runtime, "verify_usage_canary"):
+                progress.phase("usage-canary", runtime.verify_usage_canary)
+
+            if _should_run(progress, "vercel_dashboard", changes, "vercel-dashboard"):
+                progress.phase(
+                    "vercel-dashboards",
+                    lambda: runtime.release_vercel_dashboards(record.commit, kinds=["dashboard"]),
+                )
+                _complete(progress, "vercel_dashboard", changes, targets)
+            else:
+                progress.skip_phase("vercel-dashboards", "Vercel dashboard unchanged")
+                _complete(progress, "vercel_dashboard", changes, targets, action="unchanged", detail="inputs unchanged")
+
+            if _supports(runtime, "record_applied_release"):
+                runtime.record_applied_release(record.commit)
             return update(
                 status="ready",
-                current_label="Factory Backend and Factory Dashboard are live",
+                current_label="Core Factory Stack is live",
                 target_url=target,
                 error=None,
             )
     except Exception as exc:
         log(f"Deployment failed: {exc}")
         recovery_error = None
-        if closed and stopped and not record.backend_verified:
+        rollback_host = not host_stack_ready
+        backend_needs_restore = bool(
+            rollback_host and not record.dashboard_only and previous is not None
+            and (backend_replaced or (closed and stopped and not progress.record.backend_verified))
+            and changes.get("backend", True)
+        )
+        dashboard_needs_restore = bool(rollback_host and dashboard_attempted and previous is not None)
+        if backend_needs_restore or dashboard_needs_restore:
             try:
-                update(status="restoring", current_label="Restoring previous Factory Backend")
-                runtime.stop_backend()
-                with tempfile.TemporaryDirectory(prefix="factory-restore-") as temporary:
-                    previous_source = runtime.checkout(Path(temporary) / "previous", record.previous_commit)
-                    runtime.deploy_backend(previous_source, record.previous_config_secret)
-                    runtime.verify_backend(record.previous_commit)
-                log("Previous Factory Backend restored and verified.")
+                current = progress.record
+                update(status="restoring", current_label="Restoring previous Core Factory Stack")
+                _restore(
+                    runtime, current, previous, old_values,
+                    backend=backend_needs_restore, dashboard=dashboard_needs_restore,
+                )
+                log("Previous Core Factory Stack restored and verified.")
             except Exception as restore_exc:
                 recovery_error = str(restore_exc)
                 log(f"Restoration failed; maintenance remains closed. CLI recovery required: {restore_exc}")
@@ -149,12 +325,12 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
         message = str(exc)
         if recovery_error:
             message += f" Recovery requires operator intervention: {recovery_error}"
+        partial = bool(host_stack_ready and progress.record.backend_verified)
         return update(
-            status="partial" if record.backend_verified else "failed",
+            status="partial" if partial else "failed",
             current_label=(
-                "Dashboard deployment failed; backend remains verified"
-                if record.backend_verified
-                else "Deployment failed"
+                "Vercel Factory Dashboard release failed; Core Factory Stack host remains verified"
+                if partial else "Core Factory Stack deployment failed"
             ),
             error=message,
         )

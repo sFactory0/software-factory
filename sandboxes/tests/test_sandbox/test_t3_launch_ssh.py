@@ -69,7 +69,8 @@ def test_normal_launch_gets_fixed_t3_environment_image_tunnel_and_host_usage_cre
     assert "T3_USAGE_VOLUME" not in env
     assert T3_STORAGE_MOUNT_PATH not in options["volumes"]
     assert options["encrypted_ports"] == [3775]
-    assert env["T3_USAGE_URL"] == "https://factory.example/api/t3-usage"
+    # Usage uploads use the host API origin, which serves /api/* to the Factory Backend (ADR 0200).
+    assert env["T3_USAGE_URL"] == "https://api.factory.example/api/t3-usage"
     assert env["T3_USAGE_TOKEN"]
     assert env["T3_USAGE_WRITER_ID"].startswith(env["SANDBOX_NAME"])
     build_image.assert_called_once_with(modal_tooling=False, react_native=False, xfce=False)
@@ -81,6 +82,7 @@ def test_testing_launch_syncs_usage_with_host_creds_and_mounts_no_history():
     assert env["ENABLE_T3"] == "1"
     assert env["ENABLE_T3_PERSISTENCE"] == "1"
     assert T3_STORAGE_MOUNT_PATH not in options["volumes"]
-    assert env["T3_USAGE_URL"] == "https://factory.example/api/t3-usage"
+    # Usage uploads use the host API origin, which serves /api/* to the Factory Backend (ADR 0200).
+    assert env["T3_USAGE_URL"] == "https://api.factory.example/api/t3-usage"
     assert env["T3_USAGE_TOKEN"]
     assert env["T3_USAGE_WRITER_ID"].startswith(env["SANDBOX_NAME"])

@@ -6,10 +6,12 @@ import {
   DashboardDeployRecordSchema,
   DocsDeployRecordSchema,
   ResourcesDeployRecordSchema,
+  StagingDeployRecordSchema,
   type DashboardDeployRecord,
   type DeployerStatusPayload,
   type DocsDeployRecord,
   type ResourcesDeployRecord,
+  type StagingDeployRecord,
 } from "../lib/deploy-types";
 import { getWebMcpModelContext, registerDeploymentTools } from "../lib/webmcp/register";
 import { buildDeploymentTools } from "../lib/webmcp/tools";
@@ -60,7 +62,7 @@ function docsRecord(overrides: Partial<DocsDeployRecord> = {}): DocsDeployRecord
   return DocsDeployRecordSchema.parse({
     deploy_id: "docs-1",
     status: "ready",
-    current_label: "Published to Cloudflare Pages",
+    current_label: "Published to Vercel",
     target_url: "https://docs.apps.example.com",
     project_name: "modal-sandboxes-docs",
     branch: "main",
@@ -73,6 +75,22 @@ function docsRecord(overrides: Partial<DocsDeployRecord> = {}): DocsDeployRecord
   });
 }
 
+function stagingRecord(overrides: Partial<StagingDeployRecord> = {}): StagingDeployRecord {
+  return StagingDeployRecordSchema.parse({
+    deploy_id: "stg-1",
+    status: "ready",
+    current_label: "Live at https://staging.apps.example.com",
+    target_url: "https://staging.apps.example.com",
+    commit: "e".repeat(40),
+    commit_short: "eeeeeee",
+    with_testing_worker: false,
+    logs: ["staging one"],
+    created_at: "2026-12-05T09:30:00Z",
+    updated_at: "2026-12-05T09:35:00Z",
+    ...overrides,
+  });
+}
+
 function status(
   overrides: Partial<DeployerStatusPayload> = {},
 ): DeployerStatusPayload {
@@ -81,6 +99,7 @@ function status(
     target_url: "https://apps.example.com",
     resources_target_url: "https://resources.apps.example.com",
     docs_target_url: "https://docs.apps.example.com",
+    staging_target_url: "https://staging.apps.example.com",
     deployer_commit: "abcdef0",
     deployment_backend_configured: true,
     deployment_backend_error: null,
@@ -98,9 +117,12 @@ function status(
     live_resources_reachable: true,
     live_docs_commit: "ddddddd",
     live_docs_reachable: true,
+    live_staging_commit: "eeeeeee",
+    live_staging_reachable: true,
     latest_deploy: dashboardRecord(),
     latest_resources_deploy: resourcesRecord(),
     latest_docs_deploy: docsRecord(),
+    latest_staging_deploy: stagingRecord(),
     workers: null,
     disk_free_bytes: null,
     min_free_bytes: 8 * 1024 ** 3,
@@ -164,10 +186,12 @@ describe("deployment blockers", () => {
     dashboard: DashboardDeployRecord | null;
     resources: ResourcesDeployRecord | null;
     docs: DocsDeployRecord | null;
+    staging: StagingDeployRecord | null;
   }> = {}) => ({
     dashboard: dashboardRecord(),
     resources: resourcesRecord(),
     docs: docsRecord(),
+    staging: null as StagingDeployRecord | null,
     ...overrides,
   });
 
@@ -176,10 +200,10 @@ describe("deployment blockers", () => {
     const active = latest({ dashboard: dashboardRecord({ status: "building" }) });
 
     expect(getDeploymentBlockers("dashboard", deployStatus, active)).toContain(
-      "A Factory Dashboard deployment is already running.",
+      "A Core Factory Stack deployment is already running.",
     );
     expect(getDeploymentBlockers("resources", deployStatus, active)).toContain(
-      "A Factory Dashboard deployment is already running.",
+      "A Core Factory Stack deployment is already running.",
     );
     expect(getDeploymentBlockers("docs", deployStatus, active)).toEqual([]);
   });
@@ -191,14 +215,38 @@ describe("deployment blockers", () => {
     });
 
     expect(getDeploymentBlockers("dashboard", deployStatus, recovering)).toContain(
-      "Factory Dashboard deployment requires recovery.",
+      "Core Factory Stack deployment requires recovery.",
+    );
+    expect(getDeploymentBlockers("docs", deployStatus, recovering)).toEqual([]);
+  });
+
+  it("shares the VPS slot with the Staging Factory in both directions", () => {
+    const deployStatus = status();
+    const stagingActive = latest({ staging: stagingRecord({ status: "deploying" }) });
+    expect(getDeploymentBlockers("dashboard", deployStatus, stagingActive)).toContain(
+      "A Staging Factory deployment is already running.",
+    );
+    expect(getDeploymentBlockers("resources", deployStatus, stagingActive)).toContain(
+      "A Staging Factory deployment is already running.",
+    );
+    expect(getDeploymentBlockers("staging", deployStatus, stagingActive)).toContain(
+      "A Staging Factory deployment is already running.",
+    );
+    expect(getDeploymentBlockers("docs", deployStatus, stagingActive)).toEqual([]);
+
+    const recovering = latest({ staging: stagingRecord({ recovery_required: true }) });
+    expect(getDeploymentBlockers("dashboard", deployStatus, recovering)).toContain(
+      "Staging Factory deployment requires recovery.",
+    );
+    expect(getDeploymentBlockers("staging", deployStatus, recovering)).toContain(
+      "Staging Factory deployment requires recovery.",
     );
     expect(getDeploymentBlockers("docs", deployStatus, recovering)).toEqual([]);
   });
 
   it("blocks every target when Deployment Backend is not configured", () => {
     const deployStatus = status({ deployment_backend_configured: false });
-    for (const target of ["dashboard", "resources", "docs"] as const) {
+    for (const target of ["dashboard", "resources", "docs", "staging"] as const) {
       expect(getDeploymentBlockers(target, deployStatus, latest())).toContain(
         "Deployment Backend is not configured.",
       );
@@ -272,9 +320,22 @@ describe("status view", () => {
     expect(view.poll_after_ms).toBe(2500);
     expect(view.targets.dashboard.deployable).toBe(false);
     expect(view.targets.dashboard.blocked_reasons).toContain(
-      "A Factory Dashboard deployment is already running.",
+      "A Core Factory Stack deployment is already running.",
     );
     expect(view.targets.docs.deployable).toBe(true);
+    expect(view.targets.staging.deployable).toBe(false);
+  });
+
+  it("reports the Staging Factory target beside the others", () => {
+    const view = buildStatusView(status(), NOW);
+    expect(view.targets.staging).toMatchObject({
+      target: "staging",
+      target_url: "https://staging.apps.example.com",
+      live_commit: "eeeeeee",
+      reachable: true,
+      latest: { deploy_id: "stg-1", status: "ready" },
+      deployable: true,
+    });
   });
 
   it("preserves backend errors and configuration flags", () => {
@@ -363,13 +424,16 @@ describe("WebMCP tools", () => {
     ["dashboard", "/api/deploy/dash-1"],
     ["resources", "/api/resources/deploy/res-1"],
     ["docs", "/api/docs/deploy/docs-1"],
+    ["staging", "/api/staging/deploy/stg-1"],
   ] as const)("reads a specific %s deployment by ID", async (target, path) => {
     const record =
       target === "dashboard"
         ? dashboardRecord({ deploy_id: "dash-1" })
         : target === "resources"
           ? resourcesRecord({ deploy_id: "res-1" })
-          : docsRecord({ deploy_id: "docs-1" });
+          : target === "staging"
+            ? stagingRecord({ deploy_id: "stg-1" })
+            : docsRecord({ deploy_id: "docs-1" });
     const { fetchImpl, calls } = fetchRecorder({
       [path]: () => Response.json(record),
     });

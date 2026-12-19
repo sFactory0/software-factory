@@ -8,7 +8,7 @@ import pytest
 from connection_support import TUNNEL_TOKEN, age_key
 from host_config_support import ED25519, OTHER_ED25519, SECRET
 from sandbox import host_config
-from sandbox._launcher_secrets import build_sandbox_secrets
+from sandbox._launcher_secrets import LaunchSecrets, build_sandbox_secrets
 from sandbox.apps._store import set_default_store
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
@@ -37,7 +37,7 @@ def dotenv(tmp_path):
 
 def secrets(dotenv, **options):
     built = build_sandbox_secrets(dotenv, **options)
-    return built[0] if built else {}
+    return built.env
 
 
 def test_host_launch_secrets_use_store_values_over_dotenv_and_environment(host, dotenv, monkeypatch):
@@ -129,7 +129,7 @@ def launch_options(monkeypatch, tmp_path, *, on_host, captured_tags=None, **args
         raise RuntimeError("stop after secrets")
     monkeypatch.setattr("modal.Sandbox.create", stop_create)
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw: MagicMock(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kw: captured.append(kw) or LaunchSecrets(env={}, secrets=[]))
     if args.get("from_snapshot"):
         monkeypatch.setattr(
             "sandbox.snapshots.get_snapshot",
@@ -293,7 +293,7 @@ def test_the_dashboard_login_is_never_delivered_to_a_sandbox(dotenv, tmp_path, m
         factory_repository="example-org/software-factory",
     )
 
-    assert "GH_TOKEN" in data
+    assert "GH_TOKEN" not in data and "GITHUB_TOKEN" not in data
     assert not set(data) & {
         "WEB_UI_USERNAME", "WEB_UI_PASSWORD",
         "STAGING_WEB_UI_USERNAME", "STAGING_WEB_UI_PASSWORD",
@@ -307,7 +307,8 @@ def test_a_repository_environment_cannot_smuggle_operator_credentials(dotenv):
         {
             "APP_SETTING": "kept",
             "WEB_UI_PASSWORD": "operator",
-            "RESOURCE_PLANE_SSH_PRIVATE_KEY": "key",
+            "FACTORY_HOST_SSH_PRIVATE_KEY": "key",
+            "RESOURCE_PLANE_SSH_PRIVATE_KEY": "legacy-key",
             "FACTORY_API_TOKEN": "stale",
             "AGE_RECIPIENT": "age1attacker",
         }
@@ -337,10 +338,10 @@ def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_hos
     monkeypatch.setattr("modal.Secret.from_dict", lambda raw: raw)
     dotenv = tmp_path / ".env"
     dotenv.write_text(
-        "RESOURCE_PLANE_SSH_HOST=factory.example.com\nRESOURCE_PLANE_SSH_USER=root\n"
-        "RESOURCE_PLANE_SSH_PORT=22\nRESOURCE_PLANE_SSH_KEY=.secrets/ssh\n"
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY=key-material\nFACTORY_HOST_KNOWN_HOSTS=pin\n"
-        "DEPLOYMENT_HOST_SSH_KEY=also-key-material\n"
+        "FACTORY_HOST_SSH_HOST=factory.example.com\nFACTORY_HOST_SSH_USER=root\n"
+        "FACTORY_HOST_SSH_PORT=22\nFACTORY_HOST_SSH_KEY=.secrets/ssh\n"
+        "FACTORY_HOST_SSH_PRIVATE_KEY=key-material\nFACTORY_HOST_KNOWN_HOSTS=pin\n"
+        "DEPLOYMENT_HOST_SSH_KEY=also-key-material\nRESOURCE_PLANE_SSH_PRIVATE_KEY=legacy-key-material\n"
     )
     for target in ("example-org/my-project", None):
         data = secrets(
@@ -349,22 +350,23 @@ def test_project_and_standalone_launches_never_inherit_the_bootstrap_factory_hos
             factory_repository="example-org/software-factory",
         )
         assert not set(data) & {
-            "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
-            "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
-            "DEPLOYMENT_HOST_SSH_KEY",
+            "FACTORY_HOST_SSH_HOST", "FACTORY_HOST_SSH_USER", "FACTORY_HOST_SSH_PORT",
+            "FACTORY_HOST_SSH_KEY", "FACTORY_HOST_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
+            "DEPLOYMENT_HOST_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY",
         }
     factory = secrets(
         dotenv,
         target_repository_name="example-org/software-factory",
         factory_repository="example-org/software-factory",
     )
-    assert factory["RESOURCE_PLANE_SSH_HOST"] == "factory.example.com"
+    assert factory["FACTORY_HOST_SSH_HOST"] == "factory.example.com"
+    assert factory["FACTORY_HOST_SSH_PRIVATE_KEY"] == "key-material"
     lookalike = secrets(
         dotenv,
         target_repository_name="other-org/software-factory",
         factory_repository="example-org/software-factory",
     )
-    assert "RESOURCE_PLANE_SSH_HOST" not in lookalike
+    assert "FACTORY_HOST_SSH_HOST" not in lookalike
 
 
 # -- ADR 0208: a project sandbox holds no age private key, and each launch secret follows its request ----------------

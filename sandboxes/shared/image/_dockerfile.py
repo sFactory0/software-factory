@@ -1,10 +1,10 @@
-"""The one published Development Sandbox environment image (ADR 0201).
+"""The one published Development Sandbox environment image (ADR 0201, ADR 0221).
 
-Both Modal and OpenShell start from the same OCI image, built from the Image
-Manifest by the Environment Image workflow. The image is root-based, because
-Modal always runs containers as root, and it also carries a complete
-`/sandbox` home for the unprivileged OpenShell user. Modal ignores the image
-`USER`; OpenShell's policy selects uid 1000.
+Modal, OpenShell, and Docker Cloud start from the same OCI image, built from the
+Image Manifest by the Environment Image workflow and published to public Docker
+Hub. The image is root-based, because Modal always runs containers as root, and
+it also carries a complete `/sandbox` home for the unprivileged OpenShell user.
+Modal ignores the image `USER`; OpenShell's policy selects uid 1000.
 
 The Dockerfile is generated, not hand-written: a `run` group is one committed
 Dockerfile `RUN` so a download, its checksum, its extraction and its removal
@@ -20,7 +20,7 @@ import os
 import re
 import subprocess
 import tarfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from ._manifest import manifest
@@ -35,6 +35,8 @@ SANDBOX_HOME = "/sandbox"
 ROOT_HOME = "/root"
 DEFAULT_LAYERS = ("t3_opencode", "browser", "t3_runtime")
 ENVIRONMENT_LAYERS = frozenset(DEFAULT_LAYERS)
+DOCKER_HUB = "docker.io"
+DEFAULT_DOCKERHUB_OWNER = "youngmahesh"
 PUBLISHED_REPOSITORY = "software-factory-environment"
 PLAYWRIGHT_HOME = "/opt/ms-playwright"
 OPENCODE_HOME = "/opt/opencode"
@@ -288,36 +290,34 @@ def _skipped(relative: Path) -> bool:
     return any(part in _SKIPPED_NAMES for part in relative.parts) or relative.suffix in _SKIPPED_SUFFIXES
 
 
-def _git_tracked(source: Path) -> frozenset[str] | None:
-    """The paths git tracks under `source`, relative to it, or None outside a git work tree.
+def _tracked_names(source: Path) -> frozenset[str] | None:
+    """The paths git tracks under `source`, relative to it, or None when `source` is not in a git checkout.
 
-    Generated output (a build's `dist/`, a cache) is never tracked, so it cannot change which image a
-    checkout names. The Factory Backend container has no `.git` and hashes every file it holds, which
-    is the same set as a clean checkout's tracked listing.
+    Untracked and git-ignored files are local output (build directories, editor files), not part of the commit that
+    CI builds from, so they never change a fingerprint. A clean checkout tracks exactly the files it holds, so its
+    fingerprint is the same as a copy of those files outside git.
     """
-    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     try:
         listed = subprocess.run(
-            ["git", "-C", str(source), "ls-files", "-z"],
-            capture_output=True, check=True, env=environment, timeout=60,
-        ).stdout
+            ["git", "-C", str(source), "ls-files", "-z"], capture_output=True, check=False, timeout=60
+        )
     except (OSError, subprocess.SubprocessError):
         return None
-    tracked = frozenset(name for name in listed.decode("utf-8", errors="surrogateescape").split("\0") if name)
-    return tracked or None
+    if listed.returncode != 0:
+        return None
+    return frozenset(os.fsdecode(name) for name in listed.stdout.split(b"\0") if name)
 
 
 def _context_files(sources: Iterable[tuple[Path, str]] | None = None) -> dict[str, Path]:
     """Every file the image copies, keyed by its path under `factory/`.
 
-    Inside a git work tree only tracked files are copied, so the build context and the fingerprint name
-    the same committed content. Outside one, every file is copied.
+    Inside a git checkout only the tracked files count; elsewhere every file does.
     """
     files: dict[str, Path] = {}
     for source, target in (_context_sources() if sources is None else sources):
         if not source.is_dir():
             continue
-        tracked = _git_tracked(source)
+        tracked = _tracked_names(source)
         for path in sorted(source.rglob("*")):
             relative = path.relative_to(source)
             if not path.is_file() or _skipped(relative):
@@ -346,10 +346,7 @@ def build_context(*, layers: Iterable[str] = DEFAULT_LAYERS) -> bytes:
 def environment_fingerprint(
     *, layers: Iterable[str] = DEFAULT_LAYERS, sources: Iterable[tuple[Path, str]] | None = None
 ) -> str:
-    """The identity of one environment image: a sha256 over its Dockerfile and every file it copies.
-
-    In a git work tree the files are the tracked ones, so generated output never changes the tag.
-    """
+    """The identity of one environment image: a sha256 over its Dockerfile and every tracked file it copies."""
     digest = hashlib.sha256(dockerfile(layers=layers).encode("utf-8"))
     for arcname, path in sorted(_context_files(sources).items()):
         mode = "x" if path.stat().st_mode & 0o111 else "-"
@@ -358,9 +355,38 @@ def environment_fingerprint(
     return digest.hexdigest()
 
 
+MODAL_ENVIRONMENT_LAYERS = (*DEFAULT_LAYERS, "modal_tooling")
+
+
+def checkout_context_sources(root: Path) -> tuple[tuple[Path, str], ...]:
+    """The directories the image copies from a checkout whose repository root is `root` (the same set as `_context_sources`)."""
+    return (
+        (root / "sandboxes" / "shared", "shared"),
+        (root / "sandboxes" / "scripts", "scripts"),
+        (root / _CONTEXT_APP_TEMPLATE, _CONTEXT_APP_TEMPLATE),
+        (root / "sandboxes" / "sandbox", _CONTEXT_SANDBOX),
+    )
+
+
+def environment_tags_for_checkout(root: Path) -> tuple[str, ...]:
+    """The default and Modal environment tags a checkout at `root` publishes, for the pinned-commit check (ADR 0215)."""
+    sources = checkout_context_sources(root)
+    return tuple(
+        f"env-{environment_fingerprint(layers=layers, sources=sources)}"
+        for layers in (DEFAULT_LAYERS, MODAL_ENVIRONMENT_LAYERS)
+    )
+
+
+def resolve_owner(env: Mapping[str, str] | None = None) -> str:
+    """The Docker Hub namespace that holds the environment images for this Factory."""
+    source = env if env is not None else os.environ
+    owner = (source.get("DOCKERHUB_OWNER") or "").strip() or DEFAULT_DOCKERHUB_OWNER
+    return owner.lower()
+
+
 def published_repository(owner: str) -> str:
-    """The public GHCR repository that holds the environment images for one owner."""
-    return f"ghcr.io/{owner.strip().lower()}/{PUBLISHED_REPOSITORY}"
+    """The public Docker Hub repository that holds the environment images for one namespace."""
+    return f"{DOCKER_HUB}/{owner.strip().lower()}/{PUBLISHED_REPOSITORY}"
 
 
 def published_tag(*, layers: Iterable[str] = DEFAULT_LAYERS) -> str:

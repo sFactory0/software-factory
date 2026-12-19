@@ -6,7 +6,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
+from sandbox.provenance import normalize_factory_commit, resolve_host_software_factory_provenance
 from sandbox.launch_options import (
     LAUNCH_OPTIONS,
     SandboxLaunchConfiguration,
@@ -40,12 +42,14 @@ class SandboxFeatures(BaseModel):
     testing: bool = False
     origin: FeaturesOrigin = "sandboxes"
     status: FeaturesStatus = "ready"
-    backend: Literal["modal", "openshell"] = "modal"
+    backend: Literal["modal", "openshell", "docker"] = "modal"
     device_id: str | None = None
     device_name: str | None = None
     t3: bool = False
     t3_url: str | None = None
     t3_pair_url: str | None = None
+    expires_at: str | None = None
+    timeout_secs: int | None = None
     device_port: int | None = None
     providers: dict[str, str] = Field(default_factory=dict)
     provider_leases: list[dict[str, Any]] = Field(default_factory=list)
@@ -58,6 +62,7 @@ class SandboxFeatures(BaseModel):
     sops: bool = False
     t3_persist: bool = False
     launch_config: SandboxLaunchConfiguration | None = None
+    software_factory_commit: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -113,7 +118,7 @@ def features_for_app(app: Any) -> SandboxFeatures:
         sandbox_id="pending", app_name=BUILDER_APP_NAME, profile=required.profile, testing=required.testing,
         origin="builder", t3=True, vm=required.vm, memory=getattr(app, "memory", None) if required.vm else None,
         react_native=required.react_native, browser=True, xfce=required.xfce, modal=required.modal,
-        sops=required.sops, t3_persist=required.t3_persist,
+        sops=required.sops, t3_persist=required.t3_persist, timeout_secs=TIMEOUT_SECS if required.modal else None,
     )
 
 
@@ -129,6 +134,9 @@ def features_from_launch(
     active = active_options(launch_values(req))
     t3 = bool(response.t3_port is not None or response.t3_url or response.t3_pair_url)
     launch_config = launch_config_from_request(req, source_config=source_config)
+    commit = normalize_factory_commit(response.software_factory_commit)
+    if commit is None and not req.from_snapshot:
+        commit = normalize_factory_commit(resolve_host_software_factory_provenance().get("SOFTWARE_FACTORY_COMMIT"))
     return SandboxFeatures(
         sandbox_id=response.sandbox_id,
         sandbox_name=response.sandbox_name,
@@ -142,9 +150,11 @@ def features_from_launch(
         t3=t3,
         t3_url=response.t3_url,
         t3_pair_url=response.t3_pair_url,
+        expires_at=response.expires_at,
+        timeout_secs=TIMEOUT_SECS if response.backend == "modal" else None,
         device_port=response.device_port,
         providers=dict(response.providers),
-        provider_leases=list(response.provider_leases),
+        provider_leases=list(response.sign_ins),
         vm="vm" in active,
         memory=req.memory if "vm" in active else None,
         react_native=bool(req.react_native),
@@ -154,4 +164,5 @@ def features_from_launch(
         sops=bool(req.sops),
         t3_persist=t3,
         launch_config=launch_config,
+        software_factory_commit=commit,
     )

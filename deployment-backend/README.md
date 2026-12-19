@@ -1,35 +1,63 @@
 # Deployment Backend on the Factory Host
 
 This Compose project runs at `/opt/deployment-backend`, independently of the
-Factory Backend, dashboard, and Resource Plane. The API listens on the private
+Factory Backend, dashboard, and Resource Plane. It is part of the **Core
+Deployment Stack**; the Factory Backend, Factory Dashboard, both Development
+Sandbox Environment Image variants, and the apex and `api.` Host Ingress Proxy
+routes form the **Core Factory Stack**. The API listens on the private
 Docker network at `deployment-backend-api:8000` and on host loopback at
 `127.0.0.1:18001`. Do not publish that port on a public interface.
 
 ## Bootstrap and upgrade
 
-Use the existing `RESOURCE_PLANE_SSH_HOST`, `RESOURCE_PLANE_SSH_USER`,
-`RESOURCE_PLANE_SSH_PORT`, and `RESOURCE_PLANE_SSH_KEY` settings in the root
+Use the existing `FACTORY_HOST_SSH_HOST`, `FACTORY_HOST_SSH_USER`,
+`FACTORY_HOST_SSH_PORT`, and `FACTORY_HOST_SSH_KEY` settings in the root
 Bootstrap Configuration. Then run `modal-sandbox infra
-deployment-backend bootstrap`. Bootstrap installs Compose files and writes a
+deployment-backend bootstrap` in Source Deployment Mode, or use
+`modal-sandbox onboard` for Consumer Deployment Mode
+(`FACTORY_DEPLOYMENT_CHANNEL=official-release`), which verifies an Official
+Release manifest, source archive, and anonymous digest-pinned GHCR images
+without GitHub or GHCR credentials. Bootstrap installs Compose files and writes a
 mode 0600 `.env` using the root shared Basic Auth credentials and verified,
 pinned images. Keep job execution disabled until configuration snapshots and
-state have been imported and validated. Use `modal-sandbox infra
-deployment-backend upgrade` for later pinned image upgrades. Upgrade checks
-refuse active jobs.
+state have been imported and validated. Routine upgrades run from **Factory
+Settings → Deployment → Deploy Core Deployment Stack** in the Factory Dashboard
+([ADR 0215](../docs/adr/0215-one-click-deploys-the-whole-factory-stack.md)),
+available only with a saved Factory Host connection and no active deployment
+job. The Factory Backend uses the saved connection to stage pinned files and
+start the fixed detached host-side upgrade script (`deployment-backend/deployment-stack.sh`), which replaces and verifies
+Deployment Backend and then the host Deployment Dashboard fallback; the Factory
+Backend releases and verifies the Vercel Deployment Dashboard through the
+existing host Vercel routes. The stack keeps admission closed through
+replacement and verification, restores the previous Deployment Backend files
+and images and host Deployment Dashboard fallback on failure, and reports a
+Vercel failure as partial with retry only when the host stack is healthy and
+compatibility is proven. `modal-sandbox infra deployment-backend upgrade` and
+`modal-sandbox infra deployer` remain for first installation and recovery;
+upgrade checks refuse active jobs. Fresh-host commissioning is CLI-bootstrapped
+before either button is available.
 
-The API receives only shared HTTP authentication, the non-secret `GH_ORG_NAME`
-(rendered into `.env` by bootstrap and upgrade, which refuse to run without it), the
-SQLite state volume, and the protected snapshot directory. It holds no GitHub
-credential: `GET /api/commits` serves the saved Commit Comparison from
-`.data/state/commit-comparison.json`, and only `POST /api/commits/refresh` calls
-GitHub's unauthenticated REST API for `${GH_ORG_NAME}/software-factory`, once for
-`main` and once per Deploy Kind. That file is disposable (a lost file costs one
+The API receives shared HTTP authentication, optional non-secret `GH_ORG_NAME`
+(rendered into `.env` by bootstrap and upgrade in Source Deployment Mode, where
+it is required; Consumer Deployment Mode needs no organization or GitHub
+credential), `FACTORY_DEPLOYMENT_CHANNEL` with optional
+`FACTORY_RELEASE_MANIFEST_URL`, the SQLite state volume, and the protected
+snapshot directory. It holds no GitHub credential: `GET /api/commits` serves the
+saved Commit Comparison from `.data/state/commit-comparison.json`, and only
+`POST /api/commits/refresh` calls GitHub's unauthenticated REST API for
+`${GH_ORG_NAME}/software-factory`, once for `main` and once per Deploy Kind.
+In Consumer Deployment Mode with `GH_ORG_NAME` unset, Commit Comparison refresh
+reports that it is not configured while deployments continue normally. That file is disposable (a lost file costs one
 refresh), so it stays outside the deployment SQLite database and backups.
 Workers receive the configuration snapshots they execute. The API mounts the same
 snapshot directory so `POST /api/config/connection` can merge a Factory Host
 connection activated in Factory Settings into the active snapshot; it receives the
 SSH material only in that authenticated request and holds no Docker socket or other
-host-management credentials.
+host-management credentials. The `docs-worker` alone also mounts
+`/opt/sandbox-dashboard/.data` at `/factory-state` and sets `FACTORY_STATE_DB_PATH`
+to its `factory.db`, so Factory Docs can read and refresh the shared Vercel
+connection while the Factory Backend is stopped. No Vercel token is copied into a
+snapshot.
 
 ## Operations
 
@@ -43,8 +71,11 @@ Keep the age identity separately available. `import` takes a validated archive
 and activates a fresh host configuration from `--env-file`. Restore and import
 keep job execution disabled pending deliberate validation and enablement.
 Recovery requires `deployment recover KIND JOB_ID --outcome VERIFIED_OUTCOME`;
-for Factory Docs, inspect Cloudflare Pages before selecting `published` or
-`not_published`.
+for Factory Docs, inspect the Vercel deployment and the public
+`https://docs.<APPS_BASE_DOMAIN>/deploy-info.json` (or the temporary Cloudflare
+Pages host during rollback) before selecting `published` or `not_published`. For
+the Staging Factory, select `finalized` only when its public health reports the
+pinned commit, and `failed` only when it reports another healthy commit.
 
 If the Factory Host is unavailable, use SSH or the VPS provider console to
 inspect `/opt/deployment-backend`, `.data/state`, and `.data/snapshots`. Start
@@ -55,8 +86,12 @@ inspect the target and reconcile its recorded checkpoints before resuming work.
 
 ## Images
 
-The image workflow publishes separate API and worker images tagged with the
-40-character source commit. The worker image includes Python, Node.js 24,
-Wrangler, Git, SSH, age, and Zensical for Factory Docs jobs. It uses the
-project's locked tool versions where available; update this image only through
-the repository image workflow.
+The image workflow publishes separate API and worker images. Selective factory
+builds tag each image by a fingerprint of its declared inputs and again on the
+next change build only missing components; one-click Core Factory Stack and
+Core Deployment Stack deployments pin the resolved digest and record the
+original source commit as provenance (ADR 0215).
+The worker image includes Python, Node.js 24, the Vercel CLI, Wrangler
+(temporary Cloudflare Pages rollback), Git, SSH, age, and Zensical for Factory
+Docs jobs. It uses the project's locked tool versions where available; update
+this image only through the repository image workflow.

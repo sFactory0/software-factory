@@ -6,6 +6,7 @@ The order is the order of the options in ``modal-sandbox --help``. Add an option
 from __future__ import annotations
 
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_WEB_PORT, DEFAULT_XFCE_PORT
+from sandbox.docker_cloud_sizes import DOCKER_CLOUD_SIZE_CHOICES
 
 from ._option import DashboardControl, EnvVar, LaunchOption, Tunnel, UnconditionalEffect
 from ._stages import Stage
@@ -17,11 +18,11 @@ MEMORY_ERROR = "--memory must be positive GB and can only be used with --vm."
 LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
     LaunchOption(
         "backend", "--backend", "value", "modal",
-        "Sandbox Backend to launch in: modal (default) or openshell on a qualified Trusted Device.",
-        doc='Choose the Sandbox Backend: `modal` or `openshell`. OpenShell uses the same Image Manifest on a Trusted Device.',
+        "Sandbox Backend to launch in: modal (default), openshell on a qualified Trusted Device, or docker in Docker Cloud.",
+        doc='Choose the Sandbox Backend: `modal`, `openshell`, or `docker`. Docker Cloud uses the shared environment image with a 24-hour lifetime.',
         dashboard=DashboardControl(
             label="Sandbox Backend",
-            description="Modal runs in the cloud. OpenShell runs on a qualified Trusted Device.",
+            description="Modal runs in the cloud. OpenShell runs on a qualified Trusted Device. Docker runs in Docker Cloud for 24 hours.",
             order=0,
             fresh="editable",
             snapshot="omitted",
@@ -43,6 +44,24 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
             snapshot="omitted",
             fresh_default=None,
             retained=False,
+        ),
+    ),
+    LaunchOption(
+        "docker_size", "--docker-size", "value", None,
+        "Docker Cloud size for a --backend docker launch: micro, small, medium, large or xl. Omit it to use the saved Host Default.",
+        choices=DOCKER_CLOUD_SIZE_CHOICES,
+        doc='Docker Cloud size for a `docker` launch: one named CPU and memory pair. Omitted, the saved Host Default applies.',
+        doc_default="Host Default",
+        dashboard=DashboardControl(
+            label="Docker Cloud size",
+            description="The CPU and memory pair for this Docker Cloud sandbox. Omit it to use the saved Host Default.",
+            order=2,
+            fresh="editable",
+            snapshot="omitted",
+            fresh_default=None,
+            retained=False,
+            backends=("docker",),
+            host_default="docker_cloud_size",
         ),
     ),
     LaunchOption(
@@ -139,14 +158,14 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
     ),
     LaunchOption(
         "memory", "--memory", "value", None,
-        "With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is burstable up to 16 GB.",
+        "With --vm, sizes the swapfile to 2 * N GB (2 GB by default); VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).",
         metavar="GB", type=int, requires=("vm",),
         requires_error=MEMORY_ERROR,
         check_rank=-1,
-        doc='With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to 16 GB.',
+        doc='With `--vm`, sizes the swapfile to 2 x this value in GB (2 GB by default); VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).',
         dashboard=DashboardControl(
             label="Swap base (GB)",
-            description="The swapfile is 2 x this value. VM RAM is burstable up to 16 GB.",
+            description="The swapfile is 2 x this value. VM RAM is burstable up to the VM memory limit in Host Defaults (16 GB by default).",
             order=40,
             fresh="editable",
             snapshot="readonly",

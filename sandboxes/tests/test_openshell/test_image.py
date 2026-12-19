@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
 import tarfile
 import io
 from pathlib import Path
 
+import pytest
 import yaml
 
 from sandbox.openshell._image import (
@@ -95,9 +99,14 @@ def test_the_policy_can_reach_the_factory_token_endpoint():
     assert "factory.example.com" not in policy_text()
 
 
-def test_build_context_carries_the_dockerfile_and_every_staged_tree():
-    payload = build_context(layers=("t3_runtime",))
-    with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as archive:
+@pytest.fixture(scope="module")
+def build_context_payload() -> bytes:
+    """One real build context for this module. The archive tests check its file set, which no layer selection changes."""
+    return build_context()
+
+
+def test_build_context_carries_the_dockerfile_and_every_staged_tree(build_context_payload):
+    with tarfile.open(fileobj=io.BytesIO(build_context_payload), mode="r:gz") as archive:
         names = set(archive.getnames())
     assert "Dockerfile" in names
     assert "factory/shared/startup.sh" in names
@@ -113,8 +122,8 @@ def test_a_local_tag_is_named_by_the_registry_digest():
     assert local_image_tag("sha256:" + "ab" * 32) == "software-factory-environment:" + "ab" * 32
 
 
-def test_the_build_context_holds_no_bytecode_or_os_metadata():
-    with tarfile.open(fileobj=io.BytesIO(build_context()), mode="r:gz") as archive:
+def test_the_build_context_holds_no_bytecode_or_os_metadata(build_context_payload):
+    with tarfile.open(fileobj=io.BytesIO(build_context_payload), mode="r:gz") as archive:
         names = archive.getnames()
     assert not [name for name in names if "__pycache__" in name or name.endswith((".pyc", ".DS_Store"))]
 
@@ -140,15 +149,59 @@ def test_the_fingerprint_follows_content_and_permissions_and_ignores_bytecode(tm
     assert environment_fingerprint(sources=sources) != changed
 
 
-def test_the_fingerprint_names_the_layer_set_so_a_modal_variant_is_a_different_image():
-    assert environment_fingerprint(layers=DEFAULT_LAYERS) != environment_fingerprint(layers=(*DEFAULT_LAYERS, "modal_tooling"))
-    assert environment_fingerprint() == environment_fingerprint(layers=DEFAULT_LAYERS)
+# A git checkout in a controlled environment: no operator git configuration can change what the fixture commits.
+_GIT_ENV = {"PATH": os.environ.get("PATH", ""), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
 
-def test_published_names_use_the_lowercase_owner_and_the_fingerprint():
-    assert published_repository("Example-Owner") == "ghcr.io/example-owner/software-factory-environment"
+def _checkout(root: Path, files: dict[str, str]) -> Path:
+    """A git repository whose only commit holds `files`."""
+    root.mkdir(parents=True)
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "-c", "commit.gpgsign=false"]
+    for args in (["init", "-q"], ["add", "--all"], [*identity, "commit", "-q", "-m", "fixture"]):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, env=_GIT_ENV)
+    return root
+
+
+def test_untracked_and_ignored_files_never_change_a_checkout_fingerprint(tmp_path):
+    repo = _checkout(tmp_path / "repo", {"shared/startup.sh": "echo one\n", ".gitignore": "dist/\n"})
+    shared = repo / "shared"
+    sources = ((shared, "shared"),)
+    first = environment_fingerprint(sources=sources)
+
+    (shared / "dist").mkdir()
+    (shared / "dist" / "bundle.js").write_text("build output\n", encoding="utf-8")
+    (shared / "notes.txt").write_text("written but not committed\n", encoding="utf-8")
+    assert environment_fingerprint(sources=sources) == first
+
+    (shared / "startup.sh").write_text("echo two\n", encoding="utf-8")
+    assert environment_fingerprint(sources=sources) != first
+
+
+def test_a_clean_checkout_fingerprints_like_a_copy_of_its_files(tmp_path):
+    repo = _checkout(
+        tmp_path / "repo",
+        {"shared/startup.sh": "echo one\n", "shared/skills/tool/run.py": "print('ok')\n"},
+    )
+    copy = tmp_path / "export" / "shared"
+    shutil.copytree(repo / "shared", copy)
+
+    assert environment_fingerprint(sources=((repo / "shared", "shared"),)) == environment_fingerprint(
+        sources=((copy, "shared"),)
+    )
+
+
+def test_the_fingerprint_names_the_layer_set_so_a_modal_variant_is_a_different_image(repository_fingerprint):
+    assert repository_fingerprint(layers=DEFAULT_LAYERS) != repository_fingerprint(layers=(*DEFAULT_LAYERS, "modal_tooling"))
+    assert repository_fingerprint() == repository_fingerprint(layers=DEFAULT_LAYERS)
+
+
+def test_published_names_use_the_lowercase_owner_and_the_fingerprint(repository_fingerprint):
+    assert published_repository("Example-Owner") == "docker.io/example-owner/software-factory-environment"
     tag = published_tag()
-    assert tag == f"env-{environment_fingerprint()}"
+    assert tag == f"env-{repository_fingerprint()}"
     assert len(tag) == len("env-") + 64
 
 
@@ -169,3 +222,12 @@ def test_editing_the_runtime_policy_selects_no_new_image(tmp_path):
 def test_the_policy_is_the_shared_openshell_policy_file():
     shared_policy = Path(__file__).parents[2] / "shared" / "openshell-policy.yaml"
     assert policy_text() == shared_policy.read_text(encoding="utf-8")
+
+
+def test_a_checkout_names_the_same_directories_the_image_copies():
+    from shared.image import _dockerfile
+
+    repository = Path(__file__).resolve().parents[3]
+    expected = [(path.resolve(), target) for path, target in _dockerfile._context_sources()]
+    actual = [(path.resolve(), target) for path, target in _dockerfile.checkout_context_sources(repository)]
+    assert actual == expected

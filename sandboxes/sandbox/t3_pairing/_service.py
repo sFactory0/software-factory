@@ -258,11 +258,23 @@ def merge_pairing_records(
     ]
 
 
+def _docker_backed(sandbox_id: str) -> bool:
+    """Whether a Docker Cloud sandbox owns this ID; its links and exec go through Docker, not Modal."""
+    from sandbox.apps._store import get_default_store
+    from sandbox.sandbox_backend import sandbox_backend
+
+    return sandbox_backend(get_default_store(), sandbox_id) == "docker"
+
+
 def list_sandbox_t3_links(
     sandbox_id: str,
     profile: str | None = None,
 ) -> SandboxT3LinksResponse:
     """Inspects a running sandbox and returns all recorded T3 Pairing URLs and statuses."""
+    if _docker_backed(sandbox_id):
+        from ._docker import list_docker_t3_links
+
+        return list_docker_t3_links(sandbox_id)
     sb, _, error_msg = lookup_sandbox(sandbox_id, profile=profile)
     if sb is None:
         raise HTTPException(
@@ -312,6 +324,10 @@ def generate_sandbox_t3_link(
     profile: str | None = None,
 ) -> T3PairingLinkEntry:
     """Mints a fresh 24h one-time Pairing URL inside the sandbox and appends it to history."""
+    if _docker_backed(sandbox_id):
+        from ._docker import generate_docker_t3_link
+
+        return generate_docker_t3_link(sandbox_id)
     sb, _, error_msg = lookup_sandbox(sandbox_id, profile=profile)
     if sb is None:
         raise HTTPException(

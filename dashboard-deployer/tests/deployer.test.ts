@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { POST as submitStaging } from "../app/api/staging/deploy/route";
 import {
   constantTimeEqual,
   extractBasicAuth,
@@ -8,6 +9,7 @@ import {
   fetchLiveDashboardHealth,
   fetchLiveDocsInfo,
   fetchLiveResourcesHealth,
+  fetchLiveStagingHealth,
   gatherDeployerStatus,
   isSubdomainOf,
   normalizeBaseDomain,
@@ -20,8 +22,10 @@ import {
   DashboardDeployRecordSchema,
   DocsDeployRecordSchema,
   ResourcesDeployRecordSchema,
+  StagingDeployRecordSchema,
   isActiveDashboardDeploy,
   isActiveDocsDeploy,
+  isActiveStagingDeploy,
   isActiveResourcesDeploy,
 } from "../lib/deploy-types";
 import { getDeploymentBlockers, getHostHealthWarnings } from "../lib/deployment-controls";
@@ -34,6 +38,7 @@ describe("dashboard-deployer", () => {
     expect(isExemptFromBasicAuth("/api/deploy")).toBe(false);
     expect(isExemptFromBasicAuth("/api/resources/deploy")).toBe(false);
     expect(isExemptFromBasicAuth("/api/docs/deploy")).toBe(false);
+    expect(isExemptFromBasicAuth("/api/staging/deploy")).toBe(false);
 
     const token = Buffer.from("admin:s3cr3t").toString("base64");
     expect(extractBasicAuth(`Basic ${token}`)).toEqual({ user: "admin", pass: "s3cr3t" });
@@ -166,7 +171,7 @@ describe("dashboard-deployer", () => {
             branch: "main",
             commit: "9988776655443322",
             commit_short: "9988776",
-            logs: ["Published to Cloudflare Pages"],
+            logs: ["Published to Vercel"],
             created_at: "2026-11-27T12:10:00Z",
             updated_at: "2026-11-27T12:11:00Z",
           },
@@ -181,6 +186,37 @@ describe("dashboard-deployer", () => {
             commit_short: "abc1234",
             created_at: "2026-11-27T12:15:00Z",
             updated_at: "2026-11-27T12:15:00Z",
+          },
+          { status: 202 },
+        );
+      }
+      if (url === "https://deployment.modal.run/api/staging/deploy" && (!init?.method || init.method === "GET")) {
+        return Response.json({
+          deploy: {
+            deploy_id: "stg-1",
+            status: "ready",
+            current_label: "Live at https://staging.apps.example.com",
+            target_url: "https://staging.apps.example.com",
+            commit: "7788990011223344",
+            commit_short: "7788990",
+            with_testing_worker: false,
+            logs: ["Staging Factory live"],
+            created_at: "2026-11-27T12:20:00Z",
+            updated_at: "2026-11-27T12:21:00Z",
+          },
+        });
+      }
+      if (url === "https://deployment.modal.run/api/staging/deploy" && init?.method === "POST") {
+        return Response.json(
+          {
+            deploy_id: "stg-2",
+            status: "queued",
+            current_label: "Queued Staging Factory deployment",
+            commit: "abc1234abc1234abc1234abc1234abc1234abc1",
+            commit_short: "abc1234",
+            with_testing_worker: true,
+            created_at: "2026-11-27T12:25:00Z",
+            updated_at: "2026-11-27T12:25:00Z",
           },
           { status: 202 },
         );
@@ -216,6 +252,9 @@ describe("dashboard-deployer", () => {
           deployed_at: "2026-11-27T12:11:00Z",
         });
       }
+      if (url === "https://staging.apps.example.com/api/health") {
+        return Response.json({ status: "ok", instance_role: "staging", dashboard_commit: "7788990011223344" });
+      }
       return new Response("Not Found", { status: 404 });
     };
 
@@ -240,7 +279,11 @@ describe("dashboard-deployer", () => {
     expect(status.live_resources_reachable).toBe(true);
     expect(status.live_docs_commit).toBe("99887766554433221100");
     expect(status.live_docs_reachable).toBe(true);
+    expect(status.staging_target_url).toBe("https://staging.apps.example.com");
+    expect(status.live_staging_commit).toBe("7788990011223344");
+    expect(status.live_staging_reachable).toBe(true);
     expect(status.latest_deploy?.deploy_id).toBe("dash-1");
+    expect(status.latest_staging_deploy?.deploy_id).toBe("stg-1");
     expect(status.latest_resources_deploy?.deploy_id).toBe("res-1");
     expect(status.latest_docs_deploy?.deploy_id).toBe("docs-1");
     expect(status.deployer_commit).toBe("faceb00");
@@ -286,6 +329,22 @@ describe("dashboard-deployer", () => {
     expect(postDocsRes.status).toBe(202);
     const createdDocs = DocsDeployRecordSchema.parse(await postDocsRes.json());
     expect(isActiveDocsDeploy(createdDocs)).toBe(true);
+
+    const postStagingRes = await proxyControlPlaneRequest("/api/staging/deploy", {
+      method: "POST",
+      body: JSON.stringify({ with_testing_worker: true }),
+      fetchImpl: mockFetch,
+      env,
+    });
+    expect(postStagingRes.status).toBe(202);
+    const createdStaging = StagingDeployRecordSchema.parse(await postStagingRes.json());
+    expect(createdStaging.with_testing_worker).toBe(true);
+    expect(isActiveStagingDeploy(createdStaging)).toBe(true);
+
+    const unreachableStaging = await fetchLiveStagingHealth("https://staging.apps.example.com", async () => {
+      throw new Error("timeout");
+    });
+    expect(unreachableStaging).toEqual({ commit: null, reachable: false });
 
     const unreachableDash = await fetchLiveDashboardHealth("https://apps.example.com", async () => {
       throw new Error("timeout");
@@ -339,6 +398,7 @@ describe("independent deployment status and recovery", () => {
       if (url === "https://deployment.modal.run/api/dashboard/deploy") return Response.json({ deploy: null });
       if (url === "https://deployment.modal.run/api/resources/deploy") return Response.json({ deploy: null });
       if (url === "https://deployment.modal.run/api/docs/deploy") return Response.json({ deploy: null });
+      if (url === "https://deployment.modal.run/api/staging/deploy") return Response.json({ deploy: null });
       if (url === "https://deployment.modal.run/api/status") {
         return Response.json({
           enabled: true,
@@ -347,6 +407,7 @@ describe("independent deployment status and recovery", () => {
             dashboard: { alive: false, last_seen: "2026-12-13T09:23:42Z", free_bytes: null },
             resources: { alive: true, last_seen: "2026-12-13T12:00:00Z", free_bytes: 2 * 1024 ** 3 },
             docs: { alive: true, last_seen: "2026-12-13T12:00:00Z", free_bytes: null },
+            staging: { alive: false, last_seen: "2026-12-13T09:00:00Z", free_bytes: null },
           },
           disk_free_bytes: 2 * 1024 ** 3,
           min_free_bytes: 8 * 1024 ** 3,
@@ -359,22 +420,26 @@ describe("independent deployment status and recovery", () => {
     const status = await gatherDeployerStatus({ env, fetchImpl });
 
     expect(getHostHealthWarnings(status, "dashboard")).toEqual([
-      expect.stringContaining("Factory Dashboard worker is not running"),
+      expect.stringContaining("Core Factory Stack worker is not running"),
       expect.stringContaining("2.0 GiB free"),
     ]);
     expect(getHostHealthWarnings(status, "resources")).toEqual([
       expect.stringContaining("2.0 GiB free"),
     ]);
     expect(getHostHealthWarnings(status, "docs")).toEqual([]);
+    expect(getHostHealthWarnings(status, "staging")).toEqual([
+      expect.stringContaining("Staging Factory worker is not running"),
+      expect.stringContaining("2.0 GiB free"),
+    ]);
 
     const blockers = getDeploymentBlockers("dashboard", status, {
-      dashboard: null, resources: null, docs: null,
+      dashboard: null, resources: null, docs: null, staging: null,
     });
-    expect(blockers).toContainEqual(expect.stringContaining("Factory Dashboard worker is not running"));
+    expect(blockers).toContainEqual(expect.stringContaining("Core Factory Stack worker is not running"));
     expect(blockers).toContainEqual(expect.stringContaining("2.0 GiB free"));
 
     const docsBlockers = getDeploymentBlockers("docs", status, {
-      dashboard: null, resources: null, docs: null,
+      dashboard: null, resources: null, docs: null, staging: null,
     });
     expect(docsBlockers).toEqual([]);
   });
@@ -408,5 +473,48 @@ describe("independent deployment status and recovery", () => {
     expect(isActiveDashboardDeploy(partial)).toBe(false);
     expect(partial.backend_verified).toBe(true);
     expect(partial.commit).toBe("a".repeat(40));
+  });
+});
+
+describe("staging submission route", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    [{ with_testing_worker: true }, true],
+    [{ with_testing_worker: false }, false],
+    [{ with_testing_worker: "yes" }, false],
+    [{ commit: "f".repeat(40) }, false],
+  ])("forwards only the boolean testing-worker option, never a commit (%j)", async (body, expected) => {
+    const seen: { url: string; method?: string; body?: string }[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push({ url: String(input), method: init?.method, body: init?.body as string | undefined });
+      return Response.json(
+        { deploy_id: "stg-9", status: "queued", current_label: "Queued", created_at: "now", updated_at: "now" },
+        { status: 202 },
+      );
+    });
+    vi.stubEnv("DEPLOYMENT_BACKEND_URL", "https://deployment.modal.run");
+    vi.stubEnv("WEB_UI_USERNAME", "operator");
+    vi.stubEnv("WEB_UI_PASSWORD", "password");
+
+    const response = await submitStaging(
+      new Request("http://localhost/api/staging/deploy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+
+    expect(response.status).toBe(202);
+    expect(seen).toEqual([
+      {
+        url: "https://deployment.modal.run/api/staging/deploy",
+        method: "POST",
+        body: JSON.stringify({ with_testing_worker: expected }),
+      },
+    ]);
   });
 });

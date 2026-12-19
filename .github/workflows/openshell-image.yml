@@ -3,6 +3,8 @@ name: Development Sandbox Environment Image
 # Publishes the one environment image shared by Modal and OpenShell (ADR 0201).
 # A launch never builds: it fails with a pointer here when the image for its
 # fingerprint is missing. A published tag is never overwritten.
+# The build lives in .github/actions/environment-image, which the Container Images
+# workflow also runs for the factory stack (ADR 0215).
 
 on:
   workflow_dispatch:
@@ -37,65 +39,10 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/environment-image
         with:
-          python-version: '3.12'
-      - name: Install the factory package
-        run: python -m pip install -e .
-      - name: Resolve the published reference
-        id: reference
-        env:
-          OWNER: ${{ github.repository_owner }}
-          LAYER: ${{ matrix.variant.layer }}
-        run: |
-          owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
-          args=(--owner "$owner")
-          if [ -n "$LAYER" ]; then args+=(--layer "$LAYER"); fi
-          echo "ref=$(modal-sandbox openshell reference "${args[@]}")" >> "$GITHUB_OUTPUT"
-      - name: Write the build context
-        env:
-          LAYER: ${{ matrix.variant.layer }}
-        run: |
-          args=()
-          if [ -n "$LAYER" ]; then args+=(--layer "$LAYER"); fi
-          modal-sandbox openshell context "$RUNNER_TEMP/environment.tar.gz" "${args[@]}"
-          mkdir -p "$RUNNER_TEMP/environment-context"
-          tar -xzf "$RUNNER_TEMP/environment.tar.gz" -C "$RUNNER_TEMP/environment-context"
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Stop when this fingerprint is already published
-        id: existing
-        env:
-          REF: ${{ steps.reference.outputs.ref }}
-        run: |
-          if docker manifest inspect "$REF" >/dev/null 2>&1; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "$REF is already published; a tag is never overwritten (ADR 0201)." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "published=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Build and push the environment image
-        id: build
-        if: steps.existing.outputs.published != 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ runner.temp }}/environment-context
-          file: ${{ runner.temp }}/environment-context/Dockerfile
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.reference.outputs.ref }}
-          cache-from: type=gha,scope=environment-${{ matrix.variant.name }}
-          cache-to: type=gha,mode=max,scope=environment-${{ matrix.variant.name }}
-      - name: Smoke-check the pushed image
-        if: steps.existing.outputs.published != 'true'
-        env:
-          REF: ${{ steps.reference.outputs.ref }}
-        run: |
-          docker run --rm --user root --entrypoint /bin/bash "$REF" -c \
-            'test -x /usr/local/bin/t3 && test -f /sandbox/.startup/openshell-startup.sh && test -f /root/.startup/startup.sh && test -f /opt/sandboxes/sandbox/__init__.py && test -f /opt/app-template/base/package.json'
-          docker run --rm --entrypoint /bin/bash "$REF" -c 'test "$(id -u)" = 1000'
-          echo "Published $REF at ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          variant: ${{ matrix.variant.name }}
+          layer: ${{ matrix.variant.layer }}
+          github-token: ${{ github.token }}
+          dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}

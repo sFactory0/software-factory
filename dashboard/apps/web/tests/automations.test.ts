@@ -16,7 +16,6 @@ import {
   setAutomationReasoningOption,
   switchAutomationProvider,
 } from "@/lib/dashboard/automations";
-import { createHostSignIns } from "@/lib/dashboard/host-sign-ins";
 import { createRoute } from "@/lib/dashboard/route";
 import { deferred, renderWithDashboard } from "./support/render";
 
@@ -35,7 +34,7 @@ const task = {
   timezone: "Asia/Kolkata" as const,
   grace_minutes: 30,
   deadline_minutes: 90,
-  models: [{ provider: "codex" as const, sign_in_id: "host-1", model: "gpt-6.2-sol", options: { reasoningEffort: "high" } }],
+  models: [{ provider: "codex" as const, sign_in_id: "s-work", model: "gpt-6.2-sol", options: { reasoningEffort: "high" } }],
   enabled: false,
 };
 const MODELS = [
@@ -58,26 +57,30 @@ describe("Automations module", () => {
   it("loads tasks, runs, nextRuns, credentials and sign-in choices from their endpoints", async () => {
     const request = vi.fn(async (url: string) => {
       if (url === "/api/automations") return response({ tasks: [task], runs: [], next_runs: { "task-1": "2026-12-04T09:00:00+05:30" } });
-      if (url === "/api/host-sign-ins") return response({ sign_ins: [{ id: "host-1", provider: "codex", name: "Work", ready: true }] });
       if (url === "/api/automations/credentials") return response({ credentials: [{ id: "cred-1", repositories: ["org/repo"], revoked: false }] });
-      return response({ accounts: [{ id: "agy-1", name: "Google", signed_in: true }] });
+      if (url === "/api/sign-ins/eligibility?provider=codex") return response({ sign_ins: [{ id: "s-work", account_id: "a-work", name: "Work", eligible: true, reason: "eligible", state: "ready" }] });
+      if (url === "/api/sign-ins/eligibility?provider=antigravity") return response({ sign_ins: [{ id: "s-google", account_id: "a-google", name: "Google", eligible: false, reason: "all_in_use", state: "ready" }] });
+      return response({ sign_ins: [] });
     });
     const automations = createAutomations({ request: request as typeof fetch });
     await automations.load();
     expect(automations.snapshot().tasks).toEqual([task]);
     expect(automations.snapshot().nextRuns).toEqual({ "task-1": "2026-12-04T09:00:00+05:30" });
     expect(automations.snapshot().credentials).toHaveLength(1);
-    expect(automations.snapshot().signIns.map((s) => [s.provider, s.id, s.ready])).toEqual([
-      ["codex", "host-1", true],
-      ["antigravity", "agy-1", true],
+    expect(automations.snapshot().signIns.map((s) => [s.provider, s.id, s.eligible, s.reason])).toEqual([
+      ["codex", "s-work", true, "eligible"],
+      ["antigravity", "s-google", false, "all_in_use"],
     ]);
+    const urls = request.mock.calls.map((call) => String(call[0]));
+    expect(urls).toEqual(expect.arrayContaining(["/api/sign-ins/eligibility?provider=claude", "/api/sign-ins/eligibility?provider=opencode"]));
+    expect(urls.some((url) => /host-sign-ins|antigravity-admin|opencode-admin/.test(url))).toBe(false);
   });
 
   it("offers the saved OpenCode Go Sign-in and its variant choices without exposing the key", async () => {
     const opencodeModel = {
       provider: "opencode" as const,
       model: "opencode-go/deepseek-v4.1-flash",
-      label: "OpenCode Go · DeepSeek V4.1 Flash 1017",
+      label: "OpenCode Go · DeepSeek V4.1 Flash 1214",
       option_key: "variant" as const,
       options: ["low", "high", "max"],
       default_option: "high",
@@ -86,19 +89,11 @@ describe("Automations module", () => {
       if (url === "/api/automations") {
         return response({ tasks: [], runs: [], models: [opencodeModel] });
       }
-      if (url === "/api/opencode-admin") {
-        return response({
-          sign_in: {
-            status: "signed_in",
-            key_hint: "…1234",
-            checked_at: "2026-12-07T00:00:00Z",
-            detail: null,
-          },
-        });
-      }
-      if (url === "/api/host-sign-ins") return response({ sign_ins: [] });
       if (url === "/api/automations/credentials") return response({ credentials: [] });
-      return response({ accounts: [] });
+      if (url === "/api/sign-ins/eligibility?provider=opencode") {
+        return response({ sign_ins: [{ id: "s-go", account_id: "a-go", name: "Go key", eligible: true, reason: "eligible", state: "ready" }] });
+      }
+      return response({ sign_ins: [] });
     });
     const automations = createAutomations({ request: request as typeof fetch });
     await automations.load();
@@ -107,9 +102,9 @@ describe("Automations module", () => {
     const opencode = automations.snapshot().signIns.find(
       (signIn) => signIn.provider === "opencode",
     );
-    expect(opencode).toMatchObject({ id: "opencode", ready: true, name: "OpenCode Go (…1234)" });
-    expect(JSON.stringify(automations.snapshot())).not.toContain("sk-");
-    expect(request).toHaveBeenCalledWith("/api/opencode-admin", expect.anything());
+    expect(opencode).toMatchObject({ id: "s-go", eligible: true, name: "Go key" });
+    expect(JSON.stringify(automations.snapshot())).not.toMatch(/sk-|api_key|key_hint/);
+    expect(request).toHaveBeenCalledWith("/api/sign-ins/eligibility?provider=opencode", expect.anything());
   });
 
   it("scopes polling to /automations and refreshes immediately after mutations even during a poll", async () => {
@@ -150,7 +145,6 @@ describe("Automations module", () => {
         return response({ id: "cred-9", credential: "secret-val", repositories: ["org/repo"] });
       }
       if (url === "/api/automations") return response({ tasks: [task], runs: [] });
-      if (url === "/api/host-sign-ins") return response({ sign_ins: [] });
       if (url === "/api/automations/credentials") return response({ credentials: [] });
       return response({ accounts: [] });
     });
@@ -175,20 +169,20 @@ describe("Automations module", () => {
     expect(automations.snapshot().issuedCredential).toBeNull();
   });
 
-  it("selects the first Provider with a ready Sign-in and uses provider-specific reasoning keys", () => {
+  it("selects the first Provider with a usable Sign-in on Automatic, and uses provider-specific reasoning keys", () => {
     const signIns = [
-      { id: "host-codex", provider: "codex" as const, name: "Codex A", ready: true },
-      { id: "host-claude", provider: "claude" as const, name: "Claude A", ready: true },
+      { id: "s-codex", account_id: "a-codex", provider: "codex" as const, name: "Codex A", eligible: true, reason: "eligible", state: "ready", account_name: "Codex A", account_reason: "eligible" },
+      { id: "s-claude", account_id: "a-claude", provider: "claude" as const, name: "Claude A", eligible: true, reason: "eligible", state: "ready", account_name: "Claude A", account_reason: "eligible" },
     ];
     const added = addAutomationModel([], MODELS, signIns);
     expect(added).toEqual([
-      { provider: "codex", sign_in_id: "host-codex", model: "gpt-6.2-sol", options: { reasoningEffort: "low" } },
+      { provider: "codex", sign_in_id: null, model: "gpt-6.2-sol", options: { reasoningEffort: "low" } },
     ]);
 
-    const switched = switchAutomationProvider("claude", MODELS, signIns);
+    const switched = switchAutomationProvider("claude", MODELS);
     expect(switched).toEqual({
       provider: "claude",
-      sign_in_id: "host-claude",
+      sign_in_id: null,
       model: "claude-opus-5-5",
       options: { effort: "medium" },
     });
@@ -284,22 +278,6 @@ describe("Automations module", () => {
     expect(utcWithNext).not.toContain("IST");
     expect(formatNextExecution({ ...task, enabled: true, timezone: "UTC" }, {})).toBe("09:00 UTC (daily)");
     expect(formatNextExecution({ ...task, enabled: true, timezone: "" }, {}, "UTC")).toBe("09:00 UTC (daily)");
-  });
-});
-
-describe("HostSignIns module", () => {
-  it("creates, loads, and completes host sign-ins without leaking state into React", async () => {
-    const request = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === "/api/host-sign-ins" && init?.method === "POST") return response({ id: "s1", provider: "claude", name: "Host Claude" });
-      if (url === "/api/host-sign-ins") return response({ sign_ins: [{ id: "s1", provider: "claude", name: "Host Claude", ready: false, busy: false }] });
-      return response({ attempt: { id: "a1", status: "ready" } });
-    });
-    const hostSignIns = createHostSignIns({ request: request as typeof fetch, interval: (() => 1) as unknown as typeof setInterval });
-    const stop = hostSignIns.start();
-    expect(await hostSignIns.create("claude", "Host Claude")).toBe(true);
-    expect(hostSignIns.snapshot().rows[0]?.provider).toBe("claude");
-    expect(await hostSignIns.submitClaudeCode("s1", "code#state")).toBe(true);
-    stop();
   });
 });
 

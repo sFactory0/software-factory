@@ -9,13 +9,47 @@ entries:
       - "sandboxes/sandbox/factory_db.py"
       - "sandboxes/sandbox/apps/_sqlite.py"
       - "sandboxes/sandbox/host_config/_state.py"
+      - "sandboxes/sandbox/vercel/_credentials.py"
     docs:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203"]
-    terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221"]
+    terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-project-store", "store-deployment-backend-db"]
+
+  - id: store-installed-local-factory-data
+    name: Installed Local Factory data directory
+    kind: host-file
+    summary: "The `~/.software-factory` directory on an installed Local Factory's Linux computer, holding the state database under `data/`, the generated `login.env`, and backups; the Compose env file lives in the separate app directory."
+    code:
+      - "installer/install.sh"
+    docs:
+      - "docs/guides/local-factory.md"
+    adrs: ["0131", "0209"]
+    terms: ["Local Factory", "Factory Installer", "Factory State Store"]
+    related: ["store-factory-state-db"]
+
+
+  - id: store-github-connection
+    name: GitHub Organization Connection state
+    kind: sqlite
+    summary: "The `github_app_connection` and one-time `github_app_flows` tables in factory.db, plus launch capabilities and recorded installation tokens in the GitHub launch store; App ID, installation ID and write-only private key stay in Host Configuration while metadata, errors, expiry and cleanup_pending survive restarts."
+    code: ["sandboxes/sandbox/github_app/_connection_store.py", "sandboxes/sandbox/github_app/_store.py"]
+    docs: ["docs/guides/control-plane.md", "docs/reference/credentials.md"]
+    adrs: ["0130", "0145", "0172", "0173", "0185", "0194", "0202", "0208", "0211", "0216", "0219", "0220"]
+    terms: ["GitHub Organization Connection", "Launch Capability", "Factory State Store"]
+    related: ["store-factory-state-db", "github-organization-connection"]
+
+  - id: store-official-release-cache
+    name: Official Release cache
+    kind: host-file
+    summary: "The disposable local cache of verified Official Release manifests, checksummed source archives, and the applied-release marker used for downgrade protection under `FACTORY_RELEASE_CACHE_DIR` (default `<FACTORY_DATA_DIR>/release-cache`); it stores no credential."
+    code: ["sandboxes/sandbox/release_channel/_channel.py", "sandboxes/sandbox/release_channel/_source.py"]
+    docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
+    adrs: ["0218", "0221"]
+    terms: ["Official Release Channel", "Consumer Deployment Mode"]
+    related: ["store-factory-state-db", "official-release-channel"]
 
   - id: store-project-store
     name: Project Store
@@ -27,41 +61,52 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208"]
+    adrs: ["0093", "0136", "0154", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Project Store", "Factory Project", "Environment Mapping Manifest", "Staging Credentials"]
     related: ["store-factory-state-db", "store-central-config", "store-repository-environment-cache"]
+
+  - id: store-factory-config
+    name: Factory Config Store
+    kind: sqlite
+    summary: "The Factory Host's record of Raw Notes (raw/) and the Pinned Host Key (factory-host/known_hosts), held in factory.db with the Project Store's compare-and-swap contract. Operator-only through /api/config-records (ADR 0211)."
+    code:
+      - "sandboxes/sandbox/factory_records/"
+      - "sandboxes/sandbox/host_key/_store.py"
+    docs:
+      - "docs/guides/control-plane.md"
+      - "docs/guides/cli.md"
+    adrs: ["0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220"]
+    terms: ["Factory Config Store"]
+    related: ["store-factory-state-db", "store-project-store", "store-central-config", "store-scratchpad-raw-notes", "store-pinned-host-key-copy"]
 
   - id: store-central-config
     name: Central Config Store
     kind: git-store
-    summary: "The private repository named config in the factory's GitHub organization, reached through the Central Config Store client by the scratchpad, Host Ingress Proxy and host key modules."
+    summary: "The private repository named config in the factory's GitHub organization. It keeps the Host Ingress Proxy backup (caddy/) and the pre-migration archive; Raw Notes and the Pinned Host Key moved to the Factory Config Store (ADR 0211)."
     code:
       - "sandboxes/sandbox/config_store.py"
-      - "sandboxes/sandbox/scratchpad/_github.py"
       - "sandboxes/sandbox/caddy_store/_github.py"
-      - "sandboxes/sandbox/host_key/_store.py"
     docs:
       - "docs/architecture/ingress.md"
       - "docs/guides/control-plane.md"
       - "docs/guides/cli.md"
-    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208"]
+    adrs: ["0093", "0095", "0143", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Central Config Store"]
-    related: ["store-scratchpad-raw-notes", "store-host-ingress-config", "store-pinned-host-key-copy", "store-project-store"]
+    related: ["store-factory-config", "store-host-ingress-config", "store-pinned-host-key-copy", "store-project-store"]
 
   - id: store-scratchpad-raw-notes
     name: Raw Note
-    kind: git-store
-    summary: "The raw/ directory of the Central Config Store, where the Scratchpad keeps its Raw Notes, with the index cached as the Scratchpad Catalog in the Factory State Store."
+    kind: sqlite
+    summary: "The raw/ records of the Factory Config Store on the Factory Host, where the Scratchpad keeps its Raw Notes. The Scratchpad lists and reads them directly, with no cached index and no GitHub request (ADR 0211)."
     code:
       - "sandboxes/sandbox/scratchpad/"
-      - "sandboxes/sandbox/apps/_scratchpad_cache.py"
-      - "sandboxes/sandbox/apps/_store.py"
+      - "sandboxes/sandbox/factory_records/"
     docs:
       - "docs/guides/control-plane.md"
       - "docs/architecture/overview.md"
-    adrs: ["0093", "0095", "0115"]
-    terms: ["Raw Note", "Scratchpad", "Scratchpad Catalog", "Central Config Store"]
-    related: ["store-central-config", "store-factory-state-db"]
+    adrs: ["0093", "0095", "0115", "0211"]
+    terms: ["Raw Note", "Scratchpad", "Factory Config Store"]
+    related: ["store-factory-config", "store-central-config", "store-factory-state-db"]
 
   - id: store-deployment-backend-db
     name: Deployment Backend SQLite database
@@ -74,7 +119,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0112", "0185"]
+    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Deployment Backend", "Factory Host"]
     related: ["store-deployment-config-snapshots", "store-commit-comparison", "store-factory-reservations"]
 
@@ -88,7 +133,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0112", "0143", "0185"]
+    adrs: ["0112", "0143", "0185", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Deployment Backend", "Factory Host Connection"]
     related: ["store-deployment-backend-db"]
 
@@ -101,7 +146,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Commit Comparison"]
     related: ["store-deployment-backend-db"]
 
@@ -116,7 +161,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0112", "0184", "0185", "0188"]
+    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220", "0221"]
     terms: ["Factory Reservation", "Live Factory", "Staging Factory", "Factory Host"]
     related: ["store-deployment-backend-db"]
 
@@ -167,20 +212,19 @@ entries:
     terms: ["Object Storage", "Storage Credentials", "Storage Lifecycle Operation", "Resource Plane Project"]
     related: ["store-resource-plane-system-db"]
 
-  - id: store-sign-in-pool-volumes
-    name: Sign-in Pool
+  - id: store-sign-in-working-volumes
+    name: Sign-in working Volumes
     kind: modal-volume
-    summary: "Modal Volumes holding each Codex Sign-in's and Claude Sign-in's saved login, one per pool slot within a Modal Profile's environment, mounted into the sandbox that claims it."
+    summary: "Modal Volumes in a Modal Profile's environment that hold a leased working copy of one Codex or Claude Sign-in while a sandbox or run holds its lease, mounted at the provider home and wiped when the lease ends."
     code:
-      - "sandboxes/sandbox/profile_pool/_volumes.py"
-      - "sandboxes/sandbox/profile_pool/_backend.py"
+      - "sandboxes/sandbox/sign_in_volumes/"
       - "sandboxes/sandbox/codex_profiles.py"
       - "sandboxes/sandbox/claude_profiles.py"
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0077", "0117", "0124", "0204", "0206"]
-    terms: ["Sign-in Pool", "Codex Sign-in", "Claude Sign-in", "Sandbox Claim", "Modal Profile"]
+    adrs: ["0077", "0117", "0124", "0204", "0206", "0214"]
+    terms: ["Sign-in Lease", "Sign-in", "Modal Profile"]
     related: ["store-factory-state-db"]
 
   - id: store-t3code-usage-modal-volumes
@@ -224,7 +268,7 @@ entries:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/overview.md"
-    adrs: ["0130", "0145", "0169", "0172", "0173", "0185"]
+    adrs: ["0130", "0145", "0169", "0172", "0173", "0185", "0211", "0219", "0220"]
     terms: ["T3 Usage Backup", "Software Factory Backups Folder", "Recovery Passphrase"]
     related: ["store-t3-usage-host"]
 
@@ -264,7 +308,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0065", "0067", "0182", "0194", "0208"]
+    adrs: ["0065", "0067", "0182", "0194", "0208", "0216", "0219", "0220"]
     terms: ["Repository Environment Cache", "Target Repository", "Environment Mapping Manifest"]
     related: ["store-project-store", "store-development-sandbox-filesystem"]
 
@@ -307,14 +351,14 @@ entries:
     docs:
       - "docs/architecture/ingress.md"
       - "docs/architecture/resource-plane.md"
-    adrs: ["0085", "0093", "0109"]
+    adrs: ["0085", "0093", "0109", "0211"]
     terms: ["Host Ingress Proxy", "Central Config Store"]
     related: ["store-central-config"]
 
   - id: store-pinned-host-key-copy
     name: Pinned Host Key
     kind: host-file
-    summary: "A copy of the Factory Host's pinned SSH host key, stored as known_hosts in the software-factory config directory on each machine that runs Factory Host SSH commands."
+    summary: "A copy of the Factory Host's pinned SSH host key, stored as known_hosts in the software-factory config directory on each machine that runs Factory Host SSH commands. The master copy is in the Factory Config Store (ADR 0211)."
     code:
       - "sandboxes/sandbox/host_key/_known_hosts.py"
       - "sandboxes/sandbox/host_key/_store.py"
@@ -322,9 +366,9 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0143", "0185"]
-    terms: ["Pinned Host Key", "Factory Host Connection", "Central Config Store"]
-    related: ["store-central-config"]
+    adrs: ["0143", "0185", "0211", "0220"]
+    terms: ["Pinned Host Key", "Factory Host Connection", "Factory Config Store"]
+    related: ["store-factory-config", "store-central-config"]
 
   - id: store-root-env-file
     name: Bootstrap Configuration
@@ -337,7 +381,7 @@ entries:
     docs:
       - "docs/architecture/secrets.md"
       - "docs/guides/cli.md"
-    adrs: ["0053", "0130", "0145", "0172", "0173", "0185"]
+    adrs: ["0053", "0130", "0145", "0172", "0173", "0185", "0211", "0219", "0220"]
     terms: ["Bootstrap Configuration", "Factory Host"]
     related: ["store-secrets-directory", "store-factory-state-db"]
 

@@ -1,18 +1,28 @@
-"""HTTP routes for GitHub App settings and the launch token exchange (ADR 0202)."""
+"""HTTP routes for the GitHub Organization Connection, App setup, and launch token exchange (ADR 0202, 0219)."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Response, status
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
-from sandbox.host_config._errors import Unavailable
-
-from ._client import GitHubAppCredentials, GitHubAppError, verify_credentials
+from ._client import GitHubAppError
+from ._connection_store import default_connection_store
 from ._launch import exchange, issue_for_launch, revoke_launch
+from ._runtime import (
+    complete_install_callback,
+    complete_manifest_callback,
+    connection_status,
+    remove_connection,
+    save_app_credentials,
+    start_manifest_flow,
+    verify_connection,
+)
 from ._store import default_github_launch_store
 
 _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
-_KEYS = ("github_app_id", "github_app_installation_id", "github_app_private_key")
 
 management_router = APIRouter(prefix="/api/github-app", tags=["github-app"])
 device_router = APIRouter(prefix="/api/device-access", tags=["github-app"])
@@ -24,9 +34,16 @@ class GitHubAppBody(BaseModel):
     private_key: str = ""
 
 
+class ManifestStartBody(BaseModel):
+    account_type: str = "organization"
+    organization: str = ""
+    return_url: str | None = None
+
+
 class LaunchCredentialBody(BaseModel):
     repository: str
     sandbox_id: str
+    backend: str = "openshell"
 
 
 class GitHubTokenBody(BaseModel):
@@ -37,75 +54,130 @@ def _no_cache(response: Response) -> None:
     response.headers.update(_NO_STORE)
 
 
-def _config():
-    from sandbox.host_config import HostConfig
+def _error_status(exc: GitHubAppError, *, fallback: int = 400) -> int:
+    if exc.status is None:
+        return status.HTTP_503_SERVICE_UNAVAILABLE
+    if exc.status in (401, 403, 404, 409, 422):
+        return exc.status
+    return fallback
 
-    return HostConfig()
+
+def _raise_http(exc: GitHubAppError, *, fallback: int = 400) -> None:
+    raise HTTPException(_error_status(exc, fallback=fallback), str(exc), headers=_NO_STORE) from None
+
+
+def _redirect_with(return_url: str | None, **params: str) -> RedirectResponse:
+    target = (return_url or "/settings?section=connections").strip()
+    parsed = urlsplit(target)
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True))
+    query.update({key: value for key, value in params.items() if value})
+    location = urlunsplit((parsed.scheme, parsed.netloc, parsed.path or "/settings", urlencode(query), ""))
+    return RedirectResponse(location, status_code=status.HTTP_303_SEE_OTHER, headers=_NO_STORE)
 
 
 @management_router.get("")
 def github_app_status(response: Response) -> dict:
     _no_cache(response)
-    config = _config()
-    return {
-        "configured": config.resolve("github_app_private_key") is not None
-        and config.resolve("github_app_id") is not None
-        and config.resolve("github_app_installation_id") is not None,
-        "settings": [config.view(key) for key in _KEYS[:2]],
-        "private_key": config.view("github_app_private_key"),
-        "pending_cleanup": default_github_launch_store().pending_cleanup(),
-    }
+    return connection_status()
 
 
 @management_router.put("")
 def save_github_app(body: GitHubAppBody, response: Response) -> dict:
-    """Verify the App with GitHub, then store its ID, installation ID, and private key."""
+    """Verify and store manually supplied App credentials (import/recovery path)."""
     _no_cache(response)
-    app = GitHubAppCredentials(body.app_id.strip(), body.installation_id.strip(), body.private_key)
-    if not (app.app_id and app.installation_id and app.private_key):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Enter the App ID, installation ID, and private key.")
     try:
-        details = verify_credentials(app)
+        return save_app_credentials(
+            app_id=body.app_id.strip(),
+            installation_id=body.installation_id.strip(),
+            private_key=body.private_key,
+        )
     except GitHubAppError as exc:
-        code = status.HTTP_503_SERVICE_UNAVAILABLE if exc.status is None else status.HTTP_400_BAD_REQUEST
-        raise HTTPException(code, str(exc)) from None
-    config = _config()
-    try:
-        config.save("github_app_id", app.app_id)
-        config.save("github_app_installation_id", app.installation_id)
-        config.save("github_app_private_key", app.private_key)
-    except Unavailable as exc:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
-    except Exception as exc:  # noqa: BLE001 - host config errors carry fixed, safe text
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
-    return {"configured": True, **details}
+        _raise_http(exc, fallback=status.HTTP_400_BAD_REQUEST)
+    raise AssertionError("unreachable")
 
 
 @management_router.post("/verify")
 def verify_github_app(response: Response) -> dict:
-    """Check the saved App again without changing it."""
+    """Check the saved connection again without replacing it."""
     _no_cache(response)
-    config = _config()
-    app = GitHubAppCredentials(
-        (config.resolve("github_app_id") or "").strip(),
-        (config.resolve("github_app_installation_id") or "").strip(),
-        config.resolve("github_app_private_key") or "",
-    )
-    if not (app.app_id and app.installation_id and app.private_key):
-        raise HTTPException(status.HTTP_409_CONFLICT, "GitHub App access is not configured.")
     try:
-        return {"configured": True, **verify_credentials(app)}
+        return verify_connection()
     except GitHubAppError as exc:
-        code = status.HTTP_503_SERVICE_UNAVAILABLE if exc.status is None else status.HTTP_400_BAD_REQUEST
-        raise HTTPException(code, str(exc)) from None
+        _raise_http(exc, fallback=status.HTTP_400_BAD_REQUEST)
+    raise AssertionError("unreachable")
 
 
 @management_router.delete("")
 def remove_github_app(response: Response) -> dict:
     _no_cache(response)
-    config = _config()
-    removed = {key: config.remove(key) for key in reversed(_KEYS)}
-    return {"removed": any(removed.values()), "keys": removed}
+    return remove_connection()
+
+
+@management_router.post("/connection/manifest")
+def start_connection_manifest(body: ManifestStartBody, request: Request, response: Response) -> dict:
+    _no_cache(response)
+    origin = (request.headers.get("origin") or "").strip()
+    if not origin:
+        from sandbox.trusted_devices._bundle import public_origin
+
+        origin = public_origin() or ""
+    try:
+        return start_manifest_flow(
+            account_type=body.account_type,
+            organization=body.organization,
+            origin=origin,
+            return_url=body.return_url,
+        )
+    except GitHubAppError as exc:
+        _raise_http(exc, fallback=status.HTTP_422_UNPROCESSABLE_ENTITY)
+    raise AssertionError("unreachable")
+
+
+@management_router.post("/connection/verify")
+def verify_connection_route(response: Response) -> dict:
+    _no_cache(response)
+    try:
+        return verify_connection()
+    except GitHubAppError as exc:
+        _raise_http(exc, fallback=status.HTTP_400_BAD_REQUEST)
+    raise AssertionError("unreachable")
+
+
+@management_router.delete("/connection")
+def remove_connection_route(response: Response) -> dict:
+    _no_cache(response)
+    return {"removed": remove_connection()["removed"]}
+
+
+@management_router.get("/connection/callback")
+def connection_callback(
+    request: Request,
+    code: str = "",
+    state: str = "",
+    installation_id: str = "",
+    setup_action: str = "",
+):
+    """GitHub redirects here after App creation and again after installation."""
+    store = default_connection_store()
+    if code:
+        flow = store.get_flow(state)
+        try:
+            result = complete_manifest_callback(code=code, state=state, store=store)
+        except GitHubAppError as exc:
+            if flow and flow.return_url:
+                return _redirect_with(flow.return_url, github_app="error", github_app_error=str(exc))
+            raise HTTPException(_error_status(exc), str(exc), headers=_NO_STORE) from None
+        return RedirectResponse(result["redirect_url"], status_code=status.HTTP_303_SEE_OTHER, headers=_NO_STORE)
+    flow = store.get_flow(state)
+    try:
+        result = complete_install_callback(
+            installation_id=installation_id, state=state, setup_action=setup_action, store=store
+        )
+    except GitHubAppError as exc:
+        if flow and flow.return_url:
+            return _redirect_with(flow.return_url, github_app="error", github_app_error=str(exc))
+        raise HTTPException(_error_status(exc), str(exc), headers=_NO_STORE) from None
+    return _redirect_with(result.get("return_url"), github_app="connected")
 
 
 @management_router.post("/launch-credentials", status_code=status.HTTP_201_CREATED)
@@ -113,7 +185,7 @@ def create_launch_credential(body: LaunchCredentialBody, response: Response) -> 
     """Issue a capability URL for a CLI launch that cannot reach the store directly."""
     _no_cache(response)
     try:
-        env = issue_for_launch(body.repository, body.sandbox_id)
+        env = issue_for_launch(body.repository, body.sandbox_id, backend=body.backend)
     except GitHubAppError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
     url = env.get("FACTORY_GITHUB_TOKEN_URL")

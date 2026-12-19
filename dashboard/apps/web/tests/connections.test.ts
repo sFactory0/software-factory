@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HostConfigItem, ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
-import { createConnections, githubAccess, type ConnectionsDeps } from "@/lib/dashboard/connections";
+import { createConnections, type ConnectionsDeps } from "@/lib/dashboard/connections";
 
 const profile = (name: string, patch: Partial<StoredModalProfile> = {}): StoredModalProfile => ({
   name,
@@ -237,39 +237,5 @@ describe("browser sign-in", () => {
 
     expect(await connections.startLogin("work", "", "add")).toEqual({ ok: false, error: detail });
     expect(notify).toHaveBeenCalledWith(`Starting the Modal sign-in failed: ${detail}`, "error");
-  });
-});
-
-describe("GitHub access facts", () => {
-  const item = (key: string, patch: Partial<HostConfigItem> = {}): HostConfigItem => ({
-    key,
-    label: key,
-    type: "text",
-    secret: false,
-    exportable: true,
-    configured: false,
-    source: null,
-    updated_at: null,
-    value: null,
-    ...patch,
-  });
-  const token = (configured: boolean) => item("gh_token", { secret: true, exportable: false, configured, hint: configured ? "…wxyz" : null });
-  const org = (configured: boolean) => item("gh_org_name", { configured, value: configured ? "acme" : null });
-
-  it("is connected only when both the token and the organization are saved", () => {
-    expect(githubAccess({ status: "ready", settings: [org(true)], credentials: [token(true)] }).connected).toBe(true);
-    expect(githubAccess({ status: "ready", settings: [org(true)], credentials: [token(false)] }).connected).toBe(false);
-    expect(githubAccess({ status: "ready", settings: [org(false)], credentials: [token(true)] }).connected).toBe(false);
-  });
-
-  it("does not guess when the backend does not list a GitHub key", () => {
-    expect(githubAccess({ status: "ready", settings: [], credentials: [] }).connected).toBeNull();
-    expect(githubAccess({ status: "ready", settings: [org(true)], credentials: [] }).connected).toBeNull();
-  });
-
-  it("reports nothing before Host Configuration has loaded, so nothing is missing early", () => {
-    for (const status of ["idle", "unavailable"] as const) {
-      expect(githubAccess({ status, settings: [], credentials: [] }).connected).toBeNull();
-    }
   });
 });

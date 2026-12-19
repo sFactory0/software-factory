@@ -7,7 +7,8 @@ import type { QuotaWindow } from "@dashboard/types";
 import { PROVIDER_TABS, providerTabHref } from "@/components/provider-tabs";
 import { useQuotas } from "@/components/quota-provider";
 import { useSearchQuery } from "@/components/search-query";
-import { QuotaRunHistory, quotaActionLabel } from "@/components/quota-run-history";
+import { QuotaRunHistory, quotaActionLabel, quotaEntryActionLabel } from "@/components/quota-run-history";
+import { QuotaSignInCards } from "@/components/sign-ins/quota-sign-in-cards";
 import { formatDate } from "@/lib/format";
 import { QUOTA_PROVIDER_LABELS, nextScheduledText, pingProviders, policyLine, settingChangeSummary } from "@/lib/quota-policy";
 
@@ -44,7 +45,7 @@ export default function QuotasPage() {
   const disabled = busy || (!!active && !overdue);
   const query = searchQuery.toLowerCase().trim();
   const pingState = state?.policy ? pingProviders(state.policy) : { on: [], off: [] };
-  const signIns = state?.profiles.filter((p) => !query || `${p.provider} ${p.profile}`.toLowerCase().includes(query)) ?? [];
+  const signIns = state?.profiles.filter((p) => !query || `${p.provider} ${p.profile} ${p.display_name ?? ""}`.toLowerCase().includes(query)) ?? [];
 
   return <div className="space-y-6">
     <section className="rounded-xl border border-hairline bg-surface-soft p-4 sm:p-6 space-y-4">
@@ -59,7 +60,7 @@ export default function QuotasPage() {
           {pingState.off.length > 0 && <p className="text-sm text-muted">Pings off: {pingState.off.join(", ")}</p>}
           <p className="text-sm text-muted">Next scheduled run: {nextScheduledText(state.next_scheduled_at, now)}</p>
         </>}
-        <p className="text-sm text-muted">Antigravity: Gemini 4 Hydrogen Low · Codex: Sign-in B · Claude: Sign-in B · OpenCode: Sign-in (shared with sandboxes)</p>
+        <p className="text-sm text-muted">Antigravity: Gemini 4 Hydrogen Low · Codex and Claude: an eligible Sign-in per account · OpenCode: Sign-in (shared with sandboxes)</p>
       </div>
       <p className="text-sm">Last run: {state?.last_run ? `${formatDate(state.last_run.started_at)} · ${quotaActionLabel(state.last_run.status, state?.policy)}` : "Never"}</p>
       <div className="flex flex-wrap items-center gap-2">
@@ -75,7 +76,7 @@ export default function QuotasPage() {
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {PROVIDER_TABS.map((tab) => <Link key={tab.id} href={providerTabHref(tab.id)} className="inline-block text-sm text-primary-active underline">Manage {tab.label} sign-ins</Link>)}
       </div>
-      <p className="text-xs text-muted">Codex and Claude Sign-ins A and C serve sandboxes. Each Sign-in B is reserved for the refresher; Sign-ins on the same Provider Account share quota. The OpenCode Sign-in has no reserved slot: its allowance is shared with live sandboxes, and an OpenCode ping spends from it.</p>
+      <p className="text-xs text-muted">Each run leases one eligible Sign-in per Provider Account for its check, and an account with none eligible is skipped and logged. Sign-ins of one account share its quota. The OpenCode Sign-in has no reserved slot: its allowance is shared with live sandboxes, and an OpenCode ping spends from it.</p>
     </section>
     {error && <p role="alert" className="text-error rounded-lg border border-error p-3 break-words">{error} Displayed observations may be out of date.</p>}
     {!state && !error && <p role="status" className="text-muted">Loading quota status…</p>}
@@ -83,7 +84,7 @@ export default function QuotasPage() {
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {signIns.map((signIn) => <section key={`${signIn.provider}:${signIn.profile}`} className="border border-hairline rounded-xl bg-surface-soft p-4 space-y-4 min-w-0">
         <div><h3 className="font-semibold">{QUOTA_PROVIDER_LABELS[signIn.provider] ?? signIn.provider} · {signIn.display_name || signIn.profile}</h3>
-          <p className="text-xs text-muted mt-1">{signIn.reset_pending ? "Ping sent; reset pending" : quotaActionLabel(signIn.action, state?.policy)}</p></div>
+          <p className="text-xs text-muted mt-1">{signIn.reset_pending ? "Ping sent; reset pending" : quotaEntryActionLabel(signIn, state?.policy)}</p></div>
         {signIn.error && <p role="alert" className="text-sm text-error break-words">{signIn.error}</p>}
         {signIn.quota ? <><WindowStatus label="Five-hour window" quota={signIn.quota.five_hour} now={now} pending={signIn.reset_pending} />
           <WindowStatus label="Weekly window" quota={signIn.quota.weekly} now={now} />
@@ -93,6 +94,7 @@ export default function QuotasPage() {
       </section>)}
     </div>
     {state && state.profiles.length === 0 && <p className="text-muted">No quota observations yet. Choose Check Quotas to fetch the current numbers.</p>}
+    <QuotaSignInCards />
     <QuotaRunHistory state={state} loading={refreshing} onPageChange={setHistoryPage} />
     <section className="space-y-3" aria-labelledby="refresher-setting-history">
       <div className="flex flex-wrap items-baseline justify-between gap-2">

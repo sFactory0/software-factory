@@ -1,6 +1,10 @@
 t3:
   default_thread_env_mode: worktree
   driver_order: [antigravity, opencode, claudeAgent, codex]
+  auto_settle:
+    inactive_days: null
+    on_merge: false
+    keep_pull_requests: false
   favorites:
     - {provider: opencode, model: opencode-go/deepseek-v4.1-flash}
     - {provider: codex, model: gpt-6.1-sol}
@@ -22,7 +26,7 @@ t3:
     - {provider: claude, model: claude-haiku-5-5, label: "Claude · Haiku 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
     - {provider: antigravity, model: gemini-4-hydrogen, label: "Antigravity · Gemini 4 Hydrogen", option_key: thought_level, options: [low, medium, high, xhigh], default_option: xhigh}
     - {provider: antigravity, model: claude-sonnet-4-6, label: "Antigravity · Claude Sonnet 4.6", option_key: thought_level, options: [low, medium, high, xhigh], default_option: high}
-    - {provider: opencode, model: opencode-go/deepseek-v4.1-flash, label: "OpenCode Go · DeepSeek V4.1 Flash 1017", option_key: variant, options: [low, high, max], default_option: high}
+    - {provider: opencode, model: opencode-go/deepseek-v4.1-flash, label: "OpenCode Go · DeepSeek V4.1 Flash 1214", option_key: variant, options: [low, high, max], default_option: high}
 models:
   builder:
     - provider: antigravity
@@ -65,7 +69,7 @@ models:
     - id: opencode-go-deepseek
       provider: opencode
       model: opencode-go/deepseek-v4.1-flash
-      label: "OpenCode Go · DeepSeek V4.1 Flash 1017"
+      label: "OpenCode Go · DeepSeek V4.1 Flash 1214"
       option_key: variant
       efforts: [low, high, max]
       default_effort: high
@@ -117,17 +121,8 @@ opencode:
     provider:
       opencode-go:
         env: ["{env:OPENCODE_GO_API_KEY}"]
-    formatter:
-      # The repository does not use a Python formatter. Disable the built-ins so an
-      # agent write/edit cannot rewrite whole modules to a formatter default.
-      ruff:
-        disabled: true
-      uv:
-        disabled: true
-      prettier:
-        disabled: false
-        extensions: [.ts, .tsx, .js, .jsx, .json, .css, .md]
-        command: [pnpm, exec, prettier, --write, $FILE]
+    # Disable all built-in and inherited OpenCode formatters.
+    formatter: false
     mcp:
       # Exa is used only by the native websearch above; there is no Exa MCP server competing with it.
       context7:

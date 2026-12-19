@@ -17,9 +17,18 @@ export const DashboardControlSchema = z.object({
   inverted_label: z.boolean(),
   secret: z.boolean(),
   omit_when_hidden_in_fresh: z.boolean(),
+  /** Sandbox Backends whose Fresh Launch dialog shows the control; an empty list means every backend. */
+  backends: z.array(z.enum(["modal", "openshell", "docker"])),
+  /** The Host Configuration key whose saved value the control falls back to, shown beside the default choice. */
+  host_default: z.string().nullable(),
 });
 
 export type DashboardControl = z.infer<typeof DashboardControlSchema>;
+
+/** One choice a value Launch Option accepts (for example a Docker Cloud size). */
+export const LaunchChoiceSchema = z.object({ value: z.string(), label: z.string() });
+
+export type LaunchChoice = z.infer<typeof LaunchChoiceSchema>;
 
 /** One Launch Option as `GET /api/launch-options` serves it (ADR 0150, ADR 0166). */
 export const LaunchOptionManifestEntrySchema = z.object({
@@ -36,6 +45,7 @@ export const LaunchOptionManifestEntrySchema = z.object({
   requires: z.array(z.string()),
   implies: z.array(z.string()),
   conflicts: z.array(z.string()),
+  choices: z.array(LaunchChoiceSchema),
   dashboard: DashboardControlSchema,
 });
 

@@ -15,7 +15,7 @@ from sandbox.openshell._registry import RegistryError
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
 
 DIGEST = "sha256:" + "a" * 64
-REPOSITORY = "ghcr.io/example-owner/software-factory-environment"
+REPOSITORY = "docker.io/example-owner/software-factory-environment"
 
 
 class FakeStore:
@@ -96,7 +96,7 @@ def _request(name="box", **kwargs) -> LaunchRequest:
 
 
 def test_launch_pulls_the_published_digest_and_returns_the_t3_pairing_url(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     store = FakeStore(_device())
     client = FakeClient()
     with (
@@ -129,7 +129,7 @@ def test_launch_pulls_the_published_digest_and_returns_the_t3_pairing_url(monkey
 
 
 def test_sandbox_name_is_a_dns1123_label_within_openshells_limit(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     store = FakeStore(_device())
     client = FakeClient()
     with (
@@ -147,7 +147,7 @@ def test_sandbox_name_is_a_dns1123_label_within_openshells_limit(monkeypatch):
 
 
 def test_launch_parses_create_json_when_the_cli_writes_progress_to_stderr(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client = FakeClient(progress=True)
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
@@ -181,13 +181,13 @@ def test_terminate_stops_the_recorded_forward_and_deletes_the_sandbox():
 
 
 def test_launch_refuses_an_unpublished_image_and_never_creates_a_sandbox(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client = FakeClient()
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
         patch("sandbox.openshell._launch.published_digest", return_value=None),
     ):
-        with pytest.raises(OpenShellError, match="not published on GHCR") as caught:
+        with pytest.raises(OpenShellError, match="not published on Docker Hub") as caught:
             launch(_request(), store=FakeStore(_device()), client=client)
 
     assert "A launch never builds it" in str(caught.value)
@@ -195,13 +195,13 @@ def test_launch_refuses_an_unpublished_image_and_never_creates_a_sandbox(monkeyp
 
 
 def test_launch_reports_a_registry_fault_as_unchecked_not_as_missing(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client = FakeClient()
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
         patch("sandbox.openshell._launch.published_digest", side_effect=RegistryError("GHCR answered HTTP 503")),
     ):
-        with pytest.raises(OpenShellError, match="could not be checked on GHCR") as caught:
+        with pytest.raises(OpenShellError, match="could not be checked on Docker Hub") as caught:
             launch(_request(), store=FakeStore(_device()), client=client)
 
     assert "not published" not in str(caught.value)
@@ -236,13 +236,14 @@ def test_launch_request_rejects_modal_only_options_for_openshell():
 
 
 def test_launch_carries_only_a_repository_capability_into_the_sandbox(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client = FakeClient()
     endpoint = "https://factory.example.com/api/device-access/github-token"
     capability = "abc.xyz"
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
         patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+        patch("sandbox.openshell._launch._factory_host_environment", return_value={}),
         patch(
             "sandbox.openshell._launch.issue_for_launch",
             return_value={"FACTORY_GITHUB_TOKEN_URL": endpoint, "FACTORY_GITHUB_CAPABILITY": capability},
@@ -268,15 +269,51 @@ def test_workstation_context_reports_repository_read_write_access():
         "box",
         "sFactory0/software-factory",
         repository_access=True,
+        factory_host_access=True,
     )
     without_access = workstation_context(_request(), _device(), "box", None)
 
     assert with_access.access["github"] == "repository-read-write"
+    assert with_access.access["factory_host"] == "available"
     assert without_access.access["github"] == "none"
+    assert without_access.access["factory_host"] == "none"
+
+
+def test_a_factory_repository_launch_delivers_the_factory_host_connection_and_ssh_policy(monkeypatch):
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
+    client = FakeClient()
+    factory_env = {
+        "FACTORY_HOST_SSH_HOST": "factory.example.com",
+        "FACTORY_HOST_SSH_USER": "root",
+        "FACTORY_HOST_SSH_PORT": "2222",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "key-material",
+        "FACTORY_HOST_KNOWN_HOSTS": "pin",
+        "FACTORY_REPOSITORY_SANDBOX": "1",
+    }
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+        patch("sandbox.openshell._launch.issue_for_launch", return_value={}),
+        patch("sandbox.openshell._launch._factory_host_environment", return_value=factory_env),
+        patch(
+            "sandbox.openshell._launch.policy_text",
+            wraps=__import__("sandbox.openshell._image", fromlist=["policy_text"]).policy_text,
+        ) as policy,
+    ):
+        launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
+
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    assert "FACTORY_REPOSITORY_SANDBOX=1" in create
+    assert "FACTORY_HOST_SSH_HOST=factory.example.com" in create
+    assert "FACTORY_HOST_SSH_PRIVATE_KEY=key-material" in create
+    assert "WORKSTATION_ACCESS_FACTORY_HOST=available" in create
+    assert policy.call_args.kwargs == {
+        "factory_host": None, "ssh_host": "factory.example.com", "ssh_port": 2222,
+    }
 
 
 def test_a_failed_launch_keeps_github_cleanup_visible(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client = FakeClient(loopback=True, startup_logs="factory: repository checkout failed")
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
@@ -316,7 +353,7 @@ def test_terminate_revokes_the_launch_capability(monkeypatch):
 
 
 def test_repository_labels_are_valid_openshell_values(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client = FakeClient()
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
@@ -331,7 +368,7 @@ def test_repository_labels_are_valid_openshell_values(monkeypatch):
 
 @pytest.mark.parametrize("repo", ["software-factory", "sFactory0/software-factory"])
 def test_a_bare_repository_name_belongs_to_the_configured_factory_org(monkeypatch, repo):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
     client = FakeClient()
     with (
@@ -346,7 +383,7 @@ def test_a_bare_repository_name_belongs_to_the_configured_factory_org(monkeypatc
 
 
 def test_a_bare_repository_without_a_configured_org_is_refused_before_creating(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.delenv("GH_ORG_NAME", raising=False)
     monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
     client = FakeClient()
@@ -369,7 +406,7 @@ def test_a_bare_repository_without_a_configured_org_is_refused_before_creating(m
     ],
 )
 def test_a_testing_launch_prefixes_the_repository_once(monkeypatch, repo, expected):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
     client = FakeClient()
     with (
@@ -385,7 +422,7 @@ def test_a_testing_launch_prefixes_the_repository_once(monkeypatch, repo, expect
 
 
 def test_a_failed_t3_start_reports_the_sandbox_startup_log_and_cleans_up(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     monkeypatch.setenv("GH_ORG_NAME", "sFactory0")
     client = FakeClient(
         loopback=True,
@@ -415,7 +452,7 @@ def test_a_failed_t3_start_reports_the_sandbox_startup_log_and_cleans_up(monkeyp
 
 
 def test_a_loopback_url_without_startup_evidence_keeps_the_gateway_guidance(monkeypatch):
-    monkeypatch.setenv("GHCR_OWNER", "Example-Owner")
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
     client = FakeClient(loopback=True)
     with (
         patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),

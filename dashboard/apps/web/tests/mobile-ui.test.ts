@@ -85,7 +85,7 @@ const baseApp: FactoryAppView = {
 describe("mobile-friendly Factory Dashboard UI", () => {
   it("renders labeled Modal Profile switcher, Services drawer, and 11 tabs without header Refresh", () => {
     mocks.pathname = "/settings";
-    mocks.search = "section=providers&provider=codex";
+    mocks.search = "section=general";
     const Shell = DashboardShell as unknown as ComponentType<{
       externalLinks?: FactoryExternalLink[];
       children?: ReactNode;
@@ -171,15 +171,15 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     }
   });
 
-  it("hides the header Modal Profile selector only while Settings shows a host-wide Antigravity or OpenCode tab", () => {
+  it("hides the header Modal Profile selector on every Providers tab, and shows it everywhere else", () => {
     const shell = () => renderWithDashboard(createElement(DashboardShell, null, "Body"), dashboardWith(true));
     const cases: [string, string, boolean][] = [
       ["/settings", "section=providers&provider=antigravity", false],
       ["/settings", "section=providers&provider=opencode", false],
-      ["/settings", "section=providers&provider=codex", true],
-      ["/settings", "section=providers&provider=claude", true],
-      ["/settings", "section=providers", true],
-      ["/settings", "section=providers&provider=unknown", true],
+      ["/settings", "section=providers&provider=codex", false],
+      ["/settings", "section=providers&provider=claude", false],
+      ["/settings", "section=providers", false],
+      ["/settings", "section=providers&provider=unknown", false],
       ["/settings", "section=connections&provider=antigravity", true],
       ["/providers", "provider=antigravity", false],
       ["/sandboxes", "provider=antigravity", true],
@@ -202,29 +202,20 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).not.toContain("Filter apps, IDs, profiles...");
   });
 
-  it("renders inline Modal Profile selector and waits cleanly while profiles load on the Codex and Claude tabs", () => {
+  it("renders each Provider's accounts with no inline Modal Profile selector, whether or not profiles have loaded", () => {
     const providers = (provider: string, loaded: boolean) => {
       mocks.pathname = "/settings";
       mocks.search = `section=providers&provider=${provider}`;
       return renderWithDashboard(createElement(SettingsPage), dashboardWith(loaded));
     };
     const loadingHtml = providers("codex", false);
-    expect(loadingHtml).toContain("Loading Codex Sign-ins");
+    expect(loadingHtml).toContain("Loading Codex accounts");
+    expect(loadingHtml).not.toContain("codex-modal-profile");
     expect(loadingHtml).not.toContain("Choose one Modal Profile");
-    const claudeLoadingHtml = providers("claude", false);
-    expect(claudeLoadingHtml).toContain("Loading Claude Sign-ins");
-
-    const readyHtml = providers("codex", true);
-    expect(readyHtml).toContain('id="codex-modal-profile"');
-    expect(readyHtml).toContain('<option value="beta" selected="">beta (active)</option>');
-    expect(readyHtml).toContain("Refresh");
-    expect(readyHtml).not.toContain("Choose one Modal Profile");
-    expect(readyHtml).not.toContain("Testing volumes");
 
     const claudeReadyHtml = providers("claude", true);
-    expect(claudeReadyHtml).toContain('id="claude-modal-profile"');
-    expect(claudeReadyHtml).toContain('for="claude-modal-profile"');
-    expect(claudeReadyHtml).toContain('<option value="beta" selected="">beta (active)</option>');
+    expect(claudeReadyHtml).toContain("Loading Claude accounts");
+    expect(claudeReadyHtml).not.toContain('id="claude-modal-profile"');
     expect(claudeReadyHtml).not.toContain("Testing volumes");
   });
 

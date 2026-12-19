@@ -27,11 +27,12 @@ export const SandboxFeaturesSchema = z.object({
   sandbox_name: z.string().nullable().optional(),
   app_name: z.string().nullable().optional(),
   profile: z.string().nullable().optional(),
-  backend: z.enum(["modal", "openshell"]).optional(),
+  backend: z.enum(["modal", "openshell", "docker"]).optional(),
   device_id: z.string().nullable().optional(),
   device_name: z.string().nullable().optional(),
   t3_pair_url: z.string().nullable().optional(),
   device_port: z.number().int().nullable().optional(),
+  expires_at: z.string().nullable().optional(),
   testing: z.boolean().optional().default(false),
   origin: z.enum(["builder", "sandboxes", "snapshot", "cli"]).optional().default("sandboxes"),
   status: z.enum(["booting", "ready"]).optional().default("ready"),
@@ -46,6 +47,7 @@ export const SandboxFeaturesSchema = z.object({
   sops: z.boolean().optional().default(false),
   t3_persist: z.boolean().optional().default(false),
   launch_config: SandboxLaunchConfigSchema.nullable().optional(),
+  software_factory_commit: z.string().nullable().optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -58,10 +60,11 @@ export const SandboxSummarySchema = z.object({
   exit_code: z.number().int().nullable().optional(),
   app_name: z.string().nullable().optional(),
   profile: z.string().nullable().optional(),
-  backend: z.enum(["modal", "openshell"]).optional(),
+  backend: z.enum(["modal", "openshell", "docker"]).optional(),
   device_id: z.string().nullable().optional(),
   device_name: z.string().nullable().optional(),
   t3_url: z.string().nullable().optional(),
+  expires_at: z.string().nullable().optional(),
   ssh_command: z.string().nullable().optional(),
   ssh_config: z.string().nullable().optional(),
   t3_pair_url: z.string().nullable().optional(),
@@ -71,6 +74,8 @@ export const SandboxSummarySchema = z.object({
   booting: z.boolean().optional(),
   /** Null for sandboxes launched where the Factory Backend did not record them. */
   features: SandboxFeaturesSchema.nullable().optional(),
+  /** The original fresh-launch Factory commit, preserved through snapshot capture and restore. */
+  software_factory_commit: z.string().nullable().optional(),
   workspace_count: z.number().int().optional(),
 });
 export type SandboxSummary = z.infer<typeof SandboxSummarySchema>;
@@ -104,6 +109,51 @@ export const HostT3LinksResponseSchema = z.object({
   links: z.array(T3PairingLinkEntrySchema).default([]),
 });
 export type HostT3LinksResponse = z.infer<typeof HostT3LinksResponseSchema>;
+
+/** How an agent's managed instruction copy of the Workstation Context compares with the stored context (ADR 0189). */
+export const InstructionCopyStateSchema = z.enum(["matches", "differs", "no_block", "file_missing", "unknown"]);
+export type InstructionCopyState = z.infer<typeof InstructionCopyStateSchema>;
+
+/**
+ * `GET /api/sandboxes/{id}/context`: what a running Modal sandbox holds now (View context, ADR 0190).
+ * The document and report stay raw so "copy JSON" keeps every field; the viewer narrows the fields it shows.
+ */
+export const SandboxContextResponseSchema = z.object({
+  sandbox_id: z.string(),
+  available: z.boolean(),
+  reason: z.string().nullable().optional(),
+  observed_at: z.string().nullable().optional(),
+  inspected_from: z.string().nullable().optional(),
+  workstation: z
+    .object({
+      json_path: z.string().nullable().optional(),
+      markdown_path: z.string().nullable().optional(),
+      document: z.record(z.string(), z.unknown()).nullable().optional(),
+      markdown: z.string().nullable().optional(),
+      error: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+  instructions: z
+    .array(
+      z.object({
+        agent: z.string(),
+        path: z.string(),
+        state: InstructionCopyStateSchema,
+        markdown: z.string().nullable().optional(),
+        error: z.string().nullable().optional(),
+      }),
+    )
+    .default([]),
+  orientation: z
+    .object({
+      report: z.record(z.string(), z.unknown()).nullable().optional(),
+      error: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+});
+export type SandboxContextResponse = z.infer<typeof SandboxContextResponseSchema>;
 
 export const SandboxCostSchema = z.object({
   sandbox_id: z.string(),
@@ -145,6 +195,47 @@ export const SnapshotSummarySchema = z.object({
 });
 export type SnapshotSummary = z.infer<typeof SnapshotSummarySchema>;
 
+export const FactoryCommitSectionSchema = z.enum(["sandboxes", "snapshots"]);
+export type FactoryCommitSection = z.infer<typeof FactoryCommitSectionSchema>;
+
+export const FactoryCommitDetailsSchema = z.object({
+  sha: z.string(),
+  short: z.string(),
+  message: z.string(),
+  committed_at: z.string(),
+  url: z.string(),
+});
+export type FactoryCommitDetails = z.infer<typeof FactoryCommitDetailsSchema>;
+
+export const FactoryRevisionComparisonSchema = z.object({
+  state: z.enum(["up_to_date", "behind", "ahead", "diverged", "unavailable"]),
+  behind_main: z.number().int(),
+  ahead_of_main: z.number().int(),
+  commit: FactoryCommitDetailsSchema.nullable().optional(),
+  error: z.string().nullable().optional(),
+});
+export type FactoryRevisionComparison = z.infer<typeof FactoryRevisionComparisonSchema>;
+
+/** Saved commit status for one page section; reads never contact GitHub. */
+export const FactoryCommitStatusViewSchema = z.object({
+  section: FactoryCommitSectionSchema.optional(),
+  configured: z.boolean().optional(),
+  available: z.boolean().optional(),
+  repository: z.string().nullable().optional(),
+  checked_at: z.string().nullable().optional(),
+  attempted_at: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+  main: FactoryCommitDetailsSchema.nullable().optional(),
+  revisions: z.record(z.string(), FactoryRevisionComparisonSchema).optional().default({}),
+});
+export type FactoryCommitStatusView = z.infer<typeof FactoryCommitStatusViewSchema>;
+
+export const FactoryCommitStatusesSchema = z.object({
+  sandboxes: FactoryCommitStatusViewSchema,
+  snapshots: FactoryCommitStatusViewSchema,
+});
+export type FactoryCommitStatuses = z.infer<typeof FactoryCommitStatusesSchema>;
+
 export function isSnapshotRestorable(snapshot: {
   launch_config?: SandboxLaunchConfig | null;
   restorable?: boolean;
@@ -153,22 +244,8 @@ export function isSnapshotRestorable(snapshot: {
   return SandboxLaunchConfigSchema.safeParse(snapshot.launch_config).success;
 }
 
-export const SandboxSignInPreviewSchema = z.object({
-  configured: z.boolean(),
-  label: z.enum(["A", "C"]).nullable(),
-  saved_login: z.boolean(),
-  account: z.string().nullable(),
-  fingerprint: z.string().min(1),
-});
-export const SandboxSignInsPreviewSchema = z.object({
-  codex: SandboxSignInPreviewSchema,
-  claude: SandboxSignInPreviewSchema,
-});
-export type SandboxSignInsPreview = z.infer<typeof SandboxSignInsPreviewSchema>;
-
 export const FreshSandboxLaunchPayloadSchema = z
   .object({
-    profile_preview: SandboxSignInsPreviewSchema.nullable().optional(),
     mode: z.enum(["repo", "standalone"]).default("repo"),
     repo: z.string().nullable().optional(),
     github_branch: z.string().default("main"),
@@ -199,7 +276,8 @@ export const LaunchResponseSchema = z.object({
   sandbox_id: z.string(),
   app_name: z.string(),
   sandbox_name: z.string(),
-  backend: z.enum(["modal", "openshell"]).optional(),
+  backend: z.enum(["modal", "openshell", "docker"]).optional(),
+  software_factory_commit: z.string().nullable().optional(),
   device_id: z.string().nullable().optional(),
   device_name: z.string().nullable().optional(),
   ssh_info: z.tuple([z.string(), z.number().int()]).nullable().optional(),
@@ -215,13 +293,19 @@ export const LaunchResponseSchema = z.object({
   codex_profile: z.string().nullable().optional(),
   claude_profile: z.string().nullable().optional(),
   providers: z.record(z.string(), z.string()).optional(),
-  provider_leases: z.array(z.object({
+  sign_ins: z.array(z.object({
     provider: z.string(),
-    sign_in_id: z.string(),
-    name: z.string().optional(),
+    sign_in_id: z.string().nullable(),
+    name: z.string().nullable(),
+    reason: z.string().nullable(),
+    account_id: z.string().nullish(),
+    account_name: z.string().nullish(),
+    primary: z.boolean().nullish(),
+    instance_id: z.string().nullish(),
   })).optional(),
   t3_persist: z.boolean().optional().default(false),
   t3_connect: T3ConnectLinkSchema.nullable().optional(),
+  expires_at: z.string().nullable().optional(),
   xfce_url: z.string().nullable().optional(),
   xfce_port: z.number().int().nullable().optional(),
   xfce_password: z.string().nullable().optional(),
@@ -247,7 +331,12 @@ export const ProviderPlanPreviewSchema = z.object({
 export type ProviderPlanPreview = z.infer<typeof ProviderPlanPreviewSchema>;
 
 export const FreshLaunchStreamEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("started"), launch_id: z.string() }),
+  z.object({
+    type: z.literal("started"),
+    launch_id: z.string(),
+    /** API base the launch can be resumed and cancelled under; defaults by backend. */
+    launch_api: z.string().nullable().optional(),
+  }),
   z.object({ type: z.literal("log"), message: z.string() }),
   z.object({ type: z.literal("done"), response: LaunchResponseSchema }),
   z.object({ type: z.literal("error"), detail: z.string() }),

@@ -21,18 +21,17 @@ from sandbox.env_store import (
     VaultBundle, parse_env_text, resolve_sandbox_bundle, serialize_env_dict,
 )
 from sandbox import host_config
+from sandbox.github_app._modal import bind_modal_access, guard_modal_access, issue_modal_access
 from sandbox.host_config._registry import factory_repository_launch_signal
 from sandbox.provenance import (
-    factory_repository_identity,
-    resolve_host_git_identity,
-    resolve_host_software_factory_provenance,
-    resolve_launch_repository,
+    factory_repository_identity, normalize_factory_commit, resolve_host_git_identity,
+    resolve_host_software_factory_provenance, resolve_launch_creation_provenance, resolve_launch_repository,
 )
 from sandbox.config import (
     DEFAULT_T3_PORT, DEFAULT_WEB_PORT,
     IDLE_TIMEOUT_SECS, TIMEOUT_SECS, resolve_factory_credentials, resolve_factory_root, resolve_timezone,
 )
-from sandbox.profile_pool import sandbox_claims
+from sandbox.sign_in_volumes import working_copies_for_launch
 from sandbox.t3_usage._tokens import mint_launch_usage_env
 from sandbox.core import LaunchRequest, LaunchResponse, validate_launch_request
 from sandbox.running_sandbox import RunningSandbox
@@ -75,11 +74,11 @@ class SandboxLauncher:
         fetch_vault_git_identity_fn: Callable[..., dict[str, str] | None] | None = None,
         resolve_vault_bundle_fn: Callable[..., VaultBundle | None] | None = None,
         log_cb: Callable[[str], None] | None = None, repo_root: Path | None = None,
-        sandbox_claims_fn: Callable[..., Any] | None = None,
+        working_copies_fn: Callable[..., Any] | None = None,
         mint_usage_env_fn: Callable[..., dict[str, str]] | None = None,
     ) -> None:
         self.client = client
-        self.sandbox_claims_fn = sandbox_claims_fn or sandbox_claims
+        self.working_copies_fn = working_copies_fn or working_copies_for_launch
         self.mint_usage_env_fn = mint_usage_env_fn or mint_launch_usage_env
         self.build_image_fn = build_image_fn or build_sandbox_image
         self.load_pubkey_fn = load_pubkey_fn or (lambda: host_config.ssh_public_key(load_ssh_pub_key))
@@ -114,6 +113,7 @@ class SandboxLauncher:
             return root
         return Path("/root")
 
+    @guard_modal_access
     def launch(
         self,
         req: LaunchRequest,
@@ -137,7 +137,6 @@ class SandboxLauncher:
         on_host = host_config.on_factory_host()
         default_org = (host_config.github_org() if on_host else os.environ.get("GH_ORG_NAME")) or ""
         factory_repository = factory_repository_identity(default_org)
-        has_gh_token = bool(host_config.github_token()) if on_host else bool(creds.gh_token or os.environ.get("GH_TOKEN"))
 
         if req.modal:
             from sandbox.profiles import parse_modal_tokens_env
@@ -148,13 +147,8 @@ class SandboxLauncher:
                 raise ValueError("Modal development tooling (--modal) requires valid MODAL_TOKENS in environment or .env.")
 
         if clean_repo:
-            if not has_gh_token:
-                raise FileNotFoundError(
-                    "GitHub is not connected: add a GitHub token in Factory Settings > Connections." if on_host
-                    else f"GitHub credentials (GH_TOKEN) not found in environment or {repo_root / '.env'}."
-                )
             launch_repository = resolve_launch_repository(
-                clean_repo, default_org=default_org, testing=req.testing
+                clean_repo, default_org=default_org, testing=req.testing, on_factory_host=on_host
             )
             if launch_repository is not None:
                 org_name = launch_repository.owner
@@ -207,13 +201,7 @@ class SandboxLauncher:
         from sandbox._launcher_secrets import build_sandbox_secrets
 
         on_host = os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
-        secret_options = {"host_config": True, "log_cb": self._emit_log} if on_host else {}
-        if on_host:
-            # The OpenCode Go key (ADR 0126 amendment) follows current Settings on a snapshot restore too; Antigravity
-            # tokens stay captured, since a snapshot is that account's sign-in.
-            secret_options["host_opencode"] = True
-            if not req.from_snapshot:
-                secret_options["host_antigravity"] = True
+        secret_options = {"host_config": True} if on_host else {}
         snapshot_identity = (
             _snapshot_repository_identity(req.from_snapshot) if req.from_snapshot else None
         )
@@ -226,9 +214,13 @@ class SandboxLauncher:
         from sandbox.sandbox_credentials import mint_launch_credential
 
         launch_api_env = mint_launch_credential(
-            target_repo, {**os.environ, **creds.extra_env}
+            target_repo, {**os.environ, **creds.extra_env}, warn=self._emit_log
         )
-        sandbox_secrets = build_sandbox_secrets(
+        access_env = issue_modal_access(target_repo_name, sandbox_name)
+        if access_env:
+            launch_api_env = {**launch_api_env, **access_env}
+            self._modal_access_id = sandbox_name
+        launch_secrets = build_sandbox_secrets(
             dotenv_file,
             target_repository_name=target_repo_name,
             factory_repository=factory_repository or factory_repository_identity(
@@ -238,6 +230,7 @@ class SandboxLauncher:
             modal_requested=req.modal, tunnel_requested=cloudflare_active,
             **secret_options,
         )
+        sandbox_secrets = launch_secrets.secrets
 
         target_tz = host_config.timezone(lambda: resolve_timezone(repo_root))
         env: dict[str, str | None] = {
@@ -249,7 +242,7 @@ class SandboxLauncher:
             "OPENCODE_ENV_PATH": "/root/.config/opencode/opencode.env",
         }
         env.update(self.resolve_git_identity_fn())
-        provenance = self.resolve_provenance_fn(repo_root)
+        provenance = resolve_launch_creation_provenance(self.resolve_provenance_fn, repo_root, from_snapshot=req.from_snapshot)
         env.update(provenance)
 
         if bare_repo:
@@ -311,8 +304,9 @@ class SandboxLauncher:
         env.update(effects.env)  # Launch Options: variables, tunnel ports and volumes come from the registry
         compiled_defaults = install_modal_context(
             env, effective_spec, request=req, sandbox_name=sandbox_name,
-            repository=bare_repo, has_github=has_gh_token,
+            repository=bare_repo, has_github=bool(access_env),
             effects_env=effects.env, has_t3=snapshot_t3 is not False,
+            has_factory_host=host_config.factory_host_delivered(launch_secrets.env),
         )
         if "MODAL_PROFILE" not in env and os.environ.get("MODAL_PROFILE"): env["MODAL_PROFILE"] = os.environ["MODAL_PROFILE"]
         encrypted_ports, volumes, memory_gb = effects.encrypted_ports, effects.volumes, effects.memory_gb
@@ -336,7 +330,7 @@ class SandboxLauncher:
             "instance_name": sandbox_name, "app_name": app_name,
             **({"repository": bare_repo} if bare_repo else {}),
             **({"repository_owner": org_name} if bare_repo and org_name else {}),
-            "software_factory_commit": provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT", "unknown"),
+            "software_factory_commit": normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT")) or normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT")) or "unknown",
             "software_factory_dirty": provenance.get("SOFTWARE_FACTORY_DIRTY", "0"),
             "created_at": created_at_iso, "timeout_secs": str(TIMEOUT_SECS),
         }
@@ -345,8 +339,8 @@ class SandboxLauncher:
             "timeout": TIMEOUT_SECS, "idle_timeout": IDLE_TIMEOUT_SECS, "image": image,
             "app": app, "name": sandbox_name, "tags": tags,
             "volumes": volumes, "unencrypted_ports": [22], "encrypted_ports": encrypted_ports,
-            "cpu": (0.125, 4.0), "env": env, "runtime": "vm" if req.vm else "gvisor",
-            "memory": (128, 16384),
+            "env": env, "runtime": "vm" if req.vm else "gvisor",
+            **host_config.modal_resource_kwargs(req.vm),
             "readiness_probe": modal.Probe.with_exec("python3", "-c", STARTUP_READY_CHECK, interval_ms=500),
         }
         if target_client is not None:
@@ -356,15 +350,18 @@ class SandboxLauncher:
         config = {**os.environ, **creds.extra_env} if enabled else {}
         if enabled and t3_persist_enabled:
             env.update(self.mint_usage_env_fn(config, sandbox_name, self._emit_log))
-        with self.sandbox_claims_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
+        with self.working_copies_fn(config, req, target_client, env, volumes, tags, self._emit_log, enabled=enabled) as claims:
             # A secret-free plan lets the shared interpreter configure Providers for new images;
-            # older snapshots and pinned images keep the inline startup fallback.
+            # older snapshots and pinned images keep the inline startup fallback. Extra accounts (ADR 0214) are
+            # named by instance, display name and home only; a plan never carries a credential.
+            extra_accounts = {provider: rows for provider, rows in claims.instance_plan().items() if rows}
             env["FACTORY_PROVIDER_PLAN_B64"] = base64.b64encode(json.dumps(
                 {
                     "home": "/root",
                     "t3_base": "/root/.t3",
                     "opencode_env": "/root/.config/opencode/opencode.env",
                     "t3_defaults_path": "/run/factory/t3-defaults.json",
+                    **({"accounts": extra_accounts} if extra_accounts else {}),
                 },
                 separators=(",", ":"),
             ).encode("utf-8")).decode("ascii")
@@ -375,10 +372,13 @@ class SandboxLauncher:
             with modal.enable_output():
                 sandbox = modal.Sandbox.create(
                     *startup_args,
-                    secrets=sandbox_secrets, **sandbox_kwargs,
+                    secrets=[*sandbox_secrets, *claims.secrets], **sandbox_kwargs,
                 )
             claims.bind(sandbox.object_id)
 
+        if access_env:
+            bind_modal_access(sandbox_name, sandbox.object_id)
+            self._modal_access_id = sandbox.object_id
         self._emit_log(f"📦 Modal Sandbox container created: {sandbox.object_id}")
         wait_for_startup(sandbox, self._emit_log)
 
@@ -449,6 +449,7 @@ class SandboxLauncher:
         self._emit_log(f"📡 SSH connection ready: {ssh_cmd}")
         self._emit_log("✨ Sandbox launched successfully! All background services active.")
 
+        self._modal_access_id = None
         response = LaunchResponse(
             sandbox_id=sandbox.object_id, app_name=app_name, sandbox_name=sandbox_name,
             ssh_info=ssh_info, ssh_command=ssh_cmd, ssh_config=ssh_config_snippet,
@@ -457,10 +458,11 @@ class SandboxLauncher:
             t3_pair_url=None, t3_qr_code=None,
             codex_profile=claims.label("codex"),
             claude_profile=claims.label("claude"),
+            sign_ins=claims.report(),
             t3_persist=t3_persist_enabled,
             xfce_url=xfce_url, xfce_port=req.xfce_port if req.xfce else None,
             xfce_password=req.xfce_password if req.xfce else None,
-            memory_gb=memory_gb,
+            memory_gb=memory_gb, software_factory_commit=normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT")) or normalize_factory_commit(provenance.get("SOFTWARE_FACTORY_COMMIT_SHORT")),
             cloudflare_enabled=cloudflare_active, sops_enabled=req.sops, is_vm=req.vm,
         )
         return RunningSandbox(sandbox=sandbox, response=response)
@@ -485,14 +487,11 @@ def launch_sandbox(
     **kwargs: Any,
 ) -> Any:
     """Convenience functional seam dispatching to the selected Sandbox Backend."""
-    if req.backend == "openshell":
-        from sandbox.apps._store import get_default_store
-        from sandbox.openshell._launch import launch as launch_openshell
+    if req.backend in {"openshell", "docker"}:
+        from importlib import import_module
 
-        return launch_openshell(req, store=get_default_store(), log_cb=kwargs.get("log_cb"))
-    return SandboxLauncher.run(
-        req=req,
-        repo_root=repo_root,
-        register_ssh_config=register_ssh_config,
-        **kwargs,
-    )
+        from sandbox.apps._store import get_default_store
+
+        launch_backend = import_module(f"sandbox.{req.backend}._launch").launch
+        return launch_backend(req, store=get_default_store(), log_cb=kwargs.get("log_cb"))
+    return SandboxLauncher.run(req=req, repo_root=repo_root, register_ssh_config=register_ssh_config, **kwargs)

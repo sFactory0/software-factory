@@ -112,7 +112,7 @@ def test_deploy_redeploy_and_purge_share_the_same_claim(apps):
 def test_names_that_normalize_alike_cannot_claim_existing_runtime(apps, operation):
     first = apps.project("notes_api")
     second = apps.project("notes-api")
-    deploy_app(apps.request(first), repo_root=apps.factory)
+    apps.seed(first)
     original = (apps.remote_base / "notes_api/.env").read_text()
     action = deploy_app if operation == "deploy" else teardown_app
     with pytest.raises(ValueError, match="already owned"):
@@ -124,7 +124,7 @@ def test_names_that_normalize_alike_cannot_claim_existing_runtime(apps, operatio
 
 def test_two_owners_cannot_claim_the_same_repository_name(apps):
     local = apps.project("demo")
-    deploy_app(apps.request(local, repo="first-owner/demo"), repo_root=apps.factory)
+    apps.seed(local, owner="first-owner")
     with pytest.raises(ValueError, match="already owned"):
         deploy_app(apps.request(local, repo="other-owner/demo"), repo_root=apps.factory)
     record = json.loads((apps.registry / "demo.json").read_text())
@@ -169,7 +169,7 @@ def test_build_on_host_retains_build_without_pull_or_no_build(apps):
 
 def test_failed_down_cannot_purge_files_or_release_ownership(apps):
     local = apps.project("demo")
-    deploy_app(apps.request(local), repo_root=apps.factory)
+    apps.seed(local)
     apps.ingress.state(fail_app_stops=1)
     with pytest.raises(RuntimeError, match="Failed stopping"):
         teardown_app(apps.request(local), purge=True, repo_root=apps.factory)
@@ -182,7 +182,7 @@ def test_failed_down_cannot_purge_files_or_release_ownership(apps):
 
 def test_failed_route_removal_keeps_files_and_claim_for_retry(apps):
     local = apps.project("demo")
-    deploy_app(apps.request(local), repo_root=apps.factory)
+    apps.seed(local)
     apps.ingress.state(fail_reloads=1)
     with pytest.raises(RuntimeError, match="rolled back"):
         teardown_app(apps.request(local), purge=True, repo_root=apps.factory)
@@ -211,7 +211,7 @@ def test_concurrent_colliding_deployments_allow_one_owner(apps):
 def test_github_case_alias_uses_the_existing_directory(apps):
     original = apps.project("Demo")
     alias = apps.project("demo")
-    deploy_app(apps.request(original, repo="test-org/Demo"), repo_root=apps.factory)
+    apps.seed(original)
     result = deploy_app(apps.request(alias, repo="TEST-ORG/demo"), repo_root=apps.factory)
     assert result.remote_dir == str(apps.remote_base / "Demo")
     assert not (apps.remote_base / "demo").exists()

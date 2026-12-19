@@ -1,4 +1,11 @@
+import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ProfileInfo } from "@dashboard/types";
+import { FreshSandboxModal } from "@/components/modals/fresh-sandbox-modal";
+import { createDashboard } from "@/lib/dashboard";
+import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
+import { EMPTY_T3_CONNECT } from "@/lib/t3-connect";
+import { renderWithDashboard } from "./support/render";
 import type { BrowserStorage } from "@/lib/dashboard/browser";
 import { createModalProfile, MODAL_PROFILE_STORAGE_KEY } from "@/lib/dashboard/modal-profile";
 
@@ -73,5 +80,40 @@ describe("Modal Profile selection", () => {
     profile.onSelect(listener);
     await profile.load();
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("Modal Profile on the launch form, with a Sign-in choice per Provider", () => {
+  const profiles: ProfileInfo[] = [{ name: "alpha", active: false }, { name: "beta", active: true }];
+  const launch = () =>
+    renderWithDashboard(
+      createElement(FreshSandboxModal, {
+        open: true,
+        profiles,
+        selectedProfile: "beta",
+        t3Connect: EMPTY_T3_CONNECT,
+        onClose: () => undefined,
+        onToast: () => undefined,
+        onLaunched: () => undefined,
+      }),
+      createDashboard(),
+    );
+  /** One Provider's Sign-in control as the form renders it: its fieldset, through the closing tag. */
+  const controlMarkup = (html: string, id: string) => html.match(new RegExp(`<fieldset[^>]*id="${id}"[\\s\\S]*?</fieldset>`))?.[0] ?? "";
+
+  it("keeps the Modal Profile selector on the launch form, where it chooses the Modal workspace", () => {
+    const html = launch();
+    expect(html).toMatch(/<select[^>]*><option value="alpha"/);
+    expect(html).toMatch(/<option value="beta"[^>]*selected=""/);
+  });
+
+  it("gives each Provider a Sign-in control that starts on Automatic, in dashboard order", () => {
+    const html = launch();
+    const order = PROVIDER_UI_LIST.map((entry) => html.indexOf(`id="launch-sign-in-${entry.id}"`));
+    expect(order.every((index) => index > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    for (const entry of PROVIDER_UI_LIST) {
+      expect(controlMarkup(html, `launch-sign-in-${entry.id}`)).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*value="automatic")(?=[^>]*checked="")/);
+    }
   });
 });

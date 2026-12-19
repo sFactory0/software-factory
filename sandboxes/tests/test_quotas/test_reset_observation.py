@@ -30,7 +30,7 @@ def setup(tmp_path, monkeypatch):
 
 def check(store, account, source="manual"):
     run = store.claim_quota_run(source)
-    row = _runner._check_profile(store, run, "claude", "B", lambda: nullcontext(account))
+    row = _runner._check_profile(store, run, "claude", "card-claude", lambda: nullcontext(account))
     run.profiles.append(row)
     return store.finish_quota_run(run).profiles[0]
 

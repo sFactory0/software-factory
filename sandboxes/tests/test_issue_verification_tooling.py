@@ -223,6 +223,7 @@ def _docker_run(
     )
 
 
+@pytest.mark.docker_daemon
 def test_the_shipped_runtime_image_runs_bootstrap_and_the_required_tool_preflight(
     tmp_path,
 ):

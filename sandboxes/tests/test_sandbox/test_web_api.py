@@ -67,8 +67,8 @@ class TestWebAPI(unittest.TestCase):
         response = self.client.get("/api/sandboxes?all_apps=true")
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(len(data), 2)
-        self.assertEqual(data[0]["id"], "sb-1")
+        # The stopped Modal sandbox (sb-2) is not listed; its termination evidence stays in the store (ADR 0217).
+        self.assertEqual([row["id"] for row in data], ["sb-1"])
         self.assertEqual(data[0]["profile"], "prof-1")
         self.assertTrue(data[0]["running"])
         self.assertEqual(
@@ -87,7 +87,6 @@ class TestWebAPI(unittest.TestCase):
                 "  UserKnownHostsFile /dev/null\n"
             ),
         )
-        self.assertIsNone(data[1]["ssh_config"])
         self.assertEqual(
             data[0]["t3_pair_url"],
             "https://ta-123-3775-xyz.w.modal.host/pair#token=LDF3EM8HZ4G8",

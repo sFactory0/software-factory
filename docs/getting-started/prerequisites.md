@@ -1,6 +1,20 @@
 # Prerequisites and Setup
 
-## Install the factory CLI
+## Install the Factory on Linux x64
+
+If you want the Factory Dashboard and Development Sandboxes, install the packaged **Local Factory** on a Linux x64 computer (Ubuntu/Debian, Fedora, or Arch). It needs **Docker Engine with Compose v2**, a running daemon your user can reach, and internet; it installs no Node, Python, Git, or `.env`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/YoungMahesh/software-factory/main/installer/install.sh | bash
+```
+
+The installer starts the stack on `127.0.0.1`, waits for the dashboard health check, and opens `http://127.0.0.1:3000/setup`. Connect Modal, a GitHub Organization Connection (create or import a GitHub App; no GitHub token is needed), and Provider Sign-ins there; credentials stay on your computer, and Development Sandboxes still run on Modal. Use the [Local Factory guide](../guides/local-factory.md) for lifecycle commands, data, backup, upgrade, the optional tunnel, and troubleshooting. This is the path for someone who just wants to use the dashboard.
+
+## Contributor setup
+
+Installed Local Factory users can stop above: they need no Modal Sandbox CLI, no checkout, and no `.env`. Contributors use this group to launch sandboxes directly from a terminal, change the Factory, or run a contributor Local Factory from a checkout. The installer supports only Linux x64, so macOS and WSL2 use this path.
+
+### Install the Modal Sandbox CLI (contributor path)
 
 Use Linux, macOS, or WSL2 with Python 3.11+, Git, and an OpenSSH client. The sandbox base image uses Ubuntu 24.04 with Python 3.12.
 
@@ -17,6 +31,10 @@ modal-sandbox --help
 `requirements.txt` installs the package with both `dev` and `docs` extras. A minimal runtime installation is `python -m pip install -e .`; test and documentation dependencies are optional for that installation.
 
 `modal setup` authenticates the launch host. A basic standalone launch does not require `.env` or `MODAL_TOKENS`. The `--modal` option separately enables Modal tooling inside the sandbox and requires valid `MODAL_TOKENS`.
+
+### Run a contributor Local Factory
+
+Run `pnpm install`, then `pnpm run dev` from the checkout. Node.js and pnpm are required. `pnpm run dev` starts a [contributor Local Factory](https://github.com/YoungMahesh/software-factory#local-development) (Factory Backend and Factory Dashboard, no `.env`) for the [Factory Dashboard](../guides/control-plane.md), [application scaffolding](../guides/applications.md), and [Resource Plane local development](../guides/resource-plane-deployment.md#local-development).
 
 ## Prepare SSH access
 
@@ -35,10 +53,10 @@ For dashboard launches, save your SSH public key under Factory Settings → Host
 
 ## Configure the Factory
 
-Run `pnpm install` and `pnpm run dev` for a Local Factory with no `.env`. In the dashboard, add a Modal Profile and runtime GitHub access under Factory Settings → Connections, save your SSH public key under Host Defaults, and add Provider Sign-ins under Factory Settings → Providers. The Builder's Setup Checklist explains missing optional Connections.
+Use the installed [Local Factory](../guides/local-factory.md) and its setup page, or a contributor Local Factory from the section above. In either dashboard, add a Modal Profile and a GitHub Organization Connection under Factory Settings → Connections, save your SSH public key under Host Defaults, and add Provider Sign-ins under Factory Settings → Providers. The Builder's Setup Checklist explains missing optional Connections.
 
-To deploy a Factory Host instead, copy `.env.example` to `.env` and fill the Bootstrap Configuration: dashboard login, domain, explicit SSH host/key, deployment GitHub access, DNS and Factory Docs credentials. Runtime Connections are configured after the dashboard is reachable. `GHCR_TOKEN` is optional for public images.
+To deploy a Factory Host instead, use `modal-sandbox onboard` for **Consumer Deployment Mode** from the public Official Release Channel: it needs dashboard login, domain, explicit SSH host/key, DNS credentials, and optional Factory Docs project selection once the Vercel project exists, but no `GH_TOKEN`, `GH_ORG_NAME`, `GHCR_TOKEN`, registry login, or GitHub App for deployment. For contributor/fork **Source Deployment Mode**, copy `.env.example` to `.env` and also fill the deployment GitHub credentials (`GH_TOKEN`/`GH_ORG_NAME` and optional private-image `GHCR_TOKEN`). Runtime Connections, including the GitHub Organization Connection and Vercel, are configured after the dashboard is reachable.
 
-Direct CLI launches without `--remote` are contributor-only. Their optional variables are documented under [local development](../reference/environment.md#local-development-and-migration-seeds), rather than in the bootstrap template. Without a Cloudflare token, sandbox startup skips its tunnel.
+Direct CLI launches without `--remote` are contributor-only. Their optional variables are documented under [local development](../reference/environment.md#local-development-and-migration-seeds), rather than in the bootstrap template. For sandbox application ingress, without a Cloudflare token, sandbox startup skips its tunnel.
 
-See [environment variables](../reference/environment.md) and [secrets](../architecture/secrets.md) for scope and precedence. Node.js and pnpm are needed for `pnpm run dev`, which starts a [Local Factory](https://github.com/YoungMahesh/software-factory#local-development) (Factory Backend and Factory Dashboard, no `.env`), for the [Factory Dashboard](../guides/control-plane.md), [application scaffolding](../guides/applications.md), and [Resource Plane local development](../guides/resource-plane-deployment.md#local-development).
+See [environment variables](../reference/environment.md) and [secrets](../architecture/secrets.md) for scope and precedence.

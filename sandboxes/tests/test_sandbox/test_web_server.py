@@ -17,9 +17,14 @@ from sandbox.apps import FactoryStateStore, set_default_store, set_launch_dispat
 from sandbox.cli import create_parser, validate_args
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.deployments import _admission
-from sandbox.main import run_remote_request, run_sandbox_launch
+from sandbox.main import (
+    REMOTE_LAUNCH_TIMEOUT_SECS,
+    REMOTE_REQUEST_TIMEOUT_SECS,
+    run_remote_launch,
+    run_remote_request,
+    run_sandbox_launch,
+)
 from sandbox.quotas import set_refresh_dispatcher
-from sandbox.codex_login import set_login_dispatcher
 from sandbox.config import collect_control_plane_secrets_dict, resolve_web_ui_credentials
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.server import configure_host_backend, create_server_app, seed_modal_environment_from_tokens
@@ -45,7 +50,6 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
     def tearDown(self):
         set_launch_dispatcher(None)
         set_refresh_dispatcher(None)
-        set_login_dispatcher(None)
         set_default_store(None)
         _admission.local_tracker.reset()
         self.tmp.cleanup()
@@ -252,6 +256,31 @@ class TestCliRemoteClient(unittest.TestCase):
                 send.return_value.__enter__.return_value.read.return_value = b"{}"
                 self.assertEqual(run_remote_request("https://example.invalid", "/launch", {}), {})
                 self.assertEqual(send.call_args.args[0].get_header("Authorization"), BASIC_AUTH_HEADER["Authorization"])
+
+    def test_remote_request_timeout_says_the_launch_may_still_be_running(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "GLOSSARY.md").touch()
+            (root / ".env").write_text("WEB_UI_USERNAME=admin\nWEB_UI_PASSWORD=secretpassword\n")
+            package_file = root / "sandboxes" / "sandbox" / "config.py"
+            with (
+                patch("sandbox.config.__file__", str(package_file)),
+                patch.dict("os.environ", {}, clear=True),
+                patch("sandbox.main.urllib.request.urlopen", side_effect=TimeoutError("timed out")),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "may still be running"):
+                    run_remote_request("https://example.invalid", "/launch", {}, timeout=5)
+
+    @patch("sandbox.main.display_launch_summary")
+    @patch("sandbox.main.run_remote_request", return_value={"sandbox_id": "sb-r", "app_name": "a", "sandbox_name": "n"})
+    def test_remote_launch_waits_longer_than_an_ordinary_request(self, mock_request, _display):
+        parser = create_parser()
+        args = parser.parse_args([
+            "--remote", "--endpoint-url", "https://api.example.invalid", "--name", "app-remote", "--no-ssh-config",
+        ])
+        run_remote_launch(args, parser=parser)
+        self.assertEqual(mock_request.call_args.kwargs["timeout"], REMOTE_LAUNCH_TIMEOUT_SECS)
+        self.assertGreater(REMOTE_LAUNCH_TIMEOUT_SECS, REMOTE_REQUEST_TIMEOUT_SECS)
 
     @patch.dict("os.environ", AUTH_ENV)
     @patch("sandbox.main.print_access_info")

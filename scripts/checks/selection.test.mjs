@@ -1,0 +1,345 @@
+// Affected-check selection and test narrowing (ADR 0187 amendment "Affected checks").
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {DECLARED_READS, developerChecks} from "./registry.mjs";
+import {readMatcher} from "./graph.mjs";
+import {pythonTestMarkers} from "./suites.mjs";
+import {selectAffected, subsystemOf} from "./selection.mjs";
+import {describeAffectedSelection} from "../check.mjs";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+function makeRepo(files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "check-selection-"));
+  for (const [file, text] of Object.entries(files)) {
+    const absolute = path.join(root, file);
+    fs.mkdirSync(path.dirname(absolute), {recursive: true});
+    fs.writeFileSync(absolute, text);
+  }
+  return root;
+}
+
+function syntheticChecks(root) {
+  const pytest = (id, tier, marker, extra = {}) => ({
+    id,
+    subsystem: "sandboxes",
+    tier,
+    label: id,
+    requires: [],
+    steps: [{cwd: root, argv: ["python", "-m", "pytest", "-q", ...(marker ? ["-m", marker] : [])]}],
+    unitTests: {kind: "pytest", marker},
+    ...extra,
+  });
+  return [
+    pytest("sandboxes:pytest", "regular", null),
+    pytest("sandboxes:native-t3", "ondemand", "native_t3"),
+    pytest("sandboxes:docker-daemon", "ondemand", "docker_daemon"),
+    {
+      id: "scripts:node-tests",
+      subsystem: "scripts",
+      tier: "regular",
+      label: "node",
+      requires: [],
+      steps: [{cwd: root, argv: ["node", "--test", "scripts/dev/a.test.mjs", "scripts/dev/b.test.mjs", "scripts/dev/unrelated.test.mjs"]}],
+      coveredBy: "sandboxes:pytest",
+      coverageTests: ["sandboxes/tests/test_dev_runner.py"],
+      unitTests: {kind: "node"},
+    },
+    {
+      id: "dashboard:test",
+      subsystem: "dashboard",
+      tier: "regular",
+      label: "dashboard test",
+      requires: [],
+      steps: [{cwd: root, argv: ["dashboard-test"]}],
+      paths: ["dashboard/"],
+    },
+    {
+      id: "dashboard:build",
+      subsystem: "dashboard",
+      tier: "ondemand",
+      label: "dashboard build",
+      requires: [],
+      steps: [{cwd: root, argv: ["dashboard-build"]}],
+      paths: ["dashboard/"],
+    },
+    {
+      id: "docs:build",
+      subsystem: "docs",
+      tier: "ondemand",
+      label: "docs build",
+      requires: [],
+      steps: [{cwd: root, argv: ["docs-build"]}],
+      paths: ["docs/"],
+    },
+  ];
+}
+
+const syntheticFiles = {
+  "sandboxes/sandbox/helper.py": "VALUE = 1\n",
+  "sandboxes/sandbox/feature.py": "from sandbox.helper import VALUE\n",
+  "sandboxes/sandbox/unused.py": "UNUSED = True\n",
+  "sandboxes/sandbox/__init__.py": "",
+  "sandboxes/tests/conftest.py": "from support import SUPPORT\n",
+  "sandboxes/tests/support.py": "SUPPORT = 1\n",
+  "sandboxes/tests/test_support_user.py": "from support import SUPPORT\ndef test_support():\n    assert SUPPORT == 1\n",
+  "sandboxes/tests/test_feature.py": "from sandbox.feature import VALUE\ndef test_feature():\n    assert VALUE == 1\n",
+  "sandboxes/tests/test_other.py": "def test_other():\n    assert True\n",
+  "sandboxes/tests/test_native.py": "import pytest\npytestmark = pytest.mark.native_t3\ndef test_native():\n    pass\n",
+  "sandboxes/tests/test_mixed.py": "import pytest\n@pytest.mark.native_t3\ndef test_native(): pass\ndef test_plain(): pass\n",
+  "sandboxes/tests/test_dev_runner.py": 'from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\nSCRIPT_DIR = ROOT / "scripts"\n',
+  "sandboxes/tests/test_styles.py": 'from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\nSTYLE = ROOT / "dashboard/apps/web/app/globals.css"\n',
+  "sandboxes/tests/test_readme.py": 'from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\nREADME = ROOT / "README.md"\n',
+  "sandboxes/tests/test_declared.py": "def test_declared(): pass\n",
+  "scripts/dev/a.test.mjs": 'import {value} from "./lib.mjs"\n',
+  "scripts/dev/b.test.mjs": "export {}\n",
+  "scripts/dev/lib.mjs": "export const value = 1\n",
+  "scripts/dev/unrelated.test.mjs": "export {}\n",
+  "dashboard/apps/web/app/globals.css": "body {}\n",
+  "dashboard/apps/web/app/page.tsx": "export default function Page() {}\n",
+  "docs/guide.md": "# Guide\n",
+  "README.md": "# Readme\n",
+  "AGENTS.md": "# Rules\n",
+  "sandboxes/AGENTS.md": "# Sandbox rules\n",
+};
+
+const declaredReads = [{test: "sandboxes/tests/test_declared.py", reads: ["**/AGENTS.md"]}];
+
+function withRepo(files, run) {
+  const root = makeRepo(files);
+  try {
+    return run(root, Object.keys(files).sort());
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+}
+
+test("static marker analysis separates module-marked, decorator-marked and mixed files", () => {
+  const module = pythonTestMarkers("import pytest\npytestmark = pytest.mark.native_t3\ndef test_a():\n    pass\n");
+  assert.deepEqual([...module.moduleMarkers], ["native_t3"]);
+  assert.equal(module.allMarked, true);
+  const mixed = pythonTestMarkers("import pytest\n@pytest.mark.native_t3\ndef test_a(): pass\ndef test_b(): pass\n");
+  assert.deepEqual([...mixed.present], ["native_t3"]);
+  assert.equal(mixed.allMarked, false);
+  const classMarked = pythonTestMarkers("import pytest\n@pytest.mark.docker_daemon\nclass TestA:\n    def test_a(self): pass\n");
+  assert.equal(classMarked.allMarked, true);
+  assert.deepEqual([...classMarked.present], ["docker_daemon"]);
+});
+
+test("declared-read patterns treat **/ as optional directories and dir/ as a prefix", () => {
+  assert.equal(readMatcher("**/AGENTS.md")("AGENTS.md"), true);
+  assert.equal(readMatcher("**/AGENTS.md")("sandboxes/AGENTS.md"), true);
+  assert.equal(readMatcher("**/*.py")("conftest.py"), true);
+  assert.equal(readMatcher("**/*.py")("sandboxes/tests/test_a.py"), true);
+  assert.equal(readMatcher("**/*.py")("sandboxes/tests/test_a.pyc"), false);
+  assert.equal(readMatcher("docs/")("docs/guide.md"), true);
+  assert.equal(readMatcher(".")("anything"), true);
+});
+
+test("a transitive import selects only the test that reaches it and narrows the check to that test file", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const plan = selectAffected(checks, ["sandboxes/sandbox/helper.py"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(plan.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_feature.py"]);
+    assert.equal(plan.details.has("sandboxes:native-t3"), false);
+    assert.equal(plan.details.has("dashboard:test"), false);
+    const pytest = plan.checks.find((check) => check.id === "sandboxes:pytest");
+    assert.equal(pytest.steps[0].argv.at(-1), "sandboxes/tests/test_feature.py");
+    assert.match(plan.details.get("sandboxes:pytest").testReasons.get("sandboxes/tests/test_feature.py"), /sandboxes\/sandbox\/helper\.py -> sandboxes\/sandbox\/feature\.py -> sandboxes\/tests\/test_feature\.py/);
+    assert.deepEqual(plan.widened, []);
+  });
+});
+
+test("a code file that reaches no dependent test widens to its subsystem", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const plan = selectAffected(checks, ["sandboxes/sandbox/unused.py"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(plan.widened.map((item) => item.scope), ["sandboxes"]);
+    for (const id of ["sandboxes:pytest", "sandboxes:native-t3", "sandboxes:docker-daemon"]) {
+      assert.equal(plan.details.get(id).full, true, `${id} must be widened`);
+      assert.equal(plan.checks.find((check) => check.id === id).selectedTests, null);
+    }
+    assert.equal(plan.details.has("dashboard:test"), false);
+  });
+});
+
+test("a changed test file runs itself; marked files join their section, and mixed files join both suites", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const changed = selectAffected(checks, ["sandboxes/tests/test_other.py"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(changed.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_other.py"]);
+    assert.deepEqual(changed.widened, []);
+    const native = selectAffected(checks, ["sandboxes/tests/test_native.py"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(native.details.get("sandboxes:native-t3").tests, ["sandboxes/tests/test_native.py"]);
+    assert.equal(native.details.has("sandboxes:pytest"), false);
+    const mixed = selectAffected(checks, ["sandboxes/tests/test_mixed.py"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(mixed.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_mixed.py"]);
+    assert.deepEqual(mixed.details.get("sandboxes:native-t3").tests, ["sandboxes/tests/test_mixed.py"]);
+  });
+});
+
+test("a conftest change selects the tests it applies to; a support module reaches only its consumers", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const conftest = selectAffected(checks, ["sandboxes/tests/conftest.py"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.ok(conftest.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_other.py"));
+    assert.ok(conftest.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_feature.py"));
+    assert.ok(!conftest.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_native.py"));
+    assert.ok(conftest.details.get("sandboxes:native-t3").tests.includes("sandboxes/tests/test_native.py"));
+    assert.ok(conftest.details.get("sandboxes:native-t3").tests.includes("sandboxes/tests/test_mixed.py"));
+    const support = selectAffected(checks, ["sandboxes/tests/support.py"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(support.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_support_user.py"]);
+    assert.deepEqual(support.widened, []);
+  });
+});
+
+test("a path literal links a cross-language contract test, and a project path selects its whole checks", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const style = selectAffected(checks, ["dashboard/apps/web/app/globals.css"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(style.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_styles.py"]);
+    assert.equal(style.details.get("dashboard:test").full, true);
+    assert.equal(style.details.get("dashboard:build").full, true);
+    const page = selectAffected(checks, ["dashboard/apps/web/app/page.tsx"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.equal(page.details.get("dashboard:test").full, true);
+    assert.equal(page.details.get("sandboxes:pytest"), undefined, "dashboard checks run whole; no unrelated Python suite");
+    assert.deepEqual(page.widened, []);
+    const docs = selectAffected(checks, ["docs/guide.md"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.equal(docs.details.get("docs:build").full, true);
+    assert.deepEqual(docs.widened, []);
+  });
+});
+
+test("a declared read reaches its test, and directory references do not stand in for a specific dependency", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const nested = selectAffected(checks, ["sandboxes/AGENTS.md"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(nested.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_declared.py"]);
+    assert.deepEqual(nested.widened, []);
+    const unowned = selectAffected(checks, ["AGENTS.md"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(unowned.widened.map((item) => item.scope), ["every check"]);
+    assert.deepEqual(unowned.unowned, ["AGENTS.md"]);
+    assert.equal(unowned.details.get("docs:build").full, true);
+    assert.equal(unowned.details.get("dashboard:test").full, true);
+  });
+});
+
+test("an unowned file with a specific dependent test does not widen; shared paths select everything", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const readme = selectAffected(checks, ["README.md"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(readme.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_readme.py"]);
+    assert.deepEqual(readme.widened, []);
+    assert.deepEqual(readme.unowned, ["README.md"]);
+    const shared = selectAffected(checks, ["package.json"], {repoRoot: root, allFiles: files, declaredReads});
+    for (const check of checks) assert.equal(shared.details.get(check.id).full, true, `${check.id} must run in full`);
+    assert.deepEqual(shared.shared, ["package.json"]);
+  });
+});
+
+test("a package initializer widens its subsystem", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const plan = selectAffected(checks, ["sandboxes/sandbox/__init__.py"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(plan.widened.map((item) => item.scope), ["sandboxes"]);
+    assert.equal(plan.details.get("sandboxes:pytest").full, true);
+    assert.equal(plan.details.get("sandboxes:native-t3").full, true);
+    assert.equal(plan.details.get("dashboard:test"), undefined);
+  });
+});
+
+test("node test files narrow scripts:node-tests, and coverage is confirmed only by a covering test that runs", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const plan = selectAffected(checks, ["scripts/dev/lib.mjs"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.deepEqual(plan.details.get("scripts:node-tests").tests, ["scripts/dev/a.test.mjs"]);
+    const node = plan.checks.find((check) => check.id === "scripts:node-tests");
+    assert.deepEqual(node.steps[0].argv.slice(-1), ["scripts/dev/a.test.mjs"]);
+    assert.deepEqual(plan.details.get("sandboxes:pytest").tests, ["sandboxes/tests/test_dev_runner.py"]);
+    assert.equal(node.coveredByConfirmed, true);
+    const unconfirmedChecks = checks.map((check) => (check.id === "scripts:node-tests" ? {...check, coverageTests: ["sandboxes/tests/test_feature.py"]} : check));
+    const unconfirmed = selectAffected(unconfirmedChecks, ["scripts/dev/lib.mjs"], {repoRoot: root, allFiles: files, declaredReads});
+    assert.equal(unconfirmed.checks.find((check) => check.id === "scripts:node-tests").coveredByConfirmed, false);
+  });
+});
+
+test("the affected report explains narrowed tests, whole checks, widening and unowned files", () => {
+  withRepo(syntheticFiles, (root, files) => {
+    const checks = syntheticChecks(root);
+    const changed = ["sandboxes/sandbox/helper.py", "dashboard/apps/web/app/page.tsx"];
+    const plan = selectAffected(checks, changed, {repoRoot: root, allFiles: files, declaredReads});
+    const lines = describeAffectedSelection(changed, "origin/main", plan, plan.checks, checks);
+    assert.match(lines[0], /^Affected selection: \d+ of \d+ checks for 2 changed files against origin\/main\.$/);
+    assert.match(lines.join("\n"), /sandboxes:pytest\s+selected 1 test file:/);
+    assert.match(lines.join("\n"), /sandboxes\/sandbox\/helper\.py -> sandboxes\/sandbox\/feature\.py -> sandboxes\/tests\/test_feature\.py/);
+    assert.match(lines.join("\n"), /dashboard:test\s+run whole: dashboard\/apps\/web\/app\/page\.tsx \(declared path\)/);
+    const widePlan = selectAffected(checks, ["AGENTS.md"], {repoRoot: root, allFiles: files, declaredReads});
+    const wideLines = describeAffectedSelection(["AGENTS.md"], "origin/main", widePlan, widePlan.checks, checks).join("\n");
+    assert.match(wideLines, /widened selection:/);
+    assert.match(wideLines, /not owned by any subsystem: AGENTS\.md/);
+  });
+});
+
+test("subsystemOf matches whole directory names, so dashboard-deployer is not dashboard", () => {
+  assert.equal(subsystemOf("dashboard-deployer/app.tsx"), "dashboard-deployer");
+  assert.equal(subsystemOf("dashboard/app.tsx"), "dashboard");
+  assert.equal(subsystemOf("readme.md"), null);
+});
+
+test("an agent skill change selects its lightweight check without widening, and other agent files stay within docs", () => {
+  const checks = developerChecks(repoRoot);
+  const skill = selectAffected(checks, [".agents/skills/next-issue/SKILL.md"], {repoRoot});
+  assert.equal(skill.details.get("docs:agent-skills")?.full, true);
+  assert.deepEqual([...skill.details].filter(([, detail]) => detail.full).map(([id]) => id), ["docs:agent-skills"]);
+  assert.equal(skill.details.has("docs:build"), false);
+  for (const [id, detail] of skill.details) {
+    if (id === "docs:agent-skills") continue;
+    assert.equal(detail.full, false, `${id} must narrow to the reached test files`);
+  }
+  assert.deepEqual(skill.widened, []);
+  assert.deepEqual(skill.unowned, []);
+  const otherAgentFile = selectAffected(checks, [".agents/other.md"], {repoRoot});
+  assert.ok([...otherAgentFile.details.values()].every((detail) => !detail.full));
+  assert.equal(otherAgentFile.details.has("dashboard:test"), false);
+  assert.deepEqual(otherAgentFile.widened, []);
+  assert.equal(subsystemOf(".agents/skills/next-issue/SKILL.md"), "docs");
+});
+
+test("the real registry isolates dashboard, docs, backend and script changes", () => {
+  const checks = developerChecks(repoRoot);
+  const dashboard = selectAffected(checks, ["dashboard/apps/web/app/page.tsx"], {repoRoot});
+  assert.equal(dashboard.details.get("dashboard:test")?.full, true);
+  assert.equal(dashboard.details.get("dashboard:typecheck")?.full, true);
+  assert.equal(dashboard.details.get("dashboard:build")?.full, true);
+  const dashboardPython = dashboard.details.get("sandboxes:pytest");
+  assert.ok(dashboardPython && !dashboardPython.full && dashboardPython.tests.length < 20, "dashboard change must not run the backend suite");
+  assert.equal(dashboard.details.has("sandboxes:native-t3"), false);
+  assert.equal(dashboard.details.has("resource-plane:test"), false);
+  assert.equal(dashboard.details.has("docs:build"), false);
+
+  const docs = selectAffected(checks, ["docs/guides/cli.md"], {repoRoot});
+  assert.equal(docs.details.get("docs:build")?.full, true);
+  const docsPython = docs.details.get("sandboxes:pytest");
+  assert.ok(docsPython && !docsPython.full && docsPython.tests.length < 10);
+  assert.equal(docs.details.has("dashboard:test"), false);
+
+  const backend = selectAffected(checks, ["sandboxes/sandbox/docker/_client.py"], {repoRoot});
+  const backendPython = backend.details.get("sandboxes:pytest");
+  assert.ok(backendPython && !backendPython.full);
+  assert.ok(backendPython.tests.includes("sandboxes/tests/test_docker/test_client.py"));
+  assert.equal(backend.details.has("dashboard:test"), false);
+
+  const scripts = selectAffected(checks, ["scripts/dev/python.mjs"], {repoRoot});
+  const node = scripts.checks.find((check) => check.id === "scripts:node-tests");
+  assert.ok(node?.selectedTests.includes("scripts/dev/python.test.mjs"));
+  assert.equal(scripts.details.get("sandboxes:pytest").tests.includes("sandboxes/tests/test_dev_runner.py"), true);
+  assert.equal(node.coveredByConfirmed, true);
+
+  const shared = selectAffected(checks, ["pyproject.toml"], {repoRoot});
+  for (const check of checks) assert.equal(shared.details.get(check.id)?.full, true, `${check.id} must be selected in full`);
+  assert.ok(DECLARED_READS.every((item) => fs.existsSync(path.join(repoRoot, item.test))), "declared tests must exist");
+});

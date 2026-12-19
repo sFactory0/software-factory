@@ -34,6 +34,7 @@ class HostConfig:
         view = {
             "key": key.name, "label": key.label, "type": key.type, "secret": key.secret,
             "exportable": key.exportable, "section": key.section, "configured": False, "source": None, "updated_at": None,
+            "sandbox_type": key.sandbox_type, "options": [{"value": value, "label": label} for value, label in key.choices],
         }
         if entry is not None:
             view.update(configured=True, source="imported" if entry.imported else "saved", updated_at=entry.updated_at)
@@ -67,11 +68,11 @@ class HostConfig:
         if key.guard is not None and new is not None:
             key.guard(self.resolve(key.name), new)
 
-    def save(self, name: str, value: str) -> dict:
+    def save(self, name: str, value: str, *, verify: bool = True) -> dict:
         key = self._operator_key(name)
         value = key.validate(value)
         self._guard(key, value)
-        if key.verify is not None:
+        if verify and key.verify is not None:
             # Verify outside any database transaction; a failure never touches the stored value.
             try:
                 key.verify(value)
@@ -99,6 +100,23 @@ class HostConfig:
             return record.entries.pop(key.name, None) is not None
 
         return _state.modify(self.store, _state.record_name(key), drop)
+
+    def purge(self, names) -> None:
+        """Remove named entries from both records without requiring them to remain registered.
+
+        Used to retire legacy runtime GitHub credentials once an App connection is verified.
+        """
+        targets = tuple(names)
+        for record_key in (_state.SETTINGS_RECORD, _state.CREDENTIALS_RECORD):
+            def drop(record: _state.Record) -> bool:
+                removed = False
+                for name in targets:
+                    if name not in record.seeded:
+                        record.seeded.append(name)
+                    if record.entries.pop(name, None) is not None:
+                        removed = True
+                return removed
+            _state.modify(self.store, record_key, drop)
 
     def launch_env(
         self,

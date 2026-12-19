@@ -22,7 +22,7 @@ from sandbox.caddy_wildcard import (
 )
 from sandbox.config import parse_env_file, resolve_factory_credentials, resolve_factory_root
 from sandbox.db_host_client import get_or_download_ca_cert, normalize_base_url
-from sandbox.env_store import resolve_gh_token, resolve_sandbox_bundle
+from sandbox.env_store import resolve_gh_org, resolve_gh_token, resolve_sandbox_bundle
 from sandbox.staging_env import StagingEnvError, read_staging_values
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -237,8 +237,8 @@ def deploy_app(
         host=req.host, user=req.user, port=req.port, key_path=req.key_path, dotenv=dotenv
     )
     base_domain = resolve_apps_base_domain(req.base_domain, dotenv=dotenv)
-    default_org = os.environ.get("GH_ORG_NAME") or dotenv.get("GH_ORG_NAME")
-    gh_token = resolve_gh_token(dotenv.get("GH_TOKEN") or dotenv.get("GITHUB_TOKEN"))
+    default_org = resolve_gh_org() or dotenv.get("GH_ORG_NAME")
+    gh_token = resolve_gh_token()
 
     target = resolve_deploy_target(repo=req.repo, cwd=cwd, default_org=default_org)
     if not target.org_name or not gh_token:

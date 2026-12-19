@@ -12,8 +12,8 @@ import pytest
 from sandbox.apps import CreateAppPayload, FactoryAppRecord, FactoryStateStore, LaunchCoordinator, LaunchRequestRecord
 from sandbox.automation_runtime._checks import RuntimeCheckQueue
 from sandbox.automations import AutomationStore, ModelSelection, Task
-from sandbox.host_signins import HostSignInStore
 from sandbox.issue_workspace import IssueVersion, IssueWorkspaceStore, VerificationSession
+from sandbox.sign_ins import SignIns
 
 _SPAWN = multiprocessing.get_context("spawn")
 
@@ -25,9 +25,13 @@ def db_path(tmp_path):
     return str(path)
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def workers():
-    """Real spawned OS processes: each opens its own FactoryStateStore on the shared db_path."""
+    """Real spawned OS processes: each opens its own FactoryStateStore on the shared db_path.
+
+    Module scope pays the spawn-and-import cost once per module. Every task gets its own db_path
+    and no task depends on what an earlier task left in its process.
+    """
     with ProcessPoolExecutor(max_workers=4, mp_context=_SPAWN) as pool:
         yield pool
 
@@ -199,7 +203,7 @@ def shared_db_path(tmp_path):
     FactoryStateStore(db_path=path)
     AutomationStore(path)
     IssueWorkspaceStore(path)
-    HostSignInStore(str(path))
+    SignIns(str(path))  # the Sign-in tables, created before any worker process opens the file
     return str(path)
 
 

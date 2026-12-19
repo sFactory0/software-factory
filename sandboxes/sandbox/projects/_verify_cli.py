@@ -42,9 +42,9 @@ def add_verify_parser(commands: Any) -> None:
             "Environment with deploy-app, and read "
             "/api/health. A project linked to Vercel hosting reports those two steps as skipped instead. Only if all "
             "of that passes does it record each feature's installed version and the verified commit in the Project "
-            "Feature Manifest. A Factory Host deploy needs the Factory Host's deploy credentials. It may run on an "
-            "operator machine, a Factory Host, or a sandbox launched for the factory repository; project sandboxes "
-            "are refused. With no feature, it verifies every factory package the project has installed."
+            "Feature Manifest. A Factory Host deploy needs the Factory Host's deploy credentials. It may run on the "
+            "Factory Host or from a factory-repository Development Sandbox through the Factory Host; project "
+            "sandboxes are refused. With no feature, it verifies every factory package the project has installed."
         ),
     )
     parser.add_argument("repo", help="Bare GitHub repository name in GH_ORG_NAME.")
@@ -67,8 +67,9 @@ def check_deploy_environment(
     environ = os.environ if environ is None else environ
     if inside_sandbox(environ) and environ.get(FACTORY_REPOSITORY_SANDBOX_ENV) != "1":
         raise VerifyFailure("preflight", "verify deploys with the Factory Host's credentials. Project sandboxes are "
-                                         "refused; run verify on your operator machine or Factory Host. A sandbox "
-                                         "launched for the factory repository may run verify.")
+                                         "refused; run verify on the Factory Host or from a factory-repository "
+                                         "Development Sandbox through the Factory Host. A sandbox launched for the "
+                                         "factory repository may run verify.")
     root = factory_root or resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
     try:

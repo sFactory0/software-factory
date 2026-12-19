@@ -6,7 +6,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from sandbox import host_config
+from sandbox import host_config, host_ssh
 from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.host_config import _factory_host
 from sandbox.host_key._scan import ScannedKey
@@ -25,11 +25,7 @@ def config(tmp_path, monkeypatch):
     set_default_store(store)
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    for variable in (
-        "RESOURCE_PLANE_SSH_HOST", "RESOURCE_PLANE_SSH_USER", "RESOURCE_PLANE_SSH_PORT",
-        "RESOURCE_PLANE_SSH_KEY", "RESOURCE_PLANE_SSH_PRIVATE_KEY", "FACTORY_HOST_KNOWN_HOSTS",
-        "DEPLOYMENT_HOST_SSH_HOST", "DEPLOYMENT_HOST_SSH_USER", "DEPLOYMENT_HOST_SSH_PORT",
-    ):
+    for variable in (*host_ssh.ALL_NAMES, "FACTORY_HOST_KNOWN_HOSTS"):
         monkeypatch.delenv(variable, raising=False)
     yield host_config.HostConfig(store)
     set_default_store(None)
@@ -50,12 +46,16 @@ def activate(config, *, host=HOST, user="root", port=22, keys=None, verify=None,
     return result, calls
 
 
-def bundle(*, host=HOST, user=None, port=None, key=PRIVATE_KEY, extra=""):
-    lines = [f"RESOURCE_PLANE_SSH_HOST={host}", "RESOURCE_PLANE_SSH_KEY=.secrets/resource_plane_ssh"]
+def bundle(*, host=HOST, user=None, port=None, key=PRIVATE_KEY, extra="", legacy=False):
+    host_name = "RESOURCE_PLANE_SSH_HOST" if legacy else host_ssh.HOST
+    key_name = "RESOURCE_PLANE_SSH_KEY" if legacy else host_ssh.KEY
+    user_name = "RESOURCE_PLANE_SSH_USER" if legacy else host_ssh.USER
+    port_name = "RESOURCE_PLANE_SSH_PORT" if legacy else host_ssh.PORT
+    lines = [f"{host_name}={host}", f"{key_name}=.secrets/resource_plane_ssh"]
     if user is not None:
-        lines.append(f"RESOURCE_PLANE_SSH_USER={user}")
+        lines.append(f"{user_name}={user}")
     if port is not None:
-        lines.append(f"RESOURCE_PLANE_SSH_PORT={port}")
+        lines.append(f"{port_name}={port}")
     return {
         "env_map_content": "default.env=.env\nresource_plane_ssh=.secrets/resource_plane_ssh\n",
         "mappings": [("default.env", ".env"), ("resource_plane_ssh", ".secrets/resource_plane_ssh")],
@@ -104,20 +104,35 @@ def test_a_replacement_keeps_the_saved_key_when_none_is_pasted(config):
 def test_the_launch_scope_delivers_only_to_the_factory_repository(config):
     activate(config)
     identity = "example-org/software-factory"
-    factory = {"KEPT": "yes"}
+    factory = {"KEPT": "yes", "RESOURCE_PLANE_SSH_HOST": "legacy-stale"}
     _factory_host.apply_launch_secrets(factory, identity, identity)
-    assert factory["RESOURCE_PLANE_SSH_HOST"] == HOST
-    assert factory["RESOURCE_PLANE_SSH_PRIVATE_KEY"] == PRIVATE_KEY
+    assert factory[host_ssh.HOST] == HOST
+    assert factory[host_ssh.PRIVATE_KEY] == PRIVATE_KEY
     assert lines_for(factory["FACTORY_HOST_KNOWN_HOSTS"], HOST, 22)
+    assert "RESOURCE_PLANE_SSH_HOST" not in factory
     for target in ("example-org/my-project", "other-org/software-factory"):
-        project = {"RESOURCE_PLANE_SSH_HOST": "stale", "RESOURCE_PLANE_SSH_PRIVATE_KEY": "stale"}
+        project = {
+            host_ssh.HOST: "stale", host_ssh.PRIVATE_KEY: "stale",
+            "RESOURCE_PLANE_SSH_HOST": "stale-legacy", "DEPLOYMENT_HOST_SSH_KEY": "stale-legacy",
+        }
         _factory_host.apply_launch_secrets(project, target, identity)
         assert all("SSH" not in key for key in project)
 
 
+def test_only_a_delivered_connection_counts_as_factory_host_access():
+    assert _factory_host.factory_host_delivered({
+        host_ssh.HOST: HOST, host_ssh.PRIVATE_KEY: PRIVATE_KEY,
+    })
+    assert _factory_host.factory_host_delivered({
+        "RESOURCE_PLANE_SSH_HOST": HOST, "RESOURCE_PLANE_SSH_PRIVATE_KEY": PRIVATE_KEY,
+    })
+    assert not _factory_host.factory_host_delivered({host_ssh.HOST: HOST})
+    assert not _factory_host.factory_host_delivered({host_ssh.KEY: "/a/path"})
+
+
 def test_the_saved_connection_outranks_the_bootstrap_environment(config, monkeypatch):
-    monkeypatch.setenv("RESOURCE_PLANE_SSH_HOST", "stale.example.com")
-    monkeypatch.setenv("RESOURCE_PLANE_SSH_KEY", "/does/not/exist")
+    monkeypatch.setenv(host_ssh.HOST, "stale.example.com")
+    monkeypatch.setenv(host_ssh.KEY, "/does/not/exist")
     activate(config)
     resolved = resolve_vps_ssh_config()
     assert resolved.host == HOST and resolved.port == 22 and resolved.key_path.read_text() == PRIVATE_KEY
@@ -138,8 +153,8 @@ def test_the_saved_pin_is_materialized_for_strict_ssh(config):
 
 
 def test_the_dashboard_view_hides_the_key_and_shows_the_bootstrap_until_one_is_saved(config, monkeypatch):
-    monkeypatch.setenv("RESOURCE_PLANE_SSH_HOST", "bootstrap.example.com")
-    monkeypatch.setenv("RESOURCE_PLANE_SSH_USER", "deploy")
+    monkeypatch.setenv(host_ssh.HOST, "bootstrap.example.com")
+    monkeypatch.setenv(host_ssh.USER, "deploy")
     before = _factory_host.view(config)
     assert before["source"] == "bootstrap" and before["host"] == "bootstrap.example.com" and before["private_key_hint"] is None
     activate(config)
@@ -167,6 +182,14 @@ def test_the_candidate_defaults_to_root_and_port_22_and_reports_a_missing_key():
     assert result["user"] == "root" and result["port"] == "22"
     assert result["key_available"] is False and result["private_key_hint"] is None
     assert "Paste a key" in result["warning"]
+
+
+def test_the_candidate_reads_legacy_environment_names_during_migration():
+    result = _factory_host.candidate(load_bundle=lambda: bundle(
+        host="legacy.example.com", user="deploy", port="2200", legacy=True,
+    ))
+    assert (result["host"], result["user"], result["port"]) == ("legacy.example.com", "deploy", "2200")
+    assert result["key_available"] is True
 
 
 def test_the_candidate_refuses_a_missing_project_environment():

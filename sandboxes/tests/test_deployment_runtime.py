@@ -54,8 +54,8 @@ def test_host_configuration_snapshot_uses_the_snapshot_store(monkeypatch, tmp_pa
 def test_previous_configuration_snapshots_vps_dotenv_and_fails_if_missing():
     runtime = object.__new__(DeploymentRuntime)
     runtime.values = {
-        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+        "FACTORY_HOST_SSH_HOST": "203.0.113.10",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
     }
     runtime.auth = ("old", "oldpass")
     runtime._run_ssh = Mock(
@@ -248,8 +248,8 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
         "GH_ORG_NAME": "YoungMahesh",
         "WEB_UI_USERNAME": "admin",
         "WEB_UI_PASSWORD": "secret",
-        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+        "FACTORY_HOST_SSH_HOST": "203.0.113.10",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
     }
     runtime._previous_values = {**runtime.values, "CUSTOM_OLD": "kept"}
     runtime._image_vars = {
@@ -278,10 +278,8 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
     assert f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}" in write_env.call_args.args[2]
     assert "SOFTWARE_FACTORY_COMMIT=" + COMMIT in write_env.call_args.args[2]
     assert f"NEXT_PUBLIC_DASHBOARD_COMMIT={COMMIT}" in write_env.call_args.args[2]
-    assert "pull factory-backend" in runtime._run_ssh.call_args.args[1]
-    assert f"docker pull \"${{FACTORY_AUTOMATION_BASE_IMAGE" in runtime._run_ssh.call_args.args[1]
     assert "software-factory-automation-runtime:sha-" + COMMIT in write_env.call_args.args[2]
-    assert "pull factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
+    assert "docker pull" not in runtime._run_ssh.call_args.args[1]
     assert "up -d --no-deps factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
 
 
@@ -296,8 +294,8 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
         "GH_ORG_NAME": "YoungMahesh",
         "WEB_UI_USERNAME": "old_user",
         "WEB_UI_PASSWORD": "old_password",
-        "RESOURCE_PLANE_SSH_HOST": "203.0.113.10",
-        "RESOURCE_PLANE_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
+        "FACTORY_HOST_SSH_HOST": "203.0.113.10",
+        "FACTORY_HOST_SSH_PRIVATE_KEY": "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----",
         "DEFAULT_TIMEZONE": "UTC",
     }
     monkeypatch.setenv("FACTORY_DEPLOYMENT_SNAPSHOT_DIR", str(tmp_path / "snapshots"))
@@ -327,19 +325,51 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
     assert "WEB_UI_USERNAME=old_user" in write_env.call_args.args[2]
     assert "DEFAULT_TIMEZONE=" not in write_env.call_args.args[2]
 
-    # deploy_dashboard writes full 40-char commit so /api/health matches verification check
+    # The dashboard check reads the Factory Host's own container: the public apex is Vercel-hosted (ADR 0200).
+    runtime._run_ssh.return_value = subprocess.CompletedProcess([], 0, f'{{"dashboard_commit": "{OLD_COMMIT}"}}', "")
     with (
         patch("sandbox.deployments._runtime.deploy_dashboard", return_value=0) as mock_dash,
-        patch(
-            "sandbox.deployments._runtime.httpx.get",
-            return_value=Mock(raise_for_status=Mock(), json=lambda: {"dashboard_commit": OLD_COMMIT}),
-        ),
+        patch("sandbox.deployments._runtime.httpx.get") as public_get,
         patch("sandbox.deployments._runtime.verify_public_usage") as usage_check,
     ):
         origin = runtime.deploy_dashboard(checkout_dir, OLD_COMMIT)
     assert origin == "https://apps.example.com"
     assert mock_dash.call_args.kwargs["dashboard_commit"] == OLD_COMMIT
-    usage_check.assert_called_once_with("https://apps.example.com", runtime.auth)
+    public_get.assert_not_called()
+    host_script = runtime._run_ssh.call_args.args[1]
+    assert "docker exec sandbox-dashboard-web curl -fsS http://127.0.0.1:3000/api/health" in host_script
+    # The apex is Vercel-hosted and refuses /api/t3-usage/*; the canary checks the origin sandboxes use.
+    usage_check.assert_called_once_with("https://api.apps.example.com", runtime.auth)
+
+
+def _dashboard_runtime():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.domain = "apps.example.com"
+    runtime.origin = "https://apps.example.com"
+    runtime.auth = ("user", "password")
+    runtime.log = lambda _msg: None
+    runtime.values = {}
+    runtime._image_vars = {}
+    return runtime
+
+
+@pytest.mark.parametrize(
+    ("host_payload", "reported"),
+    [('{"dashboard_commit": "968ed45"}', "968ed45"), ("{}", "no commit")],
+)
+def test_dashboard_check_refuses_a_factory_host_container_on_another_revision(tmp_path, host_payload, reported):
+    runtime = _dashboard_runtime()
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, host_payload, ""))
+    with (
+        patch.object(DeploymentRuntime, "_vps_config", return_value=Mock()),
+        patch("sandbox.deployments._runtime.deploy_dashboard", return_value=0),
+        patch("sandbox.deployments._runtime.httpx.get") as public_get,
+        patch("sandbox.deployments._runtime.verify_public_usage") as usage_check,
+    ):
+        with pytest.raises(RuntimeError, match=f"reports {reported}, expected {COMMIT}"):
+            runtime.deploy_dashboard(tmp_path, COMMIT)
+    public_get.assert_not_called()
+    usage_check.assert_not_called()
 
 
 def test_dashboard_retry_refuses_configuration_drift():
@@ -368,3 +398,43 @@ def test_run_ssh_translates_a_changed_host_key_instead_of_returning_stderr():
     ):
         with pytest.raises(HostKeyError, match="modal-sandbox host pin"):
             runtime._run_ssh(cfg, "true")
+
+
+def test_run_ssh_timeout_never_echoes_the_command_or_registry_token():
+    runtime = object.__new__(DeploymentRuntime)
+    cfg = SimpleNamespace(host="factory-host.test", port=2222)
+    expired = subprocess.TimeoutExpired(["ssh", "printf ghp_secret | docker login"], 900)
+    with (
+        patch("sandbox.deployments._runtime.build_ssh_cmd", return_value=["ssh", "printf ghp_secret | docker login"]),
+        patch("sandbox.deployments._runtime.subprocess.run", side_effect=expired),
+    ):
+        with pytest.raises(RuntimeError) as error:
+            runtime._run_ssh(cfg, "printf ghp_secret | docker login", timeout=900)
+    assert str(error.value) == "Factory Host command timed out after 900s."
+    assert "ghp_secret" not in str(error.value)
+
+
+def test_pre_pull_images_logs_in_and_pulls_every_host_image_before_maintenance():
+    runtime = object.__new__(DeploymentRuntime)
+    runtime.values = {"GH_TOKEN": "ghp_tok"}
+    runtime._image_vars = {
+        COMMIT: {
+            "FACTORY_BACKEND_IMAGE": "ghcr.io/acme/backend@sha256:1",
+            "FACTORY_AUTOMATION_WORKER_IMAGE": "ghcr.io/acme/worker@sha256:2",
+            "FACTORY_AUTOMATION_BASE_IMAGE": "ghcr.io/acme/runtime@sha256:3",
+            "DASHBOARD_WEB_IMAGE": "ghcr.io/acme/web@sha256:4",
+            "DEPLOYER_WEB_IMAGE": "ghcr.io/acme/deployer@sha256:5",
+        }
+    }
+    runtime.log = Mock()
+    runtime._vps_config = Mock(return_value=SimpleNamespace(host="factory-host.test"))
+    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+
+    runtime.pre_pull_images(COMMIT)
+
+    script = runtime._run_ssh.call_args.args[1]
+    assert "docker pull ghcr.io/acme/backend@sha256:1" in script
+    assert "docker pull ghcr.io/acme/web@sha256:4" in script
+    assert "deployer" not in script
+    assert "docker login ghcr.io" in script
+    runtime.log.assert_called_once_with("✓ Pre-pulled 4 Factory Host image reference(s) before maintenance.")

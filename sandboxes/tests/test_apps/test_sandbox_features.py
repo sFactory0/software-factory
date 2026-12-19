@@ -84,6 +84,52 @@ class TestSandboxFeatureRecords(unittest.TestCase):
                          ("openshell-device-1-box-1", "openshell", "laptop", True))
         self.assertEqual(row["t3_pair_url"], "https://sandbox.example/pair#token=x")
 
+    def test_listing_exposes_the_factory_creation_commit_for_every_backend_and_modal_tags(self):
+        from sandbox.apps._sandbox_listing import enrich_sandbox_listing
+
+        self.store.record_sandbox_features(_features(
+            "openshell-device-1-box-1", backend="openshell", device_id="device-1",
+            software_factory_commit="A" * 40,
+        ))
+        self.store.record_sandbox_features(_features(
+            "docker-box-1", backend="docker", software_factory_commit="B" * 40,
+        ))
+        self.store.record_sandbox_features(_features("sb-modal-features", software_factory_commit="C" * 40))
+        modal_with_tag = {
+            "id": "sb-modal-features", "name": "modal", "running": True, "app_name": "app", "profile": "alpha",
+            "software_factory_commit": "D" * 40,
+        }
+        modal_legacy = {
+            "id": "sb-modal-legacy", "name": "legacy", "running": True, "app_name": "app", "profile": "alpha",
+            "software_factory_commit": "E" * 40,
+        }
+        rows = {row["id"]: row for row in enrich_sandbox_listing(self.store, [modal_with_tag, modal_legacy])}
+        self.assertEqual(rows["openshell-device-1-box-1"]["software_factory_commit"], "a" * 40)
+        self.assertEqual(rows["docker-box-1"]["software_factory_commit"], "b" * 40)
+        self.assertEqual(rows["sb-modal-features"]["software_factory_commit"], "c" * 40)
+        self.assertEqual(rows["sb-modal-legacy"]["software_factory_commit"], "e" * 40)
+
+    def test_a_docker_record_appears_running_until_its_expiry(self):
+        from datetime import UTC, datetime, timedelta
+
+        from sandbox.apps._sandbox_listing import enrich_sandbox_listing
+
+        def iso(delta):
+            return (datetime.now(UTC) + delta).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+        future = iso(timedelta(hours=1))
+        self.store.record_sandbox_features(_features(
+            "docker-box-1", backend="docker", expires_at=future,
+            t3_url="https://sandbox.example", t3_pair_url="https://sandbox.example/pair#token=x",
+        ))
+        self.store.record_sandbox_features(_features(
+            "docker-expired", backend="docker", expires_at=iso(timedelta(hours=-1)),
+        ))
+        listed = enrich_sandbox_listing(self.store, [])
+        self.assertEqual([row["id"] for row in listed], ["docker-box-1"])
+        self.assertEqual((listed[0]["backend"], listed[0]["running"]), ("docker", True))
+        self.assertEqual(listed[0]["expires_at"], future)
+
     def test_deleting_apps_for_a_terminated_sandbox_also_drops_its_record(self):
         self.store.record_sandbox_features(_features("sb-1"))
         self.store.record_sandbox_features(_features("sb-2"))

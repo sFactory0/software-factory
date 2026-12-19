@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CloudflareTunnelCard } from "@/components/settings/cloudflare-tunnel-card";
 import { ConfigStoreCard } from "@/components/settings/config-store-card";
+import { DockerConnectionCard } from "@/components/settings/docker-connection-card";
 import { FactoryHostCard } from "@/components/settings/factory-host-card";
 import { GitHubAccessCard } from "@/components/settings/github-access-card";
 import { ModalProfilesCard } from "@/components/settings/modal-profiles-card";
@@ -12,9 +13,10 @@ import { CONNECTIONS_SECTION_ID, SettingsSection } from "@/components/settings/s
 import { PROVIDERS_SETTINGS_PATH } from "@/lib/provider-links";
 
 /**
- * Connections: saved credentials for external services (ADR 0130, decision 14). Modal Profiles, GitHub access, the
+ * Connections: saved credentials for external services (ADR 0130, decision 14). Modal Profiles, the GitHub Organization
+ * Connection, the
  * Cloudflare tunnel, the configuration store, the Staging Key, the Resource Plane, and OpenCode (Go, Exa, Context7)
- * live here; the other Provider Sign-ins have their own Providers section beside this one.
+ * live here with the Docker account sign-in; the other Provider Sign-ins have their own Providers section beside this one.
  */
 export function ConnectionsSection() {
   return (
@@ -22,10 +24,11 @@ export function ConnectionsSection() {
       id={CONNECTIONS_SECTION_ID}
       title="Connections"
       groupLabel="Integrations"
-      description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, GitHub access, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
+      description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
       <VercelCard />
       <OpenCodeConnectionsCard />
+      <DockerConnectionCard />
       <FactoryHostCard />
       <ModalProfilesCard />
       <GitHubAccessCard />
@@ -34,7 +37,7 @@ export function ConnectionsSection() {
       <StagingKeyCard />
       <ResourcePlaneCard />
       <p className="text-xs sm:text-sm text-muted">
-        Provider Sign-ins (Codex, Claude, Antigravity, and Factory Host) are managed in{" "}
+        Provider Sign-ins (Codex, Claude, Antigravity, and OpenCode) are managed in{" "}
         <Link href={PROVIDERS_SETTINGS_PATH} className="text-primary hover:underline">
           Providers
         </Link>

@@ -1,6 +1,6 @@
 /**
- * Shown in Settings → Providers in a Local Factory (ADR 0131, decision 6): sandboxes read pool status through a signed HTTPS
- * request to the Factory Backend, and no status token is minted for a localhost endpoint.
+ * Shown in Settings → Providers in a Local Factory (ADR 0131, decision 6): Sign-in status is read locally inside each
+ * sandbox, so no public HTTPS status endpoint is required.
  */
 export function LocalFactoryStatusNotice() {
   return (
@@ -10,8 +10,8 @@ export function LocalFactoryStatusNotice() {
       className="rounded-lg border border-hairline bg-canvas px-3 py-2 text-xs sm:text-sm text-muted"
     >
       This is a Local Factory. Inside a sandbox, <code>codexprofile status</code> and <code>claudeprofile status</code>{" "}
-      need a public HTTPS endpoint for the Factory Backend, so they report that pool status is unavailable. Sign-in
-      allocation and everything else here work against localhost.
+      report local authentication without a Factory Backend status endpoint. Sign-in leases and everything else here
+      work against localhost.
     </p>
   );
 }

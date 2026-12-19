@@ -13,12 +13,14 @@ from sandbox.config import (
     DEFAULT_WEB_PORT,
     DEFAULT_XFCE_PORT,
 )
+from sandbox.docker_cloud_sizes import DOCKER_CLOUD_SIZES
 from sandbox.launch_options import MEMORY_ERROR, active_options, launch_values, option_error
-from sandbox.profile_pool import SandboxProfilesPreview
 
 
 class LaunchRequest(BaseModel):
-    profile_preview: SandboxProfilesPreview | None = None
+    # Per Provider (ADR 0214): "automatic" or absent (one automatic lease), a Sign-in id (one named lease), or a
+    # non-empty list of account ids (one lease per account, primary first; any failure stops the launch).
+    sign_ins: dict[str, str | list[str]] | None = None
     repo: str | None = None
     testing: bool = False
     github_branch: str = "main"
@@ -30,6 +32,7 @@ class LaunchRequest(BaseModel):
     backend_device: str | None = None
     vm: bool = False
     memory: int | None = None
+    docker_size: str | None = None
     no_cloudflare: bool = False
     react_native: bool = False
     metro_port: int = DEFAULT_METRO_PORT
@@ -46,6 +49,7 @@ class LaunchResponse(BaseModel):
     app_name: str
     sandbox_name: str
     backend: str = "modal"
+    software_factory_commit: str | None = None
     device_id: str | None = None
     device_name: str | None = None
     ssh_info: tuple[str, int] | None = None
@@ -61,9 +65,12 @@ class LaunchResponse(BaseModel):
     codex_profile: str | None = None
     claude_profile: str | None = None
     providers: dict[str, str] = {}
-    provider_leases: list[dict[str, Any]] = []
+    # One row per Provider lease, primary account first, in launch order: {provider, sign_in_id, name, reason,
+    # account_id, account_name, primary, instance_id} (ADR 0214, LaunchCopies.report()).
+    sign_ins: list[dict[str, Any]] = []
     t3_persist: bool = False
     t3_connect: dict[str, Any] | None = None
+    expires_at: str | None = None
     xfce_url: str | None = None
     xfce_port: int | None = None
     xfce_password: str | None = None
@@ -103,11 +110,14 @@ def validate_launch_request(req: LaunchRequest) -> None:
     if "vm" in active_options(values):  # --xfce implies --vm
         req.vm = True
         values["vm"] = True
-    if req.backend not in {"modal", "openshell"}:
-        raise ValueError("--backend must be 'modal' or 'openshell'.")
+    if req.backend not in {"modal", "openshell", "docker"}:
+        raise ValueError("--backend must be 'modal', 'openshell' or 'docker'.")
     if req.backend == "openshell":
         if not (req.backend_device or "").strip():
             raise ValueError("--backend openshell requires --backend-device naming a qualified Trusted Device.")
+    elif req.backend_device:
+        raise ValueError("--backend-device can only be used with --backend openshell.")
+    if req.backend in {"openshell", "docker"}:
         unsupported = [
             flag for flag, enabled in (
                 ("--from-snapshot", bool(req.from_snapshot)), ("--vm", bool(req.vm)),
@@ -117,12 +127,17 @@ def validate_launch_request(req: LaunchRequest) -> None:
             ) if enabled
         ]
         if unsupported:
+            scope = "the initial OpenShell scope" if req.backend == "openshell" else "the initial Docker scope"
             raise ValueError(
-                f"--backend openshell does not support {', '.join(unsupported)}. "
-                "These features remain Modal-only in the initial OpenShell scope."
+                f"--backend {req.backend} does not support {', '.join(unsupported)}. "
+                f"These features remain Modal-only in {scope}."
             )
-    elif req.backend_device:
-        raise ValueError("--backend-device can only be used with --backend openshell.")
+    if req.docker_size is not None:
+        if req.backend != "docker":
+            raise ValueError("--docker-size can only be used with --backend docker.")
+        if req.docker_size not in {name for name, _, _ in DOCKER_CLOUD_SIZES}:
+            names = ", ".join(name for name, _, _ in DOCKER_CLOUD_SIZES)
+            raise ValueError(f"--docker-size must be one of: {names}.")
     if req.memory is not None and req.memory < 1:
         raise ValueError(MEMORY_ERROR)
     message = option_error(values)

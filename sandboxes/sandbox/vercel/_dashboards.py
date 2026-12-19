@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -23,11 +23,12 @@ import httpx
 from sandbox.provider_snapshots import ProviderSnapshotStore
 from sandbox.vercel._client import VercelApi, VercelApiError
 from sandbox.vercel._service import VercelError
-from sandbox.vercel._source import VercelCliSource
+from sandbox.vercel._source import VercelCliSource, export_commit, export_github_commit
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DATASET = "vercel-dashboards"
 SCOPE = "live"
+ALL_DASHBOARD_KINDS = ("dashboard", "deployer")
 
 _PROJECT_ENV = {
     "dashboard": "FACTORY_DASHBOARD_VERCEL_PROJECT_ID",
@@ -113,8 +114,12 @@ class VercelDashboardsService:
             "configured": all(project_ids(self.env).values()),
         }
 
-    def deploy(self, commit: str) -> dict[str, Any]:
+    def deploy(self, commit: str, kinds: Iterable[str] | None = None) -> dict[str, Any]:
         clean = _valid_commit(commit)
+        selected = tuple(dict.fromkeys(kinds)) if kinds is not None else ALL_DASHBOARD_KINDS
+        unknown = [kind for kind in selected if kind not in ALL_DASHBOARD_KINDS]
+        if unknown:
+            raise VercelError(f"Unknown Vercel dashboard kind(s): {', '.join(unknown)}.", status=400)
         connection = self.connection()
         if connection is None:
             raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
@@ -122,18 +127,35 @@ class VercelDashboardsService:
         token = self.token()
         api = self.api_factory(token, team_id=connection.get("team_id"))
         upload = self._upload(token, connection)
+        previous = self.status().get("data")
+        previous = previous if isinstance(previous, dict) else {}
+        previous_deployments = previous.get("deployments") if isinstance(previous.get("deployments"), dict) else {}
+        previous_commits = previous.get("deployment_commits") if isinstance(previous.get("deployment_commits"), dict) else {}
+        previous_commit = str(previous.get("commit") or "") or None
+        to_deploy = list(selected)
         deployments: dict[str, Any] = {}
+        deployment_commits: dict[str, str] = {}
         try:
-            # The project keeps the marker, so a later build without --build-env still names its commit.
-            for project_id in ids.values():
-                api.set_project_env(project_id, "NEXT_PUBLIC_DASHBOARD_COMMIT", clean)
-            for kind, project_id in ids.items():
-                deployments[kind] = _deployment_record(upload(clean, project_id))
+            for kind in to_deploy:
+                # The project keeps the marker, so a later build without --build-env still names its commit.
+                api.set_project_env(ids[kind], "NEXT_PUBLIC_DASHBOARD_COMMIT", clean)
+            for kind in ALL_DASHBOARD_KINDS:
+                if kind in to_deploy:
+                    deployments[kind] = _deployment_record(upload(clean, ids[kind]))
+                    deployment_commits[kind] = clean
+                else:
+                    saved = previous_deployments.get(kind)
+                    if isinstance(saved, dict):
+                        deployments[kind] = dict(saved)
+                        deployment_commits[kind] = str(previous_commits.get(kind) or previous_commit or clean)
         except VercelApiError as exc:
             raise VercelError(str(exc), status=exc.status or 502) from None
+        except VercelError:
+            raise
         payload = {
             "commit": clean,
             "deployments": deployments,
+            "deployment_commits": deployment_commits,
             "complete": False,
             "submitted_at": _now(),
         }
@@ -170,13 +192,14 @@ class VercelDashboardsService:
         payload = {
             "commit": clean,
             "deployments": deployments,
+            "deployment_commits": {kind: clean for kind in deployments},
             "complete": False,
             "submitted_at": _now(),
         }
         self.snapshots.save_success(DATASET, SCOPE, payload, _now())
         return self.status()
 
-    def refresh(self) -> dict[str, Any]:
+    def refresh(self, kinds: Iterable[str] | None = None) -> dict[str, Any]:
         current = self.status()
         payload = current.get("data")
         if not isinstance(payload, dict):
@@ -190,8 +213,12 @@ class VercelDashboardsService:
         endpoints = production_endpoints(self.env)
         api = self.api_factory(self.token(), team_id=connection.get("team_id"))
         deployments = {key: dict(value) for key, value in payload.get("deployments", {}).items()}
+        expected_commits = payload.get("deployment_commits") if isinstance(payload.get("deployment_commits"), dict) else {}
+        selected = set(dict.fromkeys(kinds)) if kinds is not None else None
         try:
             for kind, saved in deployments.items():
+                if selected is not None and kind not in selected:
+                    continue
                 if not saved.get("id"):
                     continue
                 deployment = api.deployment(str(saved["id"]))
@@ -202,10 +229,11 @@ class VercelDashboardsService:
                     raise VercelError(f"Dashboard kind {kind!r} has no production endpoint.", status=500)
                 origin, path, commit_key = endpoint
                 saved["production_url"] = origin
+                expected_commit = expected_commits.get(kind) or payload.get("commit")
                 if saved["state"] == "READY":
                     health = self.health(f"{origin}{path}", self.auth)
                     saved["health_commit"] = health.get(commit_key)
-                    saved["verified"] = saved["health_commit"] == payload.get("commit")
+                    saved["verified"] = saved["health_commit"] == expected_commit
                 else:
                     saved["health_commit"] = None
                     saved["verified"] = False
@@ -228,7 +256,36 @@ class VercelDashboardsService:
 
         root = self.repository_root or resolve_factory_root()
         scope = str(connection.get("team_id") or "").strip() or None
-        return VercelCliSource(root, token, scope=scope).deploy
+        return VercelCliSource(
+            root, token, scope=scope, exporter=_source_exporter(root, self.env),
+        ).deploy
+
+
+def _source_exporter(root: Path, env: Mapping[str, str]) -> Callable[[str, Path], None]:
+    """Export locally from a checkout, or fetch the exact commit from GitHub in a host container."""
+    def export(commit: str, destination: Path) -> None:
+        try:
+            export_commit(root, commit, destination)
+            return
+        except VercelError as exc:
+            if exc.status != 404:
+                raise
+        from sandbox.release_channel import official_release_mode, release_channel
+
+        if official_release_mode(env):
+            channel = release_channel(env)
+            release = channel.resolve(commit=commit, verify_images=False, current_version=None)
+            channel.fetch_source(release, destination)
+            return
+        token = (env.get("GH_TOKEN") or "").strip()
+        org = (env.get("GH_ORG_NAME") or "").strip()
+        if not token or not org:
+            raise VercelError(
+                f"Commit {commit} is not available in this checkout; fetch it, then retry the release.",
+                status=404,
+            )
+        export_github_commit(commit, destination, token=token, org=org)
+    return export
 
 
 def _valid_commit(commit: str) -> str:

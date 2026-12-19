@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ._store import SandboxCredentialStore, default_sandbox_credential_store
 
@@ -11,8 +11,14 @@ router = APIRouter(prefix="/api/sandbox-credentials", tags=["sandbox-credentials
 
 
 class IssueBody(BaseModel):
-    repository: str
+    repository: str | None = None
     actions: list[str] = Field(default_factory=lambda: ["project-records"])
+
+    @model_validator(mode="after")
+    def _project_records_need_a_repository(self) -> "IssueBody":
+        if "project-records" in self.actions and not (self.repository or "").strip():
+            raise ValueError("project-records needs a repository (owner/name)")
+        return self
 
 
 def _operator_only(request: Request) -> None:

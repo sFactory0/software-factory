@@ -396,8 +396,9 @@ def test_report_refresh_route_maps_invalid_time_zone_to_400_and_reader_failure_t
         assert "T3 exited with status 1" in failed.json()["detail"]
 
 
+@pytest.mark.native_t3
 @pytest.mark.skipif(not T3_BINARY.is_file(), reason=f"{T3_BINARY} is not installed")
-def test_report_refresh_uses_t3_reader_for_combined_usage(tmp_path):
+def test_report_refresh_uses_t3_reader_for_combined_usage(tmp_path, monkeypatch):
     store = T3UsageStore(tmp_path)
     _write_cache(
         store,
@@ -413,7 +414,7 @@ def test_report_refresh_uses_t3_reader_for_combined_usage(tmp_path):
     )
 
     # The default suite blocks operator HTTP; this test deliberately starts a local T3 server.
-    t3_usage_harness.urlopen = real_urlopen
+    monkeypatch.setattr(t3_usage_harness, "urlopen", real_urlopen, raising=False)
     report = T3UsageReportService(store).refresh(time_zone="UTC")
 
     by_provider = {bucket["provider"]: bucket for bucket in report["buckets"]}

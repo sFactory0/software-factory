@@ -95,7 +95,7 @@ def test_legacy_manifest_defaults_and_historical_claims_import_idempotently(tmp_
 def test_worker_heartbeats_report_liveness_and_fresh_disk_space(tmp_path):
     store = DeploymentStore(root_dir=tmp_path)
     assert {kind: item["alive"] for kind, item in store.worker_status().items()} == {
-        "dashboard": False, "resources": False, "docs": False,
+        "dashboard": False, "resources": False, "docs": False, "staging": False,
     }
 
     store.heartbeat("dashboard", "pid-1", free_bytes=12 * 1024**3)
@@ -172,8 +172,7 @@ def test_existing_docs_pipeline_runs_against_host_store(tmp_path, monkeypatch):
     store.set_submissions(True)
     job = store.enqueue("docs")
     monkeypatch.setenv("GH_ORG_NAME", "factory")
-    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "account")
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "token")
+    monkeypatch.setenv("FACTORY_DOCS_VERCEL_PROJECT_ID", "prj_docs")
     monkeypatch.setenv("APPS_BASE_DOMAIN", "example.test")
     monkeypatch.setattr(docs_deploy, "resolve_gh_token", lambda: "gh-token")
     monkeypatch.setattr(docs_deploy, "resolve_apps_base_domain", lambda *_a, **_k: "example.test")

@@ -22,10 +22,24 @@ entries:
     terms: ["Builder", "Builder Workspace", "Setup Checklist"]
     related: ["ui-builder-components", "ui-model-fallback-components"]
 
+  - id: ui-factory-setup-page
+    name: Setup page
+    kind: page-family
+    summary: "The Factory Dashboard's `/setup` route, the first-run page the Factory Installer opens; it reuses the Connections, Providers and Setup Checklist components so a new user connects accounts before opening the Builder."
+    code:
+      - "dashboard/apps/web/app/setup/page.tsx"
+      - "dashboard/apps/web/components/setup/setup-page.tsx"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/local-factory.md"
+    adrs: ["0131", "0145", "0204", "0206", "0209", "0214", "0219"]
+    terms: ["Local Factory", "Setup Checklist", "Connection", "Providers", "GitHub Organization Connection"]
+    related: ["ui-factory-builder-page", "ui-factory-settings-page", "ui-settings-connection-components"]
+
   - id: ui-factory-sandboxes-page
     name: Sandboxes page
     kind: page-family
-    summary: "The Factory Dashboard's `/sandboxes` route, which lists active Development Sandboxes with their lifespan, Modal costs and T3 Connect controls."
+    summary: "The Factory Dashboard's `/sandboxes` route, which lists running Development Sandboxes with their lifespan, Modal costs and T3 Connect controls. Stopped sandboxes are not listed (ADR 0217)."
     code:
       - "dashboard/apps/web/app/sandboxes/page.tsx"
       - "dashboard/apps/web/lib/dashboard/inventory"
@@ -34,9 +48,9 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0047", "0049", "0133", "0150", "0161", "0166"]
-    terms: ["Development Sandbox", "Sandbox Features", "Modal Workspace"]
-    related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-t3-connect-components"]
+    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217"]
+    terms: ["Development Sandbox", "Sandbox Features", "Sandbox Termination Evidence", "Modal Workspace"]
+    related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-sandbox-context-components", "ui-t3-connect-components"]
 
   - id: ui-factory-snapshots-page
     name: Snapshot Registry
@@ -64,7 +78,7 @@ entries:
       - "docs/guides/connecting-projects.md"
       - "docs/guides/project-workflows.md"
       - "dashboard/README.md"
-    adrs: ["0180", "0181", "0182", "0194", "0198", "0208"]
+    adrs: ["0180", "0181", "0182", "0194", "0198", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Project Store"]
     related: ["ui-projects-components", "ui-decisions-components"]
 
@@ -80,8 +94,8 @@ entries:
       - "dashboard/apps/web/lib/work-on-issues.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203"]
-    terms: ["Scratchpad", "Raw Note", "Issue Draft", "Scratchpad Catalog", "Repository Catalog"]
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
 
   - id: ui-factory-decisions-page
@@ -94,7 +108,7 @@ entries:
       - "dashboard/apps/web/lib/dashboard/decisions.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208"]
+    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Decision", "Decisions inbox"]
     related: ["ui-decisions-components"]
 
@@ -108,7 +122,7 @@ entries:
       - "dashboard/apps/web/components/settings/providers-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0117", "0125", "0126", "0204", "0206"]
+    adrs: ["0117", "0125", "0126", "0204", "0206", "0214"]
     terms: ["Providers", "Provider Registry", "Sign-in"]
     related: ["ui-provider-sign-in-components", "ui-device-sign-in-components", "ui-settings-section-components"]
 
@@ -167,7 +181,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/issue-workspace.md"
-    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203"]
+    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Issues browser", "Automation Task", "Automation Run", "Repository Settings", "Issue Dependency Graph"]
     related: ["ui-automation-components", "ui-factory-issue-workspace-page"]
 
@@ -203,11 +217,12 @@ entries:
       - "dashboard/apps/web/lib/dashboard/settings-transfer.ts"
       - "dashboard/apps/web/lib/dashboard/drive-backup.ts"
       - "dashboard/apps/web/lib/dashboard/credentials-transfer.ts"
+      - "dashboard/apps/web/lib/dashboard/github-connection.ts"
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185"]
-    terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "Credentials Transfer"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220"]
+    terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "Credentials Transfer", "GitHub Organization Connection"]
     related: ["ui-settings-shell-components", "ui-settings-section-components", "ui-settings-connection-components"]
 
   - id: ui-factory-api-routes
@@ -222,17 +237,32 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Factory Backend", "Factory Dashboard"]
     related: ["ui-factory-shell"]
 
   # ---------------------------------------------------------------
+
+  - id: ui-onboarding-wizard
+    name: Official Release Onboarding Wizard page
+    kind: page-family
+    summary: "The local self-contained HTML wizard served by `modal-sandbox onboard` before any dashboard exists: release picker, Factory Host SSH target, App Base Domain, dashboard login, optional Cloudflare DNS token, draft save/reset, install action and step progress with secrets never returned."
+    code:
+      - "sandboxes/sandbox/onboarding/_page.py"
+      - "sandboxes/sandbox/onboarding/_web.py"
+    docs:
+      - "docs/guides/cli.md"
+      - "docs/guides/deployment-backend.md"
+    adrs: ["0218", "0221"]
+    terms: ["Official Release Onboarding Wizard", "Official Release Channel"]
+    related: ["official-release-onboarding-wizard", "modal-sandbox-cli"]
+
   # Factory Dashboard: shell (layout, navigation, hosts, tokens)
   # ---------------------------------------------------------------
   - id: ui-factory-shell
     name: Factory Dashboard shell
     kind: shell
-    summary: "The root layout, header with page navigation, search and service links, and the Basic-auth middleware that wrap every Factory Dashboard page."
+    summary: "The root layout, header, the sticky section sidebar (icon rail, labels from lg, drawer below md) with page navigation, search, service links and install affordance, the PWA manifest, icons and offline service worker, and the Basic-auth middleware that wrap every Factory Dashboard page."
     code:
       - "dashboard/apps/web/app/layout.tsx"
       - "dashboard/apps/web/components/dashboard-shell.tsx"
@@ -240,14 +270,20 @@ entries:
       - "dashboard/apps/web/components/quota-indicator.tsx"
       - "dashboard/apps/web/components/quota-provider.tsx"
       - "dashboard/apps/web/components/instance-role.tsx"
+      - "dashboard/apps/web/components/pwa"
       - "dashboard/apps/web/lib/factory-links.ts"
+      - "dashboard/apps/web/lib/pwa"
       - "dashboard/apps/web/hooks/use-factory-versions.ts"
       - "dashboard/apps/web/lib/env.ts"
       - "dashboard/apps/web/middleware.ts"
+      - "dashboard/apps/web/app/manifest.ts"
+      - "dashboard/apps/web/public/sw.js"
+      - "dashboard/apps/web/public/offline.html"
+      - "dashboard/apps/web/public/icons"
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
     terms: ["Factory Dashboard", "Resources Dashboard", "Deployment Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
@@ -263,7 +299,7 @@ entries:
       - "dashboard/apps/web/lib/host-direct.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
     related: ["ui-factory-shell", "ui-factory-components"]
 
@@ -316,28 +352,23 @@ entries:
   - id: ui-provider-sign-in-components
     name: Provider sign-in components
     kind: component-family
-    summary: "Cards, panels and pages for the Codex, Claude, Antigravity and OpenCode Sign-ins, the Factory Host Sign-ins and the Providers tab list."
+    summary: "Provider Account cards, Sign-in rows, leases and removal controls for the Codex, Claude, Antigravity and OpenCode tabs, and the Providers tab list."
     code:
-      - "dashboard/apps/web/components/codex-sign-in-card.tsx"
-      - "dashboard/apps/web/components/claude-sign-in-card.tsx"
-      - "dashboard/apps/web/components/antigravity-sign-in-card.tsx"
-      - "dashboard/apps/web/components/antigravity-sign-ins-page.tsx"
-      - "dashboard/apps/web/components/opencode-sign-in-card.tsx"
-      - "dashboard/apps/web/components/opencode-sign-in-page.tsx"
-      - "dashboard/apps/web/components/opencode-sign-in-panel.tsx"
-      - "dashboard/apps/web/components/opencode-provider-panel.tsx"
-      - "dashboard/apps/web/components/provider-sign-in-card.tsx"
-      - "dashboard/apps/web/components/provider-sign-ins-page.tsx"
-      - "dashboard/apps/web/components/host-sign-ins-page.tsx"
-      - "dashboard/apps/web/components/local-factory-status-notice.tsx"
-      - "dashboard/apps/web/components/pool-prefix-setting.tsx"
+      - "dashboard/apps/web/components/sign-ins/account-card.tsx"
+      - "dashboard/apps/web/components/sign-ins/provider-accounts-panel.tsx"
+      - "dashboard/apps/web/components/sign-ins/sign-in-row.tsx"
+      - "dashboard/apps/web/components/sign-ins/sign-in-select.tsx"
+      - "dashboard/apps/web/components/sign-ins/login-progress.tsx"
+      - "dashboard/apps/web/components/sign-ins/key-form.tsx"
+      - "dashboard/apps/web/components/sign-ins/disclosures.tsx"
+      - "dashboard/apps/web/components/sign-ins/quota-sign-in-cards.tsx"
       - "dashboard/apps/web/components/provider-tabs.tsx"
       - "dashboard/apps/web/components/provider-tab-list.tsx"
-      - "dashboard/apps/web/components/provider-ui.tsx"
+      - "dashboard/apps/web/components/local-factory-status-notice.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0117", "0125", "0126", "0204", "0206"]
-    terms: ["Sign-in", "Codex Sign-in", "Claude Sign-in", "Antigravity Sign-in", "OpenCode Sign-in", "Factory Host Sign-in", "Sign-in Pool"]
+    adrs: ["0117", "0125", "0126", "0204", "0206", "0214"]
+    terms: ["Provider Account", "Sign-in", "Exclusive Sign-in", "Shared Sign-in", "Sign-in Lease", "Unknown Sign-in", "Sign-in Removal"]
     related: ["ui-factory-providers-route"]
 
   - id: ui-device-sign-in-components
@@ -350,7 +381,7 @@ entries:
       - "dashboard/apps/web/lib/device-sign-ins-api.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0163", "0186", "0205"]
+    adrs: ["0163", "0186", "0205", "0219"]
     terms: ["Device Sign-in", "Trusted Device"]
     related: ["ui-factory-providers-route"]
 
@@ -369,7 +400,7 @@ entries:
       - "dashboard/apps/web/hooks/use-tailscale.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0114", "0167", "0186", "0205"]
+    adrs: ["0114", "0167", "0186", "0205", "0219"]
     terms: ["T3 Connect Account", "T3 Connect Link", "Pairing URL", "Trusted Device", "Tailscale Connection", "Tailnet Scan"]
     related: ["ui-factory-sandboxes-page", "ui-settings-connection-components"]
 
@@ -387,7 +418,7 @@ entries:
       - "dashboard/apps/web/components/automation-run-details.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203"]
+    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Issues browser", "Automation Task", "Automation Run", "Issue Dependency Graph"]
     related: ["ui-factory-automations-pages"]
 
@@ -441,10 +472,13 @@ entries:
   - id: ui-settings-shell-components
     name: Factory Settings shell components
     kind: component-family
-    summary: "The Factory Settings view, sidebar, section navigation, section registry and draft store that keep each section's unsaved edits."
+    summary: "The Factory Settings view, sidebar, search (results, keyboard, and runtime index), section navigation, section registry and draft store that keep each section's unsaved edits."
     code:
       - "dashboard/apps/web/components/settings/settings-view.tsx"
       - "dashboard/apps/web/components/settings/settings-sidebar.tsx"
+      - "dashboard/apps/web/components/settings/settings-search.ts"
+      - "dashboard/apps/web/components/settings/settings-search-field.tsx"
+      - "dashboard/apps/web/components/settings/host-defaults-model.ts"
       - "dashboard/apps/web/components/settings/section-nav.tsx"
       - "dashboard/apps/web/components/settings/sections.ts"
       - "dashboard/apps/web/components/settings/settings-drafts.tsx"
@@ -474,14 +508,14 @@ entries:
       - "dashboard/apps/web/components/settings/connections-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203"]
-    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components", "ui-model-fallback-components"]
 
   - id: ui-settings-connection-components
     name: Factory Settings connection cards
     kind: component-family
-    summary: "Connection cards in Factory Settings for Modal Profiles, GitHub, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys and transfers."
+    summary: "Connection cards in Factory Settings for Modal Profiles, the GitHub Organization Connection, Docker, the Factory Host, Cloudflare, Resource Plane, Vercel, Tailscale, OpenCode, Staging Keys and transfers."
     code:
       - "dashboard/apps/web/components/settings/modal-profiles-card.tsx"
       - "dashboard/apps/web/components/settings/github-access-card.tsx"
@@ -495,15 +529,17 @@ entries:
       - "dashboard/apps/web/components/settings/tailscale-policy-example.tsx"
       - "dashboard/apps/web/components/settings/opencode-connections-card.tsx"
       - "dashboard/apps/web/components/settings/context7-connect.tsx"
+      - "dashboard/apps/web/components/settings/docker-connection-card.tsx"
       - "dashboard/apps/web/components/settings/staging-key-card.tsx"
       - "dashboard/apps/web/components/settings/connection-fields.tsx"
       - "dashboard/apps/web/components/settings/credentials-transfer-card.tsx"
       - "dashboard/apps/web/components/settings/drive-backup-card.tsx"
       - "dashboard/apps/web/components/settings/restore-usage-card.tsx"
+      - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205"]
-    terms: ["Connection", "Modal Profile", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221"]
+    terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
   - id: ui-projects-components
@@ -522,7 +558,7 @@ entries:
       - "dashboard/apps/web/components/projects/project-vercel-panel.tsx"
     docs:
       - "docs/guides/connecting-projects.md"
-    adrs: ["0180", "0181", "0182", "0194", "0208"]
+    adrs: ["0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Comparison Report", "Project Absorption Proposal", "Vercel Hosting"]
     related: ["ui-factory-projects-page"]
 
@@ -536,7 +572,7 @@ entries:
       - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203"]
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Issue Draft", "Repository Catalog", "Work on Issues Template", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 
@@ -549,7 +585,7 @@ entries:
       - "dashboard/apps/web/components/decision-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208"]
+    adrs: ["0138", "0142", "0143", "0158", "0180", "0181", "0182", "0185", "0194", "0208", "0211", "0216", "0219", "0220"]
     terms: ["Decision", "Decisions inbox"]
     related: ["ui-factory-decisions-page", "ui-factory-projects-page"]
 
@@ -583,19 +619,36 @@ entries:
   - id: ui-sandbox-dialog-components
     name: Launch and snapshot dialogs
     kind: component-family
-    summary: "The fresh-launch, launch-option, launch-result, launch sign-in preview, snapshot create and snapshot launch dialogs, opened from the Factory Dashboard header and the Sandboxes and Snapshots pages."
+    summary: "The fresh-launch, launch-option, launch-result, launch sign-in preview, snapshot create and snapshot launch dialogs, opened from the Factory Dashboard header and the Sandboxes and Snapshots pages; tracked launch dialogs reconnect to the same attempt and show Reconnecting… while a dropped stream is unavailable."
     code:
       - "dashboard/apps/web/components/modals/fresh-sandbox-modal.tsx"
       - "dashboard/apps/web/components/modals/launch-option-controls.tsx"
       - "dashboard/apps/web/components/modals/launch-result-modal.tsx"
       - "dashboard/apps/web/components/modals/launch-sign-in-preview.tsx"
+      - "dashboard/apps/web/components/sign-ins/launch-account-picker.tsx"
+      - "dashboard/apps/web/lib/sign-ins/launch-accounts.ts"
       - "dashboard/apps/web/components/modals/snapshot-create-modal.tsx"
       - "dashboard/apps/web/components/modals/snapshot-launch-modal.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0049", "0118", "0150", "0161", "0166"]
+    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221"]
     terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
     related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
+
+  - id: ui-sandbox-context-components
+    name: Sandbox context viewer
+    kind: component-family
+    summary: "The View context dialog that a running Modal sandbox's card or row opens, showing the Workstation Context the sandbox holds, each agent's instruction copy compared with it, and the check-sf orientation report, read again on Refresh."
+    code:
+      - "dashboard/apps/web/components/modals/sandbox-context-modal.tsx"
+      - "dashboard/apps/web/components/sandbox-context-view.tsx"
+      - "dashboard/apps/web/lib/sandbox-context.ts"
+    docs:
+      - "dashboard/README.md"
+      - "docs/guides/ai-tooling.md"
+    adrs: ["0189", "0190", "0206", "0214", "0220"]
+    terms: ["Workstation Context", "Development Sandbox"]
+    related: ["ui-factory-sandboxes-page", "ui-sandbox-dialog-components"]
 
   - id: ui-sandbox-inventory-components
     name: Sandbox inventory components
@@ -642,21 +695,26 @@ entries:
     docs:
       - "dashboard-deployer/README.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0100", "0112", "0151", "0185"]
+    adrs: ["0099", "0100", "0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Deployment Backend", "Factory Docs", "Commit Comparison"]
     related: ["ui-deployment-console-page"]
 
   - id: ui-deployment-shell
     name: Deployment Dashboard shell
     kind: shell
-    summary: "The root layout, Basic-auth middleware and environment wiring of the Deployment Dashboard, run as a Factory Host container or hosted on Vercel."
+    summary: "The root layout, Basic-auth middleware, PWA manifest, icons, offline service worker and install affordance, and environment wiring of the Deployment Dashboard, run as a Factory Host container or hosted on Vercel."
     code:
       - "dashboard-deployer/app/layout.tsx"
+      - "dashboard-deployer/app/manifest.ts"
       - "dashboard-deployer/middleware.ts"
       - "dashboard-deployer/lib/env.ts"
+      - "dashboard-deployer/lib/auth.ts"
+      - "dashboard-deployer/components/pwa"
+      - "dashboard-deployer/lib/pwa"
+      - "dashboard-deployer/public"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
     terms: ["Deployment Dashboard", "App Base Domain"]
     related: ["ui-deployment-design-tokens", "ui-deployment-console-page"]
 
@@ -676,12 +734,12 @@ entries:
   - id: ui-deployment-components
     name: Deployment Dashboard components
     kind: component-family
-    summary: "The Deployment Dashboard's component library: the deployer console and the Commit Comparison panel."
+    summary: "The Deployment Dashboard's component library: the deployer console, the Commit Comparison panel, and the PWA install affordance and service-worker registration."
     code:
       - "dashboard-deployer/components"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0099", "0159"]
+    adrs: ["0099", "0159", "0213"]
     terms: ["Deployment Dashboard", "Commit Comparison"]
     related: ["ui-deployment-console-page"]
 
@@ -745,7 +803,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Resources API", "Admin Token"]
     related: ["ui-resources-api-routes"]
 
@@ -780,7 +838,7 @@ entries:
       - "resource-plane/apps/web/lib/auth-middleware.ts"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Resources Dashboard", "Resources Dashboard Credentials", "App Base Domain"]
     related: ["ui-resources-design-tokens", "ui-resources-components"]
 

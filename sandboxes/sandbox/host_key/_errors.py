@@ -10,7 +10,7 @@ class HostKeyError(RuntimeError):
 
 
 class HostKeyNotPinned(HostKeyError):
-    """No host key is pinned for this host and port, neither in the local file nor in the Central Config Store."""
+    """No host key is pinned for this host and port, neither in the local file nor in the Factory Config Store."""
 
     def __init__(self, host: str, port: int, other_ports: list[int] | None = None):
         elsewhere = (
@@ -26,12 +26,13 @@ class HostKeyNotPinned(HostKeyError):
 
 
 class HostKeyStoreUnreachable(HostKeyError):
-    """The pin could not be read because the Central Config Store could not be reached or is not configured."""
+    """The pin could not be read because the Factory Config Store could not be reached or is not configured."""
 
     def __init__(self, host: str, port: int, reason: str):
         super().__init__(
             f"Cannot tell whether the SSH host key of the Factory Host ({host}:{port}) is pinned: {reason}. "
-            "No SSH command was started. Fix the Central Config Store access (GH_TOKEN and GH_ORG_NAME), "
+            "No SSH command was started. Fix the Factory Host access (MODAL_SANDBOX_ENDPOINT_URL or APPS_BASE_DOMAIN, "
+            "WEB_UI_USERNAME and WEB_UI_PASSWORD), "
             f"then run the command again; if the key was never pinned, pin it with: {PIN_COMMAND}"
         )
 

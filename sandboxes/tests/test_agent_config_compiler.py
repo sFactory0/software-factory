@@ -27,15 +27,7 @@ OPENCODE_GOLDEN = {
     "websearch": {"provider": "exa"},
     "lsp": True,
     "provider": {"opencode-go": {"env": ["OPENCODE_GO_API_KEY"]}},
-    "formatter": {
-        "ruff": {"disabled": True},
-        "uv": {"disabled": True},
-        "prettier": {
-            "disabled": False,
-            "extensions": [".ts", ".tsx", ".js", ".jsx", ".json", ".css", ".md"],
-            "command": ["pnpm", "exec", "prettier", "--write", "$FILE"],
-        },
-    },
+    "formatter": False,
     "mcp": {
         "context7": {"type": "remote", "url": "https://mcp.context7.com/mcp", "oauth": False,
                      "headers": {"CONTEXT7_API_KEY": "{env:CONTEXT7_API_KEY}"}, "enabled": True},
@@ -83,6 +75,9 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     selected = resolve_writing_entry(default)
     assert compile_t3_defaults(default) == {
         "defaultThreadEnvMode": "worktree",
+        "sidebarAutoSettleAfterDays": None,
+        "sidebarAutoSettleOnMerge": False,
+        "sidebarAutoSettleKeepPullRequests": False,
         "favorites": default["t3"]["favorites"],
         "writingModelEntry": selected,
     }
@@ -95,6 +90,20 @@ def test_builtin_default_compiles_to_characterized_artifacts():
     assert "providerInstanceId" not in compile_claude(default)
     default["t3"]["favorites"] = []
     assert "favorites" not in compile_t3_defaults(default)
+
+
+def test_t3_auto_settle_is_compiled_only_when_the_spec_declares_it():
+    document = load_default()
+    document["t3"].pop("auto_settle")
+    assert not [key for key in compile_t3_defaults(document) if key.startswith("sidebarAutoSettle")]
+
+    document["t3"]["auto_settle"] = {
+        "inactive_days": 14, "on_merge": True, "keep_pull_requests": True,
+    }
+    defaults = compile_t3_defaults(document)
+    assert defaults["sidebarAutoSettleAfterDays"] == 14
+    assert defaults["sidebarAutoSettleOnMerge"] is True
+    assert defaults["sidebarAutoSettleKeepPullRequests"] is True
 
 
 def test_native_websearch_is_the_only_exa_surface():

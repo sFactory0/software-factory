@@ -1,11 +1,11 @@
-"""Host-held OpenCode Go API key (OpenCode Sign-in): management routes, verification, and launch consumers."""
+"""The OpenCode Provider: one Shared Sign-in per card, holding the Go API key that the usage endpoint verifies."""
 
-from ._consumers import is_available, signing_key
-from ._routes import router
-from ._service import InvalidKey, SignInService
+from ._consumers import is_available, read_key, shared_key, stored_key
+from ._flow import FLOW, KeyRefused, KeyUnverified, OpenCodeFlow, SignInUnavailable, save_key
 from ._usage import KeyRejected, SubscriptionRequired, Unavailable, fetch_usage, plausible_key
 
 __all__ = [
-    "InvalidKey", "KeyRejected", "SignInService", "SubscriptionRequired", "Unavailable",
-    "fetch_usage", "is_available", "plausible_key", "router", "signing_key",
+    "FLOW", "KeyRefused", "KeyRejected", "KeyUnverified", "OpenCodeFlow", "SignInUnavailable",
+    "SubscriptionRequired", "Unavailable", "fetch_usage", "is_available", "plausible_key", "read_key", "save_key",
+    "shared_key", "stored_key",
 ]

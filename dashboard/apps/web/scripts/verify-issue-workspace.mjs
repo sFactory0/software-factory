@@ -360,11 +360,11 @@ try {
     }
     else if(url.pathname==='/api/automations') result={tasks:[],runs:[],next_runs:{},models:automationModels};
     else if(url.pathname==='/api/automations/credentials') result={credentials:[]};
-    else if(url.pathname==='/api/host-sign-ins') result={sign_ins:[
-      {id:'sign-in-codex',name:'Codex Fixture',provider:'codex',ready:true,account:'fixture@example.test',busy:false,detail:null},
-      {id:'sign-in-claude',name:'Claude Fixture',provider:'claude',ready:true,account:'claude@example.test',busy:false,detail:null},
-    ]};
-    else if(url.pathname==='/api/antigravity-admin') result={accounts:[]};
+    else if(url.pathname==='/api/sign-ins/eligibility') {
+      const provider=url.searchParams.get('provider');
+      const fixtures={codex:'Codex Fixture',claude:'Claude Fixture'};
+      result={sign_ins:fixtures[provider]?[{id:`sign-in-${provider}`,account_id:`account-${provider}`,name:fixtures[provider],eligible:true,reason:'eligible',state:'ready'}]:[]};
+    }
     else if(url.pathname==='/api/host-config') result={settings:[],credentials:[]};
     else if(url.pathname==='/api/host-config/tools') result={tools:[],available:false};
     else if(url.pathname==='/api/decisions') result={decisions:[]};

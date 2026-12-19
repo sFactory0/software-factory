@@ -22,7 +22,6 @@ from sandbox.apps import (
     set_default_store,
     set_launch_dispatcher,
 )
-from sandbox.codex_login import execute_login, set_login_dispatcher
 from sandbox.deployments._admission import start_background
 from sandbox.drive_backup import start_drive_backup_worker
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher, start_quota_scheduler
@@ -69,10 +68,6 @@ def _dispatch_quota_refresh(run: Any):
     return start_background(_run_quota_refresh, "Quota refresh", run)
 
 
-def _run_codex_login(scope: dict, label: str, attempt_id: str) -> None:
-    execute_login(get_default_store(), scope, label, attempt_id)
-
-
 def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryStateStore:
     """Initializes local WAL SQLite state, Modal credentials, and in-process workers."""
     os.environ["FACTORY_BACKEND_LOCAL"] = "1"
@@ -89,11 +84,6 @@ def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryState
         lambda request_id: start_background(_run_launch_request, "Launch Request", request_id)
     )
     set_refresh_dispatcher(_dispatch_quota_refresh)
-    set_login_dispatcher(
-        lambda scope, label, attempt_id: start_background(
-            _run_codex_login, "Codex profile login", scope, label, attempt_id
-        )
-    )
     return store
 
 

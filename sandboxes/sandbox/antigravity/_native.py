@@ -1,21 +1,27 @@
-"""Isolated native CLI login processes; submitted codes never enter persistent state."""
+"""Isolated native CLI login processes; submitted codes never enter persistent state.
 
-from datetime import datetime
+``AntigravityFlow.begin`` opens a one-slot code queue for each attempt and starts ``run_login`` in the background.
+The worker reports only public fields and the final credential, through the Sign-in store.
+"""
+
 from contextlib import ExitStack
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlsplit
 import json
 import os
-from pathlib import Path
 import queue
 import re
 import shutil
 import subprocess
 import threading
-from tempfile import TemporaryDirectory
-from urllib.parse import parse_qs, urlsplit
 
-from . import _oauth, _state
-from ._models import Credentials, now
+from . import _oauth
+from ._models import Credentials, blob_of, now
 
+# Attempt states that still hold a login; the store's own ACTIVE set.
+ACTIVE = ("starting", "pending", "saving")
 _handles: dict[str, queue.Queue] = {}
 _lock = threading.Lock()
 
@@ -48,29 +54,32 @@ def submitted_code(value: str, authorization_url: str) -> str:
     return value
 
 
+def register(attempt_id: str) -> None:
+    """Open the code slot before the worker starts, so a code can never arrive before its slot exists."""
+    with _lock:
+        _handles[attempt_id] = queue.Queue(maxsize=1)
+
+
+def unregister(attempt_id: str) -> None:
+    with _lock:
+        _handles.pop(attempt_id, None)
+
+
+def is_live(attempt_id: str) -> bool:
+    """Whether this process still has a worker for the attempt. After a restart none does."""
+    with _lock:
+        return attempt_id in _handles
+
+
 def submit(attempt_id: str, code: str) -> None:
     with _lock:
         handle = _handles.get(attempt_id)
-        if handle is None:
-            raise ValueError("The login worker was interrupted. Start a new login attempt.")
-        try:
-            handle.put_nowait(code)
-        except queue.Full:
-            raise ValueError("This login attempt is already completing.") from None
-
-
-def _update(store, account_id, attempt_id, **changes) -> None:
-    def update(state):
-        row = next((a for a in state.accounts if a.id == account_id), None)
-        if row and row.attempt and row.attempt.id == attempt_id and row.attempt.active:
-            for key, value in changes.items():
-                setattr(row.attempt, key, value)
-    _state.modify(store, update)
-
-
-def _active(store, account_id, attempt_id) -> bool:
-    row = next((a for a in _state.read(store).accounts if a.id == account_id), None)
-    return bool(row and row.attempt and row.attempt.id == attempt_id and row.attempt.active)
+    if handle is None:
+        raise ValueError("The login worker was interrupted. Start a new login attempt.")
+    try:
+        handle.put_nowait(code)
+    except queue.Full:
+        raise ValueError("This login attempt is already completing.") from None
 
 
 def _read_output(stream, lines):
@@ -98,7 +107,7 @@ def _authorization_url(line, client_id):
     return url
 
 
-def _credentials(directory, client_id, secret):
+def _saved_credentials(directory, client_id, secret) -> Credentials:
     path = Path(directory) / "antigravity-oauth-token"
     try:
         raw = json.loads(path.read_text())
@@ -128,12 +137,19 @@ def _stop(process):
         process.stdin.close()
 
 
-def run_login(store, account_id, attempt_id, binary, client_id, secret):
-    from ._service import AccountService
+def _still_live(signs, sign_in_id: str, attempt_id: str) -> bool:
+    attempt = signs.login_attempt(sign_in_id)
+    return attempt is not None and attempt.get("id") == attempt_id and attempt.get("status") in ACTIVE
 
-    handle = queue.Queue(maxsize=1)
+
+def _code_slot(attempt_id: str) -> queue.Queue:
     with _lock:
-        _handles[attempt_id] = handle
+        return _handles.setdefault(attempt_id, queue.Queue(maxsize=1))
+
+
+def run_login(signs, sign_in_id: str, attempt_id: str, binary: str, client_id: str, secret: str) -> None:
+    """The worker: one native login process per attempt. It reports the URL, takes one code, and publishes or fails."""
+    handle = _code_slot(attempt_id)
     process = None
     reader = None
     try:
@@ -150,19 +166,20 @@ def run_login(store, account_id, attempt_id, binary, client_id, secret):
                 "--disable-telemetry",
             ], cwd=directory, env=environment, stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-            # Terminate before deleting the credential directory, including on cancellation.
+            # Terminate before the credential directory is deleted, including on cancellation.
             cleanup.callback(_stop, process)
             lines = queue.Queue(maxsize=64)
             reader = threading.Thread(target=_read_output, args=(process.stdout, lines), daemon=True)
             reader.start()
             started, url, sent = now(), None, False
-            while _active(store, account_id, attempt_id):
+            while _still_live(signs, sign_in_id, attempt_id):
                 try:
                     line = lines.get(timeout=0.1)
                     if url is None:
                         url = _authorization_url(line, client_id)
                         if url:
-                            _update(store, account_id, attempt_id, status="waiting", authorization_url=url)
+                            signs.update_login(sign_in_id, attempt_id, status="pending",
+                                               detail="Waiting for the Google sign-in code", authorization_url=url)
                 except queue.Empty:
                     pass
                 if url is None and now() - started > 30:
@@ -180,16 +197,17 @@ def run_login(store, account_id, attempt_id, binary, client_id, secret):
                 if process.poll() is not None:
                     if process.returncode != 0 or not sent:
                         raise ValueError("Google sign-in could not complete. Start a new attempt.")
-                    credentials = _oauth.refresh(_credentials(directory, client_id, secret))
+                    credentials = _oauth.refresh(_saved_credentials(directory, client_id, secret))
                     subject, email = _oauth.identity(credentials.access_token)
-                    AccountService(store).publish(account_id, attempt_id, credentials, subject, email)
+                    signs.publish_login(sign_in_id, attempt_id, blob_of(credentials),
+                                        identity=subject, identity_label=email)
                     return
-    except ValueError as exc:
-        _update(store, account_id, attempt_id, status="error", error=str(exc))
+    except (ValueError, RuntimeError) as exc:
+        # Both classes carry fixed, secret-free text: a login error or a store refusal such as a duplicate account.
+        signs.fail_login(sign_in_id, attempt_id, str(exc))
     except Exception:
-        _update(store, account_id, attempt_id, status="error", error="Antigravity sign-in could not complete. Start a new attempt.")
+        signs.fail_login(sign_in_id, attempt_id, "Antigravity sign-in could not complete. Start a new attempt.")
     finally:
         if reader:
             reader.join(timeout=1)
-        with _lock:
-            _handles.pop(attempt_id, None)
+        unregister(attempt_id)

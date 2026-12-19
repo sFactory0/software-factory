@@ -14,7 +14,7 @@ MAP_DIR = "system-map"
 SECTION_KINDS = {
     "entry-points": (
         "subsystem", "cli", "http-api", "mcp", "worker", "sandbox-entrypoint",
-        "cloudflare", "ci-workflow", "compose-stack", "web-app",
+        "cloudflare", "vercel-project", "ci-workflow", "compose-stack", "web-app",
     ),
     "ui": ("page-family", "component-family", "shell"),
     "auth": (
@@ -26,7 +26,7 @@ SECTION_KINDS = {
         "host-file", "sandbox-file",
     ),
     "runtimes": (
-        "modal-runtime", "openshell-backend", "factory-host-service", "vercel-project",
+        "modal-runtime", "openshell-backend", "docker-backend", "factory-host-service", "vercel-project",
         "cloudflare-pages", "vps-service", "container-image", "agent-provider", "local-service",
     ),
     "registries": ("factory-registry", "recorded-yaml", "data-file"),

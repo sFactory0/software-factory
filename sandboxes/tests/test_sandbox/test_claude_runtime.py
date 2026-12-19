@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from shared.t3_usage_sync import T3UsageSync
+from sandbox._launcher_secrets import LaunchSecrets
 from sandbox._sandbox_startup import CLAUDE_MANAGED_MEMORY, sandbox_defaults
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
@@ -51,12 +52,13 @@ def test_t3_enables_claude_and_preserves_existing_settings(script, config_dir, m
     assert provider.get("homePath") == config_dir
 
 
-def test_startup_keeps_status_token_private_and_exports_profile_to_ssh(tmp_path):
+def test_startup_keeps_profile_config_private_and_exports_profile_to_ssh(tmp_path):
     content = inlined_startup().read_text()
     start = '    if [ -x /usr/local/bin/claudeprofile ]'
     block = start + content.split(start, 1)[1].split(
         '    # Allow Chrome headless shell', 1,
     )[0]
+    assert "STATUS_TOKEN" not in block and "STATUS_URL" not in block
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name in ("claudeprofile", "claude"):
@@ -71,15 +73,11 @@ def test_startup_keeps_status_token_private_and_exports_profile_to_ssh(tmp_path)
     block = block.replace("/dev/shm/claudeprofile.json", str(private_config))
     block = block.replace("/etc/profile.d/claude-profile.sh", str(shell_config))
     env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path),
-           "CLAUDE_PROFILE": "C", "CLAUDE_CONFIG_DIR": str(profile_dir),
-           "CLAUDE_STATUS_URL": "https://factory.test/api/claude/profiles",
-           "CLAUDE_STATUS_TOKEN": "private-status-token"}
-    check = '\n[ -z "${CLAUDE_STATUS_TOKEN:-}" ] && [ -z "${CLAUDE_STATUS_URL:-}" ]'
-    subprocess.run(["bash", "-eu", "-c", block + check], env=env, check=True)
-    assert json.loads(private_config.read_text())["CLAUDE_STATUS_TOKEN"] == "private-status-token"
+           "CLAUDE_PROFILE": "C", "CLAUDE_CONFIG_DIR": str(profile_dir)}
+    subprocess.run(["bash", "-eu", "-c", block], env=env, check=True)
+    assert json.loads(private_config.read_text()) == {"CLAUDE_PROFILE": "C", "CLAUDE_CONFIG_DIR": str(profile_dir)}
     assert private_config.stat().st_mode & 0o777 == 0o600
     assert profile_dir.stat().st_mode & 0o777 == 0o700
-    assert "private-status-token" not in shell_config.read_text()
     ssh = subprocess.run(["bash", "-c", f'. "{shell_config}"; printf "%s" "$CLAUDE_CONFIG_DIR"'],
                          env={"PATH": os.environ["PATH"]}, capture_output=True, text=True, check=True)
     assert ssh.stdout == str(profile_dir)
@@ -118,7 +116,7 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
     monkeypatch.setattr("modal.App.lookup", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     volume, bound = MagicMock(), []
 
     @contextmanager
@@ -126,9 +124,10 @@ def test_t3_launcher_records_attached_claude_or_allows_manual_signin(tmp_path, m
         if selected:
             env.update(CLAUDE_PROFILE="C", CLAUDE_CONFIG_DIR="/root/.claude-profile")
             volumes["/root/.claude-profile"] = volume
-        yield SimpleNamespace(bind=bound.append, label=lambda provider: "C" if selected and provider == "claude" else None)
+        yield SimpleNamespace(bind=bound.append, label=lambda provider: "C" if selected and provider == "claude" else None,
+                              secrets=[], report=lambda: [], instance_plan=lambda: {})
 
-    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), sandbox_claims_fn=claims,
+    launcher = SandboxLauncher(repo_root=tmp_path, build_image_fn=MagicMock(), working_copies_fn=claims,
                                load_pubkey_fn=lambda: "test-key", resolve_provenance_fn=lambda _: {})
     running = launcher.launch(LaunchRequest(name="claude-test"))
     assert running.response.claude_profile == ("C" if selected else None)
@@ -156,7 +155,7 @@ def test_launcher_leaves_claude_subagent_model_unforced_for_fresh_and_restored_s
     monkeypatch.setattr("modal.Image.from_id", MagicMock())
     monkeypatch.setattr("sandbox.launcher.resolve_factory_credentials", lambda **kw:
                         SimpleNamespace(gh_token=None, extra_env={}))
-    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: [])
+    monkeypatch.setattr("sandbox._launcher_secrets.build_sandbox_secrets", lambda _, **kwargs: LaunchSecrets(env={}, secrets=[]))
     if from_snapshot:
         monkeypatch.setattr(
             "sandbox.snapshots.get_snapshot",

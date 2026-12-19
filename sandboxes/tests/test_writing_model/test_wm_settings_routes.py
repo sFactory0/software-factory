@@ -9,10 +9,19 @@ import pytest
 
 from sandbox.apps import CachedGitHubRepo, RepositoryCatalogCache
 from sandbox.apps._store import FactoryStateStore, set_default_store
-from sandbox.quotas._models import QuotaState, ProfileResult
+from sandbox.sign_ins import SignIns
 from sandbox.web import app
 from sandbox import writing_model
 from sandbox.writing_model import _apply
+
+SIGN_IN_FILES = {
+    "codex": {"auth.json": b'{"tokens":{"access_token":"synthetic-codex"}}'},
+    "claude": {
+        ".credentials.json": b'{"claudeAiOauth":{"accessToken":"synthetic-claude"}}',
+        ".claude.json": b'{"oauthAccount":{"emailAddress":"synthetic"}}',
+    },
+    "opencode": {"key": b"sk-go-secret"},
+}
 
 
 @pytest.fixture
@@ -21,6 +30,8 @@ def client(tmp_path, monkeypatch):
     store.save_repo_catalog(RepositoryCatalogCache(org="owner", repos=[
         CachedGitHubRepo(full_name=f"owner/{n}", owner="owner", name=n) for n in ("software-factory", "app")]))
     set_default_store(store)
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    monkeypatch.setenv("GH_ORG_NAME", "owner")
     for key in ("CODEX_PROFILE_VOLUME_PREFIX", "CLAUDE_PROFILE_VOLUME_PREFIX", "OPENCODE_GO_API_KEY"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
@@ -67,25 +78,40 @@ def test_defaults_seed_the_repository_and_offer_only_configured_providers(client
     assert view["options"][0]["default_thought_level"] == "xhigh"
 
 
-def test_gating_and_issue_readiness_from_profile_b_observations(client, monkeypatch):
-    monkeypatch.setenv("CODEX_PROFILE_VOLUME_PREFIX", "p")
-    monkeypatch.setenv("CLAUDE_PROFILE_VOLUME_PREFIX", "p")
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", "k")
+def test_settings_org_comes_from_the_live_github_organization_not_the_cached_catalog(client, monkeypatch):
+    with patch("sandbox.env_store.resolve_gh_org", return_value=None):
+        stale = client.get("/api/settings").json()
+    assert stale["org"] is None
+    assert stale["default_repository"] is None
+    with patch("sandbox.env_store.resolve_gh_org", return_value="connected-org"):
+        connected = client.get("/api/settings").json()
+    assert connected["org"] == "connected-org"
+    assert connected["default_repository"] == "connected-org/software-factory"
+
+
+def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):
+    signs = SignIns(client.store.database)
+    for provider, name in (("codex", "Codex"), ("claude", "Claude"), ("opencode", "OpenCode")):
+        card = signs.create_account(provider, name)
+        signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES[provider], identity=f"{provider}@example.test")
+
     options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
-    assert set(options) == {
-        "antigravity-hydrogen", "codex-luna", "claude-haiku", "opencode-go-deepseek",
-    }
+    assert set(options) == {"antigravity-hydrogen", "codex-luna", "claude-haiku", "opencode-go-deepseek"}
     assert options["codex-luna"]["provider"] == "codex" and options["claude-haiku"]["provider"] == "claudeAgent"
-    assert options["codex-luna"]["issues_ready"] and "not been checked" in options["codex-luna"]["issues_detail"]
-    state = QuotaState(profiles=[
-        ProfileResult(provider="codex", profile="B", action="error", error="Codex B is unavailable")])
-    with patch.object(FactoryStateStore, "get_quota_state", return_value=state):
-        options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
-    assert options["codex-luna"]["issues_ready"] is False and "unavailable" in options["codex-luna"]["issues_detail"]
+    assert options["codex-luna"]["issues_ready"] is True and options["codex-luna"]["issues_detail"] == "Codex sign-in is ready"
     assert options["opencode-go-deepseek"]["issues_ready"] is True
-    assert "OpenCode Go sign-in" in options["opencode-go-deepseek"]["issues_detail"]
+    assert options["opencode-go-deepseek"]["issues_detail"] == "OpenCode sign-in is ready"
     assert [l["id"] for l in options["opencode-go-deepseek"]["thought_levels"]] == ["low", "high", "max"]
     assert options["opencode-go-deepseek"]["default_thought_level"] == "high"
+
+    # A Codex Sign-in that needs signing in again stops offering Codex, unless it is the saved choice.
+    codex_sign_in = signs.accounts("codex")[0]["sign_ins"][0]["id"]
+    signs.mark_sign_in_required(codex_sign_in)
+    assert "codex-luna" not in {o["id"] for o in client.get("/api/settings").json()["options"]}
+    client.store.save_factory_settings("codex-luna", None)
+    codex = {o["id"]: o for o in client.get("/api/settings").json()["options"]}["codex-luna"]
+    assert codex["issues_ready"] is False
+    assert codex["issues_detail"] == "No Codex sign-in is ready; sign in again under Settings → Providers"
 
 
 def test_save_validates_persists_and_allows_clearing_the_default_repository(client):

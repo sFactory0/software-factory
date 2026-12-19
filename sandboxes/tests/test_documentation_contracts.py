@@ -31,6 +31,7 @@ ADOPT_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/adopt-project/SKILL.md"
 COMPARISON_REPORT_REFERENCE = ROOT / "sandboxes/shared/skills/adopt-project/comparison-report.md"
 RUN_PROJECT_SKILL = ROOT / "sandboxes/shared/skills/run-project/SKILL.md"
 REPORT_BUG_SKILL = ROOT / "sandboxes/shared/skills/report-bug/SKILL.md"
+CURRENT_STATE_SKILL = ROOT / "sandboxes/shared/skills/current-state/SKILL.md"
 
 
 @pytest.mark.parametrize(
@@ -225,6 +226,28 @@ def test_run_project_skill_has_the_sandbox_gates_and_local_environment_rules():
     ):
         assert phrase in skill, f"run-project skill lost the rule: {phrase}"
     assert "Central Config Store" not in skill
+
+
+def test_current_state_skill_is_read_only_and_never_guesses_a_url():
+    skill = CURRENT_STATE_SKILL.read_text()
+    for phrase in (
+        "name: current-state",
+        "**Instruction contract: 1.**",
+        "projects status",
+        '"connected": true',
+        "unknown",
+        "signed-out",
+        "1440x900",
+        "390x844",
+        "capture time",
+        ".factory/current-state",
+        "never starts one",
+        "not Test Run artifacts",
+        "report-bug",
+    ):
+        assert phrase in skill, f"current-state skill lost the rule: {phrase}"
+    assert "Never try a guessed" in skill, "current-state skill lost the no-guess rule"
+    assert "disable-model-invocation" not in skill, "current-state skill is not model-invoked"
 
 
 def test_three_workflow_skills_end_with_the_report_bug_pointer():

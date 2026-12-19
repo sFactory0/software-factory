@@ -58,12 +58,6 @@ checkout_repository() {
 	mkdir -p "$workspace"
 	[ -n "${GH_REPO:-}" ] || return 0
 	[ -d "$workspace/.git" ] && return 0
-	if [ -n "${GH_TOKEN:-}" ]; then
-		mkdir -p "$HOME/.config/git"
-		printf 'https://x-access-token:%s@github.com\n' "$GH_TOKEN" >"$HOME/.config/git/credentials"
-		chmod 600 "$HOME/.config/git/credentials"
-		git config --global credential.helper "store --file=$HOME/.config/git/credentials"
-	fi
 	local depth="--depth=50"
 	[ "${FULL_CLONE:-0}" = "1" ] && depth=""
 	log "cloning $GH_REPO"

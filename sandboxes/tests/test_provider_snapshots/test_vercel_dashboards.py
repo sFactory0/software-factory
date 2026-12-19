@@ -121,6 +121,25 @@ class Harness:
         )
 
 
+def test_source_exporter_falls_back_to_github_outside_a_checkout(tmp_path, monkeypatch):
+    from sandbox.vercel import _dashboards
+
+    calls = []
+    monkeypatch.setattr(
+        _dashboards,
+        "export_github_commit",
+        lambda commit, destination, *, token, org: calls.append(
+            (commit, destination, token, org)
+        ),
+    )
+    destination = tmp_path / "export"
+    exporter = _dashboards._source_exporter(tmp_path, {"GH_TOKEN": "gh", "GH_ORG_NAME": "org"})
+
+    exporter(COMMIT, destination)
+
+    assert calls == [(COMMIT, destination, "gh", "org")]
+
+
 def test_deploy_uploads_the_pinned_commit_for_both_unlinked_projects(tmp_path):
     harness = Harness(tmp_path)
 
@@ -351,3 +370,50 @@ def test_a_partial_basic_auth_pair_is_not_sent():
         "operator",
         "secret",
     )
+
+
+def test_partial_release_preserves_unchanged_dashboard_and_verifies_per_kind_commits(tmp_path):
+    harness = Harness(tmp_path, states=READY, health=FakeHealth(dashboard=OTHER, deployer=COMMIT))
+    harness.service.deploy(OTHER)
+
+    saved = harness.service.deploy(COMMIT, kinds=["deployer"])
+
+    assert harness.source.calls == [
+        (OTHER, PROJECTS["dashboard"]), (OTHER, PROJECTS["deployer"]),
+        (COMMIT, PROJECTS["deployer"]),
+    ]
+    assert sorted(harness.api.env_sets) == [
+        ("prj-dashboard", "NEXT_PUBLIC_DASHBOARD_COMMIT", OTHER),
+        ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
+        ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", OTHER),
+    ]
+    assert saved["data"]["complete"] is False
+    refreshed = harness.service.refresh()
+    assert refreshed["data"]["complete"] is True
+    assert refreshed["data"]["deployment_commits"] == {"dashboard": OTHER, "deployer": COMMIT}
+    assert refreshed["data"]["deployments"]["dashboard"]["verified"] is True
+    assert refreshed["data"]["deployments"]["deployer"]["verified"] is True
+
+
+def test_an_explicit_kind_release_only_touches_that_dashboard_when_no_record_exists(tmp_path):
+    harness = Harness(tmp_path, states=READY)
+
+    saved = harness.service.deploy(COMMIT, kinds=["deployer"])
+
+    assert harness.source.calls == [(COMMIT, PROJECTS["deployer"])]
+    assert harness.api.env_sets == [("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT)]
+    assert set(saved["data"]["deployments"]) == {"deployer"}
+    assert saved["data"]["deployment_commits"] == {"deployer": COMMIT}
+
+
+def test_explicit_refresh_only_probes_the_requested_kind(tmp_path):
+    harness = Harness(tmp_path, states=READY, health=FakeHealth(dashboard=COMMIT, deployer=OTHER))
+    harness.service.deploy(OTHER)
+
+    refreshed = harness.service.refresh(kinds=["deployer"])
+
+    assert refreshed["error"] is None
+    assert refreshed["data"]["deployments"]["deployer"]["verified"] is True
+    assert refreshed["data"]["deployments"]["dashboard"]["verified"] is False
+    assert len(harness.health.calls) == 1
+    assert harness.health.calls[0][0].endswith("/api/status")

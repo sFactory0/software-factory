@@ -11,9 +11,11 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+from sandbox import host_ssh
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.app_deploy._config import serialize_dotenv
+from sandbox.deployments._kinds import DEPLOY_KINDS
 from sandbox.factory_reservations import deploy_kind_scope
 from sandbox.factory_reservations._remote import run_reserved
 from sandbox.host_key import HostKeyError, explain_ssh_failure
@@ -24,13 +26,14 @@ REMOTE_DIR = "/opt/deployment-backend"
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="modal-sandbox deployment")
-    parser.add_argument("--host", help="Factory Host SSH name (defaults to RESOURCE_PLANE_SSH_HOST)")
-    parser.add_argument("--user", help="SSH user (defaults to RESOURCE_PLANE_SSH_USER)")
+    parser.add_argument("--host", help="Factory Host SSH name (defaults to FACTORY_HOST_SSH_HOST)")
+    parser.add_argument("--user", help="SSH user (defaults to FACTORY_HOST_SSH_USER)")
     parser.add_argument("--port", type=int, help="SSH port")
     parser.add_argument("--key", help="SSH private key path")
     parser.add_argument("--local-dir", type=Path, help="Operate against an already installed local stack directory")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("status", "pause", "resume", "refresh-config", "backup", "restore", "import", "recover", "export-modal"):
+    for name in ("status", "pause", "resume", "refresh-config", "backup", "restore", "import", "recover", "export-modal",
+                 "handoff-status", "handoff-clear"):
         command = commands.add_parser(name)
         if name in {"backup", "restore", "import"}:
             command.add_argument("archive", type=Path)
@@ -43,7 +46,7 @@ def _parser() -> argparse.ArgumentParser:
         if name == "refresh-config":
             command.add_argument("--env-file", type=Path, default=Path(".env"))
         if name == "recover":
-            command.add_argument("kind", choices=("dashboard", "resources", "docs"), nargs="?")
+            command.add_argument("kind", choices=[kind.name for kind in DEPLOY_KINDS], nargs="?")
             command.add_argument("job_id", nargs="?")
             command.add_argument("--outcome", choices=("finalized", "restored", "failed", "published", "not_published"))
         if name == "export-modal":
@@ -83,14 +86,14 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
         if not source.is_file():
             raise ValueError(f"Configuration file not found: {source}")
         values = {key: value for key, value in dotenv_values(source, interpolate=False).items() if value is not None}
-        key_path = values.get("RESOURCE_PLANE_SSH_KEY") or values.get("DEPLOYMENT_HOST_SSH_KEY")
+        key_path = host_ssh.read(values, host_ssh.KEY)
         from sandbox.bootstrap_config import deployment_values
         values = deployment_values(values)
         from sandbox.host_key import FACTORY_HOST_KNOWN_HOSTS, pin_for_snapshot
-        host = values.get("RESOURCE_PLANE_SSH_HOST", "").strip()
-        port = int(values.get("RESOURCE_PLANE_SSH_PORT", "22") or "22")
+        host = host_ssh.read(values, host_ssh.HOST).strip()
+        port = int(host_ssh.read(values, host_ssh.PORT, "22") or "22")
         if not host:
-            raise ValueError("Missing VPS SSH host. Set RESOURCE_PLANE_SSH_HOST in .env.")
+            raise ValueError("Missing VPS SSH host. Set FACTORY_HOST_SSH_HOST in .env.")
         ssh_config = SimpleNamespace(host=host, port=port)
         values[FACTORY_HOST_KNOWN_HOSTS] = pin_for_snapshot(ssh_config)
         key_file = Path(key_path).expanduser() if key_path else None
@@ -98,10 +101,9 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
             key_file = source.parent / key_file
         if key_file and key_file.is_file():
             private_key = key_file.read_text(encoding="utf-8")
-            values["RESOURCE_PLANE_SSH_PRIVATE_KEY_B64"] = base64.b64encode(private_key.encode()).decode("ascii")
-            values.pop("RESOURCE_PLANE_SSH_PRIVATE_KEY", None)
-            values.pop("RESOURCE_PLANE_SSH_KEY", None)
-            values.pop("DEPLOYMENT_HOST_SSH_KEY", None)
+            values[host_ssh.PRIVATE_KEY_B64] = base64.b64encode(private_key.encode()).decode("ascii")
+            values.pop(host_ssh.PRIVATE_KEY, None)
+            values.pop(host_ssh.KEY, None)
         values["DEPLOYMENT_BACKEND_URL"] = "http://deployment-backend-api:8000"
         content = serialize_dotenv(values).encode()
         target = remote_dir + "/.data/snapshots/.refresh-env"
@@ -115,7 +117,7 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
 
     if args.command == "status":
         command = f"{compose} ps && " + worker_run + " status"
-    elif args.command in {"pause", "resume"}:
+    elif args.command in {"pause", "resume", "handoff-status", "handoff-clear"}:
         return operator(args.command).returncode
     elif args.command == "refresh-config":
         return refresh_configuration(args.env_file)
@@ -183,21 +185,21 @@ def main(argv: list[str] | None = None) -> int:
             return _run(args, str(args.local_dir.resolve()))
         root = resolve_factory_root()
         env = {**parse_env_file(root / ".env"), **os.environ}
-        env["RESOURCE_PLANE_SSH_HOST"] = args.host or env.get("DEPLOYMENT_HOST_SSH_HOST") or env.get("RESOURCE_PLANE_SSH_HOST", "")
-        env["RESOURCE_PLANE_SSH_USER"] = args.user or env.get("DEPLOYMENT_HOST_SSH_USER") or env.get("RESOURCE_PLANE_SSH_USER", "")
-        env["RESOURCE_PLANE_SSH_PORT"] = str(args.port or env.get("DEPLOYMENT_HOST_SSH_PORT") or env.get("RESOURCE_PLANE_SSH_PORT", "22"))
+        env[host_ssh.HOST] = args.host or host_ssh.read(env, host_ssh.HOST)
+        env[host_ssh.USER] = args.user or host_ssh.read(env, host_ssh.USER)
+        env[host_ssh.PORT] = str(args.port or host_ssh.read(env, host_ssh.PORT, "22") or "22")
         if args.key:
-            env["RESOURCE_PLANE_SSH_KEY"] = args.key
-        if not env["RESOURCE_PLANE_SSH_HOST"]:
-            raise ValueError("Set RESOURCE_PLANE_SSH_HOST or pass --host.")
-        ssh_key = env.get("RESOURCE_PLANE_SSH_KEY")
+            env[host_ssh.KEY] = args.key
+        if not env[host_ssh.HOST]:
+            raise ValueError("Set FACTORY_HOST_SSH_HOST or pass --host.")
+        ssh_key = host_ssh.read(env, host_ssh.KEY)
         if ssh_key and not Path(ssh_key).expanduser().is_absolute():
             ssh_key = str(root / Path(ssh_key).expanduser())
-        config = resolve_vps_ssh_config(remote_dir=REMOTE_DIR, host=env["RESOURCE_PLANE_SSH_HOST"],
-                                       user=env["RESOURCE_PLANE_SSH_USER"] or None,
-                                       port=int(env["RESOURCE_PLANE_SSH_PORT"]),
+        config = resolve_vps_ssh_config(remote_dir=REMOTE_DIR, host=env[host_ssh.HOST],
+                                       user=env[host_ssh.USER] or None,
+                                       port=int(env[host_ssh.PORT]),
                                        key_path=ssh_key,
-                                       private_key=env.get("RESOURCE_PLANE_SSH_PRIVATE_KEY"), dotenv=env)
+                                       private_key=host_ssh.read(env, host_ssh.PRIVATE_KEY) or None, dotenv=env)
         args.ssh_config = config
         scope, purpose = _reservation_for(args)
         return run_reserved(scope, purpose, lambda: _run(args, REMOTE_DIR), config=config)

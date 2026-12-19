@@ -5,19 +5,21 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sandbox.apps._store import FactoryStateStore
+from sandbox.sign_ins import SignIns
 from sandbox.testing import TestRunStore, create_router
 from sandbox.testing._artifacts import ArtifactStore
+from .testing_support import KEY, seed_opencode
 
 AUTH = ("operator", "secret")
-KEY = "synthetic-opencode-key-0001"
 
 
 def _client(tmp_path, monkeypatch):
     monkeypatch.setenv("WEB_UI_USERNAME", "operator")
     monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", KEY)  # imported once as the saved OpenCode sign-in
+    monkeypatch.delenv("OPENCODE_GO_API_KEY", raising=False)
     monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
     factory = FactoryStateStore(db_path=tmp_path / "factory.db")
+    seed_opencode(factory, KEY)
     checks = {key: (lambda: True) for key in ("opencode_sign_in", "github_access", "fixture_repository", "testing_worker", "runner_image")}
     app = FastAPI()
     app.include_router(create_router(store=TestRunStore(factory.database), prerequisite_checks=checks, artifact_store=ArtifactStore(tmp_path), factory_store=factory))
@@ -62,3 +64,17 @@ def test_the_saved_key_reaches_only_the_claiming_worker_and_is_never_stored(tmp_
     finally:
         raw.close()
     assert not any(KEY in value for value in stored)
+
+
+def test_a_claim_without_a_usable_opencode_sign_in_carries_no_secrets(tmp_path, monkeypatch):
+    client, factory = _client(tmp_path, monkeypatch)
+    created = client.post("/api/testing/runs", auth=AUTH, json=_body("request_sel_05"))
+    assert created.status_code == 201
+    signs = SignIns(factory.database)
+    sign_in_id = signs.accounts("opencode")[0]["sign_ins"][0]["id"]
+    signs.mark_sign_in_required(sign_in_id)
+
+    claim = client.post("/api/testing/worker/claim", auth=AUTH,
+                        json={"worker_id": "worker", "lease_seconds": 60, "runner_image": "runner:v1"}).json()
+
+    assert claim["id"] == created.json()["id"] and claim["runtime_secrets"] == {}

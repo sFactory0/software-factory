@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
+from typing import Any
 from uuid import uuid4
 
 from shared.image import manifest_digest
 
-from sandbox._launcher_secrets import provider_launch_env
+from sandbox._launcher_secrets import factory_repository_launch_env, provider_launch_env
 from sandbox.config import resolve_factory_root
 from sandbox.core import LaunchRequest
 from sandbox.provenance import (
@@ -16,6 +18,7 @@ from sandbox.provenance import (
     factory_repository_identity,
     resolve_launch_repository,
 )
+from sandbox.sign_ins import Selection, validate_selections
 from sandbox.trusted_devices._models import DeviceRecord
 from sandbox.workstation import WorkstationContext
 
@@ -36,6 +39,7 @@ def workstation_context(
     *,
     repository_access: bool = False,
     provider_access: dict[str, str] | None = None,
+    factory_host_access: bool = False,
 ) -> WorkstationContext:
     capabilities = ["browser", "docker-isolation", "openshell", "t3"]
     if req.modal:
@@ -44,7 +48,7 @@ def workstation_context(
         capabilities.append("react-native")
     access = {
         "github": "repository-read-write" if repository_access else "none",
-        "factory_host": "none",
+        "factory_host": "available" if factory_host_access else "none",
     }
     if provider_access:
         access.update(provider_access)
@@ -82,9 +86,9 @@ def sandbox_name(base: str) -> str:
 
 
 def owner() -> str:
-    from sandbox.deployments._ghcr import resolve_ghcr_coordinates
+    from ._image import resolve_owner
 
-    return resolve_ghcr_coordinates()[0]
+    return resolve_owner()
 
 
 def default_org() -> str:
@@ -97,8 +101,15 @@ def default_org() -> str:
 
 
 def repository(req: LaunchRequest) -> LaunchRepository | None:
+    from sandbox import host_config
+
     try:
-        return resolve_launch_repository(req.repo, default_org=default_org(), testing=req.testing)
+        return resolve_launch_repository(
+            req.repo,
+            default_org=default_org(),
+            testing=req.testing,
+            on_factory_host=host_config.on_factory_host(),
+        )
     except ValueError as exc:
         raise OpenShellError(str(exc)) from None
 
@@ -108,6 +119,55 @@ def default_name(repository: LaunchRepository | None) -> str:
     if repository is None:
         return ""
     return f"test-{repository.name}" if repository.testing_baseline else repository.name
+
+
+def sign_in_selections(req: LaunchRequest) -> dict[str, Selection]:
+    """The selection each Provider was asked for (ADR 0214 amendment): automatic, a Sign-in id, or Selected Accounts.
+
+    The optional ``sign_ins`` field maps Provider ids to a value ``validate_selections`` accepts; absent means automatic.
+    """
+    raw = getattr(req, "sign_ins", None)
+    if raw is None:
+        return {}
+    if isinstance(raw, Mapping):
+        raw = {provider: value.strip() if isinstance(value, str) else value for provider, value in raw.items()}
+    try:
+        return validate_selections(raw)
+    except ValueError as exc:
+        raise OpenShellError(str(exc)) from None
+
+
+def factory_host_environment(repository: LaunchRepository | None) -> dict[str, str]:
+    """The marker and Factory Host Connection a factory-repository launch receives (ADR 0220)."""
+    return factory_repository_launch_env(
+        resolve_factory_root() / ".env",
+        target_repository_name=repository.full_name if repository is not None else None,
+        factory_repository=factory_repository_identity(default_org()),
+        host_config=True,
+    )
+
+
+def factory_access_host(access_env: dict[str, str]) -> str | None:
+    """The HTTPS origin of the Factory capability endpoint, when the launch received one."""
+    from urllib.parse import urlsplit
+
+    url = access_env.get("FACTORY_GITHUB_TOKEN_URL", "")
+    parsed = urlsplit(url)
+    return f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme and parsed.netloc else None
+
+
+def factory_host_ssh_policy(factory_env: dict[str, str]) -> dict[str, Any]:
+    """The ``policy_text`` SSH keyword arguments from a delivered Factory Host Connection, if valid."""
+    from sandbox import host_ssh
+
+    host = host_ssh.read(factory_env, host_ssh.HOST).strip()
+    if not host:
+        return {}
+    try:
+        port = int(host_ssh.read(factory_env, host_ssh.PORT, "22").strip() or "22")
+    except ValueError:
+        return {}
+    return {"ssh_host": host, "ssh_port": port} if 1 <= port <= 65535 else {}
 
 
 def provider_environment(

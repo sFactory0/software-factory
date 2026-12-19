@@ -1,4 +1,4 @@
-"""Sign-in Pool prefixes (ADR 0130, decision 9): on by default, imported once, locked once a Sign-in exists."""
+"""Sign-in working-Volume prefixes (ADR 0130, decision 9): on by default, imported once, locked while a copy uses one."""
 
 import logging
 from types import SimpleNamespace
@@ -24,16 +24,16 @@ def host(monkeypatch, config):
 
 @pytest.fixture
 def existing(monkeypatch):
-    """Whether a Sign-in exists under the pool's current prefix, and every question asked."""
+    """Whether a working copy is in use under the pool's current prefix, and every question asked."""
     state = SimpleNamespace(answer=False, asked=[], error=None)
 
-    def exists(provider, prefix):
+    def in_use(provider, prefix):
         state.asked.append((provider, prefix))
         if state.error:
             raise state.error
         return state.answer
 
-    monkeypatch.setattr(_pool_prefix, "sign_in_exists", exists)
+    monkeypatch.setattr(_pool_prefix, "copies_in_use", in_use)
     return state
 
 
@@ -112,56 +112,41 @@ def test_the_lock_holds_over_http_too(host, existing, monkeypatch, caplog):
     assert "secret-looking-new-prefix" not in caplog.text
 
 
-# -- the check against Modal -----------------------------------------------------------------------------------------
+# -- the check against the Factory Host's working copies ------------------------------------------------------------
 
-@pytest.fixture
-def modal_view(monkeypatch):
-    """Two Modal Profiles; each volume's answer is scripted by the test."""
-    import sandbox.profile_pool as pool
-    import sandbox.profiles as profiles
+def _copy_on(database, provider: str, volume: str, profile: str = "work") -> None:
+    """A working copy on a slot Volume, as a launch records it. No Modal call is involved."""
+    from sandbox.sign_in_volumes import _schema
 
-    view = SimpleNamespace(answers={}, error=None)
-    monkeypatch.setattr(profiles, "load_profiles_config", lambda: {"a": {"environment": "dev"}, "b": {}})
-    monkeypatch.setattr(profiles, "get_client_for_profile", lambda name: name)
-
-    def inspect(adapter, backend, prefix, client, **options):
-        assert options["create"] is False  # looking must never create a Sign-in volume
-        if view.error:
-            raise view.error
-        return [SimpleNamespace(saved_login=False, state=view.answers.get(client, "not created"))]
-
-    monkeypatch.setattr(pool, "inspect_profiles", inspect)
-    return view
+    database.register_schema(_schema.SCHEMA_NAME, _schema.SCHEMA_SQL)
+    with database.transaction() as conn:
+        _schema.insert(conn, {
+            "lease_token": f"token-{volume}", "provider": provider, "environment": "dev", "slot": volume[-1].upper(),
+            "modal_profile": profile, "volume": volume, "sign_in_id": "sign-in-1", "sandbox_name": "sandbox-1",
+            "sandbox_app": "repo", "sandbox_id": None, "bound": 0, "held": 0, "created": 0.0,
+        })
 
 
-def test_no_modal_profile_means_no_sign_in(monkeypatch):
-    import sandbox.profiles as profiles
-    monkeypatch.setattr(profiles, "load_profiles_config", lambda: {})
-    assert _pool_prefix.sign_in_exists("codex", "factory-codex") is False
+def test_no_working_copy_means_the_prefix_is_editable(host):
+    assert _pool_prefix.copies_in_use("codex", "factory-codex") is False
 
 
-def test_empty_volumes_leave_the_prefix_editable(modal_view):
-    modal_view.answers = {"a": "available", "b": "not created"}
-    assert _pool_prefix.sign_in_exists("claude", "factory-claude") is False
+def test_a_working_copy_under_the_prefix_locks_it(host):
+    _copy_on(host.store.database, "codex", "factory-codex-a")
+    assert _pool_prefix.copies_in_use("codex", "factory-codex") is True
+    assert _pool_prefix.copies_in_use("codex", "other-prefix") is False
 
 
-@pytest.mark.parametrize("state", ["in use", "reserving", "unknown", "stale"])
-def test_a_claim_in_any_modal_profile_counts_as_in_use(modal_view, state):
-    modal_view.answers = {"b": state}
-    assert _pool_prefix.sign_in_exists("codex", "factory-codex") is True
+def test_another_providers_working_copy_does_not_lock_this_prefix(host):
+    _copy_on(host.store.database, "claude", "factory-claude-c")
+    assert _pool_prefix.copies_in_use("codex", "factory-claude") is False
 
 
-def test_a_saved_login_counts(monkeypatch):
-    import sandbox.profile_pool as pool
-    import sandbox.profiles as profiles
-    monkeypatch.setattr(profiles, "load_profiles_config", lambda: {"a": {}})
-    monkeypatch.setattr(profiles, "get_client_for_profile", lambda name: name)
-    monkeypatch.setattr(pool, "inspect_profiles", lambda *a, **k: [SimpleNamespace(saved_login=True, state="available")])
-    assert _pool_prefix.sign_in_exists("codex", "factory-codex") is True
+def test_an_unreadable_store_is_unknown_and_never_repeats_the_error(host, monkeypatch):
+    def broken(database, provider, prefix):
+        raise RuntimeError("database at /private/path is locked")
 
-
-def test_a_failed_read_is_unknown_and_never_repeats_the_error(modal_view):
-    modal_view.error = RuntimeError("token-id ak-123 rejected")
+    monkeypatch.setattr("sandbox.sign_in_volumes.in_use_under", broken)
     with pytest.raises(Unavailable) as raised:
-        _pool_prefix.sign_in_exists("codex", "factory-codex")
-    assert "ak-123" not in str(raised.value)
+        _pool_prefix.prefix_guard("codex")(current="factory-codex", new="other")
+    assert "/private/path" not in str(raised.value)

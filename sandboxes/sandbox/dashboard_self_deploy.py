@@ -15,6 +15,42 @@ DashboardDeployStatus = Literal[
 ]
 
 
+class PhaseTiming(BaseModel):
+    """One measured deployment phase, kept on the durable job record."""
+
+    phase: str
+    status: Literal["passed", "failed", "skipped"] = "passed"
+    started_at: str
+    finished_at: str
+    duration_ms: int
+    detail: str | None = None
+
+
+class ComponentOutcome(BaseModel):
+    """What a deployment job did to one artifact or deployed component."""
+
+    component: str
+    action: Literal["built", "reused", "updated", "unchanged", "skipped", "verified", "failed"]
+    status: Literal["passed", "failed", "skipped"] = "passed"
+    fingerprint: str | None = None
+    digest: str | None = None
+    source_commit: str | None = None
+    duration_ms: int | None = None
+    detail: str | None = None
+
+
+class ArtifactProvenance(BaseModel):
+    """The actual source commit and immutable digest of an artifact used by a release."""
+
+    component: str
+    fingerprint: str
+    digest: str | None = None
+    source_commit: str | None = None
+    reference: str | None = None
+    package: str | None = None
+    kind: str | None = None
+
+
 class DashboardDeployPayload(BaseModel):
     """HTTP payload submitted from Deployment Dashboard to deploy main to App Base Domain."""
 
@@ -39,6 +75,9 @@ class DashboardDeployRecord(BaseModel):
     retry_of: str | None = None
     control_plane_url: str | None = None
     logs: list[str] = Field(default_factory=list)
+    phase_timings: list[PhaseTiming] = Field(default_factory=list)
+    component_outcomes: list[ComponentOutcome] = Field(default_factory=list)
+    artifacts: list[ArtifactProvenance] = Field(default_factory=list)
     error: str | None = None
     recovery_required: bool = False
     recovery_command: str | None = None

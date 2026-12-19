@@ -1,15 +1,23 @@
 "use client";
 
 import { useMemo } from "react";
-import type { SandboxCost } from "@dashboard/types";
-import { Camera, Copy, Link2, Power, RefreshCw } from "lucide-react";
+import type { SandboxCost, SandboxSummary } from "@dashboard/types";
+import { Camera, Copy, FileText, Link2, Power, RefreshCw } from "lucide-react";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useInstanceRole } from "@/components/instance-role";
 import { useSearchQuery } from "@/components/search-query";
 import { useInventory, useModalProfile, useNotify, useT3Connect } from "@/hooks/use-dashboard";
 import { T3ConnectAccountControls, T3ConnectSandboxControl } from "@/components/t3-connect-controls";
 import { T3ConnectDevicesPanel } from "@/components/t3-connect-devices-panel";
+import {
+  FactoryCommitButton,
+  FactoryCommitLastChecked,
+  FactoryCommitStatus,
+  FactoryCommitStatusError,
+} from "@/components/factory-commit";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
+import { supportsSandboxContext } from "@/lib/sandbox-context";
+import { supportsT3ConnectToggle, usesDirectT3Link } from "@/lib/sandbox-t3-actions";
 import { SandboxLifespan } from "@/components/sandbox-lifespan";
 import { MonthlyCredits } from "@/components/monthly-credits";
 import {
@@ -85,8 +93,97 @@ function SandboxCostDisplay({
   return <span className="font-mono text-xs text-muted">—</span>;
 }
 
+function isDeviceOrCloudBackend(sandbox: SandboxSummary): boolean {
+  return sandbox.backend === "openshell" || sandbox.backend === "docker";
+}
+
+function snapshotUnavailableReason(sandbox: SandboxSummary): string | null {
+  if (sandbox.backend === "docker") {
+    return "Docker Cloud does not support filesystem snapshots";
+  }
+  if (sandbox.backend === "openshell") {
+    return "OpenShell does not support filesystem snapshots in the initial scope";
+  }
+  if (!sandbox.running) {
+    return "Sandbox is not running";
+  }
+  if (!sandbox.features?.launch_config) {
+    return "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)";
+  }
+  return null;
+}
+
+function sshUnavailableTitle(sandbox: SandboxSummary): string | undefined {
+  if (sandbox.backend === "docker") {
+    return "Docker Cloud sandboxes are reached through their T3 Code link";
+  }
+  if (sandbox.backend === "openshell") {
+    return "OpenShell sandboxes are reached through their T3 Pairing URL";
+  }
+  return undefined;
+}
+
+function SandboxBackendLabel({ sandbox }: { sandbox: SandboxSummary }) {
+  if (sandbox.backend === "docker") {
+    return <>Docker Cloud</>;
+  }
+  if (sandbox.backend === "openshell") {
+    return <>{sandbox.device_name || "Trusted Device"}</>;
+  }
+  return <>{sandbox.profile || "default"}</>;
+}
+
+function SandboxCostCell({
+  sandbox,
+  cost,
+  loading,
+}: {
+  sandbox: SandboxSummary;
+  cost: SandboxCost | undefined;
+  loading: boolean;
+}) {
+  if (sandbox.backend === "openshell") {
+    return <span className="font-mono text-xs text-muted">Local device</span>;
+  }
+  if (sandbox.backend === "docker") {
+    return <span className="font-mono text-xs text-muted">Docker Cloud</span>;
+  }
+  return <SandboxCostDisplay cost={cost} loading={loading} />;
+}
+
+/** Docker Cloud lifetime: count down to `expires_at`, falling back to a compact end date. */
+function DockerExpiry({
+  createdAt,
+  expiresAt,
+  compact = false,
+}: {
+  createdAt: string | null | undefined;
+  expiresAt: string | null | undefined;
+  compact?: boolean;
+}) {
+  if (!expiresAt) return null;
+  const expiry = new Date(expiresAt);
+  if (Number.isNaN(expiry.getTime())) return null;
+  if (createdAt) {
+    const start = new Date(createdAt);
+    const timeoutSecs = Math.floor((expiry.getTime() - start.getTime()) / 1000);
+    if (!Number.isNaN(start.getTime()) && timeoutSecs > 0) {
+      return <SandboxLifespan createdAt={createdAt} timeoutSecs={timeoutSecs} compact={compact} />;
+    }
+  }
+  return (
+    <div
+      data-testid="docker-expiry"
+      className={compact ? "flex items-center justify-between gap-2" : "space-y-0.5"}
+    >
+      <span className="text-muted">Ends</span>
+      <span className="text-body tabular-nums">{formatDate(expiresAt)}</span>
+    </div>
+  );
+}
+
 export default function SandboxesPage() {
-  const { openSnapshot, openT3Links, openHostT3Links } = useDialogs();
+  const { openSnapshot, openT3Links, openSandboxContext, openHostT3Links } = useDialogs();
   const instanceRole = useInstanceRole();
   const { selected: selectedProfile, loaded: profilesLoaded } = useModalProfile();
   const {
@@ -95,8 +192,11 @@ export default function SandboxesPage() {
     sandboxCosts,
     costsLoading,
     costsFetchedAt,
+    factoryCommitStatus,
+    factoryCommitRefreshing,
     terminateSandbox,
     refresh,
+    refreshFactoryCommitStatus,
     refreshCosts,
   } = useInventory();
   const {
@@ -114,10 +214,10 @@ export default function SandboxesPage() {
   const showToast = useNotify();
 
   const filteredSandboxes = useMemo(() => {
-    const active = sandboxes.filter((s) => s.running);
+    const visible = sandboxes.filter((s) => s.running);
     const q = searchQuery.toLowerCase().trim();
-    if (!q) return active;
-    return active.filter(
+    if (!q) return visible;
+    return visible.filter(
       (s) =>
         s.id.toLowerCase().includes(q) ||
         (s.name?.toLowerCase().includes(q) ?? false) ||
@@ -126,9 +226,10 @@ export default function SandboxesPage() {
         (s.device_name?.toLowerCase().includes(q) ?? false),
     );
   }, [sandboxes, searchQuery]);
+  const runningCount = filteredSandboxes.length;
 
   const costSummary = useMemo(
-    () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => sandbox.backend !== "openshell"), sandboxCosts),
+    () => summarizeSandboxCosts(filteredSandboxes.filter((sandbox) => sandbox.running && !isDeviceOrCloudBackend(sandbox)), sandboxCosts),
     [filteredSandboxes, sandboxCosts],
   );
 
@@ -149,10 +250,10 @@ export default function SandboxesPage() {
           <span className="text-muted">
             Running:{" "}
             <span className="font-mono font-semibold text-ink">
-              {filteredSandboxes.length}
+              {runningCount}
             </span>
           </span>
-          {filteredSandboxes.length > 0 && (
+          {runningCount > 0 && (
             <>
               <span className="text-hairline hidden sm:inline">|</span>
               <span className="text-muted">
@@ -173,13 +274,18 @@ export default function SandboxesPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 text-[11px] text-muted">
-          {filteredSandboxes.length > 0 && (
+          {runningCount > 0 && (
             <span className="w-full sm:w-auto">
               Est. compute/memory spend · lags a few min
               {costsFetchedAt ? ` · Updated ${formatDate(costsFetchedAt)}` : ""}
             </span>
           )}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <FactoryCommitLastChecked view={factoryCommitStatus.sandboxes} />
+            <FactoryCommitButton
+              refreshing={factoryCommitRefreshing.sandboxes}
+              onClick={() => void refreshFactoryCommitStatus("sandboxes")}
+            />
             <button
               type="button"
               disabled={sandboxesRefreshing}
@@ -189,7 +295,7 @@ export default function SandboxesPage() {
               <RefreshCw className={`w-3 h-3 ${sandboxesRefreshing ? "animate-spin text-primary" : ""}`} />
               <span>{sandboxesRefreshing ? "Refreshing..." : "Refresh Sandboxes"}</span>
             </button>
-            {filteredSandboxes.length > 0 && (
+            {runningCount > 0 && (
               <button
                 type="button"
                 disabled={costsLoading}
@@ -203,6 +309,7 @@ export default function SandboxesPage() {
           </div>
         </div>
       </div>
+      <FactoryCommitStatusError view={factoryCommitStatus.sandboxes} />
 
       <div className="md:hidden space-y-3">
         {filteredSandboxes.map((sb) => (
@@ -211,21 +318,12 @@ export default function SandboxesPage() {
             className="bg-surface-soft border border-hairline rounded-xl p-4 space-y-3 shadow-2xs"
           >
             <div className="flex items-center justify-between gap-2">
-              {sb.running ? (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/15 text-ink border border-success/40 font-mono">
-                  <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-success animate-pulse" />
-                  RUNNING
-                </span>
-              ) : (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-card text-muted border border-hairline font-mono">
-                  STOPPED
-                  {sb.exit_code !== null && sb.exit_code !== undefined
-                    ? ` (${sb.exit_code})`
-                    : ""}
-                </span>
-              )}
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/15 text-ink border border-success/40 font-mono">
+                <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-success animate-pulse" />
+                RUNNING
+              </span>
               <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary-active border border-primary/25 font-mono truncate max-w-[50%]">
-                {sb.backend === "openshell" ? (sb.device_name || "Trusted Device") : (sb.profile || "default")}
+                <SandboxBackendLabel sandbox={sb} />
               </span>
             </div>
 
@@ -256,8 +354,20 @@ export default function SandboxesPage() {
                   </button>
                 </div>
               </div>
+              <div className="text-body">
+                <FactoryCommitStatus
+                  revision={sb.software_factory_commit ?? sb.features?.software_factory_commit}
+                  view={factoryCommitStatus.sandboxes}
+                />
+              </div>
               <div className="w-full text-body">
-                {sb.running && sb.created_at && sb.timeout_secs ? (
+                {sb.running && sb.backend === "docker" && (sb.expires_at || sb.features?.expires_at) ? (
+                  <DockerExpiry
+                    createdAt={sb.created_at}
+                    expiresAt={sb.expires_at ?? sb.features?.expires_at}
+                    compact
+                  />
+                ) : sb.running && sb.created_at && sb.timeout_secs ? (
                   <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} compact />
                 ) : (
                   <div className="flex items-center justify-between gap-2">
@@ -271,16 +381,12 @@ export default function SandboxesPage() {
               </div>
               <div className="flex items-start justify-between gap-2 text-body">
                 <span className="text-muted flex-shrink-0">Cost</span>
-                {sb.backend === "openshell" ? (
-                  <span className="font-mono text-xs text-muted">Local device</span>
-                ) : (
-                  <SandboxCostDisplay cost={sandboxCosts[sb.id]} loading={costsLoading} />
-                )}
+                <SandboxCostCell sandbox={sb} cost={sandboxCosts[sb.id]} loading={costsLoading} />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">
-              {sb.backend !== "openshell" && (() => {
+              {supportsT3ConnectToggle(sb) && (() => {
                 const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
                 const desired = link?.desired ?? false;
                 const connectBlocked = t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!desired && t3Connect.status !== "signed_in");
@@ -288,17 +394,9 @@ export default function SandboxesPage() {
               })()}
               <button
                 type="button"
-                disabled={!sb.running || !sb.features?.launch_config || sb.backend === "openshell"}
+                disabled={!sb.running || !sb.features?.launch_config || isDeviceOrCloudBackend(sb)}
                 onClick={() => openSnapshot(sb)}
-                title={
-                  sb.backend === "openshell"
-                    ? "OpenShell does not support filesystem snapshots in the initial scope"
-                    : !sb.running
-                      ? "Sandbox is not running"
-                      : !sb.features?.launch_config
-                        ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
-                        : "Capture a filesystem snapshot"
-                }
+                title={snapshotUnavailableReason(sb) ?? "Capture a filesystem snapshot"}
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
               >
                 <Camera className="w-3.5 h-3.5 mr-1.5" />
@@ -307,24 +405,34 @@ export default function SandboxesPage() {
 
               <button
                 type="button"
-                disabled={!sb.running || sb.backend === "openshell"}
+                disabled={!sb.running || isDeviceOrCloudBackend(sb)}
                 onClick={() => void handleCopySsh(sb)}
-                title={sb.backend === "openshell" ? "OpenShell sandboxes are reached through their T3 Pairing URL" : undefined}
+                title={sshUnavailableTitle(sb)}
                 className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-40"
               >
                 Copy SSH
               </button>
 
-              {sb.backend === "openshell" ? (
-                <a
-                  href={sb.t3_pair_url || sb.t3_url || "#"}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  <span>T3Code</span>
-                </a>
+              {usesDirectT3Link(sb) ? (
+                sb.running ? (
+                  <a
+                    href={sb.t3_pair_url || sb.t3_url || "#"}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>T3Code</span>
+                  </a>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 text-primary-active border border-primary/25 text-xs font-medium opacity-40 cursor-not-allowed"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>T3Code</span>
+                  </span>
+                )
               ) : (
                 <button
                   type="button"
@@ -347,6 +455,18 @@ export default function SandboxesPage() {
                 <Power className="w-3.5 h-3.5 mr-1" />
                 Terminate
               </button>
+
+              {supportsSandboxContext(sb) && (
+                <button
+                  type="button"
+                  onClick={() => openSandboxContext(sb)}
+                  title="View the Workstation Context this sandbox holds"
+                  className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  View context
+                </button>
+              )}
             </div>
           </div>
         ))}
@@ -373,6 +493,9 @@ export default function SandboxesPage() {
                   Instance / App Name
                 </th>
                 <th scope="col" className="px-6 py-4">
+                  Factory Commit
+                </th>
+                <th scope="col" className="px-6 py-4">
                   Sandbox ID
                 </th>
                 <th scope="col" className="px-6 py-4">
@@ -390,24 +513,15 @@ export default function SandboxesPage() {
               {filteredSandboxes.map((sb) => (
                 <tr key={sb.id} className="hover:bg-surface-soft/70 transition-colors">
                   <td className="px-6 py-4 whitespace-nowrap">
-                    {sb.running ? (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/15 text-ink border border-success/40">
-                        <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-success animate-pulse" />
-                        RUNNING
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-card text-muted border border-hairline">
-                        STOPPED
-                        {sb.exit_code !== null && sb.exit_code !== undefined
-                          ? ` (${sb.exit_code})`
-                          : ""}
-                      </span>
-                    )}
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-success/15 text-ink border border-success/40">
+                      <span className="w-1.5 h-1.5 mr-1.5 rounded-full bg-success animate-pulse" />
+                      RUNNING
+                    </span>
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary-active border border-primary/25">
-                      {sb.backend === "openshell" ? (sb.device_name || "Trusted Device") : (sb.profile || "default")}
+                      <SandboxBackendLabel sandbox={sb} />
                     </span>
                   </td>
 
@@ -416,6 +530,13 @@ export default function SandboxesPage() {
                     <div className="text-xs text-muted">
                       {sb.app_name || "default-app"}
                     </div>
+                  </td>
+
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <FactoryCommitStatus
+                      revision={sb.software_factory_commit ?? sb.features?.software_factory_commit}
+                      view={factoryCommitStatus.sandboxes}
+                    />
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-body">
@@ -436,7 +557,9 @@ export default function SandboxesPage() {
                   </td>
 
                   <td className="px-6 py-4 font-sans text-xs text-body">
-                    {sb.running && sb.created_at && sb.timeout_secs ? (
+                    {sb.running && sb.backend === "docker" && (sb.expires_at || sb.features?.expires_at) ? (
+                      <DockerExpiry createdAt={sb.created_at} expiresAt={sb.expires_at ?? sb.features?.expires_at} />
+                    ) : sb.running && sb.created_at && sb.timeout_secs ? (
                       <SandboxLifespan createdAt={sb.created_at} timeoutSecs={sb.timeout_secs} />
                     ) : (
                       <>
@@ -447,32 +570,20 @@ export default function SandboxesPage() {
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right">
-                    {sb.backend === "openshell" ? (
-                      <span className="font-mono text-xs text-muted">Local device</span>
-                    ) : (
-                      <SandboxCostDisplay cost={sandboxCosts[sb.id]} loading={costsLoading} />
-                    )}
+                    <SandboxCostCell sandbox={sb} cost={sandboxCosts[sb.id]} loading={costsLoading} />
                   </td>
 
                   <td className="px-6 py-4 whitespace-nowrap text-right font-sans space-x-2">
-                    {sb.backend !== "openshell" && (() => {
+                    {supportsT3ConnectToggle(sb) && (() => {
                       const link = t3Connect.links.find((item) => item.sandbox_id === sb.id);
                       const disabled = !sb.running || t3ConnectBusy || t3ConnectBusyLinks.includes(sb.id) || (!(link?.desired ?? false) && t3Connect.status !== "signed_in");
                       return <div className="inline-flex items-center gap-1.5"><T3ConnectSandboxControl sandboxId={sb.id} status={link?.status ?? "unlinked"} desired={link?.desired ?? false} disabled={disabled} message={link?.status === "capacity" || link?.status === "error" ? link.error || (link.status === "capacity" ? "Account machine limit reached. Remove an unused host or check account eligibility." : "Connect link failed.") : null} onChange={(enabled) => void setSandboxLink(sb.id, enabled, sb.profile)} />{(link?.status === "capacity" || link?.status === "error") && <button type="button" disabled={disabled || t3Connect.status !== "signed_in"} onClick={() => void setSandboxLink(sb.id, true, sb.profile)} className="text-xs text-warning underline disabled:opacity-50">Retry</button>}</div>;
                     })()}
                     <button
                       type="button"
-                      disabled={!sb.running || !sb.features?.launch_config || sb.backend === "openshell"}
+                      disabled={!sb.running || !sb.features?.launch_config || isDeviceOrCloudBackend(sb)}
                       onClick={() => openSnapshot(sb)}
-                      title={
-                        sb.backend === "openshell"
-                          ? "OpenShell does not support filesystem snapshots in the initial scope"
-                          : !sb.running
-                            ? "Sandbox is not running"
-                            : !sb.features?.launch_config
-                              ? "Snapshot unavailable: sandbox lacks a recorded launch configuration (relaunch to enable snapshots)"
-                              : "Capture a filesystem snapshot"
-                      }
+                      title={snapshotUnavailableReason(sb) ?? "Capture a filesystem snapshot"}
                       className="inline-flex items-center px-3 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                     >
                       <Camera className="w-3.5 h-3.5 mr-1" />
@@ -481,29 +592,37 @@ export default function SandboxesPage() {
 
                     <button
                       type="button"
-                      disabled={!sb.running || sb.backend === "openshell"}
+                      disabled={!sb.running || isDeviceOrCloudBackend(sb)}
                       onClick={() => void handleCopySsh(sb)}
                       title={
-                        sb.backend === "openshell"
-                          ? "OpenShell sandboxes are reached through their T3 Pairing URL"
-                          : sb.ssh_config
+                        sshUnavailableTitle(sb)
+                          ?? (sb.ssh_config
                             ? "Copy ~/.ssh/config snippet"
-                            : "Copy SSH command"
+                            : "Copy SSH command")
                       }
                       className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-surface-soft hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-40"
                     >
                       SSH
                     </button>
 
-                    {sb.backend === "openshell" ? (
-                      <a
-                        href={sb.t3_pair_url || sb.t3_url || "#"}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={`inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
-                      >
-                        T3Code
-                      </a>
+                    {usesDirectT3Link(sb) ? (
+                      sb.running ? (
+                        <a
+                          href={sb.t3_pair_url || sb.t3_url || "#"}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={`inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors ${sb.t3_pair_url || sb.t3_url ? "" : "pointer-events-none opacity-40"}`}
+                        >
+                          T3Code
+                        </a>
+                      ) : (
+                        <span
+                          aria-disabled="true"
+                          className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 text-primary-active border border-primary/25 text-xs font-medium opacity-40 cursor-not-allowed"
+                        >
+                          T3Code
+                        </span>
+                      )
                     ) : (
                       <button
                         type="button"
@@ -513,6 +632,17 @@ export default function SandboxesPage() {
                         className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary-active border border-primary/25 text-xs font-medium transition-colors disabled:opacity-40"
                       >
                         T3Code
+                      </button>
+                    )}
+
+                    {supportsSandboxContext(sb) && (
+                      <button
+                        type="button"
+                        onClick={() => openSandboxContext(sb)}
+                        title="View the Workstation Context this sandbox holds"
+                        className="inline-flex items-center px-2.5 py-1.5 rounded-md bg-canvas hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors"
+                      >
+                        View context
                       </button>
                     )}
 
@@ -531,7 +661,7 @@ export default function SandboxesPage() {
               {filteredSandboxes.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-6 py-12 text-center text-muted font-sans"
                   >
                     No matching sandboxes found in selected workspace profile.

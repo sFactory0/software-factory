@@ -2,6 +2,8 @@
 
 **Status**: Accepted; implemented on 2026-12-12 (builds on [ADR 0150](0150-launch-options-are-declared-once.md), [ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md), [ADR 0175](0175-factory-db-has-one-owner.md), and [ADR 0186](0186-trusted-devices-reach-the-factory-host-and-github.md); amends [ADR 0162](0162-the-sandbox-image-is-declared-in-one-manifest.md) and broadens the glossary's **Development Sandbox**; applies principles 1, 8, and 12 of `VISION.md`; decision 4's device-side Docker build is now built once in CI and pulled by digest, its two builders are replaced by the one published environment image of [ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md), and decision 5's private-repository limitation is replaced by the Factory-owned GitHub App access of [ADR 0202](0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md), amended on 2026-12-13; **amended by** [ADR 0206](0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md), which gives the sandbox its own Provider attachments without inheriting the Device's credentials).
 
+**Amended by**: [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md) (factory-repository delivery on every Sandbox Backend).
+
 The factory now runs agents in five materially different places: Modal gVisor Sandboxes, Modal VM Sandboxes, Trusted Devices, the Factory Host, and — new here — OpenShell sandboxes on a Trusted Device. An agent could see only `SANDBOX_NAME`, so it could not tell a Trusted Device from an OpenShell sandbox inside that device, nor a sandbox's access from the parent device's access. At the same time, the factory's toolset existed only as Modal image calls, so a local sandbox could not reuse the pinned packages, tools, skills, and optional layers.
 
 ## Decisions
@@ -40,3 +42,11 @@ The factory now runs agents in five materially different places: Modal gVisor Sa
 Decision 4's "one Image Manifest, two builders" is replaced by [ADR 0201](0201-one-published-environment-image-for-all-development-sandboxes.md): one generated Dockerfile is published as the shared environment image, Modal pulls the same digest, and OpenShell's policy runs that image as uid 1000 from its `/sandbox` home. There is no separate OpenShell image and no device build.
 
 Decision 5's "access is not inherited" remains. [ADR 0202](0202-development-sandboxes-read-one-repository-through-a-factory-github-app.md) gives the sandbox a launch-scoped capability for exactly one repository instead of the Device's GitHub credential. The consequence below that a private-repository OpenShell launch is a known limitation is replaced by that access; the Device's own credential still never enters the sandbox.
+
+## Amendment (2026-12-14): the Factory Host connection in a factory-repository sandbox
+
+Decision 5's "Factory Host credentials never enter it" holds for project and standalone sandboxes and is superseded for one case by [ADR 0194](0194-sandbox-access-is-repository-scoped.md): a launch for the full factory repository receives the saved Factory Host SSH connection. The Modal launch declares that access from the set it actually delivers, so a factory-repository sandbox reports `factory_host: available` and every other Modal sandbox reports `factory_host: none`. The Access line therefore names what the sandbox can reach instead of GitHub alone; a stored credential the launch did not deliver is still not implied.
+
+## Amendment (2026-12-18): the connection reaches Docker Cloud and OpenShell too
+
+[ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md) extends that single case to every Sandbox Backend: Docker Cloud and OpenShell launches for the full factory repository receive the saved Factory Host Connection and mark `FACTORY_REPOSITORY_SANDBOX=1`, and their Workstation Context also reports `factory_host: available` only when the connection was delivered. Project and standalone launches on every backend still report `factory_host: none`.

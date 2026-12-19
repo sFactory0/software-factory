@@ -217,3 +217,26 @@ def test_device_route_rejects_oversized_bodies(app):
 def _replace(state, row):
     state.devices = [row if item.id == row.id else item for item in state.devices]
     return state
+
+
+def test_device_token_route_requires_bound_client_token_and_returns_no_store_json(app, monkeypatch):
+    from sandbox.trusted_devices import _token
+
+    captured = {}
+
+    def fake_device_token(store, device_id, token):
+        captured["call"] = (device_id, token)
+        return {"token": "ghs_device_runtime", "expires_at": "2099-01-01T00:00:00Z"}
+
+    monkeypatch.setattr(_token, "device_token", fake_device_token)
+    with TestClient(app) as http:
+        assert http.post("/api/device-access/device-token", data={"device_id": "a" * 32}).status_code == 401
+        response = http.post(
+            "/api/device-access/device-token",
+            headers={"Authorization": "Bearer device-client-token"},
+            data={"device_id": "a" * 32},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["token"] == "ghs_device_runtime"
+        assert response.headers["cache-control"] == "no-store"
+        assert captured["call"] == ("a" * 32, "device-client-token")

@@ -50,7 +50,7 @@ def test_the_overlay_is_written_beside_the_project_files_on_the_host_and_not_int
 
 def test_a_redeploy_rewrites_an_overlay_that_was_edited_or_deleted_on_the_host(apps):
     local = apps.project("demo")
-    deploy_app(apps.request(local), repo_root=apps.factory)
+    apps.seed(local)
     overlay = apps.remote_base / "demo" / HOST_OVERLAY_NAME
     overlay.write_text("services: {}\n")
     deploy_app(apps.request(local, skip_migrate=True), repo_root=apps.factory)
@@ -70,7 +70,7 @@ def test_the_readiness_failure_reads_the_logs_with_the_overlay(apps):
 
 def test_a_teardown_of_an_app_deployed_before_the_overlay_existed_writes_it_before_down(apps):
     local = apps.project("demo")
-    deploy_app(apps.request(local), repo_root=apps.factory)
+    apps.seed(local)
     overlay = apps.remote_base / "demo" / HOST_OVERLAY_NAME
     overlay.unlink()
     result = teardown_app(apps.request(local), repo_root=apps.factory)

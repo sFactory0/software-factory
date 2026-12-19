@@ -1,7 +1,6 @@
-"""Shared Factory Host Antigravity accounts and native Google login."""
+"""The Antigravity Provider: its native Google login flow, and host-side access to its one Shared Sign-in per card."""
 
-from ._routes import router
-from ._service import AccountService, recover_interrupted_logins
-from ._consumers import profiles as host_profiles
+from ._flow import FLOW, AntigravityFlow, recover_interrupted_logins
+from ._host import refresh_for_host
 
-__all__ = ["AccountService", "host_profiles", "recover_interrupted_logins", "router"]
+__all__ = ["FLOW", "AntigravityFlow", "recover_interrupted_logins", "refresh_for_host"]

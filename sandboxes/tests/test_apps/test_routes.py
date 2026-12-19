@@ -18,7 +18,17 @@ from sandbox.apps import (
     set_coordinator_factory,
     set_launch_dispatcher,
 )
+from sandbox.sign_ins import SignIns
 from sandbox.web import app as web_app
+
+SIGN_IN_FILES = {
+    "codex": {"auth.json": b'{"tokens":{"access_token":"synthetic-codex"}}'},
+    "claude": {
+        ".credentials.json": b'{"claudeAiOauth":{"accessToken":"synthetic-claude"}}',
+        ".claude.json": b'{"oauthAccount":{"emailAddress":"synthetic"}}',
+    },
+    "opencode": {"key": b"sk-go-synthetic-key"},
+}
 
 
 class TestAppRoutes(unittest.TestCase):
@@ -100,7 +110,9 @@ class TestAppRoutes(unittest.TestCase):
         self.assertEqual(self.client.get("/api/launches/req_missing").status_code, 404)
 
     def test_configured_claude_is_selectable_without_changing_builder_default(self):
-        self.coordinator.env = {"CLAUDE_PROFILE_VOLUME_PREFIX": "claude-profiles"}
+        signs = SignIns(self.store.database)
+        card = signs.create_account("claude", "Claude")
+        signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES["claude"], identity="claude@example.test")
         models = self.client.get("/api/models").json()
         claude = next(model for model in models if model["provider"] == "claudeAgent")
         self.assertEqual(claude["label"], "Claude Code · Default")
@@ -111,6 +123,22 @@ class TestAppRoutes(unittest.TestCase):
         app = self.store.get_app(response.json()["app_id"])
         self.assertEqual(app.provider, "claudeAgent")
         self.assertEqual(app.model, claude["model"])
+
+    def test_other_builder_providers_are_listed_only_while_their_sign_in_is_eligible(self):
+        signs = SignIns(self.store.database)
+        sign_in_ids = {}
+        for provider, name in (("codex", "Codex"), ("claude", "Claude"), ("opencode", "OpenCode")):
+            card = signs.create_account(provider, name)
+            sign_in_ids[provider] = card["sign_ins"][0]["id"]
+            signs.set_credentials(sign_in_ids[provider], SIGN_IN_FILES[provider], identity=f"{provider}@example.test")
+
+        offered = {model["provider"] for model in self.client.get("/api/models").json()}
+        self.assertEqual(offered, {"antigravity", "codex", "claudeAgent", "opencode"})
+
+        for sign_in_id in sign_in_ids.values():
+            signs.mark_sign_in_required(sign_in_id)
+        offered = {model["provider"] for model in self.client.get("/api/models").json()}
+        self.assertEqual(offered, {"antigravity"})  # the default and manual-sign-in provider stays listed
 
     def test_open_stopped_relaunch_and_delete_routes(self):
         app_rec = FactoryAppRecord(

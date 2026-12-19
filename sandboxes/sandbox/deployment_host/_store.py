@@ -9,7 +9,7 @@ import sqlite3
 import uuid
 from typing import Any
 
-from sandbox.deployments._kinds import DEPLOY_KINDS, kind as declared_kind
+from sandbox.deployments._kinds import DEPLOY_KINDS, conflicting_kinds, kind as declared_kind
 from ._jobs import HostJobs
 from ._sqlite import database_path, initialize, connect
 from ._models import MODELS
@@ -54,7 +54,8 @@ class DeploymentStore:
         model = MODELS[row["kind"]].model_validate(data)
         return DeploymentRecord(model.model_dump())
 
-    def enqueue(self, kind: str, commit: str | None = None, config_id: str | None = None) -> DeploymentRecord:
+    def enqueue(self, kind: str, commit: str | None = None, config_id: str | None = None, *,
+                with_testing_worker: bool = False) -> DeploymentRecord:
         if kind not in KINDS:
             raise ValueError(f"Unknown deployment kind: {kind}")
         now, identity = _now(), f"{KINDS[kind]}-{uuid.uuid4().hex[:12]}"
@@ -69,7 +70,7 @@ class DeploymentStore:
             if owner and (kind != "docs" or owner == "deployment-backend-upgrade"):
                 db.rollback()
                 raise RuntimeError(f"Maintenance is owned by deployment {owner}.")
-            conflicts = ("dashboard", "resources") if kind in ("dashboard", "resources") else ("docs",)
+            conflicts = conflicting_kinds(kind)
             marks = ",".join("?" for _ in conflicts)
             blocked = db.execute(
                 f"SELECT id,status,recovery_required FROM jobs WHERE kind IN ({marks}) AND (status NOT IN ('ready','failed','partial') OR recovery_required=1) LIMIT 1",
@@ -86,7 +87,9 @@ class DeploymentStore:
                                control_plane_url=None, target_url=None)
             if kind == "docs":
                 payload.update(project_name=None, branch=None, target_url=None)
-            payload.update(commit_short=None, target_url=None, config_secret=config_id)
+            if kind == "staging":
+                payload.update(with_testing_worker=with_testing_worker)
+            payload.update(commit_short=commit[:7] if commit else None, target_url=None, config_secret=config_id)
             payload.update(commit=commit)
             db.execute("INSERT INTO jobs(kind,id,status,created_at,updated_at,config_id,commit_hash,payload) VALUES(?,?, 'queued',?,?,?,?,?)",
                        (kind, identity, now, now, config_id, commit, json.dumps(payload)))
@@ -162,7 +165,7 @@ class DeploymentStore:
             if enabled != "true":
                 db.rollback()
                 return False
-            conflicts = ("dashboard", "resources") if kind in ("dashboard", "resources") else ("docs",)
+            conflicts = conflicting_kinds(kind)
             marks = ",".join("?" for _ in conflicts)
             busy = db.execute(
                 f"SELECT 1 FROM jobs WHERE kind IN ({marks}) AND (status NOT IN ('ready','failed','partial') OR recovery_required=1) AND id<>? LIMIT 1",
@@ -281,6 +284,14 @@ class DeploymentStore:
     def set_submissions(self, enabled: bool): self._set_control("submissions", str(bool(enabled)).lower())
     def activate_config(self, config_id: str): self._set_control("active_config", config_id)
 
+    def read_control(self, key: str) -> str | None:
+        with connect(self.db_path) as db:
+            row = db.execute("SELECT value FROM control WHERE key=?", (key,)).fetchone()
+        return (row[0] or None) if row else None
+
+    def write_control(self, key: str, value: str) -> None:
+        self._set_control(key, value)
+
     def close_admission(self, owner):
         with connect(self.db_path) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -316,4 +327,7 @@ class DeploymentStore:
         new = jobs.create(control_plane_url=old.control_plane_url)
         return jobs.update(new.deploy_id, commit=old.commit, config_id=old.config_id,
             commit_short=old.commit_short, backend_verified=True, dashboard_only=True,
-            config_secret=old.config_secret, retry_of=old.deploy_id)
+            config_secret=old.config_secret, retry_of=old.deploy_id,
+            phase_timings=[p.model_dump() if hasattr(p, "model_dump") else dict(p) for p in old.phase_timings],
+            component_outcomes=[o.model_dump() if hasattr(o, "model_dump") else dict(o) for o in old.component_outcomes],
+            artifacts=[a.model_dump() if hasattr(a, "model_dump") else dict(a) for a in old.artifacts])

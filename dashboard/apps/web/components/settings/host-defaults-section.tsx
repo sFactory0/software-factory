@@ -4,11 +4,17 @@ import { useState } from "react";
 import type { HostConfigItem } from "@dashboard/types";
 import { Loader2 } from "lucide-react";
 import { useHostConfig } from "@/hooks/use-dashboard";
-import { CONNECTION_SETTING_KEYS } from "@/lib/dashboard/connections";
 import { formatDate } from "@/lib/format";
 import { SettingsSection } from "./section-nav";
-import { settingsSectionMeta } from "./sections";
+import { settingsSectionMeta, type SettingsPanelProps } from "./sections";
 import { useOptionalSettingsDrafts } from "./settings-drafts";
+import {
+  HOST_DEFAULT_HELP,
+  SANDBOX_TYPE_LABELS,
+  hostDefaultRows,
+  hostSettingElementId,
+  sandboxResourceRows,
+} from "./host-defaults-model";
 
 export const HOST_DEFAULTS_SECTION_ID = "settings-host-defaults";
 
@@ -16,20 +22,6 @@ const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
 const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
-
-const HELP: Record<string, { description: string; placeholder: string }> = {
-  git_name: { description: "The author name on commits made in newly launched sandboxes.", placeholder: "Ada Lovelace" },
-  git_email: { description: "The author email on commits made in newly launched sandboxes.", placeholder: "ada@example.com" },
-  timezone: {
-    description: "The IANA timezone newly launched sandboxes run in. Until one is saved they run in UTC.",
-    placeholder: "Europe/Berlin",
-  },
-  ssh_public_key: {
-    description:
-      "The public key sandboxes accept for SSH. Without one saved, sandboxes accept the repository's built-in key.",
-    placeholder: "ssh-ed25519 AAAA… you@laptop",
-  },
-};
 
 const SOURCE_LABELS = { imported: "Imported from the environment", saved: "Saved", default: "Built-in default" } as const;
 
@@ -45,8 +37,8 @@ function SettingRow({ item }: { item: HostConfigItem }) {
   const [localDraft, setLocalDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "remove" | null>(null);
   const [error, setError] = useState("");
-  const help = HELP[item.key];
-  const id = `settings-host-${item.key}`;
+  const help = HOST_DEFAULT_HELP[item.key];
+  const id = hostSettingElementId(item.key);
   const proposed = hostConfig.proposal(item.key);
   const draft = drafts ? (item.key in drafts.hostValues ? drafts.hostValues[item.key] : null) : localDraft;
   const setDraft = (value: string | null) =>
@@ -55,6 +47,7 @@ function SettingRow({ item }: { item: HostConfigItem }) {
   const dirty = shown.trim() !== "" && shown.trim() !== (item.value ?? "");
   const removable = item.source === "saved" || item.source === "imported";
   const multiline = item.type === "ssh-public-key";
+  const numeric = item.type === "cpu-count" || item.type === "memory-gib";
   const Input = multiline ? "textarea" : "input";
 
   async function run(action: "save" | "remove") {
@@ -72,16 +65,27 @@ function SettingRow({ item }: { item: HostConfigItem }) {
         {item.label}
       </label>
       {help && <p className="text-xs text-muted">{help.description}</p>}
-      <Input
-        id={id}
-        className={`${field} ${multiline ? "font-mono resize-y min-h-[4.5rem]" : ""}`}
-        value={shown}
-        placeholder={help?.placeholder}
-        spellCheck={false}
-        autoComplete="off"
-        {...(multiline ? { rows: 3 } : {})}
-        onChange={(e: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => setDraft(e.target.value)}
-      />
+      {item.type === "sandbox-size" ? (
+        <select id={id} className={field} value={shown} onChange={(e) => setDraft(e.target.value)}>
+          {(item.options ?? []).map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <Input
+          id={id}
+          className={`${field} ${multiline ? "font-mono resize-y min-h-[4.5rem]" : ""}`}
+          value={shown}
+          placeholder={help?.placeholder}
+          spellCheck={false}
+          autoComplete="off"
+          {...(multiline ? { rows: 3 } : {})}
+          {...(numeric ? { type: "number", inputMode: "numeric", min: 1, step: 1 } : {})}
+          onChange={(e: React.ChangeEvent<HTMLInputElement & HTMLTextAreaElement>) => setDraft(e.target.value)}
+        />
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <button
           type="button"
@@ -122,9 +126,10 @@ function SettingRow({ item }: { item: HostConfigItem }) {
  * Host Configuration defaults (ADR 0130, decision 3; ADR 0145): git identity, timezone, and the
  * sandbox SSH public key. Each value saves on its own.
  */
-export function HostDefaultsSection() {
+export function HostDefaultsSection({ params, setParam }: SettingsPanelProps = {}) {
   const { settings, status, load } = useHostConfig();
   const meta = settingsSectionMeta("host-defaults");
+  const sandboxItems = sandboxResourceRows(settings);
   return (
     <SettingsSection
       id={HOST_DEFAULTS_SECTION_ID}
@@ -147,15 +152,72 @@ export function HostDefaultsSection() {
           </div>
         )}
         {status === "ready" && (
-          <ul className="space-y-5" aria-label="Host defaults">
-            {settings
-              .filter((item) => (item.section ?? "general") === "general" && !CONNECTION_SETTING_KEYS.includes(item.key))
-              .map((item) => (
+          <>
+            <ul className="space-y-5" aria-label="Host defaults">
+              {hostDefaultRows(settings).map((item) => (
                 <SettingRow key={item.key} item={item} />
               ))}
-          </ul>
+            </ul>
+            {sandboxItems.length > 0 && (
+              <SandboxResources
+                items={sandboxItems}
+                selected={params?.sandbox}
+                onSelect={(type) => setParam?.("sandbox", type)}
+              />
+            )}
+          </>
         )}
       </div>
     </SettingsSection>
+  );
+}
+
+/**
+ * Sandbox resources (ADR 0148): one dropdown chooses the sandbox type, and its limits are edited in place. Each value
+ * saves on its own, like every Host Default, and applies to that type's next launch, including a snapshot restore.
+ */
+function SandboxResources({
+  items,
+  selected,
+  onSelect,
+}: {
+  items: HostConfigItem[];
+  /** The sandbox type the URL's `sandbox` parameter names; the first type when it is absent or unknown. */
+  selected?: string;
+  onSelect?: (type: string) => void;
+}) {
+  const types = [...new Set(items.map((item) => item.sandbox_type ?? ""))];
+  const current = selected && types.includes(selected) ? selected : types[0];
+  return (
+    <div id="settings-host-sandbox-resources" className="space-y-4 border-t border-hairline pt-5">
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold text-ink">Sandbox resources</h3>
+        <p className="text-xs text-muted">
+          CPU and memory limits for each sandbox type. Running sandboxes keep what they started with.
+        </p>
+      </div>
+      <label htmlFor="sandbox-resource-type" className="block text-sm font-semibold text-ink">
+        Sandbox type
+      </label>
+      <select
+        id="sandbox-resource-type"
+        className={field}
+        value={current}
+        onChange={(e) => onSelect?.(e.target.value)}
+      >
+        {types.map((type) => (
+          <option key={type} value={type}>
+            {SANDBOX_TYPE_LABELS[type] ?? type}
+          </option>
+        ))}
+      </select>
+      <ul className="space-y-5" aria-label="Sandbox resources for the selected type">
+        {items
+          .filter((item) => item.sandbox_type === current)
+          .map((item) => (
+            <SettingRow key={item.key} item={item} />
+          ))}
+      </ul>
+    </div>
   );
 }

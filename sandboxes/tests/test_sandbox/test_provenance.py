@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 from sandbox.provenance import (
     resolve_host_git_identity,
     resolve_host_software_factory_provenance,
+    resolve_launch_repository,
 )
 
 
@@ -207,6 +208,23 @@ class TestSoftwareFactoryProvenanceResolution(unittest.TestCase):
             self.assertEqual(prov["SOFTWARE_FACTORY_COMMIT_SHORT"], "unknown")
             self.assertEqual(prov["SOFTWARE_FACTORY_REF"], "unknown")
             self.assertEqual(prov["SOFTWARE_FACTORY_DIRTY"], "0")
+
+
+class TestLaunchRepositoryResolution(unittest.TestCase):
+    def test_bare_repository_on_host_names_the_github_organization_connection(self):
+        with self.assertRaises(ValueError) as caught:
+            resolve_launch_repository("software-factory", default_org=None, on_factory_host=True)
+        message = str(caught.exception)
+        self.assertIn("no GitHub organization is connected", message)
+        self.assertIn("connect a GitHub Organization in Factory Settings → Connections", message)
+        self.assertNotIn("GH_ORG_NAME", message)
+
+    def test_bare_repository_off_host_keeps_the_gh_org_name_guidance(self):
+        with self.assertRaises(ValueError) as caught:
+            resolve_launch_repository("software-factory", default_org=None)
+        message = str(caught.exception)
+        self.assertIn("GH_ORG_NAME is not set", message)
+        self.assertNotIn("GitHub Organization", message)
 
 
 if __name__ == "__main__":

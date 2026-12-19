@@ -1,38 +1,124 @@
 #!/usr/bin/env node
-// The developer check entry point (ADR 0187). Run from the repository root:
-//   pnpm check                  complete: every required automated check, each once
-//   pnpm check <subsystem>...   focused: the named subsystem's checks
-//   pnpm check --list          the declared checks, their coverage and prerequisite state (runs nothing)
+// The developer check entry point (ADR 0187, amended for affected selection). Run from the repository root:
+//   pnpm check                        affected: the checks and test files the changed files reach
+//   pnpm check --all                  complete: every check, each run once
+//   pnpm check --regular              affected regular-tier checks only
+//   pnpm check --on-demand            affected on-demand checks only
+//   pnpm check --on-demand <name>...  the named on-demand checks or subsystems, in full
+//   pnpm check <name>...              focused: the named subsystems or check ids, both tiers, in full
+//   pnpm check --list                 the declared checks, their tier, and what the current change selects (runs nothing)
+import os from "node:os";
 import {fileURLToPath} from "node:url";
 import path from "node:path";
-import {developerChecks, PREREQUISITES, SUBSYSTEMS} from "./checks/registry.mjs";
+import {DECLARED_READS, developerChecks, PREREQUISITES, SUBSYSTEMS} from "./checks/registry.mjs";
 import {defaultProbes, prerequisiteCache, unmetPrerequisites} from "./checks/prerequisites.mjs";
-import {formatResult, runChecks, selectChecks, UnknownSubsystemError, verdictFor} from "./checks/runner.mjs";
+import {changedFiles, defaultBase, selectAffected} from "./checks/selection.mjs";
+import {formatResult, runChecks, selectChecks, tierSummary, UnknownSubsystemError, verdictFor} from "./checks/runner.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE_EXIT = 64;
+const FAILED_TO_RUN_EXIT = 1;
 
-const usage = `Usage: pnpm check [--list | --help | <subsystem>...]
+const usage = `Usage: pnpm check [--all] [--regular] [--on-demand] [--jobs N] [--base REF] [<subsystem or check id>...]
+       pnpm check --list | --help
 
-  pnpm check                 Complete run: every required automated check, each run once.
-                             Checks whose tests another check already runs show as COVERED.
-  pnpm check <subsystem>...  Focused run of the named subsystems: ${Object.keys(SUBSYSTEMS).join(", ")}.
-  pnpm check --list          Show the declared checks, what covers them, and whether their prerequisites are present.
+  pnpm check                      Affected run: checks and test files the branch's changes reach (against --base, default origin/main).
+  pnpm check --all                Complete run: every check, each run once.
+  pnpm check --regular            Affected regular-tier checks only.
+  pnpm check --on-demand          Affected on-demand checks only.
+  pnpm check --on-demand NAME     The named on-demand checks or subsystems, whether or not the change touched them.
+  pnpm check --regular --on-demand  Affected regular and on-demand checks (the same as pnpm check).
+  pnpm check SUBSYSTEM|CHECK      Focused: the named subsystems or check ids, both tiers, in full.
+  pnpm check --list               The declared checks, their tier and paths, and which the current change selects.
+  --jobs N                        Checks that run at once (default: the CPU count, at most 4).
+  --base REF                      Branch base for affected selection (default: origin/main).
 
+Subsystems: ${Object.keys(SUBSYSTEMS).join(", ")}.
 Exit status: 0 passed, 1 failed, 2 incomplete (a prerequisite is missing or tests were skipped), 64 usage.
 Logs of each check are written to .cache/checks/.`;
 
 const out = (line = "") => process.stdout.write(`${line}\n`);
 
-function listChecks(checks) {
+/** Reads the flags and names. Returns {error} for a usage problem. */
+export function parseArguments(argv) {
+  const options = {all: false, regular: false, onDemand: false, list: false, jobs: null, base: null};
+  const names = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--all") options.all = true;
+    else if (arg === "--regular") options.regular = true;
+    else if (arg === "--on-demand") options.onDemand = true;
+    else if (arg === "--list") options.list = true;
+    else if (arg === "--jobs" || arg === "--base") {
+      const value = argv[index + 1];
+      if (value === undefined || value.startsWith("-")) return {error: `${arg} needs a value.`};
+      if (arg === "--base") options.base = value;
+      else {
+        const jobs = Number(value);
+        if (!Number.isInteger(jobs) || jobs < 1) return {error: `--jobs needs a whole number of at least 1, not ${value}.`};
+        options.jobs = jobs;
+      }
+      index += 1;
+    } else if (arg.startsWith("-")) return {error: `Unknown option ${arg}.`};
+    else names.push(arg);
+  }
+  return {options, names};
+}
+
+/** The tiers a run includes, or null for every tier. */
+export function tiersFor({regular, onDemand}) {
+  if (!regular && !onDemand) return null;
+  return [...(regular ? ["regular"] : []), ...(onDemand ? ["ondemand"] : [])];
+}
+
+/** The selection explanation printed at the start of an affected run. */
+export function describeAffectedSelection(files, base, plan, selected, checks) {
+  if (files.length === 0) return [`Affected selection: no changed files against ${base}; no checks selected.`];
+  const lines = [`Affected selection: ${selected.length} of ${checks.length} checks for ${files.length} changed file${files.length === 1 ? "" : "s"} against ${base}.`];
+  for (const check of selected) {
+    const detail = plan.details.get(check.id);
+    if (!detail) continue;
+    if (detail.full) {
+      const reasons = detail.reasons.slice(0, 2).join("; ");
+      const more = detail.reasons.length > 2 ? ` (+${detail.reasons.length - 2} more)` : "";
+      lines.push(`  ${check.id.padEnd(30)} run whole: ${reasons}${more}`);
+    } else {
+      lines.push(`  ${check.id.padEnd(30)} selected ${detail.tests.length} test file${detail.tests.length === 1 ? "" : "s"}:`);
+      const reasons = [...detail.testReasons.values()];
+      for (const reason of reasons.slice(0, 2)) lines.push(`      ${reason}`);
+      if (reasons.length > 2) lines.push(`      (+${reasons.length - 2} more test file${reasons.length - 2 === 1 ? "" : "s"})`);
+    }
+  }
+  if (plan.shared.length) lines.push(`  shared change (${plan.shared.join(", ")}): every check runs in full.`);
+  if (plan.widened.length) {
+    lines.push("  widened selection:");
+    for (const item of plan.widened) lines.push(`      ${item.reason}`);
+  }
+  if (plan.unowned.length) lines.push(`  not owned by any subsystem: ${plan.unowned.join(", ")}`);
+  return lines;
+}
+
+function listChecks(checks, {plan}) {
   const cache = prerequisiteCache(defaultProbes(repoRoot));
   out("Declared checks");
   for (const check of checks) {
     const missing = unmetPrerequisites(check, cache, repoRoot);
     const state = missing.length ? `missing ${missing.map((item) => item.key).join(", ")}` : "prerequisites present";
-    const covered = check.coveredBy ? `  (complete runs skip it: covered by ${check.coveredBy})` : "";
-    out(`  ${check.id.padEnd(32)} ${state}${covered}`);
+    const tier = check.tier === "regular" ? "regular  " : "on-demand";
+    let note = "";
+    if (check.coveredBy) note = `  (complete runs skip it: covered by ${check.coveredBy})`;
+    if (plan) {
+      const detail = plan.details.get(check.id);
+      const selection = detail ? (detail.full ? "  (the current change selects it in full)" : `  (the current change selects ${detail.tests.length} test file${detail.tests.length === 1 ? "" : "s"})`) : "  (the current change does not select it)";
+      note += selection;
+    }
+    out(`  ${check.id.padEnd(30)} ${tier} ${state}${note}`);
     out(`      ${check.label}`);
+    if (check.unitTests) {
+      const suite = check.unitTests.kind === "node" ? "node --test files" : check.unitTests.marker ? `pytest @${check.unitTests.marker}` : "pytest regular";
+      out(`      unit tests: ${suite}`);
+    }
+    if (check.paths) out(`      paths: ${check.paths.join(", ")}`);
   }
   out("");
   out("Prerequisites");
@@ -44,20 +130,50 @@ async function main(argv) {
     out(usage);
     return 0;
   }
-  const flags = argv.filter((arg) => arg.startsWith("-"));
-  if (flags.some((flag) => flag !== "--list")) {
-    process.stderr.write(`Unknown option ${flags.join(", ")}.\n\n${usage}\n`);
+  const parsed = parseArguments(argv);
+  if (parsed.error) {
+    process.stderr.write(`${parsed.error}\n\n${usage}\n`);
     return USAGE_EXIT;
   }
+  const {options, names} = parsed;
   const checks = developerChecks(repoRoot);
-  if (flags.includes("--list")) {
-    listChecks(checks);
+  const base = options.base ?? defaultBase(repoRoot);
+
+  // Named checks run in full; --all runs every check in full; otherwise selection uses the change.
+  const needsChange = options.list || (names.length === 0 && !options.all);
+  let plan = null;
+  let files = [];
+  if (needsChange) {
+    try {
+      files = changedFiles(repoRoot, base);
+    } catch (error) {
+      process.stderr.write(`${error.message}\n`);
+      return FAILED_TO_RUN_EXIT;
+    }
+    plan = selectAffected(checks, files, {repoRoot, declaredReads: DECLARED_READS});
+  }
+  if (options.list) {
+    listChecks(checks, {plan});
     return 0;
   }
-  const subsystems = argv.filter((arg) => !arg.startsWith("-"));
+
   let selected;
+  let mode;
   try {
-    selected = selectChecks(checks, {subsystems});
+    if (names.length) {
+      selected = selectChecks(checks, {subsystems: names, tiers: tiersFor(options)});
+      mode = "focused";
+    } else if (options.all) {
+      selected = selectChecks(checks, {subsystems: [], tiers: tiersFor(options)});
+      mode = "complete";
+    } else {
+      const tiers = tiersFor(options);
+      selected = plan.checks.filter((check) => !tiers || tiers.includes(check.tier));
+      mode = "affected";
+      const selectedIds = new Set(selected.map((check) => check.id));
+      selected = selected.map((check) => (check.coveredBy && !selectedIds.has(check.coveredBy) ? {...check, coveredByConfirmed: false} : check));
+      out(describeAffectedSelection(files, base, plan, selected, checks).join("\n"));
+    }
   } catch (error) {
     if (error instanceof UnknownSubsystemError) {
       process.stderr.write(`${error.message}\n`);
@@ -65,8 +181,15 @@ async function main(argv) {
     }
     throw error;
   }
-  const mode = subsystems.length ? "focused" : "complete";
-  out(`${mode === "complete" ? "Complete" : "Focused"} developer checks (${selected.length} declared). Logs: .cache/checks/`);
+  if (names.length && selected.length === 0) {
+    process.stderr.write(`No check matches ${names.join(", ")} in the requested tier.\n`);
+    return USAGE_EXIT;
+  }
+
+  const regularCount = selected.filter((check) => check.tier === "regular").length;
+  const onDemandCount = selected.length - regularCount;
+  const jobs = options.jobs ?? Math.min(4, os.availableParallelism());
+  out(`Developer checks (${mode}): ${selected.length} selected, ${regularCount} regular, ${onDemandCount} on-demand, up to ${jobs} at once. Logs: .cache/checks/`);
   const results = await runChecks({
     checks: selected,
     mode,
@@ -74,22 +197,28 @@ async function main(argv) {
     logDir: path.join(repoRoot, ".cache", "checks"),
     probes: defaultProbes(repoRoot),
     log: out,
+    jobs,
   });
   const {verdict, exitCode, counts} = verdictFor(results);
   out("");
   out("Summary");
   for (const result of results) out(formatResult(result));
   out("");
+  for (const line of [...tierSummary(results, "regular"), ...tierSummary(results, "ondemand")]) out(line);
+  out("");
   out(`Verdict: ${verdict} (${counts.passed} passed, ${counts.failed} failed, ${counts.incomplete} incomplete, ${counts.covered} covered)`);
   return exitCode;
 }
 
-main(process.argv.slice(2)).then(
-  (code) => {
-    process.exitCode = code;
-  },
-  (error) => {
-    process.stderr.write(`Developer checks could not run: ${error.stack || error.message}\n`);
-    process.exitCode = 1;
-  },
-);
+// Run only when executed directly, so tests can import the argument parser.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (error) => {
+      process.stderr.write(`Developer checks could not run: ${error.stack || error.message}\n`);
+      process.exitCode = 1;
+    },
+  );
+}

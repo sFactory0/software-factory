@@ -11,6 +11,12 @@ from sandbox.deployments._pipeline import execute
 NEW, OLD = "a" * 40, "b" * 40
 
 
+@pytest.fixture(autouse=True)
+def _running_coordinator_is_the_pinned_commit(monkeypatch):
+    """These tests run a coordinator already at the pinned commit; a mismatch is a handoff (ADR 0215), tested separately."""
+    monkeypatch.setenv("FACTORY_REVISION", NEW)
+
+
 @pytest.fixture
 def store(tmp_path):
     host_store = DeploymentStore(root_dir=tmp_path)
@@ -34,6 +40,7 @@ class Runtime:
         self.fail_dashboard = False
         self.fail_restore = False
         self.fail_preflight = False
+        self.fail_vercel = False
 
     def checkout(self, path, commit):
         self.events.append(("checkout", commit))
@@ -45,7 +52,7 @@ class Runtime:
     def require_free_space(self):
         self.events.append(("require_free_space",))
 
-    def ensure_images(self, commit):
+    def ensure_images(self, commit, checkout_root=None):
         self.events.append(("ensure_images", commit))
         return {}
 
@@ -80,12 +87,31 @@ class Runtime:
         if (commit == NEW and self.fail_backend) or (commit == OLD and self.fail_restore):
             raise RuntimeError("Verification failed")
 
-    def deploy_dashboard(self, path, commit):
+    def deploy_dashboard(self, path, commit, *, verify_usage=True):
         self.events.append(("dashboard", commit))
         self.log("Dashboard build started")
         if self.fail_dashboard:
             raise RuntimeError("Dashboard build failed")
         return "https://apps.example.com"
+
+    def restore_dashboard(self, path, commit, old_values):
+        self.events.append(("restore_dashboard", commit))
+
+    def verify_backend_dashboard_compatibility(self):
+        self.events.append(("compatibility",))
+
+    def verify_usage_route(self):
+        self.events.append(("usage_route",))
+
+    def verify_usage_canary(self):
+        self.events.append(("usage_canary",))
+
+    def release_vercel_dashboards(self, commit, **kwargs):
+        self.events.append(("vercel", commit))
+        self.log("Vercel dashboards release started")
+        if self.fail_vercel:
+            raise RuntimeError("Vercel dashboard release failed")
+        return {"commit": commit, "complete": True}
 
 
 def run(store, record, **failures):
@@ -107,10 +133,25 @@ def test_backend_first_same_commit_and_durable_logs(store):
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
     assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("verify", NEW))
     assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
+    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("vercel", NEW))
     assert result.previous_config_secret == "old-value"
     assert result.commit == NEW
-    assert "Dashboard build started" in store.jobs("dashboard").get(result.deploy_id).logs
+    logs = store.jobs("dashboard").get(result.deploy_id).logs
+    assert "Dashboard build started" in logs
+    assert "Vercel dashboards release started" in logs
     assert store.admission_status()["owner"] is None
+
+
+def test_vercel_release_failure_is_retryable_without_redeploying_backend(store):
+    partial, runtime = run(store, job(store), fail_vercel=True)
+    assert partial.status == "partial" and partial.backend_verified
+    assert "Vercel dashboard release failed" in partial.error
+    assert ("vercel", NEW) in runtime.events
+    retry = store.retry_dashboard(partial.deploy_id)
+    result, runtime = run(store, retry)
+    assert result.status == "ready"
+    assert runtime.events[-1] == ("vercel", NEW)
+    assert ("backend", "preserve-me") not in runtime.events
 
 
 def test_failed_replacement_restores_old_revision_and_configuration(store):
@@ -130,16 +171,15 @@ def test_failed_restoration_preserves_maintenance_and_blocks_new_jobs(store):
         store.jobs("dashboard").create()
 
 
-def test_dashboard_failure_and_retry_never_redeploy_backend(store):
-    partial, _ = run(store, job(store), fail_dashboard=True)
-    assert partial.status == "partial" and partial.backend_verified
-    retry = store.retry_dashboard(partial.deploy_id)
-    assert retry.commit == NEW and retry.dashboard_only
-    result, runtime = run(store, retry)
-    assert result.status == "ready"
-    assert ("verify", NEW) in runtime.events
-    assert ("reclaim", NEW) in runtime.events
-    assert not any(event[0] in ("backend", "stop") for event in runtime.events)
+def test_dashboard_failure_restores_previous_stack_and_is_not_partial(store):
+    failed, runtime = run(store, job(store), fail_dashboard=True)
+    assert failed.status == "failed" and failed.backend_verified
+    assert ("backend", "old-value") in runtime.events
+    assert ("verify", OLD) in runtime.events
+    assert ("restore_dashboard", OLD) in runtime.events
+    assert store.admission_status()["owner"] is None
+    with pytest.raises(ValueError):
+        store.retry_dashboard(failed.deploy_id)
 
 
 def test_active_job_does_not_expire_during_long_build(store):
@@ -261,5 +301,7 @@ def test_pipeline_forwards_maintenance_lifecycle_to_host_runtime(store):
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
     assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("close_maintenance", result.deploy_id))
     assert runtime.events.index(("close_maintenance", result.deploy_id)) < runtime.events.index(("stop",))
-    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("open_maintenance", result.deploy_id))
-    assert runtime.events.index(("open_maintenance", result.deploy_id)) < runtime.events.index(("dashboard", NEW))
+    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
+    assert runtime.events.index(("dashboard", NEW)) < runtime.events.index(("compatibility",))
+    assert runtime.events.index(("compatibility",)) < runtime.events.index(("open_maintenance", result.deploy_id))
+    assert runtime.events.index(("open_maintenance", result.deploy_id)) < runtime.events.index(("vercel", NEW))

@@ -1,0 +1,135 @@
+name: Promote Local Factory Images
+
+# Manual release path for the installed Local Factory (ADR 0209). It does not rebuild: it promotes
+# the sha-<commit> images built by images.yml to an immutable version tag and, optionally, latest.
+# Run the Container Images workflow for the commit first, then dispatch this workflow from the
+# repository that owns the packages. The public repository publishes ghcr.io/youngmahesh images;
+# the development repository publishes ghcr.io/sfactory0 images for pre-release testing.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full 40-character commit SHA whose sha-<commit> images were built
+        required: true
+        type: string
+      version:
+        description: Immutable release tag to publish (for example v0.1.0)
+        required: true
+        type: string
+      latest:
+        description: Also move the latest tag to this commit
+        required: true
+        type: boolean
+        default: true
+      require_public:
+        description: Fail unless the version tag pulls anonymously
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: local-factory-images-${{ inputs.commit }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the release inputs
+        env:
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::commit must be a full lowercase 40-character Git SHA (got '$COMMIT')."
+            exit 1
+          fi
+          if [[ ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version must be an immutable tag such as v0.1.0 or v0.1.0-rc.1 (got '$VERSION')."
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "::error::$COMMIT is not on origin/main; release only a commit that is already merged."
+            exit 1
+          fi
+
+  promote:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: true
+      matrix:
+        image:
+          - factory-backend
+          - dashboard-web
+          - automation-worker
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote ${{ matrix.image }}
+        env:
+          OWNER: ${{ github.repository_owner }}
+          IMAGE: ${{ matrix.image }}
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+          LATEST: ${{ inputs.latest }}
+          REQUIRE_PUBLIC: ${{ inputs.require_public }}
+        run: |
+          set -euo pipefail
+          owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          package="software-factory-${IMAGE}"
+          source="ghcr.io/${owner}/${package}:sha-${COMMIT}"
+          version_ref="ghcr.io/${owner}/${package}:${VERSION}"
+          latest_ref="ghcr.io/${owner}/${package}:latest"
+
+          echo "Source: $source"
+          docker buildx imagetools inspect "$source" >/dev/null
+
+          args=(-t "$version_ref")
+          if [[ $LATEST == true ]]; then
+            args+=(-t "$latest_ref")
+          fi
+          docker buildx imagetools create "${args[@]}" "$source"
+
+          echo "Published:"
+          printf '  %s\n' "$version_ref"
+          if [[ $LATEST == true ]]; then printf '  %s\n' "$latest_ref"; fi
+
+          if [[ $REQUIRE_PUBLIC != true ]]; then
+            echo "::warning::Skipped the anonymous-pull check (require_public=false). A private package needs 'docker login ghcr.io' on the installing computer."
+            exit 0
+          fi
+
+          token_response=$(curl -fsSL "https://ghcr.io/token?scope=repository:${owner}/${package}:pull") || {
+            echo "::error::Cannot get an anonymous GHCR token for ${owner}/${package}. Set the package visibility to Public in GitHub > Packages."
+            exit 1
+          }
+          token=$(printf '%s' "$token_response" | jq -r '.token // empty')
+          if [[ -z $token ]]; then
+            echo "::error::An anonymous GHCR token for ${owner}/${package} is empty. Set the package visibility to Public in GitHub > Packages."
+            exit 1
+          fi
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${token}" \
+            -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json" \
+            "https://ghcr.io/v2/${owner}/${package}/manifests/${VERSION}")
+          if [[ $status != 200 ]]; then
+            echo "::error::ghcr.io/${owner}/${package}:${VERSION} is not anonymously pullable (HTTP ${status}). Set the package visibility to Public in GitHub > Packages, then rerun."
+            exit 1
+          fi
+          echo "Anonymous pull: OK"

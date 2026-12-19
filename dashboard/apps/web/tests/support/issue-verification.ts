@@ -39,9 +39,14 @@ export const model: AutomationModelChoice = {
 
 export const signIn: AutomationSignIn = {
   id: "sign-in-1",
+  account_id: "account-1",
   provider: "codex",
   name: "Codex Account",
-  ready: true,
+  state: "ready",
+  eligible: true,
+  reason: "eligible",
+  account_name: "Codex Account",
+  account_reason: "eligible",
 };
 
 export const selection: AutomationSelection = {

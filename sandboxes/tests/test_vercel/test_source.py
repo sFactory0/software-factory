@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
+import tarfile
 from pathlib import Path
 
+import httpx
 import pytest
 
 from sandbox.vercel._service import VercelError
-from sandbox.vercel._source import SourceDeployment, VercelCliSource, export_commit
+from sandbox.vercel._source import (
+    SourceDeployment,
+    VercelCliSource,
+    export_commit,
+    export_github_commit,
+)
 
 TOKEN = "vercel-secret-token"
 PROJECT = "prj-dashboard"
@@ -140,6 +148,70 @@ def test_export_commit_refuses_a_destination_that_already_has_files(tmp_path, re
     assert error.value.status == 500
     assert (destination / "stale.txt").read_text(encoding="utf-8") == "stale\n"
     assert not (destination / "tracked.txt").exists()
+
+
+def _tarball(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, data in files.items():
+            info = tarfile.TarInfo(f"factory-org-software-factory-abc123/{name}")
+            info.size = len(data)
+            info.mode = 0o644
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def test_github_commit_export_strips_the_root_and_authorizes(tmp_path):
+    seen = []
+    archive = _tarball({"tracked.txt": b"tracked\n", "dashboard/vercel.json": b"{}\n"})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.method, str(request.url), request.headers.get("authorization")))
+        return httpx.Response(200, content=archive)
+
+    destination = tmp_path / "export"
+    with httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True) as client:
+        export_github_commit(
+            "a" * 40, destination, token="gh-token", org="factory-org", http_client=client,
+        )
+
+    assert seen == [(
+        "GET",
+        f"https://api.github.com/repos/factory-org/software-factory/tarball/{'a' * 40}",
+        "Bearer gh-token",
+    )]
+    assert (destination / "tracked.txt").read_text(encoding="utf-8") == "tracked\n"
+    assert (destination / "dashboard" / "vercel.json").read_text(encoding="utf-8") == "{}\n"
+    assert [path.name for path in destination.iterdir() if path.name.startswith("factory-org")] == []
+
+
+def test_github_commit_export_refuses_a_missing_commit(tmp_path):
+    transport = httpx.MockTransport(lambda request: httpx.Response(404, json={"message": "Not Found"}))
+    with httpx.Client(transport=transport) as client:
+        with pytest.raises(VercelError) as error:
+            export_github_commit(
+                "f" * 40, tmp_path / "export", token="gh-token", org="factory-org", http_client=client,
+            )
+    assert error.value.status == 404
+    assert "not available" in str(error.value)
+
+
+def test_cli_source_upload_accepts_an_export_hook(repository, monkeypatch):
+    _, commit = repository
+    runner = FakeRunner(payload={"id": "dpl_3", "url": "dpl-3.vercel.app", "readyState": "QUEUED"})
+    monkeypatch.setenv("VERCEL_CLI", "vercel")
+
+    def export_hook(source_commit, destination):
+        (destination / "exported.txt").write_text(source_commit, encoding="utf-8")
+
+    source = VercelCliSource(
+        repository[0], TOKEN, runner=runner, environment={"HOME": str(repository[0].parent)},
+        exporter=export_hook,
+    )
+    deployed = source.deploy(commit, PROJECT)
+
+    assert deployed.id == "dpl_3"
+    assert runner.trees == [["exported.txt"]]
 
 
 @pytest.mark.parametrize("scope", ["team-1", None])

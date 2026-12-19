@@ -13,6 +13,7 @@ import pytest
 from sandbox.t3_device_client import DeviceClient, RemoteError
 
 
+@pytest.mark.native_t3
 @pytest.mark.skipif(not shutil.which("node"), reason="Node.js is required")
 def test_node_transport_unit_and_native_protocol_suite():
     test_file = Path(__file__).parent / "test_t3_device_transport.mjs"
@@ -133,6 +134,7 @@ def test_only_native_operations_are_forwarded(monkeypatch):
         DeviceClient().operate("token", "env-1", {}, None, "managed_handoff")
 
 
+@pytest.mark.native_t3
 @pytest.mark.skipif(
     not (Path("/opt/t3/t3").is_file() or shutil.which("t3")),
     reason="pinned T3 binary is not installed",

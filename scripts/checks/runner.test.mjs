@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  ensureAnonymousDockerConfig,
   EXIT,
   runChecks,
   selectChecks,
@@ -60,6 +61,19 @@ test("a focused run executes a covered check", async () => {
   assert.deepEqual(results.map((result) => result.status), ["passed", "passed"]);
 });
 
+test("an affected run skips a covered check only when its covering check confirms it runs the covering tests", async () => {
+  const checks = fixtureChecks().map((check) => (check.id === "tool:covered" ? {...check, coverageTests: ["tests/cover.py"]} : check));
+  const covered = checks.map((check) => (check.id === "tool:covered" ? {...check, coveredByConfirmed: true} : check));
+  const confirmed = recordingExec();
+  const confirmedResults = await run(covered, {mode: "affected", exec: confirmed.exec});
+  assert.equal(confirmedResults.find((result) => result.id === "tool:covered").status, "covered");
+  assert.ok(!confirmed.calls.includes("covered"));
+  const unconfirmed = recordingExec();
+  const unconfirmedResults = await run(checks, {mode: "affected", exec: unconfirmed.exec});
+  assert.equal(unconfirmedResults.find((result) => result.id === "tool:covered").status, "passed");
+  assert.ok(unconfirmed.calls.includes("covered"), "without confirmation the covered check must execute");
+});
+
 test("a missing prerequisite is incomplete and its commands never run", async () => {
   const {exec, calls} = recordingExec();
   const results = await run(fixtureChecks(), {probes: {node: okProbe, docker: missingProbe}, exec});
@@ -75,6 +89,23 @@ test("a failing step fails the check and stops its later steps", async () => {
   assert.equal(results[0].status, "failed");
   assert.match(results[0].reason, /step 1 of 2 exited 1/);
   assert.deepEqual(calls, ["unit-a"]);
+});
+
+test("a preparation runs before the steps of its check", async () => {
+  const checks = fixtureChecks().slice(0, 1).map((check) => ({...check, prepare: [{cwd: "/repo", argv: ["prep"]}]}));
+  const {exec, calls} = recordingExec();
+  const results = await run(checks, {exec});
+  assert.equal(results[0].status, "passed");
+  assert.deepEqual(calls, ["prep", "unit-a", "unit-b"]);
+});
+
+test("a failed preparation makes the check incomplete, names what failed, and never runs its steps", async () => {
+  const checks = fixtureChecks().slice(0, 1).map((check) => ({...check, prepare: [{cwd: "/repo", argv: ["prep"]}]}));
+  const {exec, calls} = recordingExec({prep: {status: 3, output: "fetch refused\nno release tags are available\n"}});
+  const results = await run(checks, {exec});
+  assert.equal(results[0].status, "incomplete");
+  assert.match(results[0].reason, /^could not prepare: prep exited 3: no release tags are available \(log: /);
+  assert.deepEqual(calls, ["prep"]);
 });
 
 test("skipped tests make a passing check incomplete and name the skip reasons", async () => {
@@ -133,4 +164,46 @@ test("a step environment adds its values and a null value removes an inherited v
   assert.deepEqual(stepEnvironment(inherited, {TZ: null, DEFAULT_TIMEZONE: null, EXTRA: "1"}), {PATH: "/bin", EXTRA: "1"});
   assert.deepEqual(stepEnvironment(inherited), inherited);
   assert.equal(inherited.TZ, "Asia/Kolkata", "the inherited environment is not modified");
+});
+
+test("an excluded test file is named in the check's output and log before its steps run", async () => {
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "check-runner-"));
+  try {
+    const checks = fixtureChecks().slice(0, 1).map((check) => ({...check, excluded: [{path: "tests/frozen_test.py", reason: "frozen by the ADR 0144 amendment"}]}));
+    const {exec, calls} = recordingExec();
+    const lines = [];
+    await runChecks({checks, mode: "complete", repoRoot: "/repo", logDir, probes: {node: okProbe}, exec, log: (line) => lines.push(line)});
+    assert.ok(lines.includes("  excluded tests/frozen_test.py: frozen by the ADR 0144 amendment"), "the check output must name the excluded file");
+    assert.match(fs.readFileSync(path.join(logDir, "tool--unit.log"), "utf8"), /excluded tests\/frozen_test\.py/);
+    assert.deepEqual(calls, ["unit-a", "unit-b"], "the check still runs its own steps");
+  } finally {
+    fs.rmSync(logDir, {recursive: true, force: true});
+  }
+});
+
+test("an anonymous Docker configuration is created empty, and an existing configuration is left as it is", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "docker-config-"));
+  try {
+    const directory = path.join(root, "nested", "docker-anonymous");
+    ensureAnonymousDockerConfig(directory);
+    assert.equal(fs.readFileSync(path.join(directory, "config.json"), "utf8"), "{}\n");
+    fs.writeFileSync(path.join(directory, "config.json"), '{"auths":{"registry.example":{}}}');
+    ensureAnonymousDockerConfig(directory);
+    assert.equal(fs.readFileSync(path.join(directory, "config.json"), "utf8"), '{"auths":{"registry.example":{}}}');
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("a step that names an anonymous Docker configuration gets one before it runs", async () => {
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "check-runner-"));
+  try {
+    const directory = path.join(logDir, "docker-anonymous");
+    const checks = [{id: "tool:docker", subsystem: "tool", label: "docker", requires: ["node"], steps: [{cwd: "/repo", argv: ["docker-step"], env: {DOCKER_CONFIG: directory}}]}];
+    const {exec} = recordingExec();
+    await runChecks({checks, mode: "complete", repoRoot: "/repo", logDir, probes: {node: okProbe}, exec});
+    assert.equal(fs.readFileSync(path.join(directory, "config.json"), "utf8"), "{}\n");
+  } finally {
+    fs.rmSync(logDir, {recursive: true, force: true});
+  }
 });

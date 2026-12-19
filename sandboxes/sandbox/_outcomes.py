@@ -15,20 +15,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
-from typing import Callable
+from typing import Any, Callable
 
 from fastapi import HTTPException, status
 import modal
 
 from sandbox import launcher, profiles, snapshots
 from sandbox.config import DEFAULT_SNAPSHOT_TIMEOUT
+from sandbox.docker._errors import DockerAuthError, DockerError, DockerUnavailable
+from sandbox.github_app._client import GitHubAppError
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.launch_options import (
     SandboxLaunchConfiguration,
     SnapshotFrozenError,
     resolve_snapshot_launch_request,
 )
-from sandbox.profile_pool import ProfilePreviewChanged
+from sandbox.sign_ins import SelectedAccountUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +58,7 @@ def launch(
     profile or launch options, 404 for a missing file, 409 for an existing
     sandbox, or 500 for missing Factory Backend credentials and other failures.
     """
-    client = None if req.backend == "openshell" else _resolve_client(profile)
+    client = None if req.backend in {"openshell", "docker"} else _resolve_client(profile)
     source_config: SandboxLaunchConfiguration | None = None
     if req.from_snapshot:
         try:
@@ -68,7 +70,7 @@ def launch(
     except Exception as exc:
         raise _launch_failure(exc) from exc
     _record_features(
-        req, response, profile=None if req.backend == "openshell" else profile,
+        req, response, profile=None if req.backend in {"openshell", "docker"} else profile,
         origin=origin, source_config=source_config, log_cb=log_cb,
     )
     return response
@@ -166,7 +168,8 @@ class FailureRule:
     """One row of the failure table: which exceptions it matches, the status, and the message rule.
 
     `markers`, when set, narrows `exc_type` to messages containing one of them (case-insensitive).
-    `detail` and `log` are templates over `{message}`, the exception's `str()`.
+    `detail` and `log` are templates over `{message}`, the exception's `str()`. `body`, when set, builds a
+    structured `detail` from the exception instead of the `detail` template.
     """
 
     exc_type: type[Exception]
@@ -174,6 +177,7 @@ class FailureRule:
     detail: str = "{message}"
     log: str | None = None
     markers: tuple[str, ...] | None = None
+    body: Callable[[Any], dict[str, Any]] | None = None
 
     def matches(self, exc: Exception) -> bool:
         if not isinstance(exc, self.exc_type):
@@ -184,10 +188,34 @@ class FailureRule:
         return any(marker in lowered for marker in self.markers)
 
 
-# Ordered: the first matching row wins. ProfilePreviewChanged is a ValueError, so it precedes ValueError.
+def _sign_in_unavailable_body(exc: SelectedAccountUnavailable) -> dict[str, Any]:
+    """The 409 body when a selected account cannot be leased; the launch created nothing (ADR 0214)."""
+    return exc.detail()
+
+
+# Ordered: the first matching row wins.
 _LAUNCH_FAILURE_RULES: tuple[FailureRule, ...] = (
-    FailureRule(ProfilePreviewChanged, status.HTTP_409_CONFLICT),
     FailureRule(SnapshotFrozenError, status.HTTP_409_CONFLICT),
+    FailureRule(SelectedAccountUnavailable, status.HTTP_409_CONFLICT, body=_sign_in_unavailable_body),
+    FailureRule(
+        DockerAuthError,
+        status.HTTP_401_UNAUTHORIZED,
+        detail="Docker Cloud access is unavailable: {message}",
+        log="Docker Cloud access is unavailable: {message}",
+    ),
+    FailureRule(
+        DockerUnavailable,
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Docker Cloud is unavailable: {message}",
+        log="Docker Cloud is unavailable: {message}",
+    ),
+    FailureRule(DockerError, status.HTTP_400_BAD_REQUEST),
+    FailureRule(
+        GitHubAppError,
+        status.HTTP_409_CONFLICT,
+        detail="{message}",
+        log="GitHub Organization Connection error: {message}",
+    ),
     FailureRule(ValueError, status.HTTP_400_BAD_REQUEST),
     FailureRule(
         FileNotFoundError,
@@ -229,7 +257,8 @@ def _launch_failure(exc: Exception) -> HTTPException:
     rule = next(row for row in _LAUNCH_FAILURE_RULES if row.matches(exc))
     if rule.log is not None:
         logger.error("%s", rule.log.format(message=message))
-    return HTTPException(status_code=rule.status, detail=rule.detail.format(message=message))
+    detail = rule.body(exc) if rule.body is not None else rule.detail.format(message=message)
+    return HTTPException(status_code=rule.status, detail=detail)
 
 
 validate_failure_rules(_LAUNCH_FAILURE_RULES)

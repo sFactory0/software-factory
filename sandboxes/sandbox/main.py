@@ -44,8 +44,20 @@ from sandbox.core import (
 from sandbox.launcher import launch_sandbox
 
 
-def run_remote_request(endpoint_url: str, path: str, payload: dict) -> dict:
-    """Sends a synchronous JSON POST request to the Factory Backend."""
+REMOTE_REQUEST_TIMEOUT_SECS = 180
+# A remote launch is one synchronous request: the Factory Backend builds the environment, starts the sandbox
+# and waits for T3 before it answers, which takes longer than an ordinary request.
+REMOTE_LAUNCH_TIMEOUT_SECS = 30 * 60
+
+
+def _timed_out(exc: BaseException) -> bool:
+    return isinstance(getattr(exc, "reason", exc), TimeoutError)
+
+
+def run_remote_request(
+    endpoint_url: str, path: str, payload: dict, *, timeout: int = REMOTE_REQUEST_TIMEOUT_SECS
+) -> dict:
+    """Sends a synchronous JSON POST request to the Factory Backend and waits up to `timeout` seconds."""
     target_url = endpoint_url.rstrip("/") + path
     data = json.dumps(payload).encode("utf-8")
     headers = {
@@ -65,7 +77,7 @@ def run_remote_request(endpoint_url: str, path: str, payload: dict) -> dict:
 
     req = urllib.request.Request(target_url, data=data, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=180) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             resp_body = resp.read().decode("utf-8")
             return json.loads(resp_body)
     except urllib.error.HTTPError as exc:
@@ -76,6 +88,11 @@ def run_remote_request(endpoint_url: str, path: str, payload: dict) -> dict:
             detail = err_body
         raise RuntimeError(f"Factory Backend error ({exc.code}): {detail}") from exc
     except Exception as exc:
+        if _timed_out(exc):
+            raise RuntimeError(
+                f"Factory Backend did not answer within {timeout}s. The {path} request may still be running there; "
+                "check the Factory Dashboard before you retry, so the sandbox is not launched twice."
+            ) from exc
         raise RuntimeError(f"Failed to communicate with Factory Backend: {exc}") from exc
 
 
@@ -144,7 +161,7 @@ def run_remote_launch(args: argparse.Namespace, parser: argparse.ArgumentParser 
             "from_snapshot": args.from_snapshot,
             **launch_values(args),
         }
-    data = run_remote_request(endpoint_url, "/launch", payload)
+    data = run_remote_request(endpoint_url, "/launch", payload, timeout=REMOTE_LAUNCH_TIMEOUT_SECS)
     display_launch_summary(data, register_ssh=not getattr(args, "no_ssh_config", False))
 
 
@@ -289,6 +306,10 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "deploy-app":
         from scripts.deploy_app import main as deploy_app_main
         sys.exit(deploy_app_main(sys.argv[2:]))
+
+    if len(sys.argv) > 1 and sys.argv[1] == "onboard":
+        from sandbox.onboarding._cli import main as onboarding_main
+        sys.exit(onboarding_main(sys.argv[2:]))
 
     if len(sys.argv) > 1 and sys.argv[1] == "infra":
         sys.exit(run_infra_cli(sys.argv[2:]))

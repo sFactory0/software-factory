@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 from dotenv import dotenv_values
+from sandbox import host_ssh
 from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.deployments._ghcr import build_stack_images
 from sandbox.deployment_cli._cli import _parser, _run, main
@@ -30,10 +31,13 @@ def test_operator_cli_accepts_local_dir_and_backup_archive() -> None:
     assert str(args.archive) == "/tmp/backup.tar.age"
 
 
-def test_refresh_config_includes_the_resolved_host_pin_in_snapshot_input(monkeypatch, tmp_path):
+@pytest.mark.parametrize("names", [
+    {"FACTORY_HOST_SSH_HOST": "factory.example", "FACTORY_HOST_SSH_PORT": "2222"},
+    {"RESOURCE_PLANE_SSH_HOST": "factory.example", "RESOURCE_PLANE_SSH_PORT": "2222"},
+])
+def test_refresh_config_includes_the_resolved_host_pin_in_snapshot_input(monkeypatch, tmp_path, names):
     source = tmp_path / "factory.env"
-    source.write_text(serialize_dotenv({"RESOURCE_PLANE_SSH_HOST": "factory.example",
-                                        "RESOURCE_PLANE_SSH_PORT": "2222"}))
+    source.write_text(serialize_dotenv(names))
     pin = "factory.example ssh-ed25519 public-key-line\n"
     monkeypatch.setattr("sandbox.host_key.pin_for_snapshot", lambda cfg: pin if (cfg.host, cfg.port) == ("factory.example", 2222) else "")
     captured = {}
@@ -46,6 +50,9 @@ def test_refresh_config_includes_the_resolved_host_pin_in_snapshot_input(monkeyp
     args = SimpleNamespace(local_dir=tmp_path, command="refresh-config", env_file=source)
     assert _run(args, str(tmp_path)) == 0
     uploaded = dotenv_values(stream=StringIO(captured["input"].decode()))
+    assert uploaded[host_ssh.HOST] == "factory.example"
+    assert uploaded[host_ssh.PORT] == "2222"
+    assert "RESOURCE_PLANE_SSH_HOST" not in uploaded and "RESOURCE_PLANE_SSH_PORT" not in uploaded
     assert uploaded["FACTORY_HOST_KNOWN_HOSTS"] == pin
 
 
@@ -66,13 +73,18 @@ def test_bootstrap_environment_contains_real_shared_auth_and_pinned_images() -> 
     assert 'WEB_UI_PASSWORD="a$$b"' in dollar_env
 
 
-def test_host_environment_requires_github_organization_for_commit_lookups() -> None:
+def test_host_environment_allows_consumer_deployments_without_github_organization() -> None:
     images = build_stack_images("deployment-backend", "a" * 40, owner="YoungMahesh", repo="software-factory")
     credentials = {"WEB_UI_USERNAME": "factory", "WEB_UI_PASSWORD": "strong secret"}
-    with pytest.raises(ValueError, match="GH_ORG_NAME"):
-        _render_host_env(credentials, images, {})
+    rendered = parse_env_file(_render_host_env(credentials, images, {}))
+    assert "GH_ORG_NAME" not in rendered
+    assert rendered["DEPLOYMENT_BACKEND_API_IMAGE"].endswith("sha-" + "a" * 40)
     with pytest.raises(ValueError, match="GH_ORG_NAME"):
         _render_host_env(credentials, images, {"GH_ORG_NAME": "replace-with-github-organization"})
+    official = parse_env_file(
+        _render_host_env(credentials, images, {"FACTORY_DEPLOYMENT_CHANNEL": "official-release"})
+    )
+    assert official["FACTORY_DEPLOYMENT_CHANNEL"] == "official-release"
 
 
 @pytest.mark.parametrize("env", [{}, {"GH_ORG_NAME": "  "}, {"GH_ORG_NAME": "bad org"}])

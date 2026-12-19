@@ -19,6 +19,9 @@ def test_registry_and_builtin_default_validate():
     default = load_default()
     assert set(default) == {"t3", "models", "writing_model", "fallback", "prompts", "opencode"}
     assert default["t3"]["default_thread_env_mode"] == "worktree"
+    assert default["t3"]["auto_settle"] == {
+        "inactive_days": None, "on_merge": False, "keep_pull_requests": False,
+    }
     assert default["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
     assert all(isinstance(section_hash(value), str) for value in default.values())
 
@@ -42,7 +45,7 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert opencode_t3 == {
         "provider": "opencode",
         "model": "opencode-go/deepseek-v4.1-flash",
-        "label": "OpenCode Go · DeepSeek V4.1 Flash 1017",
+        "label": "OpenCode Go · DeepSeek V4.1 Flash 1214",
         "option_key": "variant",
         "options": ["low", "high", "max"],
         "default_option": "high",

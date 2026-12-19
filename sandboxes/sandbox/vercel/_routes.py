@@ -20,6 +20,7 @@ class LinkBody(BaseModel):
 
 class DeployBody(BaseModel):
     commit: str | None = None
+    kinds: list[str] | None = None
 
 
 def _error(exc: VercelError) -> HTTPException:
@@ -89,7 +90,7 @@ def create_router(store_or_getter, hosting, *, owner_token=None, transport=None,
         if not body.commit:
             raise HTTPException(status_code=422, detail="A full commit is required.")
         try:
-            return get_dashboards().deploy(body.commit)
+            return get_dashboards().deploy(body.commit, kinds=body.kinds)
         except VercelError as exc:
             raise _error(exc) from None
 

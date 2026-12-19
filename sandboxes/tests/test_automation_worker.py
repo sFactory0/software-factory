@@ -94,7 +94,7 @@ def test_restart_recovery_uses_new_fence_and_preserves_lost_run(tmp_path):
     assert executor.recovered == [(task.id, run.id, 2)]
 
 
-def test_backend_mount_keeps_scoped_registration_auth_and_host_signins_basic(monkeypatch, tmp_path):
+def test_backend_mount_keeps_scoped_registration_auth_and_sign_in_accounts_basic(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     from sandbox import web
 
@@ -111,7 +111,7 @@ def test_backend_mount_keeps_scoped_registration_auth_and_host_signins_basic(mon
         "X-Automation-Credential-Id": "bad", "X-Automation-Credential": "bad",
     })
     assert scoped.status_code == 403
-    assert client.get("/api/host-sign-ins").status_code == 401
+    assert client.get("/api/sign-in-accounts").status_code == 401
 
 
 

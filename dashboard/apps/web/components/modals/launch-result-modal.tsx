@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { LaunchResponse } from "@dashboard/types";
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Copy, X } from "lucide-react";
 import { copyToClipboard, getLaunchSshCommand, getLaunchSshConfig } from "@/lib/format";
-import { PROVIDER_UI_DATA } from "@/lib/provider-ui";
+import { launchSignInLines, launchSignInTexts } from "@/lib/sign-ins/selection";
 import { safeT3ConnectMessage } from "@/lib/t3-connect";
 
 export interface LaunchResultModalProps {
@@ -28,6 +28,8 @@ export function LaunchResultModal({
   if (!result) return null;
 
   const sshConfigText = getLaunchSshConfig(result);
+  const signInLines = launchSignInLines(result);
+  const signInTexts = launchSignInTexts(signInLines);
   const sshCommandText = getLaunchSshCommand(result);
   const hostAlias = result.sandbox_name || result.app_name || "sandbox";
   const connectResult = result.t3_connect;
@@ -187,21 +189,14 @@ export function LaunchResultModal({
             </div>
           )}
 
-          {result.t3_port && (
-            <div className="space-y-1 text-xs text-muted">
-              <p>
-                {PROVIDER_UI_DATA.codex.tabLabel} Sign-in{" "}
-                <span className="text-ink font-medium">
-                  {result.codex_profile || "none (manual sign-in)"}
-                </span>
-              </p>
-              <p>
-                {PROVIDER_UI_DATA.claude.tabLabel} Sign-in{" "}
-                <span className="text-ink font-medium">
-                  {result.claude_profile || "none (manual sign-in)"}
-                </span>
-              </p>
-            </div>
+          {signInLines.length > 0 && (
+            <ul aria-label="Sign-ins used by this launch" className="space-y-1 text-xs text-muted">
+              {signInLines.map((line, index) => (
+                <li key={`${line.provider}-${index}`} className="text-ink">
+                  {signInTexts[index]}
+                </li>
+              ))}
+            </ul>
           )}
 
           {logs.length > 0 && (

@@ -88,6 +88,7 @@ def execute_remote_dashboard_deploy(
     *,
     local_build: bool = False,
     with_testing_worker: bool = False,
+    services: tuple[str, ...] = (),
     stream: bool = True,
     timeout: int = 600,
 ) -> tuple[int, str]:
@@ -97,6 +98,8 @@ def execute_remote_dashboard_deploy(
         flags += " --local-build"
     if with_testing_worker:
         flags += " --with-testing-worker"
+    for service in services:
+        flags += f" --service {shlex.quote(service)}"
     remote_script = f"cd {shlex.quote(config.remote_dir)} && chmod +x deploy.sh && ./deploy.sh{flags}"
     cmd = build_ssh_cmd(config, remote_script)
     if stream:
@@ -179,6 +182,7 @@ def deploy_vps_nextjs_stack(
     dashboard_commit: str | None = None,
     local_build: bool = False,
     with_testing_worker: bool = False,
+    services: tuple[str, ...] = (),
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     after_wire_fn: Callable[[str, dict[str, str]], None] | None = None,
     stream: bool = True,
@@ -298,7 +302,9 @@ def deploy_vps_nextjs_stack(
         return 1
 
     if not local_build:
-        ghcr_env = ghcr_registry_env(env_map)
+        from sandbox.release_channel import official_release_mode
+
+        ghcr_env = {} if official_release_mode(env_map) else ghcr_registry_env(env_map)
         if ghcr_env:
             ok_ghcr, msg_ghcr = _write_remote_b64(
                 target_cfg, f"{target_cfg.remote_dir}/.ghcr.env", serialize_dotenv(ghcr_env), mode="0600",
@@ -312,6 +318,8 @@ def deploy_vps_nextjs_stack(
         exec_kwargs["local_build"] = True
     if with_testing_worker:
         exec_kwargs["with_testing_worker"] = True
+    if services:
+        exec_kwargs["services"] = services
     code, out = execute_remote_dashboard_deploy(target_cfg, **exec_kwargs)
     if code != 0:
         _emit(f"❌ Remote {target.label} start failed (exit {code}).", err=True)

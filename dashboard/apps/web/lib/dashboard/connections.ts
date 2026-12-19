@@ -1,13 +1,11 @@
 import {
   ModalLoginAttemptSchema,
   StoredModalProfilesViewSchema,
-  type HostConfigItem,
   type ModalLoginAttempt,
   type StoredModalProfile,
 } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
 import type { Confirm, Notify } from "./feedback";
-import type { HostConfigState } from "./host-config";
 import { createStore, type Observable } from "./store";
 
 const API = "/api/host-config/modal-profiles";
@@ -269,34 +267,8 @@ export function createConnections(
   };
 }
 
-/** The GitHub access card's facts, read from Host Configuration: the token Connection, the organization, and the App. */
-export interface GitHubAccess {
-  token: HostConfigItem | undefined;
-  organization: HostConfigItem | undefined;
-  appId: HostConfigItem | undefined;
-  installationId: HostConfigItem | undefined;
-  privateKey: HostConfigItem | undefined;
-  /**
-   * Both are saved. `null` while Host Configuration has not loaded or does not list them, so nothing is
-   * reported missing before it is known.
-   */
-  connected: boolean | null;
-}
-
-export function githubAccess(hostConfig: Pick<HostConfigState, "settings" | "credentials" | "status">): GitHubAccess {
-  const token = hostConfig.credentials.find((item) => item.key === "gh_token");
-  const organization = hostConfig.settings.find((item) => item.key === "gh_org_name");
-  const appId = hostConfig.settings.find((item) => item.key === "github_app_id");
-  const installationId = hostConfig.settings.find((item) => item.key === "github_app_installation_id");
-  const privateKey = hostConfig.credentials.find((item) => item.key === "github_app_private_key");
-  const known = hostConfig.status === "ready" && !!token && !!organization;
-  const connected = known ? !!token.configured && !!organization.configured : null;
-  return { token, organization, appId, installationId, privateKey, connected };
-}
-
 /** Keys the Connections section owns, which General's host defaults must not list a second time. */
 export const CONNECTION_SETTING_KEYS: readonly string[] = [
-  "gh_org_name",
   "github_app_id",
   "github_app_installation_id",
   "tunnel_domain",

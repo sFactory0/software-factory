@@ -64,6 +64,69 @@ def check_sandbox_choice(store: FactoryStateStore, app: FactoryAppRecord | Any, 
     return record
 
 
+@dataclass(frozen=True)
+class SandboxObservation:
+    """What one liveness probe observed about a sandbox."""
+
+    state: Literal["running", "terminated", "unknown"]
+    exit_code: int | None = None
+    created_at: str | None = None
+    timeout_secs: int | None = None
+
+
+def _tag_value(tags: Any, key: str) -> str | None:
+    if not isinstance(tags, dict):
+        return None
+    value = tags.get(key)
+    return value if isinstance(value, str) and value else None
+
+
+def probe_sandbox_observation(
+    client_for_profile_fn: Callable[[str], Any],
+    sandbox_from_id_fn: Callable[..., Any],
+    sandbox_id: str | None,
+    profile: str | None,
+) -> SandboxObservation:
+    """Checks whether a sandbox is alive and captures available stop evidence.
+
+    A missing sandbox is confirmed terminated without an exit code. A transient
+    network or probe error stays unknown and is never treated as termination.
+    """
+    if not sandbox_id:
+        return SandboxObservation("unknown")
+    try:
+        client = client_for_profile_fn(profile) if profile else None
+        sb = sandbox_from_id_fn(sandbox_id, client=client) if client else sandbox_from_id_fn(sandbox_id)
+    except modal.exception.NotFoundError:
+        return SandboxObservation("terminated")
+    except Exception:
+        return SandboxObservation("unknown")
+    if sb is None:
+        return SandboxObservation("terminated")
+    try:
+        poll_code = sb.poll()
+    except modal.exception.NotFoundError:
+        return SandboxObservation("terminated")
+    except Exception:
+        return SandboxObservation("unknown")
+    try:
+        tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
+    except Exception:
+        tags = {}
+    raw_timeout = _tag_value(tags, "timeout_secs")
+    try:
+        timeout_secs = int(raw_timeout) if raw_timeout is not None else None
+    except (TypeError, ValueError):
+        timeout_secs = None
+    created_at = _tag_value(tags, "created_at")
+    return SandboxObservation(
+        "running" if poll_code is None else "terminated",
+        exit_code=poll_code,
+        created_at=created_at,
+        timeout_secs=timeout_secs,
+    )
+
+
 def probe_sandbox_liveness(
     client_for_profile_fn: Callable[[str], Any],
     sandbox_from_id_fn: Callable[..., Any],
@@ -71,23 +134,9 @@ def probe_sandbox_liveness(
     profile: str | None,
 ) -> Literal["running", "terminated", "unknown"]:
     """Checks whether a sandbox is alive, confirmed terminated/missing, or transiently unreachable."""
-    if not sandbox_id:
-        return "unknown"
-    try:
-        client = client_for_profile_fn(profile) if profile else None
-        sb = sandbox_from_id_fn(sandbox_id, client=client) if client else sandbox_from_id_fn(sandbox_id)
-    except modal.exception.NotFoundError:
-        return "terminated"
-    except Exception:
-        return "unknown"
-    if sb is None:
-        return "terminated"
-    try:
-        return "running" if sb.poll() is None else "terminated"
-    except modal.exception.NotFoundError:
-        return "terminated"
-    except Exception:
-        return "unknown"
+    return probe_sandbox_observation(
+        client_for_profile_fn, sandbox_from_id_fn, sandbox_id, profile
+    ).state
 
 
 def _wait_for_booting(
@@ -163,9 +212,9 @@ def _boot_new(
     record_progress: Callable[[LaunchStatus, str, str | None], None],
 ) -> AcquiredSandbox:
     if app.provider == "antigravity" and os.environ.get("FACTORY_BACKEND_LOCAL") == "1":
-        from sandbox.antigravity import AccountService
-        if not AccountService(store).export():
-            raise ValueError("Antigravity sign-in is required. Add an account in Antigravity Profiles, then retry Builder.")
+        from sandbox.sign_ins import SignIns
+        if not any(row["eligible"] for row in SignIns(store.database).eligibility("antigravity")):
+            raise ValueError("Antigravity sign-in is required. Sign in under Settings → Providers, then retry Builder.")
 
     store.begin_booting_sandbox(launch.request_id, features_for_app(app))
     record_progress("launching_sandbox", stage("launching_sandbox").progress_label, "Starting a fresh Modal sandbox...")

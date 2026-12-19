@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import logging
-import queue
 from typing import Any
 
 from fastapi import (
@@ -18,7 +17,6 @@ from fastapi import (
     Depends,
     HTTPException,
     Query,
-    Request,
     Response,
     status,
 )
@@ -30,16 +28,15 @@ from sandbox._auth import check_authentication
 from sandbox._host_routes import host_router  # noqa: F401 - re-exported for web_app
 from sandbox.apps._sandbox_listing import enrich_sandbox_listing
 from sandbox.apps._store import get_default_store
-from sandbox.deployments._admission import enabled as maintenance_tracking, start_background
+from sandbox.deployments._admission import enabled as maintenance_tracking
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_SNAPSHOT_TIMEOUT, DEFAULT_XFCE_PORT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.launch_options import build_snapshot_launch_request, factory_tooling_defaults, launch_values
-from sandbox.profile_pool import SandboxProfilesPreview, Scope
 from sandbox.lifecycle import get_sandboxes, terminate_sandbox
-from sandbox.profiles import get_available_profiles, get_client_for_profile
+from sandbox.profiles import get_available_profiles
 from sandbox.provenance import resolve_host_software_factory_provenance
-from sandbox.providers import pool_ids
 from sandbox.t3_connect import auto_link_launch
+from sandbox.terminations import reconcile_terminations, record_factory_termination
 from sandbox.automation_runtime._integration import (  # noqa: F401 - test and web_app seams
     automation_service as _automation_service,
     issue_workspace_service as _issue_workspace_service,
@@ -54,48 +51,6 @@ logger = logging.getLogger(__name__)
 
 
 router = APIRouter(dependencies=[Depends(check_authentication)])
-codex_router = APIRouter()
-claude_router = APIRouter()
-
-
-def _read_provider_profile_statuses(
-    request: Request,
-    *,
-    label: str,
-    module_name: str,
-) -> list[dict]:
-    from importlib import import_module
-
-    module = import_module(module_name)
-    header = request.headers.get("Authorization", "")
-    try:
-        if not header.startswith("Bearer "):
-            raise ValueError("Missing bearer token")
-        profile = module.decode_status_access(header[7:], module.ADAPTER.status_secret())
-    except ValueError as exc:
-        raise HTTPException(status_code=401, detail=f"Invalid {label} profile status credential") from exc
-
-    prefix = module.ADAPTER.prefix()
-    client = get_client_for_profile(profile) if profile else None
-    return [entry.status() for entry in module.list_profiles(prefix, client)]
-
-
-@codex_router.get("/api/codex/profiles")
-def api_codex_profiles(request: Request) -> list[dict]:
-    return _read_provider_profile_statuses(
-        request,
-        label="Codex",
-        module_name="sandbox.codex_profiles",
-    )
-
-
-@claude_router.get("/api/claude/profiles")
-def api_claude_profiles(request: Request) -> list[dict]:
-    return _read_provider_profile_statuses(
-        request,
-        label="Claude",
-        module_name="sandbox.claude_profiles",
-    )
 
 
 class SnapshotCreatePayload(BaseModel):
@@ -108,6 +63,7 @@ class SnapshotCreatePayload(BaseModel):
 
 class SnapshotLaunchPayload(BaseModel):
     name: str = "resumed-sandbox"
+    sign_ins: dict[str, str | list[str]] | None = None
     vm: bool = False
     memory: int | None = None
     no_cloudflare: bool = False
@@ -124,7 +80,7 @@ class SnapshotLaunchPayload(BaseModel):
 
 
 class FreshSandboxLaunchPayload(BaseModel):
-    profile_preview: SandboxProfilesPreview | None = None
+    sign_ins: dict[str, str | list[str]] | None = None
     mode: str = "repo"
     repo: str | None = None
     github_branch: str = "main"
@@ -136,6 +92,7 @@ class FreshSandboxLaunchPayload(BaseModel):
     backend_device: str | None = None
     vm: bool = True
     memory: int | None = 1
+    docker_size: str | None = None
     no_cloudflare: bool = False
     t3_connect: bool = True
     modal: bool = False
@@ -146,36 +103,6 @@ class FreshSandboxLaunchPayload(BaseModel):
     xfce_port: int = DEFAULT_XFCE_PORT
     xfce_password: str | None = None
     launch_id: str | None = None
-
-
-@router.get("/api/sandboxes/launch-profiles", response_model=SandboxProfilesPreview)
-def api_preview_launch_profiles(response: Response, profile: str | None = None):
-    """Preview both provider selections without reserving profiles. Never cache availability."""
-    response.headers["Cache-Control"] = "no-store"
-    try:
-        store = get_default_store()
-        scope = Scope(profile=profile)
-        return SandboxProfilesPreview(
-            **{provider: store.profile_pool(provider).preview_for_sandbox(scope) for provider in pool_ids()}
-        )
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from None
-    except Exception:
-        raise HTTPException(503, "Profile preview is unavailable. Refresh profiles before launching.") from None
-
-
-@router.get("/api/sandboxes/launch-providers")
-def api_preview_launch_providers(response: Response):
-    """Preview OpenShell's Provider attachments without reserving a Sign-in."""
-    response.headers["Cache-Control"] = "no-store"
-    try:
-        from sandbox.openshell import _providers
-        from sandbox.openshell._launch import _provider_environment
-
-        environment = _provider_environment(None, lambda _: None)
-        return {"providers": _providers.preview(get_default_store(), environment)}
-    except Exception:
-        raise HTTPException(503, "Provider preview is unavailable. Refresh Providers and retry.") from None
 
 
 @router.get("/favicon.ico", include_in_schema=False)
@@ -219,8 +146,11 @@ def api_list_sandboxes(
     """Lists existing Modal sandboxes with status, instance names, and owning profiles."""
     try:
         effective_all_apps = all_apps if app_name is None else False
+        store = get_default_store()
         running = get_sandboxes(app_name=app_name, all_apps=effective_all_apps, profile=profile)
-        return enrich_sandbox_listing(get_default_store(), running, profile=profile)
+        scope_app = app_name if app_name is not None else (None if effective_all_apps else "software-factory")
+        reconcile_terminations(store, running, profile=profile, app_name=scope_app)
+        return enrich_sandbox_listing(store, running, profile=profile)
     except Exception as exc:
         logger.error("Failed to list sandboxes: %s", exc)
         raise HTTPException(
@@ -257,11 +187,13 @@ def _build_fresh_launch_request(payload: FreshSandboxLaunchPayload) -> LaunchReq
     values = launch_values(payload)
     repository = payload.repo if payload.mode == "repo" else None
     for name, default in factory_tooling_defaults(repository).items():
-        if name not in payload.model_fields_set and not (payload.backend == "openshell" and name == "sops"):
+        if name not in payload.model_fields_set and not (
+            payload.backend in {"openshell", "docker"} and name == "sops"
+        ):
             values[name] = default
     return LaunchRequest(
         **{**values, "memory": resolved_memory},
-        profile_preview=payload.profile_preview,
+        sign_ins=payload.sign_ins,
         repo=payload.repo.strip() if payload.repo else None,
         testing=payload.testing,
         github_branch=payload.github_branch or "main",
@@ -289,72 +221,46 @@ def api_launch_fresh_sandbox_stream(
 ) -> StreamingResponse:
     """Launches a fresh sandbox and streams provisioning progress via SSE.
 
-    OpenShell launches are tracked durably, so the transcript and cancellation stay
-    available after the Dashboard refreshes or the first stream disconnects. Modal
-    launches keep their in-process stream.
+    Every backend is tracked durably, so the transcript and result stay available
+    after the Dashboard refreshes or the first stream disconnects.
     """
-    if payload.backend == "openshell":
-        return _tracked_openshell_stream(payload)
+    if payload.backend in {"openshell", "docker"}:
+        from sandbox.docker import _api as docker_api
+        from sandbox.openshell import _api as openshell_api
 
-    def event_stream():
-        q: queue.Queue[dict[str, Any] | None] = queue.Queue()
+        return _tracked_stream(payload, openshell_api if payload.backend == "openshell" else docker_api)
+    from sandbox.modal_launches import _api as modal_api
 
-        def log_cb(msg: str) -> None:
-            q.put({"type": "log", "message": msg})
-
-        def run_launch():
-            try:
-                req = _build_fresh_launch_request(payload)
-                response = _outcomes.launch(req, profile=payload.profile, log_cb=log_cb, origin="sandboxes")
-                response = auto_link_launch(
-                    response,
-                    enabled=payload.t3_connect and req.backend == "modal",
-                    profile=payload.profile,
-                    log_cb=log_cb,
-                )
-                q.put({"type": "done", "response": response.model_dump()})
-            except HTTPException as exc:
-                q.put({"type": "error", "detail": exc.detail})
-            except Exception as exc:
-                logger.error("Streaming sandbox launch failed outside the launcher: %s", exc)
-                q.put({"type": "error", "detail": f"Failed to launch sandbox: {exc}"})
-            finally:
-                q.put(None)
-
-        start_background(run_launch, "Streaming sandbox launch")
-
-        while True:
-            try:
-                item = q.get(timeout=15)
-            except queue.Empty:
-                # Dependency installation can be quiet for minutes. Keep the
-                # stream alive while readiness is still pending.
-                yield ": keepalive\n\n"
-                continue
-            if item is None:
-                break
-            yield f"data: {json.dumps(item)}\n\n"
-
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return _tracked_stream(payload, modal_api, modal=True)
 
 
-def _tracked_openshell_stream(payload: FreshSandboxLaunchPayload) -> StreamingResponse:
-    """Start a durable OpenShell launch and replay its transcript as SSE."""
+def _tracked_stream(payload: FreshSandboxLaunchPayload, api, *, modal: bool = False) -> StreamingResponse:
+    """Start a durable launch in the backend's tracked API and replay its transcript as SSE."""
     store = get_default_store()
-    from sandbox.openshell import _api as openshell_api
 
     def event_stream():
         try:
             req = _build_fresh_launch_request(payload)
-            launch_id = openshell_api.start(store, req, launch_id=payload.launch_id)
+            if modal:
+                launch_id = api.start(
+                    store,
+                    req,
+                    launch_id=payload.launch_id,
+                    profile=payload.profile,
+                    t3_connect=payload.t3_connect and req.backend == "modal",
+                )
+            elif req.backend == "docker":
+                launch_id = api.start(store, req, launch_id=payload.launch_id, t3_connect=payload.t3_connect)
+            else:
+                launch_id = api.start(store, req, launch_id=payload.launch_id)
         except HTTPException as exc:
             yield f"data: {json.dumps({'type': 'error', 'detail': exc.detail})}\n\n"
             return
         except Exception as exc:
-            logger.error("OpenShell launch could not start: %s", exc)
+            logger.error("Tracked launch could not start: %s", exc)
             yield f"data: {json.dumps({'type': 'error', 'detail': f'Failed to launch sandbox: {exc}'})}\n\n"
             return
-        yield from openshell_api.event_lines(store, launch_id)
+        yield from api.event_lines(store, launch_id)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
@@ -365,27 +271,57 @@ def api_terminate_sandbox(
     profile: str | None = Query(None, description="Owning profile name"),
 ) -> dict[str, Any]:
     """Terminates an active Development Sandbox by ID under its owning backend."""
-    record = None
+    store = get_default_store()
+    features = store.get_sandbox_features(sandbox_id)
+    tracked_backend = None
     if sandbox_id.startswith("openshell-"):
         from sandbox.openshell._launch import terminate as terminate_openshell
 
-        record = get_default_store().get_sandbox_features(sandbox_id)
-        if record is None:
+        tracked_backend = "openshell"
+        if features is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="OpenShell sandbox not found.")
         try:
-            result = terminate_openshell(record, store=get_default_store())
+            result = terminate_openshell(features, store=store)
         except Exception as exc:
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
-        get_default_store().delete_sandbox_features(sandbox_id)
+    elif sandbox_id.startswith("docker-"):
+        from sandbox.docker._launch import terminate as terminate_docker
+
+        tracked_backend = "docker"
+        if features is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Docker sandbox not found.")
+        try:
+            result = terminate_docker(features, store=store)
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        from sandbox.t3_connect import cleanup_managed_sandbox
+
+        cleanup_managed_sandbox(sandbox_id)
     else:
         result = terminate_sandbox(sandbox_id, profile=profile)
+        if result.get("status") == "terminated":
+            from sandbox.github_app._modal import revoke_modal_access
+
+            revoke_modal_access(sandbox_id)
     if result.get("status") == "error":
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=result.get("error", "Termination failed"),
         )
     try:
-        get_default_store().delete_apps_for_sandbox(sandbox_id)
+        record_factory_termination(
+            store,
+            sandbox_id,
+            exit_code=result.get("exit_code"),
+            profile=profile,
+            backend=tracked_backend or (features.backend if features else None),
+        )
+    except Exception as exc:
+        logger.warning("Could not record termination evidence for %s: %s", sandbox_id, exc)
+    if tracked_backend is not None:
+        store.delete_sandbox_features(sandbox_id)
+    try:
+        store.delete_apps_for_sandbox(sandbox_id)
     except Exception as exc:
         logger.debug("Skipping Factory App cleanup on terminate for %s: %s", sandbox_id, exc)
     return result
@@ -397,10 +333,11 @@ def api_create_snapshot(sandbox_id: str, payload: SnapshotCreatePayload) -> Snap
 
     Raises HTTPException with status 500 when capture fails.
     """
-    if sandbox_id.startswith("openshell-"):
+    if sandbox_id.startswith(("openshell-", "docker-")):
+        backend = "OpenShell" if sandbox_id.startswith("openshell-") else "Docker Cloud"
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="OpenShell sandboxes do not support filesystem snapshots in the initial scope.",
+            detail=f"{backend} sandboxes do not support filesystem snapshots in the initial scope.",
         )
     return _outcomes.capture_snapshot(
         sandbox_id,
@@ -452,6 +389,7 @@ def api_launch_from_snapshot(image_id: str, payload: SnapshotLaunchPayload) -> L
     """
     try:
         req = build_snapshot_launch_request(image_id, payload)
+        req = req.model_copy(update={"sign_ins": payload.sign_ins})
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return _outcomes.launch(req, profile=payload.profile, origin="snapshot")

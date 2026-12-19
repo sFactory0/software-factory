@@ -127,6 +127,9 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
 """
 
 
+pytestmark = pytest.mark.native_t3
+
+
 @pytest.mark.skipif(not NATIVE_T3, reason="T3 binary is not installed")
 def test_selected_parent_and_child_models_survive_a_question_and_continue(tmp_path):
     base = tmp_path / "t3"

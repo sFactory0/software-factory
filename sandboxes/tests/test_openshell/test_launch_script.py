@@ -19,7 +19,7 @@ from sandbox.openshell._image import policy_text
 from sandbox.openshell._launch import OpenShellError, launch
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
 
-REPOSITORY = "ghcr.io/example-owner/software-factory-environment"
+REPOSITORY = "docker.io/example-owner/software-factory-environment"
 DIGEST = "sha256:" + "c" * 64
 PINNED = f"{REPOSITORY}@{DIGEST}"
 LOCAL = "software-factory-environment:" + "c" * 64
@@ -121,7 +121,7 @@ class _Harness:
     def launch(self):
         device = _device()
         with (
-            patch.dict(os.environ, {"GHCR_OWNER": "Example-Owner"}),
+            patch.dict(os.environ, {"DOCKERHUB_OWNER": "Example-Owner"}),
             patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[device])),
             patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
         ):
@@ -164,7 +164,8 @@ def test_the_first_launch_pulls_the_digest_and_a_second_launch_reuses_the_local_
 def test_openshell_receives_the_shared_policy_unchanged(tmp_path):
     harness = _Harness(tmp_path)
 
-    harness.launch()
+    with patch("sandbox.openshell._launch._factory_host_environment", return_value={}):
+        harness.launch()
 
     assert harness.policy_seen.read_text(encoding="utf-8") == policy_text()
 
@@ -229,3 +230,25 @@ esac
     assert "fatal: repository not found" in done.stdout
     assert "== /sandbox/.factory-startup.log" in done.stdout
     assert "supervisor noise" not in done.stdout
+
+
+def test_saved_openshell_limits_are_passed_to_the_create_command(tmp_path):
+    from sandbox.host_config import HostConfig
+
+    HostConfig().save("openshell_cpu_limit", "4")
+    HostConfig().save("openshell_memory_limit_gib", "8")
+    harness = _Harness(tmp_path)
+
+    harness.launch()
+
+    creates = harness.calls("openshell sandbox create")
+    assert len(creates) == 1 and "--cpu 4 --memory 8192Mi " in creates[0]
+
+
+def test_unset_openshell_limits_leave_the_create_command_to_the_device_default(tmp_path):
+    harness = _Harness(tmp_path)
+
+    harness.launch()
+
+    creates = harness.calls("openshell sandbox create")
+    assert len(creates) == 1 and "--cpu" not in creates[0] and "--memory" not in creates[0]

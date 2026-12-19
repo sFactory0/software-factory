@@ -5,8 +5,6 @@ from __future__ import annotations
 import threading
 import time
 
-from sandbox.trusted_devices._models import TrustedDeviceError
-
 from . import _control, _launch_store
 from ._launch_store import OpenShellLaunchRecord
 
@@ -109,34 +107,21 @@ def _revoke_github(record: OpenShellLaunchRecord) -> None:
 
 def _release_launch_signins(store, record: OpenShellLaunchRecord) -> None:
     """Give back any Sign-in lease when a cancelled launch never produced a sandbox name."""
-    from . import _providers
-    from ._launch import _reattach_signins
+    from sandbox.sign_in_consumers import release_all
 
-    _providers.release_host_signins(_reattach_signins(store, record, lambda _: None))
+    from . import _providers
+    from ._launch import CONSUMER_KIND
+
+    release_all(lease for _, lease in _providers.reattach(store, record, consumer_kind=CONSUMER_KIND))
 
 
 def _delete(store, record: OpenShellLaunchRecord) -> None:
     from . import _providers
-    from ._launch import _device, _reattach_signins, cleanup
+    from ._launch import CONSUMER_KIND, _device, _settle_sandbox
 
     device = _device(store, record.device_id, require_ready=False)
-    leases = _reattach_signins(store, record, lambda _: None)
-    providers = {"saved": [], "held": []}
-    if leases:
-        try:
-            providers = _providers.save_signins(
-                device, record.sandbox_name or "", leases, release=False
-            )
-        except Exception:  # noqa: BLE001 - keep the reservation if the read failed
-            _providers.hold_all(leases)
+    leases = _providers.reattach(store, record, consumer_kind=CONSUMER_KIND)
     try:
-        output = cleanup(device, record.sandbox_name or "", record.device_port)
-    except Exception:
-        _providers.hold_all(leases)
-        raise
+        _settle_sandbox(device, record.sandbox_name or "", record.device_port, leases, attempted=True)
     finally:
         _revoke_github(record)
-    if "error" in output.casefold() and record.sandbox_name and record.sandbox_name in output:
-        _providers.hold_all(leases)
-        raise TrustedDeviceError(output.strip()[-300:] or "OpenShell did not confirm deletion.")
-    _providers.release_saved(leases, providers["saved"], providers["held"])

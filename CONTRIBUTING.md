@@ -70,14 +70,20 @@ Follow the [testing policy](testing.md#keep-tests-isolated-and-parallel-safe) fo
 
 ## 4. Testing Your Changes
 
-Read and follow [testing.md](testing.md) when designing, changing, or reviewing tests. It defines when coverage is useful, how to choose a test seam, and how to preserve security and integration checks while controlling runtime. Before submitting a Pull Request, run the complete developer check locally ([ADR 0187](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0187-developer-checks-and-prepared-test-run-builds.md)):
+Read and follow [testing.md](testing.md) when designing, changing, or reviewing tests. It defines when coverage is useful, how to choose a test seam, and how to preserve security and integration checks while controlling runtime. Before submitting a Pull Request, run the affected checks for your change ([ADR 0187](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0187-developer-checks-and-prepared-test-run-builds.md)):
 
 ```bash
-# Every required automated check, each run once (sandbox Python suite, Node tests, documentation build,
-# Factory Dashboard, Deployment Dashboard, Resource Plane, App Template):
+# Affected: checks and test files the branch's changes reach (against origin/main; --base REF changes it):
 pnpm check
 
-# While you work, one subsystem, or the declared checks and their missing prerequisites:
+# Complete run, every check once, for a broad or uncertain change (shared config, the check runner):
+pnpm check --all
+
+# Restrict affected selection to one tier (both are included by default):
+pnpm check --regular
+pnpm check --on-demand
+
+# While you work, one subsystem in full, or the declared checks and their missing prerequisites:
 pnpm check dashboard
 pnpm check --list
 
@@ -85,7 +91,7 @@ pnpm check --list
 pytest -n 0 sandboxes/tests/test_standards.py
 ```
 
-`requirements.txt` includes `pytest-xdist`. The sandbox suite inside `pnpm check` uses four parallel workers; `pytest -n 0` runs serially for debugging, and `-n 2` lowers the worker count. Focused tests usually start faster with `-n 0`. The complete check includes the Docker and native T3 integration checks when those tools are installed; a skipped test makes the check incomplete, not passed.
+`pnpm check` prints the files or chains that selected each check, narrows Python and `scripts/` Node checks to affected test files, and widens a changed code file with no reached dependent test to its subsystem (or an unowned file to every check). Agent-skill Markdown under `.agents/skills/` runs `docs:agent-skills` instead of every check. The complete run (`pnpm check --all`) includes the Docker and native T3 integration checks when those tools are installed; a skipped test makes the check incomplete, not passed. `requirements.txt` includes `pytest-xdist`. The sandbox suite inside `pnpm check` uses four parallel workers; `pytest -n 0` runs serially for debugging, and `-n 2` lowers the worker count. Focused tests usually start faster with `-n 0`.
 
 The manually dispatched docs CI workflow installs the documentation extras and runs the site build and reference contract checks, so missing Zensical cannot silently skip the build there.
 

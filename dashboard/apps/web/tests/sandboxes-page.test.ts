@@ -68,6 +68,96 @@ describe("Sandboxes page", () => {
     expect(html).not.toContain("sb-2");
   });
 
+  it("never lists a stopped sandbox or its termination evidence, whatever the reason", () => {
+    const stopped = [
+      {
+        id: "sb-lifetime",
+        name: "Expired",
+        running: false,
+        profile: "alpha",
+        backend: "modal",
+        created_at: "2026-12-15T00:00:00Z",
+        timeout_secs: 86400,
+        exit_code: 0,
+        termination: {
+          sandbox_id: "sb-lifetime",
+          backend: "modal",
+          reason: "lifetime_reached",
+          source: "observed",
+          stopped_at: null,
+          observed_at: "2026-12-16T00:05:00Z",
+          exit_code: 0,
+          timeout_secs: 86400,
+          created_at: "2026-12-15T00:00:00Z",
+        },
+      },
+      {
+        id: "sb-unknown-reason",
+        name: "Mystery",
+        running: false,
+        profile: "alpha",
+        backend: "modal",
+        created_at: "2026-12-15T00:00:00Z",
+        timeout_secs: 86400,
+        exit_code: 137,
+        termination: { reason: "unknown", source: "observed", stopped_at: null, observed_at: "2026-12-15T08:00:00Z", exit_code: 137 },
+      },
+      {
+        id: "sb-operator",
+        name: "Manual Stop",
+        running: false,
+        profile: "alpha",
+        backend: "modal",
+        created_at: "2026-12-16T08:00:00Z",
+        timeout_secs: 86400,
+        exit_code: 143,
+        termination: { reason: "operator_terminated", source: "factory", stopped_at: "2026-12-16T09:30:00Z", observed_at: "2026-12-16T09:30:00Z", exit_code: 143 },
+      },
+    ];
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({
+        path: "/sandboxes",
+        initial: { inventory: { sandboxes: [{ id: "sb-1", name: "Alpha", running: true, profile: "alpha" }, ...stopped] as never } },
+      }),
+    );
+
+    expect(html).toContain("sb-1");
+    for (const id of ["sb-lifetime", "sb-unknown-reason", "sb-operator"]) expect(html).not.toContain(id);
+    expect(html).not.toContain("STOPPED");
+    expect(html).not.toContain("Recently stopped");
+    expect(html).not.toContain("sandbox-termination");
+  });
+
+  it("keeps a running sandbox's Terminate action enabled and leaves a stopped sandbox out", () => {
+    const running = { id: "sb-running", name: "Running", running: true, profile: "alpha" };
+    const stopped = {
+      id: "sb-stopped-actions",
+      name: "Stopped Actions",
+      running: false,
+      profile: "alpha",
+      backend: "modal",
+      termination: {
+        reason: "operator_terminated",
+        source: "factory",
+        stopped_at: "2026-12-16T09:30:00Z",
+        observed_at: "2026-12-16T09:30:00Z",
+      },
+    };
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({
+        path: "/sandboxes",
+        initial: { inventory: { sandboxes: [running, stopped] as never }, t3Connect: { view: signedIn } },
+      }),
+    );
+    const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+    const terminateButtons = buttons.filter((button) => button.includes("Terminate"));
+    expect(terminateButtons.length).toBeGreaterThan(0);
+    expect(terminateButtons.some((button) => !/\sdisabled=""/.test(button))).toBe(true);
+    expect(html).not.toContain("sb-stopped-actions");
+  });
+
   it("offers the Factory Host T3Code button below the sandbox list", () => {
     const html = renderWithDashboard(
       createElement(SandboxesPage),
@@ -140,5 +230,80 @@ describe("Sandboxes page", () => {
     expect(blockedBtns.length).toBeGreaterThanOrEqual(2);
     expect(enabledBtns.length).toBeGreaterThanOrEqual(2);
     for (const btn of enabledBtns) expect(btn).not.toMatch(/\sdisabled=/);
+  });
+
+  it("shows Factory creation commit, behind count, link, unknown revision and refresh control on cards and rows", () => {
+    const sha = `a1b2c3d${"0".repeat(33)}`;
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({
+        path: "/sandboxes",
+        initial: {
+          inventory: {
+            sandboxes: [
+              {
+                id: "sb-commit",
+                name: "Committed",
+                running: true,
+                profile: "alpha",
+                app_name: "alpha-app",
+                software_factory_commit: sha,
+              },
+              { id: "sb-unknown", name: "Unknown", running: true, profile: "alpha", software_factory_commit: null },
+            ] as never,
+            factoryCommitStatus: {
+              sandboxes: {
+                section: "sandboxes",
+                configured: true,
+                available: true,
+                repository: "acme/software-factory",
+                checked_at: "2026-12-16T10:00:00Z",
+                attempted_at: "2026-12-16T10:00:00Z",
+                error: null,
+                revisions: {
+                  [sha]: { state: "behind", behind_main: 5, ahead_of_main: 0, commit: null, error: null },
+                },
+              },
+            } as never,
+          },
+        },
+      }),
+    );
+    expect(html).toContain("a1b2c3d");
+    expect(html).toContain("5 commits behind main");
+    expect(html).toContain(`href="https://github.com/acme/software-factory/commit/${sha}"`);
+    expect(html).toContain("Unknown revision");
+    expect(html).toContain("Refresh commit status");
+    expect(html).toContain("Last checked");
+    expect(html.match(/data-testid="factory-commit-status"/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("renders a Docker Cloud sandbox with expiry, no SSH or snapshots, and a T3Code link", () => {
+    const dockerSandbox = {
+      id: "docker-1",
+      name: "Docker One",
+      running: true,
+      backend: "docker",
+      app_name: "docker-app",
+      t3_url: "https://t3.docker.test",
+      expires_at: "2027-01-02T12:00:00Z",
+    } as never;
+    const html = renderWithDashboard(
+      createElement(SandboxesPage),
+      createDashboard({ path: "/sandboxes", initial: { inventory: { sandboxes: [dockerSandbox] } } }),
+    );
+
+    expect(html).toContain("Docker Cloud");
+    expect(html.match(/data-testid="docker-expiry"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain("Ends");
+    expect(html).not.toContain('href="https://t3.docker.test"');
+    expect(html).toMatch(/<button[^>]*title="View or generate T3 Code pairing links"[^>]*>/);
+    expect(html).toContain("T3Code");
+
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Docker Cloud does not support filesystem snapshots"/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="Docker Cloud sandboxes are reached through their T3 Code link"/);
+    expect(html).not.toMatch(/<button[^>]*title="Capture a filesystem snapshot"[^>]*>/);
+    expect(html).not.toMatch(/<button[^>]*title="Copy SSH command"[^>]*>/);
+    expect(html).toContain("Link docker-1 to T3 Connect");
   });
 });

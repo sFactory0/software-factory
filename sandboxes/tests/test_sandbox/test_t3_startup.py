@@ -25,7 +25,14 @@ class TestT3CodeStartup(unittest.TestCase):
         """A copy of setup.sh that reads the compiled Factory T3 defaults from a temporary file."""
         defaults_path = tmp_path / "t3-defaults.json"
         defaults_path.write_text(json.dumps(
-            {"defaultThreadEnvMode": "worktree", "favorites": FAVORITES, "writingModelEntry": WRITING_ENTRY}
+            {
+                "defaultThreadEnvMode": "worktree",
+                "favorites": FAVORITES,
+                "writingModelEntry": WRITING_ENTRY,
+                "sidebarAutoSettleAfterDays": None,
+                "sidebarAutoSettleOnMerge": False,
+                "sidebarAutoSettleKeepPullRequests": False,
+            }
             if defaults is None else defaults
         ))
         script = tmp_path / "setup.sh"
@@ -134,6 +141,9 @@ class TestT3CodeStartup(unittest.TestCase):
             )
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
             self.assertEqual(settings_data["favorites"], FAVORITES)
+            self.assertIsNone(settings_data["sidebarAutoSettleAfterDays"])
+            self.assertIs(settings_data["sidebarAutoSettleOnMerge"], False)
+            self.assertIs(settings_data["sidebarAutoSettleKeepPullRequests"], False)
 
             cache_path = home_dir / ".t3" / "caches" / "antigravity.json"
             self.assertTrue(cache_path.exists(), "antigravity.json cache was not generated")
@@ -156,14 +166,25 @@ class TestT3CodeStartup(unittest.TestCase):
             home_dir.mkdir()
 
             executable_setup = self._setup_with_defaults(
-                tmp_path, {"defaultThreadEnvMode": "worktree", "favorites": FAVORITES}
+                tmp_path,
+                {
+                    "defaultThreadEnvMode": "worktree",
+                    "favorites": FAVORITES,
+                    "sidebarAutoSettleAfterDays": None,
+                    "sidebarAutoSettleOnMerge": False,
+                    "sidebarAutoSettleKeepPullRequests": False,
+                },
             )
 
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             settings_path.parent.mkdir(parents=True)
             saved_favorites = [{"provider": "codex", "model": "gpt-6-luna"}]
             settings_path.write_text(json.dumps({
-                "defaultThreadEnvMode": "local", "favorites": saved_favorites,
+                "defaultThreadEnvMode": "local",
+                "favorites": saved_favorites,
+                "sidebarAutoSettleAfterDays": 30,
+                "sidebarAutoSettleOnMerge": True,
+                "sidebarAutoSettleKeepPullRequests": True,
             }))
 
             env = {
@@ -177,6 +198,9 @@ class TestT3CodeStartup(unittest.TestCase):
             # Saved values survive: Factory defaults only fill what is unset.
             self.assertEqual(settings_data["defaultThreadEnvMode"], "local")
             self.assertEqual(settings_data["favorites"], saved_favorites)
+            self.assertEqual(settings_data["sidebarAutoSettleAfterDays"], 30)
+            self.assertIs(settings_data["sidebarAutoSettleOnMerge"], True)
+            self.assertIs(settings_data["sidebarAutoSettleKeepPullRequests"], True)
 
     def test_setup_script_applies_the_factory_antigravity_account_order(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -205,6 +229,32 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
             self.assertEqual(settings_data["providerInstances"]["antigravity"]["displayName"], "Primary")
             self.assertEqual(settings_data["providerInstances"]["antigravity-secondary"]["displayName"], "Secondary")
+
+    def test_setup_script_keeps_an_operator_denial_on_a_saved_antigravity_instance(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            setup_script = self._setup_with_defaults(tmp_path)
+            bin_dir = tmp_path / "bin"
+            bin_dir.mkdir()
+            home_dir = tmp_path / "home"
+            home_dir.mkdir()
+            settings_path = home_dir / ".t3" / "userdata" / "settings.json"
+            settings_path.parent.mkdir(parents=True)
+            settings_path.write_text(json.dumps({"providerInstances": {
+                "antigravity": {"driver": "antigravity", "displayName": "Primary", "enabled": True, "usageAccess": "denied"},
+            }}))
+
+            env = {
+                "PATH": f"{bin_dir}:{os.environ.get('PATH', '/bin:/usr/bin')}",
+                "HOME": str(home_dir),
+                "FACTORY_WRITING_MODEL_DIR": str(self.repo_root / "shared"),
+                "ANTIGRAVITY_TOKENS": '[{"name": "Primary", "token": "primary-token"}]',
+            }
+            res = subprocess.run(["bash", str(setup_script), "--t3"], capture_output=True, text=True, env=env)
+            self.assertEqual(res.returncode, 0, f"setup.sh failed: {res.stderr}")
+            # The Provider Plan interpreter reads the saved choice after setup runs, so setup must not erase it.
+            settings_data = json.loads(settings_path.read_text())
+            self.assertEqual(settings_data["providerInstances"]["antigravity"]["usageAccess"], "denied")
 
     def test_setup_rewrites_opencode_credentials_and_clears_a_captured_copy(self):
         with tempfile.TemporaryDirectory() as tmpdir:

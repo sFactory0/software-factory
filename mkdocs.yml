@@ -74,6 +74,7 @@ nav:
   - Filesystem Snapshots: architecture/snapshots.md
   - Secrets & Security: architecture/secrets.md
 - User Guides:
+  - Local Factory (installed): guides/local-factory.md
   - Factory Project Workflows: guides/project-workflows.md
   - CLI Reference: guides/cli.md
   - Application Creation & Deployment: guides/applications.md
@@ -87,6 +88,7 @@ nav:
   - AI Developer Tooling: guides/ai-tooling.md
   - Model Fallback: guides/model-fallback.md
   - Deploying Documentation: guides/deploying-documentation.md
+  - Landing Page: guides/landing-page.md
 - Architecture Decisions (ADRs):
   - ADR Index & Summary: adr/index.md
   - All Decision Records:
@@ -269,6 +271,20 @@ nav:
     - '0206: OpenShell Sandboxes Attach Provider Credentials Through a Provider Plan': adr/0206-openshell-sandboxes-attach-provider-credentials-through-a-provider-plan.md
     - '0207: Data Files Are Also Read by People and Agents': adr/0207-data-files-are-read-by-people-and-agents.md
     - '0208: Project Sandboxes Hold No Age Key': adr/0208-project-sandboxes-hold-no-age-key.md
+    - '0209: The Factory Installs as a Local Factory on Linux': adr/0209-installed-local-factory-on-linux.md
+    - '0210: Docker Cloud Sandboxes Are a Third Sandbox Backend': adr/0210-docker-cloud-sandboxes-are-a-third-sandbox-backend.md
+    - '0211: The Factory Config Store Lives on the Factory Host': adr/0211-factory-config-store-lives-on-the-factory-host.md
+    - '0212: A Staging Factory Deploys from the Deployment Dashboard as a Deploy Kind': adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md
+    - '0213: The Factory Dashboard Installs as a PWA With an Offline Page': adr/0213-factory-dashboard-installs-as-a-pwa.md
+    - '0214: Sign-ins Are Held on the Factory Host and Leased to Every Consumer': adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md
+    - '0215: One Click Deploys the Whole Factory Stack': adr/0215-one-click-deploys-the-whole-factory-stack.md
+    - '0216: Agent Feedback Reports Are Submitted Through a Sandbox Credential and Triaged in the Agent Feedback Inbox': adr/0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md
+    - '0217: Recoverable Modal Launches and Sandbox Termination Evidence': adr/0217-recoverable-modal-launches-and-sandbox-termination-evidence.md
+    - '0218: Consumers Install and Update From an Official Release Channel': adr/0218-official-release-channel-and-consumer-deployments.md
+    - '0219: One GitHub Organization Connection Replaces Runtime PATs and Every Sandbox Uses a Launch Capability': adr/0219-github-organization-connection-replaces-runtime-pats.md
+    - '0220: Live Verification Runs From Factory-Repository Sandboxes Through the Factory Host': adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md
+    - '0221: Docker Hub Is the One Published Registry for the Environment Image': adr/0221-docker-hub-is-the-only-published-environment-image-registry.md
+    - '0222: The Agent Feedback API Files GitHub Issues Directly': adr/0222-agent-feedback-api-files-github-issues.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

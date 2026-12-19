@@ -20,6 +20,7 @@ describe("Basic Auth middleware and helpers", () => {
     expect(isExemptFromBasicAuth("/_next/static/chunk.js")).toBe(true);
     expect(isExemptFromBasicAuth("/favicon.ico")).toBe(true);
     expect(isExemptFromBasicAuth("/icon.svg")).toBe(true);
+    expect(isExemptFromBasicAuth("/api/github-app/connection/callback")).toBe(true);
     expect(isExemptFromBasicAuth("/")).toBe(false);
     expect(isExemptFromBasicAuth("/api/apps")).toBe(false);
   });
@@ -288,6 +289,31 @@ describe("Control Plane BFF proxy", () => {
     expect(res.headers.get("location")).toBe("/settings?section=backup-transfer&drive=connected");
   });
 
+  it("forwards Origin so the GitHub App Manifest flow can use the Dashboard origin", async () => {
+    let captured: Headers | undefined;
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/github-app/connection/manifest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "http://localhost:3000" },
+        body: JSON.stringify({ organization: "acme" }),
+      }),
+      ["github-app", "connection", "manifest"],
+      {
+        env: {
+          SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
+          WEB_UI_USERNAME: "operator",
+          WEB_UI_PASSWORD: "secret",
+        } as unknown as NodeJS.ProcessEnv,
+        fetchImpl: async (_input, init) => {
+          captured = new Headers(init?.headers);
+          return Response.json({ manifest_url: "https://github.com/settings/apps/new" });
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(captured?.get("origin")).toBe("http://localhost:3000");
+  });
+
   it("forwards PUT settings updates to the control plane", async () => {
     let capturedMethod = "";
     let capturedBody = "";
@@ -344,11 +370,12 @@ describe("Control Plane BFF proxy", () => {
       seen.push({ url: request.url, method: request.method, auth: request.headers.get("authorization"), body: await request.text() });
       return Response.json({ detail: "No active OpenCode Go subscription." }, { status: 409 });
     };
-    const key = JSON.stringify({ key: "sk-test-key" });
+    const key = JSON.stringify({ key: "not-a-real-key" });
     const calls: [string, string[], string?][] = [
       ["PUT", ["opencode-admin"], key],
       ["POST", ["opencode-admin", "check"]],
       ["DELETE", ["opencode-admin"]],
+      ["PATCH", ["sign-in-accounts", "a-1"], JSON.stringify({ name: "Work" })],
     ];
     for (const [method, path, body] of calls) {
       const res = await proxyToControlPlane(
@@ -364,6 +391,7 @@ describe("Control Plane BFF proxy", () => {
       ["PUT", "https://ws.modal.run/api/opencode-admin", key],
       ["POST", "https://ws.modal.run/api/opencode-admin/check", ""],
       ["DELETE", "https://ws.modal.run/api/opencode-admin", ""],
+      ["PATCH", "https://ws.modal.run/api/sign-in-accounts/a-1", JSON.stringify({ name: "Work" })],
     ]);
     for (const { auth } of seen) expect(auth).toBe(`Basic ${Buffer.from("operator:secret").toString("base64")}`);
   });
@@ -538,11 +566,59 @@ describe("Bulk transfer guard and range forwarding", () => {
   it("recognizes every dashboard bulk route", () => {
     expect(isBulkBffPath(["sandboxes", "stream"])).toBe(true);
     expect(isBulkBffPath(["sandbox-launches", "abc", "stream"])).toBe(true);
+    expect(isBulkBffPath(["docker-launches", "abc", "stream"])).toBe(true);
+    expect(isBulkBffPath(["modal-launches", "abc", "stream"])).toBe(true);
     expect(isBulkBffPath(["testing", "runs", "r", "artifacts", "video.mp4"])).toBe(true);
     expect(isBulkBffPath(["drive-backup", "archives", "a", "download"])).toBe(true);
     expect(isBulkBffPath(["drive-backup", "restore", "upload"])).toBe(true);
     expect(isBulkBffPath(["testing", "runs"])).toBe(false);
     expect(isBulkBffPath(["drive-backup", "archives"])).toBe(false);
+    expect(isBulkBffPath(["modal-launches", "abc"])).toBe(false);
+    expect(isBulkBffPath(["modal-launches", "abc", "stream", "extra"])).toBe(false);
+    expect(isBulkBffPath(["t3-usage", "files", "cache", "deltas", "w.json"])).toBe(true);
+    expect(isBulkBffPath(["t3-usage", "manifest"])).toBe(true);
+    expect(isBulkBffPath(["t3-usage"])).toBe(true);
+    expect(isBulkBffPath(["t3-usages", "manifest"])).toBe(false);
+  });
+
+  it("refuses sandbox usage sync on a Vercel build with a relaunch instruction, without contacting the upstream", async () => {
+    let called = false;
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/t3-usage/files/cache/deltas/w.json", { method: "PUT", body: "x".repeat(16) }),
+      ["t3-usage", "files", "cache", "deltas", "w.json"],
+      {
+        env: { ...baseEnv, VERCEL: "1" } as unknown as NodeJS.ProcessEnv,
+        fetchImpl: async () => {
+          called = true;
+          return Response.json({});
+        },
+      },
+    );
+    expect(res.status).toBe(409);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(called).toBe(false);
+    const detail = ((await res.json()) as { detail: string }).detail;
+    expect(detail).toMatch(/Factory Host API/);
+    expect(detail).toMatch(/Relaunch this sandbox/);
+  });
+
+  it("still forwards sandbox usage sync from the Factory Host dashboard", async () => {
+    let forwardedTo = "";
+    const res = await proxyToControlPlane(
+      new Request("http://localhost:3000/api/t3-usage/manifest", {
+        headers: { Authorization: "Bearer writer-token" },
+      }),
+      ["t3-usage", "manifest"],
+      {
+        env: baseEnv,
+        fetchImpl: async (input) => {
+          forwardedTo = String(input);
+          return Response.json({ ok: true });
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(forwardedTo).toBe("https://ws.modal.run/api/t3-usage/manifest");
   });
 
   it("refuses a bulk route on a Vercel build before contacting the upstream", async () => {

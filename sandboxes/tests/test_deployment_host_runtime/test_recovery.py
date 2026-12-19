@@ -25,8 +25,8 @@ def test_finalization_recovers_lost_verification_checkpoint(monkeypatch):
     runtime = Mock()
     runtime.version.return_value = {"commit": NEW}
     monkeypatch.setattr(_recovery, "DeploymentRuntime", lambda log: runtime)
-    monkeypatch.setattr(_recovery, "_dashboard_state", lambda values, commit: ({}, {}))
-    monkeypatch.setattr(_recovery, "_wait_dashboard", lambda values, commit: ({}, {}))
+    monkeypatch.setattr(_recovery, "_dashboard_state", lambda values, commit, **kwargs: ({}, {}))
+    monkeypatch.setattr(_recovery, "_wait_dashboard", lambda values, commit, **kwargs: ({}, {}))
     assert _recovery._recover_dashboard(record(), {}, "finalized") == "finalized"
     runtime.verify_backend.assert_called_once_with(NEW)
     runtime.deploy_backend.assert_not_called()
@@ -37,7 +37,7 @@ def test_restore_works_when_replacement_backend_is_unreachable(monkeypatch, tmp_
     runtime.version.side_effect = httpx.ConnectError("backend stopped")
     runtime.checkout.return_value = tmp_path
     monkeypatch.setattr(_recovery, "DeploymentRuntime", lambda log: runtime)
-    monkeypatch.setattr(_recovery, "_wait_dashboard", lambda values, commit: ({}, {}))
+    monkeypatch.setattr(_recovery, "_wait_dashboard", lambda values, commit, **kwargs: ({}, {}))
     assert _recovery._recover_dashboard(record(), {}, "restored") == "restored"
     runtime.deploy_backend.assert_called_once_with(tmp_path, "factory-config-" + "b" * 40)
     runtime.verify_backend.assert_called_once_with(OLD)
@@ -50,6 +50,37 @@ def test_verified_backend_cannot_be_rolled_back_by_dashboard_recovery(monkeypatc
     with pytest.raises(RuntimeError, match="new backend was verified"):
         _recovery._recover_dashboard(record(backend_verified=True), {}, "restored")
     runtime.stop_backend.assert_not_called()
+
+
+VALUES = {"APPS_BASE_DOMAIN": "apps.example.com", "WEB_UI_USERNAME": "user", "WEB_UI_PASSWORD": "password"}
+
+
+def test_dashboard_state_reads_host_api_version_and_host_container_health(monkeypatch):
+    runtime = Mock()
+    runtime.host_dashboard_commit.return_value = NEW
+    calls = []
+
+    def fake_http_json(url, auth=None):
+        calls.append((url, auth))
+        return {"commit": NEW, "dirty": False, "maintenance_tracking": True}
+
+    monkeypatch.setattr(_recovery, "_http_json", fake_http_json)
+    backend, health = _recovery._dashboard_state(VALUES, NEW, runtime=runtime)
+    assert backend["commit"] == NEW
+    assert health == {"dashboard_commit": NEW}
+    assert calls == [("https://api.apps.example.com/api/version", ("user", "password"))]
+    runtime.host_dashboard_commit.assert_called_once_with()
+
+
+def test_dashboard_state_refuses_host_container_on_another_revision(monkeypatch):
+    runtime = Mock()
+    runtime.host_dashboard_commit.return_value = OLD
+    monkeypatch.setattr(
+        _recovery, "_http_json",
+        lambda url, auth=None: {"commit": NEW, "dirty": False, "maintenance_tracking": True},
+    )
+    with pytest.raises(RuntimeError, match=f"Factory Dashboard reports '{OLD}'; expected '{NEW}'"):
+        _recovery._dashboard_state(VALUES, NEW, runtime=runtime)
 
 
 def interrupted_store(tmp_path):

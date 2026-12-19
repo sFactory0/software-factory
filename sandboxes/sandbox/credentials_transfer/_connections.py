@@ -6,13 +6,12 @@ from sandbox.host_config import _state
 # Secret registry keys a transfer leaves out, each with the reason. A secret key that is neither carried nor listed here
 # fails ``test_every_secret_key_is_carried_or_excluded``, so a new credential can never be left out by accident.
 #
-# Status secrets authenticate callbacks to one Factory Backend, rather than a service Connection. Keep the target's
+# Generated secrets authenticate callbacks to one Factory Backend, rather than a service Connection. Keep the target's
 # generated secrets so importing Connections never breaks its existing sandboxes. Source callbacks still target the source.
 EXCLUDED_SECRET_KEYS: dict[str, str] = {
-    "codex_status_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
-    "claude_status_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
     "t3_usage_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
     "factory_host_connection": "Host-specific: verify the target Factory Host connection in Settings → Connections on this Factory.",
+    "docker_connection": "Host-specific: the browser-approved OAuth session must be reconnected in Settings → Connections on the target Factory.",
 }
 
 

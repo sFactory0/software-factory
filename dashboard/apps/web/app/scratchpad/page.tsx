@@ -7,7 +7,7 @@ import { useSearchQuery } from "@/components/search-query";
 import { useBuilder, useNotify, useScratchpadNotes } from "@/hooks/use-dashboard";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { IssuesSection } from "@/components/scratchpad/issues-section";
-import { copyToClipboard, formatDate } from "@/lib/format";
+import { copyToClipboard } from "@/lib/format";
 
 type ScratchpadView = "issues" | "raw";
 
@@ -20,7 +20,7 @@ export default function ScratchpadPage() {
     selectedNotes,
     rawDraft,
     editRawDraft,
-    refresh: refreshScratchpadNotes,
+    reload: reloadScratchpadNotes,
     select: selectScratchpadNote,
     remove: deleteScratchpadNote,
     saveRaw,
@@ -44,7 +44,6 @@ export default function ScratchpadPage() {
   const rawNotes = scratchpadCatalog.raw ?? [];
   const activeNotes = rawNotes;
   const selectedNote = selectedNotes.raw;
-  const configRepo = scratchpadCatalog.config_repo || "";
 
   const filteredNotes = useMemo(() => {
     const q = (filter || searchQuery || "").toLowerCase().trim();
@@ -100,9 +99,8 @@ export default function ScratchpadPage() {
               "Prepare an issue, improve the wording with the Writing Model, and review it before creating it on GitHub."
             ) : (
               <>
-                Commit <span className="text-ink font-medium">Raw</span> notes directly to GitHub (
-                <span className="font-mono text-ink">{(configRepo || "config") + "/raw/"}</span>)
-                without AI.
+                Commit <span className="text-ink font-medium">Raw</span> notes to the Factory Config Store (
+                <span className="font-mono text-ink">raw/</span>) without AI.
               </>
             )}
           </p>
@@ -110,20 +108,15 @@ export default function ScratchpadPage() {
 
         {view === "raw" && (
           <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto flex-shrink-0">
-            <span className="text-[11px] text-muted">
-              {scratchpadCatalog.refreshed_at
-                ? `Updated ${formatDate(scratchpadCatalog.refreshed_at)}`
-                : "Not fetched yet (manual refresh only)"}
-            </span>
             <button
               id="scratchpad-refresh-btn"
               type="button"
               disabled={scratchpadLoading}
-              onClick={() => void refreshScratchpadNotes()}
+              onClick={() => void reloadScratchpadNotes()}
               className="inline-flex items-center px-3 py-2 rounded-lg bg-surface-soft hover:bg-surface-card text-ink border border-hairline text-xs font-medium transition-colors disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${scratchpadLoading ? "animate-spin" : ""}`} />
-              <span>{scratchpadLoading ? "Refreshing..." : "Refresh Notes"}</span>
+              <span>{scratchpadLoading ? "Reloading..." : "Reload Notes"}</span>
             </button>
           </div>
         )}
@@ -135,7 +128,7 @@ export default function ScratchpadPage() {
           {tab("raw", "scratchpad-subtab-raw", "Raw", "bg-accent-teal", rawNotes.length)}
         </div>
         {view === "raw" && (
-          <span className="text-xs font-mono text-muted">{(configRepo || "config") + "/raw/"}</span>
+          <span className="text-xs font-mono text-muted">raw/</span>
         )}
       </div>
 
@@ -176,7 +169,7 @@ export default function ScratchpadPage() {
                       void submitRawNote();
                     }
                   }}
-                  placeholder="Write raw notes, logs, prompts, or snippets — committed verbatim to GitHub without AI..."
+                  placeholder="Write raw notes, logs, prompts, or snippets — committed verbatim to the Factory Config Store without AI..."
                   className="w-full bg-canvas border border-hairline focus:border-accent-teal rounded-xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-base font-mono text-ink placeholder:text-muted-soft focus:outline-none resize-y"
                 />
               </div>
@@ -189,7 +182,7 @@ export default function ScratchpadPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="hidden sm:inline text-xs text-muted">
-                  Tip: Press Ctrl/Cmd + Enter to commit directly to GitHub
+                  Tip: Press Ctrl/Cmd + Enter to commit to the Factory Config Store
                 </span>
                 <button
                   id="scratchpad-raw-submit-btn"
@@ -215,16 +208,6 @@ export default function ScratchpadPage() {
                     <span className="font-mono break-all text-ink">
                       {selectedNote.path}
                     </span>
-                    {selectedNote.html_url && (
-                      <a
-                        href={selectedNote.html_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-muted hover:text-ink underline flex-shrink-0"
-                      >
-                        GitHub ↗
-                      </a>
-                    )}
                   </div>
                 </div>
 
@@ -296,15 +279,13 @@ export default function ScratchpadPage() {
 
           {scratchpadLoading && activeNotes.length === 0 && (
             <div className="py-10 text-center text-sm text-muted">
-              Refreshing notes from GitHub...
+              Loading notes from the Factory Config Store...
             </div>
           )}
 
           {!scratchpadLoading && activeNotes.length === 0 && (
             <div className="border border-dashed border-hairline rounded-xl p-6 text-center text-xs text-muted">
-              {scratchpadCatalog.refreshed_at
-                ? "No Raw notes found in config/raw/ yet. Commit one to get started."
-                : "No cached notes yet. Click Refresh Notes to load from GitHub, or commit a new note."}
+              No Raw notes yet. Commit one to get started.
             </div>
           )}
 

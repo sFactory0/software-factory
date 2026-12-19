@@ -401,8 +401,8 @@ def start_worker(store, *, protocol=None, adapter=None, interval_secs: float = 2
     if protocol is None:
         protocol = _build_protocol()
     if adapter is None:
-        from ._sandbox import SandboxAdapter
-        adapter = SandboxAdapter()
+        from ._dispatch import default_adapter
+        adapter = default_adapter(store)
     halted = threading.Event()
     worker = ConnectWorker(store, protocol, adapter, clock=clock, stopping=halted.is_set)
 

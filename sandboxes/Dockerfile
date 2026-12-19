@@ -36,7 +36,7 @@ RUN curl -fsSL https://opencode.ai/v2/install | bash \
     && ln -sf /root/.opencode/bin/opencode /usr/local/bin/opencode
 
 # Provider CLIs for in-process quota refresh and profile login verification
-RUN npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332 \
+RUN npm install -g @openai/codex@0.171.0 @anthropic-ai/claude-code@2.1.332 vercel@69.1.0 \
     && curl -fsSL https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz -o /tmp/antigravity.tar.gz \
     && echo "c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3c98a83bc7b2d3e46ca285ce908bc363ac0d04332a37b53ffa24bab989f892c26  /tmp/antigravity.tar.gz" | sha512sum -c - \
     && tar -xzf /tmp/antigravity.tar.gz -C /usr/local/bin \
@@ -58,6 +58,7 @@ RUN pip install --no-cache-dir \
     "httpx>=0.27.0" \
     "python-dotenv>=1.0.0" \
     "PyYAML>=6.0.2" \
+    "PyJWT[crypto]>=2.8.0" \
     "pyrage>=1.4.0" \
     "tzdata>=2024.1"
 

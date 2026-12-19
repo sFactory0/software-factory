@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Software Factory — a Local Factory on your computer</title>
+  <meta name="description" content="Install Software Factory on Linux x64: a local Factory Dashboard and Factory Backend in Docker, with Development Sandboxes launching on Modal.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <!--
+    DOCS URL CONSTANT (deferred). The public docs domain has not been decided.
+    It defaults to the docs directory in the repository. When a domain is
+    chosen, update every link marked data-docs-link to the same URL.
+  -->
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="#top">
+        <svg class="brand-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+          <rect width="32" height="32" rx="8" fill="#1d4ed8"></rect>
+          <path d="M9 10h14M9 16h10M9 22h6" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"></path>
+        </svg>
+        <span>Software Factory</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#scope">Scope</a>
+        <a href="#install">Install</a>
+        <a data-docs-link href="https://github.com/YoungMahesh/software-factory/tree/main/docs">Docs</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="shell hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Local Factory · Linux x64</p>
+          <h1 id="hero-title">Your software factory, on your own computer.</h1>
+          <p class="lede">Software Factory brings cloud development sandboxes, persistent application resources, and project workflows into one place. Install the Local Factory and its dashboard and backend run in Docker on your Linux machine, while Development Sandboxes launch on Modal.</p>
+          <div class="hero-actions">
+            <a class="button button--primary" href="#install">Install for Linux x64</a>
+            <a class="button button--secondary" data-docs-link href="https://github.com/YoungMahesh/software-factory/tree/main/docs">Read the docs</a>
+          </div>
+          <ul class="hero-points">
+            <li>One installation command</li>
+            <li>Your own provider accounts</li>
+            <li>Dashboard on 127.0.0.1</li>
+          </ul>
+        </div>
+
+        <figure class="topology">
+          <figcaption class="visually-hidden">The Local Factory runs on your computer and launches Development Sandboxes on Modal.</figcaption>
+          <div class="topology-panel">
+            <p class="topology-kicker">This computer</p>
+            <p class="topology-title">Local Factory</p>
+            <ul>
+              <li>Factory Dashboard</li>
+              <li>Factory Backend</li>
+              <li>SQLite state in <code>~/.software-factory</code></li>
+            </ul>
+          </div>
+          <div class="topology-bridge" aria-hidden="true">
+            <span>HTTPS</span>
+          </div>
+          <div class="topology-panel topology-panel--remote">
+            <p class="topology-kicker">Modal</p>
+            <p class="topology-title">Development Sandboxes</p>
+            <ul>
+              <li>Isolated workspaces</li>
+              <li>Filesystem snapshots</li>
+            </ul>
+          </div>
+          <p class="topology-note">Persistent resources, deployment, and hosted apps stay on a Factory Host.</p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="how-it-works" aria-labelledby="how-title">
+      <div class="shell">
+        <div class="section-heading">
+          <p class="eyebrow">How it works</p>
+          <h2 id="how-title">One command, then a local setup page</h2>
+          <p>The installer puts the control plane on your machine. Accounts are connected in your browser, and the credentials go to your local data directory, not to this page.</p>
+        </div>
+
+        <ol class="steps">
+          <li class="step">
+            <span class="step-number" aria-hidden="true">01</span>
+            <div>
+              <h3>Run the installer</h3>
+              <p>It checks the prerequisites, installs a <code>software-factory</code> launcher, creates <code>~/.software-factory</code>, pulls the published images, and starts the stack. No cloud project or <code>.env</code> file is needed.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step-number" aria-hidden="true">02</span>
+            <div>
+              <h3>Open the local setup</h3>
+              <p>When the stack is healthy, your browser opens the first-run page at <code>127.0.0.1:3000/setup</code>. It is served from your computer, not from this website.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step-number" aria-hidden="true">03</span>
+            <div>
+              <h3>Connect your accounts</h3>
+              <p>Add Modal and a GitHub token, then the providers you use: Codex, Claude, Antigravity, and OpenCode. Software Factory uses your accounts and quotas.</p>
+            </div>
+          </li>
+          <li class="step">
+            <span class="step-number" aria-hidden="true">04</span>
+            <div>
+              <h3>Use the dashboard</h3>
+              <p>Launch Development Sandboxes, take filesystem snapshots, and register Factory Projects. The dashboard and backend bind to loopback only.</p>
+            </div>
+          </li>
+        </ol>
+
+        <p class="callout"><strong>The dashboard stays on 127.0.0.1.</strong> Nothing is exposed publicly by default. If a provider callback needs a public HTTPS URL, the optional Cloudflare tunnel forwards only to the local backend.</p>
+      </div>
+    </section>
+
+    <section class="section section--install" id="install" aria-labelledby="install-title">
+      <div class="shell">
+        <div class="section-heading">
+          <p class="eyebrow">Install</p>
+          <h2 id="install-title">Install for Linux x64</h2>
+          <p>The installer is a shell script in the repository, so you can read it before you run it. It expects a prepared Linux machine and does not collect credentials.</p>
+        </div>
+
+        <div class="install-grid">
+          <div class="install-card">
+            <h3>Before you start</h3>
+            <ul class="checklist">
+              <li><strong>Linux x64.</strong> Ubuntu or Debian, Fedora, or Arch on x86_64.</li>
+              <li><strong>Docker Engine with Compose v2.</strong> Check it with <code>docker compose version</code>.</li>
+              <li><strong>About 4 GB of RAM.</strong> More is useful when Modal tooling runs alongside the stack.</li>
+              <li><strong>Internet access.</strong> The installer pulls the published images; Development Sandboxes need Modal.</li>
+            </ul>
+            <p class="small">A Modal account is required for Development Sandboxes. Connect it during browser setup.</p>
+          </div>
+
+          <div class="install-card install-card--command">
+            <h3>Run this command</h3>
+            <pre class="terminal"><code>curl -fsSL https://raw.githubusercontent.com/YoungMahesh/software-factory/main/installer/install.sh | bash</code></pre>
+            <p class="small">The script is fetched from <code>main</code>. <a href="https://github.com/YoungMahesh/software-factory/blob/main/installer/install.sh">Read the installer source</a> first. It also installs a <code>software-factory</code> launcher for start, stop, upgrade, and diagnostics.</p>
+
+            <h3 class="pin-title">Pin a version</h3>
+            <pre class="terminal terminal--small"><code>curl -fsSL https://raw.githubusercontent.com/YoungMahesh/software-factory/main/installer/install.sh \
+  | FACTORY_VERSION=&lt;release-tag&gt; bash</code></pre>
+            <p class="small">Set <code>FACTORY_VERSION</code> to a published tag to install that release instead of the default <code>latest</code>. Replace <code>&lt;release-tag&gt;</code> before running.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="shell">
+        <div class="section-heading">
+          <p class="eyebrow">Features</p>
+          <h2 id="features-title">What the Local Factory gives you</h2>
+          <p>A local control plane for cloud sandboxes and the work around them, using the accounts and services you choose.</p>
+        </div>
+
+        <ul class="feature-grid">
+          <li class="feature-card">
+            <span class="feature-number" aria-hidden="true">01</span>
+            <h3>Development Sandboxes on Modal</h3>
+            <p>Launch isolated Linux workspaces for coding agents and tools on your Modal account. Standard sandboxes stay light; VM sandboxes add Docker when the work needs it.</p>
+          </li>
+          <li class="feature-card">
+            <span class="feature-number" aria-hidden="true">02</span>
+            <h3>Your own provider accounts</h3>
+            <p>Connect Modal, a GitHub token, Codex, Claude, Antigravity, and OpenCode. Software Factory uses the accounts you already have; this website collects nothing.</p>
+          </li>
+          <li class="feature-card">
+            <span class="feature-number" aria-hidden="true">03</span>
+            <h3>Filesystem snapshots</h3>
+            <p>Capture a sandbox's filesystem and start a new sandbox from it. Running processes and separately stored volumes are not part of a snapshot.</p>
+          </li>
+          <li class="feature-card">
+            <span class="feature-number" aria-hidden="true">04</span>
+            <h3>Factory Projects</h3>
+            <p>Register an existing repository or scaffold a new app, then keep its features, environments, and workflows together in the dashboard.</p>
+          </li>
+          <li class="feature-card">
+            <span class="feature-number" aria-hidden="true">05</span>
+            <h3>Local state in <code>~/.software-factory</code></h3>
+            <p>The SQLite database and generated login live in one directory with <code>0700</code> permissions, outside the repository.</p>
+          </li>
+          <li class="feature-card">
+            <span class="feature-number" aria-hidden="true">06</span>
+            <h3>Optional Cloudflare tunnel</h3>
+            <p>Some provider callbacks need a public HTTPS URL. A Cloudflare tunnel can forward to the local backend when you need one; it stays off unless you configure it.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section section--scope" id="scope" aria-labelledby="scope-title">
+      <div class="shell">
+        <div class="section-heading">
+          <p class="eyebrow">Scope and limits</p>
+          <h2 id="scope-title">Know what this install is not</h2>
+          <p>The Local Factory is the development-time control plane. The always-on factory and the shared services around it remain separate.</p>
+        </div>
+
+        <ul class="scope-list">
+          <li>
+            <h3>Linux x64 only, for now</h3>
+            <p>Ubuntu or Debian, Fedora, and Arch on x86_64 are supported. macOS, native Windows, WSL2, and ARM are not covered by this installer yet.</p>
+          </li>
+          <li>
+            <h3>Docker is required</h3>
+            <p>The Factory Dashboard and Factory Backend run as Docker containers with Compose v2. Docker Engine must already be installed and usable.</p>
+          </li>
+          <li>
+            <h3>The Factory Host is still the always-on option</h3>
+            <p>Persistent databases and object storage, the Deployment Dashboard, and Hosted Apps remain on a Factory Host. This install does not include the Resources Dashboard or deployment services.</p>
+          </li>
+          <li>
+            <h3>It runs while your computer is awake</h3>
+            <p>Sleep, shutdown, or a closed lid stops the dashboard, background work, and the Quota Refresher. The control plane is only as available as your machine.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top">
+          <svg class="brand-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+            <rect width="32" height="32" rx="8" fill="#1d4ed8"></rect>
+            <path d="M9 10h14M9 16h10M9 22h6" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"></path>
+          </svg>
+          <span>Software Factory</span>
+        </a>
+        <p>Development sandboxes, persistent resources, and project workflows, with a Local Factory on the machine in front of you.</p>
+      </div>
+
+      <nav aria-label="Project links">
+        <h2 class="footer-title">Project</h2>
+        <ul>
+          <li><a href="https://github.com/YoungMahesh/software-factory">Source code</a></li>
+          <li><a data-docs-link href="https://github.com/YoungMahesh/software-factory/tree/main/docs">Documentation</a></li>
+          <li><a href="https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0209-installed-local-factory-on-linux.md">Local Factory ADR</a></li>
+          <li><a href="https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/index.md">ADR index</a></li>
+          <li><a href="https://github.com/YoungMahesh/software-factory/blob/main/VISION.md">Vision</a></li>
+        </ul>
+      </nav>
+
+      <nav aria-label="Install links">
+        <h2 class="footer-title">Install</h2>
+        <ul>
+          <li><a href="#install">Linux x64 install</a></li>
+          <li><a href="https://github.com/YoungMahesh/software-factory/blob/main/installer/install.sh">Installer source</a></li>
+          <li><a href="https://github.com/YoungMahesh/software-factory/blob/main/docs/guides/landing-page.md">Landing page guide</a></li>
+        </ul>
+      </nav>
+    </div>
+
+    <div class="shell footer-bottom">
+      <p>Software Factory is built in the open by its contributors.</p>
+      <p><a href="#top">Back to top</a></p>
+    </div>
+  </footer>
+</body>
+</html>

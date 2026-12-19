@@ -263,7 +263,7 @@ def _next_action(repo: str | None, sections: tuple[StatusSection, ...]) -> str:
         return "Pass a repository name to include project state: `modal-sandbox projects status <repo>`."
     recorded = by_key.get("recorded")
     if recorded is not None and recorded.state == "unknown":
-        return "Run the status command where the Project Store is reachable: the operator machine or Factory Host."
+        return "Run the status command on the Factory Host or from a factory-repository Development Sandbox through the Factory Host."
     if recorded is not None and recorded.state == "absent":
         return f"Connect it first: `modal-sandbox projects connect {repo}`."
     checkout = by_key.get("checkout")

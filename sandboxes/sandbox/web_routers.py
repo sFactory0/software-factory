@@ -6,29 +6,33 @@ from __future__ import annotations
 def include_routers(router) -> None:
     """Include every feature router in the authenticated parent router."""
     from sandbox.agent_config import router as agent_config_router
-    from sandbox.antigravity import router as antigravity_router
+    from sandbox.agent_feedback import agent_feedback_router
     from sandbox.apps import apps_router
-    from sandbox.automation_runtime._integration import host_signin_store
     from sandbox.billing import billing_router
-    from sandbox.claude_login import login_router as claude_login_router
-    from sandbox.codex_login import login_router
+    from sandbox.commit_status import create_router as create_commit_status_router
     from sandbox.context7_login import router as context7_login_router
     from sandbox.costs import costs_router
     from sandbox.credentials_transfer import router as credentials_transfer_router
     from sandbox.decisions import decisions_router
     from sandbox.deployments._api import router as dashboard_deploy_router
     from sandbox.device_signins import create_router as create_device_signins_router
+    from sandbox.docker._api import router as docker_launches_router
+    from sandbox.docker._login_routes import router as docker_login_router
     from sandbox.docs_deploy import docs_deploy_router
+    from sandbox.deployment_stack import create_router as create_deployment_stack_router
     from sandbox.host_config import modal_profiles_router
     from sandbox.github_app._routes import management_router as github_app_router
     from sandbox.host_config import router as host_config_router
     from sandbox.host_config import factory_host_router
     from sandbox.host_api import create_router as create_host_api_router
-    from sandbox.host_signins import create_router as create_host_signins_router
+    from sandbox.sign_ins import create_router as create_sign_ins_router
+    from sandbox.sign_in_volumes import create_router as create_sign_in_volumes_router
+    from sandbox.sign_in_volumes import reconcile_on_read
     from sandbox.issues import issue_router
     from sandbox.launch_options import launch_options_router
+    from sandbox.factory_records import config_records_router
     from sandbox.model_fallback._routes import router as fallback_router
-    from sandbox.opencode import router as opencode_router
+    from sandbox.modal_launches._api import router as modal_launches_router
     from sandbox.openshell._api import router as openshell_launches_router
     from sandbox.projects._comparison_routes import router as project_comparison_router
     from sandbox.projects._method_routes import router as project_method_router
@@ -43,6 +47,7 @@ def include_routers(router) -> None:
     from sandbox.testing import create_router as create_testing_router
     from sandbox.t3_connect import create_router as create_t3_connect_router
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
+    from sandbox.workstation._installed_context import installed_context_router
     from sandbox.trusted_devices import management_router as trusted_devices_router
     from sandbox.vercel import create_router as create_vercel_router
     from sandbox.vercel import VercelDashboardsService, VercelHostingStore, VercelService, VercelStore, VercelUsageService
@@ -90,18 +95,19 @@ def include_routers(router) -> None:
         providers_router,
         launch_options_router,
         decisions_router,
+        agent_feedback_router,
         project_records_router,
+        config_records_router,
         project_method_router,
         project_provision_router,
         project_comparison_router,
         projects_router,
         sandbox_credentials_router,
         settings_router,
-        login_router,
-        claude_login_router,
-        antigravity_router,
-        opencode_router,
         openshell_launches_router,
+        docker_launches_router,
+        modal_launches_router,
+        docker_login_router,
         context7_login_router,
         modal_profiles_router,
         host_config_router,
@@ -114,13 +120,17 @@ def include_routers(router) -> None:
         issue_router,
         t3_pairing_router,
         host_t3_router,
+        installed_context_router,
         trusted_devices_router,
         create_t3_connect_router(),
         create_device_signins_router(),
         dashboard_deploy_router,
         docs_deploy_router,
-        create_host_signins_router(host_signin_store),
+        create_sign_ins_router(before_read=reconcile_on_read),
+        create_sign_in_volumes_router(),
         create_vercel_router(vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards),
+        create_deployment_stack_router(vercel_dashboards_getter=vercel_dashboards),
+        create_commit_status_router(),
         create_testing_router(),
     ):
         router.include_router(feature)

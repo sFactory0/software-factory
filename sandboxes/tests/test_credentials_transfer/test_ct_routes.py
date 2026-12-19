@@ -85,12 +85,12 @@ def test_no_dashboard_password_configured_means_no_transfer(client, monkeypatch)
     assert export(client, login_password="").status_code == 503
 
 
-def test_passphrase_rules_and_failures_are_fixed_text(client_real):
+def test_passphrase_rules_and_failures_are_fixed_text(client_real, shared_export):
     client = client_real
     short = export(client, passphrase="short")
     assert short.status_code == 422 and "at least 12" in short.json()["detail"]
     assert export(client, passphrase=None).status_code == 422
-    file = export(client).text
+    file = shared_export.decode("ascii")
     wrong = client.post(f"{URL}/import", json={"login_password": LOGIN, "passphrase": "x" * 12 + "wrong", "file": file})
     damaged = client.post(f"{URL}/import", json={"login_password": LOGIN, "passphrase": PASSPHRASE, "file": file[:-70]})
     assert wrong.status_code == damaged.status_code == 422 and wrong.json() == damaged.json()
@@ -108,7 +108,7 @@ def test_import_reports_each_item_and_leaks_nothing(client_real, target, source,
     assert {row["outcome"] for row in body["items"]} == {"added"} and body["warnings"]
     for secret in EVERY_SECRET + (PASSPHRASE, LOGIN):
         assert secret not in response.text
-    assert target.config.resolve("gh_token") == GITHUB
+    assert target.config.resolve("github_token_test") == GITHUB
 
 
 def test_a_missing_file_and_a_malformed_body_are_refused(client):

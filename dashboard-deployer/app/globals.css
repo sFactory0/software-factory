@@ -34,3 +34,24 @@
   --radius-xl: 16px;
   --radius-pill: 9999px;
 }
+
+/* An installed window (display-mode: standalone) draws under the iPhone status bar and home indicator, because the
+   viewport uses viewport-fit=cover. Keep the header and the content inside the safe area (ADR 0213). */
+@media (display-mode: standalone) {
+  body {
+    padding-top: env(safe-area-inset-top);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+  }
+
+  header[data-dashboard-header] {
+    top: env(safe-area-inset-top);
+  }
+}
+
+/* Factory Settings search: the card or field a result opened rings briefly, then the ring fades out. */
+.settings-arrival {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 55%, transparent);
+  transition: box-shadow 400ms ease-out;
+}

@@ -1,43 +1,53 @@
-"""Antigravity Sign-ins for a Credentials Transfer: which ones travel, and adding one that arrived (ADR 0132).
+"""Antigravity Sign-ins in a Credentials Transfer (ADR 0132): the ready ones carried out, and one that arrived added.
 
-Antigravity credentials are moved, not copied: two hosts that share a refresh token may conflict (ADR 0204 never
-exercised rotation across concurrent processes), so an arrived Sign-in is added without any call to Google and the
-operator is told to remove it from the source host.
+An arrived Sign-in becomes a new card without any call to Google, and the operator is told to remove it from the source
+Factory, because two Factories that share one refresh token may conflict (ADR 0204).
 """
 
-import uuid
+from . import _host
+from ._models import Credentials, blob_of, credentials_of
 
-from . import _state
-from ._models import Account, Credentials
-from ._service import AccountService
+PROVIDER = "antigravity"
+TRANSFER_LABEL = "Credentials Transfer"
 
 
 class AlreadyPresent(ValueError):
-    """An account with this name or Google identity is already here; the message is fixed text."""
+    """This Google account already has an Antigravity Sign-in here; the message is fixed text."""
 
 
-def transferable(store) -> list[Account]:
-    """The Sign-ins that currently hold a usable credential; one that needs signing in again has nothing to move."""
-    return [row for row in AccountService(store).accounts() if row.credentials and not row.sign_in_required]
+def carried(signs) -> list[dict]:
+    """Each ready Antigravity Sign-in with its card and identity, read under a short shared lease."""
+    items = []
+    for row in signs.eligibility(PROVIDER):
+        if not row["eligible"]:
+            continue
+        lease = _host.acquire(signs, row["id"], consumer_label=TRANSFER_LABEL, ttl_seconds=_host.HOST_TTL_SECONDS)
+        try:
+            credentials = credentials_of(lease.files)
+        finally:
+            _host.release(lease)
+        card = signs.account(row["account_id"])
+        items.append({
+            "name": card["name"], "email": card["identity_label"], "subject": card["identity"],
+            "refresh_token": credentials.refresh_token,
+            "client_id": credentials.client_id, "client_secret": credentials.client_secret,
+        })
+    return items
 
 
-def add_transferred(store, *, name: str, email: str | None, subject: str | None, refresh_token: str, client_id: str, client_secret: str) -> None:
-    """Add a signed-in account without contacting Google; an access token is fetched on first use."""
-    name = AccountService._name(name)
+def add_transferred(signs, *, name: str, subject: str | None, refresh_token: str, client_id: str,
+                    client_secret: str) -> None:
+    """Add a signed-in Sign-in as a new card, without contacting Google; an access token is fetched on first use.
 
-    def add(state):
-        if any(row.name.casefold() == name.casefold() for row in state.accounts):
-            raise AlreadyPresent("An Antigravity Sign-in with this name is already on this Factory.")
-        if subject and any(row.subject == subject for row in state.accounts):
-            raise AlreadyPresent("This Google account already has an Antigravity Sign-in on this Factory.")
-        account_id = uuid.uuid4().hex
-        instance = "antigravity" if "antigravity" not in state.used_instances else f"antigravity-{_state.slug(name)}-{account_id[:8]}"
-        state.accounts.append(Account(
-            id=account_id, name=name, instance_id=instance, quota_key=instance, subject=subject or None, email=email or None,
-            # An identity that was never confirmed on the source is confirmed here before its credentials can be replaced.
-            imported=not subject,
-            credentials=Credentials(refresh_token=refresh_token, client_id=client_id, client_secret=client_secret),
-        ))
-        state.used_instances.append(instance)
-
-    _state.modify(store, add)
+    The store labels a direct write's identity with the subject; the e-mail label arrives with the next verified login.
+    """
+    if subject and any(card["identity"] == subject for card in signs.accounts(PROVIDER)):
+        raise AlreadyPresent("This Google account already has an Antigravity Sign-in on this Factory.")
+    credentials = Credentials(refresh_token=refresh_token, client_id=client_id, client_secret=client_secret)
+    card = signs.create_account(PROVIDER, name)
+    try:
+        signs.set_credentials(card["sign_ins"][0]["id"], blob_of(credentials), identity=subject or None)
+    except Exception:
+        # A refused write must not leave an empty card behind; an idle card is deleted at once.
+        signs.remove_account(card["id"])
+        raise

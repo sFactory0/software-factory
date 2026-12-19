@@ -7,27 +7,25 @@ import math
 import httpx
 from pydantic import ValidationError
 
-from sandbox.opencode import (
-    KeyRejected, SignInService, SubscriptionRequired, Unavailable, fetch_usage, plausible_key,
+from sandbox.opencode._usage import (
+    KeyRejected, SubscriptionRequired, Unavailable, USAGE_URL, fetch_usage, plausible_key,
 )
+
 from ._models import QuotaError, QuotaNumbers, Window
 
+# The blob name in the Sign-in store: the raw OpenCode Go API key text.
+KEY_FILE = "key"
 CHAT_URL = "https://opencode.ai/inference/go/openai/v1/chat/completions"
 # A paid Go model: free models are refused outside OpenCode and do not start the allowance.
 PING_MODEL = "mimo-v2.6-flash"
 SESSION_ID = "factory-quota-refresher"  # OpenCode asks clients to send a stable session header.
 PING_TIMEOUT = httpx.Timeout(60.0, connect=5.0)
 
-NO_SIGN_IN = "No OpenCode Sign-in is saved. Add one in Settings → Providers."
-REJECTED = "OpenCode rejected the API key. Check the OpenCode Sign-in in Settings → Providers."
+REJECTED ="OpenCode rejected the API key. Check the OpenCode Sign-in in Settings → Providers."
 NO_SUBSCRIPTION = "No active OpenCode Go subscription."
 EXHAUSTED = "OpenCode reports the allowance is exhausted."
 UNAVAILABLE = "OpenCode is unavailable."
 UNEXPECTED = "OpenCode returned unexpected usage data"
-
-
-def signed_in(store) -> bool:
-    return SignInService(store).export() is not None
 
 
 def _window(item) -> Window:
@@ -61,6 +59,18 @@ def parse_numbers(body: dict) -> QuotaNumbers:
         raise QuotaError(UNEXPECTED) from None
 
 
+def usage_body(key: str, *, transport: httpx.BaseTransport | None = None) -> dict:
+    """The parsed usage answer. The key travels only in the Authorization header; errors never carry it or the body."""
+    try:
+        return fetch_usage(key, transport=transport)
+    except KeyRejected:
+        raise QuotaError(REJECTED) from None
+    except SubscriptionRequired:
+        raise QuotaError(NO_SUBSCRIPTION) from None
+    except Unavailable:
+        raise QuotaError(UNAVAILABLE) from None
+
+
 class OpenCodeAccount:
     """One OpenCode Go API key. `transport` lets tests replace the network; errors never carry the key or a response body."""
 
@@ -69,15 +79,7 @@ class OpenCodeAccount:
         self._transport = transport
 
     def fetch_numbers(self) -> QuotaNumbers:
-        try:
-            body = fetch_usage(self._key, transport=self._transport)
-        except KeyRejected:
-            raise QuotaError(REJECTED) from None
-        except SubscriptionRequired:
-            raise QuotaError(NO_SUBSCRIPTION) from None
-        except Unavailable:
-            raise QuotaError(UNAVAILABLE) from None
-        return parse_numbers(body)
+        return parse_numbers(usage_body(self._key, transport=self._transport))
 
     def ping(self) -> None:
         """One tiny non-streaming completion on a paid Go model, which starts the rolling window."""
@@ -107,9 +109,7 @@ class OpenCodeAccount:
 
 
 @contextmanager
-def open_profile(store, *, transport: httpx.BaseTransport | None = None):
-    """Yields an account for the host-wide OpenCode Sign-in; it needs no claim, so nothing is held or written back."""
-    key = SignInService(store).export()
-    if key is None:
-        raise QuotaError(NO_SIGN_IN)
-    yield OpenCodeAccount(key, transport=transport)
+def open_lease(lease, read_back, *, transport: httpx.BaseTransport | None = None):
+    """Yield an account over the leased key. A key does not rotate, so nothing is read back."""
+    del read_back
+    yield OpenCodeAccount(lease.files[KEY_FILE].decode("utf-8"), transport=transport)

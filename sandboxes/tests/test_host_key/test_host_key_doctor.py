@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from host_key_support import FakeStore, HOST, known_hosts_line, unreachable_store
+from sandbox import host_ssh
 from sandbox.host_key import _doctor, _store
 
 # Distinct, recognisable sentinels: if any piece of one reaches the output, a test fails.
@@ -16,10 +17,7 @@ SSH_KEY = (
 )
 SENTINELS = (TOKEN, GH_TOKEN, "SENTINEL", "9f3a7c1d", "4b8e2d6a", "c1e5")
 ENV_NAMES = (
-    "RESOURCE_PLANE_SSH_HOST",
-    "RESOURCE_PLANE_SSH_PORT",
-    "RESOURCE_PLANE_SSH_KEY",
-    "RESOURCE_PLANE_SSH_PRIVATE_KEY",
+    *host_ssh.ALL_NAMES,
     "RESOURCE_PLANE_DOMAIN",
     "RESOURCE_PLANE_URL",
     "DB_HOST_URL",
@@ -44,8 +42,8 @@ def clean_environment(monkeypatch):
 
 @pytest.fixture
 def configured(monkeypatch):
-    monkeypatch.setenv("RESOURCE_PLANE_SSH_HOST", HOST)
-    monkeypatch.setenv("RESOURCE_PLANE_SSH_PRIVATE_KEY", SSH_KEY)
+    monkeypatch.setenv(host_ssh.HOST, HOST)
+    monkeypatch.setenv(host_ssh.PRIVATE_KEY, SSH_KEY)
     monkeypatch.setenv("RESOURCE_PLANE_DOMAIN", "plane.example.test")
     monkeypatch.setenv("RESOURCE_PLANE_ADMIN_TOKEN", TOKEN)
     monkeypatch.setenv("GH_TOKEN", GH_TOKEN)
@@ -93,7 +91,7 @@ def test_everything_usable_prints_states_only_and_exits_zero(configured, capsys)
     code, text = run(capsys, client=plane(seen=seen))
     assert code == 0
     for line in (
-        "RESOURCE_PLANE_SSH_HOST",
+        "FACTORY_HOST_SSH_HOST",
         "RESOURCE_PLANE_ADMIN_TOKEN",
         "GH_TOKEN",
         "GH_ORG_NAME",
@@ -162,10 +160,20 @@ def test_a_fallback_token_name_is_reported_by_name_only(
     assert_no_secret(text)
 
 
+def test_a_legacy_factory_host_ssh_name_is_reported_as_a_fallback(
+    configured, monkeypatch, capsys
+):
+    monkeypatch.delenv(host_ssh.HOST)
+    monkeypatch.setenv("RESOURCE_PLANE_SSH_HOST", HOST)
+    code, text = run(capsys, client=plane())
+    assert code == 0 and "RESOURCE_PLANE_SSH_HOST" in text and "fallback" in text
+    assert_no_secret(text)
+
+
 def test_values_from_the_factory_root_dotenv_count_and_are_used(capsys):
     dotenv = {
-        "RESOURCE_PLANE_SSH_HOST": HOST,
-        "RESOURCE_PLANE_SSH_KEY": "/nowhere",
+        "FACTORY_HOST_SSH_HOST": HOST,
+        "FACTORY_HOST_SSH_KEY": "/nowhere",
         "RESOURCE_PLANE_DOMAIN": "plane.example.test",
         "RESOURCE_PLANE_ADMIN_TOKEN": TOKEN,
         "GH_TOKEN": GH_TOKEN,
@@ -195,7 +203,7 @@ def test_nothing_set_says_unset_for_each_and_does_not_call_the_resource_plane(ca
     "status, expected",
     [
         ("local", "pinned  (from the local known_hosts file)"),
-        ("store", "pinned  (from the Central Config Store"),
+        ("store", "pinned  (from the Factory Config Store"),
         ("unpinned", "unpinned  (run: modal-sandbox host pin)"),
         ("unreachable", "unknown  (the store said no)"),
     ],
@@ -217,7 +225,7 @@ def test_the_real_pin_check_reads_the_store_without_writing_the_local_file(
     monkeypatch.setattr(_store, "open_store", lambda: store)
     code = _doctor.main(["credentials"], dotenv={}, client=plane())
     text = capsys.readouterr().out
-    assert code == 0 and "from the Central Config Store" in text
+    assert code == 0 and "from the Factory Config Store" in text
     assert store.writes == [] and not known_hosts_path().exists()
     monkeypatch.setattr(_store, "open_store", unreachable_store)
     _doctor.main(["credentials"], dotenv={}, client=plane())
