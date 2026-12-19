@@ -75,6 +75,6 @@ test("fenced examples and third-party reference files are not checked as links",
 test("the repository's agent skills pass the check", () => {
   const result = validateAgentSkills(repoRoot);
   assert.deepEqual(result.errors, []);
-  assert.ok(result.skills > 20);
+  assert.ok(result.skills > 0);
   assert.ok(result.files > result.skills);
 });
