@@ -8,15 +8,13 @@ disable-model-invocation: true
 
 Land the work already in this worktree; no planning, implementation, or review.
 
-**Stop before committing or pushing if the branch changes `.github/workflows/`.**
-Inspect the branch's changes against `main` — committed, staged, unstaged, and
-untracked paths — for any file under `.github/workflows/`. If any changed path
-is a workflow file, stop and report that the one-repository installation token
-exchanged from the Launch Capability has no GitHub `workflows` permission, so
-GitHub rejects pushes that create or update workflow files, and the operator
-must direct how those workflow files land.
-Never retry with another credential, bypass this restriction, or silently drop
-the workflow changes.
+**Workflow files.** The one-repository installation token exchanged from the
+Launch Capability may write `.github/workflows/`, so workflow-file changes can
+be committed and pushed. Repository workflows may run only by manual dispatch
+(`workflow_dispatch`): every workflow under `.github/workflows/` keeps only
+`workflow_dispatch`, with no automatic or scheduled trigger (ADR 0179). Stop
+and report a change that adds an automatic or scheduled trigger instead of
+landing it.
 
 1. **Commit.** Branch off `main` or a detached HEAD if needed. Stage only this
    run's files — never secrets, `.env`, state databases, or build output — and

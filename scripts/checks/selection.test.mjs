@@ -343,3 +343,15 @@ test("the real registry isolates dashboard, docs, backend and script changes", (
   for (const check of checks) assert.equal(shared.details.get(check.id)?.full, true, `${check.id} must be selected in full`);
   assert.ok(DECLARED_READS.every((item) => fs.existsSync(path.join(repoRoot, item.test))), "declared tests must exist");
 });
+
+test("repository workflow changes select the manual-dispatch trigger test without widening", () => {
+  const checks = developerChecks(repoRoot);
+  for (const file of [".github/workflows/docs.yml", ".github/workflows/new.yml", ".github/workflows/new.yaml"]) {
+    const plan = selectAffected(checks, [file], {repoRoot});
+    assert.ok(
+      plan.details.get("sandboxes:pytest")?.tests.includes("sandboxes/tests/test_github_workflows.py"),
+      `${file} must select sandboxes/tests/test_github_workflows.py`,
+    );
+    assert.deepEqual(plan.widened, [], `${file} must not widen selection`);
+  }
+});
