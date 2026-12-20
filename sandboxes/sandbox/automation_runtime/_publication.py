@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from sandbox.automations._bundle import BundleError
 from sandbox.automations._models import issue_page_run, now_iso
 
 from ._orchestration import _status, subagent_threads
@@ -219,7 +220,18 @@ def verify_and_publish(sink: RunSink, task, run, fence, container, github, base,
             verification=verification,
             failed_stage="checking",
         )
-    bundle = sink.bundle(container, task.image_digest, run, fence, base)
+    try:
+        bundle = sink.bundle(container, task.image_digest, run, fence, base)
+    except BundleError as exc:
+        return sink.finish(
+            run,
+            fence,
+            "failed",
+            summary=summary,
+            error=str(exc),
+            verification=verification,
+            failed_stage="publishing",
+        )
     if not bundle:
         return sink.finish(
             run,
@@ -310,6 +322,23 @@ def verify_and_publish(sink: RunSink, task, run, fence, container, github, base,
             error="Publication response is uncertain; reconcile before retrying",
             verification=verification,
             failed_stage="publishing",
+        )
+    if state == "failed":
+        return sink.finish(
+            run,
+            fence,
+            "failed",
+            error=receipt.get("error") or "Publication did not produce a verified result",
+            verification=verification,
+            failed_stage="publishing",
+        )
+    if state == "no_change":
+        return sink.finish(
+            run,
+            fence,
+            "no_change",
+            summary=summary or "Verification passed with no committed changes",
+            verification=verification,
         )
     return sink.finish(
         run,

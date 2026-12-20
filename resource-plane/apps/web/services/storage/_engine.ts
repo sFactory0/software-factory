@@ -3,6 +3,7 @@ import {
   GetBucketTaggingCommand, PutBucketTaggingCommand, ListObjectsV2Command, DeleteObjectsCommand,
 } from "@aws-sdk/client-s3";
 import { getStorageAdminCredentials } from "../master-credentials";
+import { isLocalOrPublicPostgresHost } from "../../lib/runtime-constants";
 import { FileStorageIam } from "./_iam";
 import type { StorageEngine, StorageOperation, StorageRecord } from "./_types";
 
@@ -14,7 +15,7 @@ const isMissing = (error: unknown) => {
 
 function internalEndpoint(endpoint: string): string {
   const url = new URL(endpoint);
-  if (process.env.SEAWEEDFS_HOST && ["localhost", "127.0.0.1", process.env.PUBLIC_POSTGRES_HOST, process.env.PUBLIC_HOST].includes(url.hostname)) {
+  if (process.env.SEAWEEDFS_HOST && isLocalOrPublicPostgresHost(url.hostname, process.env)) {
     url.hostname = process.env.SEAWEEDFS_HOST;
   }
   return url.toString();

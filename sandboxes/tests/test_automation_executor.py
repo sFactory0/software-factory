@@ -116,6 +116,7 @@ def test_quota_fallback_keeps_the_same_thread_and_workspace(monkeypatch):
     assert [call[0] for call in container.calls].count("owner_dispatch") == 2
     assert all(args["threadId"] == "thread-1" for name, args in container.calls)
     assert "preserve useful edits" in container.calls[-1][1]["message"]
+    assert "Commit your completed work" in container.calls[-1][1]["message"]
 
 
 def test_cancel_and_deadline_are_stops():

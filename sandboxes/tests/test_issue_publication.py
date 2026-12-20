@@ -12,6 +12,7 @@ from issue_publication_support import (
     CANDIDATE,
     CheckContainer,
     CommentServer,
+    artifact_for,
     executor_for,
     git_runner,
     issue_run,
@@ -27,7 +28,7 @@ def test_issue_page_publication_references_issue_and_posts_one_completion_commen
     store, run, issue, server, github = setup(tmp_path)
 
     published = github.prepare_publication(
-        run, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+        run, artifact_for(tmp_path, run), BASE, "Implemented the fix", "[]"
     )
 
     assert published["state"] == "published"
@@ -65,7 +66,7 @@ def test_inbox_issue_publication_keeps_the_existing_close_policy(tmp_path):
     _store, run, _issue, server, github = setup(tmp_path, authorized=False)
 
     published = github.prepare_publication(
-        run, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+        run, artifact_for(tmp_path, run), BASE, "Implemented the fix", "[]"
     )
 
     assert published["state"] == "published"
@@ -78,7 +79,7 @@ def test_ambiguous_pr_post_is_reconciled_to_one_pr(tmp_path):
     store, run, _issue, _server, github = setup(tmp_path, server=server)
 
     published = github.prepare_publication(
-        run, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+        run, artifact_for(tmp_path, run), BASE, "Implemented the fix", "[]"
     )
 
     assert published["state"] == "published"
@@ -113,7 +114,7 @@ def test_resume_after_ambiguous_push_reuses_one_branch_and_one_pr(tmp_path):
     github = server.github(store, git=interrupted_push)
     try:
         github.prepare_publication(
-            original, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+            original, artifact_for(tmp_path, original), BASE, "Implemented the fix", "[]"
         )
     except KeyboardInterrupt:
         pass
@@ -134,7 +135,7 @@ def test_resume_after_ambiguous_push_reuses_one_branch_and_one_pr(tmp_path):
     assert resumed is not None and existing is None and proposal is None
 
     published = github.prepare_publication(
-        resumed, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+        resumed, artifact_for(tmp_path, resumed), BASE, "Implemented the fix", "[]"
     )
 
     assert published["state"] == "published"
@@ -152,7 +153,7 @@ def test_ambiguous_comment_post_is_reconciled_without_a_second_comment(tmp_path)
     server = CommentServer(comment_post_status=503, comment_creates_on_error=True)
     store, run, _issue, _server, github = setup(tmp_path, server=server)
     published = github.prepare_publication(
-        run, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+        run, artifact_for(tmp_path, run), BASE, "Implemented the fix", "[]"
     )
 
     first = github.publish_completion_comment(
@@ -183,7 +184,7 @@ def test_comment_failure_after_a_confirmed_pr_keeps_the_pr_link(tmp_path):
     server = CommentServer(comment_post_status=500)
     store, run, _issue, _server, github = setup(tmp_path, server=server)
     published = github.prepare_publication(
-        run, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+        run, artifact_for(tmp_path, run), BASE, "Implemented the fix", "[]"
     )
 
     failed = github.publish_completion_comment(
@@ -324,7 +325,7 @@ def test_partial_comment_failure_resumes_only_the_missing_comment(tmp_path):
 def test_existing_comment_marker_is_reconciled_without_posting(tmp_path):
     store, run, _issue, server, github = setup(tmp_path)
     published = github.prepare_publication(
-        run, tmp_path / "change.bundle", BASE, "Implemented the fix", "[]"
+        run, artifact_for(tmp_path, run), BASE, "Implemented the fix", "[]"
     )
     marker = github._comment_marker("task", run.publication_id or run.id, run.issue)
     server.comments.append(

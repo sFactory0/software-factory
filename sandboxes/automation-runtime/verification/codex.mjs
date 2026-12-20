@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
+import { execFileSync } from "node:child_process";
 
 if (process.argv.includes("--version")) {
   console.log("codex-cli 0.171.0");
@@ -59,6 +60,10 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
         throw new Error("The successor lost the first attempt's edit");
       }
       fs.appendFileSync(destination, "continued-after-quota\n");
+      const cwd = params.cwd || process.cwd();
+      execFileSync("git", ["-C", cwd, "add", "automation-proof.txt"], { stdio: "ignore" });
+      execFileSync("git", ["-C", cwd, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "commit", "-qm", "Codex verification edit"], { stdio: "ignore" });
       const item = { type: "agentMessage", id: "fixture-reply", text: "Continued existing work." };
       emit({ method: "item/completed", params: { threadId, turnId, item } });
       emit({ method: "turn/completed", params: { threadId,

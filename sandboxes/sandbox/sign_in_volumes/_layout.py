@@ -10,10 +10,11 @@ from dataclasses import dataclass
 
 from sandbox import claude_profiles, codex_profiles
 from sandbox.config import TIMEOUT_SECS
+from sandbox.providers import with_sharing
 
 SLOTS = ("A", "C")
-EXCLUSIVE = ("codex", "claude")
-SHARED = ("antigravity", "opencode")
+EXCLUSIVE = tuple(row.id for row in with_sharing("exclusive"))
+SHARED = tuple(row.id for row in with_sharing("shared"))
 # A sandbox ends at its timeout, so its lease outlives that by a margin and reconcile collects well before expiry.
 LEASE_SECONDS = TIMEOUT_SECS + 1800
 # A copy with no sandbox bound yet may belong to a launch still in progress; reconcile leaves it alone this long.

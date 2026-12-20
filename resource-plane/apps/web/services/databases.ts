@@ -5,7 +5,14 @@ import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { db } from "../db/index";
 import { databases, projects } from "../db/schema";
-import { ensureSystemReady, FALLBACK_POSTGRES_PORT, resolvePostgresPort } from "./bootstrap";
+import {
+	DEFAULT_POSTGRES_PORT,
+	FALLBACK_POSTGRES_PORT,
+	POSTGRES_INTERNAL_PORT,
+	SYSTEM_DATABASE_NAME,
+	resolvePublicPostgresHost,
+} from "../lib/runtime-constants";
+import { ensureSystemReady, resolvePostgresPort } from "./bootstrap";
 import { getMasterDatabaseCredentials } from "./master-credentials";
 
 export interface DatabaseRecord {
@@ -36,15 +43,14 @@ export function formatDatabaseCredentials(
 	dbRecord: DatabaseRecord,
 ): DatabaseCredentials {
 	const { id, projectId, name, username, password, port, createdAt } = dbRecord;
-	const resolvedHost =
-		process.env.PUBLIC_POSTGRES_HOST ||
-		process.env.PUBLIC_HOST ||
-		dbRecord.host ||
-		"localhost";
+	const resolvedHost = resolvePublicPostgresHost(
+		process.env,
+		dbRecord.host || "localhost",
+	);
 	const resolvedPort =
 		process.env.PUBLIC_POSTGRES_PORT
 			? Number.parseInt(process.env.PUBLIC_POSTGRES_PORT, 10)
-			: (process.env.POSTGRES_PORT && process.env.POSTGRES_PORT !== "5432"
+			: (process.env.POSTGRES_PORT && process.env.POSTGRES_PORT !== String(DEFAULT_POSTGRES_PORT)
 				? Number.parseInt(process.env.POSTGRES_PORT, 10)
 				: (port ? port : FALLBACK_POSTGRES_PORT));
 
@@ -103,7 +109,7 @@ export const db = drizzle(pool)`;
 export async function getAdminPgClient(): Promise<pg.Client> {
 	const host = process.env.POSTGRES_HOST || "localhost";
 	const port =
-		host === "postgres" ? 5432 : await resolvePostgresPort();
+		host === "postgres" ? POSTGRES_INTERNAL_PORT : await resolvePostgresPort();
 	const { username, password } = getMasterDatabaseCredentials();
 	const client = new pg.Client({
 		host,
@@ -217,7 +223,7 @@ export async function createDatabase(
 			// Step E: Ensure cross-database connections to control plane and postgres are explicitly blocked
 			await client
 				.query(
-					`REVOKE CONNECT ON DATABASE neon_control_plane FROM "${username}";`,
+					`REVOKE CONNECT ON DATABASE ${SYSTEM_DATABASE_NAME} FROM "${username}";`,
 				)
 				.catch(() => {});
 			await client

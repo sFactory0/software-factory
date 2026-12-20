@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from typing import Any, Callable, Protocol
 
+from sandbox.automations._bundle import (
+    BUNDLE_NO_CHANGES,
+    BundleArtifact,
+    InvalidBundleError,
+    collect_bundle,
+    raise_bundle_failure,
+)
 from sandbox.automations._models import now_iso
+
+from ._state import bundle_script
 
 
 class RunSink(Protocol):
@@ -35,7 +44,7 @@ class RunSink(Protocol):
 
     def bundle(
         self, container: Any, image: str, run: Any, fence: int, base: str
-    ) -> Any: ...
+    ) -> BundleArtifact | None: ...
 
     def quiesce(self, container: Any, credentials: Any) -> None: ...
 
@@ -93,6 +102,23 @@ class RunSinkMixin:
 
     def save_meta(self, container, changes):
         return self._save_meta(container, changes)
+
+    def _bundle(self, container, image, run, fence, base):
+        result = container.stage(
+            image,
+            ["/bin/sh", "-c", bundle_script(base)],
+            timeout=min(120, self._remaining(run)),
+            output=True,
+            check_cancel=lambda: self._check(run, fence),
+        )
+        if result.returncode == BUNDLE_NO_CHANGES:
+            return None
+        if result.returncode:
+            raise_bundle_failure(result.returncode)
+        root_dir = getattr(getattr(self, "factory_store", None), "root_dir", None)
+        if root_dir is None:
+            raise InvalidBundleError("Automation bundle host artifact directory is unavailable")
+        return collect_bundle(container, root_dir, run, base)
 
     def bundle(self, container, image, run, fence, base):
         return self._bundle(container, image, run, fence, base)

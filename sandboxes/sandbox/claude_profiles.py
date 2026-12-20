@@ -3,8 +3,10 @@
 The Sign-in itself lives in the Factory Host store (sandbox/sign_ins). These constants only describe the copy.
 """
 
+from sandbox.providers import get
+
 PROVIDER = "claude"
-TITLE = "Claude"
+TITLE = get(PROVIDER).title
 PREFIX_ENV = "CLAUDE_PROFILE_VOLUME_PREFIX"
 HOME = "/root/.claude-profile"
 HOME_ENV = "CLAUDE_CONFIG_DIR"

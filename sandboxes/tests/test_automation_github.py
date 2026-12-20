@@ -8,6 +8,8 @@ import pytest
 from sandbox.automations import AutomationStore, Task
 from sandbox.automations._github import AutomationGitHub
 
+from automation_artifact_support import make_artifact
+
 
 class FakeFactoryStore:
     def get_repo_catalog(self):
@@ -119,18 +121,59 @@ def test_uncertain_pr_creation_reconciles_and_returns_needs_verification(tmp_pat
             return GitResult("b" * 40)
         if "ls-remote" in args:
             return GitResult("b" * 40 + "\trefs/heads/factory/automation-" + run.id)
+        if "diff" in args:
+            return GitResult("src/change.py" if "--name-only" in args else "diff --git a/src/change.py b/src/change.py")
         return GitResult()
 
     api = AutomationGitHub(FakeFactoryStore(), store, token_resolver=lambda: "token",
                            http_transport=httpx.MockTransport(handler), git_runner=runner)
-    result = api.prepare_publication(run, tmp_path / "change.bundle", "a" * 40, "Change", "pytest passed")
+    artifact = make_artifact(tmp_path, run, base="a" * 40, head="b" * 40)
+    result = api.prepare_publication(run, artifact, "a" * 40, "Change", "pytest passed")
     assert result["state"] == "needs_verification"
     assert [m for m, _ in calls] == ["GET", "GET", "GET", "POST", "GET"]
     assert f"head=acme%3Afactory%2Fautomation-{run.id}" in calls[-1][1]
     assert store.get_receipt(run.id)["state"] == "needs_verification"
-    again = api.prepare_publication(run, tmp_path / "change.bundle", "a" * 40, "Change", "pytest passed")
+    again = api.prepare_publication(run, artifact, "a" * 40, "Change", "pytest passed")
     assert again["state"] == "needs_verification"
     assert [m for m, _ in calls].count("POST") == 1
+
+
+def test_publication_refuses_committed_credential_paths_before_touching_github(tmp_path):
+    store = AutomationStore(tmp_path / "automation.db")
+    task = make_task(store)
+    run = store.create_run(task, "manual")
+    calls = []
+
+    def handler(request):
+        calls.append((request.method, request.url.path))
+        return httpx.Response(200, json=[])
+
+    def runner(args, **kwargs):
+        if "rev-parse" in args:
+            return GitResult("b" * 40)
+        if "diff" in args and "--name-only" in args:
+            return GitResult("src/ok.py\napps/web/.env")
+        return GitResult()
+
+    api = AutomationGitHub(FakeFactoryStore(), store, token_resolver=lambda: "token",
+                           http_transport=httpx.MockTransport(handler), git_runner=runner)
+    artifact = make_artifact(tmp_path, run, base="a" * 40, head="b" * 40)
+    result = api.prepare_publication(run, artifact, "a" * 40, "Change", "[]")
+    assert result["state"] == "failed"
+    assert "credential paths" in result["error"]
+    assert all(method == "GET" for method, _path in calls)
+    assert store.get_receipt(run.id) is None
+
+
+def test_publication_requires_a_validated_host_artifact(tmp_path):
+    store = AutomationStore(tmp_path / "automation.db")
+    task = make_task(store)
+    run = store.create_run(task, "manual")
+    api = AutomationGitHub(FakeFactoryStore(), store, token_resolver=lambda: "token",
+                           http_transport=httpx.MockTransport(lambda _: httpx.Response(200, json=[])))
+    result = api.prepare_publication(run, tmp_path / "change.bundle", "a" * 40, "Change", "[]")
+    assert result["state"] == "failed"
+    assert "validated host-side bundle" in result["error"]
 
 
 def test_open_guard_matches_real_run_marker_and_is_scoped_to_task(tmp_path):

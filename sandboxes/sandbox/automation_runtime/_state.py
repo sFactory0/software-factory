@@ -6,6 +6,8 @@ import re
 import shutil
 import uuid
 
+from sandbox.automations._bundle import bundle_script  # noqa: F401 - runtime seam re-export
+
 
 def get_attr_or_key(value, name, default=None):
     return (
@@ -79,6 +81,8 @@ def build_prompt(
         f"Prior attempt progress:\n{context or 'No prior attempts.'}\n\n"
         "Read applicable AGENTS.md and task supporting instructions in /state/task-inputs. "
         "Stay within this repository and task scope. Do not create a PR, merge, deploy, or ask an external system to publish. "
+        "Commit your completed work in the checkout before finishing; only committed changes are bundled and published, "
+        "untracked files are never included, and do not commit credentials or local environment files. "
         f"{delegation}"
         "Before delegating, publish a plan as a fenced JSON block with this shape: "
         '{"subtasks":[{"id":"...","title":"...","phase":"discover|implement|verify","depends_on":[],"role":"..."}]} '
@@ -93,18 +97,6 @@ def build_prompt(
         '"summary":"..."'
         + ("" if repository_checks else ',"verification_commands":[["command","arg"]]')
         + "}"
-    )
-
-
-def bundle_script(base: str) -> str:
-    """Return the verification-free shell script that bundles committed/staged changes."""
-    return (
-        "set -eu; git -C /workspace -c core.hooksPath=/dev/null add -A; "
-        "if ! git -C /workspace diff --cached --quiet; then "
-        "git -C /workspace -c core.hooksPath=/dev/null -c user.name='Software Factory' "
-        "-c user.email='automation@localhost' commit --no-verify -m 'Factory automation change'; fi; "
-        f"if git -C /workspace diff --quiet {base} HEAD; then exit 3; fi; "
-        "git -C /workspace bundle create /output/result.bundle HEAD"
     )
 
 

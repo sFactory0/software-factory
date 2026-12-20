@@ -23,7 +23,6 @@ from ._reconcile import reconcile_original
 from ._sink import RunSinkMixin
 from ._state import (
     build_prompt,
-    bundle_script,
     copy_resume,
     final_response,
     load_meta,
@@ -438,17 +437,6 @@ class RuntimeExecutor(RunSinkMixin):
                                           original.state, self._remaining(run),
                                           run=original_run, recovering=True) as credentials:
                 credentials.settle()
-
-    def _bundle(self, container, image, run, fence, base):
-        result = container.stage(image, ["/bin/sh", "-c", bundle_script(base)],
-                                 timeout=min(120, self._remaining(run)), output=True,
-                                 check_cancel=lambda: self._check(run, fence))
-        path = container.output / "result.bundle"
-        if result.returncode == 3:
-            return None
-        if result.returncode or path.is_symlink() or not path.is_file():
-            raise DockerError("Could not create a safe publication bundle")
-        return path
 
     def _check(self, run, fence):
         current = self.store.get_run(run.id)
