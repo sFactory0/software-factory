@@ -3,20 +3,17 @@
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+
+from sandbox._route_helpers import NO_STORE as _NO_STORE
+from sandbox._route_helpers import fail as _fail
+from sandbox._route_helpers import no_cache as _no_cache
 
 from ._format import MAX_DOCUMENT_BYTES
 from ._plan import InvalidFile
 from ._service import SettingsTransfer
-
-_NO_STORE = {"Cache-Control": "no-store"}
-
-
-def _no_cache(response: Response):
-    response.headers["Cache-Control"] = "no-store"
-
 
 router = APIRouter(prefix="/api/settings-transfer", tags=["Settings Export"], dependencies=[Depends(_no_cache)])
 
@@ -27,10 +24,6 @@ class PreviewBody(BaseModel):
 
 class ApplyBody(PreviewBody):
     sections: list[str] = Field(default_factory=list, max_length=16)
-
-
-def _fail(status: int, detail: str) -> HTTPException:
-    return HTTPException(status, detail, headers=_NO_STORE)
 
 
 def _call(action: str, *args):

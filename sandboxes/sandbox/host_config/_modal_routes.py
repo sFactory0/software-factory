@@ -5,10 +5,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from sandbox._route_helpers import fail as _fail
+from sandbox._route_helpers import no_cache as _no_cache
+
 from . import _modal_login
 from ._errors import Conflict, Rejected, Unavailable, UnknownLoginAttempt, UnknownProfile
 from ._modal_profiles import ModalProfiles
-from ._routes import _fail, _no_cache
 from ._validators import MAX_VALUE_LENGTH
 
 router = APIRouter(prefix="/api/host-config/modal-profiles", tags=["Host Configuration"], dependencies=[Depends(_no_cache)])

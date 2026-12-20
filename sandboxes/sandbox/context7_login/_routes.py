@@ -1,25 +1,16 @@
 """Basic-authenticated Context7 Connect routes; the device code and API key are never serialized."""
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends
 
+from sandbox._route_helpers import fail as _fail
+from sandbox._route_helpers import no_cache as _no_cache
 from sandbox.host_config import Rejected
 from sandbox.host_config import Unavailable as HostUnavailable
 
 from . import _client
 from ._service import Context7LoginService
 
-_NO_STORE = {"Cache-Control": "no-store"}
-
-
-def _no_cache(response: Response):
-    response.headers["Cache-Control"] = "no-store"
-
-
 router = APIRouter(prefix="/api/context7-login", tags=["Context7 Connect"], dependencies=[Depends(_no_cache)])
-
-
-def _fail(status: int, detail: str) -> HTTPException:
-    return HTTPException(status, detail, headers=_NO_STORE)
 
 
 def _call(action):
