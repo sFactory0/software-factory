@@ -40,7 +40,7 @@ class Runtime:
         self.origin = "https://backend.modal.run"
         self.events = []
         self.fail_backend = False
-        self.fail_dashboard = False
+        self.fail_compatibility = False
         self.fail_restore = False
         self.fail_preflight = False
         self.fail_vercel = False
@@ -90,18 +90,10 @@ class Runtime:
         if (commit == NEW and self.fail_backend) or (commit == OLD and self.fail_restore):
             raise RuntimeError("Verification failed")
 
-    def deploy_dashboard(self, path, commit, *, verify_usage=True):
-        self.events.append(("dashboard", commit))
-        self.log("Dashboard build started")
-        if self.fail_dashboard:
-            raise RuntimeError("Dashboard build failed")
-        return "https://apps.example.com"
-
-    def restore_dashboard(self, path, commit, old_values):
-        self.events.append(("restore_dashboard", commit))
-
     def verify_backend_dashboard_compatibility(self):
         self.events.append(("compatibility",))
+        if self.fail_compatibility:
+            raise RuntimeError("Compatibility preflight failed")
 
     def verify_usage_route(self):
         self.events.append(("usage_route",))
@@ -129,18 +121,18 @@ def test_backend_first_same_commit_and_durable_logs(store):
     result, runtime = run(store, job(store))
     assert result.status == "ready"
     assert result.backend_verified
-    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
     assert ("backend", "preserve-me") in runtime.events
     assert runtime.events.index(("require_free_space",)) < runtime.events.index(("ensure_images", NEW))
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("verify", NEW))
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
     assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("verify", NEW))
-    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
-    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("vercel", NEW))
+    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("compatibility",))
+    assert runtime.events.index(("compatibility",)) < runtime.events.index(("vercel", NEW))
+    assert not any(event[0] in ("dashboard", "restore_dashboard") for event in runtime.events)
     assert result.previous_config_secret == "old-value"
     assert result.commit == NEW
     logs = store.jobs("dashboard").get(result.deploy_id).logs
-    assert "Dashboard build started" in logs
+    assert "Dashboard build started" not in logs
     assert "Vercel dashboards release started" in logs
     assert store.admission_status()["owner"] is None
 
@@ -174,12 +166,12 @@ def test_failed_restoration_preserves_maintenance_and_blocks_new_jobs(store):
         store.jobs("dashboard").create()
 
 
-def test_dashboard_failure_restores_previous_stack_and_is_not_partial(store):
-    failed, runtime = run(store, job(store), fail_dashboard=True)
+def test_failure_before_admission_restores_previous_backend_without_host_fallback(store):
+    failed, runtime = run(store, job(store), fail_compatibility=True)
     assert failed.status == "failed" and failed.backend_verified
     assert ("backend", "old-value") in runtime.events
     assert ("verify", OLD) in runtime.events
-    assert ("restore_dashboard", OLD) in runtime.events
+    assert not any(event[0] in ("dashboard", "restore_dashboard") for event in runtime.events)
     assert store.admission_status()["owner"] is None
     with pytest.raises(ValueError):
         store.retry_dashboard(failed.deploy_id)
@@ -304,7 +296,7 @@ def test_pipeline_forwards_maintenance_lifecycle_to_host_runtime(store):
     assert runtime.events.index(("ensure_images", NEW)) < runtime.events.index(("reclaim", NEW))
     assert runtime.events.index(("reclaim", NEW)) < runtime.events.index(("close_maintenance", result.deploy_id))
     assert runtime.events.index(("close_maintenance", result.deploy_id)) < runtime.events.index(("stop",))
-    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("dashboard", NEW))
-    assert runtime.events.index(("dashboard", NEW)) < runtime.events.index(("compatibility",))
+    assert runtime.events.index(("verify", NEW)) < runtime.events.index(("compatibility",))
     assert runtime.events.index(("compatibility",)) < runtime.events.index(("open_maintenance", result.deploy_id))
     assert runtime.events.index(("open_maintenance", result.deploy_id)) < runtime.events.index(("vercel", NEW))
+    assert not any(event[0] in ("dashboard", "restore_dashboard") for event in runtime.events)

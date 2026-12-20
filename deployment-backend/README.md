@@ -1,10 +1,12 @@
 # Deployment Backend on the Factory Host
 
 This Compose project runs at `/opt/deployment-backend`, independently of the
-Factory Backend, dashboard, and Resource Plane. It is part of the **Core
-Deployment Stack**; the Factory Backend, Factory Dashboard, both Development
-Sandbox Environment Image variants, and the apex and `api.` Host Ingress Proxy
-routes form the **Core Factory Stack**. The API listens on the private
+Factory Backend, hosted dashboards, and Resource Plane. It is part of the **Core
+Deployment Stack**; the Factory Backend, Vercel-hosted Factory Dashboard, both
+Development Sandbox Environment Image variants, and the apex and `api.` Host
+Ingress Proxy routes form the **Core Factory Stack**. The Deployment Dashboard
+is hosted on Vercel at `deploy.<APPS_BASE_DOMAIN>`; there is no Factory Host
+dashboard web fallback. The API listens on the private
 Docker network at `deployment-backend-api:8000` and on host loopback at
 `127.0.0.1:18001`. Do not publish that port on a public interface.
 
@@ -26,16 +28,17 @@ Settings → Deployment → Deploy Core Deployment Stack** in the Factory Dashbo
 available only with a saved Factory Host connection and no active deployment
 job. The Factory Backend uses the saved connection to stage pinned files and
 start the fixed detached host-side upgrade script (`deployment-backend/deployment-stack.sh`), which replaces and verifies
-Deployment Backend and then the host Deployment Dashboard fallback; the Factory
-Backend releases and verifies the Vercel Deployment Dashboard through the
-existing host Vercel routes. The stack keeps admission closed through
-replacement and verification, restores the previous Deployment Backend files
-and images and host Deployment Dashboard fallback on failure, and reports a
-Vercel failure as partial with retry only when the host stack is healthy and
-compatibility is proven. `modal-sandbox infra deployment-backend upgrade` and
-`modal-sandbox infra deployer` remain for first installation and recovery;
-upgrade checks refuse active jobs. Fresh-host commissioning is CLI-bootstrapped
-before either button is available.
+Deployment Backend only; the Factory Backend releases and verifies the Vercel
+Deployment Dashboard through the existing host Vercel routes and persists its
+`deployer` input marker with the saved release. The stack keeps admission closed
+through replacement and verification, restores the previous Deployment Backend
+files and images on failure, and reports a Vercel failure as partial with retry
+only when the host stack is healthy and compatibility is proven.
+`modal-sandbox infra deployment-backend upgrade` remains for first installation
+and recovery, `modal-sandbox infra dashboards` releases or verifies the Vercel
+dashboards manually, and `modal-sandbox infra deployer` is retired and refused
+with guidance; upgrade checks refuse active jobs. Fresh-host commissioning is
+CLI-bootstrapped before either button is available.
 
 The API receives shared HTTP authentication, optional non-secret `GH_ORG_NAME`
 (rendered into `.env` by bootstrap and upgrade in Source Deployment Mode, where

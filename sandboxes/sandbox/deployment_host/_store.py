@@ -10,6 +10,7 @@ import uuid
 from typing import Any
 
 from sandbox.deployments._kinds import DEPLOY_KINDS, conflicting_kinds, kind as declared_kind
+from sandbox.deployments._progress import WaitingCheckpoint
 from ._jobs import HostJobs
 from ._sqlite import database_path, initialize, connect
 from ._models import MODELS
@@ -18,6 +19,8 @@ MAX_DEPLOY_LOG_LINES = 200
 
 KINDS = {kind.name: kind.prefix for kind in DEPLOY_KINDS}
 TERMINAL = {"ready", "failed", "partial"}
+RESTING = TERMINAL | {"waiting"}
+REFRESH_ACTIONS = {"build", "deployment"}
 
 
 class DeploymentRecord(dict):
@@ -54,7 +57,8 @@ class DeploymentStore:
         model = MODELS[row["kind"]].model_validate(data)
         return DeploymentRecord(model.model_dump())
 
-    def enqueue(self, kind: str, commit: str | None = None, config_id: str | None = None) -> DeploymentRecord:
+    def enqueue(self, kind: str, commit: str | None = None, config_id: str | None = None, *,
+                supersede: bool = False) -> DeploymentRecord:
         if kind not in KINDS:
             raise ValueError(f"Unknown deployment kind: {kind}")
         now, identity = _now(), f"{KINDS[kind]}-{uuid.uuid4().hex[:12]}"
@@ -72,13 +76,36 @@ class DeploymentStore:
             conflicts = conflicting_kinds(kind)
             marks = ",".join("?" for _ in conflicts)
             blocked = db.execute(
-                f"SELECT id,status,recovery_required FROM jobs WHERE kind IN ({marks}) AND (status NOT IN ('ready','failed','partial') OR recovery_required=1) LIMIT 1",
+                f"SELECT id,status,recovery_required FROM jobs WHERE kind IN ({marks}) "
+                "AND (status NOT IN ('ready','failed','partial','waiting') OR recovery_required=1) LIMIT 1",
                 conflicts,
             ).fetchone()
             if blocked:
                 db.rollback()
                 reason = "requires recovery" if blocked["recovery_required"] else f"is still {blocked['status']}"
                 raise RuntimeError(f"Deployment '{blocked['id']}' {reason}; resolve it before starting another deployment.")
+            waiting = db.execute(
+                "SELECT id,payload,recovery_required FROM jobs WHERE kind=? AND status='waiting' "
+                "ORDER BY created_at DESC,id DESC LIMIT 1",
+                (kind,),
+            ).fetchone()
+            if waiting:
+                if waiting["recovery_required"] or not supersede:
+                    db.rollback()
+                    raise RuntimeError(
+                        f"Deployment '{waiting['id']}' is waiting for provider readiness; "
+                        "use Refresh build status or Refresh deployment status, or explicitly supersede it."
+                    )
+                old_payload = json.loads(waiting["payload"])
+                old_payload.update(
+                    error=f"Superseded by {identity}.", current_label="Superseded by newer deployment",
+                    updated_at=now, claimed_by=None, recovery_required=False, recovery_command=None,
+                )
+                db.execute(
+                    "UPDATE jobs SET status='failed',claimed_by=NULL,recovery_required=0,recovery_command=NULL,"
+                    "updated_at=?,payload=? WHERE kind=? AND id=?",
+                    (now, json.dumps(old_payload), kind, waiting["id"]),
+                )
             payload: dict[str, Any] = {"current_label": f"Queued {kind} deployment", "logs": [], "error": None}
             if kind == "dashboard":
                 payload.update(target="apex", backend_verified=False, dashboard_only=False,
@@ -128,6 +155,8 @@ class DeploymentStore:
             recovery = int(special.get("recovery_required", row["recovery_required"]))
             command = special.get("recovery_command", row["recovery_command"])
             claimed_by = special.get("claimed_by", row["claimed_by"])
+            if status == "waiting":
+                claimed_by = None
             now = _now()
             payload.update(commit=commit, updated_at=now)
             if "config_secret" in payload and not special.get("config_id"):
@@ -165,8 +194,10 @@ class DeploymentStore:
             conflicts = conflicting_kinds(kind)
             marks = ",".join("?" for _ in conflicts)
             busy = db.execute(
-                f"SELECT 1 FROM jobs WHERE kind IN ({marks}) AND (status NOT IN ('ready','failed','partial') OR recovery_required=1) AND id<>? LIMIT 1",
-                (*conflicts, deploy_id),
+                f"SELECT 1 FROM jobs WHERE kind IN ({marks}) AND id<>? AND ("
+                "recovery_required=1 OR status NOT IN ('ready','failed','partial','waiting') "
+                "OR (kind=? AND status='waiting')) LIMIT 1",
+                (*conflicts, deploy_id, kind),
             ).fetchone()
             if busy:
                 db.rollback()
@@ -219,12 +250,55 @@ class DeploymentStore:
             db.commit()
         return self.get(kind, deploy_id)
 
+    def request_refresh(self, kind: str, deploy_id: str, action: str):
+        """Queue one explicit provider Refresh continuation for a waiting job."""
+        if action not in REFRESH_ACTIONS:
+            raise ValueError("Refresh action must be build or deployment.")
+        with connect(self.db_path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM jobs WHERE kind=? AND id=?", (kind, deploy_id)).fetchone()
+            if row is None:
+                db.rollback()
+                raise KeyError(f"Deployment {kind}/{deploy_id} not found")
+            if row["status"] != "waiting" or row["recovery_required"] or row["claimed_by"]:
+                db.rollback()
+                raise RuntimeError("Only a waiting deployment supports an explicit Refresh.")
+            payload = json.loads(row["payload"])
+            raw = payload.get("waiting_checkpoint")
+            if not isinstance(raw, dict):
+                db.rollback()
+                raise RuntimeError("This waiting deployment has no saved checkpoint.")
+            checkpoint = WaitingCheckpoint.model_validate(raw)
+            if checkpoint.wait_kind != action:
+                db.rollback()
+                raise RuntimeError(
+                    f"This deployment is waiting for {checkpoint.wait_kind} status, not {action} status."
+                )
+            now = _now()
+            checkpoint = checkpoint.touched(refresh_requested_at=now, updated_at=now)
+            payload["waiting_checkpoint"] = checkpoint.model_dump()
+            payload["current_label"] = (
+                "Refreshing build status" if action == "build" else "Refreshing deployment status"
+            )
+            payload["error"] = None
+            payload["updated_at"] = now
+            db.execute(
+                "UPDATE jobs SET status='queued',claimed_by=NULL,updated_at=?,payload=? WHERE kind=? AND id=?",
+                (now, json.dumps(payload), kind, deploy_id),
+            )
+            db.commit()
+        return self.get(kind, deploy_id)
+
     def mark_interrupted(self, kinds=None):
         kinds = list(kinds or KINDS)
         placeholders = ",".join("?" for _ in kinds)
         with connect(self.db_path) as db:
             db.execute("BEGIN IMMEDIATE")
-            rows = db.execute(f"SELECT kind,id FROM jobs WHERE kind IN ({placeholders}) AND status NOT IN ('queued','ready','failed','partial')", kinds).fetchall()
+            rows = db.execute(
+                f"SELECT kind,id FROM jobs WHERE kind IN ({placeholders}) "
+                "AND status NOT IN ('queued','waiting','ready','failed','partial')",
+                kinds,
+            ).fetchall()
             for row in rows:
                 cmd = f"modal-sandbox deployment recover {row['kind']} {row['id']} --outcome <verified-outcome>"
                 db.execute("UPDATE jobs SET recovery_required=1,recovery_command=?,claimed_by=NULL,updated_at=? WHERE kind=? AND id=?",

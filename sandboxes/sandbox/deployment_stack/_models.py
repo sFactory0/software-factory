@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from sandbox.deployments._progress import WaitingCheckpoint
 
 
 class DeploymentStackRun(BaseModel):
     run_id: str
-    status: Literal["running", "ready", "failed", "partial"]
+    status: Literal["running", "waiting", "ready", "failed", "partial"]
     commit: str
     commit_short: str
     current_label: str
@@ -20,6 +22,14 @@ class DeploymentStackRun(BaseModel):
     host_verified: bool = False
     vercel_verified: bool = False
     release_version: str | None = None
+    deployer_input_fingerprint: str | None = None
+    waiting_checkpoint: WaitingCheckpoint | None = None
+
+    @model_validator(mode="after")
+    def _waiting_requires_checkpoint(self):
+        if self.status == "waiting" and self.waiting_checkpoint is None:
+            raise ValueError("A waiting Core Deployment Stack run requires a waiting_checkpoint.")
+        return self
 
 
 class DeploymentStackStatus(BaseModel):

@@ -10,16 +10,9 @@ import shlex
 import subprocess
 import tempfile
 
-from sandbox._dashboard_env import (
-    DEFAULT_INTERNAL_CONTROL_PLANE_URL,
-    DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL,
-    DEPLOYER_TARGET,
-    build_dashboard_remote_env,
-)
 from sandbox.app_deploy._config import serialize_dotenv
-from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.deployment_cli._infra import _render_host_env, _require_github_org
-from sandbox.deployments._artifact_resolution import ensure_deployment_artifacts
+from sandbox.deployments._artifact_resolution import prepare_deployment_artifacts
 from sandbox.deployments._artifacts import core_deployment_plan, plan_from_checkout
 from sandbox.deployments._ghcr import ghcr_registry_env, resolve_ghcr_coordinates
 from sandbox.host_key import explain_ssh_failure
@@ -29,7 +22,6 @@ from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.vercel._source import export_github_commit
 
 ROOT = "/opt/deployment-backend"
-DEPLOYER_ROOT = "/opt/dashboard-deployer"
 
 
 def _runtime_values() -> dict[str, str]:
@@ -58,6 +50,7 @@ class HostExecution:
     read_status: Callable[[], dict[str, str]]
     read_log: Callable[[], list[str]]
     release_version: str | None = None
+    deployer_input_fingerprint: str | None = None
 
     def poll(self) -> dict[str, str]:
         return self.read_status()
@@ -132,7 +125,7 @@ class HostExecutor:
         except Exception:  # noqa: BLE001 - fall back to the configured API token
             return ""
 
-    def _prepare_images(self, commit: str, source: Path) -> dict[str, str]:
+    def _prepare_images(self, commit: str, source: Path, *, checkpoint=None) -> dict[str, str]:
         if self._official:
             from sandbox.release_channel import release_image_vars_for
 
@@ -142,13 +135,16 @@ class HostExecutor:
             source, owner=owner, repo=repo, dockerhub_owner=resolve_owner(self.values)
         )
         plan["commit"] = plan.get("commit") or commit
-        resolution = ensure_deployment_artifacts(
-            core_deployment_plan(plan), gh_token=self.values.get("GH_TOKEN"), env=self.values,
-            log=self.log, stack="core-deployment",
+        scoped = core_deployment_plan(plan)
+        scoped["commit"] = plan["commit"]
+        resolution = prepare_deployment_artifacts(
+            scoped, kind="deployer", stack="core-deployment", gh_token=self.values.get("GH_TOKEN"),
+            env=self.values, log=self.log, checkpoint=checkpoint,
         )
         return resolution["image_vars"]
 
-    def start(self, run_id: str, commit: str, log: Callable[[str], None] | None = None) -> HostExecution:
+    def start(self, run_id: str, commit: str, log: Callable[[str], None] | None = None, *,
+              checkpoint=None) -> HostExecution:
         from sandbox.config import resolve_web_ui_credentials
         from sandbox.release_channel import release_channel, resolve_release_for_deployment
 
@@ -163,11 +159,19 @@ class HostExecutor:
         token = (self.values.get("GH_TOKEN") or "").strip()
         org = "" if self._official else _require_github_org(dict(self.values))["GH_ORG_NAME"]
         credentials = resolve_web_ui_credentials(repo_root=resolve_factory_root_for_env(), env=self.values, enforce=True)
-        base_domain = resolve_apps_base_domain(None, dotenv=self.values)
         if not self._official and not (self.values.get("GHCR_TOKEN") or "").strip():
             host_registry_token = self._host_ghcr_token()
             if host_registry_token:
                 self.values["GHCR_TOKEN"] = host_registry_token
+        pre_resolution: dict | None = None
+        if (checkpoint is not None and not self._official and checkpoint.wait_kind == "build"
+                and checkpoint.refresh_requested_at):
+            pre_resolution = prepare_deployment_artifacts(
+                checkpoint.plan, kind="deployer", stack="core-deployment",
+                gh_token=self.values.get("GH_TOKEN"), env=self.values, log=self.log,
+                checkpoint=checkpoint,
+            )
+        deployer_input_fingerprint: str | None = None
         with tempfile.TemporaryDirectory(prefix="deployment-stack-source-") as source_root:
             source = Path(source_root)
             if self._official:
@@ -176,7 +180,15 @@ class HostExecutor:
             else:
                 export_github_commit(commit, source, token=token, org=org)
                 emit(f"Staging Core Deployment Stack {commit[:7]} files and images")
-            image_vars = self._prepare_images(pinned, source)
+            if pre_resolution is not None:
+                image_vars = dict(pre_resolution["image_vars"])
+            elif checkpoint is None:
+                image_vars = self._prepare_images(pinned, source)
+            else:
+                image_vars = self._prepare_images(pinned, source, checkpoint=checkpoint)
+            marker = image_vars.get("FACTORY_DEPLOYER_VERCEL_FINGERPRINT")
+            if isinstance(marker, str) and marker.strip():
+                deployer_input_fingerprint = marker.strip()
             backend_images = {
                 key: image_vars[key]
                 for key in ("DEPLOYMENT_BACKEND_API_IMAGE", "DEPLOYMENT_BACKEND_WORKER_IMAGE",
@@ -192,26 +204,10 @@ class HostExecutor:
                 if self.values.get("FACTORY_RELEASE_MANIFEST_URL"):
                     backend_settings["FACTORY_RELEASE_MANIFEST_URL"] = self.values["FACTORY_RELEASE_MANIFEST_URL"]
             backend_env = _render_host_env(credentials, backend_images, backend_settings)
-            deployer_env_map = build_dashboard_remote_env(
-                control_plane_url=DEFAULT_INTERNAL_CONTROL_PLANE_URL,
-                username=credentials["WEB_UI_USERNAME"],
-                password=credentials["WEB_UI_PASSWORD"],
-                base_domain=base_domain,
-                container_name=DEPLOYER_TARGET.container_name,
-                compose_project=DEPLOYER_TARGET.compose_project,
-                dashboard_commit=pinned,
-                extra_images=image_vars,
-                dotenv=self.values,
-            )
-            deployer_env_map["DEPLOYMENT_BACKEND_URL"] = DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL
-            deployer_env = serialize_dotenv(deployer_env_map)
             files = {
                 f"{ROOT}/incoming/compose.yml": (source / "deployment-backend/compose.yml").read_bytes(),
                 f"{ROOT}/incoming/.env": backend_env.encode("utf-8"),
                 f"{ROOT}/deployment-stack.sh": (source / "deployment-backend/deployment-stack.sh").read_bytes(),
-                f"{DEPLOYER_ROOT}/incoming/docker-compose.prod.yml":
-                    (source / "dashboard-deployer/docker-compose.prod.yml").read_bytes(),
-                f"{DEPLOYER_ROOT}/incoming/.env": deployer_env.encode("utf-8"),
             }
         for path, content in files.items():
             self._write_file(path, content, mode="0755" if path.endswith(".sh") else "0600")
@@ -252,7 +248,37 @@ class HostExecutor:
             result = self._ssh(f"if [ -f {shlex.quote(log_path)} ]; then tail -n 80 {shlex.quote(log_path)}; fi", timeout=30)
             return [line for line in result.stdout.splitlines() if line.strip()]
 
-        return HostExecution(read_status=read_status, read_log=read_log, release_version=self.release_version)
+        return HostExecution(
+            read_status=read_status,
+            read_log=read_log,
+            release_version=self.release_version,
+            deployer_input_fingerprint=deployer_input_fingerprint,
+        )
+
+
+def wait_for_host_status(
+    handle, *, timeout: float, poll_interval: float,
+    on_progress: Callable[[dict[str, str], str, bool], None],
+) -> dict[str, str]:
+    """Tracks the local host-side upgrade script status; provider waits never poll here."""
+    import time
+
+    deadline = time.monotonic() + timeout
+    last_label = "Queued Core Deployment Stack deployment"
+    while True:
+        raw = handle.poll() if hasattr(handle, "poll") else {}
+        raw = raw if isinstance(raw, dict) else {}
+        status = str(raw.get("STATUS") or "running").lower()
+        label = str(raw.get("LABEL") or last_label)
+        host_verified = str(raw.get("HOST_VERIFIED") or "false").lower() == "true"
+        if label != last_label or host_verified:
+            on_progress(raw, label, host_verified)
+            last_label = label
+        if status in {"ready", "failed"}:
+            return raw
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Core Deployment Stack host upgrade timed out.")
+        time.sleep(poll_interval)
 
 
 def resolve_factory_root_for_env() -> Path:

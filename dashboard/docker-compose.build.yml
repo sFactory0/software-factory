@@ -5,10 +5,3 @@ services:
       dockerfile: sandboxes/Dockerfile
       target: api
 
-  web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: runner
-      args:
-        NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}

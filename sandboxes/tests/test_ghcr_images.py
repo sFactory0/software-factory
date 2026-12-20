@@ -150,6 +150,8 @@ def test_ensure_stack_images_dispatches_workflow_when_missing_and_waits_for_comp
         for service in compose["services"].values()
     }
     required_image_vars.add("T3_HOST_IMAGE")
+    # The 12-image Official Release/CI contract keeps dashboard-web for Staging and Local Factory.
+    required_image_vars.add("DASHBOARD_WEB_IMAGE")
     assert set(imgs) == required_image_vars
 
 
@@ -183,6 +185,36 @@ def test_ensure_stack_images_fails_on_failed_workflow():
                 sleep_fn=lambda _s: None,
                 http_client=client,
             )
+
+
+def test_cli_image_wait_remains_bounded_by_its_timeout():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/token":
+            return httpx.Response(200, json={"token": "tok"})
+        if request.method == "HEAD":
+            return httpx.Response(404)
+        if request.method == "POST" and request.url.path.endswith("/dispatches"):
+            return httpx.Response(204)
+        if request.method == "GET" and request.url.path.endswith("/runs"):
+            return httpx.Response(200, json={"workflow_runs": [{
+                "id": 9, "status": "in_progress", "conclusion": None,
+                "created_at": "2099-01-01T00:00:00Z", "html_url": "https://example/9",
+            }]})
+        raise AssertionError(f"unexpected request: {request.method} {request.url}")
+
+    now = {"t": 0.0}
+
+    def sleep(seconds: float) -> None:
+        now["t"] += seconds
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(TimeoutError, match="Timed out after 5s"):
+            ensure_stack_images(
+                "deployer", COMMIT, gh_token="ghp_tok", owner="YoungMahesh",
+                http_client=client, timeout_secs=5, poll_interval=2.0,
+                clock_fn=lambda: now["t"], sleep_fn=sleep,
+            )
+    assert now["t"] == 6.0  # bounded at three polls: 0, 2, 4 then exits past 5
 
 
 def test_resolve_or_build_stack_images_rejects_missing_sha_when_enforced():

@@ -1,6 +1,6 @@
 # One Provider Registry
 
-**Status**: Accepted and implemented. Extended by [ADR 0176](0176-one-issues-browser-and-shared-repository-settings.md) for OpenCode automation capability. Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) to Providers. Builds on [ADR 0117](0117-profile-pool-behind-provider-adapters.md), [ADR 0127](0127-configurable-quota-refresher-settings.md) and [ADR 0147](0147-automation-tasks-outlive-their-authoring-sandboxes.md). **Amended by [ADR 0224](0224-retire-automations-and-testing-from-the-core-factory-stack.md)**
+**Status**: Accepted and implemented. Extended by [ADR 0176](0176-one-issues-browser-and-shared-repository-settings.md) for OpenCode automation capability. Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) to Providers. Builds on [ADR 0117](0117-profile-pool-behind-provider-adapters.md), [ADR 0127](0127-configurable-quota-refresher-settings.md) and [ADR 0147](0147-automation-tasks-outlive-their-authoring-sandboxes.md). **Amended by [ADR 0225](0225-retire-automations-and-testing-from-the-core-factory-stack.md)**
 
 Four Providers exist (Codex, Claude, Antigravity and OpenCode), and each fact about them is written in several modules:
 

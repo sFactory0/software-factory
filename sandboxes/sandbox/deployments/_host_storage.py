@@ -18,7 +18,6 @@ FACTORY_STACK_PACKAGES = (
 )
 STACK_IMAGE_ENV_VARS = (
     "FACTORY_BACKEND_IMAGE",
-    "DASHBOARD_WEB_IMAGE",
 )
 
 _OUTPUT_RE = re.compile(r"^(?P<key>REMOVED|FREE_BYTES)=(?P<value>\d+)$", re.MULTILINE)
@@ -30,7 +29,7 @@ def keep_image_refs(
     """Image refs for the pinned release plus every previous stack source.
 
     Keeping both the target and the currently deployed refs lets a failed deployment restore
-    the previous backend and dashboard images.
+    the previous backend image.
     """
     env = next((source for source in sources if source), {})
     def clean(value: object) -> str:

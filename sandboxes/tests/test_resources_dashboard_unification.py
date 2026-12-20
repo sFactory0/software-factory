@@ -49,7 +49,6 @@ class TestResourcesDashboardUnification(unittest.TestCase):
                 base_domain="apps.example.com",
                 cf_dns_token="cf-tok",
                 wildcard=True,
-                apex_cli_only=True,
             )
         self.assertTrue(ok)
         self.assertIn("Routed resources", msg)

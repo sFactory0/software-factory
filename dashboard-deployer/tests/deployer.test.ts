@@ -14,6 +14,7 @@ import {
   isSubdomainOf,
   normalizeBaseDomain,
   proxyControlPlaneRequest,
+  proxyDeployRefresh,
   resolveControlPlaneAuthHeader,
   resolveControlPlaneOrigin,
   resolveDeploymentBackendBasePath,
@@ -27,8 +28,11 @@ import {
   isActiveDocsDeploy,
   isActiveStagingDeploy,
   isActiveResourcesDeploy,
+  waitingRefreshAction,
+  waitingRefreshLabel,
 } from "../lib/deploy-types";
 import { getDeploymentBlockers, getHostHealthWarnings } from "../lib/deployment-controls";
+import { buildStatusView } from "../lib/webmcp/view";
 
 describe("dashboard-deployer", () => {
   it("validates Basic Auth exemptions and extraction", () => {
@@ -469,6 +473,86 @@ describe("independent deployment status and recovery", () => {
     expect(isActiveDashboardDeploy(partial)).toBe(false);
     expect(partial.backend_verified).toBe(true);
     expect(partial.commit).toBe("a".repeat(40));
+  });
+
+  it("treats waiting as a durable checkpoint, not an active provider poll or blocker", () => {
+    const checkpoint = {
+      wait_kind: "deployment", kind: "dashboard", stack: "core-factory", commit: "a".repeat(40),
+      plan: {}, deployment_ids: { dashboard: "dpl-1" }, deployment_states: { dashboard: "BUILDING" },
+      provider_state: "BUILDING", started_at: "now", updated_at: "now",
+    };
+    const waiting = DashboardDeployRecordSchema.parse({
+      deploy_id: "dash-1", status: "waiting", current_label: "Waiting", commit: "a".repeat(40),
+      waiting_checkpoint: checkpoint, backend_verified: true, created_at: "now", updated_at: "now",
+    });
+    expect(isActiveDashboardDeploy(waiting)).toBe(false);
+    expect(waitingRefreshAction(waiting)).toBe("deployment");
+    expect(waitingRefreshLabel("deployment")).toBe("Refresh deployment status");
+    expect(waitingRefreshLabel("build")).toBe("Refresh build status");
+    expect(waiting.waiting_checkpoint?.deployment_ids.dashboard).toBe("dpl-1");
+    const status = {
+      apps_base_domain: "apps.example.com", target_url: null, resources_target_url: null,
+      docs_target_url: null, deployer_commit: null, deployment_backend_configured: true,
+      deployment_backend_error: null, control_plane_configured: true, control_plane_error: null,
+      control_plane_version: null, live_dashboard_commit: null, live_dashboard_reachable: false,
+      live_resources_commit: null, live_resources_reachable: false, live_docs_commit: null,
+      live_docs_reachable: false, staging_target_url: null, live_staging_commit: null,
+      live_staging_reachable: false, latest_deploy: waiting, latest_resources_deploy: null,
+      latest_docs_deploy: null, latest_staging_deploy: null, workers: null, disk_free_bytes: null,
+      min_free_bytes: 8 * 1024 ** 3,
+    };
+    // Waiting never blocks unrelated kinds in the VPS slot.
+    expect(getDeploymentBlockers("resources", status, {
+      dashboard: waiting, resources: null, docs: null, staging: null,
+    })).toEqual([]);
+    expect(getDeploymentBlockers("staging", status, {
+      dashboard: waiting, resources: null, docs: null, staging: null,
+    })).toEqual([]);
+    // Waiting is not an active poll, and WebMCP reports no active poll delay for it.
+    const view = buildStatusView(status);
+    expect(view.poll_after_ms).toBeNull();
+    expect(view.targets.dashboard.latest?.waiting_checkpoint?.deployment_ids.dashboard).toBe("dpl-1");
+  });
+
+  it("proxies explicit kind-scoped Refresh once to the Deployment Backend", async () => {
+    const calls: Array<{ url: string; method?: string; body?: string }> = [];
+    const env: NodeJS.ProcessEnv = {
+      NODE_ENV: "test",
+      DEPLOYMENT_BACKEND_URL: "https://deployment.modal.run",
+      WEB_UI_USERNAME: "operator",
+      WEB_UI_PASSWORD: "password",
+    };
+    const res = await proxyDeployRefresh(
+      "/api/docs/deploy",
+      "docs-1",
+      new Request("http://localhost/api/docs/deploy/docs-1/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "deployment" }),
+      }),
+      {
+        env,
+        fetchImpl: (async (input, init) => {
+          calls.push({ url: String(input), method: init?.method, body: init?.body as string | undefined });
+          return Response.json({ deploy_id: "docs-1", status: "queued" }, { status: 202 });
+        }) as typeof fetch,
+      },
+    );
+    expect(res.status).toBe(202);
+    expect(calls).toEqual([{
+      url: "https://deployment.modal.run/api/docs/deploy/docs-1/refresh",
+      method: "POST",
+      body: JSON.stringify({ action: "deployment" }),
+    }]);
+    const invalid = await proxyDeployRefresh(
+      "/api/docs/deploy",
+      "docs-1",
+      new Request("http://localhost/api/docs/deploy/docs-1/refresh", {
+        method: "POST", body: JSON.stringify({ action: "other" }),
+      }),
+      { env },
+    );
+    expect(invalid.status).toBe(422);
   });
 });
 

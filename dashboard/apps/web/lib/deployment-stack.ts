@@ -25,8 +25,13 @@ export function loadDeploymentStack(signal?: AbortSignal): Promise<DeploymentSta
 }
 
 /** Deploy the latest pinned `main` commit of the Core Deployment Stack. */
-export function deployCoreDeploymentStack(): Promise<DeploymentStackRun> {
-  return request(`${DEPLOYMENT_STACK_PATH}/deploy`, DeploymentStackRunSchema, { method: "POST" });
+export function deployCoreDeploymentStack(supersede = false): Promise<DeploymentStackRun> {
+  return request(`${DEPLOYMENT_STACK_PATH}/deploy`, DeploymentStackRunSchema, {
+    method: "POST",
+    ...(supersede
+      ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supersede: true }) }
+      : {}),
+  });
 }
 
 /** Retry only the Vercel Deployment Dashboard release of a partial run. */
@@ -38,7 +43,19 @@ export function retryDeploymentStackRun(runId: string): Promise<DeploymentStackR
   );
 }
 
-/** Fold a run returned by a deploy or retry action into the current status snapshot. */
+/** Explicit kind-scoped Refresh build or deployment status for a waiting run. */
+export function refreshDeploymentStackRun(
+  runId: string,
+  action: "build" | "deployment",
+): Promise<DeploymentStackRun> {
+  return request(
+    `${DEPLOYMENT_STACK_PATH}/${encodeURIComponent(runId)}/refresh`,
+    DeploymentStackRunSchema,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) },
+  );
+}
+
+/** Fold a run returned by a deploy, retry, or Refresh action into the current status snapshot. */
 export function applyDeploymentStackRun(
   status: DeploymentStackStatus | null,
   run: DeploymentStackRun,

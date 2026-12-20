@@ -1,4 +1,5 @@
 import type { ObjectStorage } from "../../lib/storage-helpers";
+import type { StorageOperationKind, StorageOperationStage } from "../../lib/runtime-constants";
 
 export interface CreateStorageInput {
   projectId: string;
@@ -12,8 +13,8 @@ export interface StorageRecord extends ObjectStorage {
 }
 
 export interface StorageOperation extends StorageRecord {
-  kind: "create" | "delete";
-  stage: "reserved" | "creating_bucket" | "bucket_created" | "deleting_bucket" | "bucket_removed";
+  kind: StorageOperationKind;
+  stage: StorageOperationStage;
   identityName: string;
   lastError: string | null;
 }

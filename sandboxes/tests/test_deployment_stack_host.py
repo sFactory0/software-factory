@@ -15,15 +15,11 @@ VALUES = {
 }
 
 
-def test_start_stages_both_stacks_and_polls_the_host_status_file(tmp_path, monkeypatch):
+def test_start_stages_only_the_deployment_backend_and_carries_the_deployer_marker(tmp_path, monkeypatch):
     def fake_export(commit, destination, *, token, org):
         (destination / "deployment-backend").mkdir(parents=True)
-        (destination / "dashboard-deployer").mkdir(parents=True)
         (destination / "deployment-backend/compose.yml").write_text("services: {}\n", encoding="utf-8")
         (destination / "deployment-backend/deployment-stack.sh").write_text("#!/bin/sh\n", encoding="utf-8")
-        (destination / "dashboard-deployer/docker-compose.prod.yml").write_text(
-            "services: {}\n", encoding="utf-8",
-        )
 
     monkeypatch.setattr("sandbox.deployment_stack._host.export_github_commit", fake_export)
     monkeypatch.setattr(
@@ -35,7 +31,6 @@ def test_start_stages_both_stacks_and_polls_the_host_status_file(tmp_path, monke
         "DEPLOYMENT_BACKEND_WORKER_IMAGE": "ghcr.io/acme/worker@sha256:2",
         "DEPLOYER_WEB_IMAGE": "ghcr.io/acme/deploy@sha256:3",
         "DEPLOYMENT_BACKEND_FINGERPRINT": "f" * 64,
-        "FACTORY_DEPLOYER_WEB_FINGERPRINT": "d" * 64,
         "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": "e" * 64,
     }
     executor = HostExecutor(values=VALUES)
@@ -71,17 +66,14 @@ def test_start_stages_both_stacks_and_polls_the_host_status_file(tmp_path, monke
         "/opt/deployment-backend/incoming/compose.yml",
         "/opt/deployment-backend/incoming/.env",
         "/opt/deployment-backend/deployment-stack.sh",
-        "/opt/dashboard-deployer/incoming/docker-compose.prod.yml",
-        "/opt/dashboard-deployer/incoming/.env",
     }
+    assert not any("/opt/dashboard-deployer" in path for path in staged)
     backend_env = staged["/opt/deployment-backend/incoming/.env"].decode()
     assert "DEPLOYMENT_BACKEND_API_IMAGE=ghcr.io/acme/api@sha256:1" in backend_env
     assert "DEPLOYMENT_BACKEND_REVISION=" + COMMIT in backend_env
     assert "DEPLOYMENT_BACKEND_FINGERPRINT=" + "f" * 64 in backend_env
-    deployer_env = staged["/opt/dashboard-deployer/incoming/.env"].decode()
-    assert "FACTORY_RELEASE_COMMIT=" + COMMIT in deployer_env
-    assert "FACTORY_DEPLOYER_WEB_FINGERPRINT=" + "d" * 64 in deployer_env
-    assert "DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000" in deployer_env
+    assert "DEPLOYER_WEB_IMAGE" not in backend_env
+    assert handle.deployer_input_fingerprint == "e" * 64
     assert login_calls and login_calls[0][1] == b"ghp_synthetic"
     assert any("setsid -f ./deployment-stack.sh run-1 " + COMMIT in call for call in ssh_calls)
     assert handle.poll()["STATUS"] == "running"
@@ -97,10 +89,8 @@ def test_missing_ghcr_env_uses_the_host_docker_registry_login_without_logging_it
     # Exercise the token fallback through start with the same synthetic seams as the main test.
     def fake_export(commit, destination, *, token, org):
         (destination / "deployment-backend").mkdir(parents=True)
-        (destination / "dashboard-deployer").mkdir(parents=True)
         (destination / "deployment-backend/compose.yml").write_text("services: {}\n", encoding="utf-8")
         (destination / "deployment-backend/deployment-stack.sh").write_text("#!/bin/sh\n", encoding="utf-8")
-        (destination / "dashboard-deployer/docker-compose.prod.yml").write_text("services: {}\n", encoding="utf-8")
 
     monkeypatch.setattr("sandbox.deployment_stack._host.export_github_commit", fake_export)
     monkeypatch.setattr(
@@ -112,7 +102,6 @@ def test_missing_ghcr_env_uses_the_host_docker_registry_login_without_logging_it
         "DEPLOYMENT_BACKEND_WORKER_IMAGE": "ghcr.io/acme/worker@sha256:2",
         "DEPLOYER_WEB_IMAGE": "ghcr.io/acme/deploy@sha256:3",
         "DEPLOYMENT_BACKEND_FINGERPRINT": "f" * 64,
-        "FACTORY_DEPLOYER_WEB_FINGERPRINT": "d" * 64,
         "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": "e" * 64,
     }
     executor._prepare_images = lambda _commit, _source: image_vars

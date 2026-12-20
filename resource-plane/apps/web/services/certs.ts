@@ -3,13 +3,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+import { resolvePublicPostgresHost } from "../lib/runtime-constants";
 
 export const CA_DOWNLOAD_PATH = "/api/ca.crt";
 
 export function getPublicPostgresHost(): string {
-	return (
-		process.env.PUBLIC_POSTGRES_HOST || process.env.PUBLIC_HOST || "localhost"
-	);
+	return resolvePublicPostgresHost(process.env);
 }
 
 export interface CertificatePaths {

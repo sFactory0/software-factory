@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
+from sandbox.providers import titles
 from sandbox.quotas._leases import ReadBack, settle
 from sandbox.quotas._models import QuotaError
 from sandbox.sign_ins import NoSignInAvailable, SignIns
@@ -23,7 +24,7 @@ CONSUMER_LABEL = "Writing Model"
 LEASE_SECONDS = 900
 # The Writing Model's provider names, mapped to the Sign-in store's Provider ids.
 STORE_PROVIDER = {"antigravity": "antigravity", "codex": "codex", "claudeAgent": "claude", "opencode": "opencode"}
-TITLES = {"antigravity": "Antigravity", "codex": "Codex", "claude": "Claude", "opencode": "OpenCode"}
+TITLES = titles()
 # The store's own order for an automatic lease: the most useful reason first.
 _PRIORITY = ("all_in_use", "login_in_progress", "unknown_held", "not_ready", "removal_pending")
 _MESSAGES = {

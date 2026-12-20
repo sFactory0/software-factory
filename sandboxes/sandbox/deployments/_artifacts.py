@@ -69,18 +69,14 @@ CORE_DEPLOYMENT_STACK_COMPONENTS = (
 )
 MARKERS = {
     "factory-backend": "FACTORY_BACKEND_FINGERPRINT",
-    "factory-dashboard-web": "FACTORY_DASHBOARD_WEB_FINGERPRINT",
-    "deployment-dashboard-fallback": "FACTORY_DEPLOYER_WEB_FINGERPRINT",
     "deployment-backend": "DEPLOYMENT_BACKEND_FINGERPRINT",
     "vercel-dashboard": "FACTORY_DASHBOARD_VERCEL_FINGERPRINT",
     "vercel-deployer": "FACTORY_DEPLOYER_VERCEL_FINGERPRINT",
 }
 
 
-CORE_FACTORY_STACK_GROUPS = ("factory-backend", "factory-dashboard-web", "vercel-dashboard")
-CORE_DEPLOYMENT_STACK_GROUPS = (
-    "deployment-backend", "deployment-dashboard-fallback", "vercel-deployer",
-)
+CORE_FACTORY_STACK_GROUPS = ("factory-backend", "vercel-dashboard")
+CORE_DEPLOYMENT_STACK_GROUPS = ("deployment-backend", "vercel-deployer")
 
 
 def stack_plan(plan: dict[str, Any], components: tuple[str, ...], groups: tuple[str, ...]) -> dict[str, Any]:
@@ -245,14 +241,6 @@ def artifact_plan(
         "factory-backend": _group_fingerprint(
             root, components, ("factory-backend",),
             ("dashboard/docker-compose.prod.yml", "dashboard/deploy.sh"),
-        ),
-        "factory-dashboard-web": _group_fingerprint(
-            root, components, ("dashboard-web",),
-            ("dashboard/docker-compose.prod.yml", "dashboard/deploy.sh"),
-        ),
-        "deployment-dashboard-fallback": _group_fingerprint(
-            root, components, ("deployer-web",),
-            ("dashboard-deployer/docker-compose.prod.yml", "dashboard-deployer/deploy.sh"),
         ),
         "deployment-backend": _group_fingerprint(
             root, components, ("deployment-backend-api", "deployment-backend-worker"),

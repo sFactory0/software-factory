@@ -39,19 +39,18 @@ if [ -f ".ghcr.env" ]; then
 fi
 set +a
 
-CONTAINER_NAME="${DASHBOARD_CONTAINER_NAME:-sandbox-dashboard-web}"
+CONTAINER_NAME="${DASHBOARD_CONTAINER_NAME:-factory-staging-web}"
 BACKEND_CONTAINER="${FACTORY_BACKEND_CONTAINER_NAME:-factory-backend}"
 COMPOSE_PROJECT="${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}"
 COMPOSE_FILE="${FACTORY_COMPOSE_FILE:-docker-compose.prod.yml}"
 COMPOSE_BUILD_FILE="${FACTORY_COMPOSE_BUILD_FILE:-docker-compose.build.yml}"
-
 mkdir -p "${SCRIPT_DIR}/.data"
 
 if ! docker network inspect dbhost-network >/dev/null 2>&1; then
 	docker network create dbhost-network >/dev/null 2>&1 || true
 fi
 
-# Remove containers, images and data owned by the retired Automations and Testing features (ADR 0224).
+# Remove containers, images and data owned by the retired Automations and Testing features (ADR 0225).
 cleanup_retired() {
 	docker rm -f \
 		factory-automation-worker factory-testing-worker \
@@ -100,7 +99,13 @@ else
 	fi
 fi
 
-HEALTH_CONTAINERS=("${BACKEND_CONTAINER}" "${CONTAINER_NAME}")
+HEALTH_CONTAINERS=("${BACKEND_CONTAINER}")
+# Only stacks that define the web service (Staging Factory) have a dashboard web container to verify;
+# the Live Factory host stack has no host web fallback.
+compose_services="$(docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" config --services 2>/dev/null || true)"
+if printf '%s\n' "${compose_services}" | grep -qx 'web'; then
+	HEALTH_CONTAINERS+=("${CONTAINER_NAME}")
+fi
 for cname in "${HEALTH_CONTAINERS[@]}"; do
 	healthy=false
 	for _ in $(seq 1 60); do

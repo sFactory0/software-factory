@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+	CLOUDFLARE_DNS_API_TOKEN_ENV,
+	DEFAULT_CADDY_DIR,
+} from "../../lib/runtime-constants";
+import {
 	execInContainer,
 	getContainerLogs,
 	inspectContainer,
@@ -51,7 +55,7 @@ import {
 } from "./_types";
 
 export function resolveCaddyDir(): string {
-	return process.env.CADDY_DIR?.trim() || "/opt/caddy";
+	return process.env.CADDY_DIR?.trim() || DEFAULT_CADDY_DIR;
 }
 
 export function resolveCaddyContainerName(): string {
@@ -87,7 +91,7 @@ function checkCloudflareTokenConfigured(caddyDir: string): boolean {
 	if (!fs.existsSync(envPath)) return false;
 	try {
 		const raw = fs.readFileSync(envPath, "utf8");
-		return hasNonEmptyEnvVar(raw, "CLOUDFLARE_DNS_API_TOKEN");
+		return hasNonEmptyEnvVar(raw, CLOUDFLARE_DNS_API_TOKEN_ENV);
 	} catch {
 		return false;
 	}

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import sys
@@ -12,6 +11,11 @@ from typing import Callable, Mapping
 from urllib.parse import urlsplit
 
 import httpx
+
+from ._workflow import (
+    dispatch_workflow as _dispatch_workflow,
+    wait_for_workflow_run as _wait_for_workflow_run,
+)
 
 DEFAULT_GHCR_OWNER = "YoungMahesh"
 DEFAULT_GHCR_REPO = "software-factory"
@@ -156,110 +160,6 @@ def check_ghcr_manifest_exists(
     finally:
         if own_client:
             client.close()
-
-
-def _parse_gh_timestamp(raw: str | None) -> datetime | None:
-    if not raw:
-        return None
-    try:
-        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
-
-
-def _github_headers(gh_token: str) -> dict[str, str]:
-    return {
-        "Authorization": f"Bearer {gh_token}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-
-
-def _dispatch_workflow(
-    client: httpx.Client,
-    *,
-    owner: str,
-    repo: str,
-    workflow_file: str,
-    inputs: Mapping[str, str],
-    ref: str,
-    gh_token: str,
-    label: str,
-    log: Callable[[str], None],
-) -> datetime:
-    """Dispatches one workflow and returns the time its run is matched from."""
-    dispatched_at = datetime.now(timezone.utc) - timedelta(seconds=10)
-    base_api = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}"
-
-    log(f"==> Triggering GitHub Actions build ({workflow_file}) for {label}...")
-    dispatch_resp = client.post(
-        f"{base_api}/dispatches",
-        headers=_github_headers(gh_token),
-        json={"ref": ref, "inputs": dict(inputs)},
-        timeout=30,
-    )
-    if dispatch_resp.status_code not in (201, 204):
-        raise RuntimeError(
-            f"Failed dispatching GitHub Actions workflow '{workflow_file}' "
-            f"(HTTP {dispatch_resp.status_code}): {dispatch_resp.text.strip()}"
-        )
-    return dispatched_at
-
-
-def _wait_for_workflow_run(
-    client: httpx.Client,
-    *,
-    owner: str,
-    repo: str,
-    workflow_file: str,
-    commit: str,
-    dispatched_at: datetime,
-    gh_token: str,
-    timeout_secs: int,
-    poll_interval: float,
-    log: Callable[[str], None],
-    sleep_fn: Callable[[float], None],
-    clock_fn: Callable[[], float],
-) -> None:
-    """Waits for the run dispatched at `dispatched_at`; raises unless it completes with success."""
-    headers = _github_headers(gh_token)
-    base_api = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/{workflow_file}"
-    deadline = clock_fn() + timeout_secs
-    run_id: int | None = None
-    last_status = "queued"
-    while clock_fn() < deadline:
-        runs_resp = client.get(
-            f"{base_api}/runs?event=workflow_dispatch&per_page=10",
-            headers=headers,
-            timeout=30,
-        )
-        runs_resp.raise_for_status()
-        runs = runs_resp.json().get("workflow_runs") or []
-        candidate = None
-        if run_id is not None:
-            candidate = next((r for r in runs if r.get("id") == run_id), None)
-        if candidate is None:
-            for item in runs:
-                created = _parse_gh_timestamp(item.get("created_at"))
-                if created is None or created >= dispatched_at:
-                    candidate = item
-                    run_id = item.get("id")
-                    break
-        if candidate is not None:
-            status_val = str(candidate.get("status") or "")
-            if status_val != last_status:
-                last_status = status_val
-                log(f"   {workflow_file} run #{candidate.get('id')}: {status_val}")
-            if status_val == "completed":
-                conclusion = candidate.get("conclusion")
-                url = candidate.get("html_url") or base_api
-                if conclusion != "success":
-                    raise RuntimeError(f"GitHub Actions workflow '{workflow_file}' failed ({conclusion}): {url}")
-                return
-        sleep_fn(poll_interval)
-
-    raise TimeoutError(f"Timed out after {timeout_secs}s waiting for {workflow_file} run for {commit[:7]}.")
 
 
 def ensure_stack_images(

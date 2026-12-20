@@ -95,7 +95,7 @@ entries:
       - "dashboard/apps/web/lib/work-on-issues.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
 
@@ -189,7 +189,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
+    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Factory Backend", "Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -205,7 +205,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0218", "0221", "0224"]
+    adrs: ["0218", "0221", "0225"]
     terms: ["Official Release Onboarding Wizard", "Official Release Channel"]
     related: ["official-release-onboarding-wizard", "modal-sandbox-cli"]
 
@@ -235,7 +235,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0224"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Factory Dashboard", "Resources Dashboard", "Deployment Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
@@ -251,7 +251,7 @@ entries:
       - "dashboard/apps/web/lib/host-direct.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
     related: ["ui-factory-shell", "ui-factory-components"]
 
@@ -411,7 +411,7 @@ entries:
   - id: ui-settings-section-components
     name: Factory Settings section panels
     kind: component-family
-    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, Work on Issues, Model Fallback, quota refresher, providers, devices, backup and connections."
+    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, Work on Issues, Model Fallback, quota refresher, providers, devices, backup, connections, and the Deployment section with its waiting checkpoint and kind-scoped Refresh actions."
     code:
       - "dashboard/apps/web/components/settings/general-section.tsx"
       - "dashboard/apps/web/components/settings/prompts-section.tsx"
@@ -426,10 +426,11 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
       - "dashboard/apps/web/components/settings/backup-transfer-section.tsx"
       - "dashboard/apps/web/components/settings/connections-section.tsx"
+      - "dashboard/apps/web/components/settings/deployment-stack-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
-    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
+    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection", "Core Deployment Stack", "Waiting Checkpoint"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components", "ui-model-fallback-components"]
 
   - id: ui-settings-connection-components
@@ -458,7 +459,7 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0224"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0225"]
     terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
@@ -492,7 +493,7 @@ entries:
       - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Issue Draft", "Repository Catalog", "Work on Issues Template", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 
@@ -578,7 +579,7 @@ entries:
   - id: ui-deployment-console-page
     name: Deployment console
     kind: page-family
-    summary: "The Deployment Dashboard's `/` console, which triggers and watches GitHub `main` deployments of the Factory Dashboard, Resources Dashboard and Factory Docs."
+    summary: "The Deployment Dashboard's `/` console, which triggers and watches GitHub `main` deployments of the Factory Dashboard, Resources Dashboard and Factory Docs, shows durable waiting checkpoints honestly, stops polling waiting jobs, and exposes kind-scoped Refresh build/deployment status actions."
     code:
       - "dashboard-deployer/app/page.tsx"
       - "dashboard-deployer/components/deployer-console.tsx"
@@ -589,14 +590,14 @@ entries:
     docs:
       - "dashboard-deployer/README.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0107", "0151", "0159", "0203"]
-    terms: ["Deployment Dashboard", "Deploy Kind", "Commit Comparison", "Latest Main Commit", "Commits Behind Main"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0151", "0156", "0159", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    terms: ["Deployment Dashboard", "Deploy Kind", "Commit Comparison", "Latest Main Commit", "Commits Behind Main", "Waiting Checkpoint"]
     related: ["ui-deployment-components", "ui-deployment-api-routes"]
 
   - id: ui-deployment-api-routes
     name: Deployment Dashboard API routes
     kind: page-family
-    summary: "Same-origin route handlers under the Deployment Dashboard's `/api` that proxy status, deploy, retry and commit requests to the Deployment Backend."
+    summary: "Same-origin route handlers under the Deployment Dashboard's `/api` that proxy status, deploy, retry, explicit kind-scoped Refresh build/deployment status, and commit requests to the Deployment Backend."
     code:
       - "dashboard-deployer/app/api"
       - "dashboard-deployer/lib/control-plane.ts"
@@ -604,8 +605,8 @@ entries:
     docs:
       - "dashboard-deployer/README.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0100", "0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221", "0224"]
-    terms: ["Deployment Backend", "Factory Docs", "Commit Comparison"]
+    adrs: ["0099", "0100", "0111", "0112", "0151", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225"]
+    terms: ["Deployment Backend", "Factory Docs", "Commit Comparison", "Waiting Checkpoint"]
     related: ["ui-deployment-console-page"]
 
   - id: ui-deployment-shell
@@ -623,7 +624,7 @@ entries:
       - "dashboard-deployer/public"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0224"]
+    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Deployment Dashboard", "App Base Domain"]
     related: ["ui-deployment-design-tokens", "ui-deployment-console-page"]
 
@@ -643,7 +644,7 @@ entries:
   - id: ui-deployment-components
     name: Deployment Dashboard components
     kind: component-family
-    summary: "The Deployment Dashboard's component library: the deployer console, the Commit Comparison panel, and the PWA install affordance and service-worker registration."
+    summary: "The Deployment Dashboard's component library: the deployer console with waiting-checkpoint and kind-scoped Refresh panels, the Commit Comparison panel, and the PWA install affordance and service-worker registration."
     code:
       - "dashboard-deployer/components"
     docs:
@@ -712,7 +713,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Resources API", "Admin Token"]
     related: ["ui-resources-api-routes"]
 
@@ -747,7 +748,7 @@ entries:
       - "resource-plane/apps/web/lib/auth-middleware.ts"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Resources Dashboard", "Resources Dashboard Credentials", "App Base Domain"]
     related: ["ui-resources-design-tokens", "ui-resources-components"]
 

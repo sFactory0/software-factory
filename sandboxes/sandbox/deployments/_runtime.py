@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import json
 import os
 from pathlib import Path
 import shlex
@@ -28,18 +27,15 @@ from sandbox.caddy_wildcard import (
     resolve_apps_base_domain,
     resolve_cloudflare_dns_token,
 )
-from sandbox.dashboard_deploy import (
-    deploy_dashboard,
-    sync_dashboard_to_vps,
-)
+from sandbox.dashboard_deploy import sync_dashboard_to_vps
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
 from sandbox.host_api import resolve_host_api_origin
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
-from ._artifact_resolution import ensure_deployment_artifacts
+from ._artifact_resolution import prepare_deployment_artifacts
 from ._artifacts import core_factory_plan, plan_from_checkout
-from ._ghcr import build_stack_images, ghcr_registry_env, resolve_ghcr_coordinates
+from ._ghcr import ghcr_registry_env, resolve_ghcr_coordinates
 from . import _release_runtime
 from ._runtime_ops import (
     component_changes, configuration_changed, pre_pull_images as _pre_pull_images,
@@ -161,13 +157,15 @@ class DeploymentRuntime:
         self._plans[commit] = plan
         return plan
 
-    def ensure_images(self, commit: str, checkout_root: Path, plan=None) -> dict[str, str]:
+    def ensure_images(self, commit: str, checkout_root: Path, plan=None, *,
+                      checkpoint=None) -> dict[str, str]:
         if self._official:
             return _release_runtime.ensure_images(self, commit, checkout_root, plan)
         full_plan = plan or self._plans.get(commit) or self.plan_artifacts(commit, checkout_root)
         scoped = core_factory_plan(full_plan)
-        resolution = ensure_deployment_artifacts(
-            scoped, gh_token=self.values["GH_TOKEN"], env=self.values, log=self.log, stack="core-factory",
+        resolution = prepare_deployment_artifacts(
+            scoped, kind="dashboard", stack="core-factory", gh_token=self.values["GH_TOKEN"],
+            env=self.values, log=self.log, checkpoint=checkpoint,
         )
         self._resolutions[commit] = resolution
         self._image_vars[commit] = resolution["image_vars"]
@@ -196,6 +194,21 @@ class DeploymentRuntime:
         from ._machinery import require_current_machinery
 
         require_current_machinery(self, plan, commit)
+
+    def saved_vercel_dashboards(self) -> dict:
+        """Reads the saved Vercel dashboard release state from the authenticated Factory Backend API."""
+        origin = resolve_host_api_origin(self.domain, dotenv=self.values)
+        response = httpx.get(
+            f"{origin}/api/vercel/dashboards",
+            auth=self.auth,
+            timeout=30,
+            follow_redirects=False,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict):
+            raise RuntimeError("Factory Backend returned an unreadable Vercel dashboard state.")
+        return payload
 
     def verify_backend_dashboard_compatibility(self) -> None:
         from ._compat import verify_dashboard_backend_contract
@@ -324,7 +337,7 @@ class DeploymentRuntime:
         values, is_restore = self._resolve_backend_values(config_secret)
         if is_restore:
             keep = {
-                "FACTORY_BACKEND_IMAGE", "DASHBOARD_WEB_IMAGE",
+                "FACTORY_BACKEND_IMAGE",
             }
             image_vars = {key: value for key, value in values.items()
                           if key in keep or key.endswith("_FINGERPRINT")}
@@ -391,75 +404,12 @@ class DeploymentRuntime:
             time.sleep(3)
         raise RuntimeError(f"Factory Backend did not report expected revision {commit}.")
 
-    def _dashboard_images(self, commit: str) -> dict[str, str]:
-        if getattr(self, "_official", False):
-            return _release_runtime.image_vars(self, commit)
-        return build_stack_images("dashboard", commit, env=self.values)
-
     def record_applied_release(self, commit: str) -> None:
         if getattr(self, "_official", False):
             _release_runtime.record_applied(self, commit)
 
-    def deploy_dashboard(self, root: Path, commit: str, *, verify_usage: bool = True) -> str:
-        with tempfile.TemporaryDirectory(prefix="factory-web-deploy-") as tmp:
-            cfg = self._vps_config(Path(tmp) / "vps-key")
-            imgs = self._image_vars.get(commit) or self._dashboard_images(commit)
-            code = deploy_dashboard(
-                cfg,
-                factory_root=root,
-                dotenv=self.values,
-                control_plane_url=DEFAULT_INTERNAL_CONTROL_PLANE_URL,
-                dashboard_commit=commit,
-                local_build=False,
-                ensure_images_fn=lambda *_a, **_kw: imgs,
-                services=("web",),
-                stream=False,
-                log_cb=self.log,
-            )
-            if code:
-                raise RuntimeError("Factory Dashboard start failed; retry the dashboard from the pinned commit.")
-        reported = self.host_dashboard_commit()
-        if reported != commit:
-            raise RuntimeError(
-                "Live dashboard does not report the pinned deployment revision: the Factory Host's "
-                f"Factory Dashboard reports {reported or 'no commit'}, expected {commit}."
-            )
-        origin = f"https://{self.domain}"
-        if verify_usage:
-            # The apex is Vercel-hosted and refuses /api/t3-usage/*; sandboxes use the Factory Host API origin.
-            self.verify_usage_canary()
-        return origin
-
-    def restore_dashboard(self, root: Path, commit: str, previous_values: dict[str, str]) -> None:
-        """Restores the previous host Factory Dashboard fallback and verifies its reported commit."""
-        keep = {
-            "FACTORY_BACKEND_IMAGE", "DASHBOARD_WEB_IMAGE",
-        }
-        image_vars = {key: value for key, value in previous_values.items()
-                      if key in keep or key.endswith("_FINGERPRINT")}
-        if "DASHBOARD_WEB_IMAGE" not in image_vars:
-            image_vars = self._dashboard_images(commit)
-        with tempfile.TemporaryDirectory(prefix="factory-web-restore-") as tmp:
-            cfg = self._vps_config(Path(tmp) / "vps-key")
-            code = deploy_dashboard(
-                cfg,
-                factory_root=root,
-                dotenv=self.values,
-                control_plane_url=DEFAULT_INTERNAL_CONTROL_PLANE_URL,
-                dashboard_commit=commit,
-                local_build=False,
-                ensure_images_fn=lambda *_a, **_kw: image_vars,
-                services=("web",),
-                stream=False,
-                log_cb=self.log,
-            )
-            if code:
-                raise RuntimeError("Previous Factory Dashboard fallback could not be restored.")
-        if self.host_dashboard_commit() != commit:
-            raise RuntimeError("Restored Factory Dashboard fallback did not report the previous commit.")
-
     def release_vercel_dashboards(self, commit: str, **kwargs):
-        """Submits and verifies the Vercel dashboards after the host fallback and backend are verified."""
+        """Submits or refreshes the Vercel dashboards after the Factory Backend is verified."""
         from ._vercel_release import release_vercel_dashboards
 
         return release_vercel_dashboards(
@@ -470,27 +420,3 @@ class DeploymentRuntime:
             log=self.log,
             **kwargs,
         )
-
-    def host_dashboard_commit(self) -> str | None:
-        """Returns the revision the Factory Host's own Factory Dashboard container reports.
-
-        The public apex is not the target: ADR 0200 serves it from Vercel, so it reports the Vercel release
-        rather than the host fallback this job just replaced.
-        """
-        with tempfile.TemporaryDirectory(prefix="factory-web-health-") as tmp:
-            cfg = self._vps_config(Path(tmp) / "vps-key")
-            res = self._run_ssh(
-                cfg,
-                f"docker exec {shlex.quote(DASHBOARD_TARGET.container_name)} "
-                "curl -fsS http://127.0.0.1:3000/api/health",
-                timeout=30,
-            )
-        if res.returncode != 0:
-            detail = res.stderr.strip() or res.stdout.strip() or "no output"
-            raise RuntimeError(f"Factory Dashboard health check failed on the Factory Host: {detail}")
-        try:
-            payload = json.loads(res.stdout)
-        except ValueError as exc:
-            raise RuntimeError("Factory Dashboard health check on the Factory Host returned no JSON.") from exc
-        commit = payload.get("dashboard_commit") if isinstance(payload, dict) else None
-        return commit if isinstance(commit, str) and commit else None

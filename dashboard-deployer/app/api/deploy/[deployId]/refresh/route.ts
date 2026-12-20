@@ -1,0 +1,13 @@
+import { proxyDeployRefresh } from "@/lib/control-plane";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+type RouteContext = {
+  params: Promise<{ deployId: string }>;
+};
+
+export async function POST(request: Request, context: RouteContext) {
+  const { deployId } = await context.params;
+  return proxyDeployRefresh("/api/dashboard/deploy", deployId, request);
+}

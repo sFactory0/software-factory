@@ -1,21 +1,22 @@
-"""The dashboard deployment job releases and verifies both Vercel dashboards."""
+"""Vercel dashboard release submits once, then explicit Refresh queries once and verifies."""
 
 from __future__ import annotations
 
 import httpx
 import pytest
 
+from sandbox.deployments._progress import ProviderWaitFailed, WaitingForProvider, _now_iso
 from sandbox.deployments._vercel_release import VercelReleaseError, release_vercel_dashboards
 
 COMMIT = "a" * 40
 AUTH = ("operator", "secret")
 DEPLOYMENTS_BUILDING = {
-    "dashboard": {"state": "BUILDING", "verified": False},
-    "deployer": {"state": "QUEUED", "verified": False},
+    "dashboard": {"id": "dpl-1", "state": "BUILDING", "verified": False},
+    "deployer": {"id": "dpl-2", "state": "QUEUED", "verified": False},
 }
 DEPLOYMENTS_READY = {
-    "dashboard": {"state": "READY", "verified": True},
-    "deployer": {"state": "READY", "verified": True},
+    "dashboard": {"id": "dpl-1", "state": "READY", "verified": True},
+    "deployer": {"id": "dpl-2", "state": "READY", "verified": True},
 }
 
 
@@ -38,14 +39,10 @@ def _fake_sequence(script):
     return send, calls
 
 
-def _run(script, *, timeout=900.0, poll_interval=10.0, kinds=None):
+def _run(script, *, kinds=None, checkpoint=None):
     send, calls = _fake_sequence(script)
-    state = {"now": 0.0}
     logs = []
     verified = []
-
-    def sleep(seconds):
-        state["now"] += seconds
 
     def verify(origin, auth):
         verified.append((origin, auth))
@@ -57,96 +54,138 @@ def _run(script, *, timeout=900.0, poll_interval=10.0, kinds=None):
         commit=COMMIT,
         log=logs.append,
         kinds=kinds,
-        timeout=timeout,
-        poll_interval=poll_interval,
-        clock=lambda: state["now"],
-        sleep=sleep,
+        checkpoint=checkpoint,
         request=send,
         verify_usage=verify,
     )
     return data, calls, logs, verified
 
 
-def test_release_submits_both_dashboards_then_waits_for_both_domains():
-    data, calls, logs, verified = _run([
+def _waiting(script, *, kinds=None):
+    with pytest.raises(WaitingForProvider) as raised:
+        _run(script, kinds=kinds)
+    return raised.value.checkpoint
+
+
+def test_submission_persists_a_checkpoint_without_polling_or_refreshing():
+    checkpoint = _waiting([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
         ("/api/vercel/dashboards/deploy", _response(payload={
-            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING},
+            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                     "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT}},
         })),
-        ("/api/vercel/dashboards/refresh", _response(payload={
-            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING},
-        })),
-        ("/api/vercel/dashboards/refresh", _response(payload={
-            "data": {"commit": COMMIT, "complete": True, "deployments": DEPLOYMENTS_READY},
-        })),
-    ])
+    ], kinds=["dashboard"])
+    assert checkpoint.wait_kind == "deployment"
+    assert checkpoint.kind == "dashboard"
+    assert checkpoint.commit == COMMIT
+    assert checkpoint.deployment_ids == {"dashboard": "dpl-1"}
+    assert checkpoint.deployment_commits == {"dashboard": COMMIT}
+    assert checkpoint.deployment_states == {"dashboard": "BUILDING"}
+    assert checkpoint.provider_state == "dashboard BUILDING"
+    assert checkpoint.refresh_requested_at is None
 
+
+def test_explicit_refresh_queries_only_the_requested_kind_once_and_verifies_completion():
+    base = _waiting([
+        ("/api/vercel/dashboards", _response(payload={"data": None})),
+        ("/api/vercel/dashboards/deploy", _response(payload={
+            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                     "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT}},
+        })),
+    ], kinds=["dashboard"])
+    checkpoint = base.touched(refresh_requested_at=_now_iso())
+    data, calls, logs, verified = _run([
+        ("/api/vercel/dashboards/refresh", _response(payload={
+            "data": {"commit": COMMIT, "complete": True, "deployments": DEPLOYMENTS_READY,
+                     "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT}},
+        })),
+    ], kinds=["dashboard"], checkpoint=checkpoint)
     assert data["complete"] is True
-    assert [(method, url.rsplit("/api", 1)[1]) for method, url, _ in calls] == [
-        ("GET", "/vercel/dashboards"),
-        ("POST", "/vercel/dashboards/deploy"),
-        ("POST", "/vercel/dashboards/refresh"),
-        ("POST", "/vercel/dashboards/refresh"),
+    assert [(method, url.rsplit("/api", 1)[1], kwargs) for method, url, kwargs in calls] == [
+        ("POST", "/vercel/dashboards/refresh", {
+            "auth": AUTH, "json": {"kinds": ["dashboard"]}, "timeout": 120,
+        }),
     ]
-    assert all(url.startswith("https://api.apps.example.com/") for _, url, _ in calls)
-    assert all(kwargs["auth"] == AUTH for _, _, kwargs in calls)
-    assert calls[1][2]["json"] == {"commit": COMMIT}
-    assert all(call[2]["json"] is None for call in calls if call[1].endswith("/dashboards/refresh"))
     assert verified == [("https://api.apps.example.com", AUTH)]
-    assert "Releasing Vercel Dashboards at aaaaaaa..." in logs
-    assert "✓ Vercel dashboard deployments submitted for both projects." in logs
-    assert any("Vercel Dashboards:" in line and "dashboard BUILDING" in line for line in logs)
     assert logs[-1] == "✓ Vercel Dashboards are live at the pinned commit."
 
 
-def test_an_existing_release_at_the_pinned_commit_is_not_submitted_twice():
-    _, calls, logs, verified = _run([
-        ("/api/vercel/dashboards", _response(payload={
-            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING},
+def test_refresh_that_is_still_building_stays_waiting_without_automatic_calls():
+    base = _waiting([
+        ("/api/vercel/dashboards", _response(payload={"data": None})),
+        ("/api/vercel/dashboards/deploy", _response(payload={
+            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                     "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT}},
         })),
-        ("/api/vercel/dashboards/refresh", _response(payload={
-            "data": {"commit": COMMIT, "complete": True, "deployments": DEPLOYMENTS_READY},
+    ], kinds=["dashboard"])
+    checkpoint = base.touched(refresh_requested_at=_now_iso())
+    with pytest.raises(WaitingForProvider) as raised:
+        _run([
+            ("/api/vercel/dashboards/refresh", _response(payload={
+                "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                         "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT}},
+            })),
+        ], kinds=["dashboard"], checkpoint=checkpoint)
+    updated = raised.value.checkpoint
+    assert updated.wait_kind == "deployment"
+    assert updated.last_refresh_at is not None
+    assert updated.refresh_requested_at is None
+    assert updated.deployment_states == {"dashboard": "BUILDING"}
+
+
+def test_terminal_provider_failure_becomes_a_checkpoint_failure_for_partial_retry():
+    base = _waiting([
+        ("/api/vercel/dashboards", _response(payload={"data": None})),
+        ("/api/vercel/dashboards/deploy", _response(payload={
+            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                     "deployment_commits": {"dashboard": COMMIT}},
+        })),
+    ], kinds=["dashboard"])
+    failed = {"dashboard": {"id": "dpl-1", "state": "ERROR", "verified": False}}
+    with pytest.raises(ProviderWaitFailed) as raised:
+        _run([
+            ("/api/vercel/dashboards/refresh", _response(payload={
+                "data": {"commit": COMMIT, "complete": False, "deployments": failed,
+                         "deployment_commits": {"dashboard": COMMIT}},
+            })),
+        ], kinds=["dashboard"], checkpoint=base.touched(refresh_requested_at=_now_iso()))
+    assert "Vercel Dashboard deployment failed" in str(raised.value)
+    assert raised.value.checkpoint.error
+    assert raised.value.checkpoint.deployment_states == {"dashboard": "ERROR"}
+
+
+def test_existing_release_at_commit_is_not_submitted_again():
+    send, calls = _fake_sequence([
+        ("/api/vercel/dashboards", _response(payload={
+            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                     "deployment_commits": {"dashboard": COMMIT}},
         })),
     ])
+    with pytest.raises(WaitingForProvider) as raised:
+        release_vercel_dashboards(
+            domain="apps.example.com", values={}, auth=AUTH, commit=COMMIT, log=lambda _: None,
+            kinds=["dashboard"], request=send,
+        )
+    assert raised.value.checkpoint.deployment_ids == {"dashboard": "dpl-1"}
+    assert [method for method, _, _ in calls] == ["GET"]
 
-    assert [method for method, _, _ in calls] == ["GET", "POST"]
-    assert "already submitted" in logs[0]
-    assert verified == [("https://api.apps.example.com", AUTH)]
 
-
-def test_a_previous_failed_release_is_submitted_again():
-    failed = {"dashboard": {"state": "ERROR"}, "deployer": {"state": "READY", "verified": True}}
-    _, calls, _, _ = _run([
+def test_previous_failed_release_is_submitted_again_until_explicit_refresh():
+    failed = {"dashboard": {"id": "dpl-old", "state": "ERROR"}}
+    checkpoint = _waiting([
         ("/api/vercel/dashboards", _response(payload={
-            "data": {"commit": COMMIT, "complete": False, "deployments": failed},
+            "data": {"commit": COMMIT, "complete": False, "deployments": failed,
+                     "deployment_commits": {"dashboard": COMMIT}},
         })),
         ("/api/vercel/dashboards/deploy", _response(payload={
-            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING},
+            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                     "deployment_commits": {"dashboard": COMMIT}},
         })),
-        ("/api/vercel/dashboards/refresh", _response(payload={
-            "data": {"commit": COMMIT, "complete": True, "deployments": DEPLOYMENTS_READY},
-        })),
-    ])
-
-    assert [method for method, _, _ in calls] == ["GET", "POST", "POST"]
-    assert calls[1][1].endswith("/api/vercel/dashboards/deploy")
+    ], kinds=["dashboard"])
+    assert checkpoint.deployment_ids == {"dashboard": "dpl-1"}
 
 
-def test_a_terminal_provider_failure_stops_without_waiting_for_timeout():
-    failed = {"dashboard": {"state": "ERROR"}, "deployer": {"state": "BUILDING"}}
-    with pytest.raises(VercelReleaseError, match="Vercel Dashboard deployment failed"):
-        _run([
-            ("/api/vercel/dashboards", _response(payload={"data": None})),
-            ("/api/vercel/dashboards/deploy", _response(payload={
-                "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING},
-            })),
-            ("/api/vercel/dashboards/refresh", _response(payload={
-                "data": {"commit": COMMIT, "complete": False, "deployments": failed},
-            })),
-        ])
-
-
-def test_a_submission_http_error_names_the_action_and_provider_detail():
+def test_submission_http_error_names_the_action_and_provider_detail():
     with pytest.raises(VercelReleaseError, match=r"HTTP 401.*Vercel sign-in expired"):
         _run([
             ("/api/vercel/dashboards", _response(payload={"data": None})),
@@ -156,78 +195,35 @@ def test_a_submission_http_error_names_the_action_and_provider_detail():
         ])
 
 
-def test_waiting_past_the_deadline_reports_the_last_state():
-    building = {"dashboard": {"state": "BUILDING"}, "deployer": {"state": "BUILDING"}}
-    with pytest.raises(VercelReleaseError, match="did not become ready"):
+def test_refresh_query_error_is_recorded_without_automatic_calls():
+    base = _waiting([
+        ("/api/vercel/dashboards", _response(payload={"data": None})),
+        ("/api/vercel/dashboards/deploy", _response(payload={
+            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                     "deployment_commits": {"dashboard": COMMIT}},
+        })),
+    ], kinds=["dashboard"])
+    with pytest.raises(ProviderWaitFailed) as raised:
         _run([
-            ("/api/vercel/dashboards", _response(payload={"data": None})),
-            ("/api/vercel/dashboards/deploy", _response(payload={
-                "data": {"commit": COMMIT, "complete": False, "deployments": building},
-            })),
-            ("/api/vercel/dashboards/refresh", _response(payload={
-                "data": {"commit": COMMIT, "complete": False, "deployments": building},
-            })),
-            ("/api/vercel/dashboards/refresh", _response(payload={
-                "data": {"commit": COMMIT, "complete": False, "deployments": building},
-            })),
-            ("/api/vercel/dashboards/refresh", _response(payload={
-                "data": {"commit": COMMIT, "complete": False, "deployments": building},
-            })),
-        ], timeout=20.0, poll_interval=10.0)
+            ("/api/vercel/dashboards/refresh", _response(status=503, payload={"detail": "backend unavailable"})),
+        ], kinds=["dashboard"], checkpoint=base.touched(refresh_requested_at=_now_iso()))
+    assert "backend unavailable" in str(raised.value)
+    assert raised.value.checkpoint.provider_state == "refresh_failed"
 
 
-def test_only_changed_dashboard_kind_is_included_in_the_release_request():
-    data, calls, logs, verified = _run([
+def test_completed_other_dashboard_does_not_complete_requested_kind():
+    base = _waiting([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
         ("/api/vercel/dashboards/deploy", _response(payload={
-            "data": {
-                "commit": COMMIT, "complete": False,
-                "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT},
-                "deployments": DEPLOYMENTS_BUILDING,
-            },
-        })),
-        ("/api/vercel/dashboards/refresh", _response(payload={
-            "data": {
-                "commit": COMMIT, "complete": True,
-                "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT},
-                "deployments": DEPLOYMENTS_READY,
-            },
+            "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
+                     "deployment_commits": {"dashboard": COMMIT, "deployer": "b" * 40}},
         })),
     ], kinds=["dashboard"])
-
-    assert data["complete"] is True
-    assert calls[1][2]["json"] == {"commit": COMMIT, "kinds": ["dashboard"]}
-    assert all(
-        call[2]["json"] == {"kinds": ["dashboard"]}
-        for call in calls if call[1].endswith("/dashboards/refresh")
-    )
-    assert verified == [("https://api.apps.example.com", AUTH)]
-
-
-def test_a_requested_kind_completes_even_when_another_dashboard_is_not_ready():
-    data, calls, _, _ = _run([
-        ("/api/vercel/dashboards", _response(payload={"data": None})),
-        ("/api/vercel/dashboards/deploy", _response(payload={
-            "data": {
-                "commit": COMMIT, "complete": False,
-                "deployment_commits": {"dashboard": COMMIT, "deployer": "b" * 40},
-                "deployments": {"dashboard": {"state": "BUILDING", "verified": False},
-                                "deployer": {"state": "ERROR", "verified": False}},
-            },
-        })),
-        ("/api/vercel/dashboards/refresh", _response(payload={
-            "data": {
-                "commit": COMMIT, "complete": False,
-                "deployment_commits": {"dashboard": COMMIT, "deployer": "b" * 40},
-                "deployments": {"dashboard": {"state": "READY", "verified": True},
-                                "deployer": {"state": "ERROR", "verified": False}},
-            },
-        })),
-    ], kinds=["dashboard"])
-
-    assert data["complete"] is False
-    assert calls[1][2]["json"] == {"commit": COMMIT, "kinds": ["dashboard"]}
-    assert all(
-        call[2]["json"] == {"kinds": ["dashboard"]}
-        for call in calls if call[1].endswith("/dashboards/refresh")
-    )
+    with pytest.raises(WaitingForProvider):
+        _run([
+            ("/api/vercel/dashboards/refresh", _response(payload={
+                "data": {"commit": COMMIT, "complete": True,
+                         "deployments": {"dashboard": {"id": "dpl-1", "state": "BUILDING", "verified": False}},
+                         "deployment_commits": {"dashboard": COMMIT}},
+            })),
+        ], kinds=["dashboard"], checkpoint=base.touched(refresh_requested_at=_now_iso()))

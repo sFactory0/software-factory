@@ -28,7 +28,9 @@ from sandbox._dashboard_env import (
 from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
+from sandbox.deployments._artifact_resolution import build_stack_plan, prepare_deployment_artifacts
 from sandbox.deployments._configuration import configuration
+from sandbox.deployments._progress import ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider
 from sandbox.deployments._source import checkout, validate_commit
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -114,7 +116,6 @@ def deploy_staging(
             base_domain=resolved_base,
             cf_dns_token=resolved_cf,
             dashboard_upstream=upstream,
-            apex_cli_only=True,
             route_content=content,
             # Staging must never take over apex routing by bootstrapping the wildcard site.
             bootstrap_wildcard=False,
@@ -220,7 +221,7 @@ def teardown_staging(
 
 # --- Deployment Backend job kind `staging` (ADR 0212) -------------------------------------------------------------
 
-StagingDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
+StagingDeployStatus = Literal["queued", "cloning", "building", "waiting", "deploying", "ready", "failed"]
 
 
 class StagingDeployRecord(BaseModel):
@@ -237,6 +238,7 @@ class StagingDeployRecord(BaseModel):
     config_secret: str | None = None
     recovery_required: bool = False
     recovery_command: str | None = None
+    waiting_checkpoint: WaitingCheckpoint | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -279,6 +281,7 @@ def execute_staging_deploy(
     docker_check_fn: Callable[[VpsSshConfig], tuple[bool, str]] = check_remote_docker,
     deploy_fn: Callable[..., int] = deploy_staging,
     revision_fn: Callable[[str], str] = staging_revision,
+    ensure_images_fn: Callable[..., dict[str, str]] | None = None,
 ) -> StagingDeployRecord:
     """Runs one queued Staging Factory job through `deploy_staging()`, the path `infra dashboard --staging` uses."""
     jobs = store.jobs("staging")
@@ -286,6 +289,7 @@ def execute_staging_deploy(
         return jobs.get(deploy_id)
     record = jobs.get(deploy_id)
     secret_values: list[str] = []
+    pre_resolution: dict[str, Any] | None = None
 
     def update(**fields: Any) -> StagingDeployRecord:
         nonlocal record
@@ -311,6 +315,19 @@ def execute_staging_deploy(
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
 
         validate_commit(record.commit)
+        raw_checkpoint = getattr(record, "waiting_checkpoint", None)
+        if raw_checkpoint is not None:
+            checkpoint = WaitingCheckpoint.model_validate(raw_checkpoint)
+            if checkpoint.refresh_requested_at:
+                if checkpoint.wait_kind != "build" or not checkpoint.plan:
+                    raise RuntimeError("Staging Factory supports only a saved build waiting checkpoint.")
+                update(status="building", current_label="Refreshing build status")
+                pre_resolution = prepare_deployment_artifacts(
+                    checkpoint.plan, kind="staging", stack=checkpoint.stack or "dashboard",
+                    gh_token=values["GH_TOKEN"], env=values, log=log, checkpoint=checkpoint,
+                )
+                update(waiting_checkpoint=None)
+                log("Using artifacts verified by the explicit Refresh build status action.")
         domain = resolve_apps_base_domain(values["APPS_BASE_DOMAIN"], dotenv=values)
         target_url = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{domain}"
         update(status="cloning", target_url=target_url, current_label=f"Checking out {record.commit_short}")
@@ -338,12 +355,25 @@ def execute_staging_deploy(
             if not docker_ok:
                 raise RuntimeError(docker_msg)
 
+            def _ensure_images(stack: str, target_sha: str | None = None, **kwargs) -> dict[str, str]:
+                if pre_resolution is not None:
+                    return dict(pre_resolution["image_vars"])
+                if ensure_images_fn is not None:
+                    return ensure_images_fn(stack, target_sha, **kwargs)
+                plan = build_stack_plan(stack, target_sha or record.commit, env=values)
+                resolution = prepare_deployment_artifacts(
+                    plan, kind="staging", stack=stack, gh_token=values["GH_TOKEN"],
+                    env=values, log=log,
+                )
+                return dict(resolution["image_vars"])
+
             update(status="deploying", current_label=f"Deploying Staging Factory ({record.commit_short})")
             code = deploy_fn(
                 vps_config,
                 factory_root=source,
                 dotenv=values,
                 dashboard_commit=record.commit,
+                ensure_images_fn=_ensure_images,
                 stream=False,
                 log_cb=log,
             )
@@ -354,7 +384,23 @@ def execute_staging_deploy(
             if live != record.commit:
                 raise RuntimeError(f"Staging Factory reports {live or 'no commit'}; expected {record.commit}.")
             log(f"✅ Staging Factory live at {target_url} ({record.commit_short}).")
-            return update(status="ready", target_url=target_url, current_label=f"Live at {target_url}", error=None)
+            return update(status="ready", target_url=target_url, current_label=f"Live at {target_url}",
+                          waiting_checkpoint=None, error=None)
+    except WaitingForProvider as waiting:
+        cp = waiting.checkpoint
+        log(waiting.message)
+        return update(
+            status="waiting",
+            current_label=f"Waiting for GitHub image build ({cp.commit[:7]}) — Refresh build status",
+            waiting_checkpoint=cp, error=None,
+        )
+    except ProviderWaitFailed as failed:
+        log(str(failed))
+        return update(
+            status="failed", current_label="Deployment failed",
+            waiting_checkpoint=failed.checkpoint, error=str(failed),
+            append_logs=[f"❌ {failed}"],
+        )
     except Exception as exc:
         err_msg = redact_deploy_log_line(str(exc), secret_values)
         return update(

@@ -29,11 +29,9 @@ def release_markers(manifest: OfficialReleaseManifest) -> dict[str, str]:
         return f"{name}:{images[name].reference}" if name in images else f"{name}:missing"
     return {
         "FACTORY_BACKEND_FINGERPRINT": _digest_hash([component("factory-backend")]),
-        "FACTORY_DASHBOARD_WEB_FINGERPRINT": _digest_hash([component("dashboard-web")]),
         "DEPLOYMENT_BACKEND_FINGERPRINT": _digest_hash(
             [component(name) for name in ("deployment-backend-api", "deployment-backend-worker")]
         ),
-        "FACTORY_DEPLOYER_WEB_FINGERPRINT": _digest_hash([component("deployer-web")]),
         "FACTORY_DASHBOARD_VERCEL_FINGERPRINT": _digest_hash([component("dashboard-web")]),
         "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": _digest_hash([component("deployer-web")]),
     }
@@ -76,9 +74,7 @@ def official_deployment_plan(manifest: OfficialReleaseManifest) -> dict[str, Any
         components=components,
         groups={
             "factory-backend": markers["FACTORY_BACKEND_FINGERPRINT"],
-            "factory-dashboard-web": markers["FACTORY_DASHBOARD_WEB_FINGERPRINT"],
             "deployment-backend": markers["DEPLOYMENT_BACKEND_FINGERPRINT"],
-            "deployment-dashboard-fallback": markers["FACTORY_DEPLOYER_WEB_FINGERPRINT"],
             "vercel-dashboard": markers["FACTORY_DASHBOARD_VERCEL_FINGERPRINT"],
             "vercel-deployer": markers["FACTORY_DEPLOYER_VERCEL_FINGERPRINT"],
         },

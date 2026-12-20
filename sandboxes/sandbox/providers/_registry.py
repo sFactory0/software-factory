@@ -107,6 +107,13 @@ def titles() -> dict[str, str]:
     return {row.id: row.title for row in PROVIDERS}
 
 
+def with_sharing(mode: str) -> tuple[Provider, ...]:
+    """The Providers with the given Sign-in sharing mode, in registry order."""
+    if mode not in SHARING_MODES:
+        raise ValueError(f"unknown sharing mode {mode!r}")
+    return tuple(row for row in PROVIDERS if row.sharing == mode)
+
+
 def with_quota(kind: str | None = None) -> tuple[Provider, ...]:
     return tuple(
         row for row in PROVIDERS if row.quota is not None and kind in (None, row.quota)
