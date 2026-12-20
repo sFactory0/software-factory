@@ -113,12 +113,14 @@ export interface ProjectDetailClientProps {
 	project: any;
 	initialDatabases: DatabaseCredentials[];
 	initialStorages: ObjectStorage[];
+	s3Endpoint: string;
 }
 
 export default function ProjectDetailPage({
 	project,
 	initialDatabases,
 	initialStorages,
+	s3Endpoint,
 }: ProjectDetailClientProps) {
 	const [databases, setDatabases] = useState<DatabaseCredentials[]>(initialDatabases);
 	const [storages, setStorages] = useState<ObjectStorage[]>(initialStorages);
@@ -1551,7 +1553,7 @@ export default function ProjectDetailPage({
 										Endpoint
 									</label>
 									<div className="rounded-xl border border-[var(--line)] bg-[var(--surface-strong)] px-3.5 py-2 text-xs font-mono text-[var(--sea-ink)] truncate">
-										http://localhost:8333
+										{s3Endpoint}
 									</div>
 								</div>
 							</div>
