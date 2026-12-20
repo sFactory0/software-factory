@@ -1,6 +1,7 @@
 import { eq, or, sql } from "drizzle-orm";
 import { db } from "../db/index";
 import { projects, databases, objectStorages } from "../db/schema";
+import { DEFAULT_REGION } from "../lib/runtime-constants";
 import { ensureSystemReady } from "./bootstrap";
 
 export interface Project {
@@ -48,7 +49,7 @@ export async function createProject(
 	}
 
 	const baseSlug = input.slug ? slugify(input.slug) : slugify(trimmedName);
-	const region = input.region?.trim() || "us-east-1";
+	const region = input.region?.trim() || DEFAULT_REGION;
 
 	// Ensure unique slug
 	let finalSlug = baseSlug;

@@ -5,6 +5,10 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { ServicesHealth } from "../types/health";
 import type { IngressSummary } from "../services/ingress/_types";
+import {
+	DEFAULT_POSTGRES_PORT,
+	SEAWEEDFS_S3_PORT,
+} from "../lib/runtime-constants";
 import ThemeToggle from "./ThemeToggle";
 
 export interface HeaderProps {
@@ -79,7 +83,7 @@ export default function Header({
 					<div
 						data-testid="postgres-health-pill"
 						className="inline-flex items-center gap-1.5 rounded-full border border-[var(--chip-line)] bg-[var(--chip-bg)] px-2.5 py-1 text-xs font-medium text-[var(--sea-ink)] shadow-xs"
-						title={`PostgreSQL: ${pgStatus} (Port: ${health?.postgres.port ?? 5432})`}
+						title={`PostgreSQL: ${pgStatus} (Port: ${health?.postgres.port ?? DEFAULT_POSTGRES_PORT})`}
 					>
 						<span
 							className={`h-2 w-2 rounded-full ${
@@ -93,7 +97,7 @@ export default function Header({
 						<span className="font-semibold">Postgres</span>
 						<span className="font-mono text-[11px] text-[var(--sea-ink-soft)]">
 							{pgStatus === "healthy"
-								? `:${health?.postgres.port ?? 5432}`
+								? `:${health?.postgres.port ?? DEFAULT_POSTGRES_PORT}`
 								: pgStatus}
 						</span>
 					</div>
@@ -102,7 +106,7 @@ export default function Header({
 					<div
 						data-testid="seaweedfs-health-pill"
 						className="inline-flex items-center gap-1.5 rounded-full border border-[var(--chip-line)] bg-[var(--chip-bg)] px-2.5 py-1 text-xs font-medium text-[var(--sea-ink)] shadow-xs"
-						title={`SeaweedFS S3: ${swStatus} (Port: 8333)`}
+						title={`SeaweedFS S3: ${swStatus} (Port: ${SEAWEEDFS_S3_PORT})`}
 					>
 						<span
 							className={`h-2 w-2 rounded-full ${
@@ -115,7 +119,7 @@ export default function Header({
 						/>
 						<span className="font-semibold">SeaweedFS</span>
 						<span className="font-mono text-[11px] text-[var(--sea-ink-soft)]">
-							{swStatus === "healthy" ? ":8333" : swStatus}
+							{swStatus === "healthy" ? `:${SEAWEEDFS_S3_PORT}` : swStatus}
 						</span>
 					</div>
 

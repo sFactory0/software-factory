@@ -5,12 +5,19 @@ import {
 	integer,
 	uuid,
 } from "drizzle-orm/pg-core";
+import {
+	DEFAULT_POSTGRES_PORT,
+	DEFAULT_REGION,
+	LOCAL_S3_ENDPOINT,
+	STORAGE_OPERATION_KINDS,
+	STORAGE_OPERATION_STAGES,
+} from "../lib/runtime-constants";
 
 export const projects = pgTable("projects", {
 	id: uuid("id").defaultRandom().primaryKey(),
 	name: text("name").notNull(),
 	slug: text("slug").notNull().unique(),
-	region: text("region").notNull().default("us-east-1"),
+	region: text("region").notNull().default(DEFAULT_REGION),
 	createdAt: timestamp("created_at").defaultNow().notNull(),
 	updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -24,7 +31,7 @@ export const databases = pgTable("databases", {
 	username: text("username").notNull(),
 	password: text("password").notNull(),
 	host: text("host").notNull().default("localhost"),
-	port: integer("port").notNull().default(5432),
+	port: integer("port").notNull().default(DEFAULT_POSTGRES_PORT),
 	createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -37,8 +44,8 @@ export const objectStorages = pgTable("object_storages", {
 	bucketName: text("bucket_name").notNull(),
 	accessKeyId: text("access_key_id").notNull(),
 	secretAccessKey: text("secret_access_key").notNull(),
-	endpoint: text("endpoint").notNull().default("http://localhost:8333"),
-	region: text("region").notNull().default("us-east-1"),
+	endpoint: text("endpoint").notNull().default(LOCAL_S3_ENDPOINT),
+	region: text("region").notNull().default(DEFAULT_REGION),
 	createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -52,8 +59,8 @@ export const storageOperations = pgTable("storage_operations", {
   endpoint: text("endpoint").notNull(),
   region: text("region").notNull(),
   ownershipToken: uuid("ownership_token"),
-  kind: text("kind", { enum: ["create", "delete"] }).notNull(),
-  stage: text("stage", { enum: ["reserved", "creating_bucket", "bucket_created", "deleting_bucket", "bucket_removed"] }).notNull(),
+  kind: text("kind", { enum: STORAGE_OPERATION_KINDS }).notNull(),
+  stage: text("stage", { enum: STORAGE_OPERATION_STAGES }).notNull(),
   identityName: text("identity_name").notNull(),
   lastError: text("last_error"),
   createdAt: timestamp("created_at").notNull(),

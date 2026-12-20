@@ -6,6 +6,15 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { getDb } from "../db/index";
 import {
+	DEFAULT_POSTGRES_PORT,
+	FALLBACK_POSTGRES_PORT,
+	POSTGRES_CONTAINER_PORT_KEY,
+	POSTGRES_INTERNAL_PORT,
+	SEAWEEDFS_CONTAINER_PORT_KEY,
+	SEAWEEDFS_S3_PORT,
+	SYSTEM_DATABASE_NAME,
+} from "../lib/runtime-constants";
+import {
 	type CreateContainerOptions,
 	createContainer,
 	inspectContainer,
@@ -28,9 +37,7 @@ export const LEGACY_SEAWEEDFS_CONTAINER_NAME = "neon-seaweedfs";
 // Legacy containers (from before the rename) are removed only under the default prefix, so a run with another prefix
 // never removes a container it did not create.
 const LEGACY_CONTAINERS_ENABLED = CONTAINER_PREFIX === "resources";
-export const DEFAULT_POSTGRES_PORT = 5432;
-export const FALLBACK_POSTGRES_PORT = 54320;
-export const SEAWEEDFS_S3_PORT = 8333;
+export { DEFAULT_POSTGRES_PORT, FALLBACK_POSTGRES_PORT, SEAWEEDFS_S3_PORT };
 export const HOST_BIND_IP = process.env.HOST_BIND_IP || "127.0.0.1";
 
 import {
@@ -82,8 +89,8 @@ export async function resolvePostgresPort(): Promise<number> {
 	const inspect = await inspectContainer(POSTGRES_CONTAINER_NAME);
 	if (inspect) {
 		const portBinding =
-			inspect.HostConfig?.PortBindings?.["5432/tcp"]?.[0]?.HostPort ||
-			inspect.NetworkSettings?.Ports?.["5432/tcp"]?.[0]?.HostPort;
+			inspect.HostConfig?.PortBindings?.[POSTGRES_CONTAINER_PORT_KEY]?.[0]?.HostPort ||
+			inspect.NetworkSettings?.Ports?.[POSTGRES_CONTAINER_PORT_KEY]?.[0]?.HostPort;
 		if (portBinding) {
 			return Number.parseInt(portBinding, 10);
 		}
@@ -256,8 +263,8 @@ export async function bootstrapContainers(): Promise<{
 	// or missing SSL configuration / cert mounts
 	if (pgInspect) {
 		const portBindings =
-			pgInspect.HostConfig?.PortBindings?.["5432/tcp"] ||
-			pgInspect.NetworkSettings?.Ports?.["5432/tcp"];
+			pgInspect.HostConfig?.PortBindings?.[POSTGRES_CONTAINER_PORT_KEY] ||
+			pgInspect.NetworkSettings?.Ports?.[POSTGRES_CONTAINER_PORT_KEY];
 		const isWildcardBound = portBindings?.some(
 			(b: any) => b.HostIp === "0.0.0.0" || b.HostIp === "",
 		);
@@ -307,10 +314,10 @@ export async function bootstrapContainers(): Promise<{
 					"ssl_key_file=/var/lib/postgresql/certs/server.key",
 				],
 				Env: [`POSTGRES_PASSWORD=${masterDb.password}`],
-				ExposedPorts: { "5432/tcp": {} },
+				ExposedPorts: { [POSTGRES_CONTAINER_PORT_KEY]: {} },
 				HostConfig: {
 					PortBindings: {
-						"5432/tcp": [{ HostIp: hostBindIp, HostPort: String(pgPort) }],
+						[POSTGRES_CONTAINER_PORT_KEY]: [{ HostIp: hostBindIp, HostPort: String(pgPort) }],
 					},
 					Binds: [
 						`${path.resolve(hostDataDir, "postgres")}:/var/lib/postgresql/data`,
@@ -343,8 +350,8 @@ export async function bootstrapContainers(): Promise<{
 			swInspect.HostConfig?.PortBindings?.["8888/tcp"] ||
 			swInspect.NetworkSettings?.Ports?.["8888/tcp"];
 		const s3PortBindings =
-			swInspect.HostConfig?.PortBindings?.["8333/tcp"] ||
-			swInspect.NetworkSettings?.Ports?.["8333/tcp"];
+			swInspect.HostConfig?.PortBindings?.[SEAWEEDFS_CONTAINER_PORT_KEY] ||
+			swInspect.NetworkSettings?.Ports?.[SEAWEEDFS_CONTAINER_PORT_KEY];
 		const isWildcardBound = s3PortBindings?.some(
 			(b: any) => b.HostIp === "0.0.0.0" || b.HostIp === "",
 		);
@@ -372,11 +379,11 @@ export async function bootstrapContainers(): Promise<{
 					"-s3.config=/data/s3.json",
 				],
 				ExposedPorts: {
-					"8333/tcp": {},
+					[SEAWEEDFS_CONTAINER_PORT_KEY]: {},
 				},
 				HostConfig: {
 					PortBindings: {
-						"8333/tcp": [{ HostIp: hostBindIp, HostPort: "8333" }],
+						[SEAWEEDFS_CONTAINER_PORT_KEY]: [{ HostIp: hostBindIp, HostPort: String(SEAWEEDFS_S3_PORT) }],
 					},
 					Binds: [`${path.resolve(hostDataDir, "seaweedfs")}:/data`],
 					RestartPolicy: { Name: "unless-stopped" },
@@ -391,10 +398,10 @@ export async function bootstrapContainers(): Promise<{
 	}
 
 	const postgresHost = process.env.POSTGRES_HOST || "localhost";
-	const pgInternalPort = postgresHost === "postgres" ? 5432 : pgPort;
+	const pgInternalPort = postgresHost === "postgres" ? POSTGRES_INTERNAL_PORT : pgPort;
 	process.env.POSTGRES_PORT = String(pgPort);
 	if (!process.env.DATABASE_URL) {
-		process.env.DATABASE_URL = `postgresql://${masterDb.username}:${masterDb.password}@${postgresHost}:${pgInternalPort}/neon_control_plane`;
+		process.env.DATABASE_URL = `postgresql://${masterDb.username}:${masterDb.password}@${postgresHost}:${pgInternalPort}/${SYSTEM_DATABASE_NAME}`;
 	}
 
 	return {
@@ -409,7 +416,7 @@ export async function waitForPostgresReady(
 ): Promise<boolean> {
 	const { username, password } = getMasterDatabaseCredentials();
 	const postgresHost = process.env.POSTGRES_HOST || "localhost";
-	const effectivePort = postgresHost === "postgres" ? 5432 : port;
+	const effectivePort = postgresHost === "postgres" ? POSTGRES_INTERNAL_PORT : port;
 	const rootDir = process.cwd();
 	const dataDir = process.env.DATA_DIR || path.resolve(rootDir, ".data");
 	const postgresDataDir = path.resolve(dataDir, "postgres");
@@ -480,7 +487,7 @@ export async function waitForPostgresReady(
 export async function initSystemDatabase(port: number): Promise<void> {
 	const { username, password } = getMasterDatabaseCredentials();
 	const postgresHost = process.env.POSTGRES_HOST || "localhost";
-	const effectivePort = postgresHost === "postgres" ? 5432 : port;
+	const effectivePort = postgresHost === "postgres" ? POSTGRES_INTERNAL_PORT : port;
 	const client = new pg.Client({
 		host: postgresHost,
 		port: effectivePort,
@@ -491,12 +498,12 @@ export async function initSystemDatabase(port: number): Promise<void> {
 	await client.connect();
 	try {
 		const res = await client.query(
-			"SELECT 1 FROM pg_database WHERE datname = 'neon_control_plane'",
+			`SELECT 1 FROM pg_database WHERE datname = '${SYSTEM_DATABASE_NAME}'`,
 		);
 		if (res.rowCount === 0) {
-			await client.query("CREATE DATABASE neon_control_plane;");
+			await client.query(`CREATE DATABASE ${SYSTEM_DATABASE_NAME};`);
 			await client.query(
-				"REVOKE CONNECT ON DATABASE neon_control_plane FROM PUBLIC;",
+				`REVOKE CONNECT ON DATABASE ${SYSTEM_DATABASE_NAME} FROM PUBLIC;`,
 			);
 			await client.query("REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;");
 		}
@@ -507,12 +514,12 @@ export async function initSystemDatabase(port: number): Promise<void> {
 
 export async function runMigrations(connectionString?: string): Promise<void> {
 	const { username, password } = getMasterDatabaseCredentials();
-	const defaultPort = process.env.POSTGRES_PORT || 5432;
+	const defaultPort = process.env.POSTGRES_PORT || String(DEFAULT_POSTGRES_PORT);
 	const defaultHost = process.env.POSTGRES_HOST || "localhost";
 	const url =
 		connectionString ||
 		process.env.DATABASE_URL ||
-		`postgresql://${username}:${password}@${defaultHost}:${defaultPort}/neon_control_plane`;
+		`postgresql://${username}:${password}@${defaultHost}:${defaultPort}/${SYSTEM_DATABASE_NAME}`;
 	const database = getDb(url);
 	let migrationsFolder =
 		process.env.DRIZZLE_MIGRATIONS_DIR || path.resolve(process.cwd(), "drizzle");
@@ -581,7 +588,7 @@ export async function getServicesHealth(): Promise<ServicesHealth> {
 		try {
 			const { username, password } = getMasterDatabaseCredentials();
 			const postgresHost = process.env.POSTGRES_HOST || "localhost";
-			const effectivePort = postgresHost === "postgres" ? 5432 : pgPort;
+			const effectivePort = postgresHost === "postgres" ? POSTGRES_INTERNAL_PORT : pgPort;
 			const client = new pg.Client({
 				host: postgresHost,
 				port: effectivePort,
@@ -665,10 +672,10 @@ export async function runAutoBootstrap(): Promise<{
 	await initSystemDatabase(postgresPort);
 	const { username, password } = getMasterDatabaseCredentials();
 	const postgresHost = process.env.POSTGRES_HOST || "localhost";
-	const effectivePort = postgresHost === "postgres" ? 5432 : postgresPort;
+	const effectivePort = postgresHost === "postgres" ? POSTGRES_INTERNAL_PORT : postgresPort;
 	await runMigrations(
 		process.env.DATABASE_URL ||
-			`postgresql://${username}:${password}@${postgresHost}:${effectivePort}/neon_control_plane`,
+			`postgresql://${username}:${password}@${postgresHost}:${effectivePort}/${SYSTEM_DATABASE_NAME}`,
 	);
 	return { postgresPort, status: "ready" };
 }
