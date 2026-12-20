@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request, status
 
 # A sandbox credential may reach only the Project Record API and the Agent Feedback submission endpoint; its actions
 # decide what it may do there. Every other path keeps the Dashboard login, so a compromised project sandbox cannot
-# approve Decisions or manage the Factory.
+# manage the Factory.
 _SCOPED_PATHS = ("/api/project-records", "/api/agent-feedback/submissions")
 
 

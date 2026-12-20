@@ -8,7 +8,7 @@ entries:
     summary: "The typed Official Release manifest (`schema_version: 1`, channel official, version/release_tag, full commit, source URL/sha256/filename and the 10 required GHCR stack and 2 Docker Hub environment image repository/tag/digest entries) read by the publisher, verifier, deployment plan, and onboarding wizard."
     code: ["sandboxes/sandbox/release_channel/_models.py", "sandboxes/sandbox/release_channel/_plan.py", "sandboxes/sandbox/release_channel/_deploy.py"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
-    adrs: ["0179", "0218", "0221", "0225"]
+    adrs: ["0179", "0218", "0221", "0225", "0226"]
     terms: ["Official Release Channel", "Consumer Deployment Mode"]
     related: ["official-release-channel", "official-release-workflow", "reg-generated-blocks"]
 
@@ -28,7 +28,7 @@ entries:
     summary: "The table with one row per Provider (Codex, Claude, Antigravity and OpenCode), read by the Factory Backend and Factory Dashboard for titles, credential files, sharing modes and quota behavior."
     code: ["sandboxes/sandbox/providers/_registry.py", "sandboxes/sandbox/providers/__init__.py"]
     docs: ["docs/guides/control-plane.md"]
-    adrs: ["0148", "0149", "0176", "0207", "0225"]
+    adrs: ["0148", "0149", "0176", "0207", "0225", "0226"]
     terms: ["Provider Registry"]
     related: ["run-codex-provider", "run-claude-provider", "run-antigravity-provider", "run-opencode-provider"]
 
@@ -78,7 +78,7 @@ entries:
     summary: "The YAML record of the Shared Base Image's pinned tool versions, packages, install steps and optional layers, read by both the Modal build and the OpenShell renderer."
     code: ["sandboxes/shared/image/manifest.yaml", "sandboxes/shared/image/_manifest.py", "sandboxes/shared/image/_render.py"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Image Manifest", "Shared Base Image"]
     related: ["run-shared-base-image", "run-development-sandbox-environment-image", "reg-generated-blocks"]
 
@@ -88,7 +88,7 @@ entries:
     summary: "The YAML record of shared agent configuration and model defaults, compiled into Development Sandboxes and edited in Factory Settings."
     code: ["sandboxes/shared/agent-config.yaml", "sandboxes/sandbox/agent_config/_models.py", "sandboxes/sandbox/agent_config/_compiler.py"]
     docs: ["docs/guides/ai-tooling.md"]
-    adrs: ["0155", "0170", "0176", "0225"]
+    adrs: ["0155", "0170", "0176", "0225", "0226"]
     terms: ["Orchestration Spec", "Shared Agent Configuration"]
     related: ["run-t3-code-server", "reg-settings-sections"]
 
@@ -138,7 +138,7 @@ entries:
     summary: "The JSON manifest of the App Template's Factory Features, each with its package, source, version and requirements, read by its integration tests and release workflow."
     code: ["app-template/features.json", "sandboxes/sandbox/app_scaffolder/_release.py"]
     docs: ["app-template/README.md"]
-    adrs: ["0135", "0137", "0141", "0142", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220"]
+    adrs: ["0135", "0137", "0141", "0142", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220", "0226"]
     terms: ["App Template", "Factory Feature", "Feature Version"]
 
   - id: reg-downloads-registry

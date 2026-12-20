@@ -1,4 +1,4 @@
-"""Route tests for interactive `/api/projects/*` connect, detect, decision, provision, and launch endpoints."""
+"""Route tests for interactive `/api/projects/*` connect, detect, confirm, provision, and launch endpoints."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from sandbox import web as sandbox_web
 from sandbox.apps import _routes as apps_routes
 from sandbox.apps._models import FactoryAppRecord, LaunchRequestRecord
 from sandbox.config_store import StoredFile
-from sandbox.decisions import DecisionStore
 from sandbox.projects import _routes as project_routes
 from sandbox.projects._github import RemoteProjectRevision
 from sandbox.projects._manifest import ProjectManifestStore
@@ -20,7 +19,7 @@ from sandbox.staging_env import MergeResult
 
 
 class MemoryConfig:
-    """In-memory Central Config Store stub supporting project manifests and decisions."""
+    """In-memory Central Config Store stub supporting project manifests."""
 
     def __init__(self) -> None:
         self.files: dict[str, tuple[str, bytes]] = {}
@@ -92,7 +91,7 @@ class FakeCoordinator:
             modal=payload.modal,
             sops=payload.sops,
             no_cloudflare=payload.no_cloudflare,
-            decision_id=payload.decision_id,
+            adoption_sha256=payload.adoption_sha256,
             status="provisioning",
             created_at="2026-12-06T00:00:00Z",
             updated_at="2026-12-06T00:00:00Z",
@@ -103,10 +102,9 @@ class FakeCoordinator:
         return app, launch
 
 
-def _setup(monkeypatch, tmp_path):
+def _setup(monkeypatch):
     cfg = MemoryConfig()
     manifests = ProjectManifestStore(cfg)
-    decisions = DecisionStore(tmp_path / "factory.db")
     coordinator = FakeCoordinator()
 
     monkeypatch.setenv("WEB_UI_USERNAME", "admin")
@@ -115,7 +113,7 @@ def _setup(monkeypatch, tmp_path):
     monkeypatch.setattr(
         project_routes,
         "_contexts",
-        lambda: ("example-org", "gh-secret", manifests, decisions),
+        lambda: ("example-org", "gh-secret", manifests),
     )
     monkeypatch.setattr(
         project_routes,
@@ -128,11 +126,11 @@ def _setup(monkeypatch, tmp_path):
         "_dispatch_launch",
         lambda req_id, coord: coordinator.dispatched.append(req_id),
     )
-    return TestClient(sandbox_web.app), cfg, manifests, decisions, coordinator
+    return TestClient(sandbox_web.app), cfg, manifests, coordinator
 
 
-def test_connect_detail_and_wrong_org_validation(monkeypatch, tmp_path) -> None:
-    client, _, manifests, _, _ = _setup(monkeypatch, tmp_path)
+def test_connect_detail_and_wrong_org_validation(monkeypatch) -> None:
+    client, _, manifests, _ = _setup(monkeypatch)
     monkeypatch.setattr(
         project_routes,
         "_detect_revision",
@@ -161,10 +159,17 @@ def test_connect_detail_and_wrong_org_validation(monkeypatch, tmp_path) -> None:
     assert payload["repo"] == "example-service"
     assert any(item["id"] == "auth" and "database" in item["requires"] for item in payload["feature_catalog"])
     assert payload["provision_readiness"] == {"ready": True, "missing": []}
+    assert "decisions" not in payload
 
 
-def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp_path: Path) -> None:
-    client, _, manifests, decisions, coordinator = _setup(monkeypatch, tmp_path)
+def test_decision_routes_are_removed(monkeypatch) -> None:
+    client, _, _, _ = _setup(monkeypatch)
+    assert client.get("/api/decisions", auth=("admin", "test-pass")).status_code == 404
+    assert client.post("/api/decisions", auth=("admin", "test-pass"), json={}).status_code == 404
+
+
+def test_detect_preview_confirm_provision_and_launch_integration(monkeypatch, tmp_path: Path) -> None:
+    client, _, manifests, coordinator = _setup(monkeypatch)
     manifests.register("example-service")
 
     commit = "b" * 40
@@ -195,17 +200,18 @@ def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp
     assert db_svc["files"] == ["src/db.ts"]
     assert any(item["library"] == "mongoose" for item in det["unrecognized_libraries"])
 
-    # Auth is open by default; an allowlist is optional.
+    # Auth is open by default; an allowlist closes it.
     no_email = client.post(
-        "/api/projects/example-service/decisions/preview",
+        "/api/projects/example-service/adoption/preview",
         auth=("admin", "test-pass"),
         json={"features": ["auth"], "signup_emails": []},
     )
     assert no_email.status_code == 200
+    assert no_email.json()["signup_open"] is True
     assert "Sign-up is open to any email" in no_email.json()["exact_text"]
 
     preview_resp = client.post(
-        "/api/projects/example-service/decisions/preview",
+        "/api/projects/example-service/adoption/preview",
         auth=("admin", "test-pass"),
         json={
             "features": ["auth"],
@@ -216,41 +222,15 @@ def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp
     assert preview_resp.status_code == 200
     pv = preview_resp.json()
     assert pv["all_features"] == ["web", "database", "auth"]
+    assert pv["signup_open"] is False
     assert pv["sha256"] == hashlib.sha256(pv["exact_text"].encode("utf-8")).hexdigest()
     assert "Auth sign-up (operator@example.com)" in pv["exact_text"]
 
-    dec_resp = client.post(
-        "/api/projects/example-service/decisions",
-        auth=("admin", "test-pass"),
-        json={
-            "features": ["auth"],
-            "signup_emails": ["operator@example.com"],
-            "detection": det,
-        },
-    )
-    assert dec_resp.status_code == 201
-    dec = dec_resp.json()
-    assert dec["sha256"] == pv["sha256"]
-
-    # Provision refuses pending decision before operator approval.
-    pending_prov = client.post(
-        "/api/projects/example-service/provision",
-        auth=("admin", "test-pass"),
-        json={"decision_id": dec["id"], "expected_sha256": dec["sha256"]},
-    )
-    assert pending_prov.status_code == 409
-
-    decisions.answer(
-        dec["id"],
-        decision="approved",
-        expected_sha256=dec["sha256"],
-        answer_payload=dec["details"],
-    )
-
+    calls: list[tuple] = []
     monkeypatch.setattr(
         project_routes,
         "_run_provision",
-        lambda repo, feats, **kwargs: ProvisionReport(
+        lambda repo, feats, **kwargs: calls.append((repo, list(feats))) or ProvisionReport(
             repo=repo,
             resource_plane_project=repo,
             resources=(
@@ -265,7 +245,7 @@ def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp
             merge=MergeResult(
                 values={
                     "DATABASE_URL": "secret://val",
-                    "SIGNUP_OPEN": "true",
+                    "SIGNUP_OPEN": "false",
                     "SIGNUP_ALLOWLIST": "operator@example.com",
                 },
                 added=("DATABASE_URL", "SIGNUP_OPEN", "SIGNUP_ALLOWLIST"),
@@ -276,29 +256,57 @@ def test_detect_preview_create_provision_and_launch_integration(monkeypatch, tmp
         ),
     )
 
+    confirmation = {
+        "features": ["auth"],
+        "signup_emails": pv["signup_emails"],
+        "signup_open": pv["signup_open"],
+        "detection": det,
+    }
+
+    # A changed confirmation digest refuses both provisioning and launch.
+    bad_sha = "0" * 64
+    refused = client.post(
+        "/api/projects/example-service/provision",
+        auth=("admin", "test-pass"),
+        json={**confirmation, "expected_sha256": bad_sha},
+    )
+    assert refused.status_code == 409
+    assert calls == []
+    bad_launch = client.post(
+        "/api/projects/example-service/launch-integration",
+        auth=("admin", "test-pass"),
+        json={**confirmation, "expected_sha256": bad_sha, "branch": "main"},
+    )
+    assert bad_launch.status_code == 409
+    assert coordinator.created == []
+
     prov_resp = client.post(
         "/api/projects/example-service/provision",
         auth=("admin", "test-pass"),
-        json={"decision_id": dec["id"], "expected_sha256": dec["sha256"]},
+        json={**confirmation, "expected_sha256": pv["sha256"]},
     )
     assert prov_resp.status_code == 200
     prov = prov_resp.json()
     assert prov["added_keys"] == ["DATABASE_URL", "SIGNUP_OPEN", "SIGNUP_ALLOWLIST"]
+    assert prov["confirmed_features"] == ["web", "database", "auth"]
+    assert "decision_id" not in prov
     assert "secret://val" not in prov_resp.text
+    assert calls == [("example-service", ["database", "auth"])]
 
     launch_resp = client.post(
         "/api/projects/example-service/launch-integration",
         auth=("admin", "test-pass"),
-        json={"decision_id": dec["id"], "branch": "main"},
+        json={**confirmation, "expected_sha256": pv["sha256"], "branch": "main"},
     )
     assert launch_resp.status_code == 202, launch_resp.text
     assert launch_resp.json()["request_id"] == "req-step4-1"
     assert coordinator.dispatched == ["req-step4-1"]
     launched = coordinator.created[0]
     assert launched.repo == "example-org/example-service"
-    assert launched.decision_id == dec["id"]
+    assert launched.adoption_sha256 == pv["sha256"]
     assert launched.web_app is False
     assert launched.modal is False
     assert launched.sops is False
     assert "$adopt-project" in launched.prompt
-    assert dec["id"] in launched.prompt
+    assert pv["sha256"] in launched.prompt
+    assert "confirmed adoption sha256" in launched.prompt

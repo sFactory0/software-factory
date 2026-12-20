@@ -18,7 +18,7 @@ entries:
     summary: "Python adapter in `sandboxes/sandbox/docker/` that launches, tracks, cancels, and terminates Docker Cloud Sandboxes through Docker's REST API, holds the Docker Connection sign-in, and keeps the saved Docker Cloud usage snapshot."
     code: ["sandboxes/sandbox/docker"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md", "dashboard/README.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221", "0223", "0225"]
+    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221", "0223", "0225", "0226"]
     terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection", "Docker Cloud usage"]
     related: ["docker-login-routes", "docker-launch-routes", "docker-usage-routes", "run-docker-cloud-sandbox", "execution-plane"]
 
@@ -28,7 +28,7 @@ entries:
     summary: "Independent deployment API and job workers on the Factory Host, part of the Core Deployment Stack, run as their own Compose project separate from the Factory Backend."
     code: ["deployment-backend", "sandboxes/sandbox/deployment_host"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Deployment Backend", "Core Deployment Stack"]
     related: ["deployment-backend-api", "deployment-worker", "deployment-backend-stack"]
 
@@ -38,7 +38,7 @@ entries:
     summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, hosted on Vercel at the App Base Domain; its Factory Settings → Deployment section deploys the Core Deployment Stack."
     code: ["dashboard"]
     docs: ["dashboard/README.md", "docs/architecture/overview.md"]
-    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Factory Dashboard", "Core Factory Stack", "Core Deployment Stack", "GitHub Organization Connection", "Official Release Channel"]
     related: ["factory-dashboard-web", "factory-dashboard-bff", "factory-backend-api", "host-api-origin", "live-factory-stack"]
 
@@ -48,7 +48,7 @@ entries:
     summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory; hosted on Vercel at the deploy subdomain. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Deployment Dashboard", "Core Factory Stack", "Core Deployment Stack"]
     related: ["deployment-dashboard-web", "deployment-dashboard-bff", "deployment-dashboard-webmcp"]
 
@@ -68,7 +68,7 @@ entries:
     summary: "Canonical Next.js 16 and optional Expo starter blueprint that `create-app` materializes into new application workspaces, outside the factory pnpm workspace."
     code: ["app-template"]
     docs: ["app-template/README.md", "docs/guides/applications.md"]
-    adrs: ["0087", "0135", "0137", "0141", "0142", "0179", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220"]
+    adrs: ["0087", "0135", "0137", "0141", "0142", "0179", "0180", "0181", "0182", "0194", "0208", "0211", "0216", "0219", "0220", "0226"]
     terms: ["App Template"]
     related: ["app-template-web", "create-app-cli", "local-environment-compose"]
 
@@ -79,7 +79,7 @@ entries:
     summary: "Command-line interface for launching and managing Development Sandboxes, with infra, deployment, openshell, workstation, projects, host, doctor, state, t3-usage, and onboard command groups, run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host."
     code: ["sandboxes/sandbox/main.py", "sandboxes/sandbox/cli.py", "sandboxes/sandbox/onboarding/", "sandboxes/sandbox/release_channel/"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0013", "0098", "0099", "0150", "0218", "0219", "0221", "0225"]
+    adrs: ["0013", "0098", "0099", "0150", "0218", "0219", "0221", "0225", "0226"]
     terms: ["Modal Sandbox CLI", "Official Release Onboarding Wizard", "Consumer Deployment Mode"]
     commands: ["modal-sandbox"]
 
@@ -119,7 +119,7 @@ entries:
     summary: "Commands that encrypt a repository's local environment files into the Project Store with `push-repo-env`, and decrypt them back to a local `.env` with `pull-repo-env`."
     code: ["sandboxes/scripts/push_repo_env.py", "sandboxes/scripts/pull_repo_env.py", "sandboxes/sandbox/env_store.py", "sandboxes/sandbox/env_store_push"]
     docs: ["docs/guides/cli.md", "docs/architecture/secrets.md"]
-    adrs: ["0065", "0182", "0194", "0208", "0216", "0219", "0220"]
+    adrs: ["0065", "0182", "0194", "0208", "0216", "0219", "0220", "0226"]
     terms: ["Project Store", "Environment Mapping Manifest"]
     commands: ["push-repo-env", "pull-repo-env"]
 
@@ -139,7 +139,7 @@ entries:
     summary: "Root `pnpm check` command: affected checks and test files by default, the complete run (`--all`), tier filters (`--regular`, `--on-demand`), or the checks of the subsystems it names in full."
     code: ["scripts/check.mjs", "scripts/checks"]
     docs: ["readme.md", "AGENTS.md"]
-    adrs: ["0183", "0187", "0225"]
+    adrs: ["0183", "0187", "0225", "0226"]
     terms: ["Developer Check"]
     commands: ["pnpm check", "pnpm check --all", "pnpm check --regular", "pnpm check --on-demand"]
 
@@ -173,7 +173,7 @@ entries:
     summary: "Anonymous consumer release discovery and verification: the typed Official Release manifest schema, digest-pinned GHCR stack and Docker Hub environment image references, checksummed source archive extraction/cache, downgrade protection, and applied-release state used by Consumer Deployment Mode."
     code: ["sandboxes/sandbox/release_channel/", ".github/workflows/official-release.yml"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
-    adrs: ["0179", "0218", "0221", "0225"]
+    adrs: ["0179", "0218", "0221", "0225", "0226"]
     terms: ["Official Release Channel", "Consumer Deployment Mode", "Source Deployment Mode"]
     related: ["official-release-onboarding-wizard", "deployment-backend", "images-workflow"]
 
@@ -183,7 +183,7 @@ entries:
     summary: "The loopback-only pre-dashboard page and API from `modal-sandbox onboard`: collects release, Factory Host SSH, domain, dashboard login and optional Cloudflare DNS token, rejects GitHub credential fields, verifies/extracts the Official Release, and runs the existing host deployment CLI steps with secrets redacted and GitHub credential variables scrubbed."
     code: ["sandboxes/sandbox/onboarding/"]
     docs: ["docs/guides/cli.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0218", "0221", "0225"]
+    adrs: ["0218", "0221", "0225", "0226"]
     terms: ["Official Release Onboarding Wizard", "Official Release Channel", "Consumer Deployment Mode"]
     related: ["modal-sandbox-cli", "official-release-channel"]
 
@@ -202,7 +202,7 @@ entries:
     summary: "FastAPI application served by one uvicorn worker on the Factory Host and in a Local Factory, backing the Factory Dashboard and the CLI; part of the Core Factory Stack, with the Factory Settings → Deployment route starting the Core Deployment Stack host-side upgrade."
     code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "sandboxes/sandbox/web_routers.py", "sandboxes/sandbox/web_app.py"]
     docs: ["docs/guides/control-plane.md", "docs/architecture/overview.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0220", "0221", "0225"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Factory Backend", "Core Factory Stack", "Core Deployment Stack"]
     related: ["factory-dashboard-bff", "host-api-origin", "live-factory-stack", "docker-login-routes", "docker-launch-routes", "docker-usage-routes", "modal-launch-routes"]
 
@@ -212,7 +212,7 @@ entries:
     summary: "The Factory Backend route `POST /api/agent-feedback/submissions`: a Development Sandbox or operator submits validated reports, and the API creates one GitHub issue per report on the factory repository through the Factory GitHub connection. It keeps no report store or Inbox."
     code: ["sandboxes/sandbox/agent_feedback/", "sandboxes/sandbox/_auth.py"]
     docs: ["docs/guides/control-plane.md", "docs/adr/0222-agent-feedback-api-files-github-issues.md"]
-    adrs: ["0175", "0194", "0208", "0216", "0219", "0220", "0222"]
+    adrs: ["0175", "0194", "0208", "0216", "0219", "0220", "0222", "0226"]
     terms: ["Agent Feedback API"]
     related: ["factory-backend-api", "auth-sandbox-agent-feedback-credential"]
 
@@ -262,7 +262,7 @@ entries:
     summary: "Authenticated origin at the api subdomain of the App Base Domain on the Factory Host, which Vercel-hosted dashboards call for bounded host requests and direct bulk transfers."
     code: ["sandboxes/sandbox/host_api"]
     docs: ["docs/guides/vercel-dashboards.md", "docs/architecture/overview.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Host API origin", "Direct-transfer grant"]
 
   - id: deployment-backend-api
@@ -271,7 +271,7 @@ entries:
     summary: "Private HTTP API of the Deployment Backend, part of the Core Deployment Stack, reachable only on private Docker networks and on Factory Host loopback; exposes deploy, retry, explicit kind-scoped Refresh build/deployment status, and saved status with durable waiting checkpoints."
     code: ["sandboxes/sandbox/deployment_host/_server.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225"]
+    adrs: ["0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226"]
     terms: ["Deployment Backend", "Core Deployment Stack", "Commit Comparison", "Waiting Checkpoint"]
     related: ["deployment-backend", "deployment-dashboard-bff", "deployment-worker"]
 
@@ -281,7 +281,7 @@ entries:
     summary: "HTTP route handlers of the Resources Dashboard for health, the root CA certificate and the ingress summary, next to its MCP transport."
     code: ["resource-plane/apps/web/app/api"]
     docs: ["docs/architecture/resource-plane.md", "resource-plane/README.md"]
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Resources API"]
     related: ["resources-api-mcp", "resources-dashboard-web"]
 
@@ -301,7 +301,7 @@ entries:
     summary: "Same-origin Next.js route handlers behind Basic Auth middleware that forward deploy, status, retry, explicit kind-scoped Refresh build/deployment status, and commit-comparison requests to the Deployment Backend; the console deploys the Core Factory Stack and shows durable waiting checkpoints."
     code: ["dashboard-deployer/app/api", "dashboard-deployer/lib/control-plane.ts", "dashboard-deployer/middleware.ts"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Deployment Dashboard", "Core Factory Stack", "Waiting Checkpoint"]
     related: ["deployment-dashboard-web", "deployment-backend-api"]
 
@@ -312,7 +312,7 @@ entries:
     summary: "MCP server exposing the Resources API tools, served by the Resources Dashboard at `/api/mcp` and `/mcp` and run over stdio with `pnpm mcp` in `resource-plane`."
     code: ["resource-plane/apps/web/mcp/server.ts", "resource-plane/apps/web/mcp/stdio.ts", "resource-plane/apps/web/routes/mcp.ts", "resource-plane/apps/web/app/api/mcp/route.ts", "resource-plane/apps/web/app/mcp/route.ts"]
     docs: ["resource-plane/README.md", "docs/architecture/resource-plane.md", "docs/guides/resource-plane-deployment.md", "resource-plane/docs/adr/0007-dual-mcp-transport.md", "resource-plane/docs/adr/0008-global-admin-token-for-mcp.md"]
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Admin Token", "Resources API"]
     related: ["resources-api", "resource-plane"]
 
@@ -333,7 +333,7 @@ entries:
     summary: "Queue consumer for one Deploy Kind per container (Core Factory Stack via `dashboard`, resources, docs and staging), running each job under a Factory Reservation; missing images or provider waits persist a durable waiting checkpoint and release the reservation, claim, and target serialization guard without polling, and explicit Refresh continuations query only the requested scope once."
     code: ["sandboxes/sandbox/deployment_host/_worker.py", "sandboxes/sandbox/deployment_host/_execution.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0111", "0112", "0151", "0185", "0188", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225"]
+    adrs: ["0111", "0112", "0151", "0185", "0188", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226"]
     terms: ["Deploy Kind", "Factory Reservation", "Staging Factory", "Core Factory Stack", "Waiting Checkpoint"]
     related: ["deployment-backend", "deployment-backend-stack"]
 
@@ -409,7 +409,7 @@ entries:
     summary: "`t3 serve` on port 3775, started by the services stage of the sandbox startup in every new Development Sandbox."
     code: ["sandboxes/shared/startup.d/services/20-t3-server.sh", "sandboxes/shared/t3-wrapper.sh"]
     docs: ["docs/architecture/ingress.md", "docs/architecture/runtimes.md"]
-    adrs: ["0025", "0075", "0152", "0156", "0168", "0225"]
+    adrs: ["0025", "0075", "0152", "0156", "0168", "0225", "0226"]
     terms: ["T3 Code Server", "Pairing URL"]
 
   - id: t3-usage-sync
@@ -436,7 +436,7 @@ entries:
     summary: "Non-root startup script that runs as the sandbox user in an OpenShell or Docker Cloud Sandbox, starting the Workstation Context, the repository checkout and the T3 Code Server."
     code: ["sandboxes/shared/openshell-startup.sh", "sandboxes/sandbox/openshell/_scripts.py"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0205", "0206", "0210", "0214", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0189", "0201", "0205", "0206", "0210", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["OpenShell Sandbox", "Docker Cloud Sandbox", "Workstation Context"]
 
   - id: git-credential-helper
@@ -463,7 +463,7 @@ entries:
     summary: "Global git `post-checkout` hook in each sandbox that copies the Repository Environment Cache files into a new worktree without overwriting existing files, and copies the main checkout's root `.env` files and `.secrets/` when no environment map exists."
     code: ["sandboxes/shared/git-hooks/post-checkout"]
     docs: ["docs/architecture/secrets.md"]
-    adrs: ["0067", "0182", "0194", "0208", "0216", "0219", "0220"]
+    adrs: ["0067", "0182", "0194", "0208", "0216", "0219", "0220", "0226"]
     terms: ["Repository Environment Cache"]
 
 
@@ -474,7 +474,7 @@ entries:
     summary: "Strict Zensical build published as a Vercel prebuilt static site by the Deployment Backend docs worker through the shared host-side Vercel connection; submission saves a waiting checkpoint and explicit Refresh deployment status checks the deployment once and verifies deploy-info.json; `deploy-docs.sh` remains a temporary Cloudflare Pages rollback path."
     code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/sandbox/vercel/_docs.py", "sandboxes/sandbox/vercel/_static.py", "sandboxes/sandbox/vercel/_credentials.py", "sandboxes/scripts/deploy-docs.sh"]
     docs: ["docs/guides/deploying-documentation.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0068", "0100", "0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225"]
+    adrs: ["0068", "0100", "0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226"]
     terms: ["Factory Docs", "Live Docs Commit", "Waiting Checkpoint"]
     related: ["docs-workflow", "deployment-backend"]
 
@@ -484,7 +484,7 @@ entries:
     summary: "Static landing page published to Cloudflare Pages with Wrangler, describing the Factory and linking to the installer, Factory Docs and source."
     code: ["landing", "scripts/deploy-landing.sh"]
     docs: ["docs/guides/landing-page.md"]
-    adrs: ["0100", "0112", "0179", "0185", "0209", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0100", "0112", "0179", "0185", "0209", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Factory Installer", "Factory Docs"]
     related: ["factory-installer", "factory-docs-pages"]
 
@@ -516,7 +516,7 @@ entries:
     summary: "Manual GitHub Actions workflow that validates a merged commit and unused version tag, creates the checksummed source archive, anonymously resolves and verifies every public GHCR stack and Docker Hub environment image digest, publishes the Official Release manifest and assets, and verifies anonymous manifest download."
     code: [".github/workflows/official-release.yml"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
-    adrs: ["0179", "0218", "0221", "0225"]
+    adrs: ["0179", "0218", "0221", "0225", "0226"]
     terms: ["Official Release Channel", "Consumer Deployment Mode"]
     related: ["official-release-channel", "images-workflow"]
   - id: app-template-packages-workflow
@@ -552,7 +552,7 @@ entries:
     summary: "Manual GitHub Actions workflow that builds and pushes commit-tagged container images for the factory services to GHCR."
     code: [".github/workflows/images.yml"]
     docs: ["deployment-backend/README.md", "dashboard-deployer/README.md"]
-    adrs: ["0112", "0179", "0185", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0112", "0179", "0185", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Factory Backend", "Factory Dashboard"]
 
   - id: local-factory-images-release-workflow
@@ -571,7 +571,7 @@ entries:
     summary: "Manual GitHub Actions workflow that builds, pushes and smoke-checks the Development Sandbox Environment Image directly to public Docker Hub through the shared environment-image action; the `factory` stack of the Container Images workflow builds it too."
     code: [".github/workflows/openshell-image.yml", ".github/actions/environment-image/action.yml"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0179", "0201", "0215", "0218", "0221", "0225"]
+    adrs: ["0179", "0201", "0215", "0218", "0221", "0225", "0226"]
     terms: ["Development Sandbox Environment Image"]
 
   # Compose stacks
@@ -591,7 +591,7 @@ entries:
     summary: "Compose project for the Live Factory: the Factory Backend only. The Factory Dashboard and Deployment Dashboard are hosted on Vercel, and no host web fallback containers run."
     code: ["dashboard/docker-compose.prod.yml", "dashboard/docker-compose.build.yml"]
     docs: ["dashboard/README.md", "docs/guides/control-plane.md"]
-    adrs: ["0105", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0105", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Live Factory"]
     related: ["factory-backend-api", "factory-dashboard"]
 
@@ -601,7 +601,7 @@ entries:
     summary: "Compose project for the Staging Factory, a separate copy of the same services with its own state and Docker labels."
     code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml"]
     docs: ["dashboard/README.md"]
-    adrs: ["0131", "0184", "0212", "0225"]
+    adrs: ["0131", "0184", "0212", "0225", "0226"]
     terms: ["Staging Factory"]
 
   - id: deployment-backend-stack
@@ -610,7 +610,7 @@ entries:
     summary: "Compose project at the Deployment Backend's host path, holding the private API and one worker container per Deploy Kind on a private network; part of the Core Deployment Stack."
     code: ["deployment-backend/compose.yml", "deployment-backend/upgrade.sh"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Deployment Backend", "Core Deployment Stack"]
 
   - id: resource-plane-stack
@@ -657,7 +657,7 @@ entries:
     summary: "Next.js 16 and React 19 app hosted on Vercel at the App Base Domain as part of the Core Factory Stack; the dashboard-web image remains for Staging Factory and Installed Local Factory."
     code: ["dashboard/apps/web"]
     docs: ["dashboard/README.md"]
-    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Factory Dashboard", "Core Factory Stack"]
     related: ["factory-dashboard", "factory-dashboard-bff"]
 
@@ -667,7 +667,7 @@ entries:
     summary: "Next.js 16 and React 19 deployment console hosted on Vercel at the deploy subdomain as part of the Core Deployment Stack; installs as a standalone PWA with an offline-only service worker."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Deployment Dashboard", "Core Deployment Stack"]
     related: ["deployment-dashboard", "deployment-dashboard-bff"]
 
@@ -677,7 +677,7 @@ entries:
     summary: "Next.js 16 and React 19 console for Resource Plane Projects, databases, buckets and Host Ingress Proxy management, served from the Factory Host at the resources subdomain."
     code: ["resource-plane/apps/web"]
     docs: ["resource-plane/README.md", "docs/guides/resource-plane-deployment.md"]
-    adrs: ["0103", "0107", "0109", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
+    adrs: ["0103", "0107", "0109", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Resources Dashboard"]
     related: ["resource-plane", "resources-api"]
 

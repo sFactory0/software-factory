@@ -5,11 +5,9 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from sandbox.config_store import ConfigStoreError
-from sandbox.apps._store import get_default_store
-from sandbox.decisions import DecisionError, DecisionStore
 from sandbox.projects._comparison import (
     ComparisonError,
     DecisionRefusedError,
@@ -37,8 +35,22 @@ class ComparisonDecisionPayload(BaseModel):
 
 class ComparisonFilePayload(BaseModel):
     confirm: str | None = None
-    decision_id: str | None = None
     record_filed: str | None = None
+
+
+class ComparisonLeakCheckView(BaseModel):
+    passed: bool
+    refusals: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class ComparisonProposalPreviewView(BaseModel):
+    repo: str
+    proposal_id: str
+    exact_text: str
+    sha256: str
+    leak_check: ComparisonLeakCheckView
 
 
 def _repo(repo: str) -> str:
@@ -81,6 +93,61 @@ def decide_comparison_proposal(
         raise http_for_project_error(exc, secret_values=(token,)) from None
 
 
+@router.post(
+    "/api/projects/{repo}/comparison/{proposal_id}/preview",
+    response_model=ComparisonProposalPreviewView,
+)
+def preview_comparison_proposal(
+    repo: str, proposal_id: str
+) -> ComparisonProposalPreviewView:
+    clean = _repo(repo)
+    owner, token, records = resolve_github_context()
+    try:
+        _, stored = ComparisonStore(records).read(clean)
+        proposal = _find(stored, clean, proposal_id)
+        registry = load_registry()
+        repository = filing_repository(registry)
+        issue = compose_issue(proposal, repository)
+        filing = build_deps(owner, clean, token, repository, default_project_record_store())
+        result = check_issue(
+            issue,
+            repo=clean,
+            org=owner,
+            factory_repository=repository,
+            sources=filing.sources,
+        )
+        leak_check = ComparisonLeakCheckView(
+            passed=result.passed,
+            refusals=[f"[{f.rule}] {f.message}" for f in result.refusals],
+            warnings=[f"[{f.rule}] {f.message}" for f in result.warnings],
+            notes=list(result.notes),
+        )
+        if not result.passed:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={
+                    "message": "The proposal did not pass the leak check; edit it in the private report first.",
+                    "refusals": leak_check.refusals,
+                },
+            )
+        return ComparisonProposalPreviewView(
+            repo=clean,
+            proposal_id=proposal.id,
+            exact_text=issue.text,
+            sha256=issue.sha256,
+            leak_check=leak_check,
+        )
+    except HTTPException:
+        raise
+    except (
+        ConfigStoreError,
+        ComparisonError,
+        ProjectManifestError,
+        ValueError,
+    ) as exc:
+        raise http_for_project_error(exc, secret_values=(token,)) from None
+
+
 @router.post("/api/projects/{repo}/comparison/{proposal_id}/file")
 def file_comparison_proposal(
     repo: str, proposal_id: str, payload: ComparisonFilePayload
@@ -103,10 +170,8 @@ def file_comparison_proposal(
         registry = load_registry()
         repository = filing_repository(registry)
         if payload.record_filed:
-            if payload.confirm or payload.decision_id:
-                raise ComparisonError(
-                    "record_filed cannot be combined with confirm or decision_id."
-                )
+            if payload.confirm:
+                raise ComparisonError("record_filed cannot be combined with confirm.")
             link = payload.record_filed
             if not valid_issue_url(link) or not link.lower().startswith(
                 f"https://github.com/{repository.lower()}/issues/"
@@ -123,15 +188,7 @@ def file_comparison_proposal(
             }
 
         issue = compose_issue(proposal, repository)
-        if payload.decision_id is not None:
-            DecisionStore(get_default_store().database).require_approved(
-                payload.decision_id,
-                expected_kind="absorption-proposal",
-                expected_repo=clean,
-                expected_text=issue.text,
-                expected_sha256=payload.confirm,
-            )
-        elif payload.confirm is None or payload.confirm.strip().lower() != issue.sha256:
+        if payload.confirm is None or payload.confirm.strip().lower() != issue.sha256:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Read the exact text and confirm its sha256 before filing.",
@@ -171,7 +228,6 @@ def file_comparison_proposal(
         raise
     except (
         ConfigStoreError,
-        DecisionError,
         ComparisonError,
         ProjectManifestError,
         ValueError,

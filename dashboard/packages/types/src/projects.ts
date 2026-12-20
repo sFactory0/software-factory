@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { FactoryAppViewSchema } from "./apps";
-import { DecisionSchema } from "./decisions";
 import { VercelHostingSchema } from "./vercel";
 
 /** One verified Factory Feature of a connected project, from `GET /api/projects`. */
@@ -106,7 +105,6 @@ export const ProjectResourceOutcomeSchema = z.object({
 
 export const ProjectProvisionResultSchema = z.object({
   repo: z.string(),
-  decision_id: z.string(),
   confirmed_features: z.array(z.string()),
   resource_plane_project: z.string(),
   resources: z.array(ProjectResourceOutcomeSchema).optional().default([]),
@@ -142,6 +140,21 @@ export const ProjectComparisonSchema = z.object({
   proposals: z.array(ComparisonProposalSchema).optional().default([]),
 });
 
+export const ComparisonLeakCheckSchema = z.object({
+  passed: z.boolean(),
+  refusals: z.array(z.string()).optional().default([]),
+  warnings: z.array(z.string()).optional().default([]),
+  notes: z.array(z.string()).optional().default([]),
+});
+
+export const ComparisonProposalPreviewSchema = z.object({
+  repo: z.string(),
+  proposal_id: z.string(),
+  exact_text: z.string(),
+  sha256: z.string(),
+  leak_check: ComparisonLeakCheckSchema,
+});
+
 export const ProjectEnvironmentVariableSchema = z.object({
   name: z.string(),
   masked_value: z.string(),
@@ -173,7 +186,6 @@ export const ProjectDetailSchema = z.object({
   repo: z.string(),
   features: z.array(ProjectFeatureSchema),
   feature_catalog: z.array(CatalogFeatureSchema).optional().default([]),
-  decisions: z.array(DecisionSchema).optional().default([]),
   integration_apps: z.array(FactoryAppViewSchema).optional().default([]),
   provision_readiness: ProvisionReadinessSchema,
   comparison: ProjectComparisonSchema.nullable().optional(),
@@ -218,6 +230,8 @@ export type ProjectProvisionResult = z.infer<typeof ProjectProvisionResultSchema
 export type ProvisionReadiness = z.infer<typeof ProvisionReadinessSchema>;
 export type ComparisonArea = z.infer<typeof ComparisonAreaSchema>;
 export type ComparisonProposal = z.infer<typeof ComparisonProposalSchema>;
+export type ComparisonLeakCheck = z.infer<typeof ComparisonLeakCheckSchema>;
+export type ComparisonProposalPreview = z.infer<typeof ComparisonProposalPreviewSchema>;
 export type ProjectComparison = z.infer<typeof ProjectComparisonSchema>;
 export type ProjectEnvironmentVariable = z.infer<typeof ProjectEnvironmentVariableSchema>;
 export type ProjectEnvironment = z.infer<typeof ProjectEnvironmentSchema>;

@@ -77,7 +77,7 @@ def test_scoped_credential_cannot_reach_dashboard_or_import(harness):
     token = _issue(operator)["credential"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    assert sandbox.get("/api/decisions", headers=headers).status_code == 403
+    assert sandbox.get("/api/settings", headers=headers).status_code == 403
     assert sandbox.get("/api/config-records", params={"directory": "raw"}, headers=headers).status_code in (401, 403)
     assert sandbox.get(f"/api/config-records/factory-host/known_hosts", headers=headers).status_code in (401, 403)
     assert sandbox.get("/api/project-records/import", headers=headers).status_code == 403

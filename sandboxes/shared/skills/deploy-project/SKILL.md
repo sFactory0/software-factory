@@ -25,7 +25,7 @@ For the options and what each stage does, read `docs/guides/connecting-projects.
 
 1. **Push.** The default branch on GitHub holds the commit to deploy and `modal-sandbox projects sync <repo> --check --dir <checkout>` is clean. A package the project pins must be a released tarball, never a locally packed one: the deploy builds from GitHub.
 2. **Connect and detect.** `modal-sandbox projects connect <repo>`, then `detect <repo>`. A repository that still needs Factory Features follows the `adopt-project` skill first. Done when the operator has confirmed the feature list.
-3. **Provision, after the operator approves.** Resources are created only after the operator approves the exact adoption text, either through the Factory Dashboard or the guided `adopt-project` skill. Tell them what the decision will create, then continue with independent work while they answer. Use the Project API through `adopt-project` or the dashboard; provisioning requests from the CLI are routed to the Factory Host. Done when the provision report says `staging.env` was written.
+3. **Provision, after the operator confirms.** Resources are created only after the operator confirms the exact adoption text, either through the Factory Dashboard or the guided `adopt-project` skill. Tell them what the confirmation will create, then continue with independent work while they answer. Use the Project API through `adopt-project` or the dashboard; provisioning requests from the CLI are routed to the Factory Host. Done when the provision report says `staging.env` was written.
 4. **Confirm staging sign-up.** With auth, new staging configuration opens sign-up to any email by default (ADR 0178). Confirm whether the operator wants to keep it open or close it with `--no-signup-open` and an allowlist. If auth is absent, the application has no sign-up gate; explain its public access before deployment and get explicit agreement.
 5. **Verify and deploy.**
    - Run `modal-sandbox projects verify <repo> <feature...>`. `mobile` and `agent-skills` are recorded from their presence markers; the gate still typechecks and builds the project. Do not claim features are recorded until the gate succeeds.
@@ -58,11 +58,11 @@ Report local gate results, deployment health, the features actually recorded in 
 ## Boundaries
 
 - Run the factory CLI where it is installed. When a command cannot run where you are, hand the operator the exact command instead of installing tools or copying credentials onto the Factory Host.
-- The operator answers decisions in the Factory Dashboard or through the guided `adopt-project` skill, so the record shows their own answer, even when they ask you not to stop.
+- The operator confirms the exact adoption text in the Factory Dashboard or through the guided `adopt-project` skill, so the confirmation is their own, even when they ask you not to stop.
 - A deploy comes from the pushed repository with `--repo`; there is no folder deploy.
 - `projects verify` records the commit it checked and, for a Factory Host deploy, passes that exact commit to `deploy-app --commit`. Never redeploy a different branch head and call it verified.
 - Every question to the operator is numbered and titled, with a recommended answer worded so "yes" accepts it.
 
 ## Report a Problem
 
-When a step fails where it should not, follow [`report-bug`](../report-bug/SKILL.md): name the failing command and its error, say who owns the fix, never print a secret value, and never file an issue on your own. A normal gate, such as "Project sandboxes are refused" or an unapproved decision, is not a bug.
+When a step fails where it should not, follow [`report-bug`](../report-bug/SKILL.md): name the failing command and its error, say who owns the fix, never print a secret value, and never file an issue on your own. A normal gate, such as "Project sandboxes are refused" or an unconfirmed adoption, is not a bug.

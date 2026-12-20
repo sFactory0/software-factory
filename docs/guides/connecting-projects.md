@@ -1,6 +1,6 @@
 # Adopting an Existing Project
 
-Adopt one existing GitHub repository explicitly with `modal-sandbox projects connect my-app`. The Project Feature Manifest, Comparison Reports, Pending Decisions, and project environments live in the Factory Host's Project Store (`factory.db`). The repository receives only application code and the Factory-Owned Code it adopts. Follow this guide from an operator-controlled machine, or use the Factory Dashboard's **Projects** page, which shows the same seven steps and publishes the method at the bottom of the page. The page also lists each project's `default.env` and `staging.env` variable names with masked values, read-only. For the agent sequence, see the shared [`adopt-project` skill](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/adopt-project/SKILL.md); it can now run the guided adoption in a Development Sandbox and use the same Project API as the page.
+Adopt one existing GitHub repository explicitly with `modal-sandbox projects connect my-app`. The Project Feature Manifest, Comparison Reports, and project environments live in the Factory Host's Project Store (`factory.db`). The repository receives only application code and the Factory-Owned Code it adopts. Follow this guide from an operator-controlled machine, or use the Factory Dashboard's **Projects** page, which shows the same seven steps and publishes the method at the bottom of the page. The page also lists each project's `default.env` and `staging.env` variable names with masked values, read-only. For the agent sequence, see the shared [`adopt-project` skill](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/skills/adopt-project/SKILL.md); it can now run the guided adoption in a Development Sandbox and use the same Project API as the page.
 
 ## Connect and detect
 
@@ -53,18 +53,18 @@ To drop a proposal, record the decision instead. A declined proposal is remember
 modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-change declined
 ```
 
-`decide` and `file` run only from your machine or a Factory Host, never inside a sandbox, so an agent cannot decide or file for you. If `file` creates the issue but cannot record it, it prints the issue URL and exits 2; do not file again, finish the record with `modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --record-filed <issue-url>`. The text you approve is the real control: the guard catches the project's name, copied text and secret values, not a paraphrase that reveals the project's own business logic, so read every word before you confirm. `areas` and `show` also accept `--json`.
+`decide` and `file` run only from your machine or a Factory Host, never inside a sandbox, so an agent cannot decide or file for you. If `file` creates the issue but cannot record it, it prints the issue URL and exits 2; do not file again, finish the record with `modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --record-filed <issue-url>`. The text you confirm is the real control: the guard catches the project's name, copied text and secret values, not a paraphrase that reveals the project's own business logic, so read every word before you confirm. `areas` and `show` also accept `--json`.
 
 ## Confirm and provision
 
-Show the detection report, the Implementation Comparison's verdicts, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. An adoption request alone does not approve features.
+Show the detection report, the Implementation Comparison's verdicts, dependencies, and resource effects to the operator. Ask them to confirm the exact feature list before provisioning. An adoption request alone does not confirm features.
 
-After approval, use the exact command with the repository, confirmed resource-backed features, and any chosen auth allowlist substituted. The guided skill may request provisioning from its sandbox; the CLI sends it to the Factory Backend, which keeps the Resource Plane admin token on the Factory Host. `auth` requires `database`; sign-up is open by default and needs no email. To close sign-up, use `--no-signup-open` with at least one `--signup-email`:
+After confirmation, use the exact command with the repository, confirmed resource-backed features, any chosen auth allowlist, and the sha256 printed by `projects preview` substituted. The guided skill may request provisioning from its sandbox; the CLI sends it to the Factory Backend, which keeps the Resource Plane admin token on the Factory Host. `auth` requires `database`; sign-up is open by default and needs no email. To close sign-up, use `--no-signup-open` with at least one `--signup-email`:
 
 ```bash
 # The guided skill routes this request to the Factory Host.
-modal-sandbox projects provision my-app database object-storage
-modal-sandbox projects provision my-app database auth --signup-email owner@example.com
+modal-sandbox projects provision my-app database object-storage --confirm <sha256>
+modal-sandbox projects provision my-app database auth --signup-email owner@example.com --confirm <sha256>
 ```
 
 Resource Provisioning creates empty resources and stores Staging Credentials in the Project Store. It moves no existing data. The operator is responsible for planning and performing data movement. Staging Credentials stay out of Development Sandboxes. The guided skill may run `projects provision` from any Development Sandbox; the CLI sends it to the Factory Backend, where the Resource Plane admin token stays. `staging.env` uses the separate Staging Key (`staging_age_private_key` in Host Configuration, `STAGING_AGE_PRIVATE_KEY` in factory-repository sandboxes); the global Age recipient overrides do not apply. If an operator needs local staging data, they must explicitly pull `staging.env` to an operator-controlled machine that has the Staging Key:
@@ -73,7 +73,7 @@ Resource Provisioning creates empty resources and stores Staging Credentials in 
 pull-repo-env -r my-app --name staging.env --dest /secure/operator-only/my-app-staging.env
 ```
 
-Treat that file as secret; keep it outside the repository and outside the sandbox. `projects verify` reads staging values itself from the Project Store. It may run in a sandbox launched for the factory repository, but not in a project sandbox. In guided mode, `projects preview` and `projects approve` record the operator's exact-text approval before provisioning.
+Treat that file as secret; keep it outside the repository and outside the sandbox. `projects verify` reads staging values itself from the Project Store. It may run in a sandbox launched for the factory repository, but not in a project sandbox. In guided mode, `projects preview` shows the exact adoption text and sha256, and `projects provision --confirm <sha256>` requires that reviewed digest; the Factory Backend recomputes the exact text and refuses a changed sha256.
 
 For a local database major-version change, the operator first dumps the old database with a compatible PostgreSQL client, retains the backup, starts the synced PostgreSQL 16 service, and restores the project's schemas and data into it. Run factory migrations before project migrations and check the restored application before retiring the old volume. Moving data into staging is a separate operator decision using the explicitly pulled credentials; review the destination and existing data before restoring. Adapting old authentication records to the factory schema also needs a project-specific migration plan. Local application services use local credentials, never the pulled staging file.
 
@@ -102,7 +102,7 @@ If `sync` stops with a list of existing files, those files are the project's own
 
 Use the factory's contract names: `DATABASE_URL`, `RESOURCE_PLANE_CA_CERT`, `BETTER_AUTH_SECRET`, `SIGNUP_OPEN`, `SIGNUP_ALLOWLIST`, `NEXT_PUBLIC_APP_URL`, and the S3 variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `S3_BUCKET_NAME`). The database workspace uses `db:migrate`; the health handler reports resource checks at `/api/health`. For E2E tests and seed scripts that sign up users, set `SIGNUP_OPEN=false`, use a fixed allowlisted address per spec or seed, and start the test server with `SIGNUP_ALLOWLIST` set to exactly those addresses. Set Playwright `reuseExistingServer: false` so a server started without those addresses is never reused. With `SIGNUP_OPEN=true`, any email may sign up and the allowlist is ignored. If the project runs a Local Environment with Docker, use a VM Sandbox: Standard Sandboxes cannot run Docker. The local database definition uses PostgreSQL 16, matching the Resource Plane's major version.
 
-Run the project's own tests, typecheck, and production build. Review that the branch contains only approved features, expected tarball URLs and lockfile integrity, unchanged synced payload files, preserved product logic, and no credentials or project feature manifest. Open a pull request and let the operator review and merge it.
+Run the project's own tests, typecheck, and production build. Review that the branch contains only confirmed features, expected tarball URLs and lockfile integrity, unchanged synced payload files, preserved product logic, and no credentials or project feature manifest. Open a pull request and let the operator review and merge it.
 
 ## Verify the merged default branch
 

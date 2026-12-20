@@ -5,7 +5,6 @@ import Link from "next/link";
 import type {
   AdoptionPreview,
   CatalogFeature,
-  Decision,
   ProjectDetection,
   ProjectFeature,
   ProjectProvisionResult,
@@ -58,15 +57,14 @@ export function ProjectDetectionPanel({
   detecting,
   preview,
   previewing,
-  savingDecision,
   provisioning,
   provisionResult,
   provisionReadiness,
   error,
   onDetect,
   onPreview,
-  onSavePendingDecision,
-  onApproveAndProvision,
+  onConfirmSelection,
+  onConfirmAndProvision,
 }: {
   repo: string;
   adoptedFeatures: ProjectFeature[];
@@ -75,15 +73,20 @@ export function ProjectDetectionPanel({
   detecting: boolean;
   preview: AdoptionPreview | null;
   previewing: boolean;
-  savingDecision: boolean;
   provisioning: boolean;
   provisionResult: ProjectProvisionResult | null;
   provisionReadiness: ProvisionReadiness;
   error: string | null;
   onDetect: () => void | Promise<unknown>;
   onPreview: (payload: { features: string[]; signup_emails: string[]; signup_open: boolean; detection: ProjectDetection | null }) => void | Promise<AdoptionPreview | null>;
-  onSavePendingDecision: (payload: { features: string[]; signup_emails: string[]; signup_open: boolean; detection: ProjectDetection | null }) => void | Promise<Decision | null>;
-  onApproveAndProvision: (payload: {
+  onConfirmSelection: (payload: {
+    features: string[];
+    signup_emails: string[];
+    signup_open: boolean;
+    detection: ProjectDetection | null;
+    expected_sha256: string;
+  }) => void | Promise<unknown>;
+  onConfirmAndProvision: (payload: {
     features: string[];
     signup_emails: string[];
     signup_open: boolean;
@@ -406,7 +409,7 @@ export function ProjectDetectionPanel({
                 <Link href="/settings?section=connections" className="underline font-medium text-primary-active">
                   Factory Settings → Connections
                 </Link>
-                . You can still save a pending decision now and provision from the Factory Host or CLI later.
+                . You can still confirm the selection for this page session and provision from the Factory Host or CLI later.
               </div>
             </div>
           )}
@@ -436,7 +439,7 @@ export function ProjectDetectionPanel({
         <div className="rounded-xl border border-primary/40 bg-canvas p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-primary-active">
-              Confirm exact adoption text before recording
+              Confirm exact adoption text before provisioning
             </h4>
             <span className="font-mono text-[11px] text-muted" title={`SHA-256: ${preview.sha256}`}>
               sha256: {preview.sha256.slice(0, 12)}…
@@ -450,30 +453,9 @@ export function ProjectDetectionPanel({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={savingDecision || provisioning}
+              disabled={provisioning}
               onClick={() =>
-                void onSavePendingDecision({
-                  features: preview.all_features,
-                  signup_emails: preview.signup_emails,
-                  signup_open: preview.signup_open,
-                  detection,
-                })
-              }
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-hairline bg-surface-soft hover:bg-surface-card text-xs font-semibold text-ink disabled:opacity-45"
-            >
-              {savingDecision ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-              <span>Save Pending Decision</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={
-                savingDecision ||
-                provisioning ||
-                (preview.provisionable_features.length > 0 && !provisionReadiness.ready)
-              }
-              onClick={() =>
-                void onApproveAndProvision({
+                void onConfirmSelection({
                   features: preview.all_features,
                   signup_emails: preview.signup_emails,
                   signup_open: preview.signup_open,
@@ -481,17 +463,30 @@ export function ProjectDetectionPanel({
                   expected_sha256: preview.sha256,
                 })
               }
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-xs font-semibold disabled:opacity-45 disabled:cursor-not-allowed"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-hairline bg-surface-soft hover:bg-surface-card text-xs font-semibold text-ink disabled:opacity-45"
             >
-              {provisioning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
-              <span>
-                {preview.provisionable_features.length > 0
-                  ? provisioning
-                    ? "Provisioning on Factory Host…"
-                    : "Approve & Provision on Factory Host"
-                  : "Approve Decision"}
-              </span>
+              <span>Confirm selection</span>
             </button>
+
+            {preview.provisionable_features.length > 0 && (
+              <button
+                type="button"
+                disabled={provisioning || !provisionReadiness.ready}
+                onClick={() =>
+                  void onConfirmAndProvision({
+                    features: preview.all_features,
+                    signup_emails: preview.signup_emails,
+                    signup_open: preview.signup_open,
+                    detection,
+                    expected_sha256: preview.sha256,
+                  })
+                }
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-xs font-semibold disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                {provisioning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
+                <span>{provisioning ? "Provisioning on Factory Host…" : "Confirm & Provision on Factory Host"}</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -500,10 +495,7 @@ export function ProjectDetectionPanel({
         <div className="rounded-xl border border-success/40 bg-success/10 p-3.5 text-xs space-y-2">
           <div className="font-semibold text-ink flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0" />
-            <span>
-              Host provisioning complete for {provisionResult.resource_plane_project} (decision{" "}
-              <span className="font-mono">{provisionResult.decision_id}</span>)
-            </span>
+            <span>Host provisioning complete for {provisionResult.resource_plane_project}</span>
           </div>
           {provisionResult.resources.length > 0 && (
             <ul className="space-y-1 font-mono text-body">

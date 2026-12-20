@@ -164,7 +164,7 @@ def test_feedback_only_credential_reaches_no_project_records_or_dashboard_route(
     assert sandbox.get(
         "/api/project-records", params={"directory": "projects"}, headers=_bearer(token)
     ).status_code == 403
-    assert sandbox.get("/api/decisions", headers=_bearer(token)).status_code == 403
+    assert sandbox.get("/api/settings", headers=_bearer(token)).status_code == 403
     assert sandbox.get("/api/sandbox-credentials", headers=_bearer(token)).status_code == 403
 
 

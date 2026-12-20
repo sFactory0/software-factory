@@ -9,27 +9,27 @@ description: Adopt an existing repository into Software Factory when the operato
 
 Use this skill when the operator wants to adopt an existing repository. It is the guided, in-sandbox
 equivalent of the Factory Dashboard's **Projects** page: the same seven steps, the same Project API, the same
-exact-text approval, and the same Project Store.
+exact-text confirmation, and the same Project Store.
 
 ## Choose the mode first
 
 - **Integration-only mode.** The launching prompt says `Mode: integration-only` or `Dashboard
-  prerequisites complete (decision ...)`, or the prompt already contains the approved feature list. Skip steps
+  prerequisites complete (confirmed adoption sha256 ...)`, or the prompt already contains the confirmed feature list. Skip steps
   1–5 and start at step 6. Do not re-run `connect`, `detect`, `provision`, or `verify` in this sandbox.
 - **Guided mode.** Any other invocation. Ask the operator for the inputs below and execute the steps in order.
-  Never infer approval from the adoption request or from silence.
+  Never infer confirmation from the adoption request or from silence.
 
 The seven steps are the same as the table at the bottom of the Factory Dashboard's Projects page:
 
 1. **Connect** — register the repository. No code changes.
 2. **Detect** — read the default branch and report evidenced services. No writes.
 3. **Compare** — privately compare the project's own implementation with the factory's.
-4. **Confirm** — choose features and sign-up mode, then approve the exact text and sha256.
+4. **Confirm** — choose features and sign-up mode, then confirm the exact text and sha256.
 5. **Provision** — create the Resource Plane resources and record Staging Credentials.
 6. **Integrate** — install packages, sync payload, write glue, run checks, open a pull request.
 7. **Verify** — after merge, deploy and check health, then record the verified features.
 
-The Project API owns validation, dependencies, exact text, the decision record, and provisioning. The skill
+The Project API owns validation, dependencies, exact text, the SHA-256 confirmation, and provisioning. The skill
 only collects the operator's input, displays what the API returns, and performs the code integration.
 
 ## 1. Connect
@@ -105,24 +105,23 @@ modal-sandbox projects preview <repo> --feature auth --signup-email <email> --no
 
 Read the printed text to the operator. Then ask for one explicit choice:
 
-- **Approve and continue** — run `modal-sandbox projects approve <repo> --sha <sha256> [same feature and sign-up
-  options]`. This records the Pending Decision as approved.
-- **Save pending** — add `--pending` to save the decision without approving it. The operator can approve it
-  later from the Factory Dashboard.
-- **Cancel** — do not call `approve`.
+- **Confirm and continue** — provision in the next step with the printed `--confirm <sha256>` and the same
+  feature and sign-up options.
+- **Cancel** — do not provision.
 
 The sha256 must match the text the operator reviewed. If `preview` now prints a different sha256, show the new
-text and ask again. Never approve a decision the operator has not seen.
+text and ask again. Never provision features the operator has not confirmed against the exact text.
 
 ## 5. Provision
 
-Only after approval, run:
+Only after confirmation, run:
 
 ```bash
-modal-sandbox projects provision <repo> --decision <decision-id> --confirm <sha256>
+modal-sandbox projects provision <repo> <feature>... --confirm <sha256>
 ```
 
-The Factory Host performs the work; the Resource Plane admin token never enters the sandbox. Report the created
+The Factory Host recomputes the exact adoption text and refuses a `--confirm` sha256 that no longer matches. If it
+refuses, show the new text from `projects preview` and ask again. Report the created
 or already-existing resources and which `staging.env` keys changed, never a value. Provisioning creates empty
 resources and moves no data. The operator plans and performs data movement outside the sandbox, using explicitly
 pulled credentials only when needed. Staging Credentials remain encrypted in the Factory Host Project Store and
@@ -131,7 +130,7 @@ never enter the sandbox; never ask for them or pull them for the agent. Local se
 ## 6. Integrate
 
 In guided mode, use the current checkout. In integration-only mode, the dashboard has already prepared the
-sandbox and the approved features; do not re-ask for approval and do not run `connect` or `provision`.
+sandbox and the confirmed features; do not re-ask for confirmation and do not run `connect` or `provision`.
 
 Create a project branch. Add only approved Factory Features and their required dependencies. For each packaged
 feature, resolve its current version, package name, tag and asset from `app-template/features.json`

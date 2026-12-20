@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import hmac
 import sys
 from typing import Any
 
 from sandbox.config_store import ConfigStoreError
-from sandbox.decisions import DecisionError, default_decision_reader
 from sandbox.projects._manifest import ProjectManifestStore, validate_repo_name
 from sandbox.projects._remote_store import RemoteProjectRecordStore, open_project_record_store
 from sandbox.projects._provision import (
     PROVISIONABLE_FEATURES,
     ProvisionError,
     ProvisionReport,
-    normalize_signup_emails,
     provision_project,
+)
+from sandbox.projects._route_helpers import (
+    ProjectAdoptionPayload,
+    build_adoption_preview,
 )
 from sandbox.staging_env import STAGING_ENV_NAME
 
@@ -38,16 +41,10 @@ def add_provision_parser(commands: Any) -> None:
         help=f"Features to provision: {', '.join(PROVISIONABLE_FEATURES)}.",
     )
     parser.add_argument(
-        "--decision",
-        default=None,
-        metavar="DECISION_ID",
-        help="Approved Decision ID from the Factory Dashboard authorizing provisioning.",
-    )
-    parser.add_argument(
         "--confirm",
-        default=None,
+        required=True,
         metavar="SHA256",
-        help="Optional sha256 digest that must match the decision's exact text.",
+        help="The sha256 printed by `projects preview` for the exact adoption text.",
     )
     parser.add_argument(
         "--signup-email",
@@ -102,34 +99,33 @@ def format_report(report: ProvisionReport) -> list[str]:
     return lines
 
 
-def _resolve_from_decision(
+def _confirmed_plan(
     args: argparse.Namespace,
     *,
-    decision_store: Any | None,
-) -> tuple[list[str], list[str]] | None:
-    repo = validate_repo_name(args.repo)
-    reader = decision_store or default_decision_reader()
-    decision = reader.require_approved(
-        args.decision,
-        expected_kind="project-feature-adoption",
-        expected_repo=repo,
-        expected_sha256=getattr(args, "confirm", None),
+    owner: str,
+    repo: str,
+    manifests: ProjectManifestStore,
+):
+    payload = ProjectAdoptionPayload(
+        features=list(args.features),
+        signup_emails=list(args.signup_emails),
+        signup_open=getattr(args, "signup_open", None),
     )
-    payload = decision.answer or decision.details or {}
-    approved_features = [str(f).strip() for f in (payload.get("features") or ()) if str(f).strip()]
-    approved_emails = [str(e).strip() for e in (payload.get("signup_emails") or ()) if str(e).strip()]
-    if args.features:
-        cli_features = list(dict.fromkeys(f.strip() for f in args.features if f.strip()))
-        allowed_provisionable = [f for f in approved_features if f in PROVISIONABLE_FEATURES]
-        if set(cli_features) != set(approved_features) and set(cli_features) != set(allowed_provisionable):
-            raise ProvisionError(f"Requested features do not match approved decision '{decision.id}'.")
-    if args.signup_emails:
-        if normalize_signup_emails(args.signup_emails) != normalize_signup_emails(approved_emails):
-            raise ProvisionError(f"Requested --signup-email values do not match approved decision '{decision.id}'.")
-    plan_features = [f for f in approved_features if f in PROVISIONABLE_FEATURES]
-    if not plan_features:
-        return None
-    return plan_features, approved_emails
+    stored, manifest = manifests.read(repo)
+    if stored is None or manifest is None:
+        raise ValueError(f"Project '{repo}' is not connected.")
+    plan, _exact_text, sha, _resources = build_adoption_preview(
+        owner=owner,
+        repo=repo,
+        manifest_features=manifest.features,
+        payload=payload,
+    )
+    if not hmac.compare_digest(args.confirm.strip().lower(), sha.lower()):
+        raise ProvisionError(
+            "--confirm does not equal the sha256 of the exact adoption text; "
+            "run `projects preview` again and review it."
+        )
+    return plan, payload
 
 
 def _format_api_report(result: dict[str, Any]) -> list[str]:
@@ -153,84 +149,58 @@ def _format_api_report(result: dict[str, Any]) -> list[str]:
 
 
 def _remote_provision(store: RemoteProjectRecordStore, args: argparse.Namespace, *, repo: str) -> int:
-    decision_id = getattr(args, "decision", None)
-    if decision_id:
-        result = store.api(
-            "POST",
-            f"/api/projects/{repo}/provision",
-            {
-                "decision_id": decision_id,
-                "expected_sha256": getattr(args, "confirm", None),
-                "overwrite": args.overwrite,
-                "rotate_auth_secret": args.rotate_auth_secret,
-            },
-        )
-    else:
-        result = store.api(
-            "POST",
-            f"/api/projects/{repo}/provision-direct",
-            {
-                "features": list(args.features),
-                "signup_emails": list(args.signup_emails),
-                "signup_open": getattr(args, "signup_open", None),
-                "overwrite": args.overwrite,
-                "rotate_auth_secret": args.rotate_auth_secret,
-            },
-        )
+    result = store.api(
+        "POST",
+        f"/api/projects/{repo}/provision",
+        {
+            "features": list(args.features),
+            "signup_emails": list(args.signup_emails),
+            "signup_open": getattr(args, "signup_open", None),
+            "expected_sha256": args.confirm,
+            "overwrite": args.overwrite,
+            "rotate_auth_secret": args.rotate_auth_secret,
+        },
+    )
     print("\n".join(_format_api_report(result)))
     return 0
 
 
 def run_provision(args: argparse.Namespace, owner: str, token: str, **overrides: Any) -> int:
-    decision_store = overrides.pop("decision_store", None)
     record_store = overrides.pop("record_store", None)
-    decision_id = getattr(args, "decision", None)
-    confirm = getattr(args, "confirm", None)
-    if not args.features and not decision_id:
+    if not args.features:
         parser = getattr(args, "provision_parser", None)
         if parser is not None:
-            parser.error("provide at least one feature or --decision <id>.")
+            parser.error("provide at least one feature.")
         raise SystemExit(2)
     try:
-        if record_store is None and decision_store is None:
-            try:
-                record_store = open_project_record_store()
-            except ConfigStoreError:
-                record_store = None
-        if isinstance(record_store, RemoteProjectRecordStore) and decision_store is None:
-            return _remote_provision(record_store, args, repo=validate_repo_name(args.repo))
-        if decision_id:
-            resolved = _resolve_from_decision(args, decision_store=decision_store)
-            if resolved is None:
-                print(
-                    f"Approved decision {decision_id} has no Resource Plane features to provision; {STAGING_ENV_NAME} unchanged."
-                )
-                return 0
-            features, signup_emails = resolved
-        else:
-            if confirm:
-                raise ProvisionError("--confirm requires --decision.")
-            features, signup_emails = list(args.features), list(args.signup_emails)
+        if record_store is None:
+            record_store = open_project_record_store()
+        repo = validate_repo_name(args.repo)
+        if isinstance(record_store, RemoteProjectRecordStore):
+            return _remote_provision(record_store, args, repo=repo)
+        manifests = ProjectManifestStore(record_store)
+        plan, payload = _confirmed_plan(args, owner=owner, repo=repo, manifests=manifests)
+        features = [f for f in plan.all_features if f in PROVISIONABLE_FEATURES]
+        if not features:
+            print(f"No Resource Plane features to provision for {repo}; {STAGING_ENV_NAME} unchanged.")
+            return 0
+        signup_closed = payload.signup_open is False or (
+            payload.signup_open is None and bool(payload.signup_emails)
+        )
         report = provision_project(
-            args.repo,
+            repo,
             features,
             owner=owner,
             token=token,
-            signup_emails=signup_emails,
-            signup_open=getattr(args, "signup_open", None),
+            signup_emails=list(plan.signup_emails),
+            signup_open=not signup_closed,
             overwrite=args.overwrite,
             rotate_auth_secret=args.rotate_auth_secret,
             store=record_store,
-            manifests=ProjectManifestStore(record_store) if record_store is not None else None,
+            manifests=manifests,
             **overrides,
         )
-    except (
-        ProvisionError,
-        DecisionError,
-        ConfigStoreError,
-        ValueError,
-        RuntimeError,
-    ) as exc:
+    except (ProvisionError, ConfigStoreError, ValueError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     print("\n".join(format_report(report)))

@@ -1,11 +1,10 @@
-"""The guided skill's preview and approve commands, and the remote record client."""
+"""The guided skill's preview command, and the remote record client."""
 
 from __future__ import annotations
 
 import base64
 from types import SimpleNamespace
 
-from sandbox.decisions import DecisionStore
 from sandbox.factory_db import FactoryDatabase
 from sandbox.projects import _adopt_cli
 from sandbox.projects._manifest import ProjectManifestStore
@@ -60,14 +59,10 @@ def test_the_remote_store_prefers_the_launch_scoped_token(monkeypatch):
     assert store.username == "" and store.password == ""
 
 
-def test_preview_and_approve_record_the_same_exact_text(tmp_path, monkeypatch):
+def test_preview_shows_the_exact_text_and_sha256(tmp_path, monkeypatch):
     records = ProjectRecordStore(FactoryDatabase(tmp_path / "factory.db"))
     ProjectManifestStore(records).register("my-app")
-    decision_db = FactoryDatabase(tmp_path / "decisions.db")
-    class FakeStore:
-        database = decision_db
     monkeypatch.setattr(_adopt_cli, "open_project_record_store", lambda: records)
-    monkeypatch.setattr(_adopt_cli, "get_default_store", lambda: FakeStore())
 
     preview_args = SimpleNamespace(
         repo="my-app",
@@ -77,25 +72,12 @@ def test_preview_and_approve_record_the_same_exact_text(tmp_path, monkeypatch):
         json=True,
     )
     assert _adopt_cli.run_preview(preview_args, "example-org", "token") == 0
-    preview = _adopt_cli._local_preview(
+    plan, exact_text, sha, resources = _adopt_cli._local_preview(
         "my-app",
         _adopt_cli._payload(preview_args),
         "example-org",
     )
-    _, exact_text, sha, _ = preview
-
-    approve_args = SimpleNamespace(
-        repo="my-app",
-        features=["database"],
-        signup_emails=[],
-        signup_open=None,
-        sha=sha,
-        pending=False,
-        json=True,
-    )
-    assert _adopt_cli.run_approve(approve_args, "example-org", "token") == 0
-    decisions = DecisionStore(decision_db).list_all(repo="my-app")
-    assert len(decisions) == 1
-    assert decisions[0].state == "approved"
-    assert decisions[0].exact_text == exact_text
-    assert decisions[0].sha256 == sha
+    assert list(plan.all_features) == ["web", "database"]
+    assert "database" in exact_text
+    assert len(sha) == 64
+    assert resources

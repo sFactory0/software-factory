@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
 from typing import Any
 
@@ -10,20 +12,6 @@ from pydantic import BaseModel, Field
 
 from sandbox import host_config
 from sandbox.config_store import ConfigStoreError
-from sandbox.decisions import (
-    DecisionBusyError,
-    DecisionConflictError,
-    DecisionError,
-    DecisionEvidence,
-    DecisionIntegrityError,
-    DecisionNotFoundError,
-    DecisionStateError,
-    DecisionStore,
-    DecisionValidationError,
-    DecisionView,
-    compute_text_sha256,
-    to_decision_view,
-)
 from sandbox.env_store import resolve_gh_org, resolve_gh_token
 from sandbox.projects._adoption import (
     AdoptionPlan,
@@ -132,7 +120,6 @@ class ProjectDetailView(BaseModel):
     repo: str
     features: list[ProjectFeature]
     feature_catalog: list[CatalogFeatureView] = Field(default_factory=list)
-    decisions: list[DecisionView] = Field(default_factory=list)
     integration_apps: list[dict[str, Any]] = Field(default_factory=list)
     provision_readiness: ProvisionReadinessView
     comparison: ComparisonView | None = None
@@ -189,9 +176,8 @@ class AdoptionPreviewView(BaseModel):
     sha256: str
 
 
-class ProjectProvisionPayload(BaseModel):
-    decision_id: str
-    expected_sha256: str | None = None
+class ProjectProvisionPayload(ProjectAdoptionPayload):
+    expected_sha256: str
     overwrite: bool = False
     rotate_auth_secret: bool = False
 
@@ -205,7 +191,6 @@ class ProjectResourceOutcomeView(BaseModel):
 
 class ProjectProvisionView(BaseModel):
     repo: str
-    decision_id: str
     confirmed_features: list[str]
     resource_plane_project: str
     resources: list[ProjectResourceOutcomeView] = Field(default_factory=list)
@@ -215,8 +200,8 @@ class ProjectProvisionView(BaseModel):
     wrote_staging_env: bool
 
 
-class ProjectIntegrationLaunchPayload(BaseModel):
-    decision_id: str
+class ProjectIntegrationLaunchPayload(ProjectAdoptionPayload):
+    expected_sha256: str
     branch: str | None = None
     profile: str | None = None
     sandbox_id: str | None = None
@@ -277,36 +262,6 @@ def probe_provision_readiness() -> ProvisionReadinessView:
     return ProvisionReadinessView(ready=not missing, missing=missing)
 
 
-def adoption_evidence_from_detection(
-    detection: dict[str, Any] | None,
-) -> list[DecisionEvidence]:
-    if not isinstance(detection, dict):
-        return []
-    evidence: list[DecisionEvidence] = []
-    branch = detection.get("default_branch")
-    commit = detection.get("commit")
-    if branch or commit:
-        evidence.append(
-            DecisionEvidence(
-                label=f"Scanned {branch or 'default'}",
-                detail=f"Commit {str(commit or '')[:12]}" if commit else None,
-            )
-        )
-    for svc in detection.get("services") or ():
-        if not isinstance(svc, dict) or not svc.get("feature"):
-            continue
-        libs = ", ".join(str(lib) for lib in (svc.get("libraries") or ()))
-        files = [str(f) for f in (svc.get("files") or ())]
-        preview = ", ".join(files[:3]) + (f" (+{len(files) - 3} more)" if len(files) > 3 else "")
-        evidence.append(
-            DecisionEvidence(
-                label=f"Detected {svc['feature']}",
-                detail=f"{libs} in {preview}" if libs or preview else None,
-            )
-        )
-    return evidence
-
-
 def build_adoption_preview(
     *,
     owner: str,
@@ -329,8 +284,33 @@ def build_adoption_preview(
         detection=payload.detection,
         signup_open=payload.signup_open,
     )
-    sha = compute_text_sha256(exact_text)
+    sha = hashlib.sha256(exact_text.encode("utf-8")).hexdigest()
     resources = planned_resources_summary(plan)
+    return plan, exact_text, sha, resources
+
+
+def verify_adoption_confirmation(
+    *,
+    owner: str,
+    repo: str,
+    manifest_features: dict[str, Any],
+    payload: ProjectAdoptionPayload,
+    expected_sha256: str,
+) -> tuple[AdoptionPlan, str, str, list[dict[str, str]]]:
+    """Recompute the exact adoption text and require the reviewed SHA-256 before acting."""
+    plan, exact_text, sha, resources = build_adoption_preview(
+        owner=owner,
+        repo=repo,
+        manifest_features=manifest_features,
+        payload=payload,
+    )
+    if not hmac.compare_digest(expected_sha256.strip().lower(), sha.lower()):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "The exact adoption text changed; review the confirmation again and use its current sha256."
+            ),
+        )
     return plan, exact_text, sha, resources
 
 
@@ -340,13 +320,9 @@ def catalog_views() -> list[CatalogFeatureView]:
 
 def http_for_project_error(exc: Exception, *, secret_values: tuple[str, ...] = ()) -> HTTPException:
     detail = _scrub(str(exc), secret_values)
-    if isinstance(exc, DecisionNotFoundError):
-        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
-    if isinstance(exc, (DecisionIntegrityError, DecisionStateError, DecisionConflictError)):
-        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
-    if isinstance(exc, (DecisionBusyError, StagingEnvError)):
+    if isinstance(exc, StagingEnvError):
         return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
-    if isinstance(exc, (DecisionValidationError, DecisionError, ProjectManifestError, ValueError)):
+    if isinstance(exc, (ProjectManifestError, ValueError)):
         lowered = detail.lower()
         if "admin token is not saved" in lowered or "missing db-host" in lowered or "staging key is missing" in lowered:
             return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
@@ -372,11 +348,7 @@ def matching_integration_apps(coordinator: Any, repo: str) -> list[dict[str, Any
     out = [
         app.model_dump()
         for app in apps
-        if app.decision_id and app.repo and app.repo.rsplit("/", 1)[-1].casefold() == repo.casefold()
+        if app.adoption_sha256 and app.repo and app.repo.rsplit("/", 1)[-1].casefold() == repo.casefold()
     ]
     out.sort(key=lambda item: item.get("created_at", ""), reverse=True)
     return out
-
-
-def decision_views_for_repo(decisions: DecisionStore, repo: str) -> list[DecisionView]:
-    return [to_decision_view(item) for item in decisions.list_all(repo=repo)]

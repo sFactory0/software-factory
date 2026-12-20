@@ -17,7 +17,6 @@ CONTRACT_PATHS = (
     "/api/snapshots",
     "/api/quotas",
     "/api/github/repos",
-    "/api/decisions",
     "/api/projects",
 )
 

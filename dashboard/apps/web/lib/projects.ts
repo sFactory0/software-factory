@@ -1,7 +1,7 @@
 import {
   AdoptionPreviewSchema,
   AdoptProjectSkillSchema,
-  DecisionSchema,
+  ComparisonProposalPreviewSchema,
   LaunchAcceptedResponseSchema,
   ProjectDetailSchema,
   ProjectDetectionSchema,
@@ -12,7 +12,7 @@ import {
   ProjectWorkflowSchema,
   type AdoptionPreview,
   type AdoptProjectSkill,
-  type Decision,
+  type ComparisonProposalPreview,
   type LaunchAcceptedResponse,
   type Project,
   type ProjectDetail,
@@ -22,6 +22,15 @@ import {
   type ProjectWorkflow,
 } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
+
+/** One reviewed adoption selection held only by the Projects page session. */
+export interface ConfirmedAdoption {
+  features: string[];
+  signup_emails: string[];
+  signup_open: boolean;
+  detection: ProjectDetection | null;
+  sha256: string;
+}
 
 /** The declared Project Adoption Workflow that the page and the skill both follow. */
 export async function fetchProjectWorkflow(signal?: AbortSignal): Promise<ProjectWorkflow> {
@@ -37,24 +46,16 @@ export async function fetchAdoptProjectSkill(signal?: AbortSignal): Promise<Adop
   return AdoptProjectSkillSchema.parse(await response.json());
 }
 
-export async function createAbsorptionProposalDecision(repo: string, proposalId: string): Promise<Decision> {
-  const response = await fetch("/api/decisions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind: "absorption-proposal", repo, proposal_id: proposalId }),
-  });
+export async function previewAbsorptionProposalFile(
+  repo: string,
+  proposalId: string,
+): Promise<ComparisonProposalPreview> {
+  const response = await fetch(
+    `/api/projects/${encodeURIComponent(repo)}/comparison/${encodeURIComponent(proposalId)}/preview`,
+    { method: "POST" },
+  );
   if (!response.ok) throw new Error((await extractApiError(response)).message);
-  return DecisionSchema.parse(await response.json());
-}
-
-export async function approveAbsorptionDecision(decisionId: string, expectedSha256: string): Promise<Decision> {
-  const response = await fetch(`/api/decisions/${encodeURIComponent(decisionId)}/answer`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ decision: "approved", expected_sha256: expectedSha256 }),
-  });
-  if (!response.ok) throw new Error((await extractApiError(response)).message);
-  return DecisionSchema.parse(await response.json());
+  return ComparisonProposalPreviewSchema.parse(await response.json());
 }
 
 export async function declineProjectComparisonProposal(
@@ -76,7 +77,6 @@ export async function declineProjectComparisonProposal(
 export async function fileProjectComparisonProposal(
   repo: string,
   proposalId: string,
-  decisionId: string,
   expectedSha256: string,
 ): Promise<{ issue_url: string; recorded: boolean }> {
   const response = await fetch(
@@ -84,7 +84,7 @@ export async function fileProjectComparisonProposal(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision_id: decisionId, confirm: expectedSha256 }),
+      body: JSON.stringify({ confirm: expectedSha256 }),
     },
   );
   if (!response.ok) throw new Error((await extractApiError(response)).message);
@@ -101,7 +101,7 @@ export async function importProjectRecords(): Promise<{
   return (await response.json()) as { imported: number; skipped: number; conflicts: string[] };
 }
 
-/** The connected Factory Projects as the Factory Backend serves them (`GET /api/projects`, ADR 0158). */
+/** The connected Factory Projects as the Factory Backend serves them (`GET /api/projects`). */
 export async function fetchProjects(signal?: AbortSignal): Promise<Project[]> {
   const response = await fetch("/api/projects", { cache: "no-store", signal });
   if (!response.ok) throw new Error((await extractApiError(response)).message);
@@ -154,7 +154,7 @@ export async function previewProjectAdoption(
     detection?: ProjectDetection | null;
   },
 ): Promise<AdoptionPreview> {
-  const response = await fetch(`/api/projects/${encodeURIComponent(repo)}/decisions/preview`, {
+  const response = await fetch(`/api/projects/${encodeURIComponent(repo)}/adoption/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -163,30 +163,14 @@ export async function previewProjectAdoption(
   return AdoptionPreviewSchema.parse(await response.json());
 }
 
-export async function createProjectDecision(
+export async function provisionProject(
   repo: string,
   payload: {
     features: string[];
     signup_emails?: string[];
     signup_open?: boolean;
-    title?: string;
     detection?: ProjectDetection | null;
-  },
-): Promise<Decision> {
-  const response = await fetch(`/api/projects/${encodeURIComponent(repo)}/decisions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) throw new Error((await extractApiError(response)).message);
-  return DecisionSchema.parse(await response.json());
-}
-
-export async function provisionProject(
-  repo: string,
-  payload: {
-    decision_id: string;
-    expected_sha256?: string;
+    expected_sha256: string;
     overwrite?: boolean;
     rotate_auth_secret?: boolean;
   },
@@ -203,7 +187,11 @@ export async function provisionProject(
 export async function launchProjectIntegration(
   repo: string,
   payload: {
-    decision_id: string;
+    features: string[];
+    signup_emails?: string[];
+    signup_open?: boolean;
+    detection?: ProjectDetection | null;
+    expected_sha256: string;
     branch?: string;
     profile?: string;
     sandbox_id?: string;

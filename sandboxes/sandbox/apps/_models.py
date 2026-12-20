@@ -100,9 +100,10 @@ class CreateAppPayload(BaseModel):
     xfce: bool = False
     xfce_port: int = DEFAULT_XFCE_PORT
     xfce_password: str | None = None
+    pipeline: bool = False
     profile: str | None = None
     sandbox_id: str | None = None
-    decision_id: str | None = None
+    adoption_sha256: str | None = None
     provider: str = Field(default_factory=lambda: _default_builder_entry()["provider"])
     model: str = Field(default_factory=lambda: _default_builder_entry()["model"])
     thought_level: str | None = None
@@ -200,7 +201,7 @@ class FactoryAppRecord(BaseModel):
     database_name: str | None = None
     dev_port: int | None = None
     requested_sandbox_id: str | None = None
-    decision_id: str | None = None
+    adoption_sha256: str | None = None
     last_error: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
@@ -361,7 +362,7 @@ def build_factory_app_record(
         xfce_password=payload.xfce_password,
         profile=profile,
         requested_sandbox_id=payload.sandbox_id,
-        decision_id=payload.decision_id,
+        adoption_sha256=payload.adoption_sha256,
         provider=provider,
         model=model,
         thought_level=thought_level,

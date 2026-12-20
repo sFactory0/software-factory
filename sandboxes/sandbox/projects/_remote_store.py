@@ -1,7 +1,7 @@
 """The Factory Backend Project Record API client, used by the CLI from a Development Sandbox.
 
 The host owns the records in `factory.db`. This client keeps the same read/write/list contract as the
-Project Store, so the existing manifest, comparison, decision, and environment stores work unchanged.
+Project Store, so the existing manifest, comparison, and environment stores work unchanged.
 """
 
 from __future__ import annotations

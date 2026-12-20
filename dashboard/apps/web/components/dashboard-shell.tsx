@@ -8,7 +8,6 @@ import {
   Gauge,
   BookOpen,
   Check,
-  CheckSquare,
   ChevronDown,
   Database,
   Image as ImageIcon,
@@ -31,7 +30,7 @@ import { useInstanceRole } from "@/components/instance-role";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { QuotaIndicator } from "@/components/quota-indicator";
 import { SearchQueryProvider, useSearchQuery } from "@/components/search-query";
-import { useDecisions, useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
+import { useInventory, useModalProfile, useScratchpadNotes } from "@/hooks/use-dashboard";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useFactoryVersions } from "@/hooks/use-factory-versions";
 import { windowBrowser } from "@/lib/dashboard/browser";
@@ -94,7 +93,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const { version, dashboardCommit } = useFactoryVersions();
   const { openFreshLaunch } = useDialogs();
   const { autoRefresh, setAutoRefresh, apps, sandboxes, snapshots } = useInventory();
-  const { decisions } = useDecisions();
   const { selected: selectedProfile, select: selectProfile, profiles } = useModalProfile();
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -155,13 +153,11 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const runningCount = sandboxes.filter((s) => s.running).length;
   const scratchpadCount =
     scratchpadCatalog.raw?.length ?? 0;
-  const pendingDecisionCount = decisions.filter((item) => item.state === "pending").length;
 
   const navItems = [
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/usage", label: "Usage", count: null, Icon: TrendingUp, id: "nav-tab-usage" },
     { href: "/projects", label: "Projects", count: null, Icon: Layers, id: "nav-tab-projects" },
-    { href: "/decisions", label: "Decisions", count: pendingDecisionCount, Icon: CheckSquare, id: "nav-tab-decisions" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {
       href: "/sandboxes",
@@ -565,9 +561,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                       } ${
                         active
                           ? "bg-on-primary/20 text-on-primary"
-                          : href === "/decisions" && count > 0
-                            ? "bg-warning/20 text-warning font-semibold"
-                            : "bg-surface-card text-muted"
+                          : "bg-surface-card text-muted"
                       }`}
                     >
                       {count}
