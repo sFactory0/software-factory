@@ -340,11 +340,11 @@ entries:
   - id: automation-worker
     name: Automation worker
     kind: worker
-    summary: "Docker-owning scheduler container that runs queued Automation Runs and Issue Verification Sessions in automation containers on the Live and Staging Factory stacks, transferring committed-changes-only publication bundles and safe metadata to host run artifacts."
-    code: ["sandboxes/sandbox/automation_runtime/_worker.py", "sandboxes/sandbox/automations/_bundle.py", "sandboxes/Dockerfile"]
+    summary: "Docker-owning scheduler container that runs queued Automation Runs and Issue Verification Sessions in automation containers on the Live and Staging Factory stacks, transfers committed-changes-only publication bundles and safe metadata to host run artifacts, persists survival flags, verifies Resume artifacts, and rebuilds checkouts for explicit Restart."
+    code: ["sandboxes/sandbox/automation_runtime/_worker.py", "sandboxes/sandbox/automation_runtime/_restart.py", "sandboxes/sandbox/automations/_bundle.py", "sandboxes/sandbox/automations/_recovery.py", "sandboxes/sandbox/automations/_resume.py", "sandboxes/Dockerfile"]
     docs: ["docs/guides/issue-workspace.md", "docs/guides/control-plane.md", "docs/guides/deployment-backend.md"]
     adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
-    terms: ["Automation Run", "Automation Execution Location", "Automation Run Artifact Bundle", "Issue Verification Session"]
+    terms: ["Automation Run", "Automation Execution Location", "Automation Run Artifact Bundle", "Automation Run Recovery", "Issue Verification Session"]
     related: ["automation-runtime-container", "live-factory-stack", "staging-factory-stack"]
 
   - id: testing-worker

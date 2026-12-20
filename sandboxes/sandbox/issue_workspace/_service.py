@@ -26,9 +26,15 @@ from ._models import (
     IssueVersion,
     SessionConflict,
     SessionProgress,
+    SessionNotFound,
     VerificationSession,
+    now_iso,
 )
 from ._store import BLOCKING_STATES, IssueWorkspaceStore
+
+_RESTARTABLE_STATES = frozenset(
+    {"ready", "failed", "needs_decision", "quota_blocked", "cancelled"}
+)
 
 
 class IssueWorkspaceService:
@@ -110,6 +116,92 @@ class IssueWorkspaceService:
         )
         saved, _created = self.store.create_or_active(session)
         return saved
+
+    def _can_restore_baseline(self, session: VerificationSession) -> bool:
+        baseline = session.baseline
+        if baseline is None or not baseline.commit:
+            return False
+        try:
+            adapter = self._baseline_factory(self.store.db_path.parent)
+            checker = getattr(adapter, "can_restore", None)
+            if not callable(checker):
+                return False
+            return bool(checker(session.repo, baseline.commit))
+        except Exception:
+            return False
+
+    def restart_session(self, session_id: str) -> VerificationSession:
+        """Restart in the same session when host artifacts rebuild the baseline, else a new one."""
+        if self.store is None:
+            raise IssueUnavailable("Issue verification storage is not configured.")
+        session = self.store.require(session_id)
+        if session.state not in _RESTARTABLE_STATES or session.state in BLOCKING_STATES:
+            raise SessionConflict(
+                "The verification session is active or already linked to completed "
+                "work; it cannot be restarted in this state"
+            )
+        if self._can_restore_baseline(session):
+            updated = self.store.update_session(
+                session.id,
+                state="queued",
+                restart_pending=True,
+                restarted_at=now_iso(),
+                thread_id=None,
+                container_id=None,
+                workspace_path=None,
+                project_id=None,
+                continue_pending=False,
+                pending_round=None,
+                pending_question_id=None,
+                remaining_seconds=None,
+                deadline_at=None,
+                finished_at=None,
+                claimed_at=None,
+                error=None,
+                failure_stage=None,
+                checkout_survived=False,
+                conversation_survived=False,
+            )
+            return self.session(updated.id)
+        self.store.update_session(
+            session.id,
+            checkout_survived=False,
+            conversation_survived=False,
+            abandoned_at=session.abandoned_at or now_iso(),
+        )
+        if self.github is None:
+            raise IssueUnavailable("GitHub issue access is not configured.")
+        detail = read_issue_detail(self.github, session.repo, session.number)
+        previous = session.id
+        replacement = VerificationSession(
+            id=uuid.uuid4().hex,
+            repo=detail.repo,
+            number=detail.number,
+            state="queued",
+            issue_version=IssueVersion(
+                title=detail.title,
+                body=detail.body,
+                labels=detail.labels,
+                fingerprint=detail.fingerprint,
+                updated_at=detail.updated_at,
+            ),
+            model=session.model,
+            previous_session_id=previous,
+            history_lost=True,
+            error=(
+                f"Previous verification history (session {previous}) was lost and "
+                "could not be rebuilt from host artifacts; started a new session "
+                "without its rounds or findings."
+            ),
+            checkout_survived=False,
+            conversation_survived=False,
+        )
+        saved, created = self.store.create_or_active(replacement)
+        if not created:
+            raise SessionConflict(
+                "Another verification session is active; no new session was created"
+            )
+        return self.session(saved.id)
 
     def active_session(self, raw_repo: str, number: int) -> VerificationSession | None:
         """Return the latest saved session for the Issue, including ready history."""

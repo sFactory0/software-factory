@@ -207,6 +207,11 @@ def create_router(
         dashboard(request)
         return invoke(lambda: service().resume(run_id))
 
+    @router.post("/api/automation-runs/{run_id}/restart")
+    def restart_run(request: Request, run_id: str):
+        dashboard(request)
+        return invoke(lambda: service().restart(run_id))
+
     @router.post("/api/automations/credentials")
     def issue_credential(request: Request, body: CredentialBody):
         dashboard(request)

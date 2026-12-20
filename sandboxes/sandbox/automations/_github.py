@@ -330,6 +330,14 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
         repo, _ = self._repo(task)
         return self._reconcile_run_pr(repo, task.id, run.publication_id or run.id, run.issue)
 
+    def restart_checkout(self, task, destination, *, base_commit, branch, artifact=None):
+        """Rebuild host checkout from the preserved bundle or recorded base for Restart."""
+        from ._checkout import rebuild_checkout
+
+        return rebuild_checkout(
+            self, task, destination, base_commit=base_commit, branch=branch, artifact=artifact
+        )
+
     def prepare_publication(self, run, artifact, base_commit, summary, verification, *, guard=lambda: None) -> dict[str, Any]:
         """Validate the host-side bundle artifact, import its commits, then publish safely."""
         task = self.automation_store.get_run_snapshot(run.id)

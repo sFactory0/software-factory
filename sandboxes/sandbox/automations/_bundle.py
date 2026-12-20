@@ -272,6 +272,93 @@ def collect_bundle(container, root_dir, run, base: str) -> BundleArtifact:
         return BundleArtifact(bundle_path, run_id, base, head, size, digest)
 
 
+def host_artifact_paths(root_dir, run_id: str) -> tuple[Path, Path, Path]:
+    directory = artifact_directory(root_dir, run_id)
+    return directory, directory / BUNDLE_FILENAME, directory / METADATA_FILENAME
+
+
+def load_artifact(root_dir, run_id: str, run, base_commit: str | None = None) -> BundleArtifact | None:
+    """Load and validate a preserved host bundle, or return None when none was recorded."""
+    directory, bundle_path, metadata_path = host_artifact_paths(root_dir, run_id)
+    if not bundle_path.exists() and not metadata_path.exists():
+        return None
+    if (
+        bundle_path.is_symlink()
+        or metadata_path.is_symlink()
+        or not bundle_path.is_file()
+        or not metadata_path.is_file()
+    ):
+        raise InvalidBundleError("Automation bundle artifact or metadata is unavailable")
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        raise InvalidBundleError("Automation bundle metadata is invalid") from None
+    if not isinstance(metadata, dict):
+        raise InvalidBundleError("Automation bundle metadata is invalid")
+    bundle_run_id = metadata.get("run_id")
+    if bundle_run_id != run_id:
+        raise InvalidBundleError("Automation bundle metadata does not match its run identity")
+    base = metadata.get("base_commit")
+    head = metadata.get("head_commit")
+    size = metadata.get("size_bytes")
+    digest = metadata.get("sha256")
+    if not isinstance(size, int) or not isinstance(digest, str):
+        raise InvalidBundleError("Automation bundle metadata is invalid")
+    artifact = BundleArtifact(Path(bundle_path), run_id, base, head, size, digest)
+    return validate_artifact(artifact, run, base_commit)
+
+
+def host_artifact_base(root_dir, run_id: str) -> str | None:
+    try:
+        directory = artifact_directory(root_dir, run_id)
+    except InvalidBundleError:
+        return None
+    metadata_path = directory / METADATA_FILENAME
+    if metadata_path.is_symlink() or not metadata_path.is_file():
+        return None
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("schema") != 1
+        or metadata.get("run_id") != run_id
+    ):
+        return None
+    base = metadata.get("base_commit")
+    return base if isinstance(base, str) and COMMIT_RE.fullmatch(base) else None
+
+
+def host_artifact_reference(root_dir, run_id: str) -> tuple[str | None, str | None]:
+    """Return only the recorded bundle path/head for UI and recovery facts; validation happens on use."""
+    try:
+        directory = artifact_directory(root_dir, run_id)
+    except InvalidBundleError:
+        return None, None
+    bundle_path, metadata_path = directory / BUNDLE_FILENAME, directory / METADATA_FILENAME
+    if (
+        bundle_path.is_symlink()
+        or metadata_path.is_symlink()
+        or not bundle_path.is_file()
+        or not metadata_path.is_file()
+    ):
+        return None, None
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None, None
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("schema") != 1
+        or metadata.get("run_id") != run_id
+        or metadata.get("bundle") != BUNDLE_FILENAME
+        or not COMMIT_RE.fullmatch(str(metadata.get("head_commit") or ""))
+    ):
+        return None, None
+    return str(bundle_path), metadata["head_commit"]
+
+
 def validate_artifact(artifact, run, base_commit: str | None = None) -> BundleArtifact:
     """Reject any publication that is not backed by its validated host-side artifact."""
     if not isinstance(artifact, BundleArtifact):

@@ -25,13 +25,16 @@ import {
 import { SignInSelect } from "@/components/sign-ins/sign-in-select";
 import { choiceOf, signInIdOf } from "@/lib/sign-ins/selection";
 import {
+  canRestartRun,
   canResumePublication,
+  canResumeRun,
   implementationQuestions,
   implementationReady,
   implementationStage,
   implementationStages,
   isImplementationRunActive,
   planSubtasks,
+  runSurvivalLabel,
   type ImplementationPendingInput,
   type ImplementationRun,
   type SessionProgress,
@@ -426,7 +429,63 @@ function runErrorHeading(status: string | null | undefined) {
   if (status === "quota_blocked") return "Quota blocked";
   if (status === "cancelled") return "Implementation cancelled";
   if (status === "partial") return "Partial completion";
+  if (status === "interrupted") return "Implementation interrupted";
   return "Implementation failed";
+}
+
+function RunRecoveryNotice({ run }: { run: ImplementationRun | null }) {
+  if (!run) return null;
+  const hasFacts =
+    run.status === "interrupted" ||
+    run.checkout_survived !== null &&
+      run.checkout_survived !== undefined ||
+    run.conversation_survived !== null &&
+      run.conversation_survived !== undefined ||
+    Boolean(run.artifact_path) ||
+    Boolean(run.abandoned_at) ||
+    Boolean(run.restart_of);
+  if (!hasFacts) return null;
+  return (
+    <div
+      role="status"
+      aria-label="Run recovery"
+      className="space-y-1 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs"
+    >
+      <p className="text-sm font-semibold">Runtime survival and recovery</p>
+      {(run.checkout_survived !== null &&
+        run.checkout_survived !== undefined) ||
+      (run.conversation_survived !== null &&
+        run.conversation_survived !== undefined) ? (
+        <p>
+          Checkout: {runSurvivalLabel(run.checkout_survived)} · T3 conversation:{" "}
+          {runSurvivalLabel(run.conversation_survived)}
+        </p>
+      ) : null}
+      {run.execution_location === "sandbox" && (
+        <p>
+          Sandbox execution: {run.sandbox_name || run.sandbox_id || "unrecorded"}
+          {run.sandbox_profile ? ` (${run.sandbox_profile})` : ""}
+        </p>
+      )}
+      {run.artifact_path && (
+        <p className="break-all">
+          Preserved host bundle: <code className="font-mono">{run.artifact_path}</code>
+        </p>
+      )}
+      {run.restart_of && (
+        <p>
+          Restarted from run <code className="font-mono">{run.restart_of}</code>;
+          publication identity and receipts are preserved.
+        </p>
+      )}
+      {run.abandoned_at && (
+        <p>
+          Automation-owned runtime resources were marked abandoned; host artifacts
+          were retained.
+        </p>
+      )}
+    </div>
+  );
 }
 
 function commentLabel(
@@ -446,16 +505,24 @@ function ImplementationProgress({
   implementationError,
   answering,
   resuming,
+  resumingRun,
+  restartingRun,
   onAnswer,
   onResume,
+  onResumeRun,
+  onRestartRun,
 }: {
   progress: SessionProgress;
   progressError: string;
   implementationError: string;
   answering: boolean;
   resuming: boolean;
+  resumingRun: boolean;
+  restartingRun: boolean;
   onAnswer: (requestId: string, answers: Record<string, string>) => void;
   onResume: (runId: string) => void;
+  onResumeRun: (runId: string) => void;
+  onRestartRun: (runId: string) => void;
 }) {
   const run = progress.run;
   const session = progress.session;
@@ -529,6 +596,8 @@ function ImplementationProgress({
           <p className="mt-1">{run.error}</p>
         </div>
       )}
+
+      <RunRecoveryNotice run={run} />
 
       {run?.summary && <p className="text-sm leading-6">{run.summary}</p>}
 
@@ -667,6 +736,48 @@ function ImplementationProgress({
             implementation or creates another pull request or comment.
           </p>
         )}
+        {run && (canResumeRun(run) || canRestartRun(run)) && (
+          <div
+            aria-label="Run recovery controls"
+            className="mt-2 space-y-2 rounded-xl border border-hairline bg-canvas p-3"
+          >
+            <h3 className="font-semibold">Recovery</h3>
+            <div className="flex flex-wrap gap-2">
+              {canResumeRun(run) && !canResumePublication(run) && (
+                <button
+                  type="button"
+                  className={button}
+                  disabled={resumingRun || restartingRun}
+                  onClick={() => onResumeRun(run.id)}
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${resumingRun ? "animate-spin" : ""}`}
+                  />
+                  {resumingRun ? "Resuming…" : "Resume"}
+                </button>
+              )}
+              {canRestartRun(run) && (
+                <button
+                  type="button"
+                  className={button}
+                  disabled={restartingRun || resumingRun}
+                  onClick={() => onRestartRun(run.id)}
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${restartingRun ? "animate-spin" : ""}`}
+                  />
+                  {restartingRun ? "Restarting…" : "Restart"}
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-muted">
+              Resume verifies the sandbox identity, automation checkout, and T3
+              thread before continuing. Restart rebuilds the checkout from the
+              preserved host bundle or recorded base while keeping publication
+              identity, receipts, and idempotent publication.
+            </p>
+          </div>
+        )}
       </section>
 
       {run && isImplementationRunActive(run) && (
@@ -711,6 +822,8 @@ export default function IssueImplementationPanel({
         implementationError={workspace.implementationError}
         answering={workspace.implementationAnswering}
         resuming={workspace.resumingPublication}
+        resumingRun={workspace.resumingRun}
+        restartingRun={workspace.restartingRun}
         onAnswer={(requestId, answers) => {
           const runId = visibleProgress?.run?.id;
           if (runId) {
@@ -718,6 +831,8 @@ export default function IssueImplementationPanel({
           }
         }}
         onResume={(runId) => void workspace.resumePublication(runId)}
+        onResumeRun={(runId) => void workspace.resumeRun(runId)}
+        onRestartRun={(runId) => void workspace.restartRun(runId)}
       />
     );
   }

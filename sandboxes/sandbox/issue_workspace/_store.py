@@ -176,7 +176,7 @@ class IssueWorkspaceStore(ActionReceiptMixin):
                         "state": "preparing",
                         "claimed_at": now.isoformat(),
                         "deadline_at": deadline.isoformat(),
-                        "error": None,
+                        "error": session.error if session.history_lost else None,
                         "failure_stage": None,
                         "updated_at": now_iso(),
                     }
@@ -442,7 +442,7 @@ class IssueWorkspaceStore(ActionReceiptMixin):
                         "claimed_at": None,
                         "deadline_at": None,
                         "remaining_seconds": self._remaining_seconds(session),
-                        "error": None,
+                        "error": session.error if session.history_lost else None,
                         "failure_stage": None,
                         "updated_at": now_iso(),
                     }

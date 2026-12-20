@@ -10,6 +10,8 @@ import re
 from typing import Any, Literal, get_args
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from ._survival import ExecutionRecoveryFields
+
 Provider = Literal["codex", "claude", "antigravity", "opencode"]
 RunStatus = Literal[
     "queued",
@@ -440,11 +442,11 @@ class IssueSnapshot(BaseModel):
     pr_url: str | None = None
 
 
-class Run(BaseModel):
+class Run(ExecutionRecoveryFields):
     id: str
     task_id: str
     task_revision: int
-    source: Literal["scheduled", "manual", "resume"]
+    source: Literal["scheduled", "manual", "resume", "restart"]
     status: RunStatus = "queued"
     issue: IssueSnapshot | None = None
     # An Issue Verification Session may authorize one implementation run explicitly.
@@ -481,6 +483,7 @@ class Run(BaseModel):
     comment_state: str | None = None
     failed_stage: str | None = None
     resume_of: str | None = None
+    restart_of: str | None = None
     # Normalized T3 shell projection for the run canvas. Kept out of list responses.
     orchestration: dict[str, Any] | None = None
 

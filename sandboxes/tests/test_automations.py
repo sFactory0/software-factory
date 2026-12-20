@@ -237,6 +237,9 @@ def test_fenced_host_wide_lease_and_resume_terminals(tmp_path):
         store.update_run(first.id, fence=fence, status="completed")
     with pytest.raises(AutomationConflict, match="expired"):
         store.assert_fence(first.id, fence)
+    from sandbox.automations._recovery import RecoveryInspection
+
+    svc.recovery_verifier = lambda _run: RecoveryInspection(True, True, True)
     assert svc.resume(first.id).resume_of == first.id
     with pytest.raises(ValueError, match="cannot be resumed"):
         svc.resume(other.id)

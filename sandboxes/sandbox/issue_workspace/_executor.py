@@ -15,7 +15,6 @@ from sandbox.automation_runtime._docker import DockerError, RunContainer
 from sandbox.automation_runtime._images import ImageChecker
 from sandbox.automation_runtime._outcome import RuntimeProtocolError, inspect_attempt
 from sandbox.automation_runtime._state import (
-    request_id,
     save_meta,
     stage_task_inputs,
 )
@@ -28,16 +27,19 @@ from ._runtime import (
     Stopped,
     baseline_for,
     bootstrap,
+    continuation_message,
     deadline,
     discard,
     image_for,
     quiesce,
     remaining,
+    reply_to_operator,
+    reset_verification_runtime,
+    restart_baseline,
+    runtime_survival,
     stage_credentials,
 )
 from ._verification import (
-    build_answers_prompt,
-    build_operator_prompt,
     build_prompt,
     parse_result,
     verification_task,
@@ -81,25 +83,51 @@ class VerificationExecutor:
         context = None
         cleaned = False
         phase = "preparation"
-        recovering = bool(
+        restarting = bool(getattr(session, "restart_pending", False))
+        recovering = False if restarting else bool(
             session.thread_id or session.baseline is not None or session.image_digest
         )
         try:
             self._check(session, fence)
             task = verification_task(session)
+            if restarting:
+                if session.baseline is None:
+                    raise Stopped(
+                        "failed",
+                        "The saved verification session has no recorded baseline; start a new verification session",
+                        "preparation",
+                    )
+                reset_verification_runtime(container)
+                session = self._persist(
+                    session,
+                    fence,
+                    restart_pending=False,
+                    restarted_at=session.restarted_at or now_iso(),
+                    thread_id=None,
+                    container_id=None,
+                    workspace_path=None,
+                    project_id=None,
+                    continue_pending=False,
+                    pending_round=None,
+                    pending_question_id=None,
+                    error=session.error if session.history_lost else None,
+                    failure_stage=None,
+                    checkout_survived=False,
+                    conversation_survived=False,
+                )
             if session.thread_id:
                 # A restart, answer submission, or operator question reconnects to
                 # the existing thread. It never re-clones or resets the baseline.
                 if not session.image_digest:
                     raise Stopped(
                         "failed",
-                        "The saved verification runtime has no prepared image; start a new verification session",
+                        "The saved verification runtime has no prepared image; Restart to rebuild or start a new verification session",
                         "preparation",
                     )
                 if session.baseline is None or not any(container.workspace.iterdir()):
                     raise Stopped(
                         "needs_decision",
-                        "The saved verification workspace is unavailable; choose Verify again to start a new session",
+                        "The saved verification workspace is unavailable; Restart rebuilds it from the recorded main commit or starts an honest new session",
                         "preparation",
                     )
                 context, selection = self._credentials(
@@ -116,7 +144,7 @@ class VerificationExecutor:
                 project = ensure_project(container)
                 thread_id = session.thread_id
                 if session.continue_pending:
-                    message_id, prompt = self._continuation_message(session)
+                    message_id, prompt = continuation_message(session)
                     t3_run = continue_thread(
                         container,
                         thread_id,
@@ -140,13 +168,26 @@ class VerificationExecutor:
                 )
             else:
                 image = self._image(session, task)
-                baseline = self._baseline(session, container, image, fence)
+                if restarting:
+                    baseline = restart_baseline(
+                        self.baseline_factory,
+                        self.factory_store.root_dir,
+                        session,
+                        container,
+                    )
+                else:
+                    baseline = self._baseline(session, container, image, fence)
                 session = self._persist(
                     session,
                     fence,
                     state="preparing",
                     image_digest=image,
                     baseline=baseline,
+                    **(
+                        {"checkout_survived": True, "conversation_survived": False}
+                        if restarting
+                        else {}
+                    ),
                 )
                 session = session.model_copy(update={"baseline": baseline})
                 container.make_accessible()
@@ -183,6 +224,11 @@ class VerificationExecutor:
                     workspace_path=str(container.workspace),
                     project_id=project,
                     continue_pending=False,
+                    **(
+                        {"conversation_survived": session.conversation_survived}
+                        if restarting
+                        else {}
+                    ),
                 )
             projection = self._wait(session, fence, container, thread_id, t3_run)
             updates, cleaned = self._settle(
@@ -197,6 +243,7 @@ class VerificationExecutor:
                 session,
                 fence,
                 stop.state,
+                container=container,
                 error=stop.detail,
                 failure_stage=stop.stage,
                 deadline_at=None,
@@ -207,6 +254,7 @@ class VerificationExecutor:
                 session,
                 fence,
                 "failed",
+                container=container,
                 failure_stage=error.stage,
                 error=error.detail,
                 deadline_at=None,
@@ -217,6 +265,7 @@ class VerificationExecutor:
                 session,
                 fence,
                 "failed",
+                container=container,
                 failure_stage=phase,
                 error=f"Verification runtime failed: {type(error).__name__}: {error}"[
                     :2000
@@ -276,45 +325,6 @@ class VerificationExecutor:
             self._save_meta,
         )
 
-    def _continuation_message(self, session: VerificationSession):
-        if session.pending_question_id:
-            question = next(
-                (
-                    item
-                    for item in session.operator_questions
-                    if item.id == session.pending_question_id
-                ),
-                None,
-            )
-            if question is None:
-                raise FailedDuring(
-                    "execution", "The queued operator question disappeared"
-                )
-            return (
-                request_id(session.id, 0, f"question:{question.id}"),
-                build_operator_prompt(session, question),
-            )
-        if session.pending_round is not None:
-            answered = next(
-                (
-                    item
-                    for item in session.rounds
-                    if item.index == session.pending_round
-                ),
-                None,
-            )
-            if answered is None:
-                raise FailedDuring(
-                    "execution", "The queued verification round disappeared"
-                )
-            return (
-                request_id(session.id, 0, f"answers:{answered.index}"),
-                build_answers_prompt(session, answered),
-            )
-        raise FailedDuring(
-            "execution", "The verification continuation has no queued message"
-        )
-
     def _settle(self, session, fence, container, context, projection, t3_run):
         outcome = inspect_attempt(projection, t3_run)
         if outcome.quota_exhausted:
@@ -324,6 +334,7 @@ class VerificationExecutor:
                     session,
                     fence,
                     "quota_blocked",
+                    container=container,
                     error="The selected Provider quota was exhausted; no model was substituted",
                     deadline_at=None,
                     remaining_seconds=self._remaining(session),
@@ -337,6 +348,7 @@ class VerificationExecutor:
                     session,
                     fence,
                     "cancelled",
+                    container=container,
                     error="Verification was cancelled",
                     deadline_at=None,
                 ),
@@ -349,6 +361,7 @@ class VerificationExecutor:
                     session,
                     fence,
                     "failed",
+                    container=container,
                     failure_stage="execution",
                     error="The verification attempt did not complete successfully",
                     deadline_at=None,
@@ -365,13 +378,14 @@ class VerificationExecutor:
                     session,
                     fence,
                     "failed",
+                    container=container,
                     failure_stage="execution",
                     error=str(error),
                     deadline_at=None,
                 ),
                 True,
             )
-        answered = self._reply_to_operator(session, findings)
+        answered = reply_to_operator(session, findings)
         seconds = self._remaining(session)
         if findings.questions:
             opened = VerificationRound(
@@ -387,6 +401,7 @@ class VerificationExecutor:
                     session,
                     fence,
                     "awaiting_answers",
+                    container=container,
                     findings=findings,
                     rounds=[*session.rounds, opened],
                     operator_questions=answered,
@@ -406,6 +421,7 @@ class VerificationExecutor:
                 session,
                 fence,
                 "ready",
+                container=container,
                 findings=findings,
                 operator_questions=answered,
                 verified_at=now_iso(),
@@ -417,23 +433,6 @@ class VerificationExecutor:
             ),
             True,
         )
-
-    @staticmethod
-    def _reply_to_operator(session, findings):
-        if not session.pending_question_id:
-            return session.operator_questions
-        return [
-            item.model_copy(
-                update={
-                    "state": "answered",
-                    "reply": findings.summary,
-                    "answered_at": now_iso(),
-                }
-            )
-            if item.id == session.pending_question_id
-            else item
-            for item in session.operator_questions
-        ]
 
     def _wait(self, session, fence, container, thread_id, t3_run):
         while True:
@@ -462,9 +461,12 @@ class VerificationExecutor:
     def _persist(self, session, fence, **updates):
         return self.store.update_session(session.id, fence=fence, **updates)
 
-    def _finish(self, session, fence, state, **updates):
+    def _finish(self, session, fence, state, *, container=None, **updates):
         if state in {"ready", "failed", "cancelled"}:
             updates.setdefault("finished_at", now_iso())
+        if container is not None:
+            for key, value in runtime_survival(container, session).items():
+                updates.setdefault(key, value)
         self.store.update_session(session.id, fence=fence, state=state, **updates)
         return {"state": state, **updates}
 

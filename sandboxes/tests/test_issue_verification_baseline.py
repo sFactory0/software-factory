@@ -96,6 +96,32 @@ def test_later_preparation_fetches_moved_main_and_records_that_commit(tmp_path):
     assert git("rev-parse", "refs/heads/main", cwd=cache) == second
 
 
+def test_can_restore_and_restore_rebuild_the_exact_recorded_baseline(tmp_path):
+    remote, work, first = remote_with_main(tmp_path)
+    adapter = baseline_for(tmp_path, remote)
+    first_checkout = tmp_path / "session-one"
+    first_checkout.mkdir()
+    assert adapter.prepare("acme/widgets", first_checkout).commit == first
+    moved = commit(work, "README.md", "second\n")
+    git("push", "origin", "main", cwd=work)
+    second_checkout = tmp_path / "session-two"
+    second_checkout.mkdir()
+    assert adapter.prepare("acme/widgets", second_checkout).commit == moved
+    assert adapter.can_restore("acme/widgets", first) is True
+    assert adapter.can_restore("acme/widgets", "f" * 40) is False
+    assert adapter.can_restore("other/repo", first) is False
+
+    restored = tmp_path / "restored"
+    restored.mkdir()
+    baseline = adapter.restore("acme/widgets", restored, first)
+
+    assert baseline.commit == first
+    assert git("rev-parse", "HEAD", cwd=restored) == first
+    assert (restored / "README.md").read_text() == "first\n"
+    with pytest.raises(PreparationError, match="cannot be rebuilt"):
+        adapter.restore("acme/widgets", tmp_path / "missing", "f" * 40)
+
+
 def test_an_arbitrary_remote_branch_is_never_substituted_for_main(tmp_path):
     remote, work, first = remote_with_main(tmp_path)
     adapter = baseline_for(tmp_path, remote)

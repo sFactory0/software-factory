@@ -47,6 +47,16 @@ _RUN_FIELDS = (
     "base_commit",
     "branch",
     "thread_id",
+    "restart_of",
+    "execution_location",
+    "sandbox_id",
+    "sandbox_name",
+    "sandbox_profile",
+    "checkout_survived",
+    "conversation_survived",
+    "artifact_path",
+    "artifact_head",
+    "abandoned_at",
 )
 
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CircleAlert, LoaderCircle, SearchCheck } from "lucide-react";
+import { CircleAlert, LoaderCircle, RefreshCw, SearchCheck } from "lucide-react";
 import { useAutomations, useIssueWorkspace } from "@/hooks/use-dashboard";
 import {
   AUTOMATION_PROVIDERS,
@@ -18,6 +18,7 @@ import {
 import { SignInSelect } from "@/components/sign-ins/sign-in-select";
 import { choiceOf, signInIdOf } from "@/lib/sign-ins/selection";
 import {
+  canRestartVerification,
   currentRound,
   isVerificationActive,
   type VerificationEvidence,
@@ -117,12 +118,81 @@ function EvidenceList({ evidence }: { evidence: VerificationEvidence[] }) {
 }
 
 function errorHeading(session: VerificationSession) {
+  if (session.history_lost) return "Previous history lost";
   if (session.failure_stage === "preparation") return "Preparation failed";
   if (session.state === "failed") return "Review failed";
   if (session.state === "needs_decision") return "Decision needed";
   if (session.state === "quota_blocked") return "Quota blocked";
   if (session.state === "cancelled") return "Review cancelled";
   return "Review error";
+}
+
+function survivalLabel(value: boolean | null | undefined) {
+  if (value === true) return "survived";
+  if (value === false) return "lost";
+  return "not checked";
+}
+
+function VerificationRecoveryNotice({ session }: { session: VerificationSession }) {
+  const hasFacts =
+    session.checkout_survived !== null &&
+      session.checkout_survived !== undefined ||
+    session.conversation_survived !== null &&
+      session.conversation_survived !== undefined ||
+    Boolean(session.artifact_path) ||
+    Boolean(session.abandoned_at) ||
+    Boolean(session.restart_pending || session.restarted_at) ||
+    Boolean(session.previous_session_id || session.history_lost);
+  if (!hasFacts) return null;
+  return (
+    <div
+      role="status"
+      aria-label="Verification runtime recovery"
+      className="space-y-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs"
+    >
+      <p className="text-sm font-semibold">Runtime survival and recovery</p>
+      {(session.previous_session_id || session.history_lost) && (
+        <p>
+          Previous verification history
+          {session.previous_session_id ? ` (${session.previous_session_id})` : ""} was
+          lost and could not be rebuilt from host artifacts; this is a new session
+          without its earlier rounds or findings.
+        </p>
+      )}
+      {(session.checkout_survived !== null &&
+        session.checkout_survived !== undefined) ||
+      (session.conversation_survived !== null &&
+        session.conversation_survived !== undefined) ? (
+        <p>
+          Checkout: {survivalLabel(session.checkout_survived)} · T3 conversation:{" "}
+          {survivalLabel(session.conversation_survived)}
+        </p>
+      ) : null}
+      {session.execution_location === "sandbox" && (
+        <p>
+          Sandbox execution: {session.sandbox_name || session.sandbox_id || "unrecorded"}
+          {session.sandbox_profile ? ` (${session.sandbox_profile})` : ""}
+        </p>
+      )}
+      {session.artifact_path && (
+        <p className="break-all">
+          Preserved host bundle: <code className="font-mono">{session.artifact_path}</code>
+        </p>
+      )}
+      {session.restarted_at && (
+        <p>Runtime restarted {timestamp(session.restarted_at)}.</p>
+      )}
+      {session.restart_pending && (
+        <p>The verification runtime will be rebuilt from the recorded main commit.</p>
+      )}
+      {session.abandoned_at && (
+        <p>
+          Automation-owned runtime resources were marked abandoned; host artifacts
+          were retained.
+        </p>
+      )}
+    </div>
+  );
 }
 
 export default function IssueVerificationPanel({
@@ -140,6 +210,7 @@ export default function IssueVerificationPanel({
     session,
     sessionLoading,
     sessionStarting,
+    sessionRestarting,
     sessionAnswering,
     sessionAsking,
     sessionError,
@@ -318,6 +389,19 @@ export default function IssueVerificationPanel({
                 ? "Verify again"
                 : "Review issue"}
           </button>
+          {session && canRestartVerification(session) && (
+            <button
+              type="button"
+              className={button}
+              disabled={sessionRestarting}
+              onClick={() => void workspace.restartVerification(session.id)}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${sessionRestarting ? "animate-spin" : ""}`}
+              />
+              {sessionRestarting ? "Restarting…" : "Restart verification"}
+            </button>
+          )}
           {!selection && (
             <span className="text-xs text-muted">
               A Provider with a saved Sign-in is required.
@@ -370,6 +454,8 @@ export default function IssueVerificationPanel({
               <p>{session.error}</p>
             </div>
           )}
+
+          <VerificationRecoveryNotice session={session} />
 
           {session.findings && (
             <div className="space-y-3">

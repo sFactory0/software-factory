@@ -185,6 +185,16 @@ def create_router(
         response.headers["Cache-Control"] = "no-store"
         return progress
 
+    @router.post(
+        "/api/issue-workspace/sessions/{session_id}/restart",
+        response_model=VerificationSession,
+    )
+    def restart_session(request: Request, response: Response, session_id: str):
+        authorized(request)
+        session = invoke(lambda: service_getter().restart_session(session_id))
+        response.headers["Cache-Control"] = "no-store"
+        return session
+
     @router.get(
         "/api/issue-workspace/sessions/{session_id}",
         response_model=VerificationSession,

@@ -14,6 +14,7 @@ from pathlib import Path
 from sandbox.apps import FactoryStateStore
 from sandbox.automations import AutomationConflict, AutomationStore, dispatch_due
 from sandbox.automations._models import Readiness, WORKER_SLOT_STATUSES
+from sandbox.automations._recovery import inspection_updates, inspect_host_recovery
 from sandbox.issue_workspace import IssueWorkspaceStore, SessionConflict
 
 from ._checks import RuntimeCheckQueue
@@ -167,9 +168,14 @@ class AutomationWorker:
             latest = self.store.get_run(run.id)
             if latest and latest.status not in {"cancelled", "cancel_requested"}:
                 try:
-                    self.store.update_run(run.id, fence=fence, status="failed",
-                                          error=f"Automation runtime failed: {type(exc).__name__}: {exc}",
-                                          finished_at=datetime.now(timezone.utc).isoformat())
+                    self.store.update_run(
+                        run.id, fence=fence, status="failed",
+                        error=f"Automation runtime failed: {type(exc).__name__}: {exc}",
+                        finished_at=datetime.now(timezone.utc).isoformat(),
+                        **inspection_updates(
+                            inspect_host_recovery(self.factory_store.root_dir, run)
+                        ),
+                    )
                 except AutomationConflict:
                     pass
         finally:
@@ -188,6 +194,12 @@ class AutomationWorker:
                     updates = self.executor.recover(task, run, fence=fence)
                     if not isinstance(updates, dict):
                         updates = {"status": "interrupted", "error": "Runtime container was lost", "finished_at": now.isoformat()}
+                    if "checkout_survived" not in updates:
+                        updates.update(
+                            inspection_updates(
+                                inspect_host_recovery(self.factory_store.root_dir, run)
+                            )
+                        )
                     self.store.update_run(run.id, fence=fence, **updates)
                     refreshed = self.store.get_run(run.id)
                 if refreshed and refreshed.status in ACTIVE:

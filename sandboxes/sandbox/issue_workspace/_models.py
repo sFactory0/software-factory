@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, computed_field, model_validator
 
 from sandbox.automations._models import ModelSelection
+from sandbox.automations._survival import ExecutionRecoveryFields
 
 VerificationState = Literal[
     "queued",
@@ -235,7 +236,7 @@ class ActionOutcome(BaseModel):
     message: str = ""
 
 
-class VerificationSession(BaseModel):
+class VerificationSession(ExecutionRecoveryFields):
     """Durable Issue Verification Session state, independent of Automation Runs."""
 
     id: str
@@ -268,6 +269,10 @@ class VerificationSession(BaseModel):
     continue_pending: bool = False
     pending_round: int | None = None
     pending_question_id: str | None = None
+    restart_pending: bool = False
+    restarted_at: str | None = None
+    previous_session_id: str | None = None
+    history_lost: bool = False
     remaining_seconds: int | None = None
     created_at: str = Field(default_factory=now_iso)
     updated_at: str = Field(default_factory=now_iso)

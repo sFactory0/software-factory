@@ -210,8 +210,14 @@ def test_cancel_never_changes_a_terminal_run(tmp_path, status):
 
 @pytest.mark.parametrize("status", sorted(RESUMABLE))
 def test_resume_creates_a_continuation_for_each_resumable_status(tmp_path, status):
+    from sandbox.automations._recovery import RecoveryInspection
+
     store = AutomationStore(tmp_path / "factory.db")
-    service = AutomationService(store, sign_in_ready=lambda *_: True)
+    service = AutomationService(
+        store,
+        sign_in_ready=lambda *_: True,
+        recovery_verifier=lambda _run: RecoveryInspection(True, True, True),
+    )
     run = store.create_run(_task(), "manual")
     store.update_run(run.id, status=status, base_commit="a" * 40)
 
