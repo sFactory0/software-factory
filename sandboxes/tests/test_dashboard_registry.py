@@ -141,6 +141,8 @@ with open("docker-calls.log", "a", encoding="utf-8") as calls:
     calls.write(" ".join(sys.argv[1:]) + "\\n")
 if sys.argv[1] == "inspect":
     print("healthy")
+elif sys.argv[1] == "compose" and "--services" in sys.argv:
+    print("web")
 ''')
     docker.chmod(0o755)
     (dashboard / ".env").write_text(

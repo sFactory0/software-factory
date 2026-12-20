@@ -1,4 +1,4 @@
-"""One-time destructive retirement of the Automations and Testing features (ADR 0224).
+"""One-time destructive retirement of the Automations and Testing features (ADR 0225).
 
 The removed features owned SQLite tables in ``factory.db`` and host state directories beside it.
 Starting the backend against an existing database drops those tables and deletes those paths once;
