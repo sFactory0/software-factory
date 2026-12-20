@@ -45,7 +45,7 @@ if [ "${FACTORY_ENABLE_TESTING_WORKER:-}" = "1" ]; then
 	WITH_TESTING_WORKER=true
 fi
 
-CONTAINER_NAME="${DASHBOARD_CONTAINER_NAME:-sandbox-dashboard-web}"
+CONTAINER_NAME="${DASHBOARD_CONTAINER_NAME:-factory-staging-web}"
 BACKEND_CONTAINER="${FACTORY_BACKEND_CONTAINER_NAME:-factory-backend}"
 WORKER_CONTAINER="${FACTORY_AUTOMATION_WORKER_CONTAINER_NAME:-factory-automation-worker}"
 TESTING_CONTAINER="${FACTORY_TESTING_WORKER_CONTAINER_NAME:-factory-testing-worker}"
@@ -87,7 +87,13 @@ else
 	fi
 fi
 
-HEALTH_CONTAINERS=("${BACKEND_CONTAINER}" "${WORKER_CONTAINER}" "${CONTAINER_NAME}")
+HEALTH_CONTAINERS=("${BACKEND_CONTAINER}" "${WORKER_CONTAINER}")
+# Only stacks that define the web service (Staging Factory) have a dashboard web container to verify;
+# the Live Factory host stack has no host web fallback.
+compose_services="$(docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" config --services 2>/dev/null || true)"
+if printf '%s\n' "${compose_services}" | grep -qx 'web'; then
+	HEALTH_CONTAINERS+=("${CONTAINER_NAME}")
+fi
 if [ "${WITH_TESTING_WORKER}" = true ]; then
 	HEALTH_CONTAINERS+=("${TESTING_CONTAINER}")
 fi

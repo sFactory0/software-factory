@@ -10,11 +10,3 @@ services:
       context: ./.backend-src
       dockerfile: sandboxes/Dockerfile
       target: automation-worker
-
-  web:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: runner
-      args:
-        NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}

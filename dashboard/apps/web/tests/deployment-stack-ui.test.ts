@@ -37,7 +37,7 @@ const run = (patch: Partial<DeploymentStackRun> = {}): DeploymentStackRun => ({
   status: "ready",
   commit: "1234567890abcdef",
   commit_short: "1234567",
-  current_label: "Verified host fallback and Vercel",
+  current_label: "Verified Vercel Deployment Dashboard",
   error: null,
   logs: ["host deployed", "vercel deployed"],
   started_at: "2026-12-16T09:00:00Z",
@@ -176,7 +176,7 @@ describe("Deployment Stack panel", () => {
     expect(markup).toContain("Target commit");
     expect(markup).toContain('title="1234567890abcdef"');
     expect(markup).toContain("Latest run");
-    expect(markup).toContain("Verified host fallback and Vercel");
+    expect(markup).toContain("Verified Vercel Deployment Dashboard");
     expect(markup).toContain("host deployed");
     expect(markup).toContain("vercel deployed");
     expect(markup).toContain("Host verified");
@@ -202,7 +202,7 @@ describe("Deployment Stack panel", () => {
     expect(markup).toContain('role="dialog"');
     expect(markup).toContain("Deployment Backend");
     expect(markup).toContain("Deployment Dashboard");
-    expect(markup).toContain("host fallback + Vercel");
+    expect(markup).toContain("Deployment Dashboard (Vercel)");
     expect(markup).toContain("one");
     expect(markup).toContain("pinned commit");
     expect(control(markup, DEPLOYMENT_STACK_DEPLOY_BUTTON_ID)).toContain('disabled=""');
@@ -229,7 +229,7 @@ describe("Deployment Stack panel", () => {
     const active = run({
       run_id: "run-active",
       status: "running",
-      current_label: "Deploying host fallback",
+      current_label: "Deploying Vercel Deployment Dashboard",
       logs: ["step 1"],
       host_verified: false,
       vercel_verified: false,
@@ -237,7 +237,7 @@ describe("Deployment Stack panel", () => {
     const markup = html(panel(status({ active_run: active, latest_run: null })));
     expect(markup).toContain('data-deployment-stack-state="running"');
     expect(markup).toContain("Active run");
-    expect(markup).toContain("Deploying host fallback");
+    expect(markup).toContain("Deploying Vercel Deployment Dashboard");
     expect(markup).toContain("step 1");
     expect(markup).toContain("Host not verified");
     expect(markup).toContain("Vercel not verified");

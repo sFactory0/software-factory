@@ -23,6 +23,27 @@ def _remote_env(runtime, path: str) -> dict[str, str]:
     return {key: value for key, value in dotenv_values(stream=io.StringIO(result.stdout)).items() if value is not None}
 
 
+def _saved_deployer_release_current(runtime, target_fingerprint: str) -> bool:
+    """Whether the verified Factory Backend's saved deployer Vercel release matches this input marker."""
+    reader = getattr(runtime, "saved_vercel_dashboards", None)
+    if not callable(reader):
+        return False
+    try:
+        status = reader()
+    except Exception:
+        return False
+    data = status.get("data") if isinstance(status, dict) else None
+    if not isinstance(data, dict):
+        return False
+    markers = data.get("input_fingerprints")
+    marker = markers.get("deployer") if isinstance(markers, dict) else None
+    if not isinstance(marker, str) or marker.strip() != target_fingerprint:
+        return False
+    deployments = data.get("deployments")
+    deployer = deployments.get("deployer") if isinstance(deployments, dict) else None
+    return isinstance(deployer, dict) and deployer.get("verified") is True
+
+
 def _stale_machinery(runtime, plan: dict, commit: str) -> list[str]:
     groups = plan.get("groups") if isinstance(plan.get("groups"), dict) else {}
     stale: list[str] = []
@@ -42,21 +63,9 @@ def _stale_machinery(runtime, plan: dict, commit: str) -> list[str]:
         if backend_stale:
             stale.append("Deployment Backend")
 
-    target_deployer = groups.get("deployment-dashboard-fallback")
-    if target_deployer:
-        deployer_env = _remote_env(runtime, "/opt/dashboard-deployer/.env")
-        running_fp = (deployer_env.get("FACTORY_DEPLOYER_WEB_FINGERPRINT") or "").strip()
-        if running_fp:
-            deployer_stale = running_fp != target_deployer
-        else:
-            commit_label = (
-                deployer_env.get("FACTORY_RELEASE_COMMIT")
-                or deployer_env.get("NEXT_PUBLIC_DASHBOARD_COMMIT")
-                or ""
-            ).strip()
-            deployer_stale = commit_label != commit
-        if deployer_stale:
-            stale.append("Deployment Dashboard")
+    target_deployer = groups.get("vercel-deployer")
+    if target_deployer and not _saved_deployer_release_current(runtime, target_deployer):
+        stale.append("Deployment Dashboard")
     return stale
 
 
@@ -70,6 +79,5 @@ def require_current_machinery(runtime, plan: dict, commit: str) -> None:
         f"Core Factory Stack deployment refused: the running {names} is out of date with this release. "
         "Deploy the Core Deployment Stack first from the Factory Dashboard "
         "(Factory Settings → Deployment → Deploy Core Deployment Stack), or run "
-        f"`modal-sandbox infra deployment-backend upgrade --commit {commit}` and "
-        f"`modal-sandbox infra deployer --commit {commit}`."
+        f"`modal-sandbox infra deployment-backend upgrade --commit {commit}`."
     )

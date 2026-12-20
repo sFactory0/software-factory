@@ -193,7 +193,7 @@ export function DeploymentStackPanel({
             <h4 className="text-base font-semibold text-ink">Core Deployment Stack</h4>
           </div>
           <p className="text-xs sm:text-sm text-muted">
-            Upgrade the Deployment Backend, Deployment Dashboard (host fallback + Vercel), and deployment
+            Upgrade the Deployment Backend, Deployment Dashboard (Vercel), and deployment
             workers/images at one pinned commit. Consumer hosts verify the Official Release Channel channel
             and pull public digest-pinned images without a GitHub credential.
           </p>
@@ -332,7 +332,7 @@ export function DeploymentStackPanel({
               Confirm Core Deployment Stack upgrade
             </p>
             <p className="text-xs text-muted">
-              This upgrades the Deployment Backend and Deployment Dashboard (host fallback + Vercel) at one
+              This upgrades the Deployment Backend and Deployment Dashboard (Vercel) at one
               pinned commit of main, and updates deployment workers/images. The latest main commit is pinned
               when you confirm.
             </p>

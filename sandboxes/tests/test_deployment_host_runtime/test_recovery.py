@@ -55,9 +55,8 @@ def test_verified_backend_cannot_be_rolled_back_by_dashboard_recovery(monkeypatc
 VALUES = {"APPS_BASE_DOMAIN": "apps.example.com", "WEB_UI_USERNAME": "user", "WEB_UI_PASSWORD": "password"}
 
 
-def test_dashboard_state_reads_host_api_version_and_host_container_health(monkeypatch):
+def test_dashboard_state_reads_host_api_version_without_host_fallback_health(monkeypatch):
     runtime = Mock()
-    runtime.host_dashboard_commit.return_value = NEW
     calls = []
 
     def fake_http_json(url, auth=None):
@@ -67,20 +66,31 @@ def test_dashboard_state_reads_host_api_version_and_host_container_health(monkey
     monkeypatch.setattr(_recovery, "_http_json", fake_http_json)
     backend, health = _recovery._dashboard_state(VALUES, NEW, runtime=runtime)
     assert backend["commit"] == NEW
-    assert health == {"dashboard_commit": NEW}
+    assert health == {}
     assert calls == [("https://api.apps.example.com/api/version", ("user", "password"))]
-    runtime.host_dashboard_commit.assert_called_once_with()
+    runtime.host_dashboard_commit.assert_not_called()
 
 
-def test_dashboard_state_refuses_host_container_on_another_revision(monkeypatch):
-    runtime = Mock()
-    runtime.host_dashboard_commit.return_value = OLD
+def test_dashboard_state_refuses_a_dirty_backend(monkeypatch):
     monkeypatch.setattr(
         _recovery, "_http_json",
-        lambda url, auth=None: {"commit": NEW, "dirty": False, "maintenance_tracking": True},
+        lambda url, auth=None: {"commit": NEW, "dirty": True, "maintenance_tracking": True},
     )
-    with pytest.raises(RuntimeError, match=f"Factory Dashboard reports '{OLD}'; expected '{NEW}'"):
-        _recovery._dashboard_state(VALUES, NEW, runtime=runtime)
+    with pytest.raises(RuntimeError, match="dirty working tree"):
+        _recovery._dashboard_state(VALUES, NEW)
+
+
+def test_dashboard_finalization_does_not_deploy_a_host_fallback(monkeypatch):
+    runtime = Mock()
+    runtime.version.return_value = {"commit": NEW}
+    monkeypatch.setattr(_recovery, "DeploymentRuntime", lambda log: runtime)
+    monkeypatch.setattr(_recovery, "_dashboard_state", lambda values, commit, **kwargs: ({}, {}))
+    monkeypatch.setattr(_recovery, "_wait_dashboard", lambda values, commit, **kwargs: ({}, {}))
+    assert _recovery._recover_dashboard(record(), {}, "finalized") == "finalized"
+    runtime.deploy_backend.assert_not_called()
+    runtime.ensure_images.assert_not_called()
+    runtime.deploy_dashboard.assert_not_called()
+    runtime.release_vercel_dashboards.assert_called_once_with(NEW, kinds=["dashboard"])
 
 
 def interrupted_store(tmp_path):

@@ -10,7 +10,6 @@ HOST_PULL_ENV_VARS = (
     "FACTORY_BACKEND_IMAGE",
     "FACTORY_AUTOMATION_WORKER_IMAGE",
     "FACTORY_AUTOMATION_BASE_IMAGE",
-    "DASHBOARD_WEB_IMAGE",
 )
 CONFIG_KEYS = (
     "WEB_UI_USERNAME",
@@ -43,10 +42,8 @@ def component_changes(previous: Mapping[str, str], image_vars: Mapping[str, str]
         return not current or (previous.get(marker) or "").strip() != current
 
     backend = config_changed or changed("FACTORY_BACKEND_FINGERPRINT")
-    dashboard = config_changed or changed("FACTORY_DASHBOARD_WEB_FINGERPRINT")
     return {
         "backend": backend,
-        "dashboard_web": dashboard,
         "vercel_dashboard": config_changed or changed("FACTORY_DASHBOARD_VERCEL_FINGERPRINT"),
     }
 
@@ -130,8 +127,6 @@ def target_fingerprints(plan: Mapping[str, str], values: Mapping[str, str]) -> d
 
     return {
         "backend": effective("factory-backend"),
-        "dashboard_web": effective("factory-dashboard-web"),
-        "deployer_web": effective("deployment-dashboard-fallback"),
         "vercel_dashboard": effective("vercel-dashboard"),
         "vercel_deployer": effective("vercel-deployer"),
     }

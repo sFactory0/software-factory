@@ -56,10 +56,6 @@ class FakeChannel:
         (destination / "deployment-backend").mkdir(parents=True)
         (destination / "deployment-backend" / "compose.yml").write_text("services: {}\n")
         (destination / "deployment-backend" / "deployment-stack.sh").write_text("#!/bin/sh\n")
-        (destination / "dashboard-deployer").mkdir(parents=True)
-        (destination / "dashboard-deployer" / "docker-compose.prod.yml").write_text("services: {}\n")
-        (destination / "dashboard").mkdir(parents=True)
-        (destination / "dashboard" / "docker-compose.prod.yml").write_text("services: {}\n")
         return destination
 
 
@@ -84,7 +80,6 @@ def test_deployment_stack_host_official_mode_downloads_release_verifies_digests_
         "sandbox.config.resolve_web_ui_credentials",
         lambda **_kw: {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret"},
     )
-    monkeypatch.setattr("sandbox.deployment_stack._host.resolve_apps_base_domain", lambda *a, **kw: "apps.example.com")
     values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret", "APPS_BASE_DOMAIN": "apps.example.com"}
     executor = HostExecutor(values=values)
     staged = {}
@@ -110,12 +105,16 @@ def test_deployment_stack_host_official_mode_downloads_release_verifies_digests_
     handle = executor.start("run-official", COMMIT)
     assert handle.release_version == "v3.0.0"
     assert channel.fetched and channel.fetched[0][0] == "v3.0.0"
+    assert set(staged) == {
+        "/opt/deployment-backend/incoming/compose.yml",
+        "/opt/deployment-backend/incoming/.env",
+        "/opt/deployment-backend/deployment-stack.sh",
+    }
     backend_env = staged["/opt/deployment-backend/incoming/.env"].decode()
     assert "FACTORY_DEPLOYMENT_CHANNEL=official-release" in backend_env
     assert "GH_ORG_NAME" not in backend_env
     assert "sha256:" + "9" * 64 in backend_env
-    deployer_env = staged["/opt/dashboard-deployer/incoming/.env"].decode()
-    assert "DEPLOYER_WEB_IMAGE=ghcr.io/youngmahesh/software-factory-deployer-web@sha256:" in deployer_env
+    assert handle.deployer_input_fingerprint == release_markers(_manifest())["FACTORY_DEPLOYER_VERCEL_FINGERPRINT"]
     assert not login_runs  # no docker login and no GitHub credential in official mode
     assert any("setsid -f ./deployment-stack.sh run-official " + COMMIT in call for call in ssh_calls)
 
@@ -146,4 +145,7 @@ def test_release_runtime_plan_and_images_are_digest_pinned_and_recorded():
     assert image_vars["FACTORY_BACKEND_IMAGE"].endswith("@sha256:" + "9" * 64)
     assert image_vars["DASHBOARD_WEB_IMAGE"].endswith("@sha256:" + "9" * 64)
     assert image_vars["FACTORY_BACKEND_FINGERPRINT"] == release_markers(release.manifest)["FACTORY_BACKEND_FINGERPRINT"]
+    assert image_vars["FACTORY_DEPLOYER_VERCEL_FINGERPRINT"] == release_markers(
+        release.manifest
+    )["FACTORY_DEPLOYER_VERCEL_FINGERPRINT"]
     assert runtime._resolutions[COMMIT]["artifacts"]

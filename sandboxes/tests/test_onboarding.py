@@ -185,7 +185,6 @@ def test_install_runs_release_verification_then_existing_host_commands_without_g
         ["infra", "deploy", "--commit", COMMIT],
         ["infra", "caddy", "--bootstrap", "--wildcard"],
         ["infra", "dashboard", "--commit", COMMIT],
-        ["infra", "deployer", "--commit", COMMIT],
     ]
     assert channel.resolved == [("v2.0.0", None, True)]
     assert channel.applied == "v2.0.0"
@@ -248,7 +247,7 @@ def test_service_install_updates_steps_and_status_and_blocks_concurrent_installs
     assert [step["id"] for step in state["steps"]] == [step_id for step_id, _ in INSTALL_STEPS]
     assert all(step["status"] == "succeeded" for step in state["steps"])
     assert "super-secret" not in json.dumps(state) and "cf-secret" not in json.dumps(state)
-    assert len(calls) == 5
+    assert len(calls) == 4
     # A finished install can be reset; the draft secrets are not returned anywhere.
     reset = service.reset()
     assert reset["state"] == "idle"
@@ -272,7 +271,7 @@ def test_failed_service_install_marks_running_step_failed_and_skips_remaining(tm
     assert "super-secret-dashboard-password" not in json.dumps(state)
     steps = {step["id"]: step for step in state["steps"]}
     assert steps["dashboard"]["status"] == "failed"
-    assert steps["deployer"]["status"] == "skipped"
+    assert "deployer" not in steps
     assert channel.applied is None
 
 

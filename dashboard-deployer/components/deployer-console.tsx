@@ -635,7 +635,7 @@ export function DeployerConsole() {
             <>
               Deploys the Core Factory Stack from one pinned commit on{" "}
               <span className="font-mono text-ink">main</span>: Factory Backend first, verified, then
-              Factory Dashboard (host fallback and Vercel). Deployment machinery is not changed;
+              Factory Dashboard (Vercel). Deployment machinery is not changed;
               running sandboxes stay available. If deployment machinery is out of date, the deploy is
               refused and points to Factory Settings → Deployment in the Factory Dashboard.
             </>

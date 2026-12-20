@@ -237,8 +237,8 @@ def setup_reverse_proxy(
     s3_domain: str | None = None, s3_upstream: str = DEFAULT_S3_UPSTREAM,
     bootstrap: bool = False, email: str | None = None, caddy_config: CaddyConfig | None = None,
     *, base_domain: str | None = None, cf_dns_token: str | None = None, wildcard: bool = False,
-    dashboard: bool = False, dashboard_upstream: str | None = None, dashboard_web_upstream: str | None = None,
-    no_dashboard: bool = False, apex_cli_only: bool = False, host_api_route: str | None = None,
+    dashboard: bool = False, dashboard_upstream: str | None = None,
+    no_dashboard: bool = False, host_api_route: str | None = None,
     dotenv: dict[str, str] | None = None, env_file_path: Path | None = None,
     source_dir: Path | None = None,
 ) -> tuple[bool, str]:
@@ -248,12 +248,11 @@ def setup_reverse_proxy(
     wants_wc = bool(
         wildcard or dashboard or no_dashboard
         or (dashboard_upstream and dashboard_upstream.strip())
-        or (dashboard_web_upstream and dashboard_web_upstream.strip())
         or (base_domain and base_domain.strip())
     )
     if wants_wc:
-        if no_dashboard and (dashboard or (dashboard_upstream and dashboard_upstream.strip()) or (dashboard_web_upstream and dashboard_web_upstream.strip())):
-            return False, "Cannot combine --no-dashboard with --dashboard, --dashboard-upstream, or --dashboard-web-upstream."
+        if no_dashboard and (dashboard or (dashboard_upstream and dashboard_upstream.strip())):
+            return False, "Cannot combine --no-dashboard with --dashboard or --dashboard-upstream."
         active_base = resolve_apps_base_domain(base_domain, dotenv=dotenv)
         resolved_cf = resolve_cloudflare_dns_token(cf_dns_token, dotenv=dotenv)
         dash_ok, effective_dash, dash_note = resolve_wildcard_dashboard_upstream(
@@ -265,9 +264,8 @@ def setup_reverse_proxy(
             return False, f"Factory Dashboard setup failed: {dash_note}"
         wc_ok, wc_msg = ensure_wildcard_caddy(
             vps_config, active_base, resolved_cf, bootstrap=bootstrap, email=email,
-            dashboard_upstream=effective_dash, dashboard_web_upstream=dashboard_web_upstream,
+            dashboard_upstream=effective_dash,
             preserve_dashboard=not no_dashboard,
-            apex_cli_only=apex_cli_only,
             host_api_route=host_api_route,
             caddy_dir=cfg.caddy_dir, container_name=cfg.container_name, network=cfg.network,
             source_dir=source_dir,
@@ -398,7 +396,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "wildcard": True,
                 "base_domain": resolve_apps_base_domain(dotenv=file_env),
                 "cf_dns_token": resolve_cloudflare_dns_token(dotenv=file_env),
-                "apex_cli_only": True,
                 "dotenv": file_env,
                 "env_file_path": root / ".env",
             }

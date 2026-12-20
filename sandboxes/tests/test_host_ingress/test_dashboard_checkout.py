@@ -45,7 +45,10 @@ def test_dashboard_ingress_uses_selected_checkout_outside_worker_source(ingress,
             control_plane_url="https://backend.modal.run", dashboard_commit="a" * 40, stream=False)
     assert code == 0
     assert (ingress.root / "Dockerfile").read_text() == (source / "Dockerfile").read_text()
-    assert "sandbox-dashboard-web:3000" in ingress.state()["active"]["conf/sites/apps-wildcard.caddy"]
+    wildcard = ingress.state()["active"]["conf/sites/apps-wildcard.caddy"]
+    assert "@sandbox_dashboard_cli {" in wildcard
+    assert "reverse_proxy https://backend.modal.run" in wildcard
+    assert "sandbox-dashboard-web:3000" not in wildcard
     host_api = ingress.state()["active"]["conf/apps/factory-host-api.caddy"]
     assert "@factory_host_api host api.apps.example.com" in host_api
     assert "uri strip_prefix /deployment-api" in host_api

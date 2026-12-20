@@ -7,7 +7,6 @@ import re
 import urllib.parse
 
 DEFAULT_WEB_UPSTREAM = "resources-web:3000"
-DEFAULT_DASHBOARD_WEB_UPSTREAM = "sandbox-dashboard-web:3000"
 DEFAULT_FACTORY_BACKEND_UPSTREAM = "factory-backend:8000"
 DEFAULT_S3_UPSTREAM = "resources-seaweedfs:8333"
 DEFAULT_RESOURCES_SUBDOMAIN = "resources"
@@ -230,14 +229,6 @@ def extract_dashboard_upstream(site_content: str) -> str | None:
     return match.group(1).strip() if match else None
 
 
-def extract_dashboard_web_upstream(site_content: str) -> str | None:
-    """Extracts an existing Next.js dashboard web upstream when split apex routing is active."""
-    if not DASHBOARD_CLI_PROXY_RE.search(site_content):
-        return None
-    match = DASHBOARD_PROXY_RE.search(site_content)
-    return match.group(1).strip() if match else None
-
-
 def _format_proxy_handle(
     matcher_name: str,
     matcher_decl: str,
@@ -261,16 +252,17 @@ def render_wildcard_site(
     base_domain: str,
     *,
     dashboard_upstream: str | None = None,
-    dashboard_web_upstream: str | None = None,
-    apex_cli_only: bool = False,
 ) -> str:
-    """Renders the Caddy wildcard site block backed by Cloudflare DNS-01."""
+    """Renders the Caddy wildcard site block backed by Cloudflare DNS-01.
+
+    The Factory Host keeps only the apex CLI/API paths to the Factory Backend; the apex browser
+    surface is hosted on Vercel (ADR 0200), so no host dashboard web upstream or fallback exists.
+    """
     clean = normalize_base_domain(base_domain)
     has_modal = bool(dashboard_upstream and dashboard_upstream.strip())
-    has_web = bool(dashboard_web_upstream and dashboard_web_upstream.strip())
 
     handles: list[str] = []
-    if has_modal and (has_web or apex_cli_only):
+    if has_modal:
         normalized_modal = normalize_dashboard_upstream(dashboard_upstream, base_domain=clean)
         cli_decl = (
             "\t@sandbox_dashboard_cli {\n"
@@ -284,22 +276,6 @@ def render_wildcard_site(
                 cli_decl,
                 normalized_modal,
                 preserve_host=normalized_modal.startswith("https://"),
-            )
-        )
-        if has_web:
-            normalized_web = normalize_dashboard_web_upstream(dashboard_web_upstream, base_domain=clean)
-            handles.append(_format_proxy_handle("sandbox_dashboard", f"\t@sandbox_dashboard host {clean}\n", normalized_web))
-    elif has_web:
-        normalized_web = normalize_dashboard_web_upstream(dashboard_web_upstream, base_domain=clean)
-        handles.append(_format_proxy_handle("sandbox_dashboard", f"\t@sandbox_dashboard host {clean}\n", normalized_web))
-    elif has_modal:
-        normalized = normalize_dashboard_upstream(dashboard_upstream, base_domain=clean)
-        handles.append(
-            _format_proxy_handle(
-                "sandbox_dashboard",
-                f"\t@sandbox_dashboard host {clean}\n",
-                normalized,
-                preserve_host=normalized.startswith("https://"),
             )
         )
 

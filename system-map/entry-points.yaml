@@ -35,7 +35,7 @@ entries:
   - id: factory-dashboard
     name: Factory Dashboard
     kind: subsystem
-    summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, released to Vercel at the App Base Domain and kept as a Factory Host fallback; its Factory Settings → Deployment section deploys the Core Deployment Stack."
+    summary: "Next.js 16 and React 19 browser interface with a same-origin proxy, hosted on Vercel at the App Base Domain; its Factory Settings → Deployment section deploys the Core Deployment Stack."
     code: ["dashboard"]
     docs: ["dashboard/README.md", "docs/architecture/overview.md"]
     adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
@@ -45,12 +45,12 @@ entries:
   - id: deployment-dashboard
     name: Deployment Dashboard
     kind: subsystem
-    summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory; released to Vercel and kept as a Factory Host fallback. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
+    summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory; hosted on Vercel at the deploy subdomain. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0107", "0203", "0213"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
     terms: ["Deployment Dashboard", "Core Factory Stack", "Core Deployment Stack"]
-    related: ["deployment-dashboard-web", "deployment-dashboard-bff", "deployment-dashboard-webmcp", "deployment-dashboard-stack"]
+    related: ["deployment-dashboard-web", "deployment-dashboard-bff", "deployment-dashboard-webmcp"]
 
   - id: resource-plane
     name: Resource Plane
@@ -616,10 +616,10 @@ entries:
   - id: live-factory-stack
     name: Live Factory stack
     kind: compose-stack
-    summary: "Compose project for the Live Factory: the Factory Backend, its automation worker, an opt-in testing worker and the Factory Dashboard fallback container."
+    summary: "Compose project for the Live Factory: the Factory Backend, its automation worker, and an opt-in testing worker. The Factory Dashboard and Deployment Dashboard are hosted on Vercel, and no host web fallback containers run."
     code: ["dashboard/docker-compose.prod.yml", "dashboard/docker-compose.build.yml"]
     docs: ["dashboard/README.md", "docs/guides/control-plane.md"]
-    adrs: ["0105", "0112", "0184", "0185", "0211", "0212", "0215", "0218", "0220", "0221"]
+    adrs: ["0105", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221"]
     terms: ["Live Factory"]
     related: ["factory-backend-api", "automation-worker", "testing-worker", "factory-dashboard"]
 
@@ -640,15 +640,6 @@ entries:
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
     adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221"]
     terms: ["Deployment Backend", "Core Deployment Stack"]
-
-  - id: deployment-dashboard-stack
-    name: Deployment Dashboard stack
-    kind: compose-stack
-    summary: "Compose project for the Deployment Dashboard's web container, deployed as the Factory Host fallback and upgraded with the Core Deployment Stack."
-    code: ["dashboard-deployer/docker-compose.prod.yml", "dashboard-deployer/docker-compose.build.yml"]
-    docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0107"]
-    terms: ["Deployment Dashboard", "Core Deployment Stack"]
 
   - id: resource-plane-stack
     name: Resource Plane stack
@@ -691,20 +682,20 @@ entries:
   - id: factory-dashboard-web
     name: Factory Dashboard web app
     kind: web-app
-    summary: "Next.js 16 and React 19 app released to Vercel at the App Base Domain as part of the Core Factory Stack, with a Factory Host fallback."
+    summary: "Next.js 16 and React 19 app hosted on Vercel at the App Base Domain as part of the Core Factory Stack; the dashboard-web image remains for Staging Factory and Installed Local Factory."
     code: ["dashboard/apps/web"]
     docs: ["dashboard/README.md"]
-    adrs: ["0096", "0203", "0213"]
+    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
     terms: ["Factory Dashboard", "Core Factory Stack"]
     related: ["factory-dashboard", "factory-dashboard-bff"]
 
   - id: deployment-dashboard-web
     name: Deployment Dashboard web app
     kind: web-app
-    summary: "Next.js 16 and React 19 deployment console released to Vercel at the deploy subdomain as part of the Core Deployment Stack, with a Factory Host fallback; installs as a standalone PWA with an offline-only service worker."
+    summary: "Next.js 16 and React 19 deployment console hosted on Vercel at the deploy subdomain as part of the Core Deployment Stack; installs as a standalone PWA with an offline-only service worker."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0203", "0213"]
+    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
     terms: ["Deployment Dashboard", "Core Deployment Stack"]
     related: ["deployment-dashboard", "deployment-dashboard-bff"]
 

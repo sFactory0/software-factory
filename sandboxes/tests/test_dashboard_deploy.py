@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 from pathlib import Path
 import sys
@@ -11,17 +12,15 @@ from unittest.mock import patch
 
 from sandbox.dashboard_deploy import (
     DASHBOARD_TARGET,
-    DEFAULT_DEPLOYER_APP_SLUG,
-    DEPLOYER_TARGET,
     STAGING_TARGET,
     build_dashboard_remote_env,
+    build_factory_backend_remote_env,
     build_staging_remote_env,
     cleanup_legacy_staging_dashboard,
     deploy_dashboard,
-    deploy_deployer,
     deploy_staging,
+    deployer_main,
     find_dashboard_source_dir,
-    find_deployer_source_dir,
     teardown_staging,
 )
 from sandbox._dashboard_env import sync_backend_sources_to_vps
@@ -56,10 +55,6 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertTrue((dash_dir / "deploy.sh").is_file())
         self.assertTrue((dash_dir / "docker-compose.prod.yml").is_file())
 
-        deployer_dir = find_deployer_source_dir()
-        self.assertTrue((deployer_dir / "deploy.sh").is_file())
-        self.assertTrue((deployer_dir / "docker-compose.prod.yml").is_file())
-
         env_vars = build_dashboard_remote_env(
             control_plane_url="https://ws.modal.run",
             username="admin",
@@ -79,13 +74,26 @@ class TestDashboardDeploy(unittest.TestCase):
 
     def test_target_constants(self):
         self.assertEqual(DASHBOARD_TARGET.remote_dir, "/opt/sandbox-dashboard")
-        self.assertEqual(DASHBOARD_TARGET.container_name, "sandbox-dashboard-web")
+        self.assertEqual(DASHBOARD_TARGET.container_name, "factory-backend")
         self.assertEqual(DASHBOARD_TARGET.compose_project, "sandbox-dashboard")
-        self.assertEqual(DASHBOARD_TARGET.upstream, "sandbox-dashboard-web:3000")
-        self.assertEqual(DEPLOYER_TARGET.remote_dir, "/opt/dashboard-deployer")
-        self.assertEqual(DEPLOYER_TARGET.container_name, "dashboard-deployer-web")
-        self.assertEqual(DEPLOYER_TARGET.compose_project, "dashboard-deployer")
-        self.assertEqual(DEPLOYER_TARGET.upstream, "dashboard-deployer-web:3000")
+        self.assertEqual(DASHBOARD_TARGET.upstream, "factory-backend:8000")
+        self.assertEqual(STAGING_TARGET.remote_dir, "/opt/factory-staging")
+        self.assertEqual(STAGING_TARGET.container_name, "factory-staging-web")
+        self.assertEqual(STAGING_TARGET.upstream, "factory-staging-web:3000")
+
+    def test_factory_backend_env_does_not_name_a_host_web_container(self):
+        env = build_factory_backend_remote_env(
+            self.tmp_path,
+            {"APPS_BASE_DOMAIN": "apps.example.com"},
+            base_domain="apps.example.com",
+            control_plane_url="http://factory-backend:8000",
+            username="admin",
+            password="secret",
+            dashboard_commit="a" * 40,
+            image_vars={},
+        )
+        self.assertNotIn("DASHBOARD_CONTAINER_NAME", env)
+        self.assertEqual(env["DASHBOARD_COMPOSE_PROJECT"], "sandbox-dashboard")
 
     @patch("sandbox._dashboard_env.build_ssh_cmd", return_value=["ssh"])
     @patch("sandbox._dashboard_env.stream_source_archive")
@@ -313,92 +321,36 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertIn("FACTORY_AUTOMATION_HOST_STATE_DIR=/opt/sandbox-dashboard/.data", written_env)
         self.assertIn(f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{'a' * 40}", written_env)
         self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'a' * 40}", written_env)
+        self.assertNotIn("DASHBOARD_CONTAINER_NAME", written_env)
+        self.assertNotIn("DASHBOARD_WEB_IMAGE", written_env)
         mock_proxy.assert_called_once()
         self.assertTrue(mock_proxy.call_args.kwargs["wildcard"])
         self.assertTrue(mock_proxy.call_args.kwargs["dashboard"])
         self.assertEqual(mock_proxy.call_args.kwargs["dashboard_upstream"], "factory-backend:8000")
-        self.assertEqual(
-            mock_proxy.call_args.kwargs["dashboard_web_upstream"],
-            "sandbox-dashboard-web:3000",
-        )
+        self.assertNotIn("dashboard_web_upstream", mock_proxy.call_args.kwargs)
+        self.assertNotIn("apex_cli_only", mock_proxy.call_args.kwargs)
+        self.assertIn("@factory_host_api host api.apps.example.com", mock_proxy.call_args.kwargs["host_api_route"])
         mock_cleanup.assert_called_once()
 
-    @patch("sandbox.dashboard_stack_deploy.cleanup_legacy_staging_dashboard")
-    @patch("sandbox.dashboard_deploy.ensure_app_caddy_route", return_value=(True, "Routed"))
-    @patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy", return_value=(0, ""))
-    @patch("sandbox.dashboard_stack_deploy._write_remote_b64", return_value=(True, "ok"))
-    @patch("sandbox.dashboard_deploy.sync_deployer_to_vps", return_value=True)
-    @patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok"))
-    @patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True)
-    @patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None)
-    def test_deploy_deployer_subdomain(
-        self,
-        _mock_caddy,
-        _mock_ssh,
-        _mock_docker,
-        mock_sync,
-        mock_write,
-        mock_exec,
-        mock_route,
-        mock_cleanup,
-    ):
-        dotenv = {
-            "APPS_BASE_DOMAIN": "apps.example.com",
-            "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run",
-            "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
-            "WEB_UI_USERNAME": "admin",
-            "WEB_UI_PASSWORD": "secret",
-        }
-        with patch.dict(os.environ, dotenv, clear=True):
-            code = deploy_deployer(
-                self.vps_config,
-                factory_root=self.tmp_path,
-                dotenv=dotenv,
-                dashboard_commit="b" * 40,
-                ensure_images_fn=lambda *_a, **_kw: {
-                    "DEPLOYER_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-deployer-web:sha-{'b' * 40}"
-                },
-                stream=False,
-            )
-        self.assertEqual(code, 0)
-        mock_sync.assert_called_once()
-        self.assertEqual(mock_sync.call_args.args[0].remote_dir, "/opt/dashboard-deployer")
-        mock_write.assert_called_once()
-        self.assertEqual(mock_write.call_args.args[1], "/opt/dashboard-deployer/.env")
-        self.assertEqual(mock_write.call_args.kwargs["mode"], "0600")
-        written_env = mock_write.call_args.args[2]
-        self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-backend:8000", written_env)
-        self.assertIn("DASHBOARD_CONTAINER_NAME=dashboard-deployer-web", written_env)
-        self.assertIn("DASHBOARD_COMPOSE_PROJECT=dashboard-deployer", written_env)
-        self.assertIn("DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000", written_env)
-        self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'b' * 40}", written_env)
-        mock_exec.assert_called_once()
-        self.assertEqual(mock_route.call_count, 2)
-        mock_route.assert_any_call(
-            VpsSshConfig(
-                host="1.2.3.4",
-                key_path=self.key_file,
-                user="root",
-                port=22,
-                remote_dir="/opt/dashboard-deployer",
-            ),
-            DEFAULT_DEPLOYER_APP_SLUG,
-            "deploy.apps.example.com",
-            "dashboard-deployer-web:3000",
-            base_domain="apps.example.com",
-            cf_dns_token="cf-tok",
-            dashboard_upstream="factory-backend:8000",
-            apex_cli_only=True,
-        )
-        host_api_call = next(call for call in mock_route.call_args_list if call.args[1] == "factory-host-api")
-        self.assertEqual(host_api_call.args[2], "api.apps.example.com")
-        self.assertIn("@factory_host_api host api.apps.example.com", host_api_call.kwargs["route_content"])
-        mock_cleanup.assert_called_once()
+    def test_modal_sandbox_infra_deployer_is_refused_with_guidance(self):
+        import contextlib
 
-    @patch("sandbox.dashboard_deploy.deploy_deployer", return_value=0)
+        stderr = io.StringIO()
+        with patch("sandbox.dashboard_deploy.resolve_vps_ssh_config") as mock_cfg, \
+                contextlib.redirect_stderr(stderr):
+            code = deployer_main([])
+        self.assertEqual(code, 1)
+        message = stderr.getvalue()
+        self.assertIn("retired", message)
+        self.assertIn("Vercel", message)
+        self.assertIn("Deploy Core Deployment Stack", message)
+        self.assertIn("modal-sandbox infra dashboards", message)
+        self.assertNotIn("infra deployer --commit", message)
+        mock_cfg.assert_not_called()
+
     @patch("sandbox.dashboard_deploy.deploy_dashboard", return_value=0)
     @patch("sandbox.dashboard_deploy.resolve_vps_ssh_config")
-    def test_modal_sandbox_infra_cli_routing(self, mock_cfg, mock_deploy_dash, mock_deploy_deployer):
+    def test_modal_sandbox_infra_cli_routing(self, mock_cfg, mock_deploy_dash):
         mock_cfg.return_value = self.vps_config
         with (
             patch.object(sys, "argv", ["modal-sandbox", "infra", "dashboard"]),
@@ -409,14 +361,18 @@ class TestDashboardDeploy(unittest.TestCase):
         mock_deploy_dash.assert_called_once()
         self.assertEqual(mock_cfg.call_args.kwargs["remote_dir"], "/opt/sandbox-dashboard")
 
+        stderr = io.StringIO()
+        import contextlib
+
         with (
             patch.object(sys, "argv", ["modal-sandbox", "infra", "deployer"]),
+            contextlib.redirect_stderr(stderr),
             self.assertRaises(SystemExit) as ctx_dep,
         ):
             sandbox_main()
-        self.assertEqual(ctx_dep.exception.code, 0)
-        mock_deploy_deployer.assert_called_once()
-        self.assertEqual(mock_cfg.call_args.kwargs["remote_dir"], "/opt/dashboard-deployer")
+        self.assertEqual(ctx_dep.exception.code, 1)
+        self.assertIn("retired", stderr.getvalue())
+        mock_deploy_dash.assert_called_once()
 
         with (
             patch.object(sys, "argv", ["modal-sandbox", "infra"]),
