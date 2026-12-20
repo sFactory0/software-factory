@@ -22,13 +22,9 @@ from sandbox.caddy_wildcard import (
     DEFAULT_RESOURCES_SUBDOMAIN,
     DEFAULT_S3_UPSTREAM,
     DEFAULT_WEB_UPSTREAM,
-    caddyfile_imports_sites,
     ensure_wildcard_caddy,
-    format_caddy_route,
     is_subdomain_of,
     normalize_base_domain,
-    parse_caddyfile_domains,
-    render_base_caddyfile,
     render_resource_plane_site,
     resolve_apps_base_domain,
     resolve_cloudflare_dns_token,
@@ -41,7 +37,6 @@ from sandbox.host_ingress import apply_configuration, prepare_runtime
 from sandbox.infra_deploy import (
     VpsSshConfig,
     build_ssh_cmd,
-    find_resource_plane_source_dir,
     resolve_vps_ssh_config,
 )
 
@@ -60,21 +55,6 @@ class CaddyConfig:
     site_path: str = DEFAULT_RESOURCE_PLANE_SITE_PATH
     container_name: str = DEFAULT_CADDY_CONTAINER
     network: str = DEFAULT_CADDY_NETWORK
-
-
-def find_caddy_source_dir(start_path: Path | None = None) -> Path:
-    """Locates local resource-plane/caddy stack definition directory."""
-    caddy_dir = find_resource_plane_source_dir(start_path) / "caddy"
-    if (
-        caddy_dir.is_dir()
-        and (caddy_dir / "docker-compose.yml").is_file()
-        and (caddy_dir / "conf" / "Caddyfile").is_file()
-    ):
-        return caddy_dir
-    raise FileNotFoundError(
-        "Could not locate local 'resource-plane/caddy' directory containing "
-        "docker-compose.yml and conf/Caddyfile."
-    )
 
 
 def _run_ssh(vps_config: VpsSshConfig, remote_cmd: str, timeout: int) -> subprocess.CompletedProcess[str]:
@@ -112,26 +92,6 @@ def caddy_preflight(vps_config: VpsSshConfig, caddy_config: CaddyConfig | None =
     """
     running, msg = check_caddy_running(vps_config, caddy_config)
     return None if running else f"{msg} {CADDY_BOOTSTRAP_HINT}"
-
-
-def check_ports_available(vps_config: VpsSshConfig, timeout: int = 15) -> tuple[bool, str]:
-    """Verifies that host ports 80 and 443 are free before bootstrapping Caddy."""
-    probe_script = (
-        "busy=\"\"; "
-        "if command -v ss >/dev/null 2>&1; then busy=$(ss -H -lnt '( sport = :80 or sport = :443 )' 2>/dev/null || true); "
-        "elif command -v lsof >/dev/null 2>&1; then busy=$(lsof -iTCP:80 -iTCP:443 -sTCP:LISTEN -Pn 2>/dev/null || true); fi; "
-        "if [ -z \"$busy\" ]; then busy=$(docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E ':(80|443)->' || true); fi; "
-        "if [ -n \"$busy\" ]; then echo \"BUSY:$busy\"; else echo FREE; fi"
-    )
-    res, err = _ssh_exec(vps_config, probe_script, timeout, "Port availability check failed")
-    if res is None:
-        return False, err
-    out = res.stdout.strip()
-    if res.returncode == 0 and out == "FREE":
-        return True, "Ports 80 and 443 are available."
-    if out.startswith("BUSY:"):
-        return False, f"Ports 80/443 are already in use on remote VPS: {out.removeprefix('BUSY:').strip()}"
-    return False, f"Failed to verify ports 80/443 availability: {res.stderr.strip() or out}"
 
 
 def ensure_docker_network(vps_config: VpsSshConfig, network: str = DEFAULT_CADDY_NETWORK, timeout: int = 20) -> tuple[bool, str]:
@@ -216,20 +176,6 @@ def ensure_caddy_site_config(
         container_name=cfg.container_name, network=cfg.network, timeout=timeout,
     )
     return result.success, result.changed, result.message
-
-
-def reload_caddy(vps_config: VpsSshConfig, caddy_config: CaddyConfig | None = None, timeout: int = 30) -> tuple[bool, str]:
-    """Validates and reloads remote Caddy configuration with zero downtime."""
-    cfg = caddy_config or CaddyConfig()
-    val_ok, val_msg = validate_caddy(vps_config, cfg, timeout=timeout)
-    if not val_ok:
-        return False, val_msg
-    res, err = _ssh_exec(vps_config, f"docker exec -w /etc/caddy {cfg.container_name} caddy reload >/dev/null 2>&1", timeout, "Caddy reload command timed out or failed")
-    if res is None:
-        return False, err
-    if res.returncode == 0:
-        return True, f"Successfully reloaded Caddy configuration on container '{cfg.container_name}'."
-    return False, f"Caddy reload failed (code {res.returncode}): {res.stderr.strip()}"
 
 
 def setup_reverse_proxy(

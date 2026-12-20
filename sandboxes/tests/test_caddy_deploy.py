@@ -10,19 +10,18 @@ from sandbox.caddy_deploy import (
     DEFAULT_CADDYFILE_PATH,
     DEFAULT_RESOURCE_PLANE_SITE_PATH,
     CaddyConfig,
-    caddyfile_imports_sites,
     check_caddy_running,
-    check_ports_available,
     ensure_caddy_network,
-    find_caddy_source_dir,
-    format_caddy_route,
     main as caddy_main,
-    parse_caddyfile_domains,
-    reload_caddy,
-    render_base_caddyfile,
     render_resource_plane_site,
     setup_reverse_proxy,
     validate_caddy,
+)
+from sandbox.caddy_wildcard import (
+    caddyfile_imports_sites,
+    format_caddy_route,
+    parse_caddyfile_domains,
+    render_base_caddyfile,
 )
 from sandbox.infra_deploy import VpsSshConfig
 
@@ -52,11 +51,6 @@ class TestCaddyDeploy(unittest.TestCase):
         self.assertEqual(DEFAULT_CADDY_CONTAINER, "caddy")
         self.assertEqual(cfg.caddy_dir, "/opt/caddy")
         self.assertEqual(cfg.container_name, "caddy")
-
-    def test_find_caddy_source_dir(self):
-        caddy_dir = find_caddy_source_dir()
-        self.assertTrue((caddy_dir / "docker-compose.yml").is_file())
-        self.assertTrue((caddy_dir / "conf" / "Caddyfile").is_file())
 
     def test_caddyfile_imports_sites(self):
         self.assertTrue(caddyfile_imports_sites("{\n}\n\nimport /etc/caddy/sites/*.caddy\n"))
@@ -103,17 +97,6 @@ class TestCaddyDeploy(unittest.TestCase):
         self.assertIn("not running", msg)
 
     @patch("subprocess.run")
-    def test_check_ports_available(self, mock_run):
-        mock_run.return_value = MagicMock(returncode=0, stdout="FREE\n", stderr="")
-        ok, _ = check_ports_available(self.vps_config)
-        self.assertTrue(ok)
-
-        mock_run.return_value = MagicMock(returncode=0, stdout="BUSY:cCaddy 0.0.0.0:80->80/tcp\n", stderr="")
-        ok, msg = check_ports_available(self.vps_config)
-        self.assertFalse(ok)
-        self.assertIn("already in use", msg)
-
-    @patch("subprocess.run")
     def test_ensure_caddy_network_connected(self, mock_run):
         mock_run.side_effect = [
             MagicMock(returncode=0, stdout="ok\n", stderr=""),
@@ -123,17 +106,6 @@ class TestCaddyDeploy(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("is connected to network", msg)
 
-
-    @patch("subprocess.run")
-    def test_reload_caddy_validates_then_reloads(self, mock_run):
-        mock_run.side_effect = [
-            MagicMock(returncode=0, stdout="", stderr=""),
-            MagicMock(returncode=0, stdout="", stderr=""),
-        ]
-        ok, msg = reload_caddy(self.vps_config)
-        self.assertTrue(ok)
-        self.assertIn("Successfully reloaded Caddy", msg)
-        self.assertEqual(mock_run.call_count, 2)
 
     @patch("subprocess.run")
     def test_validate_caddy_failure(self, mock_run):
@@ -146,9 +118,8 @@ class TestCaddyDeploy(unittest.TestCase):
     @patch("sandbox.caddy_deploy.check_caddy_running")
     @patch("sandbox.caddy_deploy.ensure_caddy_network")
     @patch("sandbox.caddy_deploy.ensure_caddy_site_config")
-    @patch("sandbox.caddy_deploy.reload_caddy")
     def test_setup_reverse_proxy_skips_reload_when_unchanged(
-        self, mock_reload, mock_site, mock_net, mock_check
+        self, mock_site, mock_net, mock_check
     ):
         mock_check.return_value = (True, "running")
         mock_net.return_value = (True, "connected")
@@ -157,7 +128,6 @@ class TestCaddyDeploy(unittest.TestCase):
         ok, msg = setup_reverse_proxy(self.vps_config, domain="db-host.example.com")
         self.assertTrue(ok)
         self.assertIn("reload skipped", msg)
-        mock_reload.assert_not_called()
 
     @patch("sandbox.caddy_deploy.check_caddy_running")
     def test_setup_reverse_proxy_missing_caddy_hints_bootstrap(self, mock_check):
