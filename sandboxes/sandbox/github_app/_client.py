@@ -200,6 +200,27 @@ def verify_credentials(
     }
 
 
+def missing_permission_labels(permissions: dict[str, Any] | None) -> list[str]:
+    """The required installation permissions missing from a GitHub permission map, operator-readable."""
+    values = permissions if isinstance(permissions, dict) else {}
+    missing: list[str] = []
+    for name, required in REQUIRED_PERMISSION_LEVELS.items():
+        actual = str(values.get(name) or "").lower()
+        if _LEVELS.get(actual, 0) < _LEVELS[required]:
+            missing.append(f"{_PERMISSION_LABELS[name]} ({required})")
+    if "metadata" in values and _LEVELS.get(str(values.get("metadata")).lower(), 0) < 1:
+        missing.append("Metadata (read)")
+    return missing
+
+
+def missing_permissions_message(missing: list[str]) -> str:
+    return (
+        "The GitHub App installation is missing required permissions: " + ", ".join(missing)
+        + ". Update the App installation on GitHub, then verify or reconnect the GitHub Organization "
+        "Connection in Factory Settings → Connections."
+    )
+
+
 def validate_installation_details(details: dict[str, Any]) -> None:
     """Refuse a suspended or under-permissioned installation with an operator-readable reason."""
     if details.get("suspended_at"):
@@ -208,19 +229,9 @@ def validate_installation_details(details: dict[str, Any]) -> None:
             status=409,
         )
     permissions = details.get("permissions") if isinstance(details.get("permissions"), dict) else {}
-    missing: list[str] = []
-    for name, required in REQUIRED_PERMISSION_LEVELS.items():
-        actual = str(permissions.get(name) or "").lower()
-        if _LEVELS.get(actual, 0) < _LEVELS[required]:
-            missing.append(f"{_PERMISSION_LABELS[name]} ({required})")
-    if "metadata" in permissions and _LEVELS.get(str(permissions.get("metadata")).lower(), 0) < 1:
-        missing.append("Metadata (read)")
+    missing = missing_permission_labels(permissions)
     if missing:
-        raise GitHubAppError(
-            "The GitHub App installation is missing required permissions: " + ", ".join(missing)
-            + ". Update the App installation on GitHub, then Verify.",
-            status=422,
-        )
+        raise GitHubAppError(missing_permissions_message(missing), status=422)
     if details.get("repository_selection") not in {"all", "selected"}:
         raise GitHubAppError(
             "GitHub did not report the installation's repository selection. Reconnect the GitHub App.",
@@ -298,9 +309,12 @@ def _mint(
             )
         raise GitHubAppError(message, status=response.status_code)
     if response.status_code == 422:
+        required = ", ".join(
+            f"{_PERMISSION_LABELS[name]} ({level})" for name, level in REQUIRED_PERMISSION_LEVELS.items()
+        )
         raise GitHubAppError(
-            "The GitHub App installation lacks required permissions. Update its permissions on GitHub, "
-            "then Verify or Reconnect in Factory Settings → Connections.",
+            "The GitHub App installation lacks required permissions: " + required + ". Update its permissions "
+            "on GitHub, then Verify or Reconnect in Factory Settings → Connections.",
             status=422,
         )
     if response.status_code != 201:

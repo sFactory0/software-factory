@@ -38,6 +38,19 @@ def configured_access() -> tuple[str, str] | None:
     return endpoint, capability
 
 
+def _http_error_detail(exc: urllib.error.HTTPError) -> str:
+    """A bounded single-line safe detail from the Factory token endpoint, or empty text."""
+    try:
+        raw = exc.read(4096)
+        payload = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return ""
+    detail = payload.get("detail") if isinstance(payload, dict) else ""
+    if not isinstance(detail, str):
+        return ""
+    return " ".join(detail.split())[:500]
+
+
 def issue_token(endpoint: str, capability: str) -> str:
     """Post the capability and return a fresh installation token. The caller keeps it in memory only."""
     request = urllib.request.Request(
@@ -49,7 +62,10 @@ def issue_token(endpoint: str, capability: str) -> str:
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             payload = json.loads(response.read().decode("utf-8"))
-    except (urllib.error.HTTPError, urllib.error.URLError, OSError, ValueError):
+    except urllib.error.HTTPError as exc:
+        detail = _http_error_detail(exc)
+        raise AccessError(detail or "Factory could not issue GitHub access for this sandbox.") from None
+    except (urllib.error.URLError, OSError, ValueError):
         raise AccessError("Factory could not issue GitHub access for this sandbox.") from None
     token = str(payload.get("token") or "") if isinstance(payload, dict) else ""
     if not token:

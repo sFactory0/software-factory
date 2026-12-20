@@ -12,9 +12,18 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.factory_db import FactoryDatabase
 from sandbox.github_app import _client, _launch, _routes
-from sandbox.github_app._client import GitHubAppCredentials, GitHubAppError, InstallationToken
+from sandbox.github_app._client import (
+    GitHubAppCredentials,
+    GitHubAppError,
+    InstallationToken,
+    REQUIRED_PERMISSION_LEVELS,
+    RUNTIME_PERMISSIONS,
+    SANDBOX_PERMISSIONS,
+)
+from sandbox.github_app._connection_store import GitHubConnectionStore
 from sandbox.github_app._store import GitHubLaunchStore, iso, utc_now
 from sandbox.host_config._errors import Rejected, Unavailable
 
@@ -169,16 +178,26 @@ def test_the_endpoint_carries_no_secret_of_its_own():
 def test_issue_for_launch_returns_the_capability_only_when_the_app_is_configured(
     monkeypatch, tmp_path, app
 ):
-    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
-    monkeypatch.setattr(_launch, "credentials", lambda: None)
-    assert _launch.issue_for_launch("example-org/app", "sandbox", origin="https://f.example", store=store) == {}
+    state = FactoryStateStore(tmp_path)
+    set_default_store(state)
+    try:
+        store = GitHubLaunchStore(state.database)
+        monkeypatch.setattr(_launch, "credentials", lambda: None)
+        assert _launch.issue_for_launch("example-org/app", "sandbox", origin="https://f.example", store=store) == {}
 
-    monkeypatch.setattr(_launch, "credentials", lambda: app)
-    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
-    env = _launch.issue_for_launch("example-org/app", "sandbox", origin="https://f.example", store=store)
-    assert env["FACTORY_GITHUB_TOKEN_URL"] == "https://f.example/api/device-access/github-token"
-    assert env["FACTORY_GITHUB_CAPABILITY"].count(".") == 1
-    assert store.for_sandbox("sandbox")[0].repository == "example-org/app"
+        GitHubConnectionStore(state.database).save_connection(
+            organization="example-org", app_id=app.app_id, app_slug="app",
+            installation_id=app.installation_id, repository_selection="selected",
+            permissions=dict(RUNTIME_PERMISSIONS), repositories_count=1,
+        )
+        monkeypatch.setattr(_launch, "credentials", lambda: app)
+        monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
+        env = _launch.issue_for_launch("example-org/app", "sandbox", origin="https://f.example", store=store)
+        assert env["FACTORY_GITHUB_TOKEN_URL"] == "https://f.example/api/device-access/github-token"
+        assert env["FACTORY_GITHUB_CAPABILITY"].count(".") == 1
+        assert store.for_sandbox("sandbox")[0].repository == "example-org/app"
+    finally:
+        set_default_store(None)
 
 
 def test_revoke_launch_revokes_every_recorded_token(monkeypatch, tmp_path, app):
@@ -269,13 +288,43 @@ def _device_app() -> TestClient:
 def test_the_token_route_refuses_bad_capabilities_without_leaking_details(monkeypatch):
     client = _device_app()
     def refuse(credential):
-        raise GitHubAppError("The GitHub access capability is invalid or expired.", status=401)
+        raise _launch.CapabilityError("The GitHub access capability is invalid or expired.", status=401)
 
     monkeypatch.setattr(_routes, "exchange", refuse)
     response = client.post("/api/device-access/github-token", json={"credential": "a.b"})
     assert response.status_code == 401
     assert response.headers["cache-control"] == "no-store"
     assert "token" not in response.text.casefold()
+
+
+@pytest.mark.parametrize(("status", "expected"), [(422, 409), (403, 503), (None, 503)])
+def test_the_token_route_maps_connection_failures_without_401(monkeypatch, status, expected):
+    client = _device_app()
+    message = "The GitHub App installation is missing required permissions: Actions (write)."
+    monkeypatch.setattr(
+        _routes, "exchange",
+        lambda credential: (_ for _ in ()).throw(GitHubAppError(message, status=status)),
+    )
+    response = client.post("/api/device-access/github-token", json={"credential": "a.b"})
+    assert response.status_code == expected
+    assert response.json() == {"detail": message}
+    assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("credential", ["", "a", "a.", ".b", "missing.secret"])
+def test_exchange_rejects_invalid_capabilities_with_a_401(tmp_path, credential):
+    store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    with pytest.raises(_launch.CapabilityError) as caught:
+        _launch.exchange(credential, store=store)
+    assert caught.value.status == 401
+
+
+def test_runtime_sandbox_and_required_permission_sets_agree():
+    assert set(RUNTIME_PERMISSIONS) == set(SANDBOX_PERMISSIONS)
+    for name, level in REQUIRED_PERMISSION_LEVELS.items():
+        assert RUNTIME_PERMISSIONS[name] == level
+        assert SANDBOX_PERMISSIONS[name] == level
+    assert RUNTIME_PERMISSIONS["metadata"] == SANDBOX_PERMISSIONS["metadata"] == "read"
 
 
 def test_the_token_route_returns_the_short_lived_token(monkeypatch):
@@ -302,7 +351,7 @@ def test_the_settings_view_reports_state_without_returning_the_private_key(monke
         GitHubConnectionStore(store.database).save_connection(
             organization="acme", app_id="12345", app_slug="factory-sandboxes",
             installation_id="67890", repository_selection="selected",
-            permissions={"contents": "write"}, repositories_count=2,
+            permissions=dict(RUNTIME_PERMISSIONS), repositories_count=2,
         )
         GitHubLaunchStore(store.database).issue("example-org/app", "sandbox")
         app = FastAPI()
