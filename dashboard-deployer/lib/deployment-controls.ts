@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   isActiveDashboardDeploy,
   isActiveDocsDeploy,
@@ -9,8 +10,9 @@ import {
   type ResourcesDeployRecord,
   type StagingDeployRecord,
 } from "./deploy-types";
+import type { DeploymentTargetSchema } from "./webmcp/schema";
 
-export type DeploymentTarget = "dashboard" | "resources" | "docs" | "staging";
+export type DeploymentTarget = z.infer<typeof DeploymentTargetSchema>;
 
 export interface LatestDeployments {
   dashboard: DashboardDeployRecord | null;
