@@ -60,7 +60,7 @@ If an operator ever connects GitHub for these projects, that is a deliberate cha
 
 ## Runtime traffic is separate
 
-The Vercel-hosted Factory Dashboard's BFF refuses bulk artifact, backup-archive, backup-upload, and launch-stream paths with `409`; those bytes go directly to `api.<APPS_BASE_DOMAIN>`. The Deployment Dashboard polls bounded JSON every 2.5 seconds while a job is active. See [ADR 0199](../adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md) and [ADR 0200](../adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md).
+The Vercel-hosted Factory Dashboard's BFF refuses bulk artifact, backup-archive, backup-upload, launch-stream, and sandbox usage-sync (`/api/t3-usage/*`) paths with `409`; Vercel serves only non-bulk pages, assets, and bounded control/metadata responses, while those bulk bytes go directly to `api.<APPS_BASE_DOMAIN>` (a sandbox launched before the host API origin fix must be relaunched). The Deployment Dashboard's active-job poll sends `If-None-Match` on its 2.5-second request; an unchanged record returns `304` with no log tail instead of re-sending the bounded 200-line log tail. Quota state is read only while the tab is visible: every 60 seconds when idle and every 2 seconds during a quota run, and again when a hidden tab becomes visible. See [ADR 0199](../adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md) and [ADR 0200](../adr/0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md).
 
 ## Official sources
 

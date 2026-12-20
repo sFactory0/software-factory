@@ -9,7 +9,7 @@ Standalone Next.js 16 + React 19 deployment console for independently triggering
 
 ## Routes & BFF
 
-- **`/`**: Single-page deployment console with stacked **Core Factory Stack**, **Resources Dashboard**, **Factory Docs**, and **Staging Factory** stack cards, live commit probes, **Factory Backend** commit badge, confirmation-guarded deploy buttons, `2.5s` status polling, and deployment log viewers.
+- **`/`**: Single-page deployment console with stacked **Core Factory Stack**, **Resources Dashboard**, **Factory Docs**, and **Staging Factory** stack cards, live commit probes, **Factory Backend** commit badge, confirmation-guarded deploy buttons, conditional `2.5s` active-job status polling (`If-None-Match`; an unchanged record returns `304` with no log tail), and deployment log viewers.
 - **`/api/health`**: Unauthenticated container health endpoint (`status`, `apps_base_domain`, `deployer_commit`).
 - **`/api/status`**: Authenticated status endpoint aggregating Factory Backend `/api/version`, Deployment Backend `/api/dashboard/deploy`, `/api/resources/deploy`, `/api/docs/deploy`, `/api/staging/deploy`, and `/api/status` (worker liveness and host free space), live `https://<APPS_BASE_DOMAIN>/api/health`, live `https://resources.<APPS_BASE_DOMAIN>/api/health`, live `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json`, and live `https://staging.<APPS_BASE_DOMAIN>/api/health`. A stale worker or a host below the 8 GiB minimum is shown as a health warning and blocks submissions that would not start.
 - **`/api/deploy`** (`POST`) and **`/api/deploy/[deployId]`** (`GET`): Authenticated BFF proxies to `POST /api/dashboard/deploy` and `GET /api/dashboard/deploy/{deploy_id}` on `DEPLOYMENT_BACKEND_URL`.
