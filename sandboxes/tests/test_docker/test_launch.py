@@ -452,7 +452,15 @@ def test_terminate_refuses_a_record_without_a_handle(monkeypatch):
 def test_a_docker_sandbox_is_created_at_the_saved_size(monkeypatch):
     from sandbox.host_config import HostConfig
 
-    HostConfig().save("docker_cloud_size", "medium")
+    HostConfig().save("docker_cloud_size", "large")
+    client, _lease, _calls = _wire(monkeypatch)
+
+    launch(_request(), store=object(), client=client, recorder=RecordingRecorder())
+
+    assert (client.create_body["cpus"], client.create_body["memory_mib"]) == (8, 16384)
+
+
+def test_an_unconfigured_docker_sandbox_is_created_at_medium(monkeypatch):
     client, _lease, _calls = _wire(monkeypatch)
 
     launch(_request(), store=object(), client=client, recorder=RecordingRecorder())
