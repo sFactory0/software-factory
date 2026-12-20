@@ -59,8 +59,6 @@ export type LaunchOptionManifestEntry = z.infer<typeof LaunchOptionManifestEntry
  */
 export const LAUNCH_OPTIONS = LaunchOptionsManifestSchema.parse(raw);
 
-export const LAUNCH_OPTION_NAMES = LAUNCH_OPTIONS.map((option) => option.name);
-
 export const DASHBOARD_ORDERED_OPTIONS = [...LAUNCH_OPTIONS].sort(
   (a, b) => a.dashboard.order - b.dashboard.order,
 );

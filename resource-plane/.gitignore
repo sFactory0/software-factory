@@ -8,19 +8,6 @@ dist/
 out/
 build/
 
-# Expo / React Native
-.expo/
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
-*.orig.*
-
-# Native generated folders (CNG)
-apps/mobile/android/
-apps/mobile/ios/
-
 # Environment files
 .env
 .env*.local

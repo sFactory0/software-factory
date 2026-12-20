@@ -6,7 +6,7 @@ import hashlib
 
 from shared.model_fallback.policy import eligible, normalized, timestamp
 from . import _runtime
-from ._models import EnrollmentRequest, Policy, resolve_sequence
+from ._models import Policy, resolve_sequence
 
 
 class Service:

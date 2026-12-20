@@ -215,7 +215,7 @@ pnpm dev
 
 Open `http://localhost:3000`. Resource operations trigger Docker service initialization and migrations. Master database/storage credentials are generated into `.env.local` when missing. Dashboard authentication requires `WEB_UI_USERNAME` and `WEB_UI_PASSWORD` above (with no fallback to legacy variables). Development data defaults to `resource-plane/apps/web/.data/`; PostgreSQL prefers 5432 and can fall back to 54320, while S3 uses 8333. Inspect `/api/health` and issued credentials for selected ports.
 
-The default `resource-plane/docker-compose.yml` defines only PostgreSQL and SeaweedFS, not the web service or the full TLS/S3 initialization workflow. `docker compose up` alone is not a complete console quickstart. For a complete local production-style stack, run `./deploy.sh` from `resource-plane/` on a host with Docker, rather than copying its incomplete `.env.example` into a production `.env`.
+The default `resource-plane/docker-compose.yml` defines only PostgreSQL and SeaweedFS, not the web service or the full TLS/S3 initialization workflow. `docker compose up` alone is not a complete console quickstart. For a complete local production-style stack, run `./deploy.sh` from `resource-plane/` on a host with Docker; it generates `.env` on first run, while `resource-plane/.env.example` lists the local development keys.
 
 ## Network exposure and backups
 
