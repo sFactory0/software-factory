@@ -69,17 +69,12 @@ A picked item that is already fixed or rejected with nothing left to change is c
 
 At the end of the run, report: picked items, merged PRs, open PRs and issues with reasons, closed items, blockers, and operator decisions.
 
-**Operator questions.** Ask each answerable operator decision taken from the picked items in the [`grill-with-docs`](../grill-with-docs/SKILL.md) format: numbered, titled, with a recommended answer worded so `yes` or `Qn, yes` accepts it exactly, and any other clear reply is a custom answer. Every question also contains:
-
-- **Origin:** one short causal chain — what the agent wants to do, the steps/actions and results that led there with links to the picked item, PR, or issue, and the specific rule or gap blocking it with its ADR or file citation. For example: "We are trying to <action> for <item>. <steps/results>. This stopped at <gate> because <rule or missing choice> (<ADR or file>)."
-- **Mermaid diagram:** one compact `flowchart TD` showing the executed flow, the blocked step, and the unresolved options with the recommended option labelled. Use solid edges for what happened and dotted edges for open branches.
-
-The orchestrator completes the origin from the run history and draws the diagram, using the origin facts returned by children. Use this same operator-question format in the step 5 issue comments and in the follow-up issue. Partial or ambiguous replies leave those questions open and reported; record only unambiguous answers. Never turn external blockers or credentials that cannot be supplied in chat into questions.
+**Operator questions.** Ask each answerable operator decision taken from the picked items in the [`detailed-questions`](../detailed-questions/SKILL.md) format. The orchestrator completes the origin from the run history and draws the diagram, using the origin facts returned by children. Each question puts its Origin and Mermaid diagram before the numbered, titled question with its recommended answer, followed by the consequences if the recommended answer is accepted and the consequences if the alternative is accepted. Partial or ambiguous replies leave those questions open and reported; record only unambiguous answers. Never turn external blockers or credentials that cannot be supplied in chat into questions.
 
 When the user gives at least one clear answer, create one follow-up issue in the target repository with:
 
 - the hidden body marker `<!-- complete-pending-work:follow-up -->`;
-- each answer with its numbered question, origin, and Mermaid diagram, its required outcomes (ADR change, implementation, both, revert/cleanup, or rejection), and an explicit `Originating PR: #<n>` field when the answer came from an open PR or an explicit `Originating issue: #<n>` field when it came from an issue, with links to the originating PR or issue;
+- each answer with its complete numbered question (including recommended answer and consequences), origin, and Mermaid diagram, its required outcomes (ADR change, implementation, both, revert/cleanup, or rejection), and an explicit `Originating PR: #<n>` field when the answer came from an open PR or an explicit `Originating issue: #<n>` field when it came from an issue, with links to the originating PR or issue;
 - no secrets or private project details; if an answer contains sensitive material, omit it and report that omission.
 
 Then stop the run. If no answer is clear, create no follow-up issue and stop. Do not implement the answers in the same conversation; a later `$complete-pending-work` run passes an answer whose `Originating PR` is still open into that PR's repair, or picks the follow-up issue and applies its remaining recorded answers. A run terminates after reporting with no follow-up issue or after creating the follow-up issue; it never starts another run automatically.

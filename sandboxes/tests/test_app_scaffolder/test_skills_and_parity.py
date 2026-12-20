@@ -52,6 +52,19 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
             self.assertEqual(entry.get("commit"), manifest["commit"])
             self.assertTrue((self.factory_root / ".agents" / "skills" / skill_name).is_dir())
 
+        for skill_name in manifest.get("factorySkills", []):
+            self.assertNotIn(
+                skill_name,
+                locked_skills,
+                f"Factory-owned skill {skill_name} must not be in skills-lock.json",
+            )
+            self.assertTrue(
+                (self.factory_root / ".agents" / "skills" / skill_name).is_dir(),
+                f"Factory-owned skill {skill_name} missing from .agents/skills",
+            )
+        self.assertNotIn("grilling", locked_skills)
+        self.assertFalse((self.factory_root / ".agents" / "skills" / "grilling").exists())
+
     def test_create_project_skill_is_thin_and_recommends_before_confirming(self):
         skill = self.factory_root / "sandboxes" / "shared" / "skills" / "create-project" / "SKILL.md"
         text = skill.read_text(encoding="utf-8")
@@ -93,13 +106,17 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
 
             manifest = load_skills_manifest(self.template_dir)
             copied_skills = sorted(p.name for p in (target / ".agents" / "skills").iterdir() if p.is_dir())
-            self.assertEqual(copied_skills, sorted(manifest["skills"]))
+            allowlisted = [*manifest["skills"], *manifest.get("factorySkills", [])]
+            self.assertEqual(copied_skills, sorted(allowlisted))
+            self.assertIn("detailed-questions", copied_skills)
+            self.assertNotIn("grilling", copied_skills)
             self.assertNotIn("modal", copied_skills)
             self.assertNotIn("close-modal-sandboxes", copied_skills)
             self.assertNotIn("custom-internal-skill", copied_skills)
 
             generated_lock = json.loads((target / "skills-lock.json").read_text(encoding="utf-8"))
             self.assertEqual(sorted(generated_lock["skills"].keys()), sorted(manifest["skills"]))
+            self.assertNotIn("detailed-questions", generated_lock["skills"])
             self.assertTrue((target / "AGENTS.md").is_file())
             self.assertTrue((target / "GLOSSARY.md").is_file())
             for doc in manifest["agentDocs"]:
