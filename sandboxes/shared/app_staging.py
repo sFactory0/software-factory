@@ -56,7 +56,11 @@ def stage_app_template_into_image(
     lock_file = src_root / "skills-lock.json"
     if manifest_file.is_file() and skills_dir.is_dir() and lock_file.is_file():
         manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-        allowlisted = [s for s in manifest.get("skills", []) if (skills_dir / s).is_dir()]
+        allowlisted = [
+            s
+            for s in [*manifest.get("skills", []), *manifest.get("factorySkills", [])]
+            if (skills_dir / s).is_dir()
+        ]
         if allowlisted:
             patterns = [p for name in allowlisted for p in (name, f"{name}/**")]
             image = image.add_local_dir(

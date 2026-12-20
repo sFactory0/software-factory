@@ -56,6 +56,8 @@ class TestCreateAppWorkspace(unittest.TestCase):
         )
         ignore_fn = skills_call.kwargs["ignore"]
         self.assertFalse(ignore_fn(Path("pr/SKILL.md")))
+        self.assertFalse(ignore_fn(Path("detailed-questions/SKILL.md")))
+        self.assertTrue(ignore_fn(Path("grilling/SKILL.md")))
         self.assertTrue(ignore_fn(Path("modal/SKILL.md")))
         self.assertTrue(ignore_fn(Path("close-modal-sandboxes/SKILL.md")))
 

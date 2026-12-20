@@ -1,6 +1,6 @@
 # App Template and Python App Scaffolder Integration
 
-**Status**: Accepted (Amends [ADR 0081](0081-monorepo-architecture-for-execution-and-resource-planes.md)).
+**Status**: Accepted (Amends [ADR 0081](0081-monorepo-architecture-for-execution-and-resource-planes.md)); amended 2026-12-20: `app-template/skills.json` explicitly allowlists factory-owned skills (`factorySkills`) beside the upstream lock-backed list, and `detailed-questions` replaces `grilling`.
 
 ## Context
 
@@ -41,6 +41,12 @@ New web and mobile applications in the factory were previously scaffolded from a
 - **One-Command Cloud App Creation**: Developers and agents can go from zero to a pushed GitHub repository, provisioned PostgreSQL DB, encrypted `env-store` secrets, and live T3 Code sandbox in a single `create-app my-app --cloud` invocation, or scaffold locally inside any Standalone Sandbox with `create-app .`.
 - **Zero Custom-Skill Leakage**: Custom skills added to `software-factory` remain isolated from generated apps while keeping Matt Pocock skills deduplicated in git.
 - **Standalone Repo Retirement**: `software-factory` becomes the canonical source of truth for the App Template, enabling `sFactory0/base-template` to be retired.
+
+## Amendment (2026-12-20): Factory-owned skills in the allowlist
+
+`app-template/skills.json` gains a `factorySkills` list beside the upstream `skills` list. Names in `factorySkills` are copied from `.agents/skills/` into scaffolded projects without a `skills-lock.json` entry; names in `skills` still require a matching lock entry from the manifest's `source` and `commit`. The allowlist remains explicit: a skill named in neither list is never propagated.
+
+`detailed-questions` is the first `factorySkills` entry. It replaces upstream `grilling` in scaffolded projects and the factory, and `grill-with-docs` calls it with `domain-modeling`.
 
 ## Amendment (2026-12-09): `--cloud` and the launch flags are removed
 

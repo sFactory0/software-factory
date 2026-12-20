@@ -5,8 +5,10 @@
     "codebase-design",
     "domain-modeling",
     "grill-with-docs",
-    "grilling",
     "pr"
+  ],
+  "factorySkills": [
+    "detailed-questions"
   ],
   "agentDocs": [
     "domain.md",

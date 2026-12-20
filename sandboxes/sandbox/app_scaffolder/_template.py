@@ -94,6 +94,18 @@ def load_skills_manifest(template_dir: Path) -> dict[str, Any]:
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(data.get("skills"), list) or not data["skills"]:
         raise ValueError(f"Invalid skills manifest '{manifest_path}': 'skills' must be a non-empty list.")
+    factory_skills = data.get("factorySkills", [])
+    if not isinstance(factory_skills, list) or not all(
+        isinstance(name, str) and name for name in factory_skills
+    ):
+        raise ValueError(
+            f"Invalid skills manifest '{manifest_path}': 'factorySkills' must be a list of skill names."
+        )
+    overlap = sorted(set(data["skills"]) & set(factory_skills))
+    if overlap:
+        raise ValueError(
+            f"Invalid skills manifest '{manifest_path}': skills listed twice: {', '.join(overlap)}."
+        )
     return data
 
 
@@ -126,10 +138,11 @@ def _apply_mobile_app(
 
 
 def _apply_skills_bundle(template_dir: Path, project_dir: Path, skills_source_dir: Path) -> None:
-    """Copies allowlisted Matt Pocock skills, filtered skills-lock.json, and agent docs."""
+    """Copies allowlisted Matt Pocock and factory-owned skills, filtered skills-lock.json, and agent docs."""
     manifest = load_skills_manifest(template_dir)
     expected_source = manifest.get("source")
-    allowlisted: list[str] = manifest["skills"]
+    upstream_skills: list[str] = manifest["skills"]
+    factory_skills: list[str] = manifest.get("factorySkills", [])
 
     lock_data = json.loads((skills_source_dir / "skills-lock.json").read_text(encoding="utf-8"))
     all_locks = lock_data.get("skills", {})
@@ -137,7 +150,7 @@ def _apply_skills_bundle(template_dir: Path, project_dir: Path, skills_source_di
 
     src_skills_root = skills_source_dir / ".agents" / "skills"
     dest_skills_root = project_dir / ".agents" / "skills"
-    for skill_name in allowlisted:
+    for skill_name in upstream_skills:
         src_skill = src_skills_root / skill_name
         if not src_skill.is_dir():
             raise FileNotFoundError(f"Allowlisted skill '{skill_name}' missing from {src_skills_root}")
@@ -148,6 +161,12 @@ def _apply_skills_bundle(template_dir: Path, project_dir: Path, skills_source_di
                     f"Skill '{skill_name}' has source '{lock_entry.get('source')}', expected '{expected_source}'."
                 )
             filtered_locks[skill_name] = lock_entry
+        copy_tree(src_skill, dest_skills_root / skill_name)
+
+    for skill_name in factory_skills:
+        src_skill = src_skills_root / skill_name
+        if not src_skill.is_dir():
+            raise FileNotFoundError(f"Factory skill '{skill_name}' missing from {src_skills_root}")
         copy_tree(src_skill, dest_skills_root / skill_name)
 
     filtered_lock_payload = {
