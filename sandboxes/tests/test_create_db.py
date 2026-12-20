@@ -19,12 +19,12 @@ from sandbox.db_host import (
     call_mcp_tool,
     create_database_connection,
     download_ca_cert,
-    ensure_project,
     get_or_download_ca_cert,
     normalize_base_url,
     resolve_db_host_config,
     resolve_project_name,
 )
+from sandbox.db_host_client import ensure_project
 from scripts.create_db import format_text_output, main
 
 
@@ -185,12 +185,12 @@ class TestCreateDbCli(unittest.TestCase):
 
     @patch("sandbox.db_host.get_or_download_ca_cert")
     @patch("sandbox.db_host.call_mcp_tool")
-    def test_create_database_connection_flow(self, mock_mcp, mock_ca):
+    @patch("sandbox.db_host_client.call_mcp_tool")
+    def test_create_database_connection_flow(self, mock_project_mcp, mock_mcp, mock_ca):
         mock_ca.return_value = Path("/tmp/ca.crt")
+        mock_project_mcp.return_value = [{"id": "p-1", "name": "test-repo", "slug": "test-repo"}]
 
         def side_effect(base_url, admin_token, tool_name, arguments, **kwargs):
-            if tool_name == "list_projects":
-                return [{"id": "p-1", "name": "test-repo", "slug": "test-repo"}]
             if tool_name == "create_database":
                 return {"id": "db-1", "name": "my_db", "username": "db_user"}
             if tool_name == "get_database_credentials":
@@ -222,12 +222,12 @@ class TestCreateDbCli(unittest.TestCase):
 
     @patch("sandbox.db_host.get_or_download_ca_cert")
     @patch("sandbox.db_host.call_mcp_tool")
-    def test_create_database_connection_idempotent_reused(self, mock_mcp, mock_ca):
+    @patch("sandbox.db_host_client.call_mcp_tool")
+    def test_create_database_connection_idempotent_reused(self, mock_project_mcp, mock_mcp, mock_ca):
         mock_ca.return_value = Path("/tmp/ca.crt")
+        mock_project_mcp.return_value = [{"id": "p-1", "name": "test-repo", "slug": "test-repo"}]
 
         def side_effect(base_url, admin_token, tool_name, arguments, **kwargs):
-            if tool_name == "list_projects":
-                return [{"id": "p-1", "name": "test-repo", "slug": "test-repo"}]
             if tool_name == "create_database":
                 raise RuntimeError("MCP tool 'create_database' returned error: Database with name \"my_db\" already exists")
             if tool_name == "get_database_credentials":
