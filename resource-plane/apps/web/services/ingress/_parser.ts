@@ -1,4 +1,5 @@
 import path from "node:path";
+import { DEFAULT_CADDY_DIR } from "../../lib/runtime-constants";
 import type {
 	CaddyConfFile,
 	HostedAppOwnership,
@@ -42,7 +43,7 @@ export function validateConfRelPath(rawPath: string): string {
 		throw new Error(`Invalid Host Ingress Proxy file path: ${JSON.stringify(rawPath)}`);
 	}
 	if (cleaned.startsWith("/")) {
-		throw new Error(`Path must be relative to /opt/caddy: ${cleaned}`);
+		throw new Error(`Path must be relative to ${DEFAULT_CADDY_DIR}: ${cleaned}`);
 	}
 	const normalized = path.posix.normalize(cleaned);
 	const parts = normalized.split("/");

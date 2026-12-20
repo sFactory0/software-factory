@@ -2,14 +2,17 @@
 export * from "../lib/storage-helpers";
 export { type S3Config, type S3Identity } from "./storage/_iam";
 import type { ObjectStorage, StorageCredentials } from "../lib/storage-helpers";
+import {
+  resolveDefaultS3Endpoint,
+  resolveDefaultS3Region,
+} from "../lib/runtime-constants";
 import { ensureSystemReady } from "./bootstrap";
 import { storageS3Client, SeaweedStorageEngine } from "./storage/_engine";
 import { StorageLifecycle } from "./storage/_lifecycle";
 import { PostgresStorageRepository } from "./storage/_repository";
 
-export const DEFAULT_S3_ENDPOINT = process.env.AWS_ENDPOINT_URL_S3 ||
-  (process.env.PUBLIC_POSTGRES_HOST ? `http://${process.env.PUBLIC_POSTGRES_HOST}:8333` : "http://localhost:8333");
-export const DEFAULT_S3_REGION = process.env.AWS_REGION || "us-east-1";
+export const DEFAULT_S3_ENDPOINT = resolveDefaultS3Endpoint(process.env);
+export const DEFAULT_S3_REGION = resolveDefaultS3Region(process.env);
 
 export interface CreateObjectStorageInput {
   projectId: string;

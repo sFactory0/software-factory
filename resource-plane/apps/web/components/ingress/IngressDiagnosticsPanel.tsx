@@ -12,6 +12,7 @@ import {
 	Loader2,
 } from "lucide-react";
 import { HydratedButton } from "@/components/HydratedButton";
+import { CLOUDFLARE_DNS_API_TOKEN_ENV } from "@/lib/runtime-constants";
 import type {
 	CaddyDiagnostics,
 	IngressMutationResult,
@@ -205,7 +206,7 @@ export function IngressDiagnosticsPanel({
 						<div className="flex items-center justify-between gap-2">
 							<span className="inline-flex items-center gap-1.5 text-[var(--sea-ink-soft)]">
 								<KeyRound className="h-3.5 w-3.5" />
-								<code>CLOUDFLARE_DNS_API_TOKEN</code> in <code>.env</code>
+								<code>{CLOUDFLARE_DNS_API_TOKEN_ENV}</code> in <code>.env</code>
 							</span>
 							<span
 								data-testid="cf-token-status"
