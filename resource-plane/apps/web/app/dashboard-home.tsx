@@ -19,6 +19,7 @@ import {
 import { createProjectFn } from "@/app/actions";
 import type { ProjectWithStats } from "@/services/projects";
 import type { IngressSummary } from "@/services/ingress/_types";
+import { DEFAULT_CADDY_DIR, DEFAULT_REGION } from "@/lib/runtime-constants";
 import { HydratedButton } from "@/components/HydratedButton";
 
 function slugify(text: string): string {
@@ -37,7 +38,7 @@ function slugify(text: string): string {
 
 
 const AVAILABLE_REGIONS = [
-	{ id: "us-east-1", name: "US East (N. Virginia)" },
+	{ id: DEFAULT_REGION, name: "US East (N. Virginia)" },
 	{ id: "us-west-2", name: "US West (Oregon)" },
 	{ id: "eu-central-1", name: "Europe (Frankfurt)" },
 	{ id: "ap-southeast-1", name: "Asia Pacific (Singapore)" },
@@ -58,7 +59,7 @@ export default function DashboardHome({
 	const [isModalOpen, setIsModalOpen] = useState(false);
 	const [name, setName] = useState("");
 	const [slug, setSlug] = useState("");
-	const [region, setRegion] = useState("us-east-1");
+	const [region, setRegion] = useState(DEFAULT_REGION);
 	const [isCustomSlug, setIsCustomSlug] = useState(false);
 	const [errorMessage, setErrorMessage] = useState<string | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
@@ -70,7 +71,7 @@ export default function DashboardHome({
 	const openModal = () => {
 		setName("");
 		setSlug("");
-		setRegion("us-east-1");
+		setRegion(DEFAULT_REGION);
 		setIsCustomSlug(false);
 		setErrorMessage(null);
 		setIsModalOpen(true);
@@ -251,7 +252,7 @@ export default function DashboardHome({
 						<p className="text-xs text-[var(--sea-ink-soft)] m-0 mt-1">
 							{initialIngressSummary?.detected
 								? `Inspect reverse-proxy routes, wildcard TLS snippets, container diagnostics, and edit ${initialIngressSummary.caddyDir}/conf with automatic caddy validate & reload.`
-								: `No Caddy configuration detected at ${initialIngressSummary?.caddyDir ?? "/opt/caddy"}. Available automatically on the Factory Host or when CADDY_DIR is set.`}
+								: `No Caddy configuration detected at ${initialIngressSummary?.caddyDir ?? DEFAULT_CADDY_DIR}. Available automatically on the Factory Host or when CADDY_DIR is set.`}
 						</p>
 					</div>
 				</div>

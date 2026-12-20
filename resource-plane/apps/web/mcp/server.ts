@@ -3,6 +3,7 @@ import { and, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/index";
 import { databases, objectStorages, projects } from "../db/schema";
+import { DEFAULT_REGION } from "../lib/runtime-constants";
 import {
 	CA_DOWNLOAD_PATH,
 	getCaCertificate,
@@ -194,7 +195,7 @@ export function createNeonMcpServer(): McpServer {
 				region: z
 					.string()
 					.optional()
-					.describe("Project region (optional, defaults to us-east-1)"),
+					.describe(`Project region (optional, defaults to ${DEFAULT_REGION})`),
 			},
 		},
 		async ({ name, region }) => {

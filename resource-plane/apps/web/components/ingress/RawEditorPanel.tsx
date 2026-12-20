@@ -13,6 +13,7 @@ import {
 	X,
 } from "lucide-react";
 import { HydratedButton } from "@/components/HydratedButton";
+import { DEFAULT_CADDY_DIR } from "@/lib/runtime-constants";
 import { OriginBadge } from "./OriginBadge";
 import type {
 	CaddyConfFile,
@@ -189,7 +190,7 @@ export function RawEditorPanel({
 							Configuration Files
 						</h3>
 						<p className="text-[11px] text-[var(--sea-ink-soft)] m-0">
-							<code>/opt/caddy/conf/</code>
+							<code>{DEFAULT_CADDY_DIR}/conf/</code>
 						</p>
 					</div>
 					<HydratedButton

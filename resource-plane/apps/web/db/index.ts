@@ -2,6 +2,10 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema";
 import { getMasterDatabaseCredentials } from "../services/master-credentials";
+import {
+	DEFAULT_POSTGRES_PORT,
+	SYSTEM_DATABASE_NAME,
+} from "../lib/runtime-constants";
 
 const { Pool } = pg;
 
@@ -14,9 +18,9 @@ export function getDatabaseUrl(): string {
 		return process.env.DATABASE_URL;
 	}
 	const host = process.env.POSTGRES_HOST || "localhost";
-	const port = process.env.POSTGRES_PORT || "5432";
+	const port = process.env.POSTGRES_PORT || String(DEFAULT_POSTGRES_PORT);
 	const { username, password } = getMasterDatabaseCredentials();
-	return `postgresql://${username}:${password}@${host}:${port}/neon_control_plane`;
+	return `postgresql://${username}:${password}@${host}:${port}/${SYSTEM_DATABASE_NAME}`;
 }
 
 export function getDb(
