@@ -16,7 +16,7 @@ The subsystems (Execution Plane, Factory Dashboard, Deployment Backend, Deployme
 - **Tests**: [`testing.md`](testing.md), before you create, change, review or remove one.
 - **GitHub or Vercel integration, dashboard data refresh, background sync, hosting or proxy routes**: read [ADR 0199](docs/adr/0199-manual-external-data-refresh-and-direct-bulk-transfers.md) first.
 - **External downloads**: [`downloads.yaml`](downloads.yaml) and [`docs/agents/downloads.md`](docs/agents/downloads.md). Run `python sandboxes/scripts/check_downloads.py --id <id>` before a large download.
-- **Issues, triage and domain docs**: [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md) (GitHub via `gh`), [`docs/agents/triage-labels.md`](docs/agents/triage-labels.md), [`docs/agents/domain.md`](docs/agents/domain.md).
+- **Issues, triage, pending work and domain docs**: [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md) (GitHub via `gh`), [`docs/agents/triage-labels.md`](docs/agents/triage-labels.md), [`docs/agents/pending-work.md`](docs/agents/pending-work.md), [`docs/agents/domain.md`](docs/agents/domain.md).
 - **Pull requests**: [PR evidence policy](.agents/skills/pr/SKILL.md#pr-evidence-policy). **Modal SDK code**: [`.agents/skills/modal/SKILL.md`](.agents/skills/modal/SKILL.md). **Resource Plane**: [`resource-plane/AGENTS.md`](resource-plane/AGENTS.md). **App template skills**: `app-template/skills.json`.
 
 ## Verify

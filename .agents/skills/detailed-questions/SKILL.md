@@ -36,7 +36,26 @@ flowchart TD
 **If the recommended answer is accepted:** <consequences>
 
 **If the alternative is accepted:** <consequences>
+
+---
+
+**Origin:** <next question's causal chain with links and the blocking rule or gap>
+
+```mermaid
+flowchart TD
+  ...
+```
+
+❓ **Qn+1** — **<next question title>**: <next question body with choices>
+
+➡️ **Recommended answer:** <answer worded so "yes" or "Qn+1, yes" accepts it>
+
+**If the recommended answer is accepted:** <consequences>
+
+**If the alternative is accepted:** <consequences>
 ````
+
+Put a Markdown horizontal rule (`---`) between consecutive question blocks, and nowhere else in the sequence: not before the first question or after the last.
 
 Keep each consequence section to concise, concrete bullets or sentences.
 
