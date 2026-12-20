@@ -2,7 +2,7 @@
 
 from ._registry import (
     PROVIDERS, QUOTA_KINDS, Automation, Provider, get, host_signin_files, ids, sharing_of, titles, with_automation,
-    with_quota,
+    with_quota, with_sharing,
 )
 from ._routes import router
 
@@ -14,5 +14,5 @@ def sign_in_blob_names(provider_id: str) -> tuple[str, ...]:
 
 __all__ = [
     "Automation", "PROVIDERS", "Provider", "QUOTA_KINDS", "get", "host_signin_files", "ids", "router", "sharing_of",
-    "sign_in_blob_names", "titles", "with_automation", "with_quota",
+    "sign_in_blob_names", "titles", "with_automation", "with_quota", "with_sharing",
 ]
