@@ -35,7 +35,7 @@ Visit `http://localhost:3000`. Resource operations trigger the Auto-Bootstrapper
 
 Development data defaults to `resource-plane/apps/web/.data/`. PostgreSQL uses port 5432 when available, falls back to 54320, or honors `POSTGRES_PORT`; inspect `/api/health` for the selected port. S3 uses port 8333. Containers bind to loopback by default in development.
 
-The root `resource-plane/.env.example` is inherited application-template configuration, not a complete production credential file. Default `docker-compose.yml` defines only PostgreSQL and SeaweedFS; `docker compose up` alone does not launch the Resources Dashboard or perform its full bootstrap.
+`resource-plane/.env.example` lists the local development keys; production deployment generates its own `.env` with `deploy.sh`. Default `docker-compose.yml` defines only PostgreSQL and SeaweedFS; `docker compose up` alone does not launch the Resources Dashboard or perform its full bootstrap.
 
 Run Resource Plane tests from the monorepo root with `pnpm --dir resource-plane test`. The run names its Docker containers with its own `rp-test-*` prefix, keeps its data in a temporary directory under `.data/test-runs/`, and removes its containers and that directory when it ends (`apps/web/scripts/run-isolated-tests.mjs`). A Resource Plane already running on the same machine, under the `resources-*` or `neon-*` container names, is not touched. For interrupted S3 creation or deletion, see [Object Storage recovery](../docs/guides/storage-recovery.md), including the dedicated recovery/concurrency verification commands.
 

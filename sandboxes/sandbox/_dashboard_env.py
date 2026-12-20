@@ -6,7 +6,6 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import shlex
-import subprocess
 import sys
 from typing import Callable, Mapping
 

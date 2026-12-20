@@ -1,7 +1,9 @@
 import type { ModalProfilesState } from "../connections";
 import type { HostConfigState } from "../host-config";
 import type { ToolsReportState } from "../tools-report";
-import { SETUP_CHECKLIST_RULES } from "./rules";
+import { connectionRules } from "./connections";
+import { hostDefaultRules } from "./host-defaults";
+import { toolRules } from "./tools";
 
 /** A Factory Dashboard feature that a missing item blocks or degrades. */
 export interface ChecklistFeature {
@@ -23,8 +25,9 @@ export interface ChecklistFacts {
 
 /**
  * One Setup Checklist item as data (ADR 0130, decision 13). A later slice registers its own item by
- * adding a rule to `rules.ts`; nothing else changes. A rule says only whether its value is missing:
- * while a module has not loaded, its rules report nothing rather than a false "missing".
+ * adding a rule in its own file and spreading it into `SETUP_CHECKLIST_RULES` here; nothing else
+ * changes. A rule says only whether its value is missing: while a module has not loaded, its rules
+ * report nothing rather than a false "missing".
  */
 export interface ChecklistRule {
   id: string;
@@ -38,6 +41,12 @@ export interface ChecklistRule {
 }
 
 export type ChecklistEntry = Omit<ChecklistRule, "missing" | "message"> & { message: string };
+
+/**
+ * Every Setup Checklist item, in display order. A slice that adds a Connection or setting adds its
+ * rules in its own file and spreads them here.
+ */
+export const SETUP_CHECKLIST_RULES: readonly ChecklistRule[] = [...hostDefaultRules, ...connectionRules, ...toolRules];
 
 /** The items that are still missing, in rule order. */
 export function evaluateChecklist(
@@ -63,5 +72,3 @@ export function blockedReason(entries: readonly ChecklistEntry[], featureId: str
   const blockers = entries.filter((entry) => entry.blocks.some((feature) => feature.id === featureId));
   return blockers.length ? blockers.map((entry) => entry.message).join(" ") : null;
 }
-
-export { SETUP_CHECKLIST_RULES } from "./rules";

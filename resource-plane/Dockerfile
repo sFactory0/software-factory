@@ -13,15 +13,6 @@ COPY apps/web/package.json ./apps/web/package.json
 
 RUN pnpm install --frozen-lockfile
 
-# Development stage (used for containerized local dev)
-FROM base AS dev
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
-COPY . .
-EXPOSE 3000
-CMD ["pnpm", "dev"]
-
 # Builder stage
 FROM base AS builder
 WORKDIR /app

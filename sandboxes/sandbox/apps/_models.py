@@ -8,8 +8,6 @@ from typing import Any, Literal, cast
 from pydantic import BaseModel, Field, model_validator
 
 from ._prompts import (  # noqa: F401
-    MAX_SLUG_LENGTH,
-    MAX_TITLE_LENGTH,
     AppTemplateKind,
     build_direct_chat_url,
     build_initial_thread_prompt,

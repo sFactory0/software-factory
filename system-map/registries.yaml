@@ -126,7 +126,7 @@ entries:
     name: Setup Checklist rules
     kind: factory-registry
     summary: "The ordered list of Setup Checklist items, each a rule the Factory Dashboard evaluates over Host Configuration, Modal Profile and tool facts for the Builder."
-    code: ["dashboard/apps/web/lib/dashboard/setup-checklist/rules.ts", "dashboard/apps/web/lib/dashboard/setup-checklist/index.ts"]
+    code: ["dashboard/apps/web/lib/dashboard/setup-checklist/index.ts"]
     docs: ["dashboard/README.md"]
     adrs: ["0130", "0145", "0148", "0172", "0173", "0185", "0207", "0210", "0211", "0219", "0220", "0221"]
     terms: ["Setup Checklist", "Modal Profile"]

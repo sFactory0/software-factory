@@ -21,7 +21,6 @@ if str(_REPO_ROOT) not in sys.path:
 from sandbox.env_store import (
     DEFAULT_VAULT_REPO,
     fetch_vault_env_bundle,
-    fetch_vault_env_raw,
     fetch_vault_git_identity,
     is_sops_supported_format,
     resolve_gh_token,
