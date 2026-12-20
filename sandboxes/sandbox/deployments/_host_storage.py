@@ -14,15 +14,10 @@ MIN_FREE_BYTES = 8 * 1024**3
 # Deployment Backend, T3 host) keep their own tags and are deliberately outside this cleanup.
 FACTORY_STACK_PACKAGES = (
     "factory-backend",
-    "automation-worker",
-    "automation-runtime",
     "dashboard-web",
-    "testing-runner",
 )
 STACK_IMAGE_ENV_VARS = (
     "FACTORY_BACKEND_IMAGE",
-    "FACTORY_AUTOMATION_WORKER_IMAGE",
-    "FACTORY_AUTOMATION_BASE_IMAGE",
 )
 
 _OUTPUT_RE = re.compile(r"^(?P<key>REMOVED|FREE_BYTES)=(?P<value>\d+)$", re.MULTILINE)
@@ -33,9 +28,8 @@ def keep_image_refs(
 ) -> list[str]:
     """Image refs for the pinned release plus every previous stack source.
 
-    The automation runtime image is used only when a task container starts, so no long-lived
-    container protects it from cleanup. Keeping both the target and the currently deployed refs
-    preserves automation work across a failed deployment and its backend restoration.
+    Keeping both the target and the currently deployed refs lets a failed deployment restore
+    the previous backend image.
     """
     env = next((source for source in sources if source), {})
     def clean(value: object) -> str:

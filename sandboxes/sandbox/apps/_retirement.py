@@ -1,0 +1,62 @@
+"""One-time destructive retirement of the Automations and Testing features (ADR 0225).
+
+The removed features owned SQLite tables in ``factory.db`` and host state directories beside it.
+Starting the backend against an existing database drops those tables and deletes those paths once;
+unrelated Factory state is untouched and the operation is idempotent.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import shutil
+
+from sandbox.factory_db import FactoryDatabase
+
+RETIRED_TABLES = (
+    "automation_runtime_checks",
+    "automation_tasks",
+    "automation_snapshots",
+    "automation_runs",
+    "automation_occurrences",
+    "automation_lease",
+    "automation_credentials",
+    "automation_receipts",
+    "automation_comment_receipts",
+    "automation_proposals",
+    "automation_repository_settings",
+    "automation_issue_graphs",
+    "issue_verification_sessions",
+    "issue_verification_action_receipts",
+    "test_runs",
+    "test_worker_presence",
+)
+
+RETIRED_STATE_PATHS = (
+    "automations",
+    "testing-reports",
+    "testing-state",
+    "automation-worker.heartbeat",
+    "automation-worker.lock",
+)
+
+
+def retire_removed_features(database: FactoryDatabase, root_dir: Path) -> None:
+    """Drop retired SQLite tables and delete their host state directories and files."""
+    with database.transaction() as conn:
+        existing = {
+            str(row[0])
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        for table in RETIRED_TABLES:
+            if table in existing:
+                conn.execute(f'DROP TABLE "{table}"')
+    root = Path(root_dir)
+    for relative in RETIRED_STATE_PATHS:
+        target = root / relative
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
+
+
+__all__ = ["RETIRED_STATE_PATHS", "RETIRED_TABLES", "retire_removed_features"]

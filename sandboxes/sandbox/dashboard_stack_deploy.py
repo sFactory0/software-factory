@@ -66,7 +66,6 @@ def execute_remote_dashboard_deploy(
     config: VpsSshConfig,
     *,
     local_build: bool = False,
-    with_testing_worker: bool = False,
     services: tuple[str, ...] = (),
     stream: bool = True,
     timeout: int = 600,
@@ -75,8 +74,6 @@ def execute_remote_dashboard_deploy(
     flags = ""
     if local_build:
         flags += " --local-build"
-    if with_testing_worker:
-        flags += " --with-testing-worker"
     for service in services:
         flags += f" --service {shlex.quote(service)}"
     remote_script = f"cd {shlex.quote(config.remote_dir)} && chmod +x deploy.sh && ./deploy.sh{flags}"
@@ -160,7 +157,6 @@ def deploy_vps_nextjs_stack(
     control_plane_url: str | None = None,
     dashboard_commit: str | None = None,
     local_build: bool = False,
-    with_testing_worker: bool = False,
     services: tuple[str, ...] = (),
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     after_wire_fn: Callable[[str, dict[str, str]], None] | None = None,
@@ -241,8 +237,6 @@ def deploy_vps_nextjs_stack(
             dashboard_commit=commit_label,
             full_commit=full_commit,
             image_vars=image_vars,
-            local_build=local_build,
-            with_testing_worker=with_testing_worker,
         )
     elif target == DASHBOARD_TARGET:
         remote_env = build_factory_backend_remote_env(
@@ -281,8 +275,6 @@ def deploy_vps_nextjs_stack(
     exec_kwargs: dict[str, object] = {"stream": stream}
     if local_build:
         exec_kwargs["local_build"] = True
-    if with_testing_worker:
-        exec_kwargs["with_testing_worker"] = True
     if services:
         exec_kwargs["services"] = services
     code, out = execute_remote_dashboard_deploy(target_cfg, **exec_kwargs)

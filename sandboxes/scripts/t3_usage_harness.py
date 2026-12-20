@@ -184,16 +184,12 @@ def _remap_cache_paths(path: Path, replacements: dict[str, str]) -> None:
 
 def _usage_settings() -> dict[str, Any]:
     """T3 Code settings that grant usage access to every Factory Provider's driver."""
-    from sandbox.providers import with_automation
+    from sandbox.sign_ins import DEFAULT_INSTANCE_ID
 
     return {
         "providerInstances": {
-            row.automation.driver: {
-                "driver": row.automation.driver,
-                "enabled": True,
-                "usageAccess": "allowed",
-            }
-            for row in with_automation()
+            driver: {"driver": driver, "enabled": True, "usageAccess": "allowed"}
+            for driver in DEFAULT_INSTANCE_ID.values()
         }
     }
 
@@ -237,7 +233,7 @@ def usage_totals(
         )
         userdata = base / "userdata"
         userdata.mkdir(parents=True, exist_ok=True)
-        # T3 Code scans a provider only once its instance has usageAccess, so grant every Provider's driver.
+        # T3 Code scans a provider only once its instance has usageAccess, so grant every Provider instance.
         (userdata / "settings.json").write_text(json.dumps(_usage_settings()), encoding="utf-8")
         if cache_source and cache_source.is_dir():
             destination = userdata

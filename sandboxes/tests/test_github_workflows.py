@@ -50,7 +50,7 @@ def test_the_local_factory_image_release_promotes_sha_tags_without_rebuilding() 
 
     assert workflow["permissions"]["packages"] == "write"
     images = workflow["jobs"]["promote"]["strategy"]["matrix"]["image"]
-    assert set(images) == {"factory-backend", "dashboard-web", "automation-worker"}
+    assert set(images) == {"factory-backend", "dashboard-web"}
     run = "\n".join(step.get("run", "") for step in workflow["jobs"]["promote"]["steps"])
     assert "sha-${COMMIT}" in run
     assert "}:${VERSION}" in run

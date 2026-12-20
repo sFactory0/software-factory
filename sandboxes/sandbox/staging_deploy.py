@@ -92,7 +92,6 @@ def deploy_staging(
     dotenv: dict[str, str] | None = None,
     dashboard_commit: str | None = None,
     local_build: bool = False,
-    with_testing_worker: bool = False,
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
@@ -143,7 +142,6 @@ def deploy_staging(
         control_plane_url=f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000",
         dashboard_commit=dashboard_commit,
         local_build=local_build,
-        with_testing_worker=with_testing_worker,
         ensure_images_fn=ensure_images_fn,
         after_wire_fn=_verify,
         stream=stream,
@@ -171,14 +169,12 @@ def teardown_staging(
         for name in (
             "factory-staging-web",
             "factory-staging-backend",
-            "factory-staging-automation-worker",
-            "factory-staging-testing-worker",
         )
     )
     script = (
         f"if [ -f {compose_file} ]; then "
         f"cd {remote} && docker compose -p {shlex.quote(DEFAULT_STAGING_COMPOSE_PROJECT)} "
-        f"-f {shlex.quote('docker-compose.staging.yml')} --profile testing down --remove-orphans "
+        f"-f {shlex.quote('docker-compose.staging.yml')} down --remove-orphans "
         ">/dev/null 2>&1 || true; fi; "
         f"docker rm -f {containers} >/dev/null 2>&1 || true; "
     )
@@ -245,7 +241,6 @@ class StagingDeployRecord(BaseModel):
     waiting_checkpoint: WaitingCheckpoint | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
-    with_testing_worker: bool = False
 
 
 class StagingDeployStatusResponse(BaseModel):
@@ -378,7 +373,6 @@ def execute_staging_deploy(
                 factory_root=source,
                 dotenv=values,
                 dashboard_commit=record.commit,
-                with_testing_worker=record.with_testing_worker,
                 ensure_images_fn=_ensure_images,
                 stream=False,
                 log_cb=log,

@@ -156,7 +156,6 @@ class TestDashboardDeploy(unittest.TestCase):
                 factory_root=self.tmp_path,
                 dotenv=dotenv,
                 dashboard_commit="c" * 40,
-                with_testing_worker=True,
                 ensure_images_fn=lambda *_a, **_kw: {},
                 stream=False,
             )
@@ -169,7 +168,7 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertIn("FACTORY_BACKEND_CONTAINER_NAME=factory-staging-backend", written_env)
         self.assertIn("FACTORY_INSTANCE_ROLE=staging", written_env)
         self.assertIn("FACTORY_COMPOSE_FILE=docker-compose.staging.yml", written_env)
-        self.assertIn("FACTORY_ENABLE_TESTING_WORKER=1", written_env)
+        self.assertNotIn("FACTORY_ENABLE_TESTING_WORKER", written_env)
         self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-staging-backend:8000", written_env)
         self.assertIn("MODAL_SANDBOX_ENDPOINT_URL=https://staging.apps.example.com", written_env)
         self.assertIn("T3_HOST_STATE_DIR=/opt/factory-staging/.t3-host", written_env)
@@ -177,7 +176,7 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertIn("WEB_UI_PASSWORD=staging-secret", written_env)
         self.assertNotIn("STAGING_WEB_UI_USERNAME", written_env)
         self.assertNotIn("DEPLOYMENT_BACKEND_URL", written_env)
-        self.assertEqual(mock_exec.call_args.kwargs["with_testing_worker"], True)
+        self.assertNotIn("with_testing_worker", mock_exec.call_args.kwargs)
         route_kwargs = mock_route.call_args.kwargs
         self.assertEqual(route_kwargs["route_content"], render_dashboard_split_route(
             "staging.apps.example.com",
@@ -218,11 +217,9 @@ class TestDashboardDeploy(unittest.TestCase):
             username="staging-user",
             password="staging-secret",
             dashboard_commit="d" * 40,
-            local_build=True,
-            with_testing_worker=False,
         )
-        self.assertEqual(env["FACTORY_AUTOMATION_BASE_IMAGE"], "factory-staging-automation-runtime:local")
-        self.assertEqual(env["FACTORY_TESTING_HOST_STATE_DIR"], "/opt/factory-staging/.testing-state")
+        self.assertNotIn("FACTORY_AUTOMATION_BASE_IMAGE", env)
+        self.assertNotIn("FACTORY_TESTING_HOST_STATE_DIR", env)
         self.assertEqual(env["T3_HOST_PUBLIC_URL"], "")
         self.assertNotIn("DEPLOYMENT_BACKEND_URL", env)
         self.assertEqual(env["GH_TOKEN"], "gh")
@@ -318,7 +315,7 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertNotIn("MODAL_SANDBOX_ENDPOINT_URL=https://apps.example.com", written_env)
         self.assertIn("FACTORY_DASHBOARD_VERCEL_PROJECT_ID=prj-dashboard", written_env)
         self.assertIn("FACTORY_DEPLOYER_VERCEL_PROJECT_ID=prj-deployer", written_env)
-        self.assertIn("FACTORY_AUTOMATION_HOST_STATE_DIR=/opt/sandbox-dashboard/.data", written_env)
+        self.assertNotIn("FACTORY_AUTOMATION_HOST_STATE_DIR", written_env)
         self.assertIn(f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{'a' * 40}", written_env)
         self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'a' * 40}", written_env)
         self.assertNotIn("DASHBOARD_CONTAINER_NAME", written_env)

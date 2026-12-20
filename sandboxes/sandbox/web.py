@@ -37,10 +37,6 @@ from sandbox.profiles import get_available_profiles
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.t3_connect import auto_link_launch
 from sandbox.terminations import reconcile_terminations, record_factory_termination
-from sandbox.automation_runtime._integration import (  # noqa: F401 - test and web_app seams
-    automation_service as _automation_service,
-    issue_workspace_service as _issue_workspace_service,
-)
 from sandbox.snapshots import (
     delete_snapshot,
     list_snapshots,

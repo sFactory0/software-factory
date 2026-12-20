@@ -30,7 +30,7 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 The backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory, with deployment progress and outcomes retained independently of the services it deploys. It is part of the Core Deployment Stack.
 
 **Core Factory Stack**:
-The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend (with its automation worker and runtime), the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
+The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
 _Avoid_: Factory stack (unqualified), production stack
 
 **Core Deployment Stack**:
@@ -141,7 +141,7 @@ _Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for t
 The list at the top of the Builder and on the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 **Factory State Store**:
-The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Automation Tasks and Runs, Issue Verification Sessions, Sign-ins and their Sign-in Leases, the runtime check queue, Decisions, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
+The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Sign-ins and their Sign-in Leases, Decisions, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
 _Avoid_: Factory store (unqualified), state volume
 
 **Decision**:
@@ -149,7 +149,7 @@ A durable operator approval or refusal of one named action, stored as one row in
 _Avoid_: Approval record, confirmation, ADR (an architectural decision, not an operator Decision)
 
 **Decisions inbox**:
-The Factory Dashboard area at `/decisions` for reviewing and answering Decisions, showing their exact text and digest. It is not the `needs_decision` state of an Automation Run and not the ADR log.
+The Factory Dashboard area at `/decisions` for reviewing and answering Decisions, showing their exact text and digest. It is not the ADR log.
 _Avoid_: Approvals page, Decision log
 
 ### Applications and workspaces
@@ -287,93 +287,7 @@ A check that runs a Factory Project from a fresh checkout, with no factory crede
 **Launch Request**:
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
 
-### Automations
-
-**Automation Task**:
-A reusable set of instructions for coding-agent work on a selected Target Repository, created and managed through the Factory Dashboard or registered from a Development Sandbox. Its lifetime is independent of the environment used to create it. The dashboard calls this a **Saved task**; Issue implementation is not a Saved task.
-_Avoid_: Issue task, repository settings task
-
-**Automation Run**:
-One execution of an Automation Task, with its own progress and outcome. A run may use successive Provider and model selections when a selection exhausts its quota.
-
-**Automation Execution Location**:
-The environment where an Automation Run's repository preparation, agent work, and required checks execute: the Factory Host or a specific running Modal Development Sandbox selected by the operator and revalidated at dispatch. The Factory Backend keeps schedules, authorization, durable state, progress, history, and publication authority, and each work item gets a separate checkout and T3 conversation; Factory Host Sign-ins are never copied into a project sandbox. The accepted eligibility, credential, cleanup, and recovery rules are recorded in [ADR 0224](https://github.com/YoungMahesh/software-factory/blob/main/docs/adr/0224-automation-execution-location-and-committed-artifact-bundles.md).
-
-**Automation Run Artifact Bundle**:
-The committed-changes-only git bundle of commits reachable from `HEAD` relative to the recorded base, with safe metadata (base, head, size, SHA-256, run identity, publication identity), transferred to the host-side `.data/automations/runs/<id>/artifacts/` directory and validated before host publication or explicit Restart. Untracked files and explicit credential paths are never published; the agent is instructed to commit its work.
-
-**Automation Run Recovery**:
-The durable Resume and explicit Restart behavior for an Automation Run or Issue Verification Session. Records persist `checkout_survived`, `conversation_survived`, host artifact references, and any `abandoned_at` marker. Resume verifies execution-location identity/profile, checkout/worktree presence, and T3 thread before claiming continuation; if verification fails, it leaves the run `interrupted` with reasons and persists the flags without queueing a successor. Restart rebuilds the checkout from the preserved host bundle or recorded base, preserving publication identity, branch markers, PR/comment receipts, and idempotent publication. For an Issue Verification Session, Restart keeps the same session identity, baseline, and round history when the host baseline can be rebuilt; otherwise it creates an honest new session recording `previous_session_id` and lost history. Normal cleanup stops or marks only automation-owned runtime resources and keeps host artifacts and operator work.
-
-**Issues browser**:
-The Factory Dashboard area at `/automations` for one Repository Catalog repository. Its **List** and **Dependencies** views render the same retained **Issues snapshot**; one explicit **Refresh Issues** action replaces that snapshot only after a complete GitHub read. Selecting an Issue opens its Issue Workspace; viewing or refreshing never starts work.
-_Avoid_: Automation Inbox, Issue inbox
-
-**Issues snapshot**:
-The durable per-repository record of every open GitHub Issue in one repository, its labels, readiness, and native blocking relationships, with a timestamp of the last successful refresh. A failed refresh keeps the previous complete snapshot and its timestamp.
-_Avoid_: Issue graph cache, Inbox page
-
-**Issue Dependency Graph**:
-The **Dependencies** view of the Issues browser. It shows all open GitHub Issues and their blocking relationships, regardless of readiness labels, from the same retained Issues snapshot as List; it informs work selection without authorizing execution.
-
-**Repository Settings**:
-The shared per-repository execution configuration for Issue work and Saved tasks: base branch, runtime requirements and checked image readiness, required checks, execution deadline, and saved Provider/model/Sign-in defaults. It is not a runnable or schedulable task. Saved tasks may override it, and every run records its effective configuration.
-_Avoid_: Repository task, run settings task
-
-**Issue Workspace**:
-The internal Factory Dashboard page for one GitHub Issue at `/automations/issues/<number>?repo=<owner/name>`, showing its details, dependency context, Issue Verification Session, questions, reviewed actions, checks, and implementation progress. It is the one place to review or implement an Issue and reads live GitHub state independently of the retained Issues snapshot.
-_Avoid_: Inbox Issue, GitHub Issue view
-
-**Review issue**:
-The user-facing name of the Issue Workspace analysis step, backed by an **Issue Verification Session**. Reviewing examines the Issue against code; it never implements, edits GitHub, or opens a pull request.
-_Avoid_: Verify Issue, Verification run, Analysis run
-
-**Issue Verification Session**:
-The durable analysis of one recorded Issue Version against one recorded latest-main commit, with findings, evidence, question rounds, answers, operator questions, and reviewed proposals. It never implements, edits GitHub, or opens a pull request; implementation is a separate Automation Run started by explicit Implementation Authorization. Explicit Restart preserves its identity, baseline, and rounds when the recorded baseline can be rebuilt from host artifacts, otherwise it creates an honest new session naming the lost history. The internal name stays precise in history and technical documentation.
-_Avoid_: Verification run, Analysis run (both imply an Automation Run)
-
-**Verification Round**:
-One set of agent questions and the operator's answers for that set within an Issue Verification Session. Rounds are append-only, and every pending question must be answered before the round can be submitted.
-_Avoid_: Q&A turn, clarification message
-
-**Issue Version**:
-The title, body, labels, update time, and fingerprint that an Issue Verification Session recorded and reviewed. A different current fingerprint makes the session's Reviewed Proposal stale.
-_Avoid_: Issue snapshot (unqualified), latest Issue
-
-**Verification Baseline**:
-The latest remote `main` commit recorded for one Issue Verification Session and fixed for that session. A reviewed action rechecks it and requires re-verification when main has moved.
-_Avoid_: Task branch, default branch
-
-**Reviewed Proposal**:
-The findings plus the exact Close explanation or Update title/body payload that an operator reviews before an Issue action. It is not applied until explicitly confirmed, and a changed Issue Version or Verification Baseline makes it stale.
-_Avoid_: Recommendation (the agent's `valid`, `close`, or `update` advice, not the reviewed payload)
-
-**Implementation Authorization**:
-The operator's explicit choice on an Issue Workspace to start one implementation Automation Run from a ready Issue Verification Session, with selected Orchestrator and Subagent Models chosen from supported model options and saved Sign-ins. The selections govern that run without changing the Orchestration Spec or Factory Settings defaults. It is the only issue implementation authorization; `ready-for-agent` is a List filter and review aid, not a second path. The open-Issue, blocker, runtime, claim, active-run, and open-PR guards still apply.
-_Avoid_: `ready-for-agent` label, automatic implementation, unqualified approval
-
-**Awaiting Input**:
-The state of an Automation Run paused for an operator's answer, after which that run can continue.
-
-### Testing
-
-**Test Run**:
-One execution of one suite of a Testing Component, such as the live Issues journey of Automations, which records a browser video, screenshots and a persistent report. A Test Run is never an Automation Run or an Issue Verification Session, and it is executed by the Testing Worker. It is live when the suite uses real GitHub and model services.
-_Avoid_: E2E run, test job
-
-**Testing Component**:
-A factory component that the Testing section can test. Version 1 offers only Automations.
-
-**Testing Worker**:
-The process that claims one queued Test Run, starts its isolated Local Factory, and reports progress and artifacts back through the Factory Backend.
-
-**Execution Preflight**:
-The check a Test Run makes of its own prerequisites (tokens, sign-ins, Python environment, dependencies, ffmpeg, Chromium and the automation base image) before any live work, reporting every unmet prerequisite together.
-_Avoid_: readiness (for a single run's start)
-
-**Prepared Dashboard Build**:
-A production build of the Factory Dashboard named by a fingerprint of its inputs and reused by each Test Run whose inputs match. It holds no run state; every run still gets a new data directory, database and ports.
-_Avoid_: dashboard cache, dev server build
+### Developer checks
 
 **Developer Check**:
 One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Each check is in the **regular** tier (inexpensive logic, contract checks and typechecks) or the **on-demand** tier (Docker services, builds, fresh installs and native journeys). By default `pnpm check` selects the checks and test files the branch's changes reach, widening uncertain impact instead of skipping; `pnpm check --all` runs every check once. Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another selected check confirmed in this run that it runs its tests).
@@ -488,7 +402,7 @@ _Avoid_: Restore plan, import preview
 ### Agents, access, and sign-ins
 
 **T3 Code Server**:
-The service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations. Every Development Sandbox and every Automation Run's execution environment runs one, always at the same T3 Code version (ADR 0152). The Factory Host's own T3 Code Server is a separate persistent service (ADR 0168).
+The service for coding-agent conversations, source workspaces, and browser or desktop access to those conversations. Every Development Sandbox runs one, always at the same T3 Code version (ADR 0152). The Factory Host's own T3 Code Server is a separate persistent service (ADR 0168).
 
 **T3 Connect Account**:
 The shared T3 sign-in associated with a Factory Host for making Development Sandboxes available to clients signed into the same account.
@@ -497,14 +411,14 @@ The shared T3 sign-in associated with a Factory Host for making Development Sand
 A Development Sandbox's registration with a T3 Connect Account, allowing clients of that account to discover and access its T3 Code Server.
 
 **Codex Provider**:
-The OpenAI coding agent available through T3 Code in a Development Sandbox or an Automation Run.
+The OpenAI coding agent available through T3 Code in a Development Sandbox.
 
 **Claude Provider**:
-The Anthropic Claude Code coding-agent integration available through T3 Code in a Development Sandbox or an Automation Run.
+The Anthropic Claude Code coding-agent integration available through T3 Code in a Development Sandbox.
 _Avoid_: claudeAgent, Anthropic Provider
 
 **Antigravity Provider**:
-The Google Gemini coding-agent integration available through T3 Code in a Development Sandbox or an Automation Run.
+The Google Gemini coding-agent integration available through T3 Code in a Development Sandbox.
 
 **OpenCode Provider**:
 The OpenCode coding-agent integration available through T3 Code in a Development Sandbox.
@@ -523,7 +437,7 @@ The Factory Host's own Tailscale node state and its most recent netmap scan, sho
 The Factory Host's view of its Tailscale netmap in **Factory Settings → Devices**, with each visible peer's owner, tags, address, last-seen time, direct or relayed path, and key expiry. A scoped tailnet policy intentionally limits the scan to devices the host may use; scanning or listing grants no access. Selected **Connect** and the operator's confirmation of the device's T3 user are the access decision, followed by the explicit install confirmation; a device may still be added manually with a Pairing URL (ADR 0205).
 
 **Factory Host T3 Code Server**:
-The persistent T3 Code Server on the Factory Host, used for host administration and reached at `t3.<APPS_BASE_DOMAIN>`. It is separate from Development Sandboxes and Automation Runs and shares its state directory with the Factory Backend (ADR 0168).
+The persistent T3 Code Server on the Factory Host, used for host administration and reached at `t3.<APPS_BASE_DOMAIN>`. It is separate from Development Sandboxes and shares its state directory with the Factory Backend (ADR 0168).
 
 **Modal Profile**:
 A named credential configuration used to select Modal access for factory operations. It is managed as a Connection.
@@ -542,7 +456,7 @@ The secret-free per-sandbox list of Provider Attachments and the files T3 Code n
 _Avoid_: Provider config blob, startup copy
 
 **Provider Registry**:
-The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, automation driver, sharing mode (exclusive or shared), and whether it has a quota (ADR 0149, ADR 0214).
+The single table of Providers (Codex, Claude, Antigravity, and OpenCode) from which the backend and the Factory Dashboard derive each Provider's title, credential files, sharing mode (exclusive or shared), and whether it has a quota (ADR 0149, ADR 0214).
 _Avoid_: Provider list, Provider enum
 
 **Sign-in**:
@@ -556,7 +470,7 @@ A Sign-in whose credential rotates, so that one consumer at a time may hold it (
 The single Sign-in of a shared Provider (Antigravity and OpenCode), which any number of consumers may hold at once. A shared card holds exactly one. An OpenCode Shared Sign-in is a saved API key rather than a browser login.
 
 **Sign-in Lease**:
-One consumer's bounded use of one Sign-in. The consumers are a Modal sandbox, an OpenShell sandbox, a Docker Cloud sandbox, an Automation Run, the Quota Refresher, and a short host-side token refresh. A lease ends when its consumer releases it. A lease whose end cannot be confirmed is held, and a held exclusive lease leaves its Sign-in an Unknown Sign-in.
+One consumer's bounded use of one Sign-in. The consumers are a Modal sandbox, an OpenShell sandbox, a Docker Cloud sandbox, the Quota Refresher, and a short host-side token refresh. A lease ends when its consumer releases it. A lease whose end cannot be confirmed is held, and a held exclusive lease leaves its Sign-in an Unknown Sign-in.
 
 **Automatic Sign-in Selection**:
 The choice a consumer makes when it does not name a Sign-in: the first eligible Sign-in of the Provider, ordered by its card's primary rank and then by creation order. A Sign-in is eligible when it is ready, not removal pending, not held by a login attempt and, if exclusive, not leased. An operator's **Set primary** moves a card to the front of that order. Automatic is the default for every Provider of a launch; a launch may instead name Selected Accounts.
@@ -630,7 +544,7 @@ The single operator-editable document, kept in Factory Settings, that declares t
 _Avoid_: Agent config file, Orchestration config
 
 **Subagent Model**:
-The model an Automation Run selects for its direct T3 children, alongside its Orchestrator Model. It governs that run only; Development Sandboxes and runs without an explicit selection let T3 children inherit the caller's model. It is not a factory-wide default.
+The model a T3 `delegate_task` child uses when its caller passes an explicit target or when an operator selects one for that conversation. There is no factory-wide default; otherwise children inherit the caller's model.
 _Avoid_: Default subagent model, delegation default
 
 **Built-in Default**:

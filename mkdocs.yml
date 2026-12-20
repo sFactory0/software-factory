@@ -80,7 +80,6 @@ nav:
   - Application Creation & Deployment: guides/applications.md
   - Adopting Existing Projects: guides/connecting-projects.md
   - Factory Backend: guides/control-plane.md
-  - Issue Verification Workspace: guides/issue-workspace.md
   - Deployment Backend: guides/deployment-backend.md
   - Vercel Dashboard Releases: guides/vercel-dashboards.md
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
@@ -287,6 +286,7 @@ nav:
     - '0222: The Agent Feedback API Files GitHub Issues Directly': adr/0222-agent-feedback-api-files-github-issues.md
     - '0223: Docker Cloud Usage Is a Saved Billing Snapshot From Docker''s Billing API': adr/0223-docker-cloud-usage-is-a-saved-billing-snapshot.md
     - '0224: Automations Choose an Execution Location and Transfer Committed-Only Bundles': adr/0224-automation-execution-location-and-committed-artifact-bundles.md
+    - '0225: Retire Automations and Testing From the Core Factory Stack': adr/0225-retire-automations-and-testing-from-the-core-factory-stack.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

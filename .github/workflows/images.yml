@@ -52,26 +52,11 @@ jobs:
             dockerfile: sandboxes/Dockerfile
             target: api
             build_args: ""
-          - name: automation-worker
-            context: .
-            dockerfile: sandboxes/Dockerfile
-            target: automation-worker
-            build_args: ""
-          - name: automation-runtime
-            context: .
-            dockerfile: sandboxes/automation-runtime/Dockerfile
-            target: runtime
-            build_args: ""
           - name: t3-host
             context: .
             dockerfile: sandboxes/Dockerfile
             target: t3-host
             build_args: ""
-          - name: testing-runner
-            context: .
-            dockerfile: sandboxes/testing-runner/Dockerfile
-            target: ""
-            build_args: FACTORY_REVISION=${{ inputs.commit }}
           - name: dashboard-web
             context: dashboard
             dockerfile: dashboard/Dockerfile
@@ -144,16 +129,6 @@ jobs:
             context: .
             dockerfile: sandboxes/Dockerfile
             target: api
-            build_args: ""
-          - name: automation-worker
-            context: .
-            dockerfile: sandboxes/Dockerfile
-            target: automation-worker
-            build_args: ""
-          - name: automation-runtime
-            context: .
-            dockerfile: sandboxes/automation-runtime/Dockerfile
-            target: runtime
             build_args: ""
           - name: dashboard-web
             context: dashboard

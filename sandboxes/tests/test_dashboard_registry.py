@@ -84,22 +84,19 @@ elif sys.argv[1] == "inspect":
     assert code == 0
     assert (dashboard / "registry-login-ok").exists()
     calls = (dashboard / "docker-calls.log").read_text()
-    assert "pull ghcr.io/youngmahesh/software-factory-automation-runtime:latest" in calls
+    assert "pull" not in calls.split("pull", 1)[0]  # login precedes pull
     assert "compose -p sandbox-dashboard -f docker-compose.prod.yml pull" in calls
     assert values["GHCR_TOKEN"] not in writes[".env"]
     assert values["GHCR_USERNAME"] not in writes[".env"]
     assert not (dashboard / ".ghcr.env").exists()
 
 
-def test_local_build_creates_runtime_image_before_starting_worker(tmp_path):
+def test_local_build_builds_the_stack_without_retired_runtime_images(tmp_path):
     root = Path(__file__).resolve().parents[2]
     dashboard = tmp_path / "dashboard"
     dashboard.mkdir()
     shutil.copy(root / "dashboard/deploy.sh", dashboard / "deploy.sh")
     (dashboard / "docker-compose.prod.yml").touch()
-    runtime = dashboard / ".backend-src/sandboxes/automation-runtime"
-    runtime.mkdir(parents=True)
-    (runtime / "Dockerfile").touch()
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     docker = bin_dir / "docker"
@@ -122,21 +119,18 @@ if sys.argv[1] == "inspect":
 
     assert result.returncode == 0, result.stdout + result.stderr
     calls = (dashboard / "docker-calls.log").read_text()
-    assert "build --force-rm -f .backend-src/sandboxes/automation-runtime/Dockerfile" in calls
-    assert "-t factory-automation-runtime:local .backend-src" in calls
-    assert "compose -p sandbox-dashboard -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build" in calls
+    assert "build --force-rm" not in calls
+    assert "compose -p sandbox-dashboard -f docker-compose.prod.yml -f docker-compose.build.yml up -d --build --remove-orphans" in calls
+    assert "factory-automation-worker" in calls  # legacy retirement cleanup runs
 
 
-def test_staging_deploy_uses_its_compose_files_profile_and_container_names(tmp_path):
+def test_staging_deploy_uses_its_compose_files_and_container_names(tmp_path):
     root = Path(__file__).resolve().parents[2]
     dashboard = tmp_path / "dashboard"
     dashboard.mkdir()
     shutil.copy(root / "dashboard/deploy.sh", dashboard / "deploy.sh")
     (dashboard / "docker-compose.staging.yml").touch()
     (dashboard / "docker-compose.staging.build.yml").touch()
-    runtime = dashboard / ".backend-src/sandboxes/automation-runtime"
-    runtime.mkdir(parents=True)
-    (runtime / "Dockerfile").touch()
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     docker = bin_dir / "docker"
@@ -147,6 +141,8 @@ with open("docker-calls.log", "a", encoding="utf-8") as calls:
     calls.write(" ".join(sys.argv[1:]) + "\\n")
 if sys.argv[1] == "inspect":
     print("healthy")
+elif sys.argv[1] == "compose" and "--services" in sys.argv:
+    print("web")
 ''')
     docker.chmod(0o755)
     (dashboard / ".env").write_text(
@@ -154,27 +150,24 @@ if sys.argv[1] == "inspect":
         "DASHBOARD_CONTAINER_NAME=factory-staging-web\n"
         "DASHBOARD_COMPOSE_PROJECT=factory-staging\n"
         "FACTORY_BACKEND_CONTAINER_NAME=factory-staging-backend\n"
-        "FACTORY_AUTOMATION_WORKER_CONTAINER_NAME=factory-staging-automation-worker\n"
-        "FACTORY_TESTING_WORKER_CONTAINER_NAME=factory-staging-testing-worker\n"
         "FACTORY_COMPOSE_FILE=docker-compose.staging.yml\n"
-        "FACTORY_COMPOSE_BUILD_FILE=docker-compose.staging.build.yml\n"
-        "FACTORY_AUTOMATION_BASE_IMAGE=factory-staging-automation-runtime:local\n"
-        "FACTORY_ENABLE_TESTING_WORKER=1\n",
+        "FACTORY_COMPOSE_BUILD_FILE=docker-compose.staging.build.yml\n",
         encoding="utf-8",
     )
 
     result = subprocess.run(
-        ["bash", str(dashboard / "deploy.sh"), "--local-build", "--with-testing-worker"],
+        ["bash", str(dashboard / "deploy.sh"), "--local-build"],
         cwd=dashboard, env={"PATH": f"{bin_dir}:{os.environ['PATH']}"}, text=True,
         capture_output=True, timeout=10,
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
     calls = (dashboard / "docker-calls.log").read_text()
-    assert "-t factory-staging-automation-runtime:local .backend-src" in calls
+    assert "-t factory-staging-automation-runtime:local" not in calls
     assert (
         "compose -p factory-staging -f docker-compose.staging.yml -f docker-compose.staging.build.yml "
-        "--profile testing up -d --build --remove-orphans"
+        "up -d --build --remove-orphans"
     ) in calls
+    assert "--profile testing" not in calls
     assert "inspect -f" in calls
-    assert "factory-staging-testing-worker" in calls
+    assert "factory-staging-web is healthy." in result.stdout

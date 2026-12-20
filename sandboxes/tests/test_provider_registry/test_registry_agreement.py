@@ -5,8 +5,7 @@ from typing import get_args
 import pytest
 
 from sandbox import claude_profiles, codex_profiles
-from sandbox.automations._models import Provider as AutomationProvider
-from sandbox.providers import ids, sharing_of, titles, with_automation, with_quota
+from sandbox.providers import ids, sharing_of, titles, with_quota
 from sandbox.quotas import _runner
 from sandbox.quotas._models import ProfileResult
 from sandbox.quotas._policy import PingSettings
@@ -21,10 +20,6 @@ def test_ping_settings_fields_are_exactly_the_providers_with_a_quota():
 def test_quota_provider_literal_equals_the_registry_ids():
     literal = get_args(ProfileResult.model_fields["provider"].annotation)
     assert set(literal) == set(ids())
-
-
-def test_automation_provider_literal_equals_the_providers_with_an_automation_entry():
-    assert set(get_args(AutomationProvider)) == {row.id for row in with_automation()}
 
 
 def test_every_quota_provider_has_an_opener_and_no_other_does():

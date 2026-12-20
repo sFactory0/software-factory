@@ -32,12 +32,9 @@ DEFAULT_LEGACY_STAGING_APP_SLUG = "sandbox-dashboard"
 DEFAULT_STAGING_REMOTE_DIR = "/opt/factory-staging"
 DEFAULT_STAGING_CONTAINER = "factory-staging-web"
 DEFAULT_STAGING_BACKEND_CONTAINER = "factory-staging-backend"
-DEFAULT_STAGING_AUTOMATION_WORKER_CONTAINER = "factory-staging-automation-worker"
-DEFAULT_STAGING_TESTING_WORKER_CONTAINER = "factory-staging-testing-worker"
 DEFAULT_STAGING_COMPOSE_PROJECT = "factory-staging"
 DEFAULT_STAGING_APP_SLUG = "factory-staging"
 DEFAULT_STAGING_SUBDOMAIN = "staging"
-DEFAULT_STAGING_AUTOMATION_RUNTIME_IMAGE = "factory-staging-automation-runtime:local"
 DEFAULT_STAGING_COMPOSE_FILE = "docker-compose.staging.yml"
 DEFAULT_STAGING_COMPOSE_BUILD_FILE = "docker-compose.staging.build.yml"
 
@@ -229,7 +226,6 @@ def build_factory_backend_remote_env(
         dotenv=env_map,
     )
     env_vars["FACTORY_BACKEND_CONTAINER_NAME"] = DEFAULT_FACTORY_BACKEND_CONTAINER
-    env_vars["FACTORY_AUTOMATION_HOST_STATE_DIR"] = f"{DEFAULT_DASHBOARD_REMOTE_DIR}/.data"
     # The Live Factory host stack no longer runs a Factory Dashboard web fallback.
     env_vars.pop("DASHBOARD_WEB_IMAGE", None)
     env_vars.pop("DASHBOARD_CONTAINER_NAME", None)
@@ -272,8 +268,6 @@ def build_staging_remote_env(
     dashboard_commit: str | None,
     full_commit: str | None = None,
     image_vars: Mapping[str, str] | None = None,
-    local_build: bool = False,
-    with_testing_worker: bool = False,
 ) -> dict[str, str]:
     """Builds /opt/factory-staging/.env: an isolated Staging Factory stack on the same host."""
     control_plane_url = f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000"
@@ -296,23 +290,14 @@ def build_staging_remote_env(
         {
             "FACTORY_INSTANCE_ROLE": "staging",
             "FACTORY_BACKEND_CONTAINER_NAME": DEFAULT_STAGING_BACKEND_CONTAINER,
-            "FACTORY_AUTOMATION_WORKER_CONTAINER_NAME": DEFAULT_STAGING_AUTOMATION_WORKER_CONTAINER,
-            "FACTORY_TESTING_WORKER_CONTAINER_NAME": DEFAULT_STAGING_TESTING_WORKER_CONTAINER,
-            "FACTORY_TESTING_WORKER_ID": DEFAULT_STAGING_TESTING_WORKER_CONTAINER,
-            "FACTORY_AUTOMATION_HOST_STATE_DIR": f"{DEFAULT_STAGING_REMOTE_DIR}/.data",
-            "FACTORY_TESTING_HOST_STATE_DIR": f"{DEFAULT_STAGING_REMOTE_DIR}/.testing-state",
             "FACTORY_COMPOSE_FILE": DEFAULT_STAGING_COMPOSE_FILE,
             "FACTORY_COMPOSE_BUILD_FILE": DEFAULT_STAGING_COMPOSE_BUILD_FILE,
-            "FACTORY_ENABLE_TESTING_WORKER": "1" if with_testing_worker else "",
             # The Factory Host's T3 server belongs to the Live Factory; staging keeps an empty local directory.
             "T3_HOST_STATE_DIR": f"{DEFAULT_STAGING_REMOTE_DIR}/.t3-host",
             "T3_HOST_PUBLIC_URL": "",
             "MODAL_SANDBOX_ENDPOINT_URL": f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}",
         }
     )
-    if local_build:
-        env_vars["FACTORY_AUTOMATION_BASE_IMAGE"] = DEFAULT_STAGING_AUTOMATION_RUNTIME_IMAGE
-
     from sandbox.release_channel import official_release_mode
 
     official = official_release_mode(env_map)

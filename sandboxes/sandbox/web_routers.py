@@ -46,7 +46,6 @@ def include_routers(router) -> None:
     from sandbox.sandbox_credentials import router as sandbox_credentials_router
     from sandbox.scratchpad import scratchpad_router
     from sandbox.settings_transfer import router as settings_transfer_router
-    from sandbox.testing import create_router as create_testing_router
     from sandbox.t3_connect import create_router as create_t3_connect_router
     from sandbox.t3_pairing import host_t3_router, t3_pairing_router
     from sandbox.workstation._installed_context import installed_context_router
@@ -144,6 +143,5 @@ def include_routers(router) -> None:
         create_vercel_router(vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards),
         create_deployment_stack_router(vercel_dashboards_getter=vercel_dashboards),
         create_commit_status_router(),
-        create_testing_router(),
     ):
         router.include_router(feature)

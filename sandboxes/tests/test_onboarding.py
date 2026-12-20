@@ -28,9 +28,8 @@ COMMIT = "c" * 40
 def _manifest() -> OfficialReleaseManifest:
     images = {}
     for component in (
-        "factory-backend", "automation-worker", "automation-runtime", "t3-host", "testing-runner",
-        "dashboard-web", "deployer-web", "deployment-backend-api", "deployment-backend-worker",
-        "resources-web",
+        "factory-backend", "t3-host", "dashboard-web", "deployer-web",
+        "deployment-backend-api", "deployment-backend-worker", "resources-web",
     ):
         repo = "ghcr.io/youngmahesh/software-factory-" + ("resources-web" if component == "resources-web" else component)
         images[component] = {"repository": repo, "tag": "sha-" + COMMIT, "digest": "sha256:" + "3" * 64}
@@ -55,7 +54,7 @@ class FakeChannel:
         self.resolved = []
         self.fetched = []
         self.applied = None
-        self.releases = [{"version": "v2.0.0", "commit": COMMIT, "release_tag": "v2.0.0", "published_at": "2026-12-16T00:00:00Z", "manifest_url": self.manifest_url, "image_count": 12}]
+        self.releases = [{"version": "v2.0.0", "commit": COMMIT, "release_tag": "v2.0.0", "published_at": "2026-12-16T00:00:00Z", "manifest_url": self.manifest_url, "image_count": 9}]
 
     def list_releases(self, limit=20):
         return self.releases[:limit]

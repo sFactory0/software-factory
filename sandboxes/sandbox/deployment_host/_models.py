@@ -64,7 +64,6 @@ class DocsRecord(StoredRecord):
 class StagingRecord(StoredRecord):
     kind: Literal["staging"] = "staging"
     status: Literal["queued", "cloning", "building", "waiting", "deploying", "ready", "failed"] = "queued"
-    with_testing_worker: bool = False
 
 
 MODELS = {"dashboard": DashboardRecord, "resources": ResourcesRecord, "docs": DocsRecord, "staging": StagingRecord}

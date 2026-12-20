@@ -4,9 +4,3 @@ services:
       context: ./.backend-src
       dockerfile: sandboxes/Dockerfile
       target: api
-
-  automation-worker:
-    build:
-      context: ./.backend-src
-      dockerfile: sandboxes/Dockerfile
-      target: automation-worker

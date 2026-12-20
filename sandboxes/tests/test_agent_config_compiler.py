@@ -4,9 +4,7 @@ import json
 from pathlib import Path
 
 from sandbox.agent_config._compiler import (
-    CLAUDE_PATH, CLAUDE_SETTINGS_PATH, CODEX_PATH, compile_claude,
-    compile_codex, compile_files, compile_opencode,
-    compile_t3_defaults,
+    CLAUDE_SETTINGS_PATH, compile_claude, compile_codex, compile_files, compile_opencode, compile_t3_defaults,
 )
 from sandbox.agent_config._core import load_default, resolve_writing_entry
 
@@ -113,45 +111,6 @@ def test_native_websearch_is_the_only_exa_surface():
     assert "exa" not in config["mcp"]
 
 
-def test_run_selected_subagent_is_the_only_compiled_delegation_target():
-    from types import SimpleNamespace
-
-    selection = SimpleNamespace(provider="claude", sign_in_id="reviewer", model="claude-sonnet-5",
-                                options={"effort": "xhigh"})
-    files = compile_files(load_default(), run_selection=selection)
-    codex, claude = files[CODEX_PATH], files[CLAUDE_PATH]
-    assert "gpt-6-luna" not in codex
-    assert "claude-haiku-5-5" not in claude
-    assert '"providerInstanceId":"claudeAgent","model":"claude-sonnet-5","options":{"effort":"xhigh"}' in claude
-    assert "Do not use provider-native subagents" in codex
-    assert json.loads(files[CLAUDE_SETTINGS_PATH]) == {
-        "env": {"CLAUDE_CODE_SUBAGENT_MODEL": "claude-sonnet-5"}
-    }
-
-
-def test_run_selection_uses_the_resolved_t3_instance_when_available():
-    from types import SimpleNamespace
-
-    selection = SimpleNamespace(provider="claude", sign_in_id="reviewer",
-                                model="claude-sonnet-5", options={"effort": "high"})
-    files = compile_files(load_default(), run_selection=selection,
-                          run_instance_id="host-reviewer")
-    assert '"providerInstanceId":"host-reviewer","model":"claude-sonnet-5"' in files[CLAUDE_PATH]
-    assert "claudeAgent" not in files[CLAUDE_PATH]
-
-
-def test_run_selected_codex_subagent_sets_native_defaults_and_keeps_options():
-    from types import SimpleNamespace
-
-    selection = SimpleNamespace(provider="codex", sign_in_id="primary", model="gpt-run",
-                                options={"reasoningEffort": "max"})
-    codex = compile_files(load_default(), run_selection=selection)[CODEX_PATH]
-    assert 'default_subagent_model = "gpt-run"' in codex
-    assert 'default_subagent_reasoning_effort = "max"' in codex
-    assert "gpt-6-luna" not in codex
-    assert '"providerInstanceId":"codex","model":"gpt-run","options":{"reasoningEffort":"max"}' in codex
-
-
 def test_every_provider_env_list_is_unwrapped_not_only_opencode_go():
     from copy import deepcopy
 
@@ -160,19 +119,3 @@ def test_every_provider_env_list_is_unwrapped_not_only_opencode_go():
     provider = _parse_jsonc(compile_opencode(document))["provider"]
     assert provider["other"]["env"] == ["OTHER_API_KEY", "PLAIN"]
     assert provider["opencode-go"]["env"] == ["OPENCODE_GO_API_KEY"]
-
-
-def test_run_selection_keeps_each_provider_option_key():
-    from types import SimpleNamespace
-
-    for provider, model, option_key, effort in [
-        ("antigravity", "gemini-4-hydrogen", "thought_level", "high"),
-        ("opencode", "opencode-go/deepseek-v4.1-flash", "variant", "max"),
-        ("claude", "claude-haiku-5-5", "effort", "ultrathink"),
-    ]:
-        selection = SimpleNamespace(
-            provider=provider, sign_in_id="reviewer", model=model, options={option_key: effort}
-        )
-        compiled = compile_claude(load_default(), run_selection=selection)
-        assert f'"model":"{model}"' in compiled
-        assert f'"options":{{"{option_key}":"{effort}"}}' in compiled

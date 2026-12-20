@@ -12,7 +12,6 @@ import {
   ChevronDown,
   Database,
   Image as ImageIcon,
-  FlaskConical,
   Layers,
   Menu,
   PanelLeftClose,
@@ -26,7 +25,6 @@ import {
   TrendingUp,
   X,
   Zap,
-  Workflow,
 } from "lucide-react";
 import { ModalProfileScope } from "@/components/provider-tabs";
 import { useInstanceRole } from "@/components/instance-role";
@@ -86,7 +84,6 @@ export function DashboardShell(props: DashboardShellProps) {
 
 function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const pathname = usePathname();
-  const isAutomationRoute = pathname.startsWith("/automations");
   const instanceRole = useInstanceRole();
   const isStaging = instanceRole === "staging";
   const visibleExternalLinks = isStaging
@@ -163,8 +160,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const navItems = [
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/usage", label: "Usage", count: null, Icon: TrendingUp, id: "nav-tab-usage" },
-    { href: "/automations", label: "Automations", count: null, Icon: Workflow, id: "nav-tab-automations" },
-    { href: "/testing", label: "Testing", count: null, Icon: FlaskConical, id: "nav-tab-testing" },
     { href: "/projects", label: "Projects", count: null, Icon: Layers, id: "nav-tab-projects" },
     { href: "/decisions", label: "Decisions", count: pendingDecisionCount, Icon: CheckSquare, id: "nav-tab-decisions" },
     { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
@@ -192,7 +187,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
     { href: "/settings", label: "Settings", count: null, Icon: Settings, id: "nav-tab-settings" },
   ];
 
-  const showToolbar = !isAutomationRoute && (!pathname.startsWith("/settings") || pathname.startsWith("/sandboxes"));
+  const showToolbar = !pathname.startsWith("/settings") || pathname.startsWith("/sandboxes");
   const navClassName = [
     // Below md the sections are a slide-over drawer, shown only when opened from the header.
     "fixed top-[env(safe-area-inset-top)] bottom-0 left-0 z-50 w-[min(18rem,85vw)] flex flex-col gap-1 overflow-y-auto overscroll-contain bg-surface-soft border-r border-hairline p-3 shadow-xl transition-[transform,visibility] duration-200",
@@ -264,7 +259,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
 
             <div className="flex items-center gap-1.5 md:hidden flex-shrink-0">
               <QuotaIndicator />
-              {!isAutomationRoute && (
               <button
                 type="button"
                 onClick={() => setAutoRefresh(!autoRefresh)}
@@ -283,7 +277,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                 />
                 <span>5s</span>
               </button>
-              )}
             </div>
           </div>
 
@@ -315,7 +308,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               </nav>
             )}
 
-            {!isAutomationRoute && <ModalProfileScope><div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
+            <ModalProfileScope><div ref={profileMenuRef} className="relative flex-1 md:flex-initial min-w-0">
               <button
                 type="button"
                 aria-haspopup="menu"
@@ -404,7 +397,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                   )}
                 </div>
               )}
-            </div></ModalProfileScope>}
+            </div></ModalProfileScope>
 
             <InstallAppButton />
 
@@ -476,7 +469,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
               </div>
             )}
 
-            {!isAutomationRoute && <label className="hidden md:flex items-center gap-2 text-xs text-muted cursor-pointer select-none whitespace-nowrap flex-shrink-0">
+            <label className="hidden md:flex items-center gap-2 text-xs text-muted cursor-pointer select-none whitespace-nowrap flex-shrink-0">
               <input
                 type="checkbox"
                 checked={autoRefresh}
@@ -484,7 +477,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                 className="rounded border-hairline text-primary focus:ring-0"
               />
               <span>Auto-refresh (5s)</span>
-            </label>}
+            </label>
           </div>
         </div>
       </header>

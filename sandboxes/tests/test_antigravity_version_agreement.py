@@ -10,15 +10,11 @@ from pathlib import Path
 from shared.image import T3_ANTIGRAVITY_SHA512, T3_ANTIGRAVITY_URL, T3_ANTIGRAVITY_VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
-DOCKERFILES = (
-    ROOT / "sandboxes/Dockerfile",
-    ROOT / "sandboxes/automation-runtime/Dockerfile",
-)
+DOCKERFILES = (ROOT / "sandboxes/Dockerfile",)
 REPORTED_VERSION_FILES = (
     ROOT / "sandboxes/scripts/setup.sh",
     ROOT / "sandboxes/shared/startup.d/services/20-t3-server.sh",
 )
-VERIFICATION_FIXTURE = ROOT / "sandboxes/automation-runtime/verification/antigravity.mjs"
 
 
 def test_container_images_download_verify_and_only_then_extract_the_pinned_release():
@@ -34,9 +30,3 @@ def test_container_images_download_verify_and_only_then_extract_the_pinned_relea
 def test_startup_and_setup_report_the_pinned_version():
     for path in REPORTED_VERSION_FILES:
         assert f'"version": "{T3_ANTIGRAVITY_VERSION}",' in path.read_text(encoding="utf-8"), path.name
-
-
-def test_the_offline_verification_fixture_reports_the_pinned_version():
-    text = VERIFICATION_FIXTURE.read_text(encoding="utf-8")
-    assert f'console.log("Antigravity CLI {T3_ANTIGRAVITY_VERSION}")' in text
-    assert f'version: "{T3_ANTIGRAVITY_VERSION}"' in text

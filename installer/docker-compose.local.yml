@@ -64,29 +64,3 @@ services:
     restart: unless-stopped
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
 
-  automation-worker:
-    # Optional automation worker, started by `software-factory automations enable`.
-    image: ${FACTORY_AUTOMATION_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-worker:${FACTORY_VERSION:-latest}}
-    profiles: ["automations"]
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      FACTORY_DATA_DIR: /app/.data
-      FACTORY_STATE_DIR: /app/.data
-      FACTORY_STATE_DB_PATH: /app/.data/factory.db
-      FACTORY_AUTOMATION_DOCKER_WORKER: "1"
-      FACTORY_AUTOMATION_HOST_STATE_DIR: ${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR in .env}/data
-    volumes:
-      - "${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR in .env}/data:/app/.data"
-      # Docker access is root-equivalent; the worker is the only service that gets it.
-      - /var/run/docker.sock:/var/run/docker.sock
-    depends_on:
-      factory-backend:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "python", "-c", "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"]
-      interval: 15s
-      timeout: 5s
-      retries: 4
-      start_period: 20s

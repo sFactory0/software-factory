@@ -1,6 +1,6 @@
 # Manually Refreshed Issue Dependency Graph
 
-**Status**: Accepted; implementation delivered; live GitHub dependency verification pending. Extended by [ADR 0176](0176-one-issues-browser-and-shared-repository-settings.md): List and Dependencies share this one retained snapshot, with the same manual refresh contract. Extended by [ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md) for internal issue-page navigation; the retained, manually refreshed snapshot contract is unchanged.
+**Status**: Accepted; implementation delivered; live GitHub dependency verification pending. Extended by [ADR 0176](0176-one-issues-browser-and-shared-repository-settings.md): List and Dependencies share this one retained snapshot, with the same manual refresh contract. Extended by [ADR 0170](0170-issue-verification-sessions-precede-reviewed-actions.md) for internal issue-page navigation; the retained, manually refreshed snapshot contract is unchanged. **Superseded by [ADR 0225](0225-retire-automations-and-testing-from-the-core-factory-stack.md)**
 
 Extends [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md). The Automation Inbox exposes only open Issues labeled `ready-for-agent`, so it cannot by itself show the repository's complete open-issue dependency picture. Automations will also show an Issue Dependency Graph as a rendered Mermaid diagram.
 

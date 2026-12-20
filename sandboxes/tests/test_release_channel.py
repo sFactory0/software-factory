@@ -60,9 +60,8 @@ def _source_archive(files: dict[str, bytes] | None = None) -> tuple[bytes, str]:
 def _manifest_payload(version="v1.2.3", commit=COMMIT_NEW, source_sha="0" * 64, **overrides):
     images = {}
     for component in (
-        "factory-backend", "automation-worker", "automation-runtime", "t3-host", "testing-runner",
-        "dashboard-web", "deployer-web", "deployment-backend-api", "deployment-backend-worker",
-        "resources-web",
+        "factory-backend", "t3-host", "dashboard-web", "deployer-web",
+        "deployment-backend-api", "deployment-backend-worker", "resources-web",
     ):
         repository = (
             "ghcr.io/youngmahesh/software-factory-resources-web"
@@ -147,7 +146,7 @@ def test_resolve_fetches_latest_anonymously_verifies_every_image_and_pins_digest
 
     assert verified.manifest.commit == COMMIT_NEW
     assert verified.manifest_url == "https://example.com/latest.json"
-    assert len(channel.checked) == 12
+    assert len(channel.checked) == 9
     assert verified.image_vars["FACTORY_BACKEND_IMAGE"] == (
         "ghcr.io/youngmahesh/software-factory-factory-backend@sha256:" + "1" * 64
     )
@@ -316,7 +315,7 @@ class release_type:
         self.markers = {}
         self.fingerprint = "f" * 64
 
-def test_publisher_builds_an_anonymous_digest_pinned_manifest_for_all_12_images(tmp_path):
+def test_publisher_builds_an_anonymous_digest_pinned_manifest_for_all_images(tmp_path):
     from types import SimpleNamespace
 
     from sandbox.release_channel._publish import build_manifest
@@ -361,7 +360,7 @@ def test_publisher_builds_an_anonymous_digest_pinned_manifest_for_all_12_images(
         assert manifest["images"][component]["repository"] == "docker.io/youngmahesh/software-factory-environment"
     assert manifest["images"]["factory-backend"]["repository"] == "ghcr.io/youngmahesh/software-factory-factory-backend"
     heads = [call for call in calls if call[0] == "HEAD"]
-    assert len(heads) == 12
+    assert len(heads) == 9
     assert all(call[2]["headers"]["Authorization"] == "Bearer anonymous-token" for call in heads)
     assert all("Authorization" not in call[2].get("headers", {}) for call in calls if call[0] == "GET")
 

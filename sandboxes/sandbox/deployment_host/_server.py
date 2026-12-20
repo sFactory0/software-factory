@@ -39,16 +39,8 @@ class EnqueueRequest(BaseModel):
     supersede: bool = False
 
 
-class StagingEnqueueRequest(EnqueueRequest):
-    with_testing_worker: bool = False
-
-
 class RefreshWaitingRequest(BaseModel):
     action: Literal["build", "deployment"]
-
-
-# Kinds that take submission options beyond the commit (ADR 0212).
-REQUEST_MODELS = {"staging": StagingEnqueueRequest}
 
 
 class ConnectionConfigRequest(BaseModel):
@@ -143,7 +135,6 @@ def _enqueue(kind: str, payload: EnqueueRequest | None):
     options = {"supersede": True} if bool(getattr(payload, "supersede", False)) else {}
     if kind == "staging":
         commit = commit or _resolve_main_for_submission()
-        options["with_testing_worker"] = bool(getattr(payload, "with_testing_worker", False))
     try:
         return _public_record(kind, _store().enqueue(kind, commit=commit, **options))
     except (ValueError, RuntimeError) as exc:
@@ -166,10 +157,8 @@ def _record_response(request: Request, payload: dict):
 
 for _kind in KINDS:
     def _install_routes(kind):
-        request_model = REQUEST_MODELS.get(kind, EnqueueRequest)
-
         @app.post(f"/api/{kind}/deploy", status_code=202, response_model=RECORD_MODELS[kind], dependencies=[Depends(authenticate)])
-        def submit(payload: request_model | None = None):
+        def submit(payload: EnqueueRequest | None = None):
             return _enqueue(kind, payload)
 
         @app.get(f"/api/{kind}/deploy", response_model=STATUS_MODELS[kind], dependencies=[Depends(authenticate)])

@@ -15,7 +15,7 @@ const TONE: Record<SignInTone, string> = {
   muted: "text-muted",
 };
 
-/** Whether a Sign-in can be leased now, and why not: the same eligibility the launch and automation forms show. */
+/** Whether a Sign-in can be leased now, and why not: the same eligibility the launch form shows. */
 function eligibilityLine(sign: SignIn): string {
   return sign.eligible ? "Eligible now" : reasonLabel(sign.reason, sign.state);
 }

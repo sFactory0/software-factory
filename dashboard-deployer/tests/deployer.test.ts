@@ -203,7 +203,6 @@ describe("dashboard-deployer", () => {
             target_url: "https://staging.apps.example.com",
             commit: "7788990011223344",
             commit_short: "7788990",
-            with_testing_worker: false,
             logs: ["Staging Factory live"],
             created_at: "2026-11-27T12:20:00Z",
             updated_at: "2026-11-27T12:21:00Z",
@@ -218,7 +217,6 @@ describe("dashboard-deployer", () => {
             current_label: "Queued Staging Factory deployment",
             commit: "abc1234abc1234abc1234abc1234abc1234abc1",
             commit_short: "abc1234",
-            with_testing_worker: true,
             created_at: "2026-11-27T12:25:00Z",
             updated_at: "2026-11-27T12:25:00Z",
           },
@@ -336,13 +334,11 @@ describe("dashboard-deployer", () => {
 
     const postStagingRes = await proxyControlPlaneRequest("/api/staging/deploy", {
       method: "POST",
-      body: JSON.stringify({ with_testing_worker: true }),
       fetchImpl: mockFetch,
       env,
     });
     expect(postStagingRes.status).toBe(202);
     const createdStaging = StagingDeployRecordSchema.parse(await postStagingRes.json());
-    expect(createdStaging.with_testing_worker).toBe(true);
     expect(isActiveStagingDeploy(createdStaging)).toBe(true);
 
     const unreachableStaging = await fetchLiveStagingHealth("https://staging.apps.example.com", async () => {
@@ -566,12 +562,7 @@ describe("staging submission route", () => {
     vi.unstubAllEnvs();
   });
 
-  it.each([
-    [{ with_testing_worker: true }, true],
-    [{ with_testing_worker: false }, false],
-    [{ with_testing_worker: "yes" }, false],
-    [{ commit: "f".repeat(40) }, false],
-  ])("forwards only the boolean testing-worker option, never a commit (%j)", async (body, expected) => {
+  it("submits a Staging deploy with no client body", async () => {
     const seen: { url: string; method?: string; body?: string }[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       seen.push({ url: String(input), method: init?.method, body: init?.body as string | undefined });
@@ -585,20 +576,39 @@ describe("staging submission route", () => {
     vi.stubEnv("WEB_UI_PASSWORD", "password");
 
     const response = await submitStaging(
+      new Request("http://localhost/api/staging/deploy", { method: "POST" }),
+    );
+
+    expect(response.status).toBe(202);
+    expect(seen).toEqual([
+      { url: "https://deployment.modal.run/api/staging/deploy", method: "POST", body: undefined },
+    ]);
+  });
+
+  it("forwards only the explicit supersede option and never with_testing_worker", async () => {
+    const seen: { url: string; method?: string; body?: string }[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push({ url: String(input), method: init?.method, body: init?.body as string | undefined });
+      return Response.json(
+        { deploy_id: "stg-10", status: "queued", current_label: "Queued", created_at: "now", updated_at: "now" },
+        { status: 202 },
+      );
+    });
+    vi.stubEnv("DEPLOYMENT_BACKEND_URL", "https://deployment.modal.run");
+    vi.stubEnv("WEB_UI_USERNAME", "operator");
+    vi.stubEnv("WEB_UI_PASSWORD", "password");
+
+    const response = await submitStaging(
       new Request("http://localhost/api/staging/deploy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ supersede: true, with_testing_worker: true, commit: "f".repeat(40) }),
       }),
     );
 
     expect(response.status).toBe(202);
     expect(seen).toEqual([
-      {
-        url: "https://deployment.modal.run/api/staging/deploy",
-        method: "POST",
-        body: JSON.stringify({ with_testing_worker: expected }),
-      },
+      { url: "https://deployment.modal.run/api/staging/deploy", method: "POST", body: JSON.stringify({ supersede: true }) },
     ]);
   });
 });

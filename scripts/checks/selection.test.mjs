@@ -37,7 +37,7 @@ function syntheticChecks(root) {
   return [
     pytest("sandboxes:pytest", "regular", null),
     pytest("sandboxes:native-t3", "ondemand", "native_t3"),
-    pytest("sandboxes:docker-daemon", "ondemand", "docker_daemon"),
+    pytest("sandboxes:slow-sandbox", "ondemand", "slow_sandbox"),
     {
       id: "scripts:node-tests",
       subsystem: "scripts",
@@ -125,9 +125,9 @@ test("static marker analysis separates module-marked, decorator-marked and mixed
   const mixed = pythonTestMarkers("import pytest\n@pytest.mark.native_t3\ndef test_a(): pass\ndef test_b(): pass\n");
   assert.deepEqual([...mixed.present], ["native_t3"]);
   assert.equal(mixed.allMarked, false);
-  const classMarked = pythonTestMarkers("import pytest\n@pytest.mark.docker_daemon\nclass TestA:\n    def test_a(self): pass\n");
+  const classMarked = pythonTestMarkers("import pytest\n@pytest.mark.slow_sandbox\nclass TestA:\n    def test_a(self): pass\n");
   assert.equal(classMarked.allMarked, true);
-  assert.deepEqual([...classMarked.present], ["docker_daemon"]);
+  assert.deepEqual([...classMarked.present], ["slow_sandbox"]);
 });
 
 test("declared-read patterns treat **/ as optional directories and dir/ as a prefix", () => {
@@ -159,7 +159,7 @@ test("a code file that reaches no dependent test widens to its subsystem", () =>
     const checks = syntheticChecks(root);
     const plan = selectAffected(checks, ["sandboxes/sandbox/unused.py"], {repoRoot: root, allFiles: files, declaredReads});
     assert.deepEqual(plan.widened.map((item) => item.scope), ["sandboxes"]);
-    for (const id of ["sandboxes:pytest", "sandboxes:native-t3", "sandboxes:docker-daemon"]) {
+    for (const id of ["sandboxes:pytest", "sandboxes:native-t3", "sandboxes:slow-sandbox"]) {
       assert.equal(plan.details.get(id).full, true, `${id} must be widened`);
       assert.equal(plan.checks.find((check) => check.id === id).selectedTests, null);
     }

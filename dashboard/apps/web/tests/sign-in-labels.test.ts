@@ -12,9 +12,7 @@ import {
   reasonLabel,
   signInStatus,
 } from "@/lib/sign-ins/labels";
-import { addAutomationModel, isTaskEnableable, selectionUsable } from "@/lib/dashboard/automations";
-import { automaticChoice, automaticLabel, isUsable, signInOptionLabel } from "@/lib/sign-ins/selection";
-import type { AutomationModelChoice, AutomationSignIn, AutomationTask } from "@/lib/dashboard/automations";
+import { automaticChoice, automaticLabel, signInOptionLabel } from "@/lib/sign-ins/selection";
 import { account, attempt, eligibility, lease, signIn, SIGN_IN_EXPIRY_EPOCH_SECONDS } from "./support/sign-ins";
 
 describe("Sign-in state badge", () => {
@@ -107,56 +105,5 @@ describe("What an operator may do to a Sign-in or account", () => {
     expect(attemptExpiresIso(attempt({ expires_at: "2026-12-15T12:15:00Z" }))).toBe("2026-12-15T12:15:00.000Z");
     expect(attemptExpiresIso(attempt({ expires_at: "not a time" }))).toBeNull();
     expect(attemptExpiresIso(attempt({ expires_at: null }))).toBeNull();
-  });
-});
-
-describe("Automatic and usable Sign-ins in automation choices", () => {
-  const usable: AutomationSignIn = { ...eligibility({ id: "s-free", name: "Work" }), provider: "codex" };
-  const busy: AutomationSignIn = { ...eligibility({ id: "s-busy", name: "Spare", eligible: false, reason: "all_in_use" }), provider: "codex" };
-  const removing: AutomationSignIn = { ...eligibility({ id: "s-gone", name: "Old", eligible: false, reason: "removal_pending" }), provider: "codex" };
-  const held: AutomationSignIn = { ...eligibility({ id: "s-held", name: "Held", eligible: false, reason: "unknown_held", state: "unknown" }), provider: "codex" };
-
-  it("counts a busy Sign-in as usable, and a Sign-in being removed or held as not", () => {
-    expect(isUsable(usable)).toBe(true);
-    expect(isUsable(busy)).toBe(true);
-    expect(isUsable(removing)).toBe(false);
-    expect(isUsable(held)).toBe(false);
-  });
-
-  it("leases the first eligible Sign-in on Automatic, and names it", () => {
-    expect(automaticChoice([busy, usable])?.id).toBe("s-free");
-    expect(automaticChoice([busy])).toBeNull();
-    expect(automaticLabel([busy, usable])).toBe("Automatic (Work)");
-    expect(automaticLabel([busy])).toBe("Automatic (no Sign-in is eligible now)");
-  });
-
-  it("accepts Automatic when any usable Sign-in serves the Provider, and a named one only when it is usable", () => {
-    expect(selectionUsable({ provider: "codex", sign_in_id: null }, [held, busy])).toBe(true);
-    expect(selectionUsable({ provider: "codex", sign_in_id: null }, [held, removing])).toBe(false);
-    expect(selectionUsable({ provider: "codex", sign_in_id: "s-busy" }, [busy])).toBe(true);
-    expect(selectionUsable({ provider: "codex", sign_in_id: "s-held" }, [held])).toBe(false);
-    expect(selectionUsable({ provider: "claude", sign_in_id: null }, [usable])).toBe(false);
-  });
-
-  it("enables a task only when readiness passes and every choice has a usable Sign-in", () => {
-    const models: AutomationTask["models"] = [{ provider: "codex", sign_in_id: null, model: "m", options: {} }];
-    const task = { prompt: "Fix it", readiness: { ready: true, detail: "" }, models } as unknown as AutomationTask;
-    expect(isTaskEnableable(task, [busy])).toBe(true);
-    expect(isTaskEnableable(task, [held])).toBe(false);
-    expect(isTaskEnableable({ ...task, readiness: { ready: false, detail: "" } } as AutomationTask, [usable])).toBe(false);
-    expect(isTaskEnableable({ ...task, prompt: " " } as AutomationTask, [usable])).toBe(false);
-  });
-
-  it("adds a model on Automatic, preferring a Provider with a usable Sign-in", () => {
-    const models: AutomationModelChoice[] = [
-      { provider: "claude", model: "claude-m", label: "Claude", option_key: "effort", options: ["low"], default_option: "low" },
-      { provider: "codex", model: "codex-m", label: "Codex", option_key: "reasoningEffort", options: ["low"], default_option: "low" },
-    ];
-    const claudeOnly: AutomationSignIn = { ...eligibility({ id: "s-claude", name: "Claude" }), provider: "claude" };
-    // Codex is listed first but its only Sign-in is being removed, so Claude, with a usable Sign-in, is chosen.
-    expect(addAutomationModel([], models, [removing, claudeOnly])).toEqual([
-      { provider: "claude", sign_in_id: null, model: "claude-m", options: { effort: "low" } },
-    ]);
-    expect(addAutomationModel([], models, [])).toEqual([]);
   });
 });

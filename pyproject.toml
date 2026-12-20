@@ -77,6 +77,5 @@ pythonpath = ["sandboxes", "."]
 # test files and `pnpm check --all` includes every section.
 markers = [
   "native_t3: runs the real T3 Code binary or its Node protocol suite; section sandboxes:native-t3",
-  "docker_daemon: needs a reachable Docker daemon and builds or reuses the automation runtime image; section sandboxes:docker-daemon",
   "slow_sandbox: slow sandbox tests moved out of the regular tier after timing measurements; section sandboxes:slow-sandbox",
 ]

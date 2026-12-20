@@ -65,14 +65,18 @@ def test_compose_file_has_no_repeated_keys(path: Path):
 def test_dashboard_stack_services_keep_their_own_health_checks():
     services = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")["services"]
 
-    assert "web" not in services
+    assert set(services) == {"factory-backend"}
     assert services["factory-backend"]["healthcheck"]["test"][-1] == "http://127.0.0.1:8000/health"
-    worker_check = " ".join(services["automation-worker"]["healthcheck"]["test"])
-    assert "automation-worker.heartbeat" in worker_check
+    assert "web" not in services
+    assert "automation-worker" not in services
+    assert "testing-worker" not in services
     # Staging and Installed Local Factory keep the dashboard web image and container.
     staging = _load_strict(ROOT / "dashboard/docker-compose.staging.yml")["services"]
+    assert set(staging) == {"factory-staging-backend", "factory-staging-web"}
     assert staging["factory-staging-web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
     local = _load_strict(ROOT / "installer/docker-compose.local.yml")["services"]
+    assert "automation-worker" not in local
+    assert "testing-worker" not in local
     assert local["web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
 
 
@@ -106,26 +110,15 @@ def test_staging_stack_uses_unique_service_names_and_a_private_network():
     services = staging["services"]
 
     # Docker adds service names as network aliases; reusing factory-backend would shadow the Live Factory.
-    assert set(services) == {
-        "factory-staging-backend",
-        "factory-staging-automation-worker",
-        "factory-staging-testing-worker",
-        "factory-staging-web",
-    }
+    assert set(services) == {"factory-staging-backend", "factory-staging-web"}
     assert "factory-backend" not in services
     assert "sandbox-dashboard-web" not in services
     assert staging["networks"]["private"]["name"] == "factory-staging-private"
     assert staging["networks"]["dbhost-network"]["external"] is True
     assert "factory-staging-web" in services["factory-staging-web"]["container_name"]
     assert "factory-staging-backend" in services["factory-staging-backend"]["container_name"]
-    assert "factory-staging-automation-worker" in services["factory-staging-automation-worker"]["container_name"]
-    assert "factory-staging-testing-worker" in services["factory-staging-testing-worker"]["container_name"]
     assert services["factory-staging-web"]["networks"] == ["dbhost-network", "private"]
     assert services["factory-staging-backend"]["networks"] == ["dbhost-network", "private"]
-    assert services["factory-staging-automation-worker"]["networks"] == ["private"]
-    assert services["factory-staging-testing-worker"]["networks"] == ["private"]
-    # The runner image's build revision is authoritative; do not overwrite it with an unused unset variable.
-    assert services["factory-staging-testing-worker"]["environment"]["FACTORY_REVISION"] == "${SOFTWARE_FACTORY_COMMIT:-unknown}"
 
 
 def test_docs_worker_mounts_only_its_worker_the_shared_factory_state_for_vercel_credentials():
@@ -146,8 +139,8 @@ def test_production_stack_keeps_internal_traffic_on_its_own_private_network():
     services = prod["services"]
 
     assert prod["networks"]["private"]["name"] == "${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}-private"
-    assert services["automation-worker"]["networks"] == ["private"]
-    assert services["testing-worker"]["networks"] == ["private"]
-    assert services["testing-worker"]["environment"]["FACTORY_REVISION"] == "${SOFTWARE_FACTORY_COMMIT:-unknown}"
+    assert set(services) == {"factory-backend"}
     assert "private" in services["factory-backend"]["networks"]
     assert "web" not in services
+    assert "automation-worker" not in services
+    assert "testing-worker" not in services

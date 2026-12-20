@@ -141,25 +141,24 @@ def test_factory_image_cleanup_removes_only_unused_sha_tags_and_keeps_targets(tm
     assert result.returncode == 0
     assert set(removed.read_text(encoding="utf-8").splitlines()) == {
         "ghcr.io/acme/software-factory-factory-backend:sha-old",
-        "ghcr.io/acme/software-factory-testing-runner:sha-old",
-        "ghcr.io/acme/software-factory-automation-worker:sha-cannot-remove",
     }
-    assert parse_cleanup_output(result.stdout)[0] == 2
+    assert parse_cleanup_output(result.stdout)[0] == 1
     free_bytes = parse_cleanup_output(result.stdout)[1]
     assert free_bytes is not None and free_bytes > 0
 
 
-def test_keep_image_refs_includes_the_target_and_the_deployed_automation_runtime():
+def test_keep_image_refs_includes_the_target_and_previously_deployed_backend():
     refs = keep_image_refs(
         COMMIT,
         {"GH_ORG_NAME": "Acme", "GHCR_REPO": "software-factory"},
-        {"FACTORY_AUTOMATION_BASE_IMAGE": "ghcr.io/acme/software-factory-automation-runtime:sha-old"},
+        {"FACTORY_BACKEND_IMAGE": "ghcr.io/acme/software-factory-factory-backend:sha-old"},
     )
 
     assert f"ghcr.io/acme/software-factory-factory-backend:sha-{COMMIT}" in refs
-    assert "ghcr.io/acme/software-factory-automation-runtime:sha-old" in refs
-    assert not any("t3-host" in ref for ref in refs)
-    assert not any("dashboard-web" in ref for ref in refs)
+    assert "ghcr.io/acme/software-factory-factory-backend:sha-old" in refs
+    assert not any(
+        token in ref for ref in refs for token in ("t3-host", "automation", "testing", "dashboard-web")
+    )
 
 
 def test_require_free_space_refuses_a_pull_below_the_minimum():
@@ -194,7 +193,7 @@ def test_reclaim_host_storage_logs_reclaimed_tags_and_checks_free_space():
     runtime = object.__new__(DeploymentRuntime)
     runtime.values = {"GH_ORG_NAME": "Acme", "GHCR_REPO": "software-factory"}
     runtime._previous_values = {
-        "FACTORY_AUTOMATION_BASE_IMAGE": "ghcr.io/acme/software-factory-automation-runtime:sha-old",
+        "FACTORY_BACKEND_IMAGE": "ghcr.io/acme/software-factory-factory-backend:sha-old",
     }
     runtime.log = Mock()
     runtime._vps_config = Mock(return_value=SimpleNamespace(host="factory-host.test"))
@@ -207,7 +206,9 @@ def test_reclaim_host_storage_logs_reclaimed_tags_and_checks_free_space():
     script = runtime._run_ssh.call_args.args[1]
     assert "docker image rm" in script
     assert f"ghcr.io/acme/software-factory-factory-backend:sha-{COMMIT}" in script
-    assert "ghcr.io/acme/software-factory-automation-runtime:sha-old" in script
+    assert "ghcr.io/acme/software-factory-factory-backend:sha-old" in script
+    assert "ghcr.io/acme/software-factory-dashboard-web:sha-old" not in script
+    assert "automation-runtime" not in script
     runtime.log.assert_any_call("✓ Removed 7 unused Factory stack image tag(s) from the Factory Host.")
 
 
@@ -260,15 +261,13 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
         COMMIT: {
             "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}",
             "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{COMMIT}",
-            "FACTORY_AUTOMATION_WORKER_IMAGE": f"ghcr.io/youngmahesh/software-factory-automation-worker:sha-{COMMIT}",
-            "FACTORY_AUTOMATION_BASE_IMAGE": f"ghcr.io/youngmahesh/software-factory-automation-runtime:sha-{COMMIT}",
         }
     }
     runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
 
     runtime.stop_backend()
     assert "stop factory-backend" in runtime._run_ssh.call_args.args[1]
-    assert "stop automation-worker" in runtime._run_ssh.call_args.args[1]
+    assert "automation-worker" not in runtime._run_ssh.call_args.args[1]
 
     old_secret = f"factory-config-{encode_configuration(runtime._previous_values)['FACTORY_CONFIG_ID'][:40]}"
     with (
@@ -282,10 +281,10 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
     assert f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}" in write_env.call_args.args[2]
     assert "SOFTWARE_FACTORY_COMMIT=" + COMMIT in write_env.call_args.args[2]
     assert f"NEXT_PUBLIC_DASHBOARD_COMMIT={COMMIT}" in write_env.call_args.args[2]
-    assert "software-factory-automation-runtime:sha-" + COMMIT in write_env.call_args.args[2]
+    assert "FACTORY_AUTOMATION" not in write_env.call_args.args[2]
     assert "DASHBOARD_WEB_IMAGE" not in write_env.call_args.args[2]
     assert "docker pull" not in runtime._run_ssh.call_args.args[1]
-    assert "up -d --no-deps factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
+    assert "up -d --no-deps --remove-orphans factory-backend" in runtime._run_ssh.call_args.args[1]
 
 
 def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tmp_path, monkeypatch):
@@ -400,8 +399,6 @@ def test_pre_pull_images_logs_in_and_pulls_every_host_image_before_maintenance()
     runtime._image_vars = {
         COMMIT: {
             "FACTORY_BACKEND_IMAGE": "ghcr.io/acme/backend@sha256:1",
-            "FACTORY_AUTOMATION_WORKER_IMAGE": "ghcr.io/acme/worker@sha256:2",
-            "FACTORY_AUTOMATION_BASE_IMAGE": "ghcr.io/acme/runtime@sha256:3",
             "DASHBOARD_WEB_IMAGE": "ghcr.io/acme/web@sha256:4",
             "DEPLOYER_WEB_IMAGE": "ghcr.io/acme/deployer@sha256:5",
         }
@@ -416,5 +413,6 @@ def test_pre_pull_images_logs_in_and_pulls_every_host_image_before_maintenance()
     assert "docker pull ghcr.io/acme/backend@sha256:1" in script
     assert "docker pull ghcr.io/acme/web@sha256:4" not in script
     assert "deployer" not in script
+    assert "automation" not in script
     assert "docker login ghcr.io" in script
-    runtime.log.assert_called_once_with("✓ Pre-pulled 3 Factory Host image reference(s) before maintenance.")
+    runtime.log.assert_called_once_with("✓ Pre-pulled 1 Factory Host image reference(s) before maintenance.")

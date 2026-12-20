@@ -138,19 +138,6 @@ modal-sandbox onboard --port 0 --no-open
 
 ---
 
-## Automation Task Registration (`modal-sandbox automations`)
-
-Register and check a durable Factory Host Automation Task from a Development Sandbox. First issue a repository-scoped credential from the Factory Dashboard's **Automations** page and set the three values it displays in the sandbox environment. `FACTORY_AUTOMATIONS_URL` must end in `/api/automations`; keep `FACTORY_AUTOMATION_CREDENTIAL` private and revoke the credential when it is no longer needed.
-
-```bash
-modal-sandbox automations register task.json [--skill-file path/to/SKILL.md]
-modal-sandbox automations check <task-id>
-```
-
-`register` accepts a JSON object and creates a draft before requesting a runtime check. `check` repeats that check for an existing task. The dashboard provides activation and Provider Sign-in management; the sandbox credential cannot enable tasks. Common JSON fields are `name`, `repo`, `branch`, optional `skill`, `prompt`, `files` (relative path to text), `dockerfile` (extension only; no `FROM`), `required_tools`, `schedule_time` (`HH:MM`), `grace_minutes` (default 30), `deadline_minutes` (default 90), `models` (primary followed by ordered fallback selections, each with `provider` as `codex`, `claude`, `antigravity`, or `opencode`, `sign_in_id`, `model`, optional `options`). `issue_labels` is retired and refused: Issue work is reviewed and implemented only from the **Issues** page, so a Saved task cannot select a batch of Issues. See the [Automation runtime and recovery guide](deployment-backend.md#automation-runtime-and-recovery) for behavior and recovery.
-
-The host builds and preflights each revision's task image, runs required tool checks inside it, and pins its digest. Schedules are daily in Asia/Kolkata. Model fallback is allowed only for T3's typed `usage_limit` outcome; other failures stay failures. The offline T3 runtime fixture is reproducible with `python sandboxes/scripts/verify_automation_runtime.py --build`; it makes no live provider requests and does not verify live provider authentication.
-
 ## In-Sandbox Claude Sign-in Utility
 
 New sandbox images include `claudeprofile`:
@@ -757,7 +744,7 @@ modal-sandbox infra dashboard --staging --local-build
 modal-sandbox infra dashboard --staging --down
 ```
 
-`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--with-testing-worker` starts the opt-in testing worker; `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md). The Deployment Dashboard's **Deploy Staging Factory** card runs the same stack path through the Deployment Backend from the latest `main` commit, with an opt-in **Include Testing Worker** box ([ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md)).
+`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md). The Deployment Dashboard's **Deploy Staging Factory** card runs the same stack path through the Deployment Backend from the latest `main` commit ([ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md)).
 
 #### `infra dashboard` Options
 
@@ -766,7 +753,6 @@ modal-sandbox infra dashboard --staging --down
 | `--local-build` | flag | `False` | Upload sources and build Docker images directly on the VPS instead of pulling prebuilt GHCR images. |
 | `--commit` | string | local `HEAD` | Deploy images for a specific Git commit SHA. |
 | `--staging` | flag | `False` | Deploy the isolated Staging Factory to `/opt/factory-staging` instead of the Live Factory. |
-| `--with-testing-worker` | flag | `False` | With `--staging`, also start the dedicated Testing Worker. |
 | `--down` | flag | `False` | With `--staging`, stop the stack and remove its Caddy route. |
 | `--purge-data` | flag | `False` | With `--staging --down`, also remove the staging state directories. |
 
@@ -851,7 +837,7 @@ create-db <database_name>
 # Explicitly target a Resource Plane Project
 create-db my-app-db -p custom-project
 
-# Output raw JSON for automation and agent scripts
+# Output raw JSON for scripts and agents
 create-db my-app-db --json
 
 # Strict mode: fail if database already exists

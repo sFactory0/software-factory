@@ -68,14 +68,6 @@ COPY scripts /app/scripts
 COPY app-template /app/app-template
 RUN pip install --no-cache-dir --no-deps /app
 
-# Separate process owns Docker access and the durable Automation scheduler.
-FROM backend-base AS automation-worker
-RUN apt-get update && apt-get install -y --no-install-recommends docker-cli \
-    && rm -rf /var/lib/apt/lists/*
-HEALTHCHECK --interval=15s --timeout=5s --retries=4 --start-period=20s \
-    CMD python -c "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"
-CMD ["python", "-m", "sandbox.automation_runtime._worker"]
-
 FROM backend-base AS api
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --retries=5 --start-period=15s \

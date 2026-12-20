@@ -2,8 +2,8 @@
 
 T3 Code 0.1.15 scans a provider's transcripts only once its instance has usage access, and the Factory collects that
 usage. The Provider Plan interpreter grants every instance it writes (test_provider_setup.py). The startup fallback
-(test_startup_usage_access.py), the operator setup script and the automation runtime grant claudeAgent and codex, the
-instances they write. Each keeps an operator denial.
+(test_startup_usage_access.py) and the operator setup script grant claudeAgent and codex, the instances they write.
+Each keeps an operator denial.
 These tests run the real code on sample settings.
 """
 
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sandbox.automation_runtime._credentials import RuntimeCredentials
 
 REPO = Path(__file__).resolve().parents[3]
 SETUP = REPO / "sandboxes" / "scripts" / "setup.sh"
@@ -52,16 +51,3 @@ def test_setup_keeps_an_operator_denial():
 def test_setup_does_not_create_a_missing_instance():
     settings = _apply_setup_grant({"providerInstances": {}})
     assert settings["providerInstances"] == {}
-
-
-def test_automation_claude_and_codex_instances_carry_usage_access():
-    claude = RuntimeCredentials._instance_config(None, "claude", "claude-a", "signin-a")
-    codex = RuntimeCredentials._instance_config(None, "codex", "codex-a", "signin-a")
-    assert claude["driver"] == "claudeAgent" and claude["usageAccess"] == "allowed"
-    assert codex["driver"] == "codex" and codex["usageAccess"] == "allowed"
-
-
-def test_automation_antigravity_and_opencode_instances_get_no_usage_grant():
-    antigravity = RuntimeCredentials._instance_config(None, "antigravity", "antigravity-a", "signin-a")
-    opencode = RuntimeCredentials._instance_config(None, "opencode", "opencode", "opencode")
-    assert "usageAccess" not in antigravity and "usageAccess" not in opencode

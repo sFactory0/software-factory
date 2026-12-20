@@ -69,26 +69,6 @@ describe("Basic Auth middleware and helpers", () => {
     }
   });
 
-  it("bypasses auth only for create/check with both scoped credential headers", () => {
-    const savedUser = process.env.WEB_UI_USERNAME;
-    const savedPass = process.env.WEB_UI_PASSWORD;
-    process.env.WEB_UI_USERNAME = "admin";
-    process.env.WEB_UI_PASSWORD = "pw";
-    const scope = { "x-automation-credential-id": "id", "x-automation-credential": "secret" };
-    try {
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: scope })).status).toBe(200);
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "POST", headers: scope })).status).toBe(200);
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/run", { method: "POST", headers: scope })).status).toBe(401);
-    expect(middleware(new NextRequest("http://localhost:3000/api/automations", { method: "POST", headers: { "x-automation-credential-id": "id" } })).status).toBe(401);
-      expect(middleware(new NextRequest("http://localhost:3000/api/automations/task-1/check", { method: "GET", headers: scope })).status).toBe(401);
-    } finally {
-      if (savedUser === undefined) delete process.env.WEB_UI_USERNAME;
-      else process.env.WEB_UI_USERNAME = savedUser;
-      if (savedPass === undefined) delete process.env.WEB_UI_PASSWORD;
-      else process.env.WEB_UI_PASSWORD = savedPass;
-    }
-  });
-
   it("lets a writer Bearer token through for /api/t3-usage/* only", () => {
     const savedUser = process.env.WEB_UI_USERNAME;
     const savedPass = process.env.WEB_UI_PASSWORD;
@@ -344,20 +324,6 @@ describe("Control Plane BFF proxy", () => {
     expect(capturedBody).toBe(body);
   });
 
-  it("forwards scoped automation headers alongside server-side Basic auth", async () => {
-    let captured: Headers | undefined;
-    const res = await proxyToControlPlane(new Request("http://localhost:3000/api/automations", {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Automation-Credential-Id": "id", "X-Automation-Credential": "private" }, body: JSON.stringify({ repo: "org/repo" }),
-    }), ["automations"], {
-      env: { SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run", WEB_UI_USERNAME: "operator", WEB_UI_PASSWORD: "pw" } as unknown as NodeJS.ProcessEnv,
-      fetchImpl: async (_input, init) => { captured = new Headers(init?.headers); return Response.json({ id: "task" }); },
-    });
-    expect(res.status).toBe(200);
-    expect(captured?.get("authorization")).toBe(`Basic ${Buffer.from("operator:pw").toString("base64")}`);
-    expect(captured?.get("x-automation-credential-id")).toBe("id");
-    expect(captured?.get("x-automation-credential")).toBe("private");
-  });
-
   it("forwards OpenCode Sign-in PUT, check, and DELETE requests with server-side auth and the upstream status", async () => {
     const env = {
       SANDBOX_CONTROL_PLANE_URL: "https://ws.modal.run",
@@ -568,10 +534,8 @@ describe("Bulk transfer guard and range forwarding", () => {
     expect(isBulkBffPath(["sandbox-launches", "abc", "stream"])).toBe(true);
     expect(isBulkBffPath(["docker-launches", "abc", "stream"])).toBe(true);
     expect(isBulkBffPath(["modal-launches", "abc", "stream"])).toBe(true);
-    expect(isBulkBffPath(["testing", "runs", "r", "artifacts", "video.mp4"])).toBe(true);
     expect(isBulkBffPath(["drive-backup", "archives", "a", "download"])).toBe(true);
     expect(isBulkBffPath(["drive-backup", "restore", "upload"])).toBe(true);
-    expect(isBulkBffPath(["testing", "runs"])).toBe(false);
     expect(isBulkBffPath(["drive-backup", "archives"])).toBe(false);
     expect(isBulkBffPath(["modal-launches", "abc"])).toBe(false);
     expect(isBulkBffPath(["modal-launches", "abc", "stream", "extra"])).toBe(false);
@@ -624,8 +588,8 @@ describe("Bulk transfer guard and range forwarding", () => {
   it("refuses a bulk route on a Vercel build before contacting the upstream", async () => {
     let called = false;
     const res = await proxyToControlPlane(
-      new Request("http://localhost:3000/api/testing/runs/r/artifacts/video.mp4"),
-      ["testing", "runs", "r", "artifacts", "video.mp4"],
+      new Request("http://localhost:3000/api/drive-backup/archives/a/download"),
+      ["drive-backup", "archives", "a", "download"],
       {
         env: { ...baseEnv, VERCEL: "1" } as unknown as NodeJS.ProcessEnv,
         fetchImpl: async () => {
@@ -655,10 +619,10 @@ describe("Bulk transfer guard and range forwarding", () => {
   it("forwards Range and the upstream range headers", async () => {
     let capturedRange = "";
     const res = await proxyToControlPlane(
-      new Request("http://localhost:3000/api/testing/runs/r/artifacts/video.mp4", {
+      new Request("http://localhost:3000/api/drive-backup/archives/a/download", {
         headers: { range: "bytes=0-99", "if-range": "etag-1" },
       }),
-      ["testing", "runs", "r", "artifacts", "video.mp4"],
+      ["drive-backup", "archives", "a", "download"],
       {
         env: baseEnv,
         fetchImpl: async (_input, init) => {
@@ -667,7 +631,7 @@ describe("Bulk transfer guard and range forwarding", () => {
           return new Response(new Uint8Array(100), {
             status: 206,
             headers: {
-              "content-type": "video/mp4",
+              "content-type": "application/zip",
               "content-range": "bytes 0-99/1000",
               "accept-ranges": "bytes",
               "content-length": "100",

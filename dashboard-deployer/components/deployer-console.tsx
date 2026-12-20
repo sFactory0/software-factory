@@ -472,7 +472,6 @@ export function DeployerConsole() {
   const [submittingResources, setSubmittingResources] = useState(false);
   const [submittingDocs, setSubmittingDocs] = useState(false);
   const [submittingStaging, setSubmittingStaging] = useState(false);
-  const [includeTestingWorker, setIncludeTestingWorker] = useState(false);
   const [refreshingTarget, setRefreshingTarget] = useState<DeploymentTarget | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
@@ -640,20 +639,18 @@ export function DeployerConsole() {
     }
   }, [activeDocsDeploy]);
 
-  const triggerStagingDeploy = useCallback(async (withTestingWorker: boolean) => {
+  const triggerStagingDeploy = useCallback(async () => {
     setConfirmTarget(null);
     setSubmittingStaging(true);
     setBannerError(null);
     try {
       // The browser names no commit: Deployment Backend pins main when the job is created.
-      const body: { with_testing_worker: boolean; supersede?: true } = {
-        with_testing_worker: withTestingWorker,
-      };
-      if (activeStagingDeploy?.status === "waiting") body.supersede = true;
+      const supersede = activeStagingDeploy?.status === "waiting";
       const res = await fetch("/api/staging/deploy", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        ...(supersede
+          ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supersede: true }) }
+          : {}),
       });
       if (!res.ok) {
         throw new Error(await extractApiError(res));
@@ -956,10 +953,7 @@ export function DeployerConsole() {
           buttonDisabled={deploymentBlockers("staging").length > 0}
           deployRunning={stagingDeployRunning}
           activeDeploy={activeStagingDeploy}
-          onDeployClick={() => {
-            setIncludeTestingWorker(false);
-            setConfirmTarget("staging");
-          }}
+          onDeployClick={() => setConfirmTarget("staging")}
           onRefreshClick={() => void refreshWaiting("staging", activeStagingDeploy)}
           refreshing={refreshingTarget === "staging"}
           domainTileLabel="Staging Domain"
@@ -1050,21 +1044,6 @@ export function DeployerConsole() {
               </p>
             )}
 
-            {confirmTarget === "staging" && (
-              <label className="flex items-start gap-3 rounded-lg border border-hairline bg-surface-soft p-3 text-sm text-body">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-primary"
-                  checked={includeTestingWorker}
-                  onChange={(e) => setIncludeTestingWorker(e.target.checked)}
-                />
-                <span>
-                  <span className="font-medium text-ink">Include Testing Worker</span>. Leave it off to stop a
-                  Testing Worker that an operator started earlier on the Staging Factory.
-                </span>
-              </label>
-            )}
-
             <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-hairline">
               <button
                 type="button"
@@ -1081,7 +1060,7 @@ export function DeployerConsole() {
                     : confirmTarget === "resources"
                       ? triggerResourcesDeploy()
                       : confirmTarget === "staging"
-                        ? triggerStagingDeploy(includeTestingWorker)
+                        ? triggerStagingDeploy()
                         : triggerDashboardDeploy(confirmTarget === "retry"))
                 }
                 className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-active text-sm font-semibold text-on-primary"

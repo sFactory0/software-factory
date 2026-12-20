@@ -13,7 +13,6 @@ class ProviderManifest(BaseModel):
     title: str
     sharing: str
     quota: bool
-    automation: bool
     device_signin: bool
 
 
@@ -22,8 +21,7 @@ router = APIRouter(tags=["providers"])
 
 def _manifest(row: Provider) -> ProviderManifest:
     return ProviderManifest(id=row.id, title=row.title, sharing=sharing_of(row.id),
-                            quota=row.quota is not None, automation=row.automation is not None,
-                            device_signin=row.device_signin)
+                            quota=row.quota is not None, device_signin=row.device_signin)
 
 
 @router.get("/api/providers", response_model=list[ProviderManifest])

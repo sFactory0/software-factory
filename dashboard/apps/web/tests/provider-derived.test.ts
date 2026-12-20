@@ -14,10 +14,6 @@ import { LaunchSignInPreview } from "@/components/modals/launch-sign-in-preview"
 import { ProviderAccountsPanel } from "@/components/sign-ins/provider-accounts-panel";
 import { QuotaRefresherForm } from "@/components/settings/quota-refresher-section";
 import { createDashboard } from "@/lib/dashboard";
-import {
-  AUTOMATION_PROVIDERS,
-  PROVIDER_LABELS as AUTOMATION_PROVIDER_LABELS,
-} from "@/lib/dashboard/automations";
 import { emptySignInEligibility } from "@/lib/launch-sign-in-preview";
 import { PROVIDER_UI_LIST } from "@/lib/provider-ui";
 import { launchSignInText } from "@/lib/sign-ins/selection";
@@ -109,17 +105,6 @@ describe("Derived quota provider lists and labels agree with the Provider manife
   });
 });
 
-describe("Derived automation provider lists and labels agree with the Provider manifest", () => {
-  const automationEntries = manifest.filter((entry) => entry.automation);
-
-  it("derives AUTOMATION_PROVIDERS and PROVIDER_LABELS from automation-capable entries", () => {
-    expect(AUTOMATION_PROVIDERS).toEqual(automationEntries.map((entry) => entry.id));
-    expect(AUTOMATION_PROVIDER_LABELS).toEqual(
-      Object.fromEntries(automationEntries.map((entry) => [entry.id, entry.title])),
-    );
-  });
-});
-
 describe("Derived usage labels and Provider account panels agree with the Provider manifest", () => {
   it("labels every manifest Provider via usageProviderLabel and falls back safely for unknown and prototype keys", () => {
     for (const entry of manifest) {
@@ -194,7 +179,6 @@ describe("Provider modules remain server-safe and free of duplicate label maps",
   const serverSafeModules = [
     "lib/provider-ui.ts",
     "lib/quota-policy.ts",
-    "lib/dashboard/automations.ts",
     "lib/dashboard/sign-in-accounts.ts",
     "lib/sign-ins/api.ts",
     "lib/sign-ins/labels.ts",
@@ -249,10 +233,6 @@ describe("Provider modules remain server-safe and free of duplicate label maps",
     const quotaSource = readWebFile("lib/quota-policy.ts");
     expect(quotaSource).not.toMatch(/QUOTA_PROVIDER_LABELS[^=]*=\s*\{/);
     expect(quotaSource).not.toMatch(/\bping\s*:\s*\{/);
-
-    const automationsSource = readWebFile("lib/dashboard/automations.ts");
-    expect(automationsSource).not.toMatch(/AUTOMATION_PROVIDERS[^=]*=\s*\[/);
-    expect(automationsSource).not.toMatch(/PROVIDER_LABELS[^=]*=\s*\{/);
 
     const usageSource = readWebFile("lib/usage.ts");
     expect(usageSource).not.toMatch(/\bPROVIDER_LABELS\b/);

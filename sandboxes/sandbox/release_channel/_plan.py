@@ -9,10 +9,7 @@ from ._models import DeploymentPlan, OfficialReleaseManifest
 
 IMAGE_ENV_VARS: dict[str, str] = {
     "factory-backend": "FACTORY_BACKEND_IMAGE",
-    "automation-worker": "FACTORY_AUTOMATION_WORKER_IMAGE",
-    "automation-runtime": "FACTORY_AUTOMATION_BASE_IMAGE",
     "t3-host": "T3_HOST_IMAGE",
-    "testing-runner": "FACTORY_TESTING_WORKER_IMAGE",
     "dashboard-web": "DASHBOARD_WEB_IMAGE",
     "deployer-web": "DEPLOYER_WEB_IMAGE",
     "deployment-backend-api": "DEPLOYMENT_BACKEND_API_IMAGE",
@@ -31,9 +28,7 @@ def release_markers(manifest: OfficialReleaseManifest) -> dict[str, str]:
     def component(name: str) -> str:
         return f"{name}:{images[name].reference}" if name in images else f"{name}:missing"
     return {
-        "FACTORY_BACKEND_FINGERPRINT": _digest_hash(
-            [component(name) for name in ("factory-backend", "automation-worker", "automation-runtime")]
-        ),
+        "FACTORY_BACKEND_FINGERPRINT": _digest_hash([component("factory-backend")]),
         "DEPLOYMENT_BACKEND_FINGERPRINT": _digest_hash(
             [component(name) for name in ("deployment-backend-api", "deployment-backend-worker")]
         ),

@@ -26,16 +26,14 @@ describe("PROVIDER_UI_DATA agrees with the Provider manifest", () => {
       expect(data.id).toBe(entry.id);
       expect(data.tabLabel).toBe(entry.title);
       expect(data.quota).toBe(entry.quota);
-      expect(data.automation).toBe(entry.automation);
     }
   });
 
   it("derives capability subsets and safe fallback labels from PROVIDER_UI_DATA", () => {
     expect(providersFor("quota")).toEqual(manifest.filter((entry) => entry.quota).map((entry) => entry.id));
-    expect(providersFor("automation")).toEqual(manifest.filter((entry) => entry.automation).map((entry) => entry.id));
     expect(PROVIDER_LABELS).toEqual(Object.fromEntries(manifest.map((entry) => [entry.id, entry.title])));
-    expect(providerLabelsFor(providersFor("automation"))).toEqual(
-      Object.fromEntries(manifest.filter((entry) => entry.automation).map((entry) => [entry.id, entry.title])),
+    expect(providerLabelsFor(providersFor("quota"))).toEqual(
+      Object.fromEntries(manifest.filter((entry) => entry.quota).map((entry) => [entry.id, entry.title])),
     );
 
     for (const entry of manifest) {

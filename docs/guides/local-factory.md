@@ -59,13 +59,12 @@ If the browser asks for the dashboard login, `software-factory status` prints it
 | `software-factory start` | Start the stack in the background. |
 | `software-factory stop` | Stop the stack; state stays in the data directory. |
 | `software-factory restart` | Restart both services. |
-| `software-factory status` | Show paths, URLs, the login, and the tunnel, autostart, and automations state. |
+| `software-factory status` | Show paths, URLs, the login, and the tunnel and autostart state. |
 | `software-factory open` | Open the dashboard setup page, or print its URL. |
 | `software-factory logs` | Follow container logs, all services or one named service. |
 | `software-factory upgrade [--version <tag>]` | Move to `latest` or one published tag, restoring the previous tag if the new stack fails its health check. |
 | `software-factory tunnel` | Configure, clear, or report the optional Cloudflare Tunnel (`set`, `clear`, `status`). |
 | `software-factory autostart` | `enable` installs a systemd user unit for login startup; `disable` removes it. |
-| `software-factory automations` | `enable` starts the optional automation worker; `disable` removes it. |
 | `software-factory doctor` | Diagnose the platform, Docker, permissions, file modes, and health. |
 | `software-factory uninstall` | Remove the stack; `--purge --yes` also deletes the app and data directories. |
 
@@ -120,14 +119,13 @@ In the Cloudflare tunnel configuration, point the public hostname's service at `
 
 `tunnel set` adds the tunnel sidecar and recreates the backend and dashboard so the backend picks up `FACTORY_PUBLIC_URL`. Run it again after changing the token or URL. `software-factory tunnel clear` removes the sidecar and the public URL.
 
-## Optional autostart and automations
+## Optional autostart
 
-```bash
+```sh
 software-factory autostart enable
-software-factory automations enable
 ```
 
-`autostart enable` installs a systemd **user** unit and enables lingering, so the stack starts when you sign in without root. `automations enable` starts the optional automation worker as a Compose profile; it needs the host Docker socket and the automation runtime image. Neither is part of the first-run path, and automation runs stop when the computer sleeps or shuts down.
+`autostart enable` installs a systemd **user** unit and enables lingering, so the stack starts when you sign in without root. It is not part of the first-run path.
 
 ## Publishing the images
 
@@ -156,6 +154,6 @@ software-factory uninstall --purge --yes
 
 ## Limits
 
-The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, Deployment Dashboard, Deployment Backend, T3 host, Testing Worker, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms.
+The installed distribution runs the Factory Dashboard and Factory Backend only. It installs no Resources Dashboard, Deployment Dashboard, Deployment Backend, T3 host, Caddy, or Hosted Apps, and it does not deploy a Factory Host; those stay on the Factory Host, which also remains the way to run the factory always-on. macOS, native Windows, WSL2, and arm64 are outside the installed path; the contributor checkout keeps its broader platforms.
 
 See [ADR 0209](../adr/0209-installed-local-factory-on-linux.md) and [environment variables](../reference/environment.md#installed-local-factory) for the variables the installer and launcher read.

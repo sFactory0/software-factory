@@ -34,62 +34,6 @@ services:
       retries: 5
       start_period: 15s
 
-  factory-staging-automation-worker:
-    image: ${FACTORY_AUTOMATION_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-worker:latest}
-    container_name: ${FACTORY_AUTOMATION_WORKER_CONTAINER_NAME:-factory-staging-automation-worker}
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      FACTORY_STATE_DIR: /app/.data
-      FACTORY_STATE_DB_PATH: /app/.data/factory.db
-      FACTORY_AUTOMATION_DOCKER_WORKER: "1"
-      FACTORY_INSTANCE_ROLE: staging
-      FACTORY_AUTOMATION_HOST_STATE_DIR: ${FACTORY_AUTOMATION_HOST_STATE_DIR:?set absolute host path to the Factory state directory}
-      FACTORY_AUTOMATION_BASE_IMAGE: ${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}
-    volumes:
-      - ${FACTORY_AUTOMATION_HOST_STATE_DIR:?set absolute host path to the Factory state directory}:/app/.data
-      - /var/run/docker.sock:/var/run/docker.sock
-    depends_on:
-      factory-staging-backend:
-        condition: service_healthy
-    networks:
-      - private
-    healthcheck:
-      test: ["CMD", "python", "-c", "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"]
-      interval: 15s
-      timeout: 5s
-      retries: 4
-      start_period: 20s
-
-  factory-staging-testing-worker:
-    image: ${FACTORY_TESTING_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-testing-runner:latest}
-    container_name: ${FACTORY_TESTING_WORKER_CONTAINER_NAME:-factory-staging-testing-worker}
-    restart: unless-stopped
-    profiles: ["testing"]
-    environment:
-      FACTORY_TESTING_BACKEND_URL: http://factory-staging-backend:8000
-      FACTORY_TESTING_RUNNER_IMAGE: ${FACTORY_TESTING_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-testing-runner:latest}
-      FACTORY_TESTING_REPORTS_DIR: /app/.data/testing-reports
-      FACTORY_TESTING_STATE_DIR: ${FACTORY_TESTING_HOST_STATE_DIR:-/opt/factory-staging/.testing-state}
-      FACTORY_TESTING_WORKER_ID: ${FACTORY_TESTING_WORKER_ID:-factory-staging-testing-worker}
-      FACTORY_INSTANCE_ROLE: staging
-      FACTORY_AUTOMATION_BASE_IMAGE: ${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}
-      WEB_UI_USERNAME: ${WEB_UI_USERNAME:-}
-      WEB_UI_PASSWORD: ${WEB_UI_PASSWORD:-}
-      GH_TOKEN: ${GH_TOKEN:-}
-      GH_ORG_NAME: ${GH_ORG_NAME:-}
-      FACTORY_REVISION: ${SOFTWARE_FACTORY_COMMIT:-unknown}
-    volumes:
-      - ./.data/testing-reports:/app/.data/testing-reports
-      - ${FACTORY_TESTING_HOST_STATE_DIR:-/opt/factory-staging/.testing-state}:${FACTORY_TESTING_HOST_STATE_DIR:-/opt/factory-staging/.testing-state}
-      - /var/run/docker.sock:/var/run/docker.sock
-    depends_on:
-      factory-staging-backend:
-        condition: service_healthy
-    networks:
-      - private
-
   factory-staging-web:
     image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:latest}
     container_name: ${DASHBOARD_CONTAINER_NAME:-factory-staging-web}

@@ -1,19 +1,13 @@
 """Verify named state transitions across independent OS processes sharing one SQLite file."""
 
 from concurrent.futures import ProcessPoolExecutor
-from datetime import datetime, timezone
 import multiprocessing
 import sqlite3
 from unittest.mock import MagicMock
-import uuid
 
 import pytest
 
 from sandbox.apps import CreateAppPayload, FactoryAppRecord, FactoryStateStore, LaunchCoordinator, LaunchRequestRecord
-from sandbox.automation_runtime._checks import RuntimeCheckQueue
-from sandbox.automations import AutomationStore, ModelSelection, Task
-from sandbox.issue_workspace import IssueVersion, IssueWorkspaceStore, VerificationSession
-from sandbox.sign_ins import SignIns
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -181,109 +175,3 @@ def test_superseded_launch_cannot_publish_progress_or_completion(db_path, worker
         store.complete_launch_request(app.app_id, launch.request_id, {})
     assert store.get_app(app.app_id).latest_request_id == "req-replacement"
     assert store.get_launch("req-replacement").status == "queued"
-
-
-def _cross_store_session():
-    return VerificationSession(
-        id=uuid.uuid4().hex,
-        repo="acme/widgets",
-        number=9,
-        issue_version=IssueVersion(
-            title="Verify",
-            body="Body",
-            fingerprint="fingerprint",
-            updated_at="2026-12-07T00:00:00Z",
-        ),
-        model=ModelSelection(
-            provider="codex", sign_in_id="fixture", model="verification"
-        ),
-    )
-
-
-@pytest.fixture
-def shared_db_path(tmp_path):
-    path = tmp_path / "factory.db"
-    FactoryStateStore(db_path=path)
-    AutomationStore(path)
-    IssueWorkspaceStore(path)
-    SignIns(str(path))  # the Sign-in tables, created before any worker process opens the file
-    return str(path)
-
-
-def _write_cross_store_records(db_path):
-    automations = AutomationStore(db_path)
-    task = automations.create_task(
-        Task(id="cross-task", name="Cross", repo="acme/widgets")
-    )
-    RuntimeCheckQueue(db_path).enqueue(task)
-    workspace = IssueWorkspaceStore(db_path, automations=automations)
-    session, _ = workspace.create_or_active(_cross_store_session())
-    return task.id, session.id
-
-
-def _claim_run_against_session(db_path, barrier):
-    automations = AutomationStore(db_path)
-    task = automations.create_task(
-        Task(id="lease-task", name="Lease", repo="acme/widgets")
-    )
-    run = automations.create_run(task, "manual")
-    barrier.wait(timeout=30)
-    claimed = automations.claim_worker_run(
-        run.id, "run-worker", datetime.now(timezone.utc)
-    )
-    return ("run", run.id, claimed[1]) if claimed else None
-
-
-def _claim_session_against_run(db_path, barrier):
-    workspace = IssueWorkspaceStore(db_path)
-    barrier.wait(timeout=30)
-    claimed = workspace.claim_queued("session-worker", datetime.now(timezone.utc))
-    return ("session", claimed[0].id, claimed[1]) if claimed else None
-
-
-def test_cross_store_lease_claim_has_one_owner_across_processes(
-    shared_db_path, workers
-):
-    session, _ = IssueWorkspaceStore(shared_db_path).create_or_active(
-        _cross_store_session()
-    )
-    with _SPAWN.Manager() as manager:
-        barrier = manager.Barrier(2)
-        run_future = workers.submit(_claim_run_against_session, shared_db_path, barrier)
-        session_future = workers.submit(
-            _claim_session_against_run, shared_db_path, barrier
-        )
-        claims = [
-            claim for claim in (run_future.result(), session_future.result()) if claim
-        ]
-
-    assert len(claims) == 1
-    kind, claimed_id, fence = claims[0]
-    assert fence == 1
-    assert (kind == "session") == (claimed_id == session.id)
-    with sqlite3.connect(shared_db_path) as connection:
-        assert (
-            connection.execute(
-                "SELECT run_id FROM automation_lease WHERE id=1"
-            ).fetchone()[0]
-            == claimed_id
-        )
-
-
-def test_a_new_process_reads_tasks_checks_and_sessions_written_by_other_stores(
-    shared_db_path, workers
-):
-    FactoryStateStore(db_path=shared_db_path).save_app(
-        FactoryAppRecord(app_id="cross-app", slug="cross", title="Cross", prompt="p")
-    )
-    task_id, session_id = workers.submit(
-        _write_cross_store_records, shared_db_path
-    ).result()
-
-    factory = FactoryStateStore(db_path=shared_db_path)
-    assert factory.get_app("cross-app").slug == "cross"
-    assert AutomationStore(shared_db_path).get_task(task_id).readiness.ready is False
-    assert IssueWorkspaceStore(shared_db_path).get(session_id).state == "queued"
-    assert RuntimeCheckQueue(shared_db_path).claim() == (task_id, 1)
-    with sqlite3.connect(shared_db_path) as connection:
-        assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"

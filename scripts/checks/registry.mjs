@@ -49,7 +49,7 @@ export const SHARED_PATHS = Object.freeze([
 ]);
 
 /** Pytest markers of the on-demand Python sections. pyproject.toml declares them; the regular run leaves them out. */
-export const ONDEMAND_MARKERS = Object.freeze(["native_t3", "docker_daemon", "slow_sandbox"]);
+export const ONDEMAND_MARKERS = Object.freeze(["native_t3", "slow_sandbox"]);
 
 /**
  * Repository reads that no path literal shows (DECLARED_READS, ADR 0187 amendment "Affected checks"). Patterns are exact
@@ -105,7 +105,6 @@ const ENVIRONMENT_IMAGE_TESTS = Object.freeze([
   "sandboxes/tests/test_docker/test_registry.py",
   "sandboxes/tests/test_downloads.py",
   "sandboxes/tests/test_ghcr_images.py",
-  "sandboxes/tests/test_issue_verification_tooling.py",
   "sandboxes/tests/test_openshell/test_image.py",
   "sandboxes/tests/test_openshell/test_launch_script.py",
   "sandboxes/tests/test_openshell/test_policy.py",
@@ -224,8 +223,6 @@ const slowSandboxPaths = Object.freeze([
   "sandboxes/sandbox/app_deploy/",
   "sandboxes/sandbox/app_scaffolder/",
   "sandboxes/sandbox/apps/",
-  "sandboxes/sandbox/automation_runtime/",
-  "sandboxes/sandbox/automations/",
   "sandboxes/sandbox/caddy_deploy.py",
   "sandboxes/sandbox/caddy_store/",
   "sandboxes/sandbox/caddy_wildcard/",
@@ -244,7 +241,6 @@ const slowSandboxPaths = Object.freeze([
   "sandboxes/sandbox/host_key/",
   "sandboxes/sandbox/host_ssh.py",
   "sandboxes/sandbox/infra_deploy.py",
-  "sandboxes/sandbox/issue_workspace/",
   "sandboxes/sandbox/issues/",
   "sandboxes/sandbox/launch_options/",
   "sandboxes/sandbox/launcher.py",
@@ -363,24 +359,10 @@ export function developerChecks(repoRoot) {
         "sandboxes/tests/test_t3",
         "sandboxes/tests/test_sandbox/test_t3",
         "sandboxes/tests/test_model_fallback_t3_protocol.py",
-        "sandboxes/tests/test_automation_subagent_t3_protocol.py",
         "sandboxes/tests/test_device_signins_native.py",
       ],
       sandboxGroup,
       ["-n", "0"],
-    ),
-    section(
-      "docker-daemon",
-      "docker_daemon",
-      "Shipped automation runtime image: builds or reuses it, then runs bootstrap and the tool preflight",
-      ["python-venv", "docker"],
-      [
-        "sandboxes/automation-runtime/",
-        "sandboxes/sandbox/automation_runtime/",
-        "sandboxes/sandbox/bootstrap_config.py",
-        "sandboxes/tests/test_issue_verification_tooling.py",
-      ],
-      [...sandboxGroup, "docker"],
     ),
     section(
       "slow-sandbox",

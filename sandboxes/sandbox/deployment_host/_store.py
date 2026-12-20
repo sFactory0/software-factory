@@ -58,7 +58,7 @@ class DeploymentStore:
         return DeploymentRecord(model.model_dump())
 
     def enqueue(self, kind: str, commit: str | None = None, config_id: str | None = None, *,
-                with_testing_worker: bool = False, supersede: bool = False) -> DeploymentRecord:
+                supersede: bool = False) -> DeploymentRecord:
         if kind not in KINDS:
             raise ValueError(f"Unknown deployment kind: {kind}")
         now, identity = _now(), f"{KINDS[kind]}-{uuid.uuid4().hex[:12]}"
@@ -113,8 +113,6 @@ class DeploymentStore:
                                control_plane_url=None, target_url=None)
             if kind == "docs":
                 payload.update(project_name=None, branch=None, target_url=None)
-            if kind == "staging":
-                payload.update(with_testing_worker=with_testing_worker)
             payload.update(commit_short=commit[:7] if commit else None, target_url=None, config_secret=config_id)
             payload.update(commit=commit)
             db.execute("INSERT INTO jobs(kind,id,status,created_at,updated_at,config_id,commit_hash,payload) VALUES(?,?, 'queued',?,?,?,?,?)",

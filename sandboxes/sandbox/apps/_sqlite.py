@@ -185,6 +185,9 @@ class SqlStateMixin:
         self.root_dir, self.db_path = resolve_state_paths(root_dir=root_dir, db_path=db_path)
         self.database = FactoryDatabase(self.db_path)
         self.database.register_schema("factory_state", _SCHEMA_SQL, migrate=self._drop_retired_columns)
+        from sandbox.apps._retirement import retire_removed_features
+
+        retire_removed_features(self.database, self.root_dir)
         self._lock = self.database.lock
 
     @staticmethod

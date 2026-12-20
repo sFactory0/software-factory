@@ -86,26 +86,6 @@ def test_no_factory_subagent_model_or_forced_claude_setting_is_installed():
     assert json.loads(defaults["/etc/claude-code/managed-settings.json"]) == {"env": {}}
 
 
-def test_automation_runtime_receives_managed_delegation_files_from_run_state():
-    root = Path(__file__).resolve().parents[2]
-    dockerfile = (root / "automation-runtime/Dockerfile").read_text()
-    dockerignore = (root / "automation-runtime/Dockerfile.dockerignore").read_text()
-    assert "COPY sandboxes/shared/claude-managed-memory.md" not in dockerfile
-    assert "COPY sandboxes/shared/codex-config.toml" not in dockerfile
-    assert "chmod 0644 /etc/claude-code/CLAUDE.md /etc/codex/config.toml" not in dockerfile
-    assert "RUN mkdir -p /etc/codex /etc/claude-code" in dockerfile
-    assert "!sandboxes/shared/claude-managed-memory.md" not in dockerignore
-    assert "!sandboxes/shared/codex-config.toml" not in dockerignore
-    assert [
-        line for line in dockerignore.splitlines()
-        if line.startswith("!sandboxes/shared/") and line != "!sandboxes/shared/repo_bootstrap.py"
-    ] == []
-    assert not (root / "automation-runtime/claude-managed-memory.md").exists()
-    assert not (root / "automation-runtime/codex-config.toml").exists()
-    assert not (root / "shared/claude-managed-memory.md").exists()
-    assert not (root / "shared/codex-config.toml").exists()
-
-
 @pytest.mark.parametrize("unwritable", ["codex", "claude"])
 def test_failed_default_write_prevents_service_start(tmp_path, unwritable):
     blocked = tmp_path / "not-a-directory"

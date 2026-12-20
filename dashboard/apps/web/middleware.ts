@@ -8,12 +8,6 @@ import {
 
 export function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const scopedRegistrationRoute = request.method === "POST" &&
-    (path === "/api/automations" || /^\/api\/automations\/[^/]+\/check$/.test(path)) &&
-    !!request.headers.get("x-automation-credential-id")?.trim() &&
-    !!request.headers.get("x-automation-credential")?.trim();
-  if (scopedRegistrationRoute) return NextResponse.next();
-
   // Sandboxes reach the usage API with a writer-scoped Bearer token, not the dashboard's
   // Basic Auth. The host API remains the authority for /api/t3-usage/*; the BFF forwards the
   // token untouched so a deployment cannot leave the public route at the dashboard login gate.

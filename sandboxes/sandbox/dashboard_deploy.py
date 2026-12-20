@@ -130,11 +130,6 @@ def build_dashboard_deploy_parser() -> argparse.ArgumentParser:
         help="Deploy the isolated Staging Factory to staging.<APPS_BASE_DOMAIN> instead of the Live Factory.",
     )
     parser.add_argument(
-        "--with-testing-worker",
-        action="store_true",
-        help="Staging only: also start the dedicated testing worker (ADR 0183).",
-    )
-    parser.add_argument(
         "--down",
         action="store_true",
         help="Staging only: stop the Staging Factory and remove its Caddy route.",
@@ -168,8 +163,6 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--purge-data requires --staging --down")
     if args.down and not args.staging:
         parser.error("--down requires --staging")
-    if args.with_testing_worker and not args.staging:
-        parser.error("--with-testing-worker requires --staging")
 
     root = resolve_factory_root()
     dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
@@ -191,8 +184,6 @@ def main(argv: list[str] | None = None) -> int:
             kwargs["local_build"] = True
         if args.commit:
             kwargs["dashboard_commit"] = args.commit
-        if args.with_testing_worker:
-            kwargs["with_testing_worker"] = True
         return run_reserved("staging", "Staging Factory deploy", lambda: deploy_staging(vps_cfg, **kwargs), config=vps_cfg)
 
     kwargs = {"factory_root": root, "dotenv": dotenv}

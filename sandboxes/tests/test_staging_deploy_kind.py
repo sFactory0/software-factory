@@ -69,12 +69,12 @@ def test_a_queued_live_deploy_blocks_a_staging_submission_and_the_reverse(store)
     assert staged.deploy_id.startswith("stg-")
 
 
-def test_staging_job_records_its_commit_and_testing_worker_option(store):
-    job = store.enqueue("staging", commit=COMMIT, with_testing_worker=True)
+def test_staging_job_records_its_commit(store):
+    job = store.enqueue("staging", commit=COMMIT)
     assert job.commit == COMMIT
     assert job.commit_short == COMMIT[:7]
-    assert job.with_testing_worker is True
-    assert store.get("staging", job.deploy_id).with_testing_worker is True
+    assert "with_testing_worker" not in job
+    assert store.get("staging", job.deploy_id).commit == COMMIT
 
 
 def test_a_claimed_resources_job_blocks_a_staging_submission(store):
@@ -157,7 +157,7 @@ def headless(monkeypatch):
 
 
 def test_staging_job_runs_deploy_staging_at_its_pinned_commit_and_reports_ready(store, headless):
-    job = store.enqueue("staging", commit=COMMIT, with_testing_worker=True)
+    job = store.enqueue("staging", commit=COMMIT)
     calls: dict[str, object] = {}
 
     def fake_deploy(cfg, **kwargs):
@@ -178,7 +178,6 @@ def test_staging_job_runs_deploy_staging_at_its_pinned_commit_and_reports_ready(
     assert result.status == "ready"
     assert result.target_url == "https://staging.apps.example.com"
     assert calls["dashboard_commit"] == COMMIT
-    assert calls["with_testing_worker"] is True
     assert calls["host"] == "203.0.113.10"
     assert isinstance(calls["factory_root"], Path)
     assert "ghp_super_secret_token" not in "\n".join(result.logs)
@@ -284,18 +283,18 @@ class _SubmitStore:
     def list_jobs(self, _kind=None):
         return []
 
-    def enqueue(self, kind, commit=None, *, with_testing_worker=False):
-        self.calls.append({"kind": kind, "commit": commit, "with_testing_worker": with_testing_worker})
+    def enqueue(self, kind, commit=None):
+        self.calls.append({"kind": kind, "commit": commit})
         return {
             "kind": kind, "deploy_id": "stg-0123456789ab", "status": "queued",
             "current_label": "Queued Staging Factory deployment", "commit": commit, "commit_short": commit[:7],
             "logs": [], "error": None, "created_at": "2026-12-14T00:00:00+00:00",
-            "updated_at": "2026-12-14T00:00:00+00:00", "with_testing_worker": with_testing_worker,
+            "updated_at": "2026-12-14T00:00:00+00:00",
             "config_id": "factory-config-private", "claimed_by": "private-worker",
         }
 
 
-def test_staging_submission_pins_main_and_forwards_the_testing_worker_option(monkeypatch):
+def test_staging_submission_pins_main(monkeypatch):
     store = _SubmitStore()
     monkeypatch.setattr(_server, "_store", lambda: store)
     monkeypatch.setattr(_server, "SnapshotStore", lambda: SimpleNamespace(get=lambda _identity: _valid_config()))
@@ -305,10 +304,10 @@ def test_staging_submission_pins_main_and_forwards_the_testing_worker_option(mon
     monkeypatch.setenv("WEB_UI_PASSWORD", "secret")
 
     response = TestClient(_server.app).post(
-        "/api/staging/deploy", auth=("operator", "secret"), json={"with_testing_worker": True},
+        "/api/staging/deploy", auth=("operator", "secret"), json={},
     )
     assert response.status_code == 202
-    assert store.calls == [{"kind": "staging", "commit": COMMIT, "with_testing_worker": True}]
+    assert store.calls == [{"kind": "staging", "commit": COMMIT}]
     assert "config_id" not in response.json()
     assert "claimed_by" not in response.json()
 
