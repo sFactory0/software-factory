@@ -12,6 +12,8 @@ from sandbox.automations import AutomationStore, Readiness, Task
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._models import IssueSnapshot, ModelSelection
 
+from automation_artifact_support import make_artifact
+
 CATALOG = RepositoryCatalogCache(
     org="acme",
     repos=[
@@ -142,10 +144,16 @@ def executor_for(tmp_path, store, server):
     value._persist = lambda run, _fence, **updates: store.update_run(run.id, **updates)
     value._check = lambda *_args: None
     value._quiesce = lambda *_args: None
-    value._bundle = lambda *_args: tmp_path / "change.bundle"
+    value._bundle = lambda _container, _image, run, _fence, base: make_artifact(
+        tmp_path, run, base=base, head=CANDIDATE
+    )
     value._remaining = lambda _run: 30
     value._load_meta = lambda *_args: {}
     return value
+
+
+def artifact_for(tmp_path, run, *, base=BASE, head=CANDIDATE):
+    return make_artifact(tmp_path, run, base=base, head=head)
 
 
 def final(commands):

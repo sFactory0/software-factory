@@ -329,16 +329,19 @@ entries:
   - id: store-automation-run-workspaces
     name: Automation Run Workspace
     kind: host-file
-    summary: "Per-run working directories and per-task image build directories under the automations folder of the Factory Host's state directory, kept by the automation worker."
+    summary: "Per-run working directories, per-task image build directories, and validated committed-changes-only publication bundles with safe metadata under the automations folder of the Factory Host's state directory, kept by the automation worker."
     code:
       - "sandboxes/sandbox/automation_runtime/_docker.py"
       - "sandboxes/sandbox/automation_runtime/_images.py"
       - "sandboxes/sandbox/automation_runtime/_state.py"
+      - "sandboxes/sandbox/automations/_bundle.py"
+      - "sandboxes/sandbox/automations/_github.py"
     docs:
       - "docs/guides/deployment-backend.md"
+      - "docs/guides/issue-workspace.md"
       - "dashboard/README.md"
-    adrs: ["0147", "0170", "0176"]
-    terms: ["Automation Run", "Automation Task", "Factory Host"]
+    adrs: ["0147", "0170", "0176", "0224"]
+    terms: ["Automation Run", "Automation Run Artifact Bundle", "Automation Task", "Factory Host"]
     related: ["store-factory-state-db"]
 
   - id: store-host-ingress-config

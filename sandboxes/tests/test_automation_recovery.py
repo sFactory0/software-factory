@@ -111,7 +111,7 @@ def test_push_intent_resume_with_no_pr_returns_none_to_allow_retry():
     assert value._reconcile_original(SimpleNamespace(resume_of="old-run"), 1) is None
 
 
-def test_bundle_includes_changes_already_committed_by_agent(tmp_path):
+def test_bundle_collects_only_committed_changes_into_host_artifacts(tmp_path):
     workspace, output = tmp_path / "workspace", tmp_path / "output"
     workspace.mkdir(); output.mkdir()
     def git(*args):
@@ -122,11 +122,19 @@ def test_bundle_includes_changes_already_committed_by_agent(tmp_path):
     (workspace / "change.txt").write_text("committed improvement")
     git("add", "change.txt")
     git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Agent commit")
+    head = git("rev-parse", "HEAD")
     def stage(image, argv, **kwargs):
         script = argv[-1].replace("/workspace", str(workspace)).replace("/output", str(output))
         return subprocess.run(["/bin/sh", "-c", script], text=True, capture_output=True)
     value = RuntimeExecutor.__new__(RuntimeExecutor)
+    value.factory_store = SimpleNamespace(root_dir=tmp_path)
     value._remaining = lambda _: 30
     value._check = lambda *_: None
-    bundle = value._bundle(SimpleNamespace(stage=stage, output=output), "image", object(), 1, base)
-    assert bundle == output / "result.bundle" and bundle.is_file()
+    run = SimpleNamespace(id="1" * 32)
+    bundle = value._bundle(SimpleNamespace(stage=stage, output=output), "image", run, 1, base)
+    assert bundle.path == tmp_path / "automations" / "runs" / run.id / "artifacts" / "result.bundle"
+    assert bundle.base_commit == base and bundle.head_commit == head
+    assert bundle.path.is_file()
+    metadata = json.loads((bundle.path.parent / "bundle.json").read_text())
+    assert metadata["run_id"] == run.id and metadata["head_commit"] == head
+    assert metadata["size_bytes"] == bundle.size_bytes and metadata["sha256"] == bundle.sha256
