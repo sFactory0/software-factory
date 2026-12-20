@@ -115,7 +115,7 @@ class IssueGitHub:
         return result
 
     def labels(self, repo, kind):
-        wanted = {"bug" if kind == "bug" else "enhancement", "needs-triage"}
+        wanted = {"bug" if kind == "bug" else "enhancement"}
         available = set()
         for page in range(1, 51):
             rows = self.request(

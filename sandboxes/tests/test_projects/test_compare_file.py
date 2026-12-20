@@ -63,7 +63,7 @@ def test_the_issue_is_composed_from_the_stored_fields_in_a_fixed_template():
     stored = store.read(REPO)[1].view().proposals[0]
     issue = compose_issue(stored, FACTORY)
     assert issue.title == "[ABSORB]: Revoke sessions on password change"
-    assert issue.text.splitlines()[:3] == [f"Repository: {FACTORY}", "Labels: enhancement, absorption-proposal, needs-triage",
+    assert issue.text.splitlines()[:3] == [f"Repository: {FACTORY}", "Labels: enhancement, absorption-proposal",
                                            f"Title: {issue.title}"]
     assert [m for m in re.findall(r"^## (.+)$", issue.body, re.M)] == list(HEADINGS)
     for text in (stored.evidence, stored.generality):

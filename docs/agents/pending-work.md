@@ -12,7 +12,7 @@ Resolve the target GitHub repository from the checkout with `git remote`/`gh rep
 Order each group newest by `createdAt` first:
 
 - **Open PRs targeting `main`**. Skip drafts and PRs targeting other branches. `create-pending-work` classifies them only to find operator decisions; `complete-pending-work` handles code work and merges.
-- **Eligible open issues**, using [`issue-tracker.md`](issue-tracker.md). Exclude `wontfix` issues and issues referenced by an open PR's title or body as the whole reference `#<n>`.
+- **Eligible open issues**, using [`issue-tracker.md`](issue-tracker.md). Exclude issues referenced by an open PR's title or body as the whole reference `#<n>`.
 - **Skill-created decision issues**, identified by the hidden body marker `<!-- complete-pending-work:follow-up -->`. They carry pending questions and recorded answers. `complete-pending-work` places these ahead of ordinary eligible issues as its own group; `create-pending-work` includes open decision issues where they fall in the open-issue order.
 
 `complete-pending-work` selects actionable PRs and issues from this queue. A PR or issue blocked by an unanswered operator decision is skipped without consuming a slot; if no open decision issue already records that decision, complete collects the question for the run's pending-question issue, as described under [Pending-question issues](#pending-question-issues). A candidate blocked only by an external or non-decision blocker is reported without consuming a slot.

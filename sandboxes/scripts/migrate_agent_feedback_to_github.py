@@ -141,8 +141,7 @@ def triage_comment(report: SourceReport) -> str:
 
 def labels_for(report: SourceReport, available: set[str]) -> list[str]:
     base = "bug" if report.payload.get("type") == "problem_report" else "enhancement"
-    wanted = [base] + (["needs-triage"] if report.status == "open" else [])
-    return [label for label in wanted if label in available]
+    return [base] if base in available else []
 
 
 def _table_names(connection: sqlite3.Connection) -> set[str]:

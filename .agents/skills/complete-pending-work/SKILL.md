@@ -20,7 +20,7 @@ Build the queue and apply the [recorded-answer and pending-question routing](../
 
 1. **Actionable open PRs targeting `main`**. Skip drafts and non-`main` PRs.
 2. **Skill-created decision issues**, identified by the hidden body marker `<!-- complete-pending-work:follow-up -->`, including pending-question issues and open follow-up decision issues.
-3. **Eligible open issues**, using [`issue-tracker.md`](../../../docs/agents/issue-tracker.md). Exclude `wontfix` issues and issues referenced by an open PR's title or body as the whole reference `#<n>`.
+3. **Eligible open issues**, using [`issue-tracker.md`](../../../docs/agents/issue-tracker.md). Exclude issues referenced by an open PR's title or body as the whole reference `#<n>`.
 
 Take `count` picked items in total. Inspect candidates as needed to distinguish actionable work from blocked work. A PR or issue blocked by an unanswered operator decision is skipped and reported without consuming a slot; if no open decision issue already records that decision, collect the question for step 6 instead of picking the item. A candidate blocked only by an external or non-decision blocker is reported without consuming a slot. Selection continues until `count` is filled or the queue is exhausted. Name the picked items.
 
