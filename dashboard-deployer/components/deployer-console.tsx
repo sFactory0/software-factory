@@ -24,6 +24,8 @@ import {
   isActiveDocsDeploy,
   isActiveResourcesDeploy,
   isActiveStagingDeploy,
+  waitingRefreshAction,
+  waitingRefreshLabel,
   type AnyDeployRecord,
   type AnyDeployStatus,
   type DashboardDeployRecord,
@@ -31,6 +33,7 @@ import {
   type DocsDeployRecord,
   type ResourcesDeployRecord,
   type StagingDeployRecord,
+  type WaitingCheckpoint,
 } from "@/lib/deploy-types";
 import {
   getDeploymentBlockers,
@@ -92,6 +95,16 @@ function StatusBadge({ status }: { status: AnyDeployStatus }) {
           Ready
         </span>
       );
+    case "waiting":
+      return (
+        <span
+          data-deploy-status="waiting"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-warning/10 text-ink border border-warning/30"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          Waiting
+        </span>
+      );
     case "partial":
     case "failed":
       return (
@@ -110,6 +123,105 @@ function StatusBadge({ status }: { status: AnyDeployStatus }) {
   }
 }
 
+export function WaitingCheckpointPanel({
+  checkpoint,
+  refreshing,
+  onRefreshClick,
+}: {
+  checkpoint: WaitingCheckpoint;
+  refreshing: boolean;
+  onRefreshClick: () => void;
+}) {
+  const action = checkpoint.wait_kind;
+  const deploymentIds = Object.entries(checkpoint.deployment_ids);
+  const workflowRun = checkpoint.workflow_run_id
+    ? `#${checkpoint.workflow_run_id}${checkpoint.workflow_run_url ? ` · ${checkpoint.workflow_run_url}` : ""}`
+    : "Not recorded yet";
+  return (
+    <div
+      data-waiting-checkpoint={action}
+      className="rounded-xl border border-warning/40 bg-warning/10 p-3.5 space-y-3 text-sm"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="font-medium text-ink">
+            Waiting for {action === "build" ? "GitHub image build" : "Vercel deployment"}
+          </div>
+          <div className="text-xs text-muted">
+            No automatic provider polling. This checkpoint survives browser reloads and worker restarts.
+          </div>
+        </div>
+        <button
+          type="button"
+          data-deploy-refresh-action={action}
+          disabled={refreshing}
+          onClick={onRefreshClick}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-card border border-hairline text-xs font-medium text-ink hover:bg-canvas transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {refreshing ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="w-3.5 h-3.5" />
+          )}
+          <span>{refreshing ? "Refreshing…" : waitingRefreshLabel(action)}</span>
+        </button>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+        <div className="rounded-lg bg-canvas border border-hairline p-2.5">
+          <div className="text-muted">Pinned commit</div>
+          <div className="font-mono text-ink break-all">{checkpoint.commit}</div>
+        </div>
+        <div className="rounded-lg bg-canvas border border-hairline p-2.5">
+          <div className="text-muted">Stack / kind</div>
+          <div className="font-mono text-ink">
+            {checkpoint.stack ?? "—"} · {checkpoint.kind}
+          </div>
+        </div>
+        <div className="rounded-lg bg-canvas border border-hairline p-2.5">
+          <div className="text-muted">
+            {action === "build" ? "Workflow run" : "Deployment IDs"}
+          </div>
+          <div className="font-mono text-ink break-all">
+            {action === "build"
+              ? workflowRun
+              : deploymentIds.length > 0
+                ? deploymentIds.map(([kind, id]) => `${kind}: ${id}`).join(", ")
+                : "Not recorded yet"}
+          </div>
+        </div>
+        <div className="rounded-lg bg-canvas border border-hairline p-2.5">
+          <div className="text-muted">Provider state</div>
+          <div className="font-mono text-ink break-all">
+            {checkpoint.provider_state ?? checkpoint.deployment_states[checkpoint.kind] ?? "Waiting"}
+          </div>
+        </div>
+        <div className="rounded-lg bg-canvas border border-hairline p-2.5">
+          <div className="text-muted">Dispatched / submitted</div>
+          <div className="text-ink">
+            {formatTimestamp(checkpoint.workflow_dispatched_at ?? checkpoint.started_at)}
+          </div>
+        </div>
+        <div className="rounded-lg bg-canvas border border-hairline p-2.5">
+          <div className="text-muted">Last explicit Refresh</div>
+          <div className="text-ink">
+            {checkpoint.last_refresh_at ? formatTimestamp(checkpoint.last_refresh_at) : "Not refreshed yet"}
+          </div>
+        </div>
+      </div>
+      {action === "build" && checkpoint.artifact_components.length > 0 && (
+        <div className="text-xs text-body">
+          Required artifacts: <span className="font-mono">{checkpoint.artifact_components.join(", ")}</span>
+        </div>
+      )}
+      {checkpoint.error && (
+        <div role="alert" className="rounded-lg border border-error/40 bg-error/10 p-2.5 text-xs text-error break-words">
+          {checkpoint.error}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface DeployStackSectionProps {
   eyebrowIcon: ReactNode;
   eyebrow: string;
@@ -121,6 +233,8 @@ interface DeployStackSectionProps {
   activeDeploy: AnyDeployRecord | null;
   onDeployClick: () => void;
   onRetryClick?: () => void;
+  onRefreshClick?: () => void;
+  refreshing?: boolean;
   domainTileLabel: string;
   domainText: string | null;
   targetUrl: string | null;
@@ -146,6 +260,8 @@ function DeployStackSection({
   activeDeploy,
   onDeployClick,
   onRetryClick,
+  onRefreshClick,
+  refreshing = false,
   domainTileLabel,
   domainText,
   targetUrl,
@@ -289,6 +405,16 @@ function DeployStackSection({
               </div>
             )}
 
+            {activeDeploy.waiting_checkpoint &&
+              activeDeploy.status === "waiting" &&
+              onRefreshClick && (
+              <WaitingCheckpointPanel
+                checkpoint={activeDeploy.waiting_checkpoint}
+                refreshing={refreshing}
+                onRefreshClick={onRefreshClick}
+              />
+            )}
+
             {activeDeploy.status === "partial" && onRetryClick && (
               <button type="button" disabled={buttonDisabled} onClick={onRetryClick}
                 className="px-4 py-2 rounded-lg bg-primary text-on-primary disabled:opacity-50">
@@ -347,6 +473,7 @@ export function DeployerConsole() {
   const [submittingDocs, setSubmittingDocs] = useState(false);
   const [submittingStaging, setSubmittingStaging] = useState(false);
   const [includeTestingWorker, setIncludeTestingWorker] = useState(false);
+  const [refreshingTarget, setRefreshingTarget] = useState<DeploymentTarget | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
@@ -446,7 +573,13 @@ export function DeployerConsole() {
     try {
       const endpoint = retry && activeDeploy
         ? `/api/deploy/${encodeURIComponent(activeDeploy.deploy_id)}/retry` : "/api/deploy";
-      const res = await fetch(endpoint, { method: "POST" });
+      const supersede = !retry && activeDeploy?.status === "waiting";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        ...(supersede
+          ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supersede: true }) }
+          : {}),
+      });
       if (!res.ok) {
         throw new Error(await extractApiError(res));
       }
@@ -464,7 +597,13 @@ export function DeployerConsole() {
     setSubmittingResources(true);
     setBannerError(null);
     try {
-      const res = await fetch("/api/resources/deploy", { method: "POST" });
+      const supersede = activeResourcesDeploy?.status === "waiting";
+      const res = await fetch("/api/resources/deploy", {
+        method: "POST",
+        ...(supersede
+          ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supersede: true }) }
+          : {}),
+      });
       if (!res.ok) {
         throw new Error(await extractApiError(res));
       }
@@ -475,14 +614,20 @@ export function DeployerConsole() {
     } finally {
       setSubmittingResources(false);
     }
-  }, []);
+  }, [activeResourcesDeploy]);
 
   const triggerDocsDeploy = useCallback(async () => {
     setConfirmTarget(null);
     setSubmittingDocs(true);
     setBannerError(null);
     try {
-      const res = await fetch("/api/docs/deploy", { method: "POST" });
+      const supersede = activeDocsDeploy?.status === "waiting";
+      const res = await fetch("/api/docs/deploy", {
+        method: "POST",
+        ...(supersede
+          ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supersede: true }) }
+          : {}),
+      });
       if (!res.ok) {
         throw new Error(await extractApiError(res));
       }
@@ -493,7 +638,7 @@ export function DeployerConsole() {
     } finally {
       setSubmittingDocs(false);
     }
-  }, []);
+  }, [activeDocsDeploy]);
 
   const triggerStagingDeploy = useCallback(async (withTestingWorker: boolean) => {
     setConfirmTarget(null);
@@ -501,10 +646,14 @@ export function DeployerConsole() {
     setBannerError(null);
     try {
       // The browser names no commit: Deployment Backend pins main when the job is created.
+      const body: { with_testing_worker: boolean; supersede?: true } = {
+        with_testing_worker: withTestingWorker,
+      };
+      if (activeStagingDeploy?.status === "waiting") body.supersede = true;
       const res = await fetch("/api/staging/deploy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ with_testing_worker: withTestingWorker }),
+        body: JSON.stringify(body),
       });
       if (!res.ok) {
         throw new Error(await extractApiError(res));
@@ -515,6 +664,36 @@ export function DeployerConsole() {
       setBannerError(err instanceof Error ? err.message : String(err));
     } finally {
       setSubmittingStaging(false);
+    }
+  }, [activeStagingDeploy]);
+
+  const refreshWaiting = useCallback(async (target: DeploymentTarget, record: AnyDeployRecord | null) => {
+    const action = waitingRefreshAction(record);
+    if (!record || !action) return;
+    const prefixes: Record<DeploymentTarget, string> = {
+      dashboard: "/api/deploy",
+      resources: "/api/resources/deploy",
+      docs: "/api/docs/deploy",
+      staging: "/api/staging/deploy",
+    };
+    setRefreshingTarget(target);
+    setBannerError(null);
+    try {
+      const res = await fetch(`${prefixes[target]}/${encodeURIComponent(record.deploy_id)}/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) throw new Error(await extractApiError(res));
+      const next = await res.json();
+      if (target === "dashboard") setActiveDeploy(next as DashboardDeployRecord);
+      else if (target === "resources") setActiveResourcesDeploy(next as ResourcesDeployRecord);
+      else if (target === "docs") setActiveDocsDeploy(next as DocsDeployRecord);
+      else setActiveStagingDeploy(next as StagingDeployRecord);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRefreshingTarget(null);
     }
   }, []);
 
@@ -646,6 +825,8 @@ export function DeployerConsole() {
           activeDeploy={activeDeploy}
           onDeployClick={() => setConfirmTarget("dashboard")}
           onRetryClick={() => setConfirmTarget("retry")}
+          onRefreshClick={() => void refreshWaiting("dashboard", activeDeploy)}
+          refreshing={refreshingTarget === "dashboard"}
           domainTileLabel="App Base Domain"
           domainText={status?.apps_base_domain ? targetDomain : null}
           targetUrl={targetUrl}
@@ -690,6 +871,8 @@ export function DeployerConsole() {
           deployRunning={resourcesDeployRunning}
           activeDeploy={activeResourcesDeploy}
           onDeployClick={() => setConfirmTarget("resources")}
+          onRefreshClick={() => void refreshWaiting("resources", activeResourcesDeploy)}
+          refreshing={refreshingTarget === "resources"}
           domainTileLabel="Resources Domain"
           domainText={status?.apps_base_domain ? resourcesDomain : null}
           targetUrl={resourcesTargetUrl}
@@ -731,6 +914,8 @@ export function DeployerConsole() {
           deployRunning={docsDeployRunning}
           activeDeploy={activeDocsDeploy}
           onDeployClick={() => setConfirmTarget("docs")}
+          onRefreshClick={() => void refreshWaiting("docs", activeDocsDeploy)}
+          refreshing={refreshingTarget === "docs"}
           domainTileLabel="Docs Domain"
           domainText={status?.apps_base_domain ? docsDomain : null}
           targetUrl={docsTargetUrl}
@@ -775,6 +960,8 @@ export function DeployerConsole() {
             setIncludeTestingWorker(false);
             setConfirmTarget("staging");
           }}
+          onRefreshClick={() => void refreshWaiting("staging", activeStagingDeploy)}
+          refreshing={refreshingTarget === "staging"}
           domainTileLabel="Staging Domain"
           domainText={status?.apps_base_domain ? stagingDomain : null}
           targetUrl={stagingTargetUrl}
@@ -854,6 +1041,14 @@ export function DeployerConsole() {
                 <>Build Factory Docs from main and publish to {docsDomain}?</>
               )}
             </p>
+
+            {activeDeploy?.status === "waiting" && confirmTarget !== "retry" && (
+              <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-body">
+                This deploy explicitly supersedes the waiting checkpoint{" "}
+                <span className="font-mono text-ink">{activeDeploy.deploy_id}</span>. Prefer the kind-scoped
+                Refresh action when you only want to check provider readiness.
+              </p>
+            )}
 
             {confirmTarget === "staging" && (
               <label className="flex items-start gap-3 rounded-lg border border-hairline bg-surface-soft p-3 text-sm text-body">

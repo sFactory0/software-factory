@@ -9,6 +9,7 @@ import {
   applyDeploymentStackRun,
   deployCoreDeploymentStack,
   loadDeploymentStack,
+  refreshDeploymentStackRun,
   retryDeploymentStackRun,
 } from "@/lib/deployment-stack";
 import { formatDate } from "@/lib/format";
@@ -20,6 +21,7 @@ export const DEPLOYMENT_STACK_CARD_ID = "settings-deployment-stack";
 export const DEPLOYMENT_STACK_DEPLOY_BUTTON_ID = "settings-deployment-stack-deploy";
 export const DEPLOYMENT_STACK_CONFIRM_BUTTON_ID = "settings-deployment-stack-confirm";
 export const DEPLOYMENT_STACK_RETRY_BUTTON_ID = "settings-deployment-stack-retry";
+export const DEPLOYMENT_STACK_REFRESH_BUTTON_ID = "settings-deployment-stack-refresh";
 
 const card = "bg-surface-soft border border-hairline rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 text-sm";
 const button =
@@ -29,6 +31,7 @@ const quietButton = `${button} bg-surface-card border border-hairline text-ink h
 
 const RUN_STATUS_LABELS: Record<DeploymentStackRun["status"], string> = {
   running: "Running",
+  waiting: "Waiting",
   ready: "Ready",
   failed: "Failed",
   partial: "Partial",
@@ -36,6 +39,7 @@ const RUN_STATUS_LABELS: Record<DeploymentStackRun["status"], string> = {
 
 const RUN_STATUS_STYLES: Record<DeploymentStackRun["status"], string> = {
   running: "bg-primary/10 border-primary/40 text-ink",
+  waiting: "bg-warning/10 border-warning/30 text-ink",
   ready: "bg-success/15 border-success/40 text-ink",
   failed: "bg-error/10 border-error/30 text-error",
   partial: "bg-warning/10 border-warning/30 text-ink",
@@ -103,6 +107,83 @@ function RunSummary({ run, title }: { run: DeploymentStackRun; title: string }) 
           {run.vercel_verified ? "Vercel verified" : "Vercel not verified"}
         </span>
       </div>
+      {run.waiting_checkpoint && (
+        <div
+          data-deployment-stack-waiting-checkpoint={run.waiting_checkpoint.wait_kind}
+          className="rounded-lg border border-warning/30 bg-canvas p-3 space-y-2 text-xs"
+        >
+          <p className="font-semibold text-ink">
+            {run.waiting_checkpoint.wait_kind === "build"
+              ? "Waiting for GitHub image build"
+              : "Waiting for Vercel Deployment Dashboard"}
+          </p>
+          <p className="text-muted">
+            No automatic provider polling. Refresh only the waiting scope to check it once.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <span className="text-muted">Pinned commit </span>
+              <span className="font-mono text-ink break-all">{run.waiting_checkpoint.commit}</span>
+            </div>
+            <div>
+              <span className="text-muted">Stack / kind </span>
+              <span className="font-mono text-ink">
+                {run.waiting_checkpoint.stack ?? "—"} · {run.waiting_checkpoint.kind}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted">
+                {run.waiting_checkpoint.wait_kind === "build" ? "Workflow run " : "Deployment IDs "}
+              </span>
+              <span className="font-mono text-ink break-all">
+                {run.waiting_checkpoint.wait_kind === "build"
+                  ? run.waiting_checkpoint.workflow_run_id
+                    ? `#${run.waiting_checkpoint.workflow_run_id}`
+                    : "Not recorded yet"
+                  : Object.entries(run.waiting_checkpoint.deployment_ids)
+                      .map(([kind, id]) => `${kind}: ${id}`)
+                      .join(", ") || "Not recorded yet"}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted">Provider state </span>
+              <span className="font-mono text-ink">
+                {run.waiting_checkpoint.provider_state ??
+                  run.waiting_checkpoint.deployment_states[run.waiting_checkpoint.kind] ??
+                  "Waiting"}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted">Dispatched / submitted </span>
+              <span className="text-ink">
+                {formatDate(run.waiting_checkpoint.workflow_dispatched_at ?? run.waiting_checkpoint.started_at)}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted">Last Refresh </span>
+              <span className="text-ink">
+                {run.waiting_checkpoint.last_refresh_at
+                  ? formatDate(run.waiting_checkpoint.last_refresh_at)
+                  : "Not refreshed yet"}
+              </span>
+            </div>
+          </div>
+          {run.waiting_checkpoint.wait_kind === "build" &&
+            run.waiting_checkpoint.artifact_components.length > 0 && (
+              <p className="text-muted">
+                Required artifacts:{" "}
+                <span className="font-mono text-ink">
+                  {run.waiting_checkpoint.artifact_components.join(", ")}
+                </span>
+              </p>
+            )}
+          {run.waiting_checkpoint.error && (
+            <p role="alert" className="text-error break-words">
+              {run.waiting_checkpoint.error}
+            </p>
+          )}
+        </div>
+      )}
       {run.error && (
         <p role="alert" className="text-xs text-error break-words">
           {run.error}
@@ -135,16 +216,17 @@ export interface DeploymentStackPanelProps {
   loadError: string;
   actionError: string;
   notice: string;
-  action: "deploy" | "retry" | null;
+  action: "deploy" | "retry" | "refresh" | null;
   confirming: boolean;
   onRequestDeploy: () => void;
   onConfirmDeploy: () => void;
   onCancelDeploy: () => void;
   onRetry: () => void;
+  onRefresh: () => void;
   onReload: () => void;
 }
 
-/** Presentational Core Deployment Stack panel: status, confirmation, progress, and retry controls. */
+/** Presentational Core Deployment Stack panel: status, confirmation, progress, and retry/Refresh controls. */
 export function DeploymentStackPanel({
   status,
   loading,
@@ -157,6 +239,7 @@ export function DeploymentStackPanel({
   onConfirmDeploy,
   onCancelDeploy,
   onRetry,
+  onRefresh,
   onReload,
 }: DeploymentStackPanelProps) {
   const meta = settingsSectionMeta("deployment");
@@ -176,6 +259,18 @@ export function DeploymentStackPanel({
   const retryRun = status?.latest_run?.status === "partial" ? status.latest_run : null;
   const retryDisabled =
     !status || !status.available || !status.configured || activeRunning || action !== null;
+  const waitingRun =
+    status?.latest_run?.status === "waiting" && status.latest_run.waiting_checkpoint
+      ? status.latest_run
+      : null;
+  const refreshDisabled = !status || loading || !status.available || !status.configured || action !== null;
+  const waitingKind = waitingRun?.waiting_checkpoint?.wait_kind ?? null;
+  const refreshLabel =
+    waitingKind === "build"
+      ? "Refresh build status"
+      : waitingKind === "deployment"
+        ? "Refresh deployment status"
+        : "Refresh status";
   const latestRun =
     status?.latest_run && status.latest_run.run_id !== activeRun?.run_id ? status.latest_run : null;
 
@@ -291,6 +386,12 @@ export function DeploymentStackPanel({
             Retry only the Vercel Deployment Dashboard release of this partial run.
           </p>
         )}
+        {waitingRun && (
+          <p className="text-xs text-muted">
+            {refreshLabel} queries only the waiting {waitingKind === "build" ? "image build" : "Deployment Dashboard"} scope once.
+            A new Core Deployment Stack deploy supersedes this waiting run.
+          </p>
+        )}
 
         <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5">
           <button
@@ -307,6 +408,18 @@ export function DeploymentStackPanel({
             )}
             {action === "deploy" ? "Deploying…" : "Deploy Core Deployment Stack"}
           </button>
+          {waitingRun && (
+            <button
+              id={DEPLOYMENT_STACK_REFRESH_BUTTON_ID}
+              type="button"
+              disabled={refreshDisabled}
+              onClick={onRefresh}
+              className={quietButton}
+            >
+              {action === "refresh" && <Loader2 className="w-4 h-4 animate-spin" />}
+              {action === "refresh" ? "Refreshing…" : refreshLabel}
+            </button>
+          )}
           {retryRun && (
             <button
               id={DEPLOYMENT_STACK_RETRY_BUTTON_ID}
@@ -335,6 +448,7 @@ export function DeploymentStackPanel({
               This upgrades the Deployment Backend and Deployment Dashboard (Vercel) at one
               pinned commit of main, and updates deployment workers/images. The latest main commit is pinned
               when you confirm.
+              {waitingRun ? " This explicitly supersedes the waiting run." : ""}
             </p>
             <div className="flex flex-col sm:flex-row gap-2">
               <button
@@ -395,7 +509,7 @@ export function DeploymentStackSection() {
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
-  const [action, setAction] = useState<"deploy" | "retry" | null>(null);
+  const [action, setAction] = useState<"deploy" | "retry" | "refresh" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -469,7 +583,8 @@ export function DeploymentStackSection() {
     setActionError("");
     setNotice("");
     try {
-      const run = await deployCoreDeploymentStack();
+      const supersede = status?.latest_run?.status === "waiting";
+      const run = await deployCoreDeploymentStack(supersede);
       setStatus((previous) => applyDeploymentStackRun(previous, run));
       setConfirming(false);
       setNotice(`Core Deployment Stack deployment run at ${run.commit_short}.`);
@@ -501,6 +616,34 @@ export function DeploymentStackSection() {
     }
   }
 
+  async function refreshWaitingRun() {
+    const run = status?.latest_run;
+    const actionName = run?.waiting_checkpoint?.wait_kind;
+    if (!run || run.status !== "waiting" || !actionName || action) return;
+    setAction("refresh");
+    setActionError("");
+    setNotice("");
+    try {
+      const next = await refreshDeploymentStackRun(run.run_id, actionName);
+      setStatus((previous) => applyDeploymentStackRun(previous, next));
+      setNotice(
+        actionName === "build"
+          ? "Refreshing image build status."
+          : "Refreshing Vercel Deployment Dashboard status.",
+      );
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : actionName === "build"
+            ? "Refreshing image build status failed."
+            : "Refreshing Vercel Deployment Dashboard status failed.",
+      );
+    } finally {
+      setAction(null);
+    }
+  }
+
   return (
     <DeploymentStackPanel
       status={status}
@@ -517,6 +660,7 @@ export function DeploymentStackSection() {
       onConfirmDeploy={() => void confirmDeploy()}
       onCancelDeploy={() => setConfirming(false)}
       onRetry={() => void retryPartialRun()}
+      onRefresh={() => void refreshWaitingRun()}
       onReload={reload}
     />
   );

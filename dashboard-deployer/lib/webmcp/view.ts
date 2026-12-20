@@ -11,6 +11,7 @@ import {
   type DeployerStatusPayload,
   type DocsDeployRecord,
   type VersionInfo,
+  type WaitingCheckpoint,
 } from "../deploy-types";
 
 export const DEFAULT_LOG_TAIL = 40;
@@ -30,6 +31,7 @@ export interface DeploySummary {
   commit_short: string | null;
   error: string | null;
   recovery_required: boolean;
+  waiting_checkpoint: WaitingCheckpoint | null;
   updated_at: string;
 }
 
@@ -71,6 +73,7 @@ export interface DeploymentDetailView {
   error: string | null;
   recovery_required: boolean;
   recovery_command: string | null;
+  waiting_checkpoint: WaitingCheckpoint | null;
   created_at: string;
   updated_at: string;
   backend_verified?: boolean;
@@ -112,6 +115,7 @@ function summarize(record: AnyDeployRecord | null | undefined): DeploySummary | 
     commit_short: record.commit_short ?? null,
     error: record.error ?? null,
     recovery_required: record.recovery_required ?? false,
+    waiting_checkpoint: record.waiting_checkpoint ?? null,
     updated_at: record.updated_at,
   };
 }
@@ -215,6 +219,7 @@ export function buildDeployView(
     error: record.error ?? null,
     recovery_required: record.recovery_required ?? false,
     recovery_command: record.recovery_command ?? null,
+    waiting_checkpoint: record.waiting_checkpoint ?? null,
     created_at: record.created_at,
     updated_at: record.updated_at,
   };

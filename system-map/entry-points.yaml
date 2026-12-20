@@ -268,11 +268,11 @@ entries:
   - id: deployment-backend-api
     name: Deployment Backend API
     kind: http-api
-    summary: "Private HTTP API of the Deployment Backend, part of the Core Deployment Stack, reachable only on private Docker networks and on Factory Host loopback."
+    summary: "Private HTTP API of the Deployment Backend, part of the Core Deployment Stack, reachable only on private Docker networks and on Factory Host loopback; exposes deploy, retry, explicit kind-scoped Refresh build/deployment status, and saved status with durable waiting checkpoints."
     code: ["sandboxes/sandbox/deployment_host/_server.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221"]
-    terms: ["Deployment Backend", "Core Deployment Stack", "Commit Comparison"]
+    adrs: ["0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169"]
+    terms: ["Deployment Backend", "Core Deployment Stack", "Commit Comparison", "Waiting Checkpoint"]
     related: ["deployment-backend", "deployment-dashboard-bff", "deployment-worker"]
 
   - id: resources-api
@@ -298,11 +298,11 @@ entries:
   - id: deployment-dashboard-bff
     name: Deployment Dashboard same-origin API
     kind: http-api
-    summary: "Same-origin Next.js route handlers behind Basic Auth middleware that forward deploy, status and commit-comparison requests to the Deployment Backend; the console deploys the Core Factory Stack."
-    code: ["dashboard-deployer/app/api", "dashboard-deployer/middleware.ts"]
+    summary: "Same-origin Next.js route handlers behind Basic Auth middleware that forward deploy, status, retry, explicit kind-scoped Refresh build/deployment status, and commit-comparison requests to the Deployment Backend; the console deploys the Core Factory Stack and shows durable waiting checkpoints."
+    code: ["dashboard-deployer/app/api", "dashboard-deployer/lib/control-plane.ts", "dashboard-deployer/middleware.ts"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0107"]
-    terms: ["Deployment Dashboard", "Core Factory Stack"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    terms: ["Deployment Dashboard", "Core Factory Stack", "Waiting Checkpoint"]
     related: ["deployment-dashboard-web", "deployment-backend-api"]
 
   # MCP servers and agent-facing tools
@@ -330,11 +330,11 @@ entries:
   - id: deployment-worker
     name: Deployment Backend worker
     kind: worker
-    summary: "Queue consumer for one Deploy Kind per container (Core Factory Stack via `dashboard`, resources, docs and staging), running each job under a Factory Reservation."
-    code: ["sandboxes/sandbox/deployment_host/_worker.py", "deployment-backend/Dockerfile"]
+    summary: "Queue consumer for one Deploy Kind per container (Core Factory Stack via `dashboard`, resources, docs and staging), running each job under a Factory Reservation; missing images or provider waits persist a durable waiting checkpoint and release the reservation, claim, and target serialization guard without polling, and explicit Refresh continuations query only the requested scope once."
+    code: ["sandboxes/sandbox/deployment_host/_worker.py", "sandboxes/sandbox/deployment_host/_execution.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0151", "0185", "0188", "0211", "0215", "0218", "0220", "0221"]
-    terms: ["Deploy Kind", "Factory Reservation", "Staging Factory", "Core Factory Stack"]
+    adrs: ["0111", "0112", "0151", "0185", "0188", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169"]
+    terms: ["Deploy Kind", "Factory Reservation", "Staging Factory", "Core Factory Stack", "Waiting Checkpoint"]
     related: ["deployment-backend", "deployment-backend-stack"]
 
   - id: automation-worker
@@ -499,11 +499,11 @@ entries:
   - id: factory-docs-pages
     name: Factory Docs
     kind: vercel-project
-    summary: "Strict Zensical build published as a Vercel prebuilt static site by the Deployment Backend docs worker through the shared host-side Vercel connection; `deploy-docs.sh` remains a temporary Cloudflare Pages rollback path."
+    summary: "Strict Zensical build published as a Vercel prebuilt static site by the Deployment Backend docs worker through the shared host-side Vercel connection; submission saves a waiting checkpoint and explicit Refresh deployment status checks the deployment once and verifies deploy-info.json; `deploy-docs.sh` remains a temporary Cloudflare Pages rollback path."
     code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/sandbox/vercel/_docs.py", "sandboxes/sandbox/vercel/_static.py", "sandboxes/sandbox/vercel/_credentials.py", "sandboxes/scripts/deploy-docs.sh"]
     docs: ["docs/guides/deploying-documentation.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0068", "0100", "0112", "0185", "0211", "0215", "0218", "0220", "0221"]
-    terms: ["Factory Docs", "Live Docs Commit"]
+    adrs: ["0068", "0100", "0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169"]
+    terms: ["Factory Docs", "Live Docs Commit", "Waiting Checkpoint"]
     related: ["docs-workflow", "deployment-backend"]
 
   - id: factory-landing-page

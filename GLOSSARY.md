@@ -109,6 +109,10 @@ _Avoid_: Version drift, Pull requests behind
 The saved result of an operator-requested GitHub lookup, covering each Deploy Kind's live commit details, the Latest Main Commit, and Commits Behind Main, with the time of its last successful lookup. It is never refreshed automatically, so it can describe a live commit that is no longer running.
 _Avoid_: Commit cache, Version check
 
+**Waiting Checkpoint**:
+The durable provider-wait record shared by Deployment Backend jobs and Core Deployment Stack runs: a `waiting` status plus pinned commit, stack/kind, plan, GitHub workflow or Vercel deployment IDs and states, timestamps, error, and verification/recovery flags. A waiting job or run releases its claim, target lock, and Factory Reservation, is excluded from restart-interruption recovery, guards only same-kind submissions until explicit Refresh, Retry, or supersede, and makes no automatic provider calls. Only **Refresh build status** (deployment worker GitHub access) or **Refresh deployment status** (verified Factory Backend host API for dashboards, docs worker shared Vercel connection for Factory Docs) queries the requested scope once and resumes verification.
+_Avoid_: Provider wait state, polling checkpoint, deploy lock
+
 **Factory Host**:
 The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Live Factory, Staging Factory, Deployment Backend, and Hosted Apps; the Deployment Dashboard is hosted on Vercel and reaches Deployment Backend through the host API origin.
 _Avoid_: resources VPS server, db-host, Resource Plane VPS

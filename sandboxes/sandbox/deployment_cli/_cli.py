@@ -32,8 +32,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--key", help="SSH private key path")
     parser.add_argument("--local-dir", type=Path, help="Operate against an already installed local stack directory")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("status", "pause", "resume", "refresh-config", "backup", "restore", "import", "recover", "export-modal",
-                 "handoff-status", "handoff-clear"):
+    for name in ("status", "pause", "resume", "refresh-config", "refresh", "backup", "restore", "import", "recover",
+                 "export-modal", "handoff-status", "handoff-clear"):
         command = commands.add_parser(name)
         if name in {"backup", "restore", "import"}:
             command.add_argument("archive", type=Path)
@@ -45,6 +45,10 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--identity", required=True, help="age identity file on the Factory Host")
         if name == "refresh-config":
             command.add_argument("--env-file", type=Path, default=Path(".env"))
+        if name == "refresh":
+            command.add_argument("kind", choices=[kind.name for kind in DEPLOY_KINDS])
+            command.add_argument("job_id")
+            command.add_argument("--action", choices=("build", "deployment"), required=True)
         if name == "recover":
             command.add_argument("kind", choices=[kind.name for kind in DEPLOY_KINDS], nargs="?")
             command.add_argument("job_id", nargs="?")
@@ -121,6 +125,13 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
         return operator(args.command).returncode
     elif args.command == "refresh-config":
         return refresh_configuration(args.env_file)
+    elif args.command == "refresh":
+        result = operator("refresh", args.kind, args.job_id, "--action", args.action, capture=True)
+        if result.returncode:
+            raise subprocess.CalledProcessError(result.returncode, args.command)
+        if result.stdout:
+            sys.stdout.write(result.stdout.decode() if isinstance(result.stdout, bytes) else result.stdout)
+        return 0
     elif args.command in {"backup", "restore", "import"}:
         archive = args.archive.expanduser().resolve()
         if args.command == "backup":

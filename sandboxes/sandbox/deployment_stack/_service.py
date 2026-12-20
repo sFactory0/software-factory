@@ -5,15 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable
 import os
 import threading
-import time
 import uuid
 
 import httpx
 
 from sandbox.apps._models import utc_now_iso
+from sandbox.deployments._progress import (
+    ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider, _now_iso,
+)
 from sandbox.deployments._source import validate_commit
 
-from ._host import HostExecutor, _runtime_values
+from ._host import HostExecutor, _runtime_values, wait_for_host_status
 from ._models import (
     DeploymentStackConflict,
     DeploymentStackRun,
@@ -84,31 +86,70 @@ def _default_resolve_main() -> str:
     return resolve_main(_runtime_values())
 
 
+def _vercel_checkpoint(
+    data: dict | None, *, commit: str, input_fingerprints: dict[str, str] | None = None,
+    previous: WaitingCheckpoint | None = None, error: str | None = None,
+    refreshed_at: str | None = None,
+) -> WaitingCheckpoint:
+    deployments = data.get("deployments") if isinstance(data, dict) and isinstance(data.get("deployments"), dict) else {}
+    deployment = deployments.get("deployer") if isinstance(deployments, dict) else None
+    state = str((deployment or {}).get("state") or "UNKNOWN").upper()
+    commits = data.get("deployment_commits") if isinstance(data, dict) and isinstance(data.get("deployment_commits"), dict) else {}
+    deployment_id = str((deployment or {}).get("id") or "") if isinstance(deployment, dict) else ""
+    if previous is not None:
+        base = previous.touched(refresh_requested_at=None)
+        ids = dict(base.deployment_ids)
+        if deployment_id:
+            ids["deployer"] = deployment_id
+        return base.touched(
+            deployment_ids=ids, deployment_commits={**base.deployment_commits, "deployer": str(commits.get("deployer") or commit)},
+            deployment_states={**base.deployment_states, "deployer": state},
+            provider_state=state, last_refresh_at=refreshed_at or _now_iso(),
+            error=error, host_verified=True,
+        )
+    return WaitingCheckpoint.create(
+        wait_kind="deployment", kind="deployer", stack="core-deployment", commit=commit,
+        plan={"input_fingerprints": dict(input_fingerprints or {})},
+        deployment_ids={"deployer": deployment_id} if deployment_id else {},
+        deployment_commits={"deployer": str(commits.get("deployer") or commit)},
+        deployment_states={"deployer": state}, provider_state=state, error=error,
+        host_verified=True,
+    )
+
+
 def _default_vercel_release(
     service_getter, commit: str, log: Callable[[str], None],
-    input_fingerprints: dict[str, str] | None = None,
+    input_fingerprints: dict[str, str] | None = None, *, checkpoint: WaitingCheckpoint | None = None,
 ) -> dict:
+    """Submit once or check once on explicit Refresh; never polls in a thread."""
     service = service_getter() if callable(service_getter) else service_getter
     if service is None:
         raise RuntimeError("Vercel dashboard hosting is not configured on the Factory Backend.")
-    service.deploy(commit, kinds=["deployer"], input_fingerprints=input_fingerprints)
-    log(f"Release Vercel Deployment Dashboard submitted for {commit[:7]}")
-    deadline = time.monotonic() + 900
-    while True:
+    if checkpoint is not None and checkpoint.wait_kind == "deployment" and checkpoint.refresh_requested_at:
         status = service.refresh(kinds=["deployer"])
         data = status.get("data") if isinstance(status, dict) and isinstance(status.get("data"), dict) else {}
         deployment = (data.get("deployments") or {}).get("deployer") if isinstance(data, dict) else None
         state = str((deployment or {}).get("state") or "").upper()
+        now = _now_iso()
         if state in _FAILED_STATES:
-            raise RuntimeError(f"Vercel Deployment Dashboard deployment ended in {state}.")
-        if isinstance(deployment, dict) and deployment.get("verified"):
+            message = f"Vercel Deployment Dashboard deployment ended in {state}."
+            cp = _vercel_checkpoint(data, commit=commit, previous=checkpoint, error=message, refreshed_at=now)
+            return {"status": "failed", "error": message, "checkpoint": cp}
+        if state == "READY" and isinstance(deployment, dict) and deployment.get("verified"):
             log("Vercel Deployment Dashboard is verified at the pinned commit.")
             return {"verified": True}
-        if status.get("error"):
-            raise RuntimeError(str(status["error"]))
-        if time.monotonic() >= deadline:
-            raise TimeoutError("Vercel Deployment Dashboard did not become ready within 900s.")
-        time.sleep(10)
+        message = str(status.get("error") or "").strip() or None
+        cp = _vercel_checkpoint(data, commit=commit, previous=checkpoint, error=message, refreshed_at=now)
+        log(f"Vercel Deployment Dashboard: {state or 'waiting'}")
+        return {"status": "waiting", "checkpoint": cp, "error": message}
+    result = service.deploy(commit, kinds=["deployer"], input_fingerprints=input_fingerprints)
+    data = result.get("data") if isinstance(result, dict) and isinstance(result.get("data"), dict) else None
+    if data is None:
+        status = service.status()
+        data = status.get("data") if isinstance(status, dict) and isinstance(status.get("data"), dict) else {}
+    log(f"Release Vercel Deployment Dashboard submitted for {commit[:7]}; refresh deployment status to verify.")
+    cp = _vercel_checkpoint(data, commit=commit, input_fingerprints=input_fingerprints)
+    return {"status": "waiting", "checkpoint": cp}
 
 
 class DeploymentStackService:
@@ -121,7 +162,7 @@ class DeploymentStackService:
         host_factory: Callable[[Callable[[str], None]], object] | None = None,
         probe: Callable[[], dict] | None = None,
         resolve_main: Callable[[], str] | None = None,
-        vercel_release: Callable[[str, Callable[[str], None]], dict] | None = None,
+        vercel_release: Callable[..., dict] | None = None,
         vercel_dashboards_getter=None,
         available: Callable[[], bool] | None = None,
         configured: Callable[[], bool] | None = None,
@@ -135,8 +176,9 @@ class DeploymentStackService:
         self._probe = probe or _default_probe
         self._resolve_main = resolve_main or _default_resolve_main
         self._vercel_release = vercel_release or (
-            (lambda commit, log, input_fingerprints=None: _default_vercel_release(
+            (lambda commit, log, input_fingerprints=None, **kwargs: _default_vercel_release(
                 vercel_dashboards_getter, commit, log, input_fingerprints=input_fingerprints,
+                checkpoint=kwargs.get("checkpoint"),
             ))
         )
         self._available = available or _available
@@ -192,7 +234,7 @@ class DeploymentStackService:
             blocked_reasons=reasons,
         )
 
-    def _guard_start(self) -> dict:
+    def _guard_start(self, *, supersede: bool = False) -> dict:
         if not self._available():
             raise DeploymentStackUnavailable("Core Deployment Stack deployment is available only on a Factory Host.")
         if not self._configured():
@@ -203,10 +245,15 @@ class DeploymentStackService:
         latest = self._latest(payload)
         if latest is not None and latest.status == "running":
             raise DeploymentStackConflict("A Core Deployment Stack deployment is already running.")
+        if latest is not None and latest.status == "waiting" and not supersede:
+            raise DeploymentStackConflict(
+                "A Core Deployment Stack deployment is waiting for provider readiness; "
+                "Refresh build status or Refresh deployment status, or explicitly supersede it."
+            )
         return payload
 
-    def start(self, commit: str | None = None) -> DeploymentStackRun:
-        payload = self._guard_start()
+    def start(self, commit: str | None = None, *, supersede: bool = False) -> DeploymentStackRun:
+        payload = self._guard_start(supersede=supersede)
         pinned = (commit or "").strip() or self._resolve_main()
         validate_commit(pinned)
         now = self._clock()
@@ -232,11 +279,43 @@ class DeploymentStackService:
             )
         updated = self._update(
             run_id, status="running", current_label="Retrying Vercel Deployment Dashboard release",
-            error=None, log_lines=["Retrying the Vercel Deployment Dashboard release."],
+            error=None, waiting_checkpoint=None,
+            log_lines=["Retrying the Vercel Deployment Dashboard release."],
         )
         if updated is None:
             raise DeploymentStackConflict("The Core Deployment Stack run is no longer available.")
         self._start_thread(lambda: self._finish_vercel(run_id, updated.commit))
+        return updated
+
+    def refresh(self, run_id: str, action: str) -> DeploymentStackRun:
+        """Queue one explicit Refresh continuation for the requested waiting scope."""
+        if action not in {"build", "deployment"}:
+            raise ValueError("Refresh action must be build or deployment.")
+        payload = self.store.load()
+        latest = self._latest(payload)
+        if latest is None or latest.run_id != run_id:
+            raise ValueError("Only the latest Core Deployment Stack run can be refreshed.")
+        if latest.status != "waiting" or latest.waiting_checkpoint is None:
+            raise DeploymentStackConflict("Only a waiting Core Deployment Stack run supports an explicit Refresh.")
+        checkpoint = latest.waiting_checkpoint
+        if checkpoint.wait_kind != action:
+            raise DeploymentStackConflict(
+                f"This run is waiting for {checkpoint.wait_kind} status, not {action} status."
+            )
+        now = self._clock()
+        checkpoint = checkpoint.touched(refresh_requested_at=now, updated_at=now)
+        label = "Refreshing build status" if action == "build" else "Refreshing deployment status"
+        updated = self._update(
+            run_id, status="running", current_label=label, error=None,
+            waiting_checkpoint=checkpoint.model_dump(),
+            log_lines=[f"Explicit Refresh {action} status requested."],
+        )
+        if updated is None:
+            raise DeploymentStackConflict("The Core Deployment Stack run is no longer available.")
+        if action == "deployment":
+            self._start_thread(lambda: self._finish_vercel(run_id, updated.commit, checkpoint=checkpoint))
+        else:
+            self._start_thread(lambda: self._run(run_id, updated.commit, checkpoint=checkpoint))
         return updated
 
     def _update(self, run_id: str, *, log_lines: list[str] | None = None, **fields):
@@ -247,6 +326,9 @@ class DeploymentStackService:
                 return None
             if log_lines:
                 raw["logs"] = (list(raw.get("logs") or []) + list(log_lines))[-200:]
+            for key, value in list(fields.items()):
+                if hasattr(value, "model_dump"):
+                    fields[key] = value.model_dump()
             raw.update(fields)
             raw["updated_at"] = self._clock()
             payload["latest_run"] = raw
@@ -258,10 +340,24 @@ class DeploymentStackService:
         if line and line.strip():
             self._update(run_id, log_lines=[line.strip()])
 
-    def _run(self, run_id: str, commit: str) -> None:
+    def _waiting_run(self, run_id: str, checkpoint: WaitingCheckpoint, *, message: str = "") -> None:
+        label = (
+            f"Waiting for GitHub image build ({checkpoint.commit[:7]}) — Refresh build status"
+            if checkpoint.wait_kind == "build"
+            else f"Waiting for Vercel Deployment Dashboard ({checkpoint.commit[:7]}) — Refresh deployment status"
+        )
+        self._update(
+            run_id, status="waiting", waiting_checkpoint=checkpoint, current_label=label,
+            error=checkpoint.error, log_lines=[message] if message else None,
+        )
+
+    def _run(self, run_id: str, commit: str, *, checkpoint: WaitingCheckpoint | None = None) -> None:
         try:
             host = self._host_factory(lambda line: self._log(run_id, line))
-            handle = host.start(run_id, commit, lambda line: self._log(run_id, line))
+            if checkpoint is None:
+                handle = host.start(run_id, commit, lambda line: self._log(run_id, line))
+            else:
+                handle = host.start(run_id, commit, lambda line: self._log(run_id, line), checkpoint=checkpoint)
             release_version = getattr(handle, "release_version", None) or getattr(host, "release_version", None)
             if release_version:
                 self._update(run_id, release_version=release_version)
@@ -270,56 +366,90 @@ class DeploymentStackService:
             )
             if isinstance(marker, str) and marker.strip():
                 self._update(run_id, deployer_input_fingerprint=marker.strip())
-            deadline = time.monotonic() + self._host_timeout
-            last_label = "Queued Core Deployment Stack deployment"
-            while True:
-                raw = handle.poll() if hasattr(handle, "poll") else {}
-                status = str(raw.get("STATUS") or "running").lower()
-                label = str(raw.get("LABEL") or last_label)
-                host_verified = str(raw.get("HOST_VERIFIED") or "false").lower() == "true"
-                if label != last_label:
-                    self._update(run_id, current_label=label, host_verified=host_verified)
-                    last_label = label
-                if status == "ready":
-                    self._update(run_id, host_verified=True, current_label="Releasing Vercel Deployment Dashboard")
-                    break
-                if status == "failed":
-                    tail = handle.log_tail() if hasattr(handle, "log_tail") else []
-                    self._update(
-                        run_id, status="failed", current_label="Core Deployment Stack deployment failed",
-                        error=str(raw.get("ERROR") or "The host Core Deployment Stack upgrade failed."),
-                        log_lines=tail[-20:],
-                    )
-                    return
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("Core Deployment Stack host upgrade timed out.")
-                time.sleep(self._poll_interval)
+            if checkpoint is not None:
+                self._update(run_id, waiting_checkpoint=None)
+
+            def progress(_raw: dict[str, str], label: str, host_verified: bool) -> None:
+                self._update(run_id, current_label=label, host_verified=host_verified)
+
+            raw = wait_for_host_status(
+                handle, timeout=self._host_timeout, poll_interval=self._poll_interval,
+                on_progress=progress,
+            )
+            status = str(raw.get("STATUS") or "running").lower()
+            if status == "failed":
+                tail = handle.log_tail() if hasattr(handle, "log_tail") else []
+                self._update(
+                    run_id, status="failed", current_label="Core Deployment Stack deployment failed",
+                    error=str(raw.get("ERROR") or "The host Core Deployment Stack upgrade failed."),
+                    log_lines=tail[-20:],
+                )
+                return
+            self._update(run_id, host_verified=True, current_label="Releasing Vercel Deployment Dashboard")
             self._finish_vercel(run_id, commit)
+        except WaitingForProvider as waiting:
+            cp = waiting.checkpoint.touched(host_verified=False, backend_verified=False)
+            self._waiting_run(run_id, cp, message=waiting.message)
+        except ProviderWaitFailed as failed:
+            cp = failed.checkpoint.touched(host_verified=False, backend_verified=False, error=str(failed))
+            self._update(
+                run_id, status="failed", waiting_checkpoint=cp, current_label="Core Deployment Stack deployment failed",
+                error=str(failed), log_lines=[f"❌ {failed}"],
+            )
         except Exception as exc:  # noqa: BLE001 - a durable failed run records the error
             self._update(
                 run_id, status="failed", current_label="Core Deployment Stack deployment failed",
                 error=str(exc).strip() or type(exc).__name__,
             )
 
-    def _finish_vercel(self, run_id: str, commit: str) -> None:
+    def _finish_vercel(self, run_id: str, commit: str, *, checkpoint: WaitingCheckpoint | None = None) -> None:
         try:
             log = lambda line: self._log(run_id, line)
             log(f"Releasing Vercel Deployment Dashboard for {commit[:7]}")
             latest = self._latest()
             marker = latest.deployer_input_fingerprint if latest is not None else None
             markers = {"deployer": marker} if isinstance(marker, str) and marker.strip() else None
-            result = self._vercel_release(commit, log, input_fingerprints=markers)
+            if checkpoint is None:
+                result = self._vercel_release(commit, log, input_fingerprints=markers)
+            else:
+                result = self._vercel_release(commit, log, input_fingerprints=markers, checkpoint=checkpoint)
+            if isinstance(result, dict) and result.get("status") == "waiting":
+                raw_cp = result.get("checkpoint")
+                cp = raw_cp if isinstance(raw_cp, WaitingCheckpoint) else WaitingCheckpoint.model_validate(raw_cp)
+                cp = cp.touched(host_verified=True, error=result.get("error") or cp.error)
+                self._waiting_run(run_id, cp)
+                return
+            if isinstance(result, dict) and result.get("status") == "failed":
+                raw_cp = result.get("checkpoint")
+                cp = raw_cp if isinstance(raw_cp, WaitingCheckpoint) else WaitingCheckpoint.model_validate(raw_cp)
+                message = str(result.get("error") or cp.error or "Vercel Deployment Dashboard release failed.")
+                cp = cp.touched(host_verified=True, error=message)
+                self._update(
+                    run_id, status="partial", host_verified=True, vercel_verified=False,
+                    waiting_checkpoint=cp,
+                    current_label="Host Core Deployment Stack is verified; Vercel Deployment Dashboard release failed",
+                    error=message,
+                )
+                return
             if isinstance(result, dict) and result.get("verified") is False:
                 raise RuntimeError("Vercel Deployment Dashboard verification failed.")
             self._update(
                 run_id, status="ready", current_label="Core Deployment Stack is live",
-                vercel_verified=True, error=None,
+                vercel_verified=True, waiting_checkpoint=None, error=None,
             )
         except Exception as exc:  # noqa: BLE001 - host is verified; record partial for explicit retry
+            message = str(exc).strip() or type(exc).__name__
+            plan = {"input_fingerprints": markers if 'markers' in locals() and markers else {}}
+            cp = checkpoint or WaitingCheckpoint.create(
+                wait_kind="deployment", kind="deployer", stack="core-deployment", commit=commit,
+                plan=plan, provider_state="failed", error=message, host_verified=True,
+            )
+            cp = cp.touched(host_verified=True, error=message, provider_state=cp.provider_state or "failed")
             self._update(
                 run_id, status="partial", host_verified=True, vercel_verified=False,
+                waiting_checkpoint=cp,
                 current_label="Host Core Deployment Stack is verified; Vercel Deployment Dashboard release failed",
-                error=str(exc).strip() or type(exc).__name__,
+                error=message,
             )
 
 

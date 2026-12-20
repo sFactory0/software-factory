@@ -234,6 +234,44 @@ export async function proxyDeployStatusById(
   });
 }
 
+/** Reads only the explicit supersede flag from an optional deploy body. */
+export async function readSupersedeFlag(request: Request): Promise<boolean> {
+  try {
+    const body = (await request.json()) as { supersede?: unknown } | null;
+    return body?.supersede === true;
+  } catch {
+    return false;
+  }
+}
+
+/** One explicit kind-scoped Refresh build/deployment status continuation. */
+export async function proxyDeployRefresh(
+  upstreamPrefix: string,
+  deployId: string,
+  request: Request,
+  options: { fetchImpl?: typeof fetch; env?: NodeJS.ProcessEnv } = {},
+): Promise<Response> {
+  if (!deployId || !/^[A-Za-z0-9_-]+$/.test(deployId)) {
+    return Response.json({ detail: "Invalid deploy ID." }, { status: 400 });
+  }
+  let action: unknown;
+  try {
+    action = ((await request.json()) as { action?: unknown })?.action;
+  } catch {
+    return Response.json({ detail: "A Refresh action is required." }, { status: 400 });
+  }
+  if (action !== "build" && action !== "deployment") {
+    return Response.json({ detail: "Refresh action must be build or deployment." }, { status: 422 });
+  }
+  return proxyControlPlaneRequest(`${upstreamPrefix}/${encodeURIComponent(deployId)}/refresh`, {
+    method: "POST",
+    body: JSON.stringify({ action }),
+    signal: request.signal,
+    fetchImpl: options.fetchImpl,
+    env: options.env,
+  });
+}
+
 async function fetchLiveCommitProbe(
   probeUrl: string | null,
   extractCommit: (payload: Record<string, unknown>) => string | null,

@@ -6,6 +6,8 @@ import json
 import os
 import re
 
+from typing import Literal
+
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
@@ -34,10 +36,15 @@ STATUS_MODELS = {kind.name: kind.status for kind in DEPLOY_KINDS}
 
 class EnqueueRequest(BaseModel):
     commit: str | None = None
+    supersede: bool = False
 
 
 class StagingEnqueueRequest(EnqueueRequest):
     with_testing_worker: bool = False
+
+
+class RefreshWaitingRequest(BaseModel):
+    action: Literal["build", "deployment"]
 
 
 # Kinds that take submission options beyond the commit (ADR 0212).
@@ -133,7 +140,7 @@ def _enqueue(kind: str, payload: EnqueueRequest | None):
             ReservationLedger().check(scope=scope)
         except ReservationConflict as exc:
             raise HTTPException(409, str(exc)) from exc
-    options = {}
+    options = {"supersede": True} if bool(getattr(payload, "supersede", False)) else {}
     if kind == "staging":
         commit = commit or _resolve_main_for_submission()
         options["with_testing_worker"] = bool(getattr(payload, "with_testing_worker", False))
@@ -176,6 +183,17 @@ for _kind in KINDS:
             if record is None:
                 raise HTTPException(404, "Deployment not found")
             return _record_response(request, _public_record(kind, record))
+
+        @app.post(f"/api/{kind}/deploy/{{deploy_id}}/refresh", status_code=202,
+                  response_model=RECORD_MODELS[kind], dependencies=[Depends(authenticate)])
+        def refresh_waiting(deploy_id: str, payload: RefreshWaitingRequest):
+            try:
+                record = _store().request_refresh(kind, deploy_id, payload.action)
+            except KeyError:
+                raise HTTPException(404, "Deployment not found") from None
+            except (ValueError, RuntimeError) as exc:
+                raise HTTPException(409, str(exc)) from exc
+            return _public_record(kind, record)
 
     _install_routes(_kind)
 

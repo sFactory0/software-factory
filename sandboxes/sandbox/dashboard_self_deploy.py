@@ -8,10 +8,15 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from sandbox._deploy_state import utc_now_iso
+from sandbox.deployments._progress import (
+    ProviderWaitFailed,
+    WaitingCheckpoint,
+    WaitingForProvider,
+)
 
 DashboardDeployTargetKind = Literal["apex"]
 DashboardDeployStatus = Literal[
-    "queued", "cloning", "building", "draining", "backend", "restoring", "deploying", "ready", "failed", "partial"
+    "queued", "cloning", "building", "waiting", "draining", "backend", "restoring", "deploying", "ready", "failed", "partial"
 ]
 
 
@@ -55,6 +60,7 @@ class DashboardDeployPayload(BaseModel):
     """HTTP payload submitted from Deployment Dashboard to deploy main to App Base Domain."""
 
     target: DashboardDeployTargetKind = "apex"
+    supersede: bool = False
 
 
 class DashboardDeployRecord(BaseModel):
@@ -78,6 +84,7 @@ class DashboardDeployRecord(BaseModel):
     phase_timings: list[PhaseTiming] = Field(default_factory=list)
     component_outcomes: list[ComponentOutcome] = Field(default_factory=list)
     artifacts: list[ArtifactProvenance] = Field(default_factory=list)
+    waiting_checkpoint: WaitingCheckpoint | None = None
     error: str | None = None
     recovery_required: bool = False
     recovery_command: str | None = None

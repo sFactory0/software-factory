@@ -492,7 +492,7 @@ entries:
   - id: ui-settings-section-components
     name: Factory Settings section panels
     kind: component-family
-    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, Work on Issues, Model Fallback, quota refresher, providers, devices, backup and connections."
+    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, Work on Issues, Model Fallback, quota refresher, providers, devices, backup, connections, and the Deployment section with its waiting checkpoint and kind-scoped Refresh actions."
     code:
       - "dashboard/apps/web/components/settings/general-section.tsx"
       - "dashboard/apps/web/components/settings/prompts-section.tsx"
@@ -507,10 +507,11 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
       - "dashboard/apps/web/components/settings/backup-transfer-section.tsx"
       - "dashboard/apps/web/components/settings/connections-section.tsx"
+      - "dashboard/apps/web/components/settings/deployment-stack-section.tsx"
     docs:
       - "dashboard/README.md"
     adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
-    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection"]
+    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection", "Core Deployment Stack", "Waiting Checkpoint"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components", "ui-model-fallback-components"]
 
   - id: ui-settings-connection-components
@@ -671,7 +672,7 @@ entries:
   - id: ui-deployment-console-page
     name: Deployment console
     kind: page-family
-    summary: "The Deployment Dashboard's `/` console, which triggers and watches GitHub `main` deployments of the Factory Dashboard, Resources Dashboard and Factory Docs."
+    summary: "The Deployment Dashboard's `/` console, which triggers and watches GitHub `main` deployments of the Factory Dashboard, Resources Dashboard and Factory Docs, shows durable waiting checkpoints honestly, stops polling waiting jobs, and exposes kind-scoped Refresh build/deployment status actions."
     code:
       - "dashboard-deployer/app/page.tsx"
       - "dashboard-deployer/components/deployer-console.tsx"
@@ -682,14 +683,14 @@ entries:
     docs:
       - "dashboard-deployer/README.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0107", "0151", "0159", "0203"]
-    terms: ["Deployment Dashboard", "Deploy Kind", "Commit Comparison", "Latest Main Commit", "Commits Behind Main"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0151", "0156", "0159", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    terms: ["Deployment Dashboard", "Deploy Kind", "Commit Comparison", "Latest Main Commit", "Commits Behind Main", "Waiting Checkpoint"]
     related: ["ui-deployment-components", "ui-deployment-api-routes"]
 
   - id: ui-deployment-api-routes
     name: Deployment Dashboard API routes
     kind: page-family
-    summary: "Same-origin route handlers under the Deployment Dashboard's `/api` that proxy status, deploy, retry and commit requests to the Deployment Backend."
+    summary: "Same-origin route handlers under the Deployment Dashboard's `/api` that proxy status, deploy, retry, explicit kind-scoped Refresh build/deployment status, and commit requests to the Deployment Backend."
     code:
       - "dashboard-deployer/app/api"
       - "dashboard-deployer/lib/control-plane.ts"
@@ -697,8 +698,8 @@ entries:
     docs:
       - "dashboard-deployer/README.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0100", "0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221"]
-    terms: ["Deployment Backend", "Factory Docs", "Commit Comparison"]
+    adrs: ["0099", "0100", "0111", "0112", "0151", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169"]
+    terms: ["Deployment Backend", "Factory Docs", "Commit Comparison", "Waiting Checkpoint"]
     related: ["ui-deployment-console-page"]
 
   - id: ui-deployment-shell
@@ -736,7 +737,7 @@ entries:
   - id: ui-deployment-components
     name: Deployment Dashboard components
     kind: component-family
-    summary: "The Deployment Dashboard's component library: the deployer console, the Commit Comparison panel, and the PWA install affordance and service-worker registration."
+    summary: "The Deployment Dashboard's component library: the deployer console with waiting-checkpoint and kind-scoped Refresh panels, the Commit Comparison panel, and the PWA install affordance and service-worker registration."
     code:
       - "dashboard-deployer/components"
     docs:

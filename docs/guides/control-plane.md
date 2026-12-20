@@ -79,6 +79,8 @@ modal-sandbox --remote --endpoint-url https://<factory-backend-url> \
   --name dev-box --no-cloudflare
 ```
 
+Deployment Dashboard and **Factory Settings → Deployment** show a durable `waiting` status and checkpoint for provider waits (GitHub image build, Vercel dashboard, or Factory Docs). Waiting jobs release claims, target locks, and reservations, are excluded from restart-interruption recovery, block only same-kind submissions until explicit Refresh, Retry, or supersede, and make zero automatic provider calls. Each Refresh routes only its requested kind/scope once: GitHub build Refresh uses the deployment worker's GitHub access, Vercel dashboard Refresh routes through the verified Factory Backend host API, and Factory Docs Refresh uses the docs worker's shared Vercel connection. Maintenance closes only after required images are available and verified. See [Deployment Backend](deployment-backend.md#waiting-checkpoints-and-explicit-refresh).
+
 With `APPS_BASE_DOMAIN` configured, `--remote` uses the Factory Backend endpoint `https://api.<APPS_BASE_DOMAIN>` (the host API). Contributor CLI callers can override it with `MODAL_SANDBOX_ENDPOINT_URL`; `--endpoint-url` takes precedence. The remote CLI run by the operator authenticates with the same `WEB_UI_USERNAME` / `WEB_UI_PASSWORD` as the dashboard. A Development Sandbox never receives that login; Project Record commands and Agent Feedback submissions use the launch-minted `FACTORY_API_TOKEN` instead. A repository launch's token carries `project-records` for that repository, and every launch's token carries `agent-feedback` for the Agent Feedback API that files GitHub issues.
 
 Cloudflare application ingress requires a configured tunnel token. The enabled flag or displayed hostname alone does not mean that a tunnel was initialized. T3 has its own Modal HTTPS endpoint; see [ingress](../architecture/ingress.md).
@@ -394,12 +396,15 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/dashboard/deploy` | Basic | Return latest dashboard self-deployment record and status |
 | `GET` | `/api/dashboard/deploy/{deploy_id}` | Basic | Poll status and logs for one dashboard self-deployment job |
 | `POST` | `/api/dashboard/deploy/{deploy_id}/retry` | Basic | Retry only the dashboard from a partial deployment’s pinned commit |
-| `GET` | `/api/deployment-stack` | Basic | Return the running Deployment Backend and Deployment Dashboard commits and fingerprints, target `main` commit, active and latest runs, and blocked reasons for **Factory Settings → Deployment** |
-| `POST` | `/api/deployment-stack/deploy` | Basic | Stage pinned files and start the fixed detached host-side Core Deployment Stack upgrade script using the saved Factory Host connection; requires no active deployment run |
+| `POST` | `/api/dashboard/deploy/{deploy_id}/refresh` | Basic | Queue one explicit kind-scoped Refresh build or deployment status continuation for a waiting dashboard job (`{action: build|deployment}`) |
+| `GET` | `/api/deployment-stack` | Basic | Return the running Deployment Backend and Deployment Dashboard commits and fingerprints, target `main` commit, active and latest runs (including waiting checkpoints), and blocked reasons for **Factory Settings → Deployment** |
+| `POST` | `/api/deployment-stack/deploy` | Basic | Stage pinned files and start the fixed detached host-side Core Deployment Stack upgrade script using the saved Factory Host connection; requires no active run, accepts `{supersede: true}` to replace a waiting run |
 | `POST` | `/api/deployment-stack/{run_id}/retry` | Basic | Retry only the Vercel Deployment Dashboard release of a partial Core Deployment Stack run |
-| `POST` | `/api/docs/deploy` | Basic | Queue async Zensical build and Vercel prebuilt deploy (`main`) to `docs.<APPS_BASE_DOMAIN>` |
+| `POST` | `/api/deployment-stack/{run_id}/refresh` | Basic | Queue one explicit kind-scoped Refresh build or deployment status continuation for a waiting Core Deployment Stack run (`{action: build|deployment}`) |
+| `POST` | `/api/docs/deploy` | Basic | Queue async Zensical build and Vercel prebuilt deploy (`main`) to `docs.<APPS_BASE_DOMAIN>`; accepts `{supersede: true}` for a waiting job |
 | `GET` | `/api/docs/deploy` | Basic | Return latest documentation deployment record and status |
 | `GET` | `/api/docs/deploy/{deploy_id}` | Basic | Poll status and logs for one documentation deployment job |
+| `POST` | `/api/docs/deploy/{deploy_id}/refresh` | Basic | Queue one explicit kind-scoped Refresh deployment status continuation for a waiting Factory Docs job (`{action: build|deployment}`) |
 | `POST` | `/launch` | Basic | Launch a sandbox from `core.LaunchRequest` configuration |
 | `POST` | `/snapshot` | Basic | Headless snapshot capture |
 | `GET` | `/api/model-fallback` | Basic | Read saved Model Fallback defaults; active enrollments retain their own sequence |

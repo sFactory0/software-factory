@@ -33,7 +33,7 @@ from sandbox.host_api import resolve_host_api_origin
 from sandbox.host_key import HostKeyError, explain_ssh_failure
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd, resolve_vps_ssh_config
 from ._configuration import configuration, snapshot_id, write_snapshot, load_snapshot
-from ._artifact_resolution import ensure_deployment_artifacts
+from ._artifact_resolution import prepare_deployment_artifacts
 from ._artifacts import core_factory_plan, plan_from_checkout
 from ._ghcr import ghcr_registry_env, resolve_ghcr_coordinates
 from . import _release_runtime
@@ -157,13 +157,15 @@ class DeploymentRuntime:
         self._plans[commit] = plan
         return plan
 
-    def ensure_images(self, commit: str, checkout_root: Path, plan=None) -> dict[str, str]:
+    def ensure_images(self, commit: str, checkout_root: Path, plan=None, *,
+                      checkpoint=None) -> dict[str, str]:
         if self._official:
             return _release_runtime.ensure_images(self, commit, checkout_root, plan)
         full_plan = plan or self._plans.get(commit) or self.plan_artifacts(commit, checkout_root)
         scoped = core_factory_plan(full_plan)
-        resolution = ensure_deployment_artifacts(
-            scoped, gh_token=self.values["GH_TOKEN"], env=self.values, log=self.log, stack="core-factory",
+        resolution = prepare_deployment_artifacts(
+            scoped, kind="dashboard", stack="core-factory", gh_token=self.values["GH_TOKEN"],
+            env=self.values, log=self.log, checkpoint=checkpoint,
         )
         self._resolutions[commit] = resolution
         self._image_vars[commit] = resolution["image_vars"]
@@ -410,7 +412,7 @@ class DeploymentRuntime:
             _release_runtime.record_applied(self, commit)
 
     def release_vercel_dashboards(self, commit: str, **kwargs):
-        """Submits and verifies the Vercel dashboards after the Factory Backend is verified."""
+        """Submits or refreshes the Vercel dashboards after the Factory Backend is verified."""
         from ._vercel_release import release_vercel_dashboards
 
         return release_vercel_dashboards(

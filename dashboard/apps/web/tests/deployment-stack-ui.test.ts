@@ -17,6 +17,7 @@ import SettingsPage from "@/app/settings/page";
 import {
   DEPLOYMENT_STACK_CONFIRM_BUTTON_ID,
   DEPLOYMENT_STACK_DEPLOY_BUTTON_ID,
+  DEPLOYMENT_STACK_REFRESH_BUTTON_ID,
   DEPLOYMENT_STACK_RETRY_BUTTON_ID,
   DeploymentStackPanel,
   DeploymentStackSection,
@@ -28,9 +29,40 @@ import {
   DEPLOYMENT_STACK_PATH,
   deployCoreDeploymentStack,
   loadDeploymentStack,
+  refreshDeploymentStackRun,
   retryDeploymentStackRun,
 } from "@/lib/deployment-stack";
 import { renderWithDashboard } from "./support/render";
+
+const checkpoint = (
+  patch: Partial<NonNullable<DeploymentStackRun["waiting_checkpoint"]>> = {},
+): NonNullable<DeploymentStackRun["waiting_checkpoint"]> => ({
+  wait_kind: "build",
+  kind: "deployer",
+  stack: "core-deployment",
+  commit: "1234567890abcdef1234567890abcdef12345678",
+  plan: {},
+  workflow_file: "images.yml",
+  workflow_run_id: 42,
+  workflow_run_url: "https://github.com/acme/repo/actions/runs/42",
+  workflow_dispatched_at: "2026-12-20T09:00:00Z",
+  workflow_ref: "main",
+  artifact_components: ["deployment-backend-api", "deployer-web"],
+  artifact_references: [],
+  deployment_ids: {},
+  deployment_commits: {},
+  deployment_states: {},
+  backend_verified: false,
+  host_verified: false,
+  compatibility_verified: false,
+  provider_state: "in_progress",
+  started_at: "2026-12-20T09:00:00Z",
+  updated_at: "2026-12-20T09:05:00Z",
+  last_refresh_at: "2026-12-20T09:06:00Z",
+  refresh_requested_at: null,
+  error: null,
+  ...patch,
+});
 
 const run = (patch: Partial<DeploymentStackRun> = {}): DeploymentStackRun => ({
   run_id: "run-1",
@@ -44,6 +76,7 @@ const run = (patch: Partial<DeploymentStackRun> = {}): DeploymentStackRun => ({
   updated_at: "2026-12-16T09:05:00Z",
   host_verified: true,
   vercel_verified: true,
+  waiting_checkpoint: null,
   ...patch,
 });
 
@@ -78,6 +111,7 @@ function panel(
     onConfirmDeploy: vi.fn(),
     onCancelDeploy: vi.fn(),
     onRetry: vi.fn(),
+    onRefresh: vi.fn(),
     onReload: vi.fn(),
     ...overrides,
   });
@@ -125,6 +159,11 @@ describe("Deployment Stack API contract", () => {
     expect(() =>
       DeploymentStackStatusSchema.parse(status({ latest_run: run({ status: "broken" as never }) })),
     ).toThrow();
+    expect(() =>
+      DeploymentStackStatusSchema.parse(status({
+        latest_run: run({ status: "waiting", waiting_checkpoint: null }),
+      })),
+    ).toThrow(/waiting_checkpoint/);
   });
 
   it("loads the status without caching, deploys, retries a partial run, and surfaces detail errors", async () => {
@@ -151,6 +190,28 @@ describe("Deployment Stack API contract", () => {
     expect(fetchMock).toHaveBeenLastCalledWith(
       `${DEPLOYMENT_STACK_PATH}/run%2F1/retry`,
       expect.objectContaining({ method: "POST", cache: "no-store" }),
+    );
+
+    reply(run({ status: "waiting", waiting_checkpoint: checkpoint() }));
+    const refreshed = await refreshDeploymentStackRun("run/1", "build");
+    expect(refreshed.waiting_checkpoint?.wait_kind).toBe("build");
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `${DEPLOYMENT_STACK_PATH}/run%2F1/refresh`,
+      expect.objectContaining({
+        method: "POST",
+        cache: "no-store",
+        body: JSON.stringify({ action: "build" }),
+      }),
+    );
+
+    reply(run({ status: "running" }));
+    await deployCoreDeploymentStack(true);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `${DEPLOYMENT_STACK_PATH}/deploy`,
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ supersede: true }),
+      }),
     );
 
     reply({ detail: "A saved Factory Host connection is required." }, 409);
@@ -272,6 +333,61 @@ describe("Deployment Stack panel", () => {
     expect(control(markup, DEPLOYMENT_STACK_RETRY_BUTTON_ID)).not.toContain('disabled=""');
     click(tree, DEPLOYMENT_STACK_RETRY_BUTTON_ID);
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("shows the waiting build checkpoint honestly and exposes Refresh build status", () => {
+    const waiting = run({
+      status: "waiting",
+      host_verified: false,
+      vercel_verified: false,
+      waiting_checkpoint: checkpoint(),
+    });
+    const onRefresh = vi.fn();
+    const tree = panel(status({ latest_run: waiting }), { onRefresh });
+    const markup = html(tree);
+    expect(markup).toContain('data-deployment-stack-state="waiting"');
+    expect(markup).toContain('data-deployment-stack-waiting-checkpoint="build"');
+    expect(markup).toContain("Waiting for GitHub image build");
+    expect(markup).toContain("No automatic provider polling");
+    expect(markup).toContain("1234567890abcdef1234567890abcdef12345678");
+    expect(markup).toContain("#42");
+    expect(markup).toContain("in_progress");
+    expect(markup).toContain("deployment-backend-api, deployer-web");
+    expect(markup).toContain("Refresh build status");
+    expect(control(markup, DEPLOYMENT_STACK_REFRESH_BUTTON_ID)).not.toContain('disabled=""');
+    click(tree, DEPLOYMENT_STACK_REFRESH_BUTTON_ID);
+    expect(onRefresh).toHaveBeenCalledOnce();
+    // The deploy button stays available for an explicit supersede via confirmation.
+    expect(control(markup, DEPLOYMENT_STACK_DEPLOY_BUTTON_ID)).not.toContain('disabled=""');
+  });
+
+  it("shows a waiting deployment checkpoint with Refresh deployment status and pending/error states", () => {
+    const waiting = run({
+      status: "waiting",
+      host_verified: true,
+      vercel_verified: false,
+      waiting_checkpoint: checkpoint({
+        wait_kind: "deployment",
+        workflow_run_id: null,
+        deployment_ids: { deployer: "dpl-deployer-1" },
+        deployment_states: { deployer: "BUILDING" },
+        provider_state: "BUILDING",
+        error: "Vercel refresh failed",
+      }),
+    });
+    const markup = html(panel(status({ latest_run: waiting })));
+    expect(markup).toContain('data-deployment-stack-waiting-checkpoint="deployment"');
+    expect(markup).toContain("Waiting for Vercel Deployment Dashboard");
+    expect(markup).toContain("deployer: dpl-deployer-1");
+    expect(markup).toContain("Refresh deployment status");
+    expect(markup).toContain("Vercel refresh failed");
+
+    const refreshing = html(panel(status({ latest_run: waiting }), { action: "refresh" }));
+    expect(control(refreshing, DEPLOYMENT_STACK_REFRESH_BUTTON_ID)).toContain('disabled=""');
+    expect(refreshing).toContain("Refreshing…");
+
+    const confirming = html(panel(status({ latest_run: waiting }), { confirming: true }));
+    expect(confirming).toContain("supersedes the waiting run");
   });
 
   it("shows server error detail and retries a failed initial load", () => {

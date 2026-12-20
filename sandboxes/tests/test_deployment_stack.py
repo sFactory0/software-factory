@@ -179,8 +179,9 @@ def test_retry_refuses_a_run_that_is_not_partial(tmp_path):
         service.retry(started.run_id)
 
 
-def test_default_vercel_release_only_targets_the_deployment_dashboard_kind():
+def test_default_vercel_release_submits_once_then_explicit_refresh_verifies():
     from sandbox.deployment_stack._service import _default_vercel_release
+    from sandbox.deployments._progress import WaitingCheckpoint, _now_iso
 
     calls = []
     logs = []
@@ -188,18 +189,110 @@ def test_default_vercel_release_only_targets_the_deployment_dashboard_kind():
     class FakeDashboards:
         def deploy(self, commit, kinds=None, input_fingerprints=None):
             calls.append(("deploy", commit, tuple(kinds or ()), input_fingerprints))
-            return {"data": {"deployments": {"deployer": {"state": "BUILDING"}}}}
+            return {"data": {
+                "commit": commit,
+                "deployments": {"deployer": {"id": "dpl-1", "state": "BUILDING", "verified": False}},
+                "deployment_commits": {"deployer": commit},
+            }}
 
         def refresh(self, kinds=None):
             calls.append(("refresh", tuple(kinds or ())))
-            return {"data": {"deployments": {"deployer": {"state": "READY", "verified": True}}}}
+            return {"data": {
+                "commit": COMMIT,
+                "deployments": {"deployer": {"id": "dpl-1", "state": "READY", "verified": True}},
+                "deployment_commits": {"deployer": COMMIT},
+            }}
 
     marker = {"deployer": "d" * 64}
-    result = _default_vercel_release(lambda: FakeDashboards(), COMMIT, logs.append, input_fingerprints=marker)
+    submitted = _default_vercel_release(
+        lambda: FakeDashboards(), COMMIT, logs.append, input_fingerprints=marker,
+    )
+    assert submitted["status"] == "waiting"
+    checkpoint = submitted["checkpoint"]
+    assert isinstance(checkpoint, WaitingCheckpoint)
+    assert checkpoint.wait_kind == "deployment"
+    assert checkpoint.kind == "deployer"
+    assert checkpoint.deployment_ids == {"deployer": "dpl-1"}
+    assert calls == [("deploy", COMMIT, ("deployer",), marker)]
 
-    assert result == {"verified": True}
+    refreshed = _default_vercel_release(
+        lambda: FakeDashboards(), COMMIT, logs.append, input_fingerprints=marker,
+        checkpoint=checkpoint.touched(refresh_requested_at=_now_iso()),
+    )
+    assert refreshed == {"verified": True}
     assert calls == [("deploy", COMMIT, ("deployer",), marker), ("refresh", ("deployer",))]
     assert any("verified" in line for line in logs)
+
+
+def test_waiting_build_run_refreshes_once_and_continues_host_and_vercel(tmp_path):
+    from sandbox.deployments._progress import WaitingCheckpoint, WaitingForProvider
+
+    checkpoint = WaitingCheckpoint.create(
+        wait_kind="build", kind="deployer", stack="core-deployment", commit=COMMIT,
+        plan={"components": {"deployer-web": {"reference": "ghcr.io/acme/software-factory-deployer-web:input-abc"}}},
+        workflow_file="images.yml", workflow_dispatched_at="2026-12-20T00:00:00Z",
+        artifact_components=["deployer-web"],
+    )
+    calls = []
+
+    class Handle:
+        def poll(self):
+            return {"STATUS": "ready", "LABEL": "Host live", "HOST_VERIFIED": "true"}
+
+        def log_tail(self):
+            return []
+
+    class Host:
+        def __init__(self):
+            self.started = []
+
+        def start(self, run_id, commit, log=None, *, checkpoint=None):
+            self.started.append((run_id, commit, checkpoint))
+            if checkpoint is None:
+                raise WaitingForProvider(checkpoint_value, "build requested")
+            return Handle()
+
+    checkpoint_value = checkpoint
+    host = Host()
+    deployment_wait = WaitingCheckpoint.create(
+        wait_kind="deployment", kind="deployer", stack="core-deployment", commit=COMMIT,
+        plan={"input_fingerprints": {"deployer": "d" * 64}},
+        deployment_ids={"deployer": "dpl-1"}, deployment_states={"deployer": "BUILDING"},
+        provider_state="BUILDING", host_verified=True,
+    )
+    outcomes = iter([
+        {"status": "waiting", "checkpoint": deployment_wait},
+        {"verified": True},
+    ])
+
+    def release(commit, log, input_fingerprints=None, **kwargs):
+        calls.append((commit, kwargs.get("checkpoint")))
+        return next(outcomes)
+
+    service = DeploymentStackService(
+        _store(tmp_path), host_factory=lambda _log: host,
+        probe=lambda: {"running_backend_commit": OLD, "running_backend_fingerprint": "e" * 64,
+                       "running_dashboard_commit": OLD, "running_dashboard_fingerprint": "f" * 64},
+        resolve_main=lambda: COMMIT, vercel_release=release,
+        available=lambda: True, configured=lambda: True,
+        start_thread=lambda fn: fn(), poll_interval=0,
+    )
+    started = service.start()
+    waiting = service.status().latest_run
+    assert waiting.status == "waiting"
+    assert waiting.waiting_checkpoint is not None
+    assert waiting.waiting_checkpoint.wait_kind == "build"
+
+    with pytest.raises(DeploymentStackConflict, match="waiting"):
+        service.start()
+    refreshed = service.refresh(started.run_id, "build")
+    assert refreshed.waiting_checkpoint is not None
+    # Refresh returned to waiting for deployment after one build check, host upgrade, and Vercel submit.
+    after_build = service.status().latest_run
+    assert after_build.status == "waiting"
+    assert after_build.waiting_checkpoint.wait_kind == "deployment"
+    assert host.started[-1][2] is not None
+    assert len(calls) == 1
 
 
 def test_host_execution_marker_is_persisted_and_passed_to_the_deployer_release(tmp_path):

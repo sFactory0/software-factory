@@ -14,6 +14,7 @@ from ._store import DeploymentStore
 from ._execution import bound_environment
 from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.deployments._configuration import load_snapshot
+from sandbox.deployments._progress import ProviderWaitFailed, WaitingForProvider
 from sandbox.deployments._runtime import DeploymentRuntime
 from sandbox.deployments._source import validate_commit
 from sandbox.deployments._kinds import DEPLOY_KINDS
@@ -178,12 +179,43 @@ def recover(kind: str, deploy_id: str, outcome: str, *, store=None):
                 owner = runtime.maintenance_status().get("owner")
                 if owner not in (None, deploy_id):
                     raise RuntimeError("Another deployment owns Factory Backend maintenance.")
-            resolved = {
-                "dashboard": _recover_dashboard,
-                "resources": _recover_resources,
-                "docs": _recover_docs,
-                "staging": _recover_staging,
-            }[kind](record, values, outcome)
+            try:
+                resolved = {
+                    "dashboard": _recover_dashboard,
+                    "resources": _recover_resources,
+                    "docs": _recover_docs,
+                    "staging": _recover_staging,
+                }[kind](record, values, outcome)
+            except WaitingForProvider as waiting:
+                if kind == "dashboard":
+                    owner = runtime.maintenance_status().get("owner")
+                    if owner not in (None, deploy_id):
+                        raise RuntimeError("Another deployment owns Factory Backend maintenance.")
+                    if owner == deploy_id:
+                        runtime.open_maintenance(deploy_id)
+                checkpoint = waiting.checkpoint.touched(backend_verified=kind == "dashboard", host_verified=True)
+                fields = {"backend_verified": True} if kind == "dashboard" else {}
+                return database.resolve_recovery(
+                    kind, deploy_id, outcome="finalized", status="waiting",
+                    release_admission=kind == "dashboard",
+                    error=None, waiting_checkpoint=checkpoint.model_dump(),
+                    append_logs=[f"Target health and checkpoint verified; {waiting.message}"],
+                    **fields,
+                )
+            except ProviderWaitFailed as failed:
+                if kind == "dashboard":
+                    owner = runtime.maintenance_status().get("owner")
+                    if owner not in (None, deploy_id):
+                        raise RuntimeError("Another deployment owns Factory Backend maintenance.")
+                    if owner == deploy_id:
+                        runtime.open_maintenance(deploy_id)
+                return database.resolve_recovery(
+                    kind, deploy_id, outcome="failed", status="partial" if kind == "dashboard" else "failed",
+                    release_admission=kind == "dashboard",
+                    error=str(failed), waiting_checkpoint=failed.checkpoint.model_dump(),
+                    append_logs=[f"Provider wait failed after recovery verification: {failed}"],
+                    **({"backend_verified": True} if kind == "dashboard" else {}),
+                )
             if kind == "dashboard":
                 owner = runtime.maintenance_status().get("owner")
                 if owner not in (None, deploy_id):
