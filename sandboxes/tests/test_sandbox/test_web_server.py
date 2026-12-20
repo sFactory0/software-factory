@@ -283,7 +283,7 @@ class TestCliRemoteClient(unittest.TestCase):
         self.assertGreater(REMOTE_LAUNCH_TIMEOUT_SECS, REMOTE_REQUEST_TIMEOUT_SECS)
 
     @patch.dict("os.environ", AUTH_ENV)
-    @patch("sandbox.main.print_access_info")
+    @patch("sandbox.formatting.print_access_info")
     @patch("sandbox.main.run_remote_request")
     def test_remote_launch_and_snapshot_delegation(self, mock_request, mock_print):
         mock_request.return_value = {

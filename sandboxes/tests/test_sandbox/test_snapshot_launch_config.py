@@ -286,7 +286,7 @@ class TestRetainedLaunchConfiguration(unittest.TestCase):
                 run_sandbox_launch(args_conflict, parser=parser)
             self.assertEqual(cli_err.exception.code, 2)
 
-            with patch("sandbox.main.run_remote_request", return_value={"sandbox_id": "sb-r", "app_name": "a", "sandbox_name": "n"}) as mock_req, patch("sandbox.main.print_access_info"):
+            with patch("sandbox.main.run_remote_request", return_value={"sandbox_id": "sb-r", "app_name": "a", "sandbox_name": "n"}) as mock_req, patch("sandbox.formatting.print_access_info"):
                 args_omitted = parser.parse_args(["--remote", "--endpoint-url", "https://cp.test", "--from-snapshot", "im-fixed", "--name", "r", "--no-ssh-config"])
                 run_sandbox_launch(args_omitted, parser=parser)
                 self.assertEqual(mock_req.call_args.args[2], {"from_snapshot": "im-fixed", "name": "r"})
@@ -326,7 +326,7 @@ class TestRetainedLaunchConfiguration(unittest.TestCase):
         err = io.StringIO()
         with (
             patch("sandbox.main.launch_sandbox", return_value=(MagicMock(), _mock_response("sb-cli-q10"))),
-            patch("sandbox.main.print_access_info"),
+            patch("sandbox.formatting.print_access_info"),
             patch.object(type(self.store), "record_sandbox_features", side_effect=RuntimeError("sqlite locked")),
             contextlib.redirect_stderr(err),
         ):
