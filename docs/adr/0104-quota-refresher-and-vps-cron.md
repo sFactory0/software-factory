@@ -1,6 +1,6 @@
 # Quota Refresher and VPS Cron
 
-**Status**: Accepted (amends [ADR 0077](0077-codex-provider-and-persistent-credential-profiles.md) and extends [ADR 0094](0094-serialized-factory-state-authority.md)). **Amended by**: [ADR 0127](0127-configurable-quota-refresher-settings.md) and [ADR 0131](0131-local-factory.md) — the fixed cadence and the `quota-cron` sidecar were retired.
+**Status**: Accepted (amends [ADR 0077](0077-codex-provider-and-persistent-credential-profiles.md) and extends the retired serialized state authority record (formerly ADR 0094)). **Amended by**: [ADR 0127](0127-configurable-quota-refresher-settings.md) and [ADR 0131](0131-local-factory.md) — the fixed cadence and the `quota-cron` sidecar were retired.
 
 The Factory Dashboard gains a Quota Refresher that starts eligible unused provider windows with a minimal dummy request. The persistent VPS runs a `quota-cron` Compose sidecar at minute 00/30 and calls the existing Basic-authenticated Hosted Sandbox Control Plane. We chose the VPS scheduler over `modal.Cron` to keep scheduling on the existing always-on host, while provider secrets and execution remain on Modal. A dedicated Modal worker installs pinned provider CLIs, uses no Development Sandbox, and does not mount the factory-state volume. The Factory State Authority owns run claims, observations, errors, pause state, ping attempts, and a rolling 72-hour run history (served in pages of 20 records).
 

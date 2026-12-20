@@ -44,7 +44,7 @@ class TestCodeStandards(unittest.TestCase):
 
         if violations:
             msg = (
-                f"Universal File Line Budget violation (ADR 0057 / AGENTS.md):\n"
+                f"Universal File Line Budget violation (ADR 0026 / ADR 0027 / AGENTS.md):\n"
                 f"The following {len(violations)} file(s) exceed the {MAX_PHYSICAL_LINES}-line limit:\n"
             )
             for file_path, lines in violations:

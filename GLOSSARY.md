@@ -38,7 +38,7 @@ The deployment machinery the Factory uses to deploy the Core Factory Stack and o
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
 
 **Official Release Channel**:
-The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public images by `sha256` digest: ten GHCR stack images and both Docker Hub environment variants. The 12-image manifest and CI list remain unchanged after host-fallback retirement: `dashboard-web` stays for Staging and Installed Local Factory, and `deployer-web` publication remains a separate future decision. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 9 required public images by `sha256` digest: seven GHCR stack images and both Docker Hub environment variants. The 9-image manifest and CI list retain `dashboard-web` for Staging and Installed Local Factory, and `deployer-web` publication remains a separate future decision. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
 _Avoid_: latest build, release branch, self-built release
 
 **Consumer Deployment Mode**:

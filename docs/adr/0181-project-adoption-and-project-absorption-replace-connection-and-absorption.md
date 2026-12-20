@@ -14,7 +14,7 @@ The glossary kept **Project Connection** (registration, no code change) separate
 6. **Project Absorption names the direction.** The old **Absorption** and **Absorption Proposal** become **Project Absorption** and **Project Absorption Proposal**, and the definitions say the practice flows from the project to the factory, never the project or its code.
 7. **The skill is renamed.** `connect-project` becomes `adopt-project`. No other skill is tied to these terms.
 8. **Existing CLI, dashboard and API names stay.** `modal-sandbox projects connect`, the Connect step, and the `connected` field of `detect --json` keep their names, as existing UI/API terminology rather than glossary terms.
-9. **Accepted ADRs keep their historical wording.** The glossary, `VISION.md`, the readme, the guides and the current skill use the new terms; ADRs 0102 and 0138 are amended by this one, not rewritten.
+9. **Accepted ADRs keep their historical wording.** The glossary, `VISION.md`, the readme, the guides and the current skill use the new terms; the retired inventory record (formerly 0102) and ADR 0138 are amended by this one, not rewritten.
 
 ## Considered Options
 

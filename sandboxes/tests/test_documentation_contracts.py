@@ -375,6 +375,19 @@ def test_all_adrs_are_indexed_and_in_nav():
     assert not missing_from_nav, f"ADRs missing from mkdocs.yml nav: {missing_from_nav}"
 
 
+def test_resource_plane_agent_docs_match_root_shared_templates():
+    root_agents = ROOT / "docs/agents"
+    local_agents = ROOT / "resource-plane/docs/agents"
+    for name in ("domain.md", "issue-tracker.md", "triage-labels.md"):
+        assert (local_agents / name).read_text() == (root_agents / name).read_text(), (
+            f"resource-plane/docs/agents/{name} drifted from docs/agents/{name}"
+        )
+    for name in ("downloads.md", "pending-work.md"):
+        assert not (local_agents / name).exists(), (
+            f"resource-plane/docs/agents/{name} duplicates a root-only agent template"
+        )
+
+
 def test_control_plane_api_routes_match_openapi():
     openapi_routes = {
         (method.upper(), path)

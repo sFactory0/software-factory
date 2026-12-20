@@ -1,6 +1,6 @@
 # Consolidate Control Plane, Vault, Configuration, and Presentation Seams
 
-**Status**: Accepted (Amends [ADR 0040](0040-hosted-sandbox-control-plane-function.md), [ADR 0041](0041-automatic-ssh-config-registration-for-sandboxes.md), [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md), [ADR 0078](0078-create-db-cli-for-db-host-postgres-connections.md), and [ADR 0079](0079-create-s3-cli-for-db-host-s3-object-storage.md)).
+**Status**: Accepted (Amends the retired hosted sandbox control-plane record (formerly ADR 0040), [ADR 0041](0041-automatic-ssh-config-registration-for-sandboxes.md), [ADR 0057](0057-central-env-store-and-host-side-secret-injection.md), [ADR 0078](0078-create-db-cli-for-db-host-postgres-connections.md), and [ADR 0079](0079-create-s3-cli-for-db-host-s3-object-storage.md)).
 
 ## Context
 

@@ -1,6 +1,6 @@
 # Unify Control Plane Basic Authentication and Retire Antigravity Project ID
 
-**Status**: Accepted (Amends [ADR 0040](0040-hosted-sandbox-control-plane-function.md), [ADR 0046](0046-retire-local-web-ui-and-enforce-basic-auth.md), [ADR 0048](0048-antigravity-acp-credential-preservation-in-filesystem-snapshots.md), and [ADR 0049](0049-launch-fresh-sandboxes-from-web-control-plane.md))
+**Status**: Accepted (Amends the retired hosted sandbox control-plane record (formerly ADR 0040), [ADR 0046](0046-retire-local-web-ui-and-enforce-basic-auth.md), [ADR 0048](0048-antigravity-acp-credential-preservation-in-filesystem-snapshots.md), and [ADR 0049](0049-launch-fresh-sandboxes-from-web-control-plane.md))
 
 We unify control plane authentication under standard HTTP Basic Authentication (`WEB_UI_USERNAME` and `WEB_UI_PASSWORD`) across both web UI and headless REST API routes (`/launch`, `/snapshot`), retiring `MODAL_SANDBOX_AUTH_TOKEN`. In addition, we retire `ANTIGRAVITY_PROJECT_ID` across configuration and container provisioning to align exclusively with subscription-based Antigravity credentials.
 

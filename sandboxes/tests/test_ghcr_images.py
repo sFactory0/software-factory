@@ -150,7 +150,7 @@ def test_ensure_stack_images_dispatches_workflow_when_missing_and_waits_for_comp
         for service in compose["services"].values()
     }
     required_image_vars.add("T3_HOST_IMAGE")
-    # The 12-image Official Release/CI contract keeps dashboard-web for Staging and Local Factory.
+    # The 9-image Official Release/CI contract keeps dashboard-web for Staging and Local Factory.
     required_image_vars.add("DASHBOARD_WEB_IMAGE")
     assert set(imgs) == required_image_vars
 

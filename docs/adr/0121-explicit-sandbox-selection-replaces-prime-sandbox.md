@@ -1,6 +1,6 @@
 # Explicit Sandbox Selection Replaces Prime Sandbox
 
-**Status**: Accepted (Replaces the retired Prime Sandbox mechanism; amends [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md), [ADR 0094](0094-serialized-factory-state-authority.md), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md), [ADR 0114](0114-factory-dashboard-t3-connect.md), and [ADR 0119](0119-dashboard-domain-modules.md)).
+**Status**: Accepted (Replaces the retired Prime Sandbox mechanism; amends [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md), the retired serialized state authority record (formerly ADR 0094), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md), [ADR 0114](0114-factory-dashboard-t3-connect.md), and [ADR 0119](0119-dashboard-domain-modules.md)).
 
 The Builder no longer matches a hidden compatibility key to a lazily booted Prime Sandbox. The operator picks the Development Sandbox that hosts a Builder Workspace: any running sandbox whose recorded Sandbox Features cover what the Builder currently has selected, or "Launch new sandbox". The Prime Sandbox concept is retired.
 

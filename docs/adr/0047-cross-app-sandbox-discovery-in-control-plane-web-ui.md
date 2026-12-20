@@ -1,6 +1,6 @@
 # Cross-App Sandbox Discovery and Environment-Wide Listing in Control Plane Web UI
 
-**Status**: Accepted (Amends [ADR 0029](0029-constant-modal-app-and-named-sandboxes.md), [ADR 0040](0040-hosted-sandbox-control-plane-function.md), and [ADR 0045](0045-sandbox-runner-web-ui-and-snapshot-registry.md))
+**Status**: Accepted (Amends [ADR 0029](0029-constant-modal-app-and-named-sandboxes.md), the retired hosted sandbox control-plane record (formerly ADR 0040), and [ADR 0045](0045-sandbox-runner-web-ui-and-snapshot-registry.md))
 
 We transition the Modal Sandbox Runner Control Plane Web UI (`sandbox/web.py` and `sandbox/static/index.html`) from repository-scoped sandbox filtering (`target_app = "software-factory"`) to environment-wide discovery (`all_apps=True`). We enrich sandbox lifecycle inspection (`sandbox/lifecycle.py`) to resolve logical Modal App names across both freshly provisioned and snapshot-restored sandboxes.
 

@@ -1,6 +1,12 @@
 # Optional Secret and Standalone Sandbox Launch
 
+**Status**: Accepted. **Amended by**: [ADR 0063](0063-replace-secret-flag-with-repo-flag-in-sandbox-runner.md) — the repository flag is `-r`/`--repo`; the standalone `--name` requirement survives.
+
 Previously, passing `-s` / `--secret` was mandatory for all standard sandbox launches in `sandbox/main.py` (ADR 0003), coupling sandbox provisioning directly to repository cloning and SOPS secret decryption. When resuming from snapshots (ADR 0024), `--secret` was made optional by requiring `--name`. We decided to make `-s` / `--secret` optional for all sandbox launches, enabling Standalone Sandboxes provisioned without target repository fetch. When launched without `--secret`, `--name <app-name>` is mandatory, repository-specific flags (`--github-branch` and `--testing`) are rejected, and `shared/startup.sh` sets the workspace at `/root/<name>`, initializing an empty Git repository with a default `.gitignore` and an initial commit.
+
+## Amendment
+
+[ADR 0063](0063-replace-secret-flag-with-repo-flag-in-sandbox-runner.md) replaced `-s` / `--secret` with `-r` / `--repo` and retired legacy secret staging. The standalone launch path and its required `--name <app-name>` remain as decided here.
 
 ## Considered Options
 

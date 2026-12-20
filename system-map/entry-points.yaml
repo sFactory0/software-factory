@@ -48,7 +48,7 @@ entries:
     summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory; hosted on Vercel at the deploy subdomain. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Deployment Dashboard", "Core Factory Stack", "Core Deployment Stack"]
     related: ["deployment-dashboard-web", "deployment-dashboard-bff", "deployment-dashboard-webmcp"]
 
@@ -79,7 +79,7 @@ entries:
     summary: "Command-line interface for launching and managing Development Sandboxes, with infra, deployment, openshell, workstation, projects, host, doctor, state, t3-usage, and onboard command groups, run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host."
     code: ["sandboxes/sandbox/main.py", "sandboxes/sandbox/cli.py", "sandboxes/sandbox/onboarding/", "sandboxes/sandbox/release_channel/"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0013", "0098", "0099", "0150", "0218", "0219", "0221", "0225", "0226"]
+    adrs: ["0013", "0098", "0099", "0150", "0184", "0212", "0218", "0219", "0221", "0225", "0226"]
     terms: ["Modal Sandbox CLI", "Official Release Onboarding Wizard", "Consumer Deployment Mode"]
     commands: ["modal-sandbox"]
 
@@ -301,7 +301,7 @@ entries:
     summary: "Same-origin Next.js route handlers behind Basic Auth middleware that forward deploy, status, retry, explicit kind-scoped Refresh build/deployment status, and commit-comparison requests to the Deployment Backend; the console deploys the Core Factory Stack and shows durable waiting checkpoints."
     code: ["dashboard-deployer/app/api", "dashboard-deployer/lib/control-plane.ts", "dashboard-deployer/middleware.ts"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Deployment Dashboard", "Core Factory Stack", "Waiting Checkpoint"]
     related: ["deployment-dashboard-web", "deployment-backend-api"]
 
@@ -409,7 +409,7 @@ entries:
     summary: "`t3 serve` on port 3775, started by the services stage of the sandbox startup in every new Development Sandbox."
     code: ["sandboxes/shared/startup.d/services/20-t3-server.sh", "sandboxes/shared/t3-wrapper.sh"]
     docs: ["docs/architecture/ingress.md", "docs/architecture/runtimes.md"]
-    adrs: ["0025", "0075", "0152", "0156", "0168", "0225", "0226"]
+    adrs: ["0025", "0075", "0152", "0156", "0168", "0169", "0225", "0226"]
     terms: ["T3 Code Server", "Pairing URL"]
 
   - id: t3-usage-sync
@@ -667,7 +667,7 @@ entries:
     summary: "Next.js 16 and React 19 deployment console hosted on Vercel at the deploy subdomain as part of the Core Deployment Stack; installs as a standalone PWA with an offline-only service worker."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Deployment Dashboard", "Core Deployment Stack"]
     related: ["deployment-dashboard", "deployment-dashboard-bff"]
 

@@ -1,8 +1,12 @@
 # ADR 0099: Standalone Dashboard Deployer and Staging Dashboard Removal
 
-**Status**: Accepted (Amends [ADR 0098](0098-simplified-infra-cli-and-isolated-dashboard-deploys.md)).
+**Status**: Accepted (Amends [ADR 0098](0098-simplified-infra-cli-and-isolated-dashboard-deploys.md)). **Amended by**: [ADR 0184](0184-a-staging-factory-runs-beside-the-live-factory.md) — the dashboard staging copy stays retired; the whole Staging Factory runs at `staging.<APPS_BASE_DOMAIN>`.
 
 We retire the staging **Sandbox Web Dashboard** stack (`/opt/sandbox-dashboard-staging`, `https://dashboard.<APPS_BASE_DOMAIN>`, `modal-sandbox infra dashboard --subdomain`, and the in-dashboard header deploy buttons) and introduce **Dashboard Deployer** (`dashboard-deployer/`), a standalone Next.js 16 + React 19 deployment console hosted on the VPS at `/opt/dashboard-deployer` (`https://deploy.<APPS_BASE_DOMAIN>`).
+
+## Amendment
+
+[ADR 0184](0184-a-staging-factory-runs-beside-the-live-factory.md) keeps the dashboard staging copy retired; the whole Staging Factory runs at `staging.<APPS_BASE_DOMAIN>`.
 
 ## Context
 

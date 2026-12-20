@@ -1,6 +1,6 @@
 # Consolidate Filesystem Snapshot Lifecycle into Deep Snapshot Module
 
-**Status**: Accepted (Amends [ADR 0024](0024-filesystem-snapshots-in-unified-sandbox-runner.md) and [ADR 0040](0040-hosted-sandbox-control-plane-function.md))
+**Status**: Accepted (Amends [ADR 0024](0024-filesystem-snapshots-in-unified-sandbox-runner.md) and the retired hosted sandbox control-plane record (formerly ADR 0040))
 
 We consolidate filesystem buffer flushing, VM detection, Modal filesystem capture, persistent catalog indexing, and optional container termination into a single deep module `sandbox/snapshots.py` (`capture_sandbox_snapshot()`), returning an encapsulated `SnapshotResult` domain model and resolving an active defect where CLI snapshot invocations bypassed persistent registry recording.
 
