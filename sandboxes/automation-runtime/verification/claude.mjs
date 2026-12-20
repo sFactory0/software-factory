@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import readline from "node:readline";
 import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
 if (process.argv.includes("--version")) {
   console.log("2.1.332 (Claude Code)"); process.exit(0);
 }
@@ -34,6 +35,9 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     throw new Error("Claude lost the primary attempt's edit");
   }
   fs.appendFileSync(destination, "claude-continued-after-quota\n");
+  execFileSync("git", ["-C", "/workspace", "add", "automation-proof.txt"], { stdio: "ignore" });
+  execFileSync("git", ["-C", "/workspace", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+    "commit", "-qm", "Claude verification edit"], { stdio: "ignore" });
   emit({ type: "system", subtype: "init", session_id: session, uuid: crypto.randomUUID(),
     cwd: process.cwd(), tools: [], mcp_servers: [], model: "claude-haiku-5-5",
     permissionMode: "default", slash_commands: [], apiKeySource: "fixture", output_style: "default" });

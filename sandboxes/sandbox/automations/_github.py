@@ -15,6 +15,7 @@ from urllib.parse import quote
 
 from sandbox.github import GitHubClient, GitHubError, HttpxTransport
 
+from ._bundle import BundleError, refuse_credential_paths, validate_artifact
 from ._comments import AutomationComments
 from ._graph import build_issue_graph, repository_from_url
 from ._issue_actions import IssueActionMixin
@@ -329,8 +330,8 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
         repo, _ = self._repo(task)
         return self._reconcile_run_pr(repo, task.id, run.publication_id or run.id, run.issue)
 
-    def prepare_publication(self, run, bundle_path, base_commit, summary, verification, *, guard=lambda: None) -> dict[str, Any]:
-        """Import agent commit objects into a fresh trusted checkout, then publish safely."""
+    def prepare_publication(self, run, artifact, base_commit, summary, verification, *, guard=lambda: None) -> dict[str, Any]:
+        """Validate the host-side bundle artifact, import its commits, then publish safely."""
         task = self.automation_store.get_run_snapshot(run.id)
         if task is None:
             return {"state": "needs_verification", "error": _SAFE_ERROR}
@@ -351,6 +352,7 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
             if prior and prior.get("state") in {"pr_intent", "needs_verification"}:
                 # A missing match never proves a previous POST was rejected remotely.
                 return {"state": "needs_verification", "error": _SAFE_ERROR}
+            validate_artifact(artifact, run, base_commit)
             if run.issue is not None:
                 current_issue = self.issue_snapshot(
                     task,
@@ -370,10 +372,20 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
                 trusted = root / "repo"
                 remote = f"https://github.com/{repo}.git"
                 self._git_run(["git", "-c", "core.hooksPath=/dev/null", "clone", "--no-checkout", "--", remote, str(trusted)], token=token)
-                self._git_run(["git", "-C", str(trusted), "-c", "core.hooksPath=/dev/null", "fetch", "--no-tags", str(Path(bundle_path).resolve()), "HEAD"], token=token)
+                self._git_run(["git", "-C", str(trusted), "-c", "core.hooksPath=/dev/null", "fetch", "--no-tags", "origin", base_commit], token=token)
+                self._git_run(["git", "-C", str(trusted), "-c", "core.hooksPath=/dev/null", "fetch", "--no-tags", str(Path(artifact.path).resolve()), "HEAD"], token=token)
                 candidate = self._git_run(["git", "-C", str(trusted), "rev-parse", "FETCH_HEAD^{commit}"], token=token)
                 if not re.fullmatch(r"[0-9a-f]{40,64}", base_commit) or not re.fullmatch(r"[0-9a-f]{40,64}", candidate):
                     raise ValueError("Invalid publication commit")
+                if candidate != artifact.head_commit:
+                    raise BundleError("Automation bundle HEAD does not match this publication")
+                self._git_run(["git", "-C", str(trusted), "merge-base", "--is-ancestor", base_commit, candidate], token=token)
+                changed = self._git_run(["git", "-C", str(trusted), "-c", "core.hooksPath=/dev/null", "diff", "--name-only",
+                                         "--no-renames", base_commit, candidate], token=token)
+                paths = [line for line in changed.splitlines() if line]
+                if not paths:
+                    return {"state": "no_change"}
+                refuse_credential_paths(paths)
                 patch = self._git_run(["git", "-C", str(trusted), "diff", "--no-ext-diff", "--no-textconv",
                                        "--binary", base_commit, candidate], token=token)
                 fingerprint = hashlib.sha256((task.id + ":" + patch).encode()).hexdigest()
@@ -382,8 +394,6 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
                     self.automation_store.receipt(operation_id, "needs_decision", branch=branch, commit_sha=candidate,
                                                   pr_url=previous.get("pr_url"), detail="previously closed change")
                     return {"state": "previously_closed", "pr_url": previous.get("pr_url")}
-                self._git_run(["git", "-C", str(trusted), "fetch", "origin", base_commit], token=token)
-                self._git_run(["git", "-C", str(trusted), "merge-base", "--is-ancestor", base_commit, candidate], token=token)
                 self._git_run(["git", "-C", str(trusted), "-c", "core.hooksPath=/dev/null", "checkout", "-B", branch, candidate], token=token)
                 pushed_phase = True
                 self.automation_store.receipt(operation_id, "push_intent", branch=branch, commit_sha=candidate, detail="push")
@@ -425,6 +435,11 @@ class AutomationGitHub(AutomationComments, IssueActionMixin):
                 self.automation_store.record_proposal(repo, f"issue:{run.issue.number}" if run.issue else f"task:{task.id}", "open", pr_url)
                 self.automation_store.record_proposal(repo, f"change:{fingerprint}", "open", pr_url)
                 return {"state": "published", "pr_url": pr_url, "branch": branch, "commit_sha": candidate}
+        except BundleError as exc:
+            if not pushed_phase:
+                return {"state": "failed", "error": str(exc)}
+            self.automation_store.receipt(operation_id, "needs_verification", detail="publication failed or uncertain")
+            return {"state": "needs_verification", "error": _SAFE_ERROR}
         except Exception:
             if not pushed_phase:
                 return {"state": "failed", "error": "Trusted publication preparation failed before touching GitHub"}

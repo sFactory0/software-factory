@@ -2,6 +2,7 @@
 // Offline Antigravity ACP fixture; the synthetic API key is never sent anywhere.
 import fs from "node:fs";
 import readline from "node:readline";
+import { execFileSync } from "node:child_process";
 if (process.argv.includes("--version") || process.argv.includes("version")) {
   console.log("Antigravity CLI 1.5.29"); process.exit(0);
 }
@@ -33,6 +34,9 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
       throw new Error("Antigravity lost the primary attempt's edit");
     }
     fs.appendFileSync(destination, "antigravity-continued-after-quota\n");
+    execFileSync("git", ["-C", "/workspace", "add", "automation-proof.txt"], { stdio: "ignore" });
+    execFileSync("git", ["-C", "/workspace", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+      "commit", "-qm", "Antigravity verification edit"], { stdio: "ignore" });
     emit({ method: "session/update", params: { sessionId, update: {
       sessionUpdate: "agent_message_chunk",
       content: { type: "text", text: "Antigravity continued the existing work." },

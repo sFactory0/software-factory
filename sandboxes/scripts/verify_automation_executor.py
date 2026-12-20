@@ -78,8 +78,10 @@ class LocalPublication:
             "commit", "--allow-empty", "-m", "Baseline", cwd=destination)
         return git("rev-parse", "HEAD", cwd=destination)
 
-    def prepare_publication(self, run, bundle, base, summary, verification, *, guard):
+    def prepare_publication(self, run, artifact, base, summary, verification, *, guard):
         guard()
+        bundle = getattr(artifact, "path", artifact)
+        assert getattr(artifact, "base_commit", base) == base
         with TemporaryDirectory() as temp:
             git("init", temp)
             git("fetch", str(bundle), "HEAD", cwd=temp)

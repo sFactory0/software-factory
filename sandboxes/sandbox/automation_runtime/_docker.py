@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import time
 from uuid import uuid4
@@ -289,6 +290,17 @@ class RunContainer:
                 raise DockerError(
                     "Runtime could not be quiesced; publication is blocked"
                 )
+
+    def transfer_artifact(self, name, destination):
+        """Copy one regular container output artifact to a caller-provided host path."""
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+            raise DockerError("Invalid automation artifact name")
+        source = self.output / name
+        if source.is_symlink() or not source.is_file():
+            raise FileNotFoundError("Automation artifact is unavailable")
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
 
     def remove(self):
         if self.inspect():

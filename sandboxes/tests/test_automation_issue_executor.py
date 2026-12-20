@@ -1,6 +1,7 @@
 """Issue-specific inputs and publication outcomes through the public executor."""
 
 import json
+import subprocess
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -9,6 +10,15 @@ import pytest
 from sandbox.automation_runtime import RuntimeExecutor
 from sandbox.automations import AutomationStore, Task
 from sandbox.automations._models import IssueSnapshot
+
+
+def _git(cwd, *args):
+    return subprocess.run(
+        ["git", "-C", str(cwd), *map(str, args)],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
 
 
 @pytest.fixture
@@ -129,8 +139,9 @@ def execution(tmp_path):
             state.stages.append(list(argv))
             if list(argv)[:1] == ["repo-bootstrap"] and state.bootstrap_failure:
                 return SimpleNamespace(returncode=1)
-            if "result.bundle" in " ".join(argv):
-                (self.output / "result.bundle").write_text("fixture bundle")
+            if len(argv) >= 3 and argv[0] == "/bin/sh" and argv[1] == "-c" and "result.bundle" in argv[2]:
+                script = argv[2].replace("/workspace", str(self.workspace)).replace("/output", str(self.output))
+                return subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True)
             return SimpleNamespace(returncode=0)
 
     class GitHub:
@@ -141,8 +152,19 @@ def execution(tmp_path):
             state.guard_issue = issue
             return None
 
-        def prepare_checkout(self, *_args):
-            return "b" * 40
+        def prepare_checkout(self, _task, destination, _branch):
+            destination.mkdir(parents=True, exist_ok=True)
+            _git(destination, "init", "-q")
+            (destination / "README.md").write_text("baseline\n")
+            _git(destination, "add", "README.md")
+            _git(destination, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "commit", "-qm", "Baseline")
+            base_commit = _git(destination, "rev-parse", "HEAD")
+            (destination / "change.txt").write_text("agent change\n")
+            _git(destination, "add", "change.txt")
+            _git(destination, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "commit", "-qm", "Agent change")
+            return base_commit
 
         def eligible_issues(self, _task):
             state.batch_calls += 1

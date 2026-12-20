@@ -292,6 +292,12 @@ _Avoid_: Issue task, repository settings task
 **Automation Run**:
 One execution of an Automation Task, with its own progress and outcome. A run may use successive Provider and model selections when a selection exhausts its quota.
 
+**Automation Execution Location**:
+The environment where an Automation Run's repository preparation, agent work, and required checks execute: the Factory Host or a specific running Modal Development Sandbox selected by the operator and revalidated at dispatch. The Factory Backend keeps schedules, authorization, durable state, progress, history, and publication authority, and each work item gets a separate checkout and T3 conversation; Factory Host Sign-ins are never copied into a project sandbox. The accepted eligibility, credential, cleanup, and recovery rules are recorded in [ADR 0224](docs/adr/0224-automation-execution-location-and-committed-artifact-bundles.md).
+
+**Automation Run Artifact Bundle**:
+The committed-changes-only git bundle of commits reachable from `HEAD` relative to the recorded base, with safe metadata (base, head, size, SHA-256, run identity), transferred to the host-side `.data/automations/runs/<id>/artifacts/` directory and validated before host publication. Untracked files and explicit credential paths are never published; the agent is instructed to commit its work.
+
 **Issues browser**:
 The Factory Dashboard area at `/automations` for one Repository Catalog repository. Its **List** and **Dependencies** views render the same retained **Issues snapshot**; one explicit **Refresh Issues** action replaces that snapshot only after a complete GitHub read. Selecting an Issue opens its Issue Workspace; viewing or refreshing never starts work.
 _Avoid_: Automation Inbox, Issue inbox

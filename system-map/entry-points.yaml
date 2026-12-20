@@ -340,11 +340,11 @@ entries:
   - id: automation-worker
     name: Automation worker
     kind: worker
-    summary: "Docker-owning scheduler container that runs queued Automation Runs and Issue Verification Sessions in automation containers on the Live and Staging Factory stacks."
-    code: ["sandboxes/sandbox/automation_runtime/_worker.py", "sandboxes/Dockerfile"]
-    docs: ["docs/guides/issue-workspace.md", "docs/guides/control-plane.md"]
-    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
-    terms: ["Automation Run", "Issue Verification Session"]
+    summary: "Docker-owning scheduler container that runs queued Automation Runs and Issue Verification Sessions in automation containers on the Live and Staging Factory stacks, transferring committed-changes-only publication bundles and safe metadata to host run artifacts."
+    code: ["sandboxes/sandbox/automation_runtime/_worker.py", "sandboxes/sandbox/automations/_bundle.py", "sandboxes/Dockerfile"]
+    docs: ["docs/guides/issue-workspace.md", "docs/guides/control-plane.md", "docs/guides/deployment-backend.md"]
+    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
+    terms: ["Automation Run", "Automation Execution Location", "Automation Run Artifact Bundle", "Issue Verification Session"]
     related: ["automation-runtime-container", "live-factory-stack", "staging-factory-stack"]
 
   - id: testing-worker
@@ -491,8 +491,8 @@ entries:
     summary: "Container image whose entrypoint is `t3 serve` on localhost port 3775, started by the automation worker as the execution environment of each Automation Run, not as a Development Sandbox."
     code: ["sandboxes/automation-runtime/Dockerfile"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/issue-workspace.md"]
-    adrs: ["0147", "0152", "0156", "0168"]
-    terms: ["Automation Run", "T3 Code Server"]
+    adrs: ["0147", "0152", "0156", "0168", "0224"]
+    terms: ["Automation Run", "Automation Execution Location", "T3 Code Server"]
     related: ["automation-worker"]
 
   # Vercel and Cloudflare-hosted surfaces
