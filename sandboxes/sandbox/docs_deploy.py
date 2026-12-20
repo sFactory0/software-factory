@@ -17,11 +17,12 @@ from pydantic import BaseModel, Field
 from sandbox._deploy_state import clone_latest_main, read_full_head_commit
 from sandbox._deploy_state import utc_now_iso
 from sandbox.caddy_wildcard import resolve_apps_base_domain
+from sandbox.deployments._progress import WaitingCheckpoint
 from sandbox.env_store import resolve_gh_org, resolve_gh_token
 from sandbox._deployment_forwarding import forward_deployment
-from sandbox.vercel._docs import publish_docs_to_vercel
+from sandbox.vercel._docs import publish_docs_to_vercel, refresh_docs_deployment
 
-DocsDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
+DocsDeployStatus = Literal["queued", "cloning", "building", "waiting", "deploying", "ready", "failed"]
 
 # Kept for the temporary Cloudflare Pages rollback script and older records.
 DEFAULT_CLOUDFLARE_PAGES_PROJECT = "modal-sandboxes-docs"
@@ -46,6 +47,7 @@ class DocsDeployRecord(BaseModel):
     config_secret: str | None = None
     recovery_required: bool = False
     recovery_command: str | None = None
+    waiting_checkpoint: WaitingCheckpoint | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -191,7 +193,8 @@ def execute_docs_deploy(
     store: Any = None,
     clone_fn: Callable[..., str] | None = None,
     build_fn: Callable[..., Path] | None = None,
-    publish_fn: Callable[..., None] | None = None,
+    publish_fn: Callable[..., dict | None] | None = None,
+    refresh_fn: Callable[..., tuple[str, WaitingCheckpoint, str | None]] | None = None,
 ) -> DocsDeployRecord:
     """Executes one queued documentation build and Vercel deployment job."""
     from sandbox.apps._store import get_default_store
@@ -213,8 +216,48 @@ def execute_docs_deploy(
         flushed_count = len(logs)
         return new_items
 
+    def _update_waiting(checkpoint: WaitingCheckpoint, label: str, *, error: str | None = None,
+                        append_logs: list[str] | None = None):
+        return active_store.jobs("docs").update(
+            deploy_id, status="waiting", waiting_checkpoint=checkpoint, error=error,
+            current_label=label, append_logs=append_logs,
+        )
+
     tmp_dir = Path(tempfile.mkdtemp(prefix="sf-docs-deploy-"))
     try:
+        raw_checkpoint = getattr(record, "waiting_checkpoint", None)
+        if raw_checkpoint is not None:
+            checkpoint = WaitingCheckpoint.model_validate(raw_checkpoint)
+            if checkpoint.refresh_requested_at:
+                outcome, updated, error = (refresh_fn or refresh_docs_deployment)(checkpoint)
+                _log(f"Refreshing Factory Docs deployment status: {updated.provider_state or updated.wait_kind}")
+                if outcome == "ready":
+                    target = checkpoint.plan.get("target_url") or record.target_url
+                    _log(f"✅ Factory Docs verified at {target} ({checkpoint.commit[:7]}).")
+                    return active_store.jobs("docs").update(
+                        deploy_id, status="ready",
+                        target_url=target,
+                        project_name=checkpoint.plan.get("project_id") or record.project_name,
+                        commit=checkpoint.commit, commit_short=checkpoint.commit[:7],
+                        waiting_checkpoint=None, current_label=f"Live at {target}",
+                        append_logs=_take_new_logs(), error=None,
+                    )
+                if outcome == "failed":
+                    message = error or updated.error or "Factory Docs deployment failed."
+                    return active_store.jobs("docs").update(
+                        deploy_id, status="failed", waiting_checkpoint=updated.touched(error=message),
+                        current_label="Deployment failed", error=message,
+                        append_logs=[*_take_new_logs(), f"❌ {message}"],
+                    )
+                label = (
+                    "Waiting for Vercel deployment "
+                    f"({checkpoint.commit[:7]}) — Refresh deployment status"
+                )
+                return _update_waiting(
+                    updated, label, error=updated.error,
+                    append_logs=_take_new_logs() or None,
+                )
+
         from sandbox.release_channel import official_release_mode
 
         official = official_release_mode(dict(os.environ))
@@ -273,7 +316,7 @@ def execute_docs_deploy(
             append_logs=_take_new_logs() or None,
         )
 
-        (publish_fn or publish_docs_to_vercel)(
+        published = (publish_fn or publish_docs_to_vercel)(
             site_dir,
             project_id=project_id,
             commit=commit_full,
@@ -281,19 +324,35 @@ def execute_docs_deploy(
             repo_dir=repo_dir,
             log_cb=_log,
         )
+        if isinstance(published, dict):
+            deployment_id = str(published.get("id") or "").strip()
+            state = str(published.get("state") or "unknown").upper()
+            deployment_plan: dict[str, str] = {"project_id": project_id, "target_url": target_url}
+            if published.get("url"):
+                deployment_plan["url"] = str(published["url"])
+            checkpoint = WaitingCheckpoint.create(
+                wait_kind="deployment", kind="docs", stack="docs", commit=commit_full,
+                plan=deployment_plan, deployment_ids={"docs": deployment_id} if deployment_id else {},
+                deployment_commits={"docs": commit_full}, deployment_states={"docs": state},
+                provider_state=state,
+            )
+            _log(
+                f"Vercel deployment {deployment_id or '(no id)'} submitted ({state}); "
+                "waiting for explicit Refresh deployment status."
+            )
+            return active_store.jobs("docs").update(
+                deploy_id, status="waiting", waiting_checkpoint=checkpoint,
+                target_url=target_url, project_name=project_name, branch=branch,
+                commit=commit_full, commit_short=commit_short,
+                current_label=f"Waiting for Vercel deployment ({commit_short}) — Refresh deployment status",
+                append_logs=_take_new_logs(), error=None,
+            )
         _log(f"✅ Factory Docs deployed to {target_url} (Vercel project: {project_id}).")
-
         return active_store.jobs("docs").update(
-            deploy_id,
-            status="ready",
-            target_url=target_url,
-            project_name=project_name,
-            branch=branch,
-            commit=commit_full,
-            commit_short=commit_short,
-            current_label=f"Live at {target_url}",
-            append_logs=_take_new_logs(),
-            error=None,
+            deploy_id, status="ready", target_url=target_url, project_name=project_name,
+            branch=branch, commit=commit_full, commit_short=commit_short,
+            waiting_checkpoint=None, current_label=f"Live at {target_url}",
+            append_logs=_take_new_logs(), error=None,
         )
     except Exception as exc:
         err_msg = f"❌ {exc}"
@@ -334,3 +393,19 @@ def api_get_latest_docs_deploy() -> DocsDeployStatusResponse:
 def api_get_docs_deploy(deploy_id: str) -> DocsDeployRecord:
     """Returns current durable status and logs for one documentation deployment."""
     return DocsDeployRecord.model_validate(forward_deployment(f"/api/docs/deploy/{deploy_id}"))
+
+
+class DocsRefreshRequest(BaseModel):
+    action: Literal["build", "deployment"]
+
+
+@docs_deploy_router.post(
+    "/api/docs/deploy/{deploy_id}/refresh",
+    response_model=DocsDeployRecord,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def api_refresh_docs_deploy(deploy_id: str, payload: DocsRefreshRequest) -> DocsDeployRecord:
+    """Queue one explicit kind-scoped Factory Docs Refresh continuation."""
+    return DocsDeployRecord.model_validate(forward_deployment(
+        f"/api/docs/deploy/{deploy_id}/refresh", method="POST", payload=payload.model_dump(),
+    ))

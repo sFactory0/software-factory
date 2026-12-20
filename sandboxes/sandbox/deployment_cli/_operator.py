@@ -25,6 +25,10 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("resume")
     refresh = commands.add_parser("refresh-config")
     refresh.add_argument("path")
+    waiting_refresh = commands.add_parser("refresh")
+    waiting_refresh.add_argument("kind")
+    waiting_refresh.add_argument("job_id")
+    waiting_refresh.add_argument("--action", choices=("build", "deployment"), required=True)
     backup = commands.add_parser("backup")
     backup.add_argument("--recipient", required=True)
     restore = commands.add_parser("restore")
@@ -57,6 +61,9 @@ def main(argv: list[str] | None = None) -> int:
             raise RuntimeError("Refresh or import configuration before enabling deployment jobs.")
         store.set_enabled(True)
         store.set_submissions(True)
+    elif args.command == "refresh":
+        record = store.request_refresh(args.kind, args.job_id, args.action)
+        print(json.dumps(record.model_dump(), sort_keys=True))
     elif args.command == "refresh-config":
         values = {key: value for key, value in dotenv_values(args.path, interpolate=False).items() if value is not None}
         encoded_key = None
@@ -105,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
         _handoff.clear(store)
     elif args.command == "upgrade-check":
         status = store.control_status()
-        active = [j.deploy_id for j in store.list_jobs() if j.status not in {"ready", "failed", "partial"}]
+        active = [j.deploy_id for j in store.list_jobs() if j.status not in {"ready", "failed", "partial", "waiting"}]
         if active or status.get("maintenance_owner"):
             raise RuntimeError("Cannot upgrade while deployment jobs or maintenance are active.")
     return 0

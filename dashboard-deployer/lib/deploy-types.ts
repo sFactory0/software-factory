@@ -4,6 +4,7 @@ export const DashboardDeployStatusSchema = z.enum([
   "queued",
   "cloning",
   "building",
+  "waiting",
   "draining",
   "backend",
   "restoring",
@@ -18,6 +19,7 @@ export const DocsDeployStatusSchema = z.enum([
   "queued",
   "cloning",
   "building",
+  "waiting",
   "deploying",
   "ready",
   "failed",
@@ -28,6 +30,7 @@ export const ResourcesDeployStatusSchema = z.enum([
   "queued",
   "cloning",
   "building",
+  "waiting",
   "deploying",
   "ready",
   "failed",
@@ -38,11 +41,41 @@ export const StagingDeployStatusSchema = z.enum([
   "queued",
   "cloning",
   "building",
+  "waiting",
   "deploying",
   "ready",
   "failed",
 ]);
 export type StagingDeployStatus = z.infer<typeof StagingDeployStatusSchema>;
+
+/** Shared durable provider-wait checkpoint across Deployment Backend jobs and Deployment Stack runs. */
+export const WaitingCheckpointSchema = z.object({
+  wait_kind: z.enum(["build", "deployment"]),
+  kind: z.string(),
+  commit: z.string(),
+  stack: z.string().nullable().optional().default(null),
+  plan: z.record(z.string(), z.unknown()).optional().default({}),
+  workflow_file: z.string().nullable().optional().default(null),
+  workflow_run_id: z.number().int().nullable().optional().default(null),
+  workflow_run_url: z.string().nullable().optional().default(null),
+  workflow_dispatched_at: z.string().nullable().optional().default(null),
+  workflow_ref: z.string().nullable().optional().default(null),
+  artifact_components: z.array(z.string()).optional().default([]),
+  artifact_references: z.array(z.string()).optional().default([]),
+  deployment_ids: z.record(z.string(), z.string()).optional().default({}),
+  deployment_commits: z.record(z.string(), z.string()).optional().default({}),
+  deployment_states: z.record(z.string(), z.string()).optional().default({}),
+  backend_verified: z.boolean().optional().default(false),
+  host_verified: z.boolean().optional().default(false),
+  compatibility_verified: z.boolean().optional().default(false),
+  provider_state: z.string().nullable().optional().default(null),
+  started_at: z.string(),
+  updated_at: z.string(),
+  last_refresh_at: z.string().nullable().optional().default(null),
+  refresh_requested_at: z.string().nullable().optional().default(null),
+  error: z.string().nullable().optional().default(null),
+});
+export type WaitingCheckpoint = z.infer<typeof WaitingCheckpointSchema>;
 
 export const PhaseTimingSchema = z.object({
   phase: z.string(),
@@ -89,6 +122,7 @@ export const DashboardDeployRecordSchema = z.object({
   error: z.string().nullable().optional().default(null),
   recovery_required: z.boolean().optional().default(false),
   recovery_command: z.string().nullable().optional().default(null),
+  waiting_checkpoint: WaitingCheckpointSchema.nullable().optional().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -107,6 +141,7 @@ export const DocsDeployRecordSchema = z.object({
   error: z.string().nullable().optional().default(null),
   recovery_required: z.boolean().optional().default(false),
   recovery_command: z.string().nullable().optional().default(null),
+  waiting_checkpoint: WaitingCheckpointSchema.nullable().optional().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -123,6 +158,7 @@ export const ResourcesDeployRecordSchema = z.object({
   error: z.string().nullable().optional().default(null),
   recovery_required: z.boolean().optional().default(false),
   recovery_command: z.string().nullable().optional().default(null),
+  waiting_checkpoint: WaitingCheckpointSchema.nullable().optional().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -140,6 +176,7 @@ export const StagingDeployRecordSchema = z.object({
   error: z.string().nullable().optional().default(null),
   recovery_required: z.boolean().optional().default(false),
   recovery_command: z.string().nullable().optional().default(null),
+  waiting_checkpoint: WaitingCheckpointSchema.nullable().optional().default(null),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -302,7 +339,26 @@ export type AnyDeployRecord =
   | StagingDeployRecord;
 
 export function isActiveDeployStatus(status: AnyDeployStatus | null | undefined): boolean {
-  return Boolean(status && !["ready", "failed", "partial"].includes(status));
+  return Boolean(status && !["ready", "failed", "partial", "waiting"].includes(status));
+}
+
+export function isWaitingDeployStatus(status: AnyDeployStatus | null | undefined): boolean {
+  return status === "waiting";
+}
+
+/** The one explicit Refresh action a waiting record accepts, or null when not waiting. */
+export function waitingRefreshAction(record: {
+  status: AnyDeployStatus;
+  waiting_checkpoint?: WaitingCheckpoint | null;
+} | null | undefined): "build" | "deployment" | null {
+  if (!record || record.status !== "waiting" || !record.waiting_checkpoint) return null;
+  return record.waiting_checkpoint.wait_kind;
+}
+
+export function waitingRefreshLabel(action: "build" | "deployment" | null): string {
+  if (action === "build") return "Refresh build status";
+  if (action === "deployment") return "Refresh deployment status";
+  return "Refresh";
 }
 
 export function isActiveDashboardDeploy(

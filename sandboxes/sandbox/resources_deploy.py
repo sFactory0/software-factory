@@ -23,8 +23,10 @@ from sandbox.caddy_wildcard import (
     resolve_cloudflare_dns_token,
 )
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
+from sandbox.deployments._artifact_resolution import build_stack_plan, prepare_deployment_artifacts
 from sandbox.deployments._configuration import configuration
 from sandbox.deployments._ghcr import ensure_stack_images, ghcr_registry_env
+from sandbox.deployments._progress import ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider
 from sandbox.deployments._source import checkout, validate_commit
 from sandbox.infra_deploy import (
     VpsSshConfig,
@@ -36,7 +38,7 @@ from sandbox.infra_deploy import (
     sync_resource_plane_to_vps,
 )
 
-ResourcesDeployStatus = Literal["queued", "cloning", "building", "deploying", "ready", "failed"]
+ResourcesDeployStatus = Literal["queued", "cloning", "building", "waiting", "deploying", "ready", "failed"]
 
 _SENSITIVE_BANNER_RE = re.compile(
     r"^(\s*(?:Password|Postgres Password|S3 Admin Access Key|S3 Admin Secret Key|MCP Bearer Token):\s*)(.+)$"
@@ -57,6 +59,7 @@ class ResourcesDeployRecord(BaseModel):
     config_secret: str | None = None
     recovery_required: bool = False
     recovery_command: str | None = None
+    waiting_checkpoint: WaitingCheckpoint | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -173,7 +176,7 @@ def execute_resources_deploy(
     remote_deploy_fn: Callable[..., tuple[int, str]] = execute_remote_deploy,
     caddy_route_fn: Callable[..., tuple[bool, str]] = ensure_app_caddy_route,
     compose_logs_fn: Callable[..., list[str]] = fetch_remote_compose_logs,
-    ensure_images_fn: Callable[..., dict[str, str]] = ensure_stack_images,
+    ensure_images_fn: Callable[..., dict[str, str]] | None = None,
 ) -> ResourcesDeployRecord:
     """Executes one queued single-unit Resources Dashboard deployment job."""
     if not store.jobs("resources").claim(deploy_id, uuid.uuid4().hex):
@@ -182,6 +185,7 @@ def execute_resources_deploy(
 
     vps_config: VpsSshConfig | None = None
     secret_values: list[str] = []
+    pre_resolution: dict[str, Any] | None = None
 
     def update(**fields: Any) -> ResourcesDeployRecord:
         nonlocal record
@@ -211,6 +215,19 @@ def execute_resources_deploy(
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
 
         validate_commit(record.commit)
+        raw_checkpoint = getattr(record, "waiting_checkpoint", None)
+        if raw_checkpoint is not None:
+            checkpoint = WaitingCheckpoint.model_validate(raw_checkpoint)
+            if checkpoint.refresh_requested_at:
+                if checkpoint.wait_kind != "build" or not checkpoint.plan:
+                    raise RuntimeError("Resources Dashboard supports only a saved build waiting checkpoint.")
+                update(status="building", current_label="Refreshing build status")
+                pre_resolution = prepare_deployment_artifacts(
+                    checkpoint.plan, kind="resources", stack=checkpoint.stack or "resource-plane",
+                    gh_token=values["GH_TOKEN"], env=values, log=log, checkpoint=checkpoint,
+                )
+                update(waiting_checkpoint=None)
+                log("Using artifacts verified by the explicit Refresh build status action.")
         domain = resolve_apps_base_domain(values["APPS_BASE_DOMAIN"], dotenv=values)
         fqdn = f"resources.{domain}"
         target_url = f"https://{fqdn}"
@@ -274,14 +291,21 @@ def execute_resources_deploy(
                 image_vars = release_image_vars_for(release)
                 image_vars = {"RESOURCES_WEB_IMAGE": image_vars["RESOURCES_WEB_IMAGE"]}
                 deployed_commit = release.manifest.commit
-            else:
+            elif pre_resolution is not None:
+                image_vars = dict(pre_resolution["image_vars"])
+                deployed_commit = record.commit
+            elif ensure_images_fn is not None:
                 image_vars = ensure_images_fn(
-                    "resource-plane",
-                    record.commit,
-                    gh_token=values["GH_TOKEN"],
-                    env=values,
-                    log=log,
+                    "resource-plane", record.commit, gh_token=values["GH_TOKEN"], env=values, log=log,
                 )
+                deployed_commit = record.commit
+            else:
+                plan = build_stack_plan("resource-plane", record.commit, env=values)
+                resolution = prepare_deployment_artifacts(
+                    plan, kind="resources", stack="resource-plane", gh_token=values["GH_TOKEN"],
+                    env=values, log=log,
+                )
+                image_vars = dict(resolution["image_vars"])
                 deployed_commit = record.commit
             if not sync_fn(vps_config, source_dir=rp_source):
                 raise RuntimeError("Failed synchronizing resource-plane/ files to VPS.")
@@ -332,8 +356,24 @@ def execute_resources_deploy(
                 status="ready",
                 target_url=target_url,
                 current_label=f"Live at {target_url}",
+                waiting_checkpoint=None,
                 error=None,
             )
+    except WaitingForProvider as waiting:
+        cp = waiting.checkpoint
+        log(waiting.message)
+        return update(
+            status="waiting",
+            current_label=f"Waiting for GitHub image build ({cp.commit[:7]}) — Refresh build status",
+            waiting_checkpoint=cp, error=None,
+        )
+    except ProviderWaitFailed as failed:
+        log(str(failed))
+        return update(
+            status="failed", current_label="Deployment failed",
+            waiting_checkpoint=failed.checkpoint, error=str(failed),
+            append_logs=[f"❌ {failed}"],
+        )
     except Exception as exc:
         extra_logs: list[str] = []
         if vps_config is not None:

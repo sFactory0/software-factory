@@ -7,7 +7,9 @@ import tempfile
 import time
 import uuid
 
-from ._progress import DeploymentProgress
+from ._progress import (
+    DeploymentProgress, ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider,
+)
 from ._runtime import DeploymentRuntime
 from ._runtime_ops import target_fingerprints
 from ._source import validate_commit
@@ -103,6 +105,25 @@ def _complete(progress: DeploymentProgress, key: str, changes: dict, targets: di
         progress.mark_applied(key, fingerprint)
 
 
+def _waiting_label(checkpoint: WaitingCheckpoint) -> str:
+    if checkpoint.wait_kind == "build":
+        return f"Waiting for GitHub image build ({checkpoint.commit[:7]}) — Refresh build status"
+    return f"Waiting for Vercel Deployment Dashboard ({checkpoint.commit[:7]}) — Refresh deployment status"
+
+
+def _ensure_images(progress, runtime, commit: str, source: Path, plan):
+    checkpoint = progress.refresh_checkpoint()
+    if checkpoint is not None and checkpoint.wait_kind == "build":
+        progress.phase("images", lambda: runtime.ensure_images(commit, source, plan, checkpoint=checkpoint))
+        progress.update(waiting_checkpoint=None)
+        return
+    if plan is not None:
+        progress.phase("images", lambda: runtime.ensure_images(commit, source, plan))
+    else:
+        progress.phase("images", lambda: runtime.ensure_images(commit, source))
+    progress.update(waiting_checkpoint=None)
+
+
 def _replace_backend(runtime, source: Path, new_secret: str, commit: str) -> None:
     runtime.stop_backend()
     runtime.deploy_backend(source, new_secret)
@@ -135,16 +156,59 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
     old_values: dict[str, str] = {}
     changes: dict[str, bool] = {}
     runtime = None
+    prepared_build_refresh = False
     try:
         runtime = runtime_factory(log)
         validate_commit(record.commit)
+        deployment_refresh = progress.refresh_checkpoint()
+        if (deployment_refresh is not None and deployment_refresh.wait_kind == "build"
+                and deployment_refresh.plan):
+            progress.phase(
+                "images",
+                lambda: runtime.ensure_images(
+                    record.commit, Path("."), deployment_refresh.plan, checkpoint=deployment_refresh,
+                ),
+            )
+            progress.update(waiting_checkpoint=None)
+            prepared_build_refresh = True
+        if deployment_refresh is not None and deployment_refresh.wait_kind == "deployment":
+            target = getattr(runtime, "origin", None) or (
+                f"https://{runtime.domain}" if getattr(runtime, "domain", None) else None
+            )
+            host_stack_ready = True
+            update(status="deploying", current_label="Refreshing Vercel Dashboard deployment status")
+            saved_plan = deployment_refresh.plan or {}
+            progress.phase(
+                "vercel-dashboards",
+                lambda: runtime.release_vercel_dashboards(
+                    record.commit, kinds=["dashboard"], stack="core-factory", plan=saved_plan,
+                    checkpoint=deployment_refresh, backend_verified=True, host_verified=True,
+                    compatibility_verified=True,
+                ),
+            )
+            targets = (
+                target_fingerprints(saved_plan, runtime.values)
+                if isinstance(saved_plan.get("groups"), dict) else {}
+            )
+            _complete(progress, "vercel_dashboard", {"vercel_dashboard": True}, targets)
+            if _supports(runtime, "record_applied_release"):
+                runtime.record_applied_release(record.commit)
+            return update(
+                status="ready", current_label="Core Factory Stack is live", target_url=target,
+                waiting_checkpoint=None, error=None,
+            )
         with tempfile.TemporaryDirectory(prefix="factory-deployment-") as temporary:
             root = Path(temporary)
             update(status="cloning", current_label=f"Checking out {record.commit_short}")
             source = progress.phase("checkout", lambda: runtime.checkout(root / "release", record.commit))
             plan = None
+            saved = progress.checkpoint
             if _supports(runtime, "plan_artifacts"):
-                plan = progress.phase("plan", lambda: runtime.plan_artifacts(record.commit, source))
+                if saved is not None and saved.wait_kind == "build" and saved.plan:
+                    plan = saved.plan
+                    progress.skip_phase("plan", "using saved waiting checkpoint plan")
+                else:
+                    plan = progress.phase("plan", lambda: runtime.plan_artifacts(record.commit, source))
             if plan is not None and _supports(runtime, "deployment_machinery_preflight"):
                 progress.phase(
                     "machinery-preflight",
@@ -171,7 +235,10 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                     if _supports(runtime, "require_free_space"):
                         progress.phase("storage-check", runtime.require_free_space)
                     update(status="building", current_label=f"Preparing artifacts ({record.commit_short})")
-                    progress.phase("images", lambda: runtime.ensure_images(record.commit, source, plan))
+                    if prepared_build_refresh:
+                        progress.skip_phase("images", "artifacts verified by explicit Refresh build status")
+                    else:
+                        _ensure_images(progress, runtime, record.commit, source, plan)
                     _record_artifacts(progress, runtime, record.commit)
                 changes, targets = _compute_changes(progress, runtime, plan, record.commit, old_values)
                 changes["backend"] = False
@@ -194,10 +261,10 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                     if _supports(runtime, "require_free_space"):
                         progress.phase("storage-check", runtime.require_free_space)
                     update(status="building", current_label=f"Preparing artifacts ({record.commit_short})")
-                    if plan is not None:
-                        progress.phase("images", lambda: runtime.ensure_images(record.commit, source, plan))
+                    if prepared_build_refresh:
+                        progress.skip_phase("images", "artifacts verified by explicit Refresh build status")
                     else:
-                        progress.phase("images", lambda: runtime.ensure_images(record.commit, source))
+                        _ensure_images(progress, runtime, record.commit, source, plan)
                     _record_artifacts(progress, runtime, record.commit)
                 changes, targets = _compute_changes(progress, runtime, plan, record.commit, old_values)
 
@@ -261,10 +328,18 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 progress.phase("usage-canary", runtime.verify_usage_canary)
 
             if _should_run(progress, "vercel_dashboard", changes, "vercel-dashboard"):
-                progress.phase(
-                    "vercel-dashboards",
-                    lambda: runtime.release_vercel_dashboards(record.commit, kinds=["dashboard"]),
-                )
+                def release():
+                    options = {
+                        "kinds": ["dashboard"], "stack": "core-factory", "plan": plan or {},
+                        "backend_verified": True, "host_verified": True,
+                        "compatibility_verified": True,
+                    }
+                    vercel_checkpoint = progress.refresh_checkpoint()
+                    if vercel_checkpoint is not None and vercel_checkpoint.wait_kind == "deployment":
+                        options["checkpoint"] = vercel_checkpoint
+                    return runtime.release_vercel_dashboards(record.commit, **options)
+
+                progress.phase("vercel-dashboards", release)
                 _complete(progress, "vercel_dashboard", changes, targets)
             else:
                 progress.skip_phase("vercel-dashboards", "Vercel dashboard unchanged")
@@ -276,8 +351,43 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 status="ready",
                 current_label="Core Factory Stack is live",
                 target_url=target,
+                waiting_checkpoint=None,
                 error=None,
             )
+    except WaitingForProvider as waiting:
+        cp = waiting.checkpoint.touched(
+            backend_verified=bool(progress.record.backend_verified),
+            host_verified=host_stack_ready or bool(progress.record.backend_verified),
+        )
+        log(waiting.message)
+        return update(
+            status="waiting",
+            current_label=_waiting_label(cp),
+            waiting_checkpoint=cp,
+            error=None,
+        )
+    except ProviderWaitFailed as failed:
+        cp = failed.checkpoint.touched(
+            backend_verified=bool(progress.record.backend_verified),
+            host_verified=host_stack_ready or bool(progress.record.backend_verified),
+        )
+        partial = bool(host_stack_ready and progress.record.backend_verified)
+        log(f"Deployment provider wait failed: {failed}")
+        if closed:
+            try:
+                _open_gates(store, runtime, deploy_id)
+                closed = False
+            except Exception as reopen_exc:
+                log(f"Could not reopen maintenance after provider wait failure: {reopen_exc}")
+        return update(
+            status="partial" if partial else "failed",
+            current_label=(
+                "Vercel Factory Dashboard release failed; Core Factory Stack host remains verified"
+                if partial else "Core Factory Stack deployment failed"
+            ),
+            waiting_checkpoint=cp,
+            error=str(failed),
+        )
     except Exception as exc:
         log(f"Deployment failed: {exc}")
         recovery_error = None

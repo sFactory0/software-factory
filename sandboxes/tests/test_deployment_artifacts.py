@@ -175,28 +175,36 @@ def test_all_published_artifacts_are_reused_with_digest_and_source_commit():
     assert all(item["digest"].startswith("sha256:") for item in resolved["artifacts"])
 
 
-def test_missing_artifacts_dispatch_selective_workflow_and_record_built_components():
+def test_missing_artifacts_dispatch_once_and_exit_with_a_waiting_checkpoint():
+    from sandbox.deployments._progress import WaitingForProvider
+
     plan = _artifact_plan()
     tags = {item["tag"] for item in plan["components"].values()}
     dispatches: list[dict] = []
     built: set[str] = set()
-    with httpx.Client(transport=httpx.MockTransport(
-        _registry_handler(plan, published=set(), built=built, dispatches=dispatches)
-    )) as client:
-        resolved = ensure_deployment_artifacts(
-            plan, gh_token="ghp_tok", env={"GH_ORG_NAME": "Acme"}, http_client=client,
-            sleep_fn=lambda _s: None,
-        )
+    handler = _registry_handler(plan, published=set(), built=built, dispatches=dispatches)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(WaitingForProvider) as raised:
+            ensure_deployment_artifacts(
+                plan, kind="dashboard", stack="factory", gh_token="ghp_tok",
+                env={"GH_ORG_NAME": "Acme"}, http_client=client,
+            )
+    checkpoint = raised.value.checkpoint
     assert dispatches == [{"ref": "main", "inputs": {
         "commit": COMMIT, "stack": "factory", "selective": "true",
     }}]
-    assert built == {"factory-backend", "deployment-backend-api"}
-    assert {item["action"] for item in resolved["outcomes"]} == {"built"}
-    assert tags <= built_tags(resolved)
-
-
-def built_tags(resolved: dict) -> set[str]:
-    return {item["reference"].split("@", 1)[0].rsplit(":", 1)[1] for item in resolved["artifacts"]}
+    assert built == set()  # no automatic run polling or artifact verification while waiting
+    assert checkpoint.wait_kind == "build"
+    assert checkpoint.kind == "dashboard"
+    assert checkpoint.commit == COMMIT
+    assert checkpoint.stack == "factory"
+    assert checkpoint.workflow_file == "images.yml"
+    assert checkpoint.workflow_dispatched_at
+    assert checkpoint.artifact_components == ["deployment-backend-api", "factory-backend"]
+    assert checkpoint.plan["components"]["factory-backend"]["tag"] in {
+        item["tag"] for item in plan["components"].values()
+    }
+    assert tags <= {item["tag"] for item in plan["components"].values()}
 
 
 def test_workflow_has_selective_artifact_resolution_and_skip_gates():

@@ -1,20 +1,19 @@
-"""Release the two Vercel-hosted Factory dashboards as part of a dashboard deployment job.
+"""Submit or refresh the Vercel-hosted Factory Dashboard release without waiting inside a job.
 
-The host fallback deploy has already replaced the Factory Backend and its host dashboard before this step
-runs. The verified Factory Backend owns the Vercel connection and project IDs; this module asks its
-authenticated host API to submit both Vercel deployments at the same pinned commit and waits for both
-production domains to report that commit.
+Submission persists an awaiting-verification checkpoint and exits. Only an explicit Refresh
+deployment status queries the verified Factory Backend's saved Vercel state once and verifies
+the live domain commit through the host API.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-import time
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import httpx
 
 from sandbox.host_api import resolve_host_api_origin
+from ._progress import ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider, _now_iso
 from ._source import validate_commit
 from ._usage_canary import verify_public_usage
 
@@ -56,7 +55,7 @@ def _checked(response: httpx.Response, action: str) -> dict[str, Any]:
     return body
 
 
-def _summary(data: dict[str, Any], kinds: list[str] | None = None) -> str:
+def _summary(data: Mapping[str, Any], kinds: list[str] | None = None) -> str:
     deployments = data.get("deployments")
     if not isinstance(deployments, dict):
         return "waiting for deployment state"
@@ -73,7 +72,7 @@ def _summary(data: dict[str, Any], kinds: list[str] | None = None) -> str:
     return ", ".join(parts) or "waiting for deployment state"
 
 
-def _failed_parts(data: dict[str, Any], kinds: list[str] | None = None) -> list[str]:
+def _failed_parts(data: Mapping[str, Any], kinds: list[str] | None = None) -> list[str]:
     deployments = data.get("deployments")
     if not isinstance(deployments, dict):
         return []
@@ -85,7 +84,7 @@ def _failed_parts(data: dict[str, Any], kinds: list[str] | None = None) -> list[
     ]
 
 
-def _requested_complete(data: dict[str, Any], commit: str, kinds: list[str] | None) -> bool:
+def _requested_complete(data: Mapping[str, Any], commit: str, kinds: list[str] | None) -> bool:
     if kinds is None:
         return data.get("complete") is True
     deployments = data.get("deployments") if isinstance(data.get("deployments"), dict) else {}
@@ -99,6 +98,36 @@ def _requested_complete(data: dict[str, Any], commit: str, kinds: list[str] | No
     )
 
 
+def _checkpoint(
+    data: Mapping[str, Any], *, commit: str, kinds: list[str] | None, plan: Mapping[str, Any] | None,
+    stack: str | None, backend_verified: bool, host_verified: bool, compatibility_verified: bool,
+    message: str | None = None, provider_state: str | None = None,
+) -> WaitingCheckpoint:
+    deployments = data.get("deployments") if isinstance(data.get("deployments"), dict) else {}
+    commits = data.get("deployment_commits") if isinstance(data.get("deployment_commits"), dict) else {}
+    selected = [k for k in deployments if kinds is None or k in kinds]
+    ids = {
+        kind: str(deployments[kind].get("id"))
+        for kind in selected
+        if isinstance(deployments[kind], dict) and deployments[kind].get("id")
+    }
+    states = {
+        kind: str(deployments[kind].get("state") or "unknown").upper()
+        for kind in selected if isinstance(deployments[kind], dict)
+    }
+    deployment_commits = {
+        kind: str(commits.get(kind) or data.get("commit") or commit) for kind in selected
+    }
+    primary = kinds[0] if kinds and len(kinds) == 1 else "dashboards"
+    return WaitingCheckpoint.create(
+        wait_kind="deployment", kind=primary, stack=stack, commit=commit, plan=dict(plan or {}),
+        deployment_ids=ids, deployment_commits=deployment_commits, deployment_states=states,
+        backend_verified=backend_verified, host_verified=host_verified,
+        compatibility_verified=compatibility_verified,
+        provider_state=provider_state or _summary(data, kinds), error=message,
+    )
+
+
 def release_vercel_dashboards(
     *,
     domain: str,
@@ -107,16 +136,24 @@ def release_vercel_dashboards(
     commit: str,
     log: Callable[[str], None],
     kinds: list[str] | None = None,
-    timeout: float = 900.0,
-    poll_interval: float = 10.0,
-    clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], None] = time.sleep,
+    stack: str | None = None,
+    plan: Mapping[str, Any] | None = None,
+    checkpoint: WaitingCheckpoint | None = None,
+    backend_verified: bool = True,
+    host_verified: bool = True,
+    compatibility_verified: bool = True,
+    timeout: float | None = None,
+    poll_interval: float | None = None,
+    clock: Callable[[], float] | None = None,
+    sleep: Callable[[float], None] | None = None,
     request: Callable[..., httpx.Response] | None = None,
     verify_usage: Callable[[str, tuple[str, str]], None] = verify_public_usage,
 ) -> dict[str, Any]:
+    del timeout, poll_interval, clock, sleep
     validate_commit(commit)
     api_origin = resolve_host_api_origin(domain, dotenv=values).rstrip("/")
     send = request or _default_request
+    requested_kinds = list(kinds) if kinds is not None else None
 
     def call(method: str, path: str, *, timeout_seconds: float, json: dict[str, Any] | None = None) -> dict[str, Any]:
         response = send(
@@ -128,10 +165,56 @@ def release_vercel_dashboards(
         )
         return _checked(response, f"{method} {path}")
 
+    if checkpoint is not None and checkpoint.wait_kind == "deployment" and checkpoint.refresh_requested_at:
+        base = checkpoint.touched(refresh_requested_at=None)
+        refresh_body = {"kinds": requested_kinds} if requested_kinds is not None else None
+        try:
+            status = call(
+                "POST", "/api/vercel/dashboards/refresh", timeout_seconds=120, json=refresh_body,
+            )
+        except VercelReleaseError as exc:
+            failed = base.touched(last_refresh_at=_now_iso(), error=str(exc), provider_state="refresh_failed")
+            raise ProviderWaitFailed(failed, str(exc)) from None
+        data = status.get("data") if isinstance(status.get("data"), dict) else None
+        now = _now_iso()
+        current = data.get("commit") if isinstance(data, dict) else None
+        if current != commit:
+            message = f"The saved Vercel release is at {current or 'no commit'}, expected {commit}."
+            failed = base.touched(last_refresh_at=now, error=message, provider_state="commit_mismatch")
+            raise ProviderWaitFailed(failed, message)
+        assert isinstance(data, dict)
+        failed_parts = _failed_parts(data, requested_kinds)
+        if failed_parts:
+            detail = status.get("error") or ", ".join(failed_parts)
+            message = f"Vercel Dashboard deployment failed for {commit[:7]}: {detail}."
+            cp = _checkpoint(
+                data, commit=commit, kinds=requested_kinds, plan=base.plan, stack=base.stack,
+                backend_verified=base.backend_verified or backend_verified,
+                host_verified=base.host_verified or host_verified,
+                compatibility_verified=base.compatibility_verified or compatibility_verified,
+                message=message, provider_state=", ".join(failed_parts),
+            ).touched(started_at=base.started_at, last_refresh_at=now)
+            raise ProviderWaitFailed(cp, message)
+        summary = _summary(data, requested_kinds)
+        log(f"Vercel Dashboards: {summary}")
+        if _requested_complete(data, commit, requested_kinds):
+            verify_usage(api_origin, auth)
+            log("✓ Vercel Dashboards are live at the pinned commit.")
+            return data
+        cp = _checkpoint(
+            data, commit=commit, kinds=requested_kinds, plan=base.plan, stack=base.stack,
+            backend_verified=base.backend_verified or backend_verified,
+            host_verified=base.host_verified or host_verified,
+            compatibility_verified=base.compatibility_verified or compatibility_verified,
+            message=str(status["error"]) if status.get("error") else None,
+        ).touched(started_at=base.started_at, last_refresh_at=now)
+        raise WaitingForProvider(cp, f"Vercel Dashboards are waiting: {summary}.")
+
     status = call("GET", "/api/vercel/dashboards", timeout_seconds=60)
     data = status.get("data") if isinstance(status.get("data"), dict) else None
-    requested_kinds = list(kinds) if kinds is not None else None
-    deployment_commits = data.get("deployment_commits") if isinstance(data, dict) and isinstance(data.get("deployment_commits"), dict) else {}
+    deployment_commits = (
+        data.get("deployment_commits") if isinstance(data, dict) and isinstance(data.get("deployment_commits"), dict) else {}
+    )
     covers_requested = (
         requested_kinds is None
         or (
@@ -151,61 +234,38 @@ def release_vercel_dashboards(
         and status.get("error") is None
     )
     if skip_submit:
-        log(f"Vercel dashboard release for {commit[:7]} is already submitted; waiting for readiness.")
+        assert isinstance(data, dict)
+        if _requested_complete(data, commit, requested_kinds):
+            verify_usage(api_origin, auth)
+            log("✓ Vercel Dashboards are live at the pinned commit.")
+            return data
+        log(f"Vercel dashboard release for {commit[:7]} is already submitted; waiting for explicit Refresh deployment status.")
+        cp = _checkpoint(
+            data, commit=commit, kinds=requested_kinds, plan=plan, stack=stack,
+            backend_verified=backend_verified, host_verified=host_verified,
+            compatibility_verified=compatibility_verified,
+        )
+        raise WaitingForProvider(cp, f"Vercel Dashboards are waiting: {_summary(data, requested_kinds)}.")
+    log(f"Releasing Vercel Dashboards at {commit[:7]}...")
+    body: dict[str, Any] = {"commit": commit}
+    if requested_kinds is not None:
+        body["kinds"] = requested_kinds
+    submitted = call("POST", "/api/vercel/dashboards/deploy", timeout_seconds=600, json=body)
+    data = submitted.get("data") if isinstance(submitted.get("data"), dict) else None
+    if not isinstance(data, dict) or data.get("commit") != commit:
+        raise VercelReleaseError(
+            f"The Factory Backend did not record a Vercel dashboard release for {commit[:7]}."
+        )
+    if requested_kinds is None:
+        log("✓ Vercel dashboard deployments submitted for both projects; waiting for explicit Refresh deployment status.")
     else:
-        log(f"Releasing Vercel Dashboards at {commit[:7]}...")
-        body: dict[str, Any] = {"commit": commit}
-        if requested_kinds is not None:
-            body["kinds"] = requested_kinds
-        submitted = call(
-            "POST", "/api/vercel/dashboards/deploy", timeout_seconds=600, json=body,
+        log(
+            f"✓ Vercel dashboard deployment submitted for {', '.join(requested_kinds)}; "
+            "waiting for explicit Refresh deployment status."
         )
-        data = submitted.get("data") if isinstance(submitted.get("data"), dict) else None
-        if not isinstance(data, dict) or data.get("commit") != commit:
-            raise VercelReleaseError(
-                f"The Factory Backend did not record a Vercel dashboard release for {commit[:7]}."
-            )
-        if requested_kinds is None:
-            log("✓ Vercel dashboard deployments submitted for both projects.")
-        else:
-            log(f"✓ Vercel dashboard deployment submitted for {', '.join(requested_kinds)}.")
-
-    deadline = clock() + timeout
-    last_summary = None
-    last_error: str | None = None
-    while True:
-        refresh_body = {"kinds": requested_kinds} if requested_kinds is not None else None
-        status = call(
-            "POST", "/api/vercel/dashboards/refresh", timeout_seconds=120, json=refresh_body,
-        )
-        data = status.get("data") if isinstance(status.get("data"), dict) else None
-        current = data.get("commit") if isinstance(data, dict) else None
-        if current != commit:
-            last_error = f"The saved Vercel release is at {current or 'no commit'}, expected {commit}."
-        elif isinstance(data, dict):
-            failed = _failed_parts(data, requested_kinds)
-            if failed:
-                detail = status.get("error") or ", ".join(failed)
-                raise VercelReleaseError(
-                    f"Vercel Dashboard deployment failed for {commit[:7]}: {detail}."
-                )
-            summary = _summary(data, requested_kinds)
-            if summary != last_summary:
-                log(f"Vercel Dashboards: {summary}")
-                last_summary = summary
-            if _requested_complete(data, commit, requested_kinds):
-                # The Vercel apex refuses /api/t3-usage/*; check the Factory Host API origin sandboxes use.
-                verify_usage(api_origin, auth)
-                log("✓ Vercel Dashboards are live at the pinned commit.")
-                return data
-            if status.get("error"):
-                error = str(status["error"])
-                if error != last_error:
-                    log(f"Vercel dashboard check: {error}")
-                last_error = error
-        if clock() >= deadline:
-            raise VercelReleaseError(
-                f"Vercel Dashboards did not become ready for {commit[:7]} within {int(timeout)}s: "
-                f"{last_error or 'deployments are still building'}"
-            )
-        sleep(poll_interval)
+    cp = _checkpoint(
+        data, commit=commit, kinds=requested_kinds, plan=plan, stack=stack,
+        backend_verified=backend_verified, host_verified=host_verified,
+        compatibility_verified=compatibility_verified,
+    )
+    raise WaitingForProvider(cp, f"Vercel Dashboards are waiting: {_summary(data, requested_kinds)}.")

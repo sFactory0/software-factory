@@ -1,4 +1,4 @@
-"""Durable phase timing, component outcome, and applied-fingerprint tracking for deployment jobs."""
+"""Durable phase timing, component outcome, applied fingerprints, and waiting checkpoints."""
 
 from __future__ import annotations
 
@@ -6,13 +6,76 @@ from datetime import datetime, timezone
 import json
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 APPLIED_KEY = "release_fingerprints"
+WaitingKind = Literal["build", "deployment"]
 
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+class WaitingCheckpoint(BaseModel):
+    """Shared durable provider-wait checkpoint for Deployment Backend jobs and Deployment Stack runs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    wait_kind: WaitingKind
+    kind: str
+    commit: str
+    stack: str | None = None
+    plan: dict[str, Any] = Field(default_factory=dict)
+    workflow_file: str | None = None
+    workflow_run_id: int | None = None
+    workflow_run_url: str | None = None
+    workflow_dispatched_at: str | None = None
+    workflow_ref: str | None = None
+    artifact_components: list[str] = Field(default_factory=list)
+    artifact_references: list[str] = Field(default_factory=list)
+    deployment_ids: dict[str, str] = Field(default_factory=dict)
+    deployment_commits: dict[str, str] = Field(default_factory=dict)
+    deployment_states: dict[str, str] = Field(default_factory=dict)
+    backend_verified: bool = False
+    host_verified: bool = False
+    compatibility_verified: bool = False
+    provider_state: str | None = None
+    started_at: str
+    updated_at: str
+    last_refresh_at: str | None = None
+    refresh_requested_at: str | None = None
+    error: str | None = None
+
+    @classmethod
+    def create(cls, **fields: Any) -> "WaitingCheckpoint":
+        now = _now_iso()
+        fields.setdefault("started_at", now)
+        fields.setdefault("updated_at", now)
+        return cls(**fields)
+
+    def touched(self, **fields: Any) -> "WaitingCheckpoint":
+        fields.setdefault("updated_at", _now_iso())
+        return self.model_copy(update=fields)
+
+
+class WaitingForProvider(Exception):
+    """A job reached a provider wait and must exit with a durable waiting checkpoint."""
+
+    def __init__(self, checkpoint: WaitingCheckpoint, message: str):
+        super().__init__(message)
+        self.checkpoint = checkpoint
+        self.message = message
+
+
+class ProviderWaitFailed(RuntimeError):
+    """An explicit Refresh checked a provider wait and found a failure."""
+
+    def __init__(self, checkpoint: WaitingCheckpoint, message: str):
+        super().__init__(message)
+        self.checkpoint = checkpoint
+        self.message = message
 
 
 def read_applied(store) -> dict[str, str]:
@@ -40,6 +103,17 @@ class DeploymentProgress:
     @property
     def record(self):
         return self._record
+
+    @property
+    def checkpoint(self) -> WaitingCheckpoint | None:
+        raw = getattr(self._record, "waiting_checkpoint", None)
+        if raw is None:
+            return None
+        return raw if isinstance(raw, WaitingCheckpoint) else WaitingCheckpoint.model_validate(raw)
+
+    def refresh_checkpoint(self) -> WaitingCheckpoint | None:
+        checkpoint = self.checkpoint
+        return checkpoint if checkpoint and checkpoint.refresh_requested_at else None
 
     def update(self, **fields):
         with self._lock:
