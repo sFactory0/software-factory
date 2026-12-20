@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from sandbox.provider_snapshots import ProviderSnapshotStore, SnapshotService, scope_key
 
-from ._billing import BillingError, VercelBillingClient, summarize
+from ._billing import BillingError, VercelBillingClient, _month_bounds, summarize
 from ._service import VercelError
 
 
@@ -88,12 +88,3 @@ class VercelUsageService:
             charges, period_start=start, period_end=end, scope_label=label,
             commitments=commitments,
         )
-
-
-def _month_bounds(now: datetime) -> tuple[str, str]:
-    start = now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    if start.month == 12:
-        end = start.replace(year=start.year + 1, month=1)
-    else:
-        end = start.replace(month=start.month + 1)
-    return start.isoformat().replace("+00:00", "Z"), end.isoformat().replace("+00:00", "Z")

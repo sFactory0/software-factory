@@ -8,12 +8,12 @@ them even after this process restarts.
 
 from __future__ import annotations
 
-import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from sandbox._credential_digest import credential_digest
 from sandbox.factory_db import FactoryDatabase
 from sandbox.provenance import normalize_repository_identity
 
@@ -76,10 +76,6 @@ class GitHubLaunchStore:
         self.database = FactoryDatabase.coerce(database)
         self.database.register_schema("github_app_launch", _SCHEMA)
 
-    @staticmethod
-    def _digest(credential_id: str, secret: str) -> str:
-        return hashlib.sha256(f"{credential_id}:{secret}".encode("utf-8")).hexdigest()
-
     def issue(
         self,
         repository: str,
@@ -102,7 +98,7 @@ class GitHubLaunchStore:
                 "(id, digest, repository, sandbox_id, backend, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     credential_id,
-                    self._digest(credential_id, secret),
+                    credential_digest(credential_id, secret),
                     clean,
                     sandbox_id.strip(),
                     backend,
@@ -127,7 +123,7 @@ class GitHubLaunchStore:
         expires = parse_iso(credential.expires_at)
         if expires is None or expires <= (now or utc_now()):
             return None
-        expected = self._digest(credential_id, secret)
+        expected = credential_digest(credential_id, secret)
         with self.database.read() as connection:
             stored = connection.execute(
                 "SELECT digest FROM github_launch_credentials WHERE id = ?", (credential_id,)

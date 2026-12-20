@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 import re
 import shlex
 import subprocess
-import sys
 import tempfile
 import time
 from typing import Any, Callable, Literal
@@ -24,6 +24,7 @@ from sandbox._dashboard_env import (
     DEFAULT_STAGING_REMOTE_DIR,
     DEFAULT_STAGING_SUBDOMAIN,
     STAGING_TARGET,
+    emit_log,
 )
 from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
@@ -157,10 +158,7 @@ def teardown_staging(
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
     """Stops the Staging Factory stack and removes its Caddy route, preserving data unless asked."""
-    def _emit(msg: str, *, err: bool = False) -> None:
-        if log_cb:
-            log_cb(msg)
-        print(msg, file=sys.stderr if err else sys.stdout)
+    _emit = partial(emit_log, log_cb=log_cb)
 
     remote = shlex.quote(DEFAULT_STAGING_REMOTE_DIR)
     compose_file = shlex.quote(f"{DEFAULT_STAGING_REMOTE_DIR}/docker-compose.staging.yml")

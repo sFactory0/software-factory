@@ -8,11 +8,11 @@ allowlisted set of actions.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import secrets
 from pathlib import Path
 
+from sandbox._credential_digest import credential_digest
 from sandbox.factory_db import FactoryDatabase
 from sandbox.provenance import normalize_repository_identity
 
@@ -38,10 +38,6 @@ class SandboxCredentialStore:
     def __init__(self, database: FactoryDatabase | str | Path):
         self.database = FactoryDatabase.coerce(database)
         self.database.register_schema("sandbox_credentials", _SCHEMA)
-
-    @staticmethod
-    def _digest(credential_id: str, secret: str) -> str:
-        return hashlib.sha256(f"{credential_id}:{secret}".encode("utf-8")).hexdigest()
 
     @staticmethod
     def _actions(raw: str) -> frozenset[str]:
@@ -70,7 +66,7 @@ class SandboxCredentialStore:
         else:
             clean = ""
         credential_id, secret = secrets.token_hex(16), secrets.token_urlsafe(32)
-        digest = self._digest(credential_id, secret)
+        digest = credential_digest(credential_id, secret)
         with self.database.transaction() as connection:
             connection.execute(
                 "INSERT INTO sandbox_credentials (id, digest, repository, actions) VALUES (?, ?, ?, ?)",
@@ -90,7 +86,7 @@ class SandboxCredentialStore:
             ).fetchone()
         if row is None or int(row["revoked"]):
             return None
-        expected = self._digest(credential_id, secret)
+        expected = credential_digest(credential_id, secret)
         if not secrets.compare_digest(str(row["digest"]), expected):
             return None
         stored = str(row["repository"] or "")
