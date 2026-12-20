@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FEATURE_FLAGS, SandboxFeaturesSchema } from "@dashboard/types";
+import { FEATURE_FLAGS, SandboxFeaturesSchema, type HostConfigItem } from "@dashboard/types";
 
 describe("the dashboard's Launch Options manifest", () => {
   it("derives the Builder's feature flags in backend match order", () => {
@@ -167,6 +167,48 @@ describe("the dashboard's Launch Options manifest", () => {
       }),
     );
     expect(modalHtml).not.toContain('aria-label="Docker Cloud size"');
+  });
+
+  it("renders the Host Default medium size and still sends null for an unchanged launch", async () => {
+    const { createElement } = await import("react");
+    const { FreshDialogLaunchOptions } = await import("@/components/modals/launch-option-controls");
+    const { initialFreshOptionValues } = await import("@dashboard/types");
+    const { createDashboard } = await import("@/lib/dashboard");
+    const { renderWithDashboard } = await import("./support/render");
+
+    const dockerSizeSetting: HostConfigItem = {
+      key: "docker_cloud_size",
+      label: "Docker Cloud size",
+      type: "sandbox-size",
+      secret: false,
+      exportable: true,
+      section: "general",
+      configured: true,
+      source: "default",
+      updated_at: null,
+      value: "medium",
+      sandbox_type: "docker-cloud",
+      options: [
+        { value: "micro", label: "1 CPU, 2 GiB (micro)" },
+        { value: "small", label: "2 CPU, 4 GiB (small)" },
+        { value: "medium", label: "4 CPU, 8 GiB (medium)" },
+        { value: "large", label: "8 CPU, 16 GiB (large)" },
+        { value: "xl", label: "16 CPU, 32 GiB (xl)" },
+      ],
+    };
+    const html = renderWithDashboard(
+      createElement(FreshDialogLaunchOptions, {
+        values: initialFreshOptionValues(),
+        scope: "all",
+        backend: "docker",
+        onChange: () => {},
+      }),
+      createDashboard({ initial: { hostConfig: { status: "ready", settings: [dockerSizeSetting], credentials: [] } } }),
+    );
+    expect(html).toContain("Host Default: 4 CPU, 8 GiB (medium)");
+
+    const { buildBackendOptionPayload } = await import("@/components/modals/fresh-sandbox-modal");
+    expect(buildBackendOptionPayload(initialFreshOptionValues(), "repo", "docker", "").docker_size).toBeNull();
   });
 
   it("sends the chosen Docker Cloud size, and null when the launch keeps the Host Default", async () => {

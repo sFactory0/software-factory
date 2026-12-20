@@ -36,10 +36,11 @@ const openshell = [
 ];
 const docker = [
   item({
-    key: "docker_cloud_size", label: "Docker Cloud size", type: "sandbox-size", sandbox_type: "docker-cloud", value: "small",
+    key: "docker_cloud_size", label: "Docker Cloud size", type: "sandbox-size", sandbox_type: "docker-cloud", value: "medium",
     options: [
       { value: "micro", label: "1 CPU, 2 GiB (micro)" },
       { value: "small", label: "2 CPU, 4 GiB (small)" },
+      { value: "medium", label: "4 CPU, 8 GiB (medium)" },
     ],
   }),
 ];
@@ -99,11 +100,12 @@ describe("Host Defaults → Sandbox resources", () => {
     expect(control(html, "settings-host-openshell_cpu_limit-remove")).toBe("");
   });
 
-  it("offers the Docker Cloud sizes as a choice and selects the saved size", () => {
+  it("offers the Docker Cloud sizes as a choice and selects the default medium size", () => {
     const html = render(docker);
     expect(control(html, "settings-host-docker_cloud_size")).toContain("<select");
     expect(html).toContain('<option value="micro">1 CPU, 2 GiB (micro)</option>');
-    expect(html).toMatch(/<option value="small"[^>]*selected=""[^>]*>2 CPU, 4 GiB \(small\)<\/option>/);
+    expect(html).toContain('<option value="small">2 CPU, 4 GiB (small)</option>');
+    expect(html).toMatch(/<option value="medium"[^>]*selected=""[^>]*>4 CPU, 8 GiB \(medium\)<\/option>/);
     expect(control(html, "settings-host-docker_cloud_size")).not.toContain("<input");
   });
 

@@ -20,7 +20,7 @@ def test_each_sandbox_type_starts_with_its_built_in_limits():
     assert sandbox_limits("modal-gvisor") == SandboxLimits(cpu=8, memory_mib=16384)
     assert sandbox_limits("modal-vm") == SandboxLimits(cpu=8, memory_mib=16384)
     assert sandbox_limits("openshell") == SandboxLimits(cpu=None, memory_mib=None)
-    assert sandbox_limits("docker-cloud") == SandboxLimits(cpu=2, memory_mib=4096)
+    assert sandbox_limits("docker-cloud") == SandboxLimits(cpu=4, memory_mib=8192)
 
 
 def test_a_saved_limit_changes_only_its_own_sandbox_type():
@@ -69,8 +69,10 @@ def test_a_docker_size_must_be_one_of_the_supported_sizes():
 
 def test_the_docker_size_choices_are_the_supported_pairs_in_order():
     key = REGISTRY.get("docker_cloud_size")
+    assert key.default == "medium"
     assert [value for value, _ in key.choices] == [name for name, _, _ in DOCKER_CLOUD_SIZES]
     assert dict(key.choices)["small"] == "2 CPU, 4 GiB (small)"
+    assert dict(key.choices)["medium"] == "4 CPU, 8 GiB (medium)"
 
 
 def test_the_settings_view_says_which_sandbox_type_each_limit_belongs_to():
@@ -78,7 +80,10 @@ def test_the_settings_view_says_which_sandbox_type_each_limit_belongs_to():
     assert view["modal_vm_cpu_limit"]["sandbox_type"] == "modal-vm"
     assert view["modal_vm_cpu_limit"]["value"] == "8"
     assert view["openshell_cpu_limit"]["value"] is None
+    assert view["docker_cloud_size"]["value"] == "medium"
+    assert view["docker_cloud_size"]["source"] == "default"
     assert view["docker_cloud_size"]["options"][1] == {"value": "small", "label": "2 CPU, 4 GiB (small)"}
+    assert view["docker_cloud_size"]["options"][2] == {"value": "medium", "label": "4 CPU, 8 GiB (medium)"}
     assert view["git_name"]["sandbox_type"] is None
     assert view["git_name"]["options"] == []
 
