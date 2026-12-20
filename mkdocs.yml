@@ -293,6 +293,7 @@ nav:
   - External Downloads: agents/downloads.md
   - Issue Tracker: agents/issue-tracker.md
   - Triage Labels: agents/triage-labels.md
+  - Pending Work: agents/pending-work.md
 - Reference:
   - Glossary: reference/glossary.md
   - Environment Variables: reference/environment.md

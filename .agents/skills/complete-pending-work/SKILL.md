@@ -1,12 +1,12 @@
 ---
 name: complete-pending-work
-description: Complete and merge pending GitHub PRs, implement settled issues, ask unresolved operator decisions, and record answers as follow-up issues in bounded runs.
+description: Complete and merge pending GitHub PRs, implement settled issues and recorded operator answers, ask unresolved operator decisions, and record clear answers as follow-up decision issues in bounded runs.
 disable-model-invocation: true
 ---
 
 # Complete Pending Work
 
-Act as the orchestrator for a bounded batch of pending GitHub work in one repository. Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): keep orchestrator context to item metadata, work ledgers, PR links, check results, and operator decisions; fan independent work out to parallel subagents; give writing children isolated worktrees; name ADRs and an exit criterion in every brief; children start no further subagents. GitHub issues and PRs are the durable slices of the work: a run ends after recording clear answers to pending decisions as a follow-up issue rather than continuing a long conversation.
+Act as the orchestrator for a bounded batch of pending GitHub work in one repository. Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): keep orchestrator context to item metadata, work ledgers, PR links, check results, and operator decisions; fan independent work out to parallel subagents; give writing children isolated worktrees; name ADRs and an exit criterion in every brief; children start no further subagents. GitHub issues and PRs are the durable slices of the work: a run ends after recording clear answers to pending decisions as a follow-up issue rather than continuing a long conversation. The companion [`create-pending-work`](../create-pending-work/SKILL.md) skill gathers blocking operator decisions into the same follow-up decision issues ahead of a run; this skill still asks fallback questions for decisions discovered while doing the work. The shared selection, classification, question, and follow-up-record rules live in [`docs/agents/pending-work.md`](../../../docs/agents/pending-work.md).
 
 ## Invocation
 
@@ -16,25 +16,17 @@ Run only one invocation at a time per target GitHub repository, resolved from th
 
 ## 1. Select work
 
-Build the queue in this order, sorting each group newest by `createdAt` first:
+Build the queue and apply the recorded-answer index and routing from the [pending-work contract](../../../docs/agents/pending-work.md). Sort each group newest by `createdAt` first in this order:
 
 1. **Actionable open PRs targeting `main`**. Skip drafts and non-`main` PRs.
-2. **Skill-created follow-up decision issues**, identified by the hidden body marker `<!-- complete-pending-work:follow-up -->`.
+2. **Skill-created follow-up decision issues**, identified by the hidden body marker `<!-- complete-pending-work:follow-up -->`, including issues created by `create-pending-work`.
 3. **Eligible open issues**, using [`issue-tracker.md`](../../../docs/agents/issue-tracker.md). Exclude `wontfix` issues and issues referenced by an open PR's title or body as the whole reference `#<n>`.
-
-Before selection, index every recorded answer in open follow-up issues by its explicit `Originating PR` or `Originating issue` field. An answer whose `Originating PR` names an open PR belongs to that PR: pass matching recorded answers into the PR's classification brief in step 2 as settled items, and do not treat an answered decision as blocking that PR when those answers settle it. Do not select that answer for standalone follow-up work while its originating PR is open. A follow-up issue may still be selected for its answers that name an originating issue or whose originating PR is closed; an issue whose answers are all linked to open PRs is skipped without consuming a slot until those PRs resolve.
 
 Take `count` actionable items in total. Inspect candidates as needed to distinguish actionable work from blocked work. A candidate blocked on an unanswered operator decision or an external blocker is reported, does not consume a slot, and selection continues until `count` is filled or the queue is exhausted. Name the picked items.
 
 ## 2. Classify work in parallel
 
-Dispatch one read-only subagent per picked item in parallel. For a large item, split independent areas across read-only subagents. Each returns a compact work ledger and changes no files:
-
-- **Settled items:** work whose behavior and interface are fixed by accepted ADRs, [`domain.md`](../../../docs/agents/domain.md), [`GLOSSARY.md`](../../../GLOSSARY.md), docs, current code, or a recorded user answer in a follow-up issue. Cite supporting files and affected paths. Recorded answers in a picked follow-up issue and matching recorded answers routed from open follow-up issues whose `Originating PR` is a picked PR are settled and must not be asked again. Convert each recorded answer to its required outcomes: ADR change, implementation change, both, revert/cleanup, or rejection.
-- **Operator decisions:** conflicting ADR, missing product or contract choice, required approval, destructive action, or semantic ambiguity that a child cannot settle. For each, return the origin facts: what the agent wants to do, the steps/actions and results that led there with links to the picked item or PR, the rule or gap blocking it with its ADR or file citation, and a recommended answer. The orchestrator shapes the final question.
-- **Blockers:** non-decision blockers such as open native blockers (per `issue-tracker.md`), dependency issues, unavailable infrastructure, credentials that cannot be supplied in chat, or an externally required check. Report them; do not turn them into questions.
-
-For a picked PR, classify failing required checks, mergeability and conflicts, unresolved review comments, PR body evidence, and the recorded answers routed to that PR, and judge whether repair stays within the PR's settled scope. For a picked normal issue, classify what is already implemented versus what remains. For a picked follow-up issue, convert only its answers not linked to an open PR. A child that cannot settle an item places it under operator decisions or blockers; it does not choose.
+Dispatch one read-only subagent per picked item in parallel. For a large item, split independent areas across read-only subagents. Give each the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief) and have it return a compact work ledger without changing files: settled items with supporting files and required outcomes, operator decisions with origin facts and recommended answers, and non-decision blockers. Never ask a recorded answer again. A child that cannot settle an item places it under operator decisions or blockers; it does not choose.
 
 ## 3. Complete settled work
 
@@ -69,12 +61,8 @@ A picked item that is already fixed or rejected with nothing left to change is c
 
 At the end of the run, report: picked items, merged PRs, open PRs and issues with reasons, closed items, blockers, and operator decisions.
 
-**Operator questions.** Ask each answerable operator decision taken from the picked items in the [`detailed-questions`](../detailed-questions/SKILL.md) format. The orchestrator completes the origin from the run history and draws the diagram, using the origin facts returned by children. Each question puts its Origin and Mermaid diagram before the numbered, titled question with its recommended answer, followed by the consequences if the recommended answer is accepted and the consequences if the alternative is accepted. Partial or ambiguous replies leave those questions open and reported; record only unambiguous answers. Never turn external blockers or credentials that cannot be supplied in chat into questions.
+**Operator questions.** Ask each answerable operator decision taken from the picked items in the [`detailed-questions`](../detailed-questions/SKILL.md) format as the shared [pending-work contract](../../../docs/agents/pending-work.md) requires. The orchestrator completes the origin from the run history and draws the diagram, using the origin facts returned by children. Partial or ambiguous replies leave those questions open and reported; record only unambiguous answers. Never turn external blockers or credentials that cannot be supplied in chat into questions.
 
-When the user gives at least one clear answer, create one follow-up issue in the target repository with:
-
-- the hidden body marker `<!-- complete-pending-work:follow-up -->`;
-- each answer with its complete numbered question (including recommended answer and consequences), origin, and Mermaid diagram, its required outcomes (ADR change, implementation, both, revert/cleanup, or rejection), and an explicit `Originating PR: #<n>` field when the answer came from an open PR or an explicit `Originating issue: #<n>` field when it came from an issue, with links to the originating PR or issue;
-- no secrets or private project details; if an answer contains sensitive material, omit it and report that omission.
+When the user gives at least one clear answer, create one follow-up decision issue in the target repository per the shared [follow-up decision issue](../../../docs/agents/pending-work.md#follow-up-decision-issue) contract, including the entries created by `create-pending-work`.
 
 Then stop the run. If no answer is clear, create no follow-up issue and stop. Do not implement the answers in the same conversation; a later `$complete-pending-work` run passes an answer whose `Originating PR` is still open into that PR's repair, or picks the follow-up issue and applies its remaining recorded answers. A run terminates after reporting with no follow-up issue or after creating the follow-up issue; it never starts another run automatically.
