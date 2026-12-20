@@ -13,7 +13,6 @@ from sandbox.profiles import (
     get_all_clients,
     get_available_profiles,
     get_client_for_profile,
-    get_profile_credentials,
     load_profiles_config,
     parse_modal_tokens_data,
     parse_modal_tokens_env,
@@ -107,24 +106,6 @@ active = true
             self.assertEqual(prof["environment"], "prod")
             self.assertNotIn("token_id", prof)
             self.assertNotIn("token_secret", prof)
-
-    def test_get_profile_credentials(self):
-        with tempfile.TemporaryDirectory() as td:
-            toml_path = Path(td) / ".modal.toml"
-            toml_path.write_text(
-                """
-[user1]
-token_id = "ak-123"
-token_secret = "as-456"
-active = true
-""",
-                encoding="utf-8",
-            )
-            creds = get_profile_credentials("user1", toml_path)
-            self.assertEqual(creds, {"token_id": "ak-123", "token_secret": "as-456"})
-
-            missing = get_profile_credentials("nonexistent", toml_path)
-            self.assertIsNone(missing)
 
     @patch("modal.Client.from_credentials")
     def test_get_client_for_profile_with_credentials(self, mock_from_credentials):
@@ -225,6 +206,3 @@ token_secret = "as-2"
             dev_prof = next(p for p in available if p["name"] == "dev")
             self.assertTrue(dev_prof["active"])
             self.assertNotIn("token_id", dev_prof)
-
-            creds = get_profile_credentials("prod")
-            self.assertEqual(creds, {"token_id": "ak-prod", "token_secret": "as-prod"})

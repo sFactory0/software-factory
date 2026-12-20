@@ -174,23 +174,6 @@ def get_available_profiles(config_path: Path | str | None = None) -> list[dict[s
     return result
 
 
-def get_profile_credentials(
-    profile_name: str | None = None,
-    config_path: Path | str | None = None,
-) -> dict[str, str] | None:
-    """Returns credentials dictionary containing token_id and token_secret for a profile."""
-    profiles = load_profiles_config(config_path)
-    target = profile_name or get_active_profile_name(config_path)
-    if not target or target not in profiles:
-        return None
-    creds = profiles[target]
-    token_id = creds.get("token_id")
-    token_secret = creds.get("token_secret")
-    if token_id and token_secret:
-        return {"token_id": token_id, "token_secret": token_secret}
-    return None
-
-
 def get_client_for_profile(
     profile_name: str | None = None,
     config_path: Path | str | None = None,

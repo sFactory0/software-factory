@@ -129,11 +129,6 @@ def _apply_sandbox(
                 "message": f"Could not reach the sandbox ({type(exc).__name__})"}, False, True
 
 
-def _apply_one(info: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
-    row, _, _ = _apply_sandbox(info, _compiler.compile_files(spec), _writing_model_entry(spec))
-    return row
-
-
 def _apply_running(spec: dict[str, Any]) -> list[tuple[dict[str, Any], bool, bool]]:
     from sandbox.lifecycle import get_sandboxes
 

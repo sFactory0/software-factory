@@ -15,7 +15,6 @@ from sandbox.infra_deploy import (
     check_ssh_connection,
     deploy_resource_plane,
     execute_remote_deploy,
-    fetch_remote_admin_token,
     find_resource_plane_source_dir,
     main,
     resolve_vps_ssh_config,
@@ -338,14 +337,6 @@ class TestInfraDeploy(unittest.TestCase):
         self.assertEqual(code, 0)
         mock_ssh.assert_called_once()
         mock_docker.assert_called_once()
-
-    @patch("subprocess.run")
-    def test_fetch_remote_admin_token_returns_value_or_none(self, mock_run):
-        """The compat wrapper returns the token, or None when the host cannot supply it."""
-        mock_run.return_value = subprocess.CompletedProcess(args=[], returncode=0, stdout='ADMIN_TOKEN="secret_token_12345"\n')
-        self.assertEqual(fetch_remote_admin_token(self.sample_config), "secret_token_12345")
-        mock_run.return_value = subprocess.CompletedProcess(args=[], returncode=255, stdout="", stderr="boom")
-        self.assertIsNone(fetch_remote_admin_token(self.sample_config))
 
     def test_sync_local_env_credentials_creates_new_file(self):
         """Creates new .env file when none exists and sets credentials."""

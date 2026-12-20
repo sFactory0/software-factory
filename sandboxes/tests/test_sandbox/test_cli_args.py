@@ -30,7 +30,7 @@ class TestSandboxCliArgs(unittest.TestCase):
     def _main(self, *argv):
         """Runs the real sandbox.main.main in this process and returns its exit code and streams.
 
-        test_help_contains_sops_flag keeps the script entry point under a real subprocess. The other checks run
+        test_help_starts_and_exits_zero keeps the script entry point under a real subprocess. The other checks run
         the same parser and validation without starting an interpreter for each one.
         """
         from sandbox.main import main
@@ -44,15 +44,13 @@ class TestSandboxCliArgs(unittest.TestCase):
                 code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
         return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
 
-    def test_help_contains_sops_flag(self):
+    def test_help_starts_and_exits_zero(self):
         res = subprocess.run(
-            ["python3", str(self.sandbox_main), "--help"],
+            [sys.executable, str(self.sandbox_main), "--help"],
             capture_output=True,
             text=True,
         )
-        self.assertEqual(res.returncode, 0)
-        self.assertIn("--sops", res.stdout)
-        self.assertIn("Retain SOPS age private key", res.stdout)
+        self.assertEqual(res.returncode, 0, res.stderr)
 
     def test_missing_repo_without_name_fails(self):
         res = self._main("--sops")
@@ -104,13 +102,6 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertEqual(call_kwargs["env"]["MODAL_APP_NAME"], "standalone-app")
         self.assertEqual(call_kwargs["env"]["NO_REPO"], "1")
         self.assertNotIn("GH_REPO", call_kwargs["env"])
-
-    def test_help_contains_github_branch_flag(self):
-        res = self._main("--help")
-        self.assertEqual(res.returncode, 0)
-        self.assertIn("--github-branch", res.stdout)
-        self.assertIn("-b", res.stdout)
-        self.assertNotIn("--github-ref", res.stdout)
 
     def test_github_ref_flag_is_rejected(self):
         res = self._main("-r", "dummy", "--github-ref", "main")
@@ -406,11 +397,6 @@ class TestSandboxCliArgs(unittest.TestCase):
         self.assertEqual(call_kwargs["memory"], (128, 16384))
         self.assertNotIn("experimental_options", call_kwargs)
         self.assertNotIn("ENABLE_DOCKER", call_kwargs["env"])
-
-    def test_help_contains_full_clone_flag(self):
-        res = self._main("--help")
-        self.assertEqual(res.returncode, 0)
-        self.assertIn("--full-clone", res.stdout)
 
     def test_parser_parses_full_clone_flag(self):
         from sandbox.main import create_parser

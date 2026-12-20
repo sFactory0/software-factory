@@ -106,11 +106,6 @@ def unmet(required: FeatureRequirements, features: SandboxFeatures) -> list[str]
     return missing + [flag for flag in FEATURE_FLAGS if getattr(required, flag) and not getattr(features, flag)]
 
 
-def satisfies(required: FeatureRequirements, features: SandboxFeatures) -> bool:
-    """True when a sandbox's recorded features cover the Builder's requirements."""
-    return not unmet(required, features)
-
-
 def features_for_app(app: Any) -> SandboxFeatures:
     """The features a new Builder sandbox will have, published while it boots."""
     required = FeatureRequirements.for_app(app)

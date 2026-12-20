@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -296,33 +295,6 @@ def verify_volume_dirs(full_dir: Path, built_dir: Path) -> dict[str, Any]:
                 ],
             }
     return report
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def copy_and_verify_tree(src_root: Path, dst_root: Path) -> dict[str, Any]:
-    """Copy a directory tree into dst_root and verify count, sizes, and SHA-256 digests."""
-    files = sorted(p for p in src_root.rglob("*") if p.is_file())
-    total_bytes = 0
-    for src in files:
-        rel = src.relative_to(src_root)
-        dst = dst_root / rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-        if src.stat().st_size != dst.stat().st_size or _sha256(src) != _sha256(dst):
-            raise RuntimeError(f"Backup verification mismatch for {rel}")
-        total_bytes += src.stat().st_size
-    dst_files = sorted(p.relative_to(dst_root) for p in dst_root.rglob("*") if p.is_file())
-    src_rels = [p.relative_to(src_root) for p in files]
-    if dst_files != src_rels:
-        raise RuntimeError("Backup verification mismatch in file set")
-    return {"files": len(files), "bytes": total_bytes, "verified": True}
 
 
 _REMOTE_BACKUP_PY = """

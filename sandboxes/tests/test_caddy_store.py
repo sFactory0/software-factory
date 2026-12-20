@@ -1,7 +1,9 @@
 """Unit tests for Host Ingress Store (caddy-store) backup, restore, and network filtering."""
 
+import io
 import os
 from pathlib import Path
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -18,7 +20,7 @@ from sandbox.caddy_store import (
     restore_caddy_from_store,
     run_caddy_store_subcommand,
 )
-from sandbox.caddy_store._vps import build_tar_gz_bytes, extract_tar_bytes_to_dict
+from sandbox.caddy_store._vps import extract_tar_bytes_to_dict
 from sandbox.infra_deploy import VpsSshConfig
 
 
@@ -63,8 +65,14 @@ class TestCaddyStoreHelpers(unittest.TestCase):
         self.assertFalse(is_declarative_caddy_relpath("../secret"))
 
     def test_tar_roundtrip_filters_transient_files(self):
-        payload = build_tar_gz_bytes({"conf/Caddyfile": "{\n}\n", "conf/sites/app.caddy": "a.dev {\n}\n"})
-        decoded = extract_tar_bytes_to_dict(payload)
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for rel, content in {"conf/Caddyfile": "{\n}\n", "conf/sites/app.caddy": "a.dev {\n}\n"}.items():
+                data = content.encode("utf-8")
+                info = tarfile.TarInfo(name=rel)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        decoded = extract_tar_bytes_to_dict(buf.getvalue())
         self.assertEqual(decoded, {"conf/Caddyfile": "{\n}\n", "conf/sites/app.caddy": "a.dev {\n}\n"})
         self.assertEqual(extract_tar_bytes_to_dict(b""), {})
 

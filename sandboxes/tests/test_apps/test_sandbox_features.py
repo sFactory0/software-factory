@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from sandbox.apps import CreateAppPayload, FactoryAppRecord, FactoryStateStore, LaunchCoordinator
-from sandbox.apps._features import FeatureRequirements, SandboxFeatures, satisfies
+from sandbox.apps._features import FeatureRequirements, SandboxFeatures, unmet
 
 
 def _features(sandbox_id: str = "sb-1", **overrides) -> SandboxFeatures:
@@ -143,23 +143,23 @@ class TestSandboxFeatureRecords(unittest.TestCase):
 class TestBuilderMatchingRule(unittest.TestCase):
     def test_a_sandbox_with_more_features_than_required_matches(self):
         required = FeatureRequirements(profile="alpha", browser=True)
-        self.assertTrue(satisfies(required, _features(browser=True, react_native=True, vm=True)))
+        self.assertEqual(unmet(required, _features(browser=True, react_native=True, vm=True)), [])
 
     def test_a_missing_required_feature_does_not_match(self):
         for flag in ("vm", "react_native", "xfce", "modal", "sops"):
             with self.subTest(flag=flag):
                 required = FeatureRequirements(profile="alpha", **{flag: True})
-                self.assertFalse(satisfies(required, _features()))
+                self.assertIn(flag, unmet(required, _features()))
 
     def test_profile_and_testing_mode_must_match_exactly(self):
-        self.assertFalse(satisfies(FeatureRequirements(profile="beta"), _features()))
-        self.assertFalse(satisfies(FeatureRequirements(profile=None), _features()))
-        self.assertFalse(satisfies(FeatureRequirements(profile="alpha", testing=True), _features()))
-        self.assertFalse(satisfies(FeatureRequirements(profile="alpha"), _features(testing=True)))
-        self.assertTrue(satisfies(FeatureRequirements(profile=None), _features(profile=None)))
+        self.assertIn("profile", unmet(FeatureRequirements(profile="beta"), _features()))
+        self.assertIn("profile", unmet(FeatureRequirements(profile=None), _features()))
+        self.assertIn("testing", unmet(FeatureRequirements(profile="alpha", testing=True), _features()))
+        self.assertIn("testing", unmet(FeatureRequirements(profile="alpha"), _features(testing=True)))
+        self.assertEqual(unmet(FeatureRequirements(profile=None), _features(profile=None)), [])
 
     def test_t3_is_always_required(self):
-        self.assertFalse(satisfies(FeatureRequirements(profile="alpha"), _features(t3=False)))
+        self.assertIn("t3", unmet(FeatureRequirements(profile="alpha"), _features(t3=False)))
 
     def test_requirements_from_a_workspace_fold_xfce_into_vm_and_expo_into_react_native_and_ignore_settings(self):
         app = _app("app_1", None, profile="alpha", xfce=True, mobile_app=True, memory=8, t3_port=9999, full_clone=True,
@@ -168,8 +168,8 @@ class TestBuilderMatchingRule(unittest.TestCase):
         required = FeatureRequirements.for_app(app)
 
         self.assertEqual((required.vm, required.xfce, required.react_native), (True, True, True))
-        self.assertTrue(satisfies(required, _features(vm=True, xfce=True, react_native=True, memory=1)))
-        self.assertFalse(satisfies(required, _features(vm=True, xfce=True)))
+        self.assertEqual(unmet(required, _features(vm=True, xfce=True, react_native=True, memory=1)), [])
+        self.assertIn("react_native", unmet(required, _features(vm=True, xfce=True)))
 
 
 if __name__ == "__main__":

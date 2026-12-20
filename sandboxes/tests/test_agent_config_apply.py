@@ -58,18 +58,19 @@ def test_effect_table_agrees_with_compile_files_when_a_path_is_added():
             raise AssertionError("a new compiler path must require an effect row")
 
 
-def test_apply_one_reports_files_and_effects_and_runs_one_exec():
+def test_apply_to_running_reports_files_and_effects_and_runs_one_exec():
     spec = load_default()
-    info = {"id": "sb-1", "name": "dev", "profile": "p"}
+    info = {"id": "sb-1", "name": "dev", "profile": "p", "running": True}
     sandbox = _sandbox_with_result('{"ok": true, "changed": true, "message": "selected", "applied": ["/etc/codex/config.toml", "writing_model"]}')
-    with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
-        result = _apply._apply_one(info, spec)
-    assert result == {
+    with patch("sandbox.lifecycle.get_sandboxes", return_value=[info]), \
+         patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
+        result = _apply.apply_to_running(spec)
+    assert result == [{
         "sandbox": {"id": "sb-1", "name": "dev", "profile": "p"}, "ok": True,
         "applied": ["/etc/codex/config.toml", "writing_model"],
         "needs_new_session": ["/etc/codex/config.toml"], "needs_relaunch": [],
         "needs_new_sandbox": [], "message": "selected",
-    }
+    }]
     assert sandbox.exec.call_count == 1
     assert "os.execvp(sys.argv[2], sys.argv[2:])" in sandbox.exec.call_args.args[2]
     assert "not _same(Path(name), text)" in sandbox.exec.call_args.args[2]
@@ -77,8 +78,9 @@ def test_apply_one_reports_files_and_effects_and_runs_one_exec():
 
 def test_writing_model_failure_keeps_successfully_applied_files_listed():
     sandbox = _sandbox_with_result('{"ok": false, "changed": false, "message": "Writing Model unavailable", "applied": ["/etc/codex/config.toml"]}')
-    with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
-        result = _apply._apply_one({"id": "sb", "running": True}, load_default())
+    with patch("sandbox.lifecycle.get_sandboxes", return_value=[{"id": "sb", "running": True}]), \
+         patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
+        result = _apply.apply_to_running(load_default())[0]
     assert result["ok"] is False
     assert result["applied"] == ["/etc/codex/config.toml"]
     assert result["needs_new_session"] == ["/etc/codex/config.toml"]
@@ -105,8 +107,9 @@ def test_customized_default_changed_content_is_applied_without_mutation():
     spec = load_default()
     spec["t3"]["default_thread_env_mode"] = "local"
     sandbox = _sandbox_with_result('{"ok": true, "changed": false, "message": "already selected", "applied": []}')
-    with patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
-        _apply._apply_one({"id": "sb", "running": True}, spec)
+    with patch("sandbox.lifecycle.get_sandboxes", return_value=[{"id": "sb", "running": True}]), \
+         patch("sandbox.lifecycle.lookup_sandbox", return_value=(sandbox, "p", None)):
+        _apply.apply_to_running(spec)
     assert spec["t3"]["default_thread_env_mode"] == "local"
     args = sandbox.exec.call_args.args
     files = json.loads(args[3])
