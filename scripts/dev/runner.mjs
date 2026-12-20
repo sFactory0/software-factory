@@ -9,7 +9,6 @@ import { pickPort } from "./ports.mjs";
 import { startManaged, stopAll, waitForHealth } from "./processes.mjs";
 import { ensureVenv, findPython } from "./python.mjs";
 import { ensureSops } from "./sops.mjs";
-import { testingWorkerPlan } from "./testing.mjs";
 
 const HELP = `Usage: pnpm run dev [-- options]
 
@@ -94,14 +93,12 @@ export async function main({ argv, env = process.env, repoRoot }) {
   const dashboardPort = await pickPort({ name: "Factory Dashboard", preferred: DEFAULT_DASHBOARD_PORT, configured: env.FACTORY_DASHBOARD_PORT });
 
   const children = [];
-  // Optional processes never end the Local Factory when they exit; they only stop with it.
-  const optional = [];
   let stopping = false;
   const shutdown = async (reason) => {
     if (stopping) return;
     stopping = true;
     log(`Stopping (${reason})`);
-    await stopAll([...children, ...optional]);
+    await stopAll(children);
   };
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => {
@@ -121,18 +118,6 @@ export async function main({ argv, env = process.env, repoRoot }) {
     const dashboard = startManaged({ name: "dashboard", ...fe, env: dashboardEnv({ env, backendPort, port: dashboardPort, dataDir, login }) });
     children.push(dashboard);
     await waitForHealth(`http://${HOST}:${dashboardPort}/api/health`, { timeoutMs: 180_000, watch: [dashboard, backend] });
-
-    const testing = testingWorkerPlan({ env, dataDir, backendUrl: `http://${HOST}:${backendPort}`, login });
-    if (testing.ok) {
-      const worker = startManaged({ name: "testing-worker", command: process.execPath, args: [path.join(repoRoot, "dashboard", "apps", "web", "scripts", "test-run-worker", "index.mjs")], cwd: repoRoot, env: testing.env });
-      optional.push(worker);
-      worker.done.then((result) => {
-        if (!stopping) log(`Testing worker exited (${result.signal ?? `code ${result.code}`}); the rest of the Local Factory keeps running`);
-      });
-      log("Testing worker started");
-    } else {
-      log(`Testing is unavailable: ${testing.reason}. The rest of the Local Factory is unaffected.`);
-    }
 
     say(banner({ dashboardUrl: `http://${HOST}:${dashboardPort}`, backendUrl: `http://${HOST}:${backendPort}`, login, dataDir, loginFile: login.file }));
     log(`State database: ${dbPath(dataDir)}`);

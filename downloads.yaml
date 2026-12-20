@@ -173,13 +173,13 @@ resources:
     kind: image
     name: Python 3.12 slim base
     ref: python:3.12-slim
-    used_by: [factory-backend, automation-worker, t3-host, deployment-backend]
+    used_by: [factory-backend, t3-host, deployment-backend]
 
   - id: base-node
     kind: image
     name: Node 24 bookworm slim base
     ref: node:24-bookworm-slim
-    used_by: [automation-runtime, testing-runner, deployment-backend]
+    used_by: [deployment-backend]
 
   - id: base-node-alpine
     kind: image
@@ -191,7 +191,7 @@ resources:
     kind: image
     name: Debian bookworm slim base
     ref: debian:bookworm-slim
-    used_by: [factory-backend, automation-worker, t3-host]
+    used_by: [factory-backend, t3-host]
 
 registries:
   - id: github-releases

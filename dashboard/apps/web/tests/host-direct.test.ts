@@ -12,9 +12,9 @@ describe("direct host transfers", () => {
     const fetchMock = vi.fn(async () => new Response("ok"));
     vi.stubGlobal("fetch", fetchMock);
     const { hostDirectFetch } = await import("../lib/host-direct");
-    await hostDirectFetch("/api/testing/runs/r/artifacts/video.mp4");
+    await hostDirectFetch("/api/drive-backup/archives/a/download");
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/testing/runs/r/artifacts/video.mp4",
+      "/api/drive-backup/archives/a/download",
       expect.objectContaining({ cache: "no-store" }),
     );
   });
@@ -31,13 +31,13 @@ describe("direct host transfers", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const { hostDirectFetch } = await import("../lib/host-direct");
-    await hostDirectFetch("/api/testing/runs/r/artifacts/video.mp4?inline=1", { method: "GET" });
+    await hostDirectFetch("/api/drive-backup/archives/a/download?inline=1", { method: "GET" });
     expect(calls).toHaveLength(2);
     expect(calls[0].url).toBe("/api/host-grants");
     expect(JSON.parse(String(calls[0].init?.body))).toMatchObject({
-      method: "GET", path: "/api/testing/runs/r/artifacts/video.mp4",
+      method: "GET", path: "/api/drive-backup/archives/a/download",
     });
-    expect(calls[1].url).toBe("https://api.apps.example.com/api/testing/runs/r/artifacts/video.mp4?inline=1");
+    expect(calls[1].url).toBe("https://api.apps.example.com/api/drive-backup/archives/a/download?inline=1");
     expect(new Headers(calls[1].init?.headers).get("Authorization")).toBe("Bearer fhg1.payload.sig");
   });
 

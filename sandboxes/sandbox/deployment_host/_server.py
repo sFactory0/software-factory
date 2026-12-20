@@ -36,14 +36,6 @@ class EnqueueRequest(BaseModel):
     commit: str | None = None
 
 
-class StagingEnqueueRequest(EnqueueRequest):
-    with_testing_worker: bool = False
-
-
-# Kinds that take submission options beyond the commit (ADR 0212).
-REQUEST_MODELS = {"staging": StagingEnqueueRequest}
-
-
 class ConnectionConfigRequest(BaseModel):
     host: str
     user: str
@@ -133,12 +125,10 @@ def _enqueue(kind: str, payload: EnqueueRequest | None):
             ReservationLedger().check(scope=scope)
         except ReservationConflict as exc:
             raise HTTPException(409, str(exc)) from exc
-    options = {}
     if kind == "staging":
         commit = commit or _resolve_main_for_submission()
-        options["with_testing_worker"] = bool(getattr(payload, "with_testing_worker", False))
     try:
-        return _public_record(kind, _store().enqueue(kind, commit=commit, **options))
+        return _public_record(kind, _store().enqueue(kind, commit=commit))
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -159,7 +149,7 @@ def _record_response(request: Request, payload: dict):
 
 for _kind in KINDS:
     def _install_routes(kind):
-        request_model = REQUEST_MODELS.get(kind, EnqueueRequest)
+        request_model = EnqueueRequest
 
         @app.post(f"/api/{kind}/deploy", status_code=202, response_model=RECORD_MODELS[kind], dependencies=[Depends(authenticate)])
         def submit(payload: request_model | None = None):

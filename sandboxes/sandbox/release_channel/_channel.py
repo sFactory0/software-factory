@@ -53,8 +53,7 @@ IMAGE_MANIFEST_ACCEPT = ", ".join(
 from ._plan import ENVIRONMENT_COMPONENTS, IMAGE_ENV_VARS
 REQUIRED_RELEASE_IMAGES = tuple(IMAGE_ENV_VARS) + ENVIRONMENT_COMPONENTS
 CORE_FACTORY_IMAGES = (
-    "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
-    "environment-default", "environment-modal",
+    "factory-backend", "dashboard-web", "environment-default", "environment-modal",
 )
 CORE_DEPLOYMENT_IMAGES = ("deployment-backend-api", "deployment-backend-worker", "deployer-web")
 

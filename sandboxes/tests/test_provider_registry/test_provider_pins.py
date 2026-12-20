@@ -5,7 +5,6 @@ from typing import get_args
 
 import pytest
 
-from sandbox.automation_runtime import _credentials, _images
 from sandbox.providers import sharing_of, sign_in_blob_names
 from sandbox.quotas._models import ProfileResult
 from sandbox.quotas._policy import PingSettings
@@ -46,48 +45,6 @@ def test_only_an_unknown_provider_is_refused_by_the_sign_in_store(tmp_path):
     signs = SignIns(str(tmp_path / "factory.db"))
     with pytest.raises(ValueError, match="^Unsupported Provider$"):
         signs.create_account("gemini", "Work")
-
-
-def test_t3_drivers_and_image_binaries():
-    binaries = {
-        "codex": "codex",
-        "claude": "claude",
-        "antigravity": "antigravity",
-        "opencode": "opencode",
-    }
-    assert _credentials._PROVIDER == binaries
-    assert _images._PROVIDERS == binaries
-    assert _credentials._T3_DRIVER == {
-        "codex": "codex",
-        "claude": "claudeAgent",
-        "antigravity": "antigravity",
-        "opencode": "opencode",
-    }
-
-
-def test_disabled_driver_list_and_base_settings_order():
-    assert _credentials._DISABLED == ("claudeAgent", "antigravity", "opencode", "cursor", "grok", "fx", "kiro", "muse", "pi")
-    settings = _credentials.RuntimeCredentials._base_settings()
-    assert list(settings["providerInstances"]) == [*_credentials._DISABLED, "codex"]
-
-
-def test_image_checker_builds_provider_binaries_in_selection_order_and_rejects_others():
-    task = SimpleNamespace(models=[{"provider": "antigravity"}, {"provider": "claude"}, {"provider": "codex"}],
-                           required_tools=[])
-    assert [name for name, _, _ in _images.ImageChecker._commands(task)] == [
-        "t3",
-        "antigravity",
-        "claude",
-        "codex",
-    ]
-    opencode = SimpleNamespace(models=[{"provider": "opencode"}], required_tools=[])
-    assert [name for name, _, _ in _images.ImageChecker._commands(opencode)] == [
-        "t3",
-        "opencode",
-    ]
-    unsupported = SimpleNamespace(models=[{"provider": "unknown"}], required_tools=[])
-    with pytest.raises(ValueError, match="^unsupported selected provider: 'unknown'$"):
-        _images.ImageChecker._commands(unsupported)
 
 
 def test_launch_claims_visit_the_codex_then_claude_first(monkeypatch):

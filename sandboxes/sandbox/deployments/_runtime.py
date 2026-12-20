@@ -271,8 +271,6 @@ class DeploymentRuntime:
                 f"if [ -f {shlex.quote(cfg.remote_dir + '/docker-compose.prod.yml')} ]; then "
                 f"cd {shlex.quote(cfg.remote_dir)} && "
                 f"docker compose -p {shlex.quote(DASHBOARD_TARGET.compose_project)} "
-                "-f docker-compose.prod.yml stop automation-worker >/dev/null 2>&1 || true; "
-                f"docker compose -p {shlex.quote(DASHBOARD_TARGET.compose_project)} "
                 "-f docker-compose.prod.yml stop factory-backend; "
                 "fi"
             )
@@ -326,8 +324,7 @@ class DeploymentRuntime:
         values, is_restore = self._resolve_backend_values(config_secret)
         if is_restore:
             keep = {
-                "FACTORY_BACKEND_IMAGE", "DASHBOARD_WEB_IMAGE", "FACTORY_AUTOMATION_WORKER_IMAGE",
-                "FACTORY_AUTOMATION_BASE_IMAGE",
+                "FACTORY_BACKEND_IMAGE", "DASHBOARD_WEB_IMAGE",
             }
             image_vars = {key: value for key, value in values.items()
                           if key in keep or key.endswith("_FINGERPRINT")}
@@ -369,7 +366,7 @@ class DeploymentRuntime:
             pull_up = (
                 f"cd {shlex.quote(cfg.remote_dir)} && "
                 "docker compose -p sandbox-dashboard -f docker-compose.prod.yml "
-                "up -d --no-deps factory-backend automation-worker"
+                "up -d --no-deps --remove-orphans factory-backend"
             )
             login_prefix = (
                 f"printf '%s' {shlex.quote(gh_token)} | docker login ghcr.io -u {shlex.quote(gh_user)} --password-stdin >/dev/null && "
@@ -436,8 +433,7 @@ class DeploymentRuntime:
     def restore_dashboard(self, root: Path, commit: str, previous_values: dict[str, str]) -> None:
         """Restores the previous host Factory Dashboard fallback and verifies its reported commit."""
         keep = {
-            "FACTORY_BACKEND_IMAGE", "DASHBOARD_WEB_IMAGE", "FACTORY_AUTOMATION_WORKER_IMAGE",
-            "FACTORY_AUTOMATION_BASE_IMAGE",
+            "FACTORY_BACKEND_IMAGE", "DASHBOARD_WEB_IMAGE",
         }
         image_vars = {key: value for key, value in previous_values.items()
                       if key in keep or key.endswith("_FINGERPRINT")}

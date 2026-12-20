@@ -21,13 +21,12 @@ MAX_GRANT_TTL_SECONDS = 300
 _GRANT_TOKEN_PREFIX = "fhg1."
 _GRANT_AUDIENCE = "factory-host-api"
 
-# Only routes whose response or request is bulk bytes, a long-lived stream, or a
-# video artifact may use a browser grant. Control responses keep Basic auth via the
-# dashboard BFF. Machine clients keep their own scoped credentials.
+# Only routes whose response or request is bulk bytes or a long-lived stream may use
+# a browser grant. Control responses keep Basic auth via the dashboard BFF. Machine
+# clients keep their own scoped credentials.
 _DIRECT_ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("GET", re.compile(r"^/api/drive-backup/archives/[^/]+/download$")),
     ("POST", re.compile(r"^/api/drive-backup/restore/upload$")),
-    ("GET", re.compile(r"^/api/testing/runs/[^/]+/artifacts/.+$")),
     ("GET", re.compile(r"^/api/(sandbox|docker|modal)-launches/[^/]+/(events|stream)$")),
     ("POST", re.compile(r"^/api/sandboxes/stream$")),
     ("GET", re.compile(r"^/api/t3-usage/bundle$")),

@@ -3,14 +3,9 @@ import { providerLabel } from "@/lib/provider-ui";
 import { reasonLabel } from "./labels";
 import { LaunchSignInLineSchema, type EligibilitySignIn, type LaunchSignInLine } from "./types";
 
-/** The choice a launch or automation form holds for one Provider: Automatic, or one Sign-in id (spec section 15). */
+/** The choice a launch form holds for one Provider: Automatic, or one Sign-in id (spec section 15). */
 export const AUTOMATIC = "automatic";
 export type SignInChoice = string;
-
-/** Ready and not being removed: a Sign-in an automation can wait on, even while a lease or login holds it. */
-export function isUsable(entry: EligibilitySignIn): boolean {
-  return entry.state === "ready" && entry.reason !== "removal_pending";
-}
 
 /** The Sign-in Automatic leases now: the first eligible one, in the backend's primary order. */
 export function automaticChoice(entries: readonly EligibilitySignIn[]): EligibilitySignIn | null {
@@ -28,7 +23,7 @@ export function signInOptionLabel(entry: EligibilitySignIn): string {
   return entry.eligible ? entry.name : `${entry.name} · ${reasonLabel(entry.reason, entry.state)}`;
 }
 
-/** An automation model's stored Sign-in: a null `sign_in_id` is Automatic. */
+/** A stored model selection's Sign-in: a null `sign_in_id` is Automatic. */
 export const choiceOf = (signInId: string | null | undefined): SignInChoice => signInId ?? AUTOMATIC;
 export const signInIdOf = (choice: SignInChoice): string | null => (choice === AUTOMATIC ? null : choice);
 

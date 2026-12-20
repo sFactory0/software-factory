@@ -29,7 +29,6 @@ ENV_FILE="$APP_DIR/.env"
 COMPOSE_FILE="$APP_DIR/docker-compose.yml"
 LOGIN_FILE="$DATA_DIR/login.env"
 STATE_DIR="$DATA_DIR/data"
-AUTOMATIONS_MARKER="$APP_DIR/automations.enabled"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT_FILE="$UNIT_DIR/software-factory.service"
 
@@ -38,7 +37,6 @@ BACKEND_PORT="${FACTORY_BACKEND_PORT:-8000}"
 VERSION="${FACTORY_VERSION:-latest}"
 BACKEND_IMAGE="${FACTORY_BACKEND_IMAGE:-}"
 WEB_IMAGE="${DASHBOARD_WEB_IMAGE:-}"
-AUTOMATION_IMAGE="${FACTORY_AUTOMATION_WORKER_IMAGE:-}"
 
 LOGIN_USER=""
 LOGIN_PASSWORD=""
@@ -53,14 +51,12 @@ resolve_config() {
 	VERSION="${FACTORY_VERSION:-}"
 	BACKEND_IMAGE="${FACTORY_BACKEND_IMAGE:-}"
 	WEB_IMAGE="${DASHBOARD_WEB_IMAGE:-}"
-	AUTOMATION_IMAGE="${FACTORY_AUTOMATION_WORKER_IMAGE:-}"
-	if [[ -f $ENV_FILE ]]; then
+		if [[ -f $ENV_FILE ]]; then
 		if [[ -z $DASHBOARD_PORT ]]; then DASHBOARD_PORT=$(env_get "$ENV_FILE" FACTORY_DASHBOARD_PORT || true); fi
 		if [[ -z $BACKEND_PORT ]]; then BACKEND_PORT=$(env_get "$ENV_FILE" FACTORY_BACKEND_PORT || true); fi
 		if [[ -z $VERSION ]]; then VERSION=$(env_get "$ENV_FILE" FACTORY_VERSION || true); fi
 		if [[ -z $BACKEND_IMAGE ]]; then BACKEND_IMAGE=$(env_get "$ENV_FILE" FACTORY_BACKEND_IMAGE || true); fi
 		if [[ -z $WEB_IMAGE ]]; then WEB_IMAGE=$(env_get "$ENV_FILE" DASHBOARD_WEB_IMAGE || true); fi
-		if [[ -z $AUTOMATION_IMAGE ]]; then AUTOMATION_IMAGE=$(env_get "$ENV_FILE" FACTORY_AUTOMATION_WORKER_IMAGE || true); fi
 	fi
 	DASHBOARD_PORT="${DASHBOARD_PORT:-3000}"
 	BACKEND_PORT="${BACKEND_PORT:-8000}"
@@ -220,7 +216,6 @@ write_env() {
 		printf 'WEB_UI_PASSWORD=%s\n' "$LOGIN_PASSWORD"
 		[[ -n $BACKEND_IMAGE ]] && printf 'FACTORY_BACKEND_IMAGE=%s\n' "$BACKEND_IMAGE"
 		[[ -n $WEB_IMAGE ]] && printf 'DASHBOARD_WEB_IMAGE=%s\n' "$WEB_IMAGE"
-		[[ -n $AUTOMATION_IMAGE ]] && printf 'FACTORY_AUTOMATION_WORKER_IMAGE=%s\n' "$AUTOMATION_IMAGE"
 		[[ -n $public_url ]] && printf 'FACTORY_PUBLIC_URL=%s\n' "$public_url"
 		[[ -n $tunnel_token ]] && printf 'CLOUDFLARE_TUNNEL_TOKEN=%s\n' "$tunnel_token"
 		:
@@ -295,32 +290,6 @@ services:
     restart: unless-stopped
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
 
-  automation-worker:
-    # Optional automation worker, started by `software-factory automations enable`.
-    image: ${FACTORY_AUTOMATION_WORKER_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-worker:${FACTORY_VERSION:-latest}}
-    profiles: ["automations"]
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      FACTORY_DATA_DIR: /app/.data
-      FACTORY_STATE_DIR: /app/.data
-      FACTORY_STATE_DB_PATH: /app/.data/factory.db
-      FACTORY_AUTOMATION_DOCKER_WORKER: "1"
-      FACTORY_AUTOMATION_HOST_STATE_DIR: ${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR in .env}/data
-    volumes:
-      - "${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR in .env}/data:/app/.data"
-      # Docker access is root-equivalent; the worker is the only service that gets it.
-      - /var/run/docker.sock:/var/run/docker.sock
-    depends_on:
-      factory-backend:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "python", "-c", "import os, pathlib, sys, time; p = pathlib.Path(os.environ.get('FACTORY_STATE_DIR', '/app/.data')) / 'automation-worker.heartbeat'; sys.exit(0 if p.exists() and time.time() - p.stat().st_mtime < 60 else 1)"]
-      interval: 15s
-      timeout: 5s
-      retries: 4
-      start_period: 20s
 COMPOSE_YAML
 }
 
@@ -447,20 +416,16 @@ tunnel_configured() {
 	[[ -n $(env_get "$ENV_FILE" CLOUDFLARE_TUNNEL_TOKEN || true) ]]
 }
 
-automations_enabled() { [[ -f $AUTOMATIONS_MARKER ]]; }
-
 start_stack() {
-	compose up -d
+	rm -f -- "$APP_DIR/automations.enabled"
+	compose up -d --remove-orphans
 	if tunnel_configured; then
 		compose --profile tunnel up -d tunnel || warn "The tunnel container did not start; check 'software-factory logs tunnel'."
-	fi
-	if automations_enabled; then
-		compose --profile automations up -d automation-worker || warn "The automation worker did not start; check 'software-factory logs automation-worker'."
 	fi
 }
 
 stop_stack() {
-	compose --profile tunnel --profile automations down --remove-orphans
+	compose --profile tunnel down --remove-orphans
 }
 
 print_install_banner() {
@@ -499,8 +464,7 @@ cmd_install() {
 	validate_version
 	validate_image FACTORY_BACKEND_IMAGE "$BACKEND_IMAGE"
 	validate_image DASHBOARD_WEB_IMAGE "$WEB_IMAGE"
-	validate_image FACTORY_AUTOMATION_WORKER_IMAGE "$AUTOMATION_IMAGE"
-
+	
 	info "Software Factory installer ${INSTALLER_VERSION}"
 	info "App dir:     ${APP_DIR}"
 	info "Data dir:    ${DATA_DIR}"
@@ -608,7 +572,7 @@ cmd_status() {
 		return 1
 	fi
 	resolve_config
-	local login_user login_pass tunnel_state autostart_state automations_state
+	local login_user login_pass tunnel_state autostart_state
 	login_user=$(env_get "$ENV_FILE" WEB_UI_USERNAME || true)
 	login_pass=$(env_get "$ENV_FILE" WEB_UI_PASSWORD || true)
 	if tunnel_configured; then
@@ -617,7 +581,6 @@ cmd_status() {
 		tunnel_state="not configured"
 	fi
 	if [[ -f $UNIT_FILE ]]; then autostart_state="enabled"; else autostart_state="disabled"; fi
-	if automations_enabled; then automations_state="enabled"; else automations_state="disabled"; fi
 
 	printf 'Software Factory\n'
 	printf '  Status      %s\n' "$(running_state)"
@@ -634,7 +597,6 @@ cmd_status() {
 	printf '  Data        %s  (state in %s)\n' "$DATA_DIR" "$STATE_DIR"
 	printf '  Tunnel      %s\n' "$tunnel_state"
 	printf '  Autostart   %s\n' "$autostart_state"
-	printf '  Automations %s\n' "$automations_state"
 	return 0
 }
 
@@ -825,7 +787,7 @@ write_autostart_unit() {
 		printf 'WorkingDirectory=%s\n' "$APP_DIR"
 		printf 'ExecStart=%s compose --project-name %s --env-file "%s" -f "%s" up -d\n' \
 			"$docker_path" "$COMPOSE_PROJECT" "$ENV_FILE" "$COMPOSE_FILE"
-		printf 'ExecStop=%s compose --project-name %s --env-file "%s" -f "%s" --profile tunnel --profile automations down --remove-orphans\n' \
+		printf 'ExecStop=%s compose --project-name %s --env-file "%s" -f "%s" --profile tunnel down --remove-orphans\n' \
 			"$docker_path" "$COMPOSE_PROJECT" "$ENV_FILE" "$COMPOSE_FILE"
 		printf 'TimeoutStartSec=600\n'
 		printf 'TimeoutStopSec=120\n\n'
@@ -873,31 +835,6 @@ cmd_autostart() {
 		info "Autostart disabled."
 		;;
 	*) die "Unknown autostart action '${action}'. Use enable or disable." ;;
-	esac
-	return 0
-}
-
-cmd_automations() {
-	local action=${1:-}
-	[[ -n $action ]] || die "automations needs 'enable' or 'disable'."
-	(($# > 0)) && shift
-	require_platform
-	require_installed
-	case $action in
-	enable)
-		require_docker
-		compose --profile automations up -d automation-worker
-		printf 'enabled\n' | write_file_atomic "$AUTOMATIONS_MARKER" 0644
-		info "Automation worker enabled. It restarts with 'software-factory start' while this marker exists."
-		;;
-	disable)
-		require_docker
-		compose --profile automations rm -sf automation-worker >/dev/null 2>&1 ||
-			warn "Could not remove the automation worker container."
-		rm -f -- "$AUTOMATIONS_MARKER"
-		info "Automation worker disabled."
-		;;
-	*) die "Unknown automations action '${action}'. Use enable or disable." ;;
 	esac
 	return 0
 }
@@ -969,7 +906,6 @@ cmd_doctor() {
 		doctor_warn "dashboard health: not reachable at $(dashboard_url)/api/health"
 	fi
 	if [[ -f $UNIT_FILE ]]; then doctor_ok "autostart: enabled"; else doctor_warn "autostart: disabled"; fi
-	if automations_enabled; then doctor_ok "automations: enabled"; else doctor_warn "automations: disabled"; fi
 	if ((DOCTOR_FAILURES > 0)); then
 		info "doctor found ${DOCTOR_FAILURES} problem(s)."
 		return 1
@@ -1090,7 +1026,7 @@ Commands:
   start              Start the stack and wait for the dashboard health check
   stop               Stop the stack and keep data
   restart            Restart the stack and wait for the dashboard health check
-  status             Show paths, URLs, login, tunnel, autostart and automations
+  status             Show paths, URLs, login, tunnel and autostart
   open [--no-open]   Open the dashboard setup page, or print its URL
   logs [service]     Follow container logs (all services by default)
   upgrade [--version <tag>]   Move to latest, or to one published tag
@@ -1101,8 +1037,6 @@ Commands:
   tunnel status      Report whether the tunnel is configured
   autostart enable|disable
                      Install or remove the systemd user unit (no root needed)
-  automations enable|disable
-                     Start or remove the automation worker Compose profile
   doctor             Diagnose platform, Docker, permissions and health
   compose-config     Write the Compose file and run 'docker compose config'
   uninstall [--purge --yes]
@@ -1123,7 +1057,7 @@ Environment:
   FACTORY_VERSION         Image tag (default: latest)
   FACTORY_BACKEND_PORT    Backend port (default: 8000)
   FACTORY_DASHBOARD_PORT  Dashboard port (default: 3000)
-  FACTORY_BACKEND_IMAGE / DASHBOARD_WEB_IMAGE / FACTORY_AUTOMATION_WORKER_IMAGE
+  FACTORY_BACKEND_IMAGE / DASHBOARD_WEB_IMAGE
                           Image overrides
   FACTORY_SKIP_PULL=1     Skip 'docker compose pull' during install (local images)
   FACTORY_NO_OPEN=1       Do not open the browser
@@ -1163,7 +1097,6 @@ main() {
 	upgrade) cmd_upgrade "$@" ;;
 	tunnel) cmd_tunnel "$@" ;;
 	autostart) cmd_autostart "$@" ;;
-	automations) cmd_automations "$@" ;;
 	doctor) cmd_doctor ;;
 	compose-config) cmd_compose_config ;;
 	uninstall) cmd_uninstall "$@" ;;

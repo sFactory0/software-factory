@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from sandbox.providers._registry import get as get_provider
 from sandbox.workstation._context import WorkstationContext
 from sandbox.workstation._inject import context_files, context_markdown, opencode_settings
 
@@ -21,68 +20,12 @@ def _value(entry: Any, name: str, default: Any = None) -> Any:
     return entry.get(name, default) if isinstance(entry, dict) else getattr(entry, name, default)
 
 
-def _driver(provider: str) -> str:
-    row = get_provider(provider)
-    if row.automation is not None:
-        return row.automation.driver
-    if row.id == "opencode":
-        return "opencode"
-    raise ValueError(f"Provider {provider!r} has no T3 driver")
-
-
-def _run_target(selection: Any, instance_id: str | None = None) -> dict[str, Any]:
-    """The exact T3 `delegate_task` target for one run-scoped selection."""
-    target: dict[str, Any] = {
-        "providerInstanceId": instance_id or _driver(_value(selection, "provider")),
-        "model": _value(selection, "model"),
-    }
-    options = _value(selection, "options", {}) or {}
-    if options:
-        target["options"] = dict(options)
-    return target
-
-
-def _run_delegation_sentence(selection: Any, instance_id: str | None = None) -> str:
-    target = json.dumps(_run_target(selection, instance_id), separators=(",", ":"))
-    return (
-        "Run delegation policy: this run selected a Subagent Model. For every T3 "
-        "`delegate_task` child, including discovery, review, and verification tasks, always "
-        f"pass `target` explicitly: {target}. Do not use provider-native subagents. Do not "
-        "substitute another model or a fallback. If `orchestrator_capabilities` does not list "
-        "this target, stop and report to the operator (an unattended run reports `Needs "
-        "decision`). Never omit `target` for delegated work."
-    )
-
-
-def _run_codex_agents(selection: Any) -> str:
-    if _value(selection, "provider") != "codex":
-        return ""
-    agents = f"default_subagent_model = {json.dumps(_value(selection, 'model'))}\n"
-    options = _value(selection, "options", {}) or {}
-    effort = options.get("reasoningEffort") or options.get("effort")
-    if effort:
-        agents += f"default_subagent_reasoning_effort = {json.dumps(effort)}\n"
-    return agents
-
-
 def compile_codex(
     spec: dict[str, Any],
     *,
-    run_selection: Any = None,
-    run_instance_id: str | None = None,
     workstation: WorkstationContext | None = None,
 ) -> str:
     context = context_markdown(workstation) if workstation is not None else ""
-    if run_selection is not None:
-        instruction = _run_delegation_sentence(run_selection, run_instance_id)
-        if context:
-            instruction += "\n" + context
-        agents = _run_codex_agents(run_selection)
-        return (
-            "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
-            "# This run selected one Subagent Model; delegate only through T3 `delegate_task`.\n"
-            "developer_instructions = \'\'\'\n" + instruction + "\n\'\'\'\n" + ("\n[agents]\n" + agents if agents else "")
-        )
     if context:
         return (
             "# Factory-managed sandbox defaults. User, project, and explicit spawn settings can override these.\n"
@@ -98,18 +41,9 @@ def compile_codex(
 def compile_claude(
     spec: dict[str, Any],
     *,
-    run_selection: Any = None,
-    run_instance_id: str | None = None,
     workstation: WorkstationContext | None = None,
 ) -> str:
     context = context_markdown(workstation) if workstation is not None else ""
-    if run_selection is not None:
-        return (
-            "# Factory run delegation policy\n\n"
-            + _run_delegation_sentence(run_selection, run_instance_id)
-            + "\n"
-            + (context if context else "")
-        )
     return (
         "# Factory delegation policy\n\n"
         "No factory-wide Subagent Model default is configured. When you call the T3 `delegate_task` tool "
@@ -212,30 +146,17 @@ def install_modal_context(
 def compile_files(
     spec: dict[str, Any],
     *,
-    run_selection: Any = None,
-    run_instance_id: str | None = None,
     workstation: WorkstationContext | None = None,
 ) -> dict[str, str]:
-    # A run-scoped Claude choice becomes the managed native default; another provider
-    # leaves no forced Claude model behind and the instruction forbids native children.
-    model = None
-    if run_selection is not None and _value(run_selection, "provider") == "claude":
-        model = _value(run_selection, "model")
     files = {
-        CODEX_PATH: compile_codex(
-            spec, run_selection=run_selection, run_instance_id=run_instance_id, workstation=workstation
-        ),
-        CLAUDE_PATH: compile_claude(
-            spec, run_selection=run_selection, run_instance_id=run_instance_id, workstation=workstation
-        ),
+        CODEX_PATH: compile_codex(spec, workstation=workstation),
+        CLAUDE_PATH: compile_claude(spec, workstation=workstation),
         T3_DEFAULTS_PATH: json.dumps(compile_t3_defaults(spec), separators=(",", ":")),
         OPENCODE_PATH: compile_opencode(spec, workstation=workstation),
     }
     if workstation is not None:
         files.update(context_files(workstation))
-    files[CLAUDE_SETTINGS_PATH] = json.dumps(
-        {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": model} if model is not None else {}}, separators=(",", ":")
-    )
+    files[CLAUDE_SETTINGS_PATH] = json.dumps({"env": {}}, separators=(",", ":"))
     return files
 
 

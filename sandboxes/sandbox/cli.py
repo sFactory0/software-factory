@@ -79,7 +79,6 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
         "  modal-sandbox openshell <dockerfile|context|reference>   Render the OpenShell image, or print its published GHCR reference\n"
         "  modal-sandbox t3-usage <import|verify|status|compact|prune|backup|restore>   Manage Factory Host T3 usage store\n"
         "  modal-sandbox projects <connect|detect|provision|sync|verify|retry|migrate-manifests> Register projects, detect services, sync payload files, verify and record features\n"
-        "  modal-sandbox automations <register|check>     Register or check a Factory Automation Task\n"
         "  modal-sandbox create-app [OPTIONS]             Scaffold a new Next.js / Expo application\n"
         "  modal-sandbox deploy-app [OPTIONS]             Deploy a Hosted App to the VPS"
     )

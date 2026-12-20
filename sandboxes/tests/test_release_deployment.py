@@ -17,9 +17,8 @@ COMMIT = "d" * 40
 def _manifest():
     images = {}
     for component in (
-        "factory-backend", "automation-worker", "automation-runtime", "t3-host", "testing-runner",
-        "dashboard-web", "deployer-web", "deployment-backend-api", "deployment-backend-worker",
-        "resources-web",
+        "factory-backend", "t3-host", "dashboard-web", "deployer-web",
+        "deployment-backend-api", "deployment-backend-worker", "resources-web",
     ):
         repo = "ghcr.io/youngmahesh/software-factory-" + ("resources-web" if component == "resources-web" else component)
         images[component] = {"repository": repo, "tag": f"sha-{COMMIT}", "digest": "sha256:" + "9" * 64}

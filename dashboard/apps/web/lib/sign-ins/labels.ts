@@ -33,7 +33,7 @@ export function reasonLabel(reason: string | null | undefined, state?: string): 
   return REASON_LABELS[reason] ?? reason.replace(/_/g, " ");
 }
 
-/** The text a launch or automation form shows for one Sign-in: "Eligible", or why it is not. */
+/** The text a launch form shows for one Sign-in: "Eligible", or why it is not. */
 export function eligibilityText(entry: EligibilitySignIn): string {
   return entry.eligible ? "Eligible" : reasonLabel(entry.reason, entry.state);
 }
@@ -56,7 +56,7 @@ export function signInStatus(sign: SignIn, sharing: string): SignInStatus {
   return { label: sign.state, tone: "muted" };
 }
 
-/** A lease label as the backend names it: `label` is the consumer (a sandbox name, an automation run). */
+/** A lease label as the backend names it: `label` is the consumer (a sandbox name). */
 export function leaseLabel(lease: SignInLease): string {
   return lease.state === "held" ? `Held by ${lease.label}` : `In use by ${lease.label}`;
 }

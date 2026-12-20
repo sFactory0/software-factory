@@ -29,12 +29,12 @@ def test_manifest_lists_providers_in_dashboard_order_with_structural_facts_only(
     response = client.get(URL)
     assert response.status_code == 200
     assert response.json() == [
-        {"id": "codex", "title": "Codex", "sharing": "exclusive", "quota": True, "automation": True,
+        {"id": "codex", "title": "Codex", "sharing": "exclusive", "quota": True,
          "device_signin": True},
-        {"id": "claude", "title": "Claude", "sharing": "exclusive", "quota": True, "automation": True,
+        {"id": "claude", "title": "Claude", "sharing": "exclusive", "quota": True,
          "device_signin": False},
-        {"id": "antigravity", "title": "Antigravity", "sharing": "shared", "quota": True, "automation": True,
+        {"id": "antigravity", "title": "Antigravity", "sharing": "shared", "quota": True,
          "device_signin": False},
-        {"id": "opencode", "title": "OpenCode", "sharing": "shared", "quota": True, "automation": True,
+        {"id": "opencode", "title": "OpenCode", "sharing": "shared", "quota": True,
          "device_signin": False},
     ]

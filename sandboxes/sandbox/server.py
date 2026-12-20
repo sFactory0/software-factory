@@ -29,7 +29,6 @@ from sandbox.web import create_app
 from sandbox.t3_connect import start_worker as start_t3_connect_worker
 from sandbox.device_signins import start_worker as start_device_signins_worker
 from sandbox.antigravity import recover_interrupted_logins
-from sandbox.automation_runtime._integration import automation_store
 
 
 def seed_modal_environment_from_tokens() -> None:
@@ -74,9 +73,6 @@ def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryState
     os.environ["FACTORY_MAINTENANCE_TRACKING"] = "1"
 
     store = FactoryStateStore(db_path=db_path)
-    # Automation definitions, checks, and private host Sign-ins share the Factory DB;
-    # only the separate automation worker is allowed to open Docker.
-    automation_store(store)
     set_default_store(store)
     seed_modal_environment_from_tokens()
     recover_interrupted_logins(store)

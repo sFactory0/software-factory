@@ -11,7 +11,7 @@ from urllib.request import urlopen as real_urlopen
 
 import pytest
 
-from sandbox.providers import with_automation
+from sandbox.sign_ins import DEFAULT_INSTANCE_ID
 from sandbox.t3_usage import T3UsageReportService, T3UsageStore
 from scripts import t3_usage_harness
 
@@ -109,7 +109,7 @@ def test_harness_settings_grant_usage_access_to_every_provider_registry_driver(t
         t3_usage_harness.usage_totals(minimal_env=True)
 
     instances = captured["settings"]["providerInstances"]
-    assert set(instances) == {row.automation.driver for row in with_automation()}
+    assert set(instances) == set(DEFAULT_INSTANCE_ID.values())
     assert {"claudeAgent", "codex", "opencode", "antigravity"} <= set(instances)
     assert instances == {
         driver: {"driver": driver, "enabled": True, "usageAccess": "allowed"}

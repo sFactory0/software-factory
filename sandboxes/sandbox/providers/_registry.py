@@ -12,14 +12,6 @@ from dataclasses import dataclass
 QUOTA_KINDS = ("accounts", "pool", "signin")
 
 
-@dataclass(frozen=True)
-class Automation:
-    """The T3 driver name and the image binary an Automation Task uses for a Provider."""
-
-    driver: str
-    binary: str
-
-
 SHARING_MODES = ("exclusive", "shared")
 
 
@@ -28,7 +20,6 @@ class Provider:
     id: str
     title: str
     quota: str | None = None
-    automation: Automation | None = None
     host_signin_files: tuple[str, ...] | None = None
     device_signin: bool = False
     # "exclusive": one consumer at a time per Sign-in; "shared": any number at once (the unified Sign-in store).
@@ -42,7 +33,6 @@ PROVIDERS: tuple[Provider, ...] = (
         id="codex",
         title="Codex",
         quota="pool",
-        automation=Automation(driver="codex", binary="codex"),
         host_signin_files=("auth.json",),
         device_signin=True,
         sharing="exclusive",
@@ -52,7 +42,6 @@ PROVIDERS: tuple[Provider, ...] = (
         id="claude",
         title="Claude",
         quota="pool",
-        automation=Automation(driver="claudeAgent", binary="claude"),
         host_signin_files=(".credentials.json", ".claude.json"),
         sharing="exclusive",
         sign_in_files=(".credentials.json", ".claude.json"),
@@ -61,7 +50,6 @@ PROVIDERS: tuple[Provider, ...] = (
         id="antigravity",
         title="Antigravity",
         quota="accounts",
-        automation=Automation(driver="antigravity", binary="antigravity"),
         sharing="shared",
         sign_in_files=("credentials.json",),
     ),
@@ -69,7 +57,6 @@ PROVIDERS: tuple[Provider, ...] = (
         id="opencode",
         title="OpenCode",
         quota="signin",
-        automation=Automation(driver="opencode", binary="opencode"),
         sharing="shared",
         sign_in_files=("key",),
     ),
@@ -90,12 +77,6 @@ def validate(rows: tuple[Provider, ...]) -> None:
         if row.quota not in (None, *QUOTA_KINDS):
             raise ValueError(
                 f"Provider {row.id!r} has unknown quota kind {row.quota!r}"
-            )
-        if row.automation is not None and not (
-            row.automation.driver and row.automation.binary
-        ):
-            raise ValueError(
-                f"Provider {row.id!r} needs an automation driver and binary"
             )
         if row.host_signin_files is not None and not row.host_signin_files:
             raise ValueError(f"Provider {row.id!r} lists no host sign-in files")
@@ -124,10 +105,6 @@ def ids() -> tuple[str, ...]:
 
 def titles() -> dict[str, str]:
     return {row.id: row.title for row in PROVIDERS}
-
-
-def with_automation() -> tuple[Provider, ...]:
-    return tuple(row for row in PROVIDERS if row.automation is not None)
 
 
 def with_quota(kind: str | None = None) -> tuple[Provider, ...]:

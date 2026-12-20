@@ -37,7 +37,7 @@ entries:
     summary: "A Development Sandbox that OpenShell's Docker driver runs on a qualified Linux x86_64 Trusted Device, selected with `--backend openshell`."
     code: ["sandboxes/sandbox/openshell", "sandboxes/shared/openshell-policy.yaml", "sandboxes/shared/openshell-startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0214", "0215", "0219", "0218", "0220", "0221"]
+    adrs: ["0189", "0201", "0202", "0206", "0214", "0215", "0219", "0218", "0220", "0221", "0224"]
     terms: ["OpenShell Sandbox", "Sandbox Backend", "Trusted Device"]
     related: ["run-development-sandbox-environment-image", "run-shared-base-image", "run-docker-cloud-sandbox", "reg-launch-options"]
 
@@ -47,7 +47,7 @@ entries:
     summary: "A Development Sandbox that Docker's Agentic Platform runs in Docker's cloud, selected with `--backend docker`; Docker deletes it at a fixed 24-hour deadline, and the Factory Host reaches it through Docker's REST API."
     code: ["sandboxes/sandbox/docker", "sandboxes/sandbox/launcher.py"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221"]
+    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221", "0224"]
     terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection"]
     related: ["run-development-sandbox-environment-image", "run-shared-base-image", "run-openshell-sandbox", "reg-launch-options"]
 
@@ -57,7 +57,7 @@ entries:
     summary: "The FastAPI service behind the Factory Dashboard and the Modal Sandbox CLI, run as a container in the dashboard Compose stack on the Factory Host."
     code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "dashboard/docker-compose.prod.yml"]
     docs: ["docs/architecture/overview.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Factory Backend", "Live Factory"]
     related: ["run-factory-dashboard-host", "run-deployment-backend", "reg-launch-stages", "reg-launch-failure-rules"]
 
@@ -67,7 +67,7 @@ entries:
     summary: "An independent Compose project on the Factory Host with an API and per-target workers that run deploy jobs for the Factory Backend, the Factory Dashboard, the Resources Dashboard and Factory Docs."
     code: ["deployment-backend/compose.yml", "deployment-backend/Dockerfile", "deployment-backend/upgrade.sh", "sandboxes/sandbox/deployment_host"]
     docs: ["docs/guides/deployment-backend.md", "deployment-backend/README.md"]
-    adrs: ["0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Deployment Backend", "Deploy Kind"]
     related: ["reg-deploy-kinds", "run-deployment-dashboard-host", "run-factory-docs"]
 
@@ -77,7 +77,7 @@ entries:
     summary: "The Factory Dashboard web container of the dashboard Compose stack on the Factory Host, kept as the fallback to its Vercel project."
     code: ["dashboard/docker-compose.prod.yml", "dashboard/Dockerfile", "dashboard/apps/web"]
     docs: ["dashboard/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Factory Dashboard", "Live Factory"]
     related: ["run-factory-dashboard-vercel", "run-factory-backend", "reg-settings-sections", "reg-setup-checklist-rules"]
 
@@ -87,7 +87,7 @@ entries:
     summary: "The Deployment Dashboard web container on the Factory Host, a same-origin proxy to the Deployment Backend that is kept as the fallback to its Vercel project."
     code: ["dashboard-deployer/docker-compose.prod.yml", "dashboard-deployer/Dockerfile", "dashboard-deployer/deploy.sh"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Deployment Dashboard", "Deployment Backend"]
     related: ["run-deployment-dashboard-vercel", "run-deployment-backend"]
 
@@ -97,7 +97,7 @@ entries:
     summary: "The apex Factory Dashboard as a Vercel project that is not connected to GitHub and is released through the Vercel CLI at a pinned commit."
     code: ["dashboard/apps/web/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard/README.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Factory Dashboard"]
     related: ["run-factory-dashboard-host", "run-deployment-dashboard-vercel"]
 
@@ -107,7 +107,7 @@ entries:
     summary: "The Deployment Dashboard as a Vercel project on the deploy subdomain, not connected to GitHub and released through the Vercel CLI at a pinned commit."
     code: ["dashboard-deployer/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard-deployer/README.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Deployment Dashboard"]
     related: ["run-deployment-dashboard-host", "run-factory-dashboard-vercel"]
 
@@ -117,7 +117,7 @@ entries:
     summary: "The public documentation site built from the Markdown in `docs/` on the Factory Host and published as a Vercel prebuilt static deployment by the Deployment Backend docs worker through the shared host-side Vercel connection; Cloudflare Pages is retained temporarily for rollback."
     code: ["sandboxes/sandbox/docs_deploy.py", "sandboxes/sandbox/vercel/_docs.py", "sandboxes/sandbox/vercel/_static.py", "sandboxes/sandbox/vercel/_credentials.py", "mkdocs.yml"]
     docs: ["docs/guides/deploying-documentation.md"]
-    adrs: ["0100", "0112", "0185", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0100", "0112", "0185", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Factory Docs"]
     related: ["run-deployment-backend"]
 
@@ -131,15 +131,6 @@ entries:
     terms: ["Resource Plane", "Resources API", "Resources Dashboard"]
     related: ["reg-credentials-map"]
 
-  - id: run-automation-runtime-image
-    name: Automation Runtime image
-    kind: container-image
-    summary: "The base image from which the Factory Host builds an image for each Automation Task revision, pinned to the same T3 Code release as the sandboxes."
-    code: ["sandboxes/automation-runtime/Dockerfile", "sandboxes/automation-runtime/control.mjs", "sandboxes/sandbox/automation_runtime/_images.py"]
-    docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0152", "0156", "0168"]
-    terms: ["Automation Task", "Automation Run"]
-    related: ["run-t3-code-server"]
 
   - id: run-t3-host-image
     name: Factory Host T3 Code Server image
@@ -147,7 +138,7 @@ entries:
     summary: "The `t3-host` build target of the shared container build, pinned to the T3 Code release, which the Factory Host runs as its persistent T3 Code Server."
     code: ["sandboxes/Dockerfile", "sandboxes/t3-host/docker-compose.prod.yml", "sandboxes/t3-host/entrypoint.sh", "sandboxes/sandbox/t3_host_deploy.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0152", "0156", "0168"]
+    adrs: ["0152", "0156", "0168", "0224"]
     terms: ["Factory Host T3 Code Server"]
     related: ["run-t3-code-server"]
 
@@ -157,7 +148,7 @@ entries:
     summary: "The factory-maintained starting filesystem that Standard, VM, OpenShell and Docker Cloud Development Sandboxes all launch from, declared in the Image Manifest."
     code: ["sandboxes/shared/image", "sandboxes/shared/startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Shared Base Image", "Image Manifest"]
     related: ["reg-image-manifest", "run-development-sandbox-environment-image"]
 
@@ -167,24 +158,24 @@ entries:
     summary: "The one published OCI image that Modal, Docker Cloud and OpenShell Development Sandboxes pull by digest from public Docker Hub, built by a manual workflow dispatch."
     code: [".github/workflows/openshell-image.yml", "sandboxes/sandbox/openshell/_image.py", "sandboxes/shared/image"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Development Sandbox Environment Image"]
     related: ["run-openshell-sandbox", "run-docker-cloud-sandbox", "run-shared-base-image", "reg-image-manifest"]
 
   - id: run-t3-code-server
     name: T3 Code Server
     kind: agent-provider
-    summary: "The coding-agent service that every Development Sandbox and Automation Run starts to host agent conversations."
+    summary: "The coding-agent service that every Development Sandbox starts to host agent conversations."
     code: ["sandboxes/sandbox/t3.py", "sandboxes/shared/t3-wrapper.sh", "sandboxes/shared/t3_patches.py"]
     docs: ["docs/guides/ai-tooling.md", "docs/architecture/runtimes.md"]
-    adrs: ["0025", "0075", "0152", "0156", "0168"]
+    adrs: ["0025", "0075", "0152", "0156", "0168", "0224"]
     terms: ["T3 Code Server"]
     related: ["run-codex-provider", "run-claude-provider", "run-antigravity-provider", "run-opencode-provider", "run-t3-host-image", "reg-orchestration-spec", "reg-provider-registry"]
 
   - id: run-codex-provider
     name: Codex Provider
     kind: agent-provider
-    summary: "The OpenAI coding agent that T3 Code runs in Development Sandboxes and Automation Runs, with its Sign-ins leased from the Factory Host store."
+    summary: "The OpenAI coding agent that T3 Code runs in Development Sandboxes, with its Sign-ins leased from the Factory Host store."
     code: ["sandboxes/sandbox/codex_login", "sandboxes/sandbox/codex_profiles.py"]
     docs: ["docs/guides/ai-tooling.md", "docs/guides/control-plane.md"]
     adrs: ["0077", "0117", "0204", "0206", "0214"]
@@ -194,7 +185,7 @@ entries:
   - id: run-claude-provider
     name: Claude Provider
     kind: agent-provider
-    summary: "The Anthropic Claude Code agent that T3 Code runs in Development Sandboxes and Automation Runs, with its Sign-ins leased from the Factory Host store."
+    summary: "The Anthropic Claude Code agent that T3 Code runs in Development Sandboxes, with its Sign-ins leased from the Factory Host store."
     code: ["sandboxes/sandbox/claude_login", "sandboxes/sandbox/claude_profiles.py", "sandboxes/shared/image/manifest.yaml"]
     docs: ["docs/guides/ai-tooling.md", "docs/guides/control-plane.md"]
     adrs: ["0117", "0125", "0204", "0206", "0214"]
@@ -226,7 +217,7 @@ entries:
     summary: "The Factory Dashboard and Factory Backend that serve the bare App Base Domain on the Factory Host, and the host-wide background work they own."
     code: ["dashboard/docker-compose.prod.yml", "sandboxes/sandbox/server.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0184", "0188", "0212"]
+    adrs: ["0184", "0188", "0212", "0224"]
     terms: ["Live Factory"]
     related: ["run-factory-dashboard-host", "run-factory-backend", "run-staging-factory"]
   - id: run-staging-factory
@@ -235,7 +226,7 @@ entries:
     summary: "An isolated copy of the Factory Dashboard, Factory Backend and workers on the same Factory Host, deployed and torn down by its own tool so a candidate change runs against the real host."
     code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml", "sandboxes/sandbox/staging_deploy.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0184", "0188", "0212"]
+    adrs: ["0184", "0188", "0212", "0224"]
     terms: ["Staging Factory"]
     related: ["run-live-factory", "run-factory-dashboard-host"]
   - id: run-installed-local-factory

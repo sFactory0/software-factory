@@ -42,7 +42,7 @@ class T3(StrictModel):
         default=None,
         description="T3 Code's automatic settling of inactive and merged sidebar threads. Omit it to leave T3 Code's own defaults (7 days and settle on merge).",
     )
-    models: list[T3Model] = Field(description="Curated Automation model choices and effort defaults.")
+    models: list[T3Model] = Field(description="Curated model choices and effort defaults.")
     favorites: list[T3Favorite] = Field(
         default_factory=list, description="Models starred in the T3 Code model menu of a new sandbox."
     )
@@ -119,7 +119,7 @@ class Section:
 
 
 SECTIONS = (
-    Section("t3", T3, "T3", "T3 thread defaults and curated automation model choices."),
+    Section("t3", T3, "T3", "T3 thread defaults and curated model choices."),
     Section("models", Models, "Models", "Builder and Writing Model catalogs."),
     Section("writing_model", WritingModel, "Writing Model", "Selected Writing Model catalog entry."),
     Section("fallback", Fallback, "Fallback", "Model Fallback policy defaults."),

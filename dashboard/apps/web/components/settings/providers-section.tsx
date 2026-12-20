@@ -20,7 +20,7 @@ export function ProvidersSection({ tabHref = providerTabHref }: { tabHref?: (id:
       title="Providers"
       groupLabel="Integrations"
       headingLevel={2}
-      description="Manage the saved Sign-ins that sandboxes, automations, and the Quota Refresher lease for each Provider. Sign-ins are held by the Factory Host."
+      description="Manage the saved Sign-ins that sandboxes and the Quota Refresher lease for each Provider. Sign-ins are held by the Factory Host."
     >
       <ProviderTabList
         activeId={active.id}

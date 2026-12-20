@@ -7,7 +7,6 @@ const BULK_BFF_PATHS = [
   /^\/sandbox-launches\/[^/]+\/stream$/,
   /^\/docker-launches\/[^/]+\/stream$/,
   /^\/modal-launches\/[^/]+\/stream$/,
-  /^\/testing\/runs\/[^/]+\/artifacts\//,
   /^\/drive-backup\/archives\/[^/]+\/download$/,
   /^\/drive-backup\/restore\/upload$/,
   // Sandbox usage sync (ADR 0199 decision 4). Stale sandboxes still point at the Vercel apex.
@@ -193,8 +192,6 @@ export async function proxyToControlPlane(
   headers.set("Authorization", usageBearer ? inboundAuth : authHeader);
   for (const name of [
     "origin",
-    "x-automation-credential-id",
-    "x-automation-credential",
     "x-backup-passphrase",
     "x-backup-filename",
     "range",

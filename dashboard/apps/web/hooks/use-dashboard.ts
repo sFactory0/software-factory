@@ -59,18 +59,6 @@ export const useBuilder = () => useModule(useDashboardModules().builder);
 /** The Scratchpad Issue Draft editor (a module with its own snapshot/subscribe). */
 export const useIssueEditor = () => useDashboardModules().issueEditor;
 
-/** Durable Factory Host automation tasks and runs, including saved Provider choices. */
-export const useAutomations = () => useModule(useDashboardModules().automations);
-
-/** Explicitly fetched GitHub issue inbox and per-repository execution settings. */
-export const useAutomationInbox = () => useModule(useDashboardModules().automationInbox);
-
-/** The retained per-repository issue dependency graph and its manual refresh. */
-export const useAutomationGraph = () => useModule(useDashboardModules().automationGraph);
-
-/** Direct, manually refreshed GitHub Issue detail and dependency context. */
-export const useIssueWorkspace = () => useModule(useDashboardModules().issueWorkspace);
-
 /** Every Provider Account card and Sign-in, with the actions that change them. */
 export const useSignInAccounts = () => useModule(useDashboardModules().signInAccounts);
 

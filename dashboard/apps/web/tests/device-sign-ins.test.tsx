@@ -19,7 +19,7 @@ describe("device sign-in API contract", () => {
   });
 
   it("keeps older provider manifests valid while parsing the capability when present", () => {
-    const oldManifest = [{ id: "codex", title: "Codex", sharing: "exclusive", quota: true, automation: true }];
+    const oldManifest = [{ id: "codex", title: "Codex", sharing: "exclusive", quota: true }];
     expect(ProviderManifestSchema.parse(oldManifest)[0].device_signin).toBeUndefined();
     expect(ProviderManifestSchema.parse([{ ...oldManifest[0], device_signin: true }])[0].device_signin).toBe(true);
   });

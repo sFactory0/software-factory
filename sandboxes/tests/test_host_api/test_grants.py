@@ -58,7 +58,6 @@ def test_caddy_route_serves_both_backends_from_one_origin():
 def test_only_bulk_and_stream_routes_are_grantable():
     assert direct_route_allowed("GET", "/api/drive-backup/archives/a/download")
     assert direct_route_allowed("POST", "/api/drive-backup/restore/upload")
-    assert direct_route_allowed("GET", "/api/testing/runs/r/artifacts/video.webm")
     assert direct_route_allowed("GET", "/api/sandbox-launches/abc/events")
     assert direct_route_allowed("GET", "/api/sandbox-launches/abc/stream")
     assert direct_route_allowed("GET", "/api/docker-launches/abc/stream")
@@ -98,10 +97,6 @@ def test_host_grant_route_and_direct_authentication(monkeypatch):
     def download():
         return {"ok": True}
 
-    @direct.get("/api/testing/runs/r/artifacts/video.webm")
-    def artifact():
-        return {"ok": True}
-
     app = FastAPI()
     app.include_router(create_router())
     app.include_router(direct)
@@ -128,12 +123,6 @@ def test_host_grant_route_and_direct_authentication(monkeypatch):
     assert client.get(
         "/api/drive-backup/archives/a/download", params={"grant": body["token"]},
     ).status_code == 200
-
-    other_path = client.get(
-        "/api/testing/runs/r/artifacts/video.webm",
-        headers={"Authorization": f"Bearer {body['token']}"},
-    )
-    assert other_path.status_code == 401
 
     expired = mint_grant(grant_secret({"WEB_UI_PASSWORD": "secret"}), "GET",
                          "/api/drive-backup/archives/a/download", ttl_seconds=1,

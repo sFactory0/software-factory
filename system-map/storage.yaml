@@ -14,7 +14,7 @@ entries:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221", "0224"]
     terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-project-store", "store-deployment-backend-db"]
 
@@ -47,7 +47,7 @@ entries:
     summary: "The disposable local cache of verified Official Release manifests, checksummed source archives, and the applied-release marker used for downgrade protection under `FACTORY_RELEASE_CACHE_DIR` (default `<FACTORY_DATA_DIR>/release-cache`); it stores no credential."
     code: ["sandboxes/sandbox/release_channel/_channel.py", "sandboxes/sandbox/release_channel/_source.py"]
     docs: ["docs/guides/deployment-backend.md", "docs/guides/cli.md"]
-    adrs: ["0218", "0221"]
+    adrs: ["0218", "0221", "0224"]
     terms: ["Official Release Channel", "Consumer Deployment Mode"]
     related: ["store-factory-state-db", "official-release-channel"]
 
@@ -119,7 +119,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Deployment Backend", "Factory Host"]
     related: ["store-deployment-config-snapshots", "store-commit-comparison", "store-factory-reservations"]
 
@@ -133,7 +133,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0112", "0143", "0185", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0112", "0143", "0185", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Deployment Backend", "Factory Host Connection"]
     related: ["store-deployment-backend-db"]
 
@@ -146,7 +146,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Commit Comparison"]
     related: ["store-deployment-backend-db"]
 
@@ -161,7 +161,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220", "0221"]
+    adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Factory Reservation", "Live Factory", "Staging Factory", "Factory Host"]
     related: ["store-deployment-backend-db"]
 
@@ -326,20 +326,6 @@ entries:
     terms: ["T3 Code Server", "Factory Host"]
     related: ["store-t3-usage-host"]
 
-  - id: store-automation-run-workspaces
-    name: Automation Run Workspace
-    kind: host-file
-    summary: "Per-run working directories and per-task image build directories under the automations folder of the Factory Host's state directory, kept by the automation worker."
-    code:
-      - "sandboxes/sandbox/automation_runtime/_docker.py"
-      - "sandboxes/sandbox/automation_runtime/_images.py"
-      - "sandboxes/sandbox/automation_runtime/_state.py"
-    docs:
-      - "docs/guides/deployment-backend.md"
-      - "dashboard/README.md"
-    adrs: ["0147", "0170", "0176"]
-    terms: ["Automation Run", "Automation Task", "Factory Host"]
-    related: ["store-factory-state-db"]
 
   - id: store-host-ingress-config
     name: Host Ingress Proxy

@@ -174,7 +174,7 @@ def test_a_provider_with_no_sign_in_is_refused_and_no_other_provider_is_tried(st
 def test_a_sign_in_in_use_by_another_run_is_reported_as_retry_later(store, monkeypatch):
     choose(store, "codex-luna")
     signs, _ = sign_in(store, "codex", CODEX_FILES, identity="user@example.invalid")
-    signs.lease("codex", consumer_kind="automation_run", consumer_label="Automation run", ttl_seconds=600)
+    signs.lease("codex", consumer_kind="writing_model", consumer_label="Writing model", ttl_seconds=600)
 
     with pytest.raises(WritingModelUnavailable, match="in use by another run"):
         run_writing_json("prompt", store=store)

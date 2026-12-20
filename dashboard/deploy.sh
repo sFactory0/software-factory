@@ -5,12 +5,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
 LOCAL_BUILD=false
-WITH_TESTING_WORKER=false
 SERVICES=()
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	--local-build) LOCAL_BUILD=true; shift ;;
-	--with-testing-worker) WITH_TESTING_WORKER=true; shift ;;
 	--service) SERVICES+=("$2"); shift 2 ;;
 	*) shift ;;
 	esac
@@ -41,21 +39,11 @@ if [ -f ".ghcr.env" ]; then
 fi
 set +a
 
-if [ "${FACTORY_ENABLE_TESTING_WORKER:-}" = "1" ]; then
-	WITH_TESTING_WORKER=true
-fi
-
 CONTAINER_NAME="${DASHBOARD_CONTAINER_NAME:-sandbox-dashboard-web}"
 BACKEND_CONTAINER="${FACTORY_BACKEND_CONTAINER_NAME:-factory-backend}"
-WORKER_CONTAINER="${FACTORY_AUTOMATION_WORKER_CONTAINER_NAME:-factory-automation-worker}"
-TESTING_CONTAINER="${FACTORY_TESTING_WORKER_CONTAINER_NAME:-factory-testing-worker}"
 COMPOSE_PROJECT="${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}"
 COMPOSE_FILE="${FACTORY_COMPOSE_FILE:-docker-compose.prod.yml}"
 COMPOSE_BUILD_FILE="${FACTORY_COMPOSE_BUILD_FILE:-docker-compose.build.yml}"
-PROFILE_ARGS=()
-if [ "${WITH_TESTING_WORKER}" = true ]; then
-	PROFILE_ARGS=(--profile testing)
-fi
 
 mkdir -p "${SCRIPT_DIR}/.data"
 
@@ -63,15 +51,41 @@ if ! docker network inspect dbhost-network >/dev/null 2>&1; then
 	docker network create dbhost-network >/dev/null 2>&1 || true
 fi
 
+# Remove containers, images and data owned by the retired Automations and Testing features (ADR 0224).
+cleanup_retired() {
+	docker rm -f \
+		factory-automation-worker factory-testing-worker \
+		factory-staging-automation-worker factory-staging-testing-worker >/dev/null 2>&1 || true
+	for filter in software-factory.automation-run software-factory.automation-run.staging; do
+		ids=$(docker ps -aq --filter "label=${filter}" 2>/dev/null || true)
+		if [ -n "${ids}" ]; then
+			docker rm -f ${ids} >/dev/null 2>&1 || true
+		fi
+	done
+	images=$(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null |
+		grep -E 'software-factory-(automation-worker|automation-runtime|testing-runner):|^factory-automation-(runtime|worker):|^factory-staging-automation-runtime:|^factory-testing-worker:' || true)
+	if [ -n "${images}" ]; then
+		printf '%s\n' "${images}" | xargs -r docker image rm -f >/dev/null 2>&1 || true
+	fi
+	rm -rf .data/automations .data/testing-reports .data/testing-state .testing-state \
+		.data/automation-worker.heartbeat .data/automation-worker.lock
+	local previous_testing_dir="" testing_dir=""
+	if [ -f .env.previous ]; then
+		previous_testing_dir=$(sed -n 's/^FACTORY_TESTING_HOST_STATE_DIR=//p' .env.previous | tail -n 1 | tr -d '"')
+	fi
+	testing_dir="${FACTORY_TESTING_HOST_STATE_DIR:-${previous_testing_dir:-/var/lib/factory-testing}}"
+	case "${testing_dir}" in
+	/ | "") ;;
+	/*) rm -rf -- "${testing_dir}" >/dev/null 2>&1 || true ;;
+	esac
+}
+cleanup_retired
+
 if [ "${LOCAL_BUILD}" = true ] || [ "${LOCAL_BUILD_MODE:-}" = "1" ]; then
-	AUTOMATION_RUNTIME_IMAGE="${FACTORY_AUTOMATION_BASE_IMAGE:-factory-automation-runtime:local}"
-	docker build --force-rm -f .backend-src/sandboxes/automation-runtime/Dockerfile \
-		-t "${AUTOMATION_RUNTIME_IMAGE}" .backend-src
-	export FACTORY_AUTOMATION_BASE_IMAGE="${AUTOMATION_RUNTIME_IMAGE}"
 	if [ "${#SERVICES[@]}" -gt 0 ]; then
-		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" -f "${COMPOSE_BUILD_FILE}" "${PROFILE_ARGS[@]}" up -d --no-deps --build "${SERVICES[@]}"
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" -f "${COMPOSE_BUILD_FILE}" up -d --no-deps --build "${SERVICES[@]}"
 	else
-		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" -f "${COMPOSE_BUILD_FILE}" "${PROFILE_ARGS[@]}" up -d --build --remove-orphans
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" -f "${COMPOSE_BUILD_FILE}" up -d --build --remove-orphans
 	fi
 else
 	REGISTRY_TOKEN="${GHCR_TOKEN:-${GH_TOKEN:-}}"
@@ -79,23 +93,19 @@ else
 		printf '%s' "${REGISTRY_TOKEN}" | docker login ghcr.io -u "${GHCR_USERNAME:-x-access-token}" --password-stdin >/dev/null
 	fi
 	if [ "${#SERVICES[@]}" -gt 0 ]; then
-		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" up -d --no-deps "${SERVICES[@]}"
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" up -d --no-deps "${SERVICES[@]}"
 	else
-		docker pull "${FACTORY_AUTOMATION_BASE_IMAGE:-ghcr.io/youngmahesh/software-factory-automation-runtime:latest}"
-		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" pull
-		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" up -d --remove-orphans
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" pull
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" up -d --remove-orphans
 	fi
 fi
 
-HEALTH_CONTAINERS=("${BACKEND_CONTAINER}" "${WORKER_CONTAINER}" "${CONTAINER_NAME}")
-if [ "${WITH_TESTING_WORKER}" = true ]; then
-	HEALTH_CONTAINERS+=("${TESTING_CONTAINER}")
-fi
+HEALTH_CONTAINERS=("${BACKEND_CONTAINER}" "${CONTAINER_NAME}")
 for cname in "${HEALTH_CONTAINERS[@]}"; do
 	healthy=false
 	for _ in $(seq 1 60); do
 		status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${cname}" 2>/dev/null || true)"
-		if [ "${status}" = "healthy" ] || { [ "${cname}" = "${TESTING_CONTAINER}" ] && [ "${status}" = "running" ]; }; then
+		if [ "${status}" = "healthy" ]; then
 			echo "${cname} is healthy."
 			healthy=true
 			break
@@ -103,7 +113,7 @@ for cname in "${HEALTH_CONTAINERS[@]}"; do
 		sleep 1
 	done
 	if [ "${healthy}" != true ]; then
-		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" "${PROFILE_ARGS[@]}" logs --tail=40 >&2 || true
+		docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" logs --tail=40 >&2 || true
 		echo "[ERROR] ${cname} failed health check." >&2
 		exit 1
 	fi

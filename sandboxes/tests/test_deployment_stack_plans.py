@@ -35,8 +35,7 @@ PLAN = {
 def test_core_factory_plan_has_only_factory_images_and_environment_variants():
     scoped = core_factory_plan(PLAN)
     assert set(scoped["components"]) == {
-        "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
-        "environment-default", "environment-modal",
+        "factory-backend", "dashboard-web", "environment-default", "environment-modal",
     }
     assert set(scoped["markers"]) == {
         "FACTORY_BACKEND_FINGERPRINT", "FACTORY_DASHBOARD_WEB_FINGERPRINT",
@@ -68,9 +67,7 @@ def test_images_workflow_declares_both_scoped_stacks():
     assert "core-deployment" in workflow["jobs"]["deployer"]["if"]
     assert "core-deployment" in workflow["jobs"]["deployment-backend"]["if"]
     matrix = workflow["jobs"]["core-factory"]["strategy"]["matrix"]["include"]
-    assert {item["name"] for item in matrix} == {
-        "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
-    }
+    assert {item["name"] for item in matrix} == {"factory-backend", "dashboard-web"}
 
 
 def test_environment_details_resolves_the_shared_published_repository():

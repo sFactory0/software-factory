@@ -8,10 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "verify:issue-workspace": "node scripts/verify-issue-workspace.mjs",
-    "verify:automation-e2e": "node scripts/verify-automation-e2e.mjs",
-    "testing-worker": "node scripts/test-run-worker/index.mjs"
+    "test": "vitest run"
   },
   "dependencies": {
     "@dashboard/types": "workspace:*",

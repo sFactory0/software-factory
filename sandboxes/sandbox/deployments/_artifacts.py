@@ -40,31 +40,11 @@ _BACKEND_INPUTS = ("pyproject.toml", "readme.md", "sandboxes")
 _DASHBOARD_INPUTS = ("dashboard",)
 _DEPLOYER_INPUTS = ("dashboard-deployer",)
 _RESOURCE_INPUTS = ("resource-plane",)
-_TESTING_INPUTS = (
-    "pyproject.toml", "sandboxes", "scripts", "dashboard/package.json",
-    "dashboard/pnpm-lock.yaml", "dashboard/pnpm-workspace.yaml", "dashboard/tsconfig.json",
-    "dashboard/packages", "dashboard/apps/web",
-)
-_AUTOMATION_INPUTS = (
-    "sandboxes/automation-runtime/Dockerfile",
-    "sandboxes/automation-runtime/Dockerfile.dockerignore",
-    "sandboxes/automation-runtime/control.mjs",
-    "sandboxes/automation-runtime/verification",
-    "sandboxes/shared/repo_bootstrap.py",
-)
-
 COMPONENTS: tuple[ComponentSpec, ...] = (
     ComponentSpec("factory-backend", "software-factory-factory-backend", "image", "FACTORY_BACKEND_IMAGE",
                   ".", "sandboxes/Dockerfile", "api", _BACKEND_INPUTS),
-    ComponentSpec("automation-worker", "software-factory-automation-worker", "image",
-                  "FACTORY_AUTOMATION_WORKER_IMAGE", ".", "sandboxes/Dockerfile", "automation-worker", _BACKEND_INPUTS),
-    ComponentSpec("automation-runtime", "software-factory-automation-runtime", "image",
-                  "FACTORY_AUTOMATION_BASE_IMAGE", ".", "sandboxes/automation-runtime/Dockerfile", "runtime",
-                  _AUTOMATION_INPUTS),
     ComponentSpec("t3-host", "software-factory-t3-host", "image", "T3_HOST_IMAGE",
                   ".", "sandboxes/Dockerfile", "t3-host", _BACKEND_INPUTS),
-    ComponentSpec("testing-runner", "software-factory-testing-runner", "image", "FACTORY_TESTING_WORKER_IMAGE",
-                  ".", "sandboxes/testing-runner/Dockerfile", "", _TESTING_INPUTS),
     ComponentSpec("dashboard-web", "software-factory-dashboard-web", "image", "DASHBOARD_WEB_IMAGE",
                   "dashboard", "dashboard/Dockerfile", "runner", _DASHBOARD_INPUTS),
     ComponentSpec("deployer-web", "software-factory-deployer-web", "image", "DEPLOYER_WEB_IMAGE",
@@ -82,8 +62,7 @@ COMPONENTS: tuple[ComponentSpec, ...] = (
 COMPONENTS_BY_NAME = {item.name: item for item in COMPONENTS}
 ENVIRONMENT_COMPONENTS = ("environment-default", "environment-modal")
 CORE_FACTORY_STACK_COMPONENTS = (
-    "factory-backend", "automation-worker", "automation-runtime", "dashboard-web",
-    "environment-default", "environment-modal",
+    "factory-backend", "dashboard-web", "environment-default", "environment-modal",
 )
 CORE_DEPLOYMENT_STACK_COMPONENTS = (
     "deployment-backend-api", "deployment-backend-worker", "deployer-web",
@@ -264,7 +243,7 @@ def artifact_plan(
         }
     groups = {
         "factory-backend": _group_fingerprint(
-            root, components, ("factory-backend", "automation-worker", "automation-runtime"),
+            root, components, ("factory-backend",),
             ("dashboard/docker-compose.prod.yml", "dashboard/deploy.sh"),
         ),
         "factory-dashboard-web": _group_fingerprint(

@@ -135,7 +135,6 @@ export const StagingDeployRecordSchema = z.object({
   target_url: z.string().nullable().optional().default(null),
   commit: z.string().nullable().optional().default(null),
   commit_short: z.string().nullable().optional().default(null),
-  with_testing_worker: z.boolean().optional().default(false),
   logs: z.array(z.string()).optional().default([]),
   error: z.string().nullable().optional().default(null),
   recovery_required: z.boolean().optional().default(false),

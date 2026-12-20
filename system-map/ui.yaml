@@ -95,7 +95,7 @@ entries:
       - "dashboard/apps/web/lib/work-on-issues.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
 
@@ -153,57 +153,8 @@ entries:
     terms: ["Recorded Usage", "Modal Workspace"]
     related: ["ui-quota-usage-components"]
 
-  - id: ui-factory-testing-pages
-    name: Testing pages
-    kind: page-family
-    summary: "The Factory Dashboard's `/testing` route and its `/testing/runs/[id]` detail page, which show the Test Runs of each Testing Component with their recorded reports."
-    code:
-      - "dashboard/apps/web/app/testing/page.tsx"
-      - "dashboard/apps/web/app/testing/runs/[id]/page.tsx"
-      - "dashboard/apps/web/lib/dashboard/testing"
-    docs:
-      - "dashboard/README.md"
-    adrs: ["0183", "0187"]
-    terms: ["Test Run", "Testing Component", "Testing Worker", "Prepared Dashboard Build"]
-    related: ["ui-testing-components"]
 
-  - id: ui-factory-automations-pages
-    name: Automations pages
-    kind: page-family
-    summary: "The Factory Dashboard's `/automations` route group: the Issues browser, the Automation Tasks page, and the Automation Runs list and run view."
-    code:
-      - "dashboard/apps/web/app/automations/page.tsx"
-      - "dashboard/apps/web/app/automations/tasks/page.tsx"
-      - "dashboard/apps/web/app/automations/runs/page.tsx"
-      - "dashboard/apps/web/app/automations/runs/[runId]/page.tsx"
-      - "dashboard/apps/web/lib/dashboard/automations.ts"
-      - "dashboard/apps/web/lib/dashboard/automation-inbox.ts"
-      - "dashboard/apps/web/lib/dashboard/automation-dependency-graph.ts"
-    docs:
-      - "dashboard/README.md"
-      - "docs/guides/issue-workspace.md"
-    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
-    terms: ["Issues browser", "Automation Task", "Automation Run", "Repository Settings", "Issue Dependency Graph"]
-    related: ["ui-automation-components", "ui-factory-issue-workspace-page"]
 
-  - id: ui-factory-issue-workspace-page
-    name: Issue Workspace
-    kind: page-family
-    summary: "The Factory Dashboard's `/automations/issues/[number]` page, which shows one GitHub Issue with its Issue Verification Session, reviewed actions and implementation status."
-    code:
-      - "dashboard/apps/web/app/automations/issues/[number]/page.tsx"
-      - "dashboard/apps/web/lib/dashboard/issue-workspace.ts"
-      - "dashboard/apps/web/lib/dashboard/issue-workspace-actions.ts"
-      - "dashboard/apps/web/lib/dashboard/issue-workspace-implementation.ts"
-      - "dashboard/apps/web/lib/dashboard/issue-workspace-rounds.ts"
-      - "dashboard/apps/web/lib/dashboard/issue-workspace-types.ts"
-      - "dashboard/apps/web/lib/dashboard/issue-links.ts"
-    docs:
-      - "docs/guides/issue-workspace.md"
-      - "dashboard/README.md"
-    adrs: ["0170", "0176"]
-    terms: ["Issue Workspace", "Review issue", "Issue Verification Session", "Verification Round", "Implementation Authorization", "Reviewed Proposal"]
-    related: ["ui-issue-workspace-components", "ui-factory-automations-pages"]
 
   - id: ui-factory-settings-page
     name: Factory Settings
@@ -238,7 +189,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0046", "0096", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Factory Backend", "Factory Dashboard"]
     related: ["ui-factory-shell"]
 
@@ -254,7 +205,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0218", "0221"]
+    adrs: ["0218", "0221", "0224"]
     terms: ["Official Release Onboarding Wizard", "Official Release Channel"]
     related: ["official-release-onboarding-wizard", "modal-sandbox-cli"]
 
@@ -284,7 +235,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
+    adrs: ["0096", "0103", "0107", "0111", "0112", "0131", "0145", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Factory Dashboard", "Resources Dashboard", "Deployment Dashboard", "Factory Docs"]
     related: ["ui-factory-state-modules", "ui-factory-dialog-feedback-hosts", "ui-factory-design-tokens", "ui-factory-components"]
 
@@ -300,7 +251,7 @@ entries:
       - "dashboard/apps/web/lib/host-direct.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
     related: ["ui-factory-shell", "ui-factory-components"]
 
@@ -405,39 +356,7 @@ entries:
     terms: ["T3 Connect Account", "T3 Connect Link", "Pairing URL", "Trusted Device", "Tailscale Connection", "Tailnet Scan"]
     related: ["ui-factory-sandboxes-page", "ui-settings-connection-components"]
 
-  - id: ui-automation-components
-    name: Automation components
-    kind: component-family
-    summary: "Components for the Issues browser, the Automation Tasks page, the Issue Dependency Graph and the Automation Run views."
-    code:
-      - "dashboard/apps/web/components/automation-inbox-page.tsx"
-      - "dashboard/apps/web/components/automations-page.tsx"
-      - "dashboard/apps/web/components/automation-dependency-graph.tsx"
-      - "dashboard/apps/web/components/automation-registration-credentials.tsx"
-      - "dashboard/apps/web/components/automation-live-run.tsx"
-      - "dashboard/apps/web/components/automation-run-canvas.tsx"
-      - "dashboard/apps/web/components/automation-run-details.tsx"
-    docs:
-      - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0119", "0121", "0123", "0131", "0147", "0156", "0160", "0164", "0169", "0170", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
-    terms: ["Issues browser", "Automation Task", "Automation Run", "Issue Dependency Graph"]
-    related: ["ui-factory-automations-pages"]
 
-  - id: ui-issue-workspace-components
-    name: Issue Workspace components
-    kind: component-family
-    summary: "The panels of the Issue Workspace page: its page body, verification panel and rounds, implementation panel and reviewed actions."
-    code:
-      - "dashboard/apps/web/components/issue-workspace-page.tsx"
-      - "dashboard/apps/web/components/issue-verification-panel.tsx"
-      - "dashboard/apps/web/components/issue-verification-rounds.tsx"
-      - "dashboard/apps/web/components/issue-implementation-panel.tsx"
-      - "dashboard/apps/web/components/issue-reviewed-actions.tsx"
-    docs:
-      - "docs/guides/issue-workspace.md"
-    adrs: ["0170", "0176"]
-    terms: ["Issue Workspace", "Review issue", "Issue Verification Session", "Verification Round", "Reviewed Proposal", "Implementation Authorization"]
-    related: ["ui-factory-issue-workspace-page"]
 
   - id: ui-builder-components
     name: Builder components
@@ -509,7 +428,7 @@ entries:
       - "dashboard/apps/web/components/settings/connections-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components", "ui-model-fallback-components"]
 
@@ -539,7 +458,7 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0224"]
     terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
@@ -573,7 +492,7 @@ entries:
       - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Issue Draft", "Repository Catalog", "Work on Issues Template", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 
@@ -604,18 +523,6 @@ entries:
     terms: ["Quota Refresher", "Scheduled Refresher Run", "Recorded Usage"]
     related: ["ui-factory-quotas-page", "ui-factory-usage-page"]
 
-  - id: ui-testing-components
-    name: Testing components
-    kind: component-family
-    summary: "The Testing overview and Test Run detail views."
-    code:
-      - "dashboard/apps/web/components/testing-overview.tsx"
-      - "dashboard/apps/web/components/testing-run-detail.tsx"
-    docs:
-      - "dashboard/README.md"
-    adrs: ["0183", "0187"]
-    terms: ["Test Run", "Testing Component", "Testing Worker"]
-    related: ["ui-factory-testing-pages"]
 
   - id: ui-sandbox-dialog-components
     name: Launch and snapshot dialogs
@@ -697,7 +604,7 @@ entries:
     docs:
       - "dashboard-deployer/README.md"
       - "docs/guides/deployment-backend.md"
-    adrs: ["0099", "0100", "0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0099", "0100", "0112", "0151", "0185", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Deployment Backend", "Factory Docs", "Commit Comparison"]
     related: ["ui-deployment-console-page"]
 
@@ -716,7 +623,7 @@ entries:
       - "dashboard-deployer/public"
     docs:
       - "dashboard-deployer/README.md"
-    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
+    adrs: ["0099", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Deployment Dashboard", "App Base Domain"]
     related: ["ui-deployment-design-tokens", "ui-deployment-console-page"]
 
@@ -805,7 +712,7 @@ entries:
     docs:
       - "resource-plane/README.md"
       - "resource-plane/docs/adr/0007-dual-mcp-transport.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Resources API", "Admin Token"]
     related: ["ui-resources-api-routes"]
 
@@ -840,7 +747,7 @@ entries:
       - "resource-plane/apps/web/lib/auth-middleware.ts"
     docs:
       - "resource-plane/README.md"
-    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0224"]
     terms: ["Resources Dashboard", "Resources Dashboard Credentials", "App Base Domain"]
     related: ["ui-resources-design-tokens", "ui-resources-components"]
 

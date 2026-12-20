@@ -10,10 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from sandbox._auth import check_authentication
-from sandbox.automations import create_router as create_automations_router
 from sandbox.deployments._admission import MaintenanceMiddleware
 from sandbox.drive_backup import create_router as create_drive_backup_router
-from sandbox.issue_workspace import create_router as create_issue_workspace_router
 
 
 def create_app(
@@ -39,18 +37,6 @@ def create_app(
     from sandbox.github_app._routes import device_router as github_app_device_router
 
     app_instance.include_router(github_app_device_router)
-    # Automation registration owns request-aware dashboard/scoped auth and must
-    # not inherit the global dashboard Basic-auth dependency.
-    app_instance.include_router(
-        create_automations_router(
-            web_module._automation_service, management_permission=check_authentication
-        )
-    )
-    app_instance.include_router(
-        create_issue_workspace_router(
-            web_module._issue_workspace_service, management_permission=check_authentication
-        )
-    )
     # T3 usage sync routes accept only writer-scoped Bearer tokens; management endpoints use Basic Auth.
     from sandbox.t3_usage import create_router as create_t3_usage_router
 

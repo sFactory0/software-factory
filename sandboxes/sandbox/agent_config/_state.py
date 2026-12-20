@@ -52,7 +52,7 @@ class AgentConfigStateMixin:
         return result
 
     def _amend_opencode_catalog(self, conn, state: AgentConfigRecord):
-        """Add the OpenCode automation model to a Customized t3 section once.
+        """Add the OpenCode Go model to a Customized t3 section once.
 
         A customized section never receives default upgrades by itself. This single
         additive amendment makes the new Provider usable without replacing the

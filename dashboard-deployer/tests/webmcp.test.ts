@@ -83,7 +83,6 @@ function stagingRecord(overrides: Partial<StagingDeployRecord> = {}): StagingDep
     target_url: "https://staging.apps.example.com",
     commit: "e".repeat(40),
     commit_short: "eeeeeee",
-    with_testing_worker: false,
     logs: ["staging one"],
     created_at: "2026-12-05T09:30:00Z",
     updated_at: "2026-12-05T09:35:00Z",

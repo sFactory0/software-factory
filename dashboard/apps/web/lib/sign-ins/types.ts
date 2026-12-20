@@ -71,7 +71,7 @@ export const SignInAccountsResponseSchema = z.object({
 export type SignInAccountsResponse = z.infer<typeof SignInAccountsResponseSchema>;
 
 /**
- * One row of `GET /api/sign-ins/eligibility`: a launch or automation choice and why it is or is not available.
+ * One row of `GET /api/sign-ins/eligibility`: a launch or Sign-in choice and why it is or is not available.
  * `account_name` is the row's Provider Account and `account_reason` that account's aggregate (`eligible` when any of its
  * Sign-ins is). An older backend reports neither, so both read as "".
  */

@@ -75,7 +75,7 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 | `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | Both required for Factory Dashboard, Resources Dashboard, Deployment Dashboard, and Factory Backend API Basic authentication; no implicit username default or legacy fallback |
 | `MODAL_TOKENS` | JSON array of Modal Profile objects, each with `name`, `token_id`, `token_secret`, and optional `active`; required for `--modal` on the local CLI. A sandbox receives it only from a launch that requests `--modal` (ADR 0208). On the Factory Host it is a one-time seed of the Host Configuration store (see [Host Configuration](#host-configuration)) |
 | `MODAL_CONFIG_PATH` | Optional path to host Modal configuration instead of `~/.modal.toml` |
-| `GH_TOKEN`, `GH_ORG_NAME` | Contributor/fork Source Deployment Mode deployment workers' GitHub access and related repository names, plus direct local CLI access outside a Factory Host; writes to GitHub or `config` (`caddy/`) need appropriate write access. The deployment copies stay in `.env` for Deployment Backend workers. Runtime Repository Catalog, Issues, clones, automation access, and launches on a Factory Host use the **GitHub Organization Connection** keys (`github_app_id`, `github_app_installation_id`, `github_app_private_key`) instead; legacy runtime `gh_token`/`gh_org_name` Host Configuration keys are retired and purged. Consumer Deployment Mode needs neither variable |
+| `GH_TOKEN`, `GH_ORG_NAME` | Contributor/fork Source Deployment Mode deployment workers' GitHub access and related repository names, plus direct local CLI access outside a Factory Host; writes to GitHub or `config` (`caddy/`) need appropriate write access. The deployment copies stay in `.env` for Deployment Backend workers. Runtime Repository Catalog, Scratchpad issues, clones, and launches on a Factory Host use the **GitHub Organization Connection** keys (`github_app_id`, `github_app_installation_id`, `github_app_private_key`) instead; legacy runtime `gh_token`/`gh_org_name` Host Configuration keys are retired and purged. Consumer Deployment Mode needs neither variable |
 | `FACTORY_DEPLOYMENT_CHANNEL` | Deployment mode: unset or `source` selects Source Deployment Mode; `official-release` (aliases `official`, `consumer`) selects Consumer Deployment Mode, which resolves verified Official Release manifests, anonymously pulls digest-pinned GHCR and Docker Hub images, and extracts the checksummed source archive with no GitHub or GHCR deployment credentials |
 | `FACTORY_RELEASE_MANIFEST_URL`, `FACTORY_RELEASE_CACHE_DIR` | Optional Consumer Deployment Mode manifest mirror URL (`official-release.json`) and local cache directory for the verified manifest, checksummed source archive, and applied-release marker (default `<FACTORY_DATA_DIR>/release-cache`); `modal-sandbox onboard` uses them and never writes a credential to the cache |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Credential for an already configured sandbox application tunnel; absent token means startup skips the tunnel. A sandbox receives it only from a launch that enables the tunnel, not `--no-cloudflare` (ADR 0208). On the Factory Host it is a one-time seed of the **Cloudflare tunnel** Connection |
@@ -126,18 +126,6 @@ A Development Sandbox never receives `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`. At 
 | `FACTORY_API_TOKEN` | `<id>.<secret>` credential. It always carries `agent-feedback` (Agent Feedback API issue filing); a repository launch also carries `project-records`, which authorizes only `projects/<repository>/` and `env/<repository>/` under `/api/project-records` |
 
 The operator issues or revokes these credentials with `POST /api/sandbox-credentials` and `DELETE /api/sandbox-credentials/{credential_id}` using the Dashboard login. A missing or revoked credential leaves the Project Record CLI unavailable; it never falls back to the Dashboard password.
-
-## Automation registration environment
-
-The Factory Dashboard issues a repository-scoped credential for authoring Automation Tasks from a Development Sandbox. It is not part of the root deployment `.env`; set the values in the authoring sandbox and do not commit the secret:
-
-| Variable | Purpose |
-| :--- | :--- |
-| `FACTORY_AUTOMATIONS_URL` | Factory Backend automation API base, ending in `/api/automations` (for example `https://apps.example.com/api/automations`) |
-| `FACTORY_AUTOMATION_CREDENTIAL_ID` | Public identifier for the issued repository-scoped registration credential |
-| `FACTORY_AUTOMATION_CREDENTIAL` | Secret value shown once when issued; permits task registration and checks only for its allowed catalog repositories; revoke it from the Dashboard when no longer needed |
-
-These values authorize `modal-sandbox automations register <task.json>` and `modal-sandbox automations check <task-id>`. They do not authorize task activation, run control, or Provider Sign-in access. Scheduled execution and task/runtime state belong to the Factory Host.
 
 ## Migration from the old environment
 
@@ -191,21 +179,6 @@ These configure the Resources Dashboard, Resources API, and persistent services:
 
 Production `resource-plane/deploy.sh` generates `.env` on first use and preserves it thereafter. Local Next.js development resolves its environment in `resource-plane/apps/web/`, with generated credentials written to `.env.local` there. The existing `resource-plane/.env.example` is not a complete production credential template; use the deployment script for first production setup.
 
-## Testing Worker variables
-
-The Testing Worker reads these variables; the full table with defaults is in the [dashboard README](https://github.com/YoungMahesh/software-factory/blob/main/dashboard/README.md#testing-worker). Only the live suite receives the credentials, through an allowlist.
-
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `FACTORY_TESTING_BACKEND_URL` | Yes | Factory Backend URL. |
-| `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | Yes | Factory Backend Basic-Auth login. |
-| `FACTORY_TESTING_RUNNER_IMAGE` | Yes | Runner image identity reported on claim. |
-| `FACTORY_TESTING_STATE_DIR` | Yes | Temporary Test Run state. |
-| `FACTORY_TESTING_REPORTS_DIR` | Yes | Durable reports; the backend's `testing-reports` directory. |
-| `GH_TOKEN` or `GITHUB_TOKEN`, `GH_ORG_NAME` | For a live run | Live suite credentials for the fixture repository, passed only to the suite and separate from the Factory's GitHub Organization Connection. The OpenCode Go key is the factory's saved sign-in, supplied per claim. |
-| `FACTORY_AUTOMATION_BASE_IMAGE`, `CHROME_PATH`, `FFMPEG_PATH` | No | Runtime image and tool paths. |
-| `FACTORY_TESTING_POLL_SECONDS`, `FACTORY_TESTING_TIMEOUT_MINUTES`, `FACTORY_TESTING_WORKER_ID`, `FACTORY_TESTING_REPO_ROOT` | No | Polling, timeout, identity and checkout location. |
-
 ## Documentation publishing variables
 
 **Deployment Dashboard** (`POST /api/docs/deploy`) publishes Factory Docs to Vercel through the connected Vercel account in Factory Settings. The deployment snapshot needs `FACTORY_DOCS_VERCEL_PROJECT_ID` and `APPS_BASE_DOMAIN` (`https://docs.<APPS_BASE_DOMAIN>`); the docs worker mounts the Factory Host state directory at `/factory-state`, sets `FACTORY_STATE_DB_PATH=/factory-state/factory.db`, and uses the shared Vercel credential module to read or refresh the connection in `factory.db`. No Vercel token is set in `.env` or copied into the snapshot. See [documentation deployment](../guides/deploying-documentation.md).
@@ -234,7 +207,7 @@ Lookup rules differ between loading factory credentials and sending values to a 
 
 The Factory Backend's host fallback list also includes Codex/Claude Sign-in and status settings and the remote endpoint URL. The child launcher has a separate fallback list, so these lists must not be treated as interchangeable. An explicit allowlist restricts ambient host fallbacks; it does not restrict all keys in a factory `.env`.
 
-`CLAUDE_CODE_SUBAGENT_MODEL` is not resolved from the child sandbox environment. The Factory Backend sets no factory-wide value: `/etc/claude-code/managed-settings.json` compiles to an empty `env` for ordinary launches, and only an Automation Run that selects a Claude Subagent Model writes that model there. Claude Code managed `env` settings take precedence over the container process environment. See [AI tooling](../guides/ai-tooling.md#orchestration-spec).
+`CLAUDE_CODE_SUBAGENT_MODEL` is not resolved from the child sandbox environment. The Factory Backend sets no factory-wide value: `/etc/claude-code/managed-settings.json` compiles to an empty `env`. Claude Code managed `env` settings take precedence over the container process environment. See [AI tooling](../guides/ai-tooling.md#orchestration-spec).
 
 Off a Factory Host, GitHub helpers may additionally resolve `GITHUB_TOKEN` or authenticated `gh` access; on a Factory Host, runtime GitHub access comes from the GitHub Organization Connection and no broad token is delivered to sandboxes. Modal Profile management may read `~/.modal.toml`. See [credential lifecycle](../architecture/secrets.md) for files created after injection and snapshot implications.
 

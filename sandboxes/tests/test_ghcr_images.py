@@ -27,10 +27,7 @@ def test_build_stack_images_lowercases_owner_and_pins_commit_tag():
     assert imgs == {
         "FACTORY_BACKEND_IMAGE": f"ghcr.io/youngmahesh/software-factory-factory-backend:sha-{COMMIT}",
         "DASHBOARD_WEB_IMAGE": f"ghcr.io/youngmahesh/software-factory-dashboard-web:sha-{COMMIT}",
-        "FACTORY_AUTOMATION_WORKER_IMAGE": f"ghcr.io/youngmahesh/software-factory-automation-worker:sha-{COMMIT}",
-        "FACTORY_AUTOMATION_BASE_IMAGE": f"ghcr.io/youngmahesh/software-factory-automation-runtime:sha-{COMMIT}",
         "T3_HOST_IMAGE": f"ghcr.io/youngmahesh/software-factory-t3-host:sha-{COMMIT}",
-        "FACTORY_TESTING_WORKER_IMAGE": f"ghcr.io/youngmahesh/software-factory-testing-runner:sha-{COMMIT}",
     }
     assert build_stack_images("deployer", COMMIT, owner="sFactory0") == {
         "DEPLOYER_WEB_IMAGE": f"ghcr.io/sfactory0/software-factory-deployer-web:sha-{COMMIT}",
@@ -152,7 +149,6 @@ def test_ensure_stack_images_dispatches_workflow_when_missing_and_waits_for_comp
         re.match(r"\$\{(\w+)", service["image"])[1]
         for service in compose["services"].values()
     }
-    required_image_vars.add("FACTORY_AUTOMATION_BASE_IMAGE")
     required_image_vars.add("T3_HOST_IMAGE")
     assert set(imgs) == required_image_vars
 
