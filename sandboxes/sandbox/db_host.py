@@ -13,7 +13,6 @@ from typing import Any
 
 import httpx
 
-from sandbox import db_host_client as _client_mod
 from sandbox.db_host_client import (
     DEFAULT_CA_FILENAME,
     DEFAULT_CONFIG_DIR,
@@ -27,22 +26,6 @@ from sandbox.db_host_client import (
     resolve_db_host_config,
     resolve_project_name,
 )
-
-
-def ensure_project(
-    base_url: str,
-    admin_token: str,
-    project_name: str,
-    client: httpx.Client | None = None,
-) -> dict[str, Any]:
-    """Ensures a project exists in db-host, routing tool calls through module call_mcp_tool."""
-    return _client_mod.ensure_project(
-        base_url=base_url,
-        admin_token=admin_token,
-        project_name=project_name,
-        client=client,
-        call_tool_fn=call_mcp_tool,
-    )
 
 
 @dataclass
@@ -97,12 +80,7 @@ def create_database_connection(
     ca_path = get_or_download_ca_cert(db_client.base_url, dest_path=custom_ca_path, client=db_client.http_client)
 
     # 2. Ensure project exists
-    project = ensure_project(
-        base_url=db_client.base_url,
-        admin_token=db_client.admin_token,
-        project_name=resolved_proj_name,
-        client=db_client.http_client,
-    )
+    project = db_client.ensure_project(resolved_proj_name)
     project_id = project.get("id")
     if not project_id:
         raise RuntimeError(f"Could not resolve project ID for project '{resolved_proj_name}'.")

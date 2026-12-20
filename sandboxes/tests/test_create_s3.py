@@ -71,11 +71,12 @@ class TestS3HostDomain(unittest.TestCase):
 
 
 
+    @patch("sandbox.db_host_client.call_mcp_tool")
     @patch("sandbox.s3_host.call_mcp_tool")
-    def test_create_s3_bucket_flow(self, mock_mcp):
+    def test_create_s3_bucket_flow(self, mock_mcp, mock_project_mcp):
+        mock_project_mcp.return_value = [{"id": "p-1", "name": "my-repo", "slug": "my-repo"}]
+
         def side_effect(base_url, admin_token, tool_name, arguments, **kwargs):
-            if tool_name == "list_projects":
-                return [{"id": "p-1", "name": "my-repo", "slug": "my-repo"}]
             if tool_name == "create_object_storage":
                 return {"id": "st-1", "bucketName": "my-bucket"}
             if tool_name == "get_storage_credentials":
@@ -112,11 +113,12 @@ class TestS3HostDomain(unittest.TestCase):
         self.assertFalse(info.already_existed)
         self.assertIn("s3 = boto3.client", info.formatted_boto3)
 
+    @patch("sandbox.db_host_client.call_mcp_tool")
     @patch("sandbox.s3_host.call_mcp_tool")
-    def test_create_s3_bucket_idempotent_reused(self, mock_mcp):
+    def test_create_s3_bucket_idempotent_reused(self, mock_mcp, mock_project_mcp):
+        mock_project_mcp.return_value = [{"id": "p-1", "name": "my-repo", "slug": "my-repo"}]
+
         def side_effect(base_url, admin_token, tool_name, arguments, **kwargs):
-            if tool_name == "list_projects":
-                return [{"id": "p-1", "name": "my-repo", "slug": "my-repo"}]
             if tool_name == "create_object_storage":
                 raise RuntimeError("MCP tool 'create_object_storage' returned error: Bucket \"existing-bucket\" already exists")
             if tool_name == "get_storage_credentials":
@@ -145,11 +147,12 @@ class TestS3HostDomain(unittest.TestCase):
         self.assertTrue(info.already_existed)
         self.assertEqual(info.access_key_id, "AKIAEXISTING")
 
+    @patch("sandbox.db_host_client.call_mcp_tool")
     @patch("sandbox.s3_host.call_mcp_tool")
-    def test_create_s3_bucket_fail_if_exists(self, mock_mcp):
+    def test_create_s3_bucket_fail_if_exists(self, mock_mcp, mock_project_mcp):
+        mock_project_mcp.return_value = [{"id": "p-1", "name": "my-repo", "slug": "my-repo"}]
+
         def side_effect(base_url, admin_token, tool_name, arguments, **kwargs):
-            if tool_name == "list_projects":
-                return [{"id": "p-1", "name": "my-repo", "slug": "my-repo"}]
             if tool_name == "create_object_storage":
                 raise RuntimeError("MCP tool 'create_object_storage' returned error: Bucket \"existing-bucket\" already exists")
             return {}

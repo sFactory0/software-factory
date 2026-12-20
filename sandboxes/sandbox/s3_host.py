@@ -13,29 +13,12 @@ from typing import Any
 
 import httpx
 
-from sandbox import db_host_client as _client_mod
 from sandbox.db_host_client import (
     DbHostClient,
     call_mcp_tool,
     resolve_project_name,
 )
 from sandbox.staging_env import OBJECT_STORAGE_KEYS
-
-
-def ensure_project(
-    base_url: str,
-    admin_token: str,
-    project_name: str,
-    client: httpx.Client | None = None,
-) -> dict[str, Any]:
-    """Ensures a project exists in db-host, routing tool calls through module call_mcp_tool."""
-    return _client_mod.ensure_project(
-        base_url=base_url,
-        admin_token=admin_token,
-        project_name=project_name,
-        client=client,
-        call_tool_fn=call_mcp_tool,
-    )
 
 
 _BUCKET_NAME_REGEX = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
@@ -157,12 +140,7 @@ def create_s3_bucket(
     resolved_proj_name = resolve_project_name(project_name)
 
     # 1. Ensure target project exists
-    project = ensure_project(
-        base_url=db_client.base_url,
-        admin_token=db_client.admin_token,
-        project_name=resolved_proj_name,
-        client=db_client.http_client,
-    )
+    project = db_client.ensure_project(resolved_proj_name)
     project_id = project.get("id")
     if not project_id:
         raise RuntimeError(f"Could not resolve project ID for project '{resolved_proj_name}'.")
