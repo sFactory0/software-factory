@@ -1,12 +1,12 @@
 # Drop the State RPC Transport
 
-**Status**: Accepted and implemented (Reopens the seam introduced by [ADR 0094](0094-serialized-factory-state-authority.md) and amends it. Builds on [ADR 0111](0111-factory-host-backend-and-sqlite-state.md), which had already retired the Modal state authority).
+**Status**: Accepted and implemented (Reopens the seam introduced by the retired serialized state authority record (formerly ADR 0094) and amends it. Builds on [ADR 0111](0111-factory-host-backend-and-sqlite-state.md), which had already retired the Modal state authority).
 
 Delete the state RPC transport (`sandbox/apps/_state_rpc.py`: `FactoryStateClient`, `dispatch_state_operation`, the hand-maintained `_OPERATIONS` allowlist, and `READ_ONLY_STATE_OPERATIONS`). Every caller and test now uses `FactoryStateStore` directly. Production already did; only tests crossed the transport.
 
 ## Context
 
-[ADR 0094](0094-serialized-factory-state-authority.md) introduced a seam between workers and the Factory State Authority, so that only named, serializable transitions crossed a Modal function boundary and competing workers had one serialization point. [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) moved `FactoryStateStore` onto the **Factory Host** as local WAL SQLite and ran the launch, **Quota Refresher** and **Codex Profile** login workers inside the single `factory-backend` process. `server.py` wires one in-process store with `set_default_store`, and every worker reads it through `get_default_store()`. With the Modal adapter gone, the seam had one production behaviour (a direct call) and one test loopback, which is a hypothetical seam rather than a real one.
+The retired serialized state authority record (formerly ADR 0094) introduced a seam between workers and the Factory State Authority, so that only named, serializable transitions crossed a Modal function boundary and competing workers had one serialization point. [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) moved `FactoryStateStore` onto the **Factory Host** as local WAL SQLite and ran the launch, **Quota Refresher** and **Codex Profile** login workers inside the single `factory-backend` process. `server.py` wires one in-process store with `set_default_store`, and every worker reads it through `get_default_store()`. With the Modal adapter gone, the seam had one production behaviour (a direct call) and one test loopback, which is a hypothetical seam rather than a real one.
 
 ## Decision
 
@@ -17,7 +17,7 @@ Delete the transport and its allowlist. `FactoryStateStore` is the interface; te
 - Eight allowlisted names no longer exist on the store: the dashboard-deploy and docs-deploy operations (`create_dashboard_deploy`, `update_dashboard_deploy`, `get_dashboard_deploy`, `get_latest_dashboard_deploy`, and the four docs equivalents), which live on their own deploy stores in `docs_deploy.py` and `dashboard_self_deploy.py` (built on `_deploy_state.py`), not on `FactoryStateStore`.
 - Fourteen public store methods were not on it, including the callback-taking `modify_launch` and `modify_prime`, which in-process callers already use (`_coordination.py` calls `modify_launch` for stage and log updates), plus `save_*`, `update_*`, `delete_prime`, and the maintenance-gate methods.
 
-The ownership rules ADR 0094 cares about (stale-owner fencing, persisted slug and port reservations, duplicate Launch Request suppression, published-Prime protection) live in the transitions and are proven by behavioural tests, not by a name list.
+The ownership rules of the retired serialized state authority record (formerly ADR 0094) (stale-owner fencing, persisted slug and port reservations, duplicate Launch Request suppression, published-Prime protection) live in the transitions and are proven by behavioural tests, not by a name list.
 
 **The dispatch lock was redundant.** `dispatch_state_operation` wrapped each call in `store._lock`. That is a per-database `RLock` which `_tx()` and both profile operations already take. Removing the wrapper in an experiment left all 174 tests in the affected suites passing, and production never took it at all, because production never called the dispatcher.
 

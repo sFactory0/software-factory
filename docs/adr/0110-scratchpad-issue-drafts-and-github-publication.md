@@ -20,7 +20,7 @@ The Factory Dashboard Scratchpad will gain an **Issues** section for turning a r
 
 ## Persistence and publication recovery
 
-Keep Issue Drafts and publication receipts in existing backend persistence through named Factory State Authority operations, following [ADR 0094](0094-serialized-factory-state-authority.md), rather than committing every draft edit to the Central Config Store. They are separate domain records from the Idea/Raw file catalog; existing note storage and the AI-free Raw flow remain as defined in ADR 0095. Keep the dashboard database-free as in [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md).
+Keep Issue Drafts and publication receipts in existing backend persistence through named Factory State Authority operations, following the retired serialized state authority record (formerly ADR 0094), rather than committing every draft edit to the Central Config Store. They are separate domain records from the Idea/Raw file catalog; existing note storage and the AI-free Raw flow remain as defined in ADR 0095. Keep the dashboard database-free as in [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md).
 
 Before contacting GitHub, durably record the publication intent and reserve the reviewed draft revision and destination. Include a stable draft identifier in a hidden Markdown HTML comment in the issue body so an uncertain response can be reconciled against GitHub. Concurrent or repeated submissions must reuse that attempt rather than issue another create request. Keep external GitHub and AI work outside the serialized state authority, and validate the destination and available permissions on the backend rather than trusting catalog visibility alone.
 

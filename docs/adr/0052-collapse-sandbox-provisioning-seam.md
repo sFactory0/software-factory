@@ -1,6 +1,6 @@
 # Collapse Sandbox Provisioning Seam
 
-**Status**: Accepted (Amends [ADR 0040](0040-hosted-sandbox-control-plane-function.md) and [ADR 0041](0041-automatic-ssh-config-registration-for-sandboxes.md))
+**Status**: Accepted (Amends the retired hosted sandbox control-plane record (formerly ADR 0040) and [ADR 0041](0041-automatic-ssh-config-registration-for-sandboxes.md))
 
 We consolidate sandbox configuration, image building, secret staging, container creation, tunnel negotiation, lifecycle tracking, and SSH configuration into a dedicated deep module `SandboxLauncher` (`sandbox/launcher.py`), returning an encapsulated `RunningSandbox` domain model and eliminating runtime global monkey-patching hacks (`_resolve_fn`).
 

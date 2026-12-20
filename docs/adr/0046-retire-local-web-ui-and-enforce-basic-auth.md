@@ -1,6 +1,6 @@
 # Retire Local Web UI and Enforce Strict HTTP Basic Authentication
 
-**Status**: Accepted (Amends [ADR 0040](0040-hosted-sandbox-control-plane-function.md) and [ADR 0045](0045-sandbox-runner-web-ui-and-snapshot-registry.md))
+**Status**: Accepted (Amends the retired hosted sandbox control-plane record (formerly ADR 0040) and [ADR 0045](0045-sandbox-runner-web-ui-and-snapshot-registry.md))
 
 We retire local Web UI hosting via convenience scripts and direct Uvicorn execution, consolidating the Sandbox Web Dashboard exclusively into the cloud-hosted Modal Control Plane (`sandbox/function.py`). We eliminate permissive authentication mode and enforce strict HTTP Basic Authentication for the Web UI, reserving Bearer token authentication exclusively for machine-to-machine API endpoints.
 

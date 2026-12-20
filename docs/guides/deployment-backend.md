@@ -11,7 +11,7 @@ Software Factory has two explicit deployment modes. **Source Deployment Mode** i
 The maintainer publishes an immutable Official Release with the manually dispatched `.github/workflows/official-release.yml` workflow, supplying a full 40-character commit already merged to `main`, a new version tag such as `v1.0.0` or `v1.0.0-rc.1`, and a pre-release flag. The workflow:
 
 1. validates the commit and version, rejects an existing release tag, and creates `software-factory-<version>.tar.gz` with `git archive`;
-2. resolves all 12 required public images (ten GHCR stack images and both Docker Hub environment variants) and writes `official-release.json` using `sandbox.release_channel._publish`;
+2. resolves all 9 required public images (seven GHCR stack images and both Docker Hub environment variants) and writes `official-release.json` using `sandbox.release_channel._publish`;
 3. creates the GitHub Release with both assets; and
 4. verifies that the published manifest is anonymously downloadable and contains every required image.
 

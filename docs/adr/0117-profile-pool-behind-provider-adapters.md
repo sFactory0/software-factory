@@ -1,6 +1,6 @@
 # Profile Pool Behind Provider Adapters
 
-**Status**: Accepted and implemented (Amends [ADR 0104](0104-quota-refresher-and-vps-cron.md); its Profile Pool is now part of the Provider Sign-in contract in [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md); applies [ADR 0094](0094-serialized-factory-state-authority.md) to launch rollback; builds on [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) and [ADR 0116](0116-drop-the-state-rpc-transport.md)).
+**Status**: Accepted and implemented (Amends [ADR 0104](0104-quota-refresher-and-vps-cron.md); its Profile Pool is now part of the Provider Sign-in contract in [ADR 0204](0204-provider-sign-ins-share-one-lifecycle-and-storage-contract.md); applies the retired serialized state authority record (formerly ADR 0094) to launch rollback; builds on [ADR 0111](0111-factory-host-backend-and-sqlite-state.md) and [ADR 0116](0116-drop-the-state-rpc-transport.md)).
 
 One **Profile Pool** module, `sandbox/profile_pool/`, owns every hold on a provider's Codex or Claude Profiles: **Sandbox Claims**, **Quota Refresher** holds on B, and **Login Attempt** holds. Each provider shrinks to an adapter over its credential files, and Modal sits behind a backend seam with an in-memory second adapter, so the lease rules live once and the tests stop patching private names.
 
@@ -10,7 +10,7 @@ Codex and Claude each had a full parallel stack: `codex_profiles.py` and `claude
 
 - The Codex lease raised its write-back failure from a `finally`, replacing the body's own error. The Claude lease guarded that case. Claude passed an empty scope when publishing and releasing, so a changed active Modal Profile could retarget them. Claude hardcoded the `-b` volume suffix. Codex reported every refused claim as "active or unknown owner".
 - `quotas/_runner.py` ran Codex B unconditionally and Claude B only when `CLAUDE_PROFILE_VOLUME_PREFIX` was set.
-- Launch rollback and owner-ID recording wrote `owner.json` from the launcher process, outside the serialized authority, with no fencing ([ADR 0094](0094-serialized-factory-state-authority.md): ownership rules belong in named transitions, not callers).
+- Launch rollback and owner-ID recording wrote `owner.json` from the launcher process, outside the serialized authority, with no fencing: ownership rules belong in named transitions, not callers, per the retired serialized state authority record (formerly ADR 0094).
 - `quotas/_codex.py` imported a private `_owner_state` from `codex_profiles`, and tests monkeypatched it in five places.
 
 ## Decisions
@@ -43,7 +43,7 @@ Deploy the Factory Backend first, then its ingress (`modal-sandbox infra dashboa
 - **Keep both stacks and share more helper functions.** Rejected: the existing shared module already had the shape of provider-keyed functions with variation parameters, and the stacks drifted regardless.
 - **One generic module keyed by provider strings.** Rejected for the same reason; the adapter is the explicit place provider differences live.
 - **Leave rollback and bind unfenced in the launcher.** Rejected: it keeps a second writer of `owner.json` outside the serialized authority.
-- **A volume-level lock for rollback.** Rejected for the reasons in [ADR 0094](0094-serialized-factory-state-authority.md): a shared lock file leaves ownership rules in callers.
+- **A volume-level lock for rollback.** Rejected for the reasons in the retired serialized state authority record (formerly ADR 0094): a shared lock file leaves ownership rules in callers.
 
 ## Consequences
 

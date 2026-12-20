@@ -51,12 +51,12 @@ Direct `modal-sandbox` launches are contributor-only and keep their environment 
 
 To maintain long-term maintainability and readability, every contributor and agent must uphold the following codebase standards:
 
-### Universal File Line Budget (ADR 0027 / AGENTS.md)
+### Universal File Line Budget (ADR 0026 / ADR 0027 / AGENTS.md)
 
-- **Strict Limit**: Every production code file and executable Python test file in `sandboxes/` must **not exceed 500 physical lines** (`wc -l`).
+- **Strict Limit**: Every repository Python `.py` file scanned by `get_repo_python_files` (production and test files alike; excluding `.git`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.modal`, and `resource-plane`) must **not exceed 500 physical lines** (`wc -l`), and every `AGENTS.md` must stay at or below 70 physical lines.
 - **Enforcement**: Validated automatically by `sandboxes/tests/test_standards.py`.
 - **Decomposition Pattern**: When a module approaches 500 lines, decompose it into a deep directory module with internal private helpers behind a concise public interface (`__init__.py`). Do not introduce shallow or pass-through abstractions.
-- **Exemptions**: Shell scripts (`.sh`), external static fixtures, environment templates, and `resource-plane/` are exempt.
+- **Exemptions and advisory limits**: Shell scripts (`.sh`), external static fixtures, environment templates, and `resource-plane/` are exempt from the Python budget. TypeScript/TSX line limits remain advisory: there is no automated TS/TSX enforcement or decomposition.
 
 ### Deep Module Boundaries
 

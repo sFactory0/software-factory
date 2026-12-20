@@ -1,6 +1,6 @@
 # Sandbox Web Dashboard, Snapshot Registry, and Multi-Profile Workspace Discovery
 
-**Status**: Accepted (Amends [ADR 0024](0024-filesystem-snapshots-in-unified-sandbox-runner.md), [ADR 0029](0029-constant-modal-app-and-named-sandboxes.md), and [ADR 0040](0040-hosted-sandbox-control-plane-function.md))
+**Status**: Accepted (Amends [ADR 0024](0024-filesystem-snapshots-in-unified-sandbox-runner.md), [ADR 0029](0029-constant-modal-app-and-named-sandboxes.md), and the retired hosted sandbox control-plane record (formerly ADR 0040))
 
 We introduce a unified browser management dashboard (`sandbox/web.py`), a persistent snapshot catalog backed by `modal.Dict` (`sandbox/snapshots.py`), and multi-profile workspace discovery (`sandbox/profiles.py`) into the Hosted Sandbox Control Plane and local developer CLI.
 

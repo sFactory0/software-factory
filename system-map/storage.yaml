@@ -237,7 +237,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0044", "0156", "0169", "0172"]
+    adrs: ["0044", "0075", "0152", "0156", "0168", "0169", "0172", "0225", "0226"]
     terms: ["T3 Code Server"]
     related: ["store-t3-usage-host"]
 

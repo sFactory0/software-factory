@@ -1,8 +1,13 @@
 # Persistent T3 Code Usage, Agent Transcripts, and Scan Caches via Modal Volume
 
-**Status**: Accepted (Amends [ADR 0025](0025-t3-code-server-and-agent-control-surface.md), [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md), and [ADR 0042](0042-modal-tunnel-pairing-url-in-t3-code-cli.md))
+**Status**: Accepted (Amends [ADR 0025](0025-t3-code-server-and-agent-control-surface.md), [ADR 0035](0035-multi-account-antigravity-provider-instances-in-t3-code.md), and [ADR 0042](0042-modal-tunnel-pairing-url-in-t3-code-cli.md)). **Amended by**: [ADR 0075](0075-retire-herdr-pi-opencode-agy-in-favor-of-t3.md) and [ADR 0152](0152-t3-code-is-part-of-every-development-sandbox.md) — the standalone flags (`--t3`/`--t3code` and standalone agents) were retired; [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md) and [ADR 0169](0169-t3-usage-records-stored-on-factory-host.md) — the volume keeps usage records only and authoritative usage records moved to the Factory Host. Transcript and conversation retention is historical.
 
 We establish persistent storage for T3 Code token usage metrics, conversation databases, and agent transcripts across ephemeral Modal Sandboxes using a dedicated `modal.Volume` (`t3code-usage-v1`) mounted at `/root/.t3-storage` coupled with a lightweight bidirectional synchronization daemon (`t3-usage-sync`).
+
+## Amendments (current record)
+
+- **Standalone flags retired**: [ADR 0075](0075-retire-herdr-pi-opencode-agy-in-favor-of-t3.md) retired the standalone Antigravity CLI, and [ADR 0152](0152-t3-code-is-part-of-every-development-sandbox.md) removed `--t3` and `--t3code`; T3 Code is part of every Development Sandbox.
+- **Storage narrowed**: [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md) changed the volume to keep usage records, not conversations; [ADR 0169](0169-t3-usage-records-stored-on-factory-host.md) moved the authoritative usage store to the Factory Host. The transcript, conversation-database, and scan-cache retention described below is historical.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # Universal File Line Budget and Systematic Test Suite Decomposition
 
-**Status**: Accepted (Supersedes the test suite exemption in [ADR 0026](0026-production-file-line-budget-and-ratchet.md))
+**Status**: Accepted; amended 2026-12-20 (current deterministic Python-only scope and advisory TypeScript/TSX limits below). Supersedes the test suite exemption in [ADR 0026](0026-production-file-line-budget-and-ratchet.md)
 
 We established a Universal File Line Budget by extending the 500 physical line budget (`wc -l`) to all executable automated test files in this repository, formally repealing the test suite exemption in ADR-0026, while continuing to exempt procedural shell scripts and external static fixture files.
 
@@ -31,3 +31,7 @@ Over time, this exemption permitted 14 test suites across the Python backend, Re
 - `AGENTS.md` is updated under **Code standards** to specify the universal 500-line budget for all production and test files.
 - All 14 legacy monolithic test files exceeding 500 lines across Python backend, React frontend, and sandbox harness are decomposed into modular test suites of $\le 500$ physical lines.
 - Developers and automated coding agents can read, understand, and modify individual subsystem test files with high cognitive locality and low token overhead.
+
+## Amendment (2026-12-20): Current scope and enforcement
+
+The deterministic budget test in `sandboxes/tests/test_standards.py` applies the 500 physical line limit only to repository Python `.py` files returned by `get_repo_python_files`, including tests, and excludes `.git`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.modal`, and `resource-plane`. It also caps every `AGENTS.md` at 70 physical lines (excluding `.git`, `.venv`, `venv`, `node_modules`, `__pycache__`, `.modal`, and `.next`). TypeScript/TSX line limits remain advisory: no automated TS/TSX enforcement or decomposition is required. Shell scripts, external static fixture data, environment templates, and `resource-plane/` are exempt from the Python budget.

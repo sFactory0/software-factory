@@ -1,6 +1,6 @@
 # Automatic SSH Config Registration for Modal Sandboxes
 
-**Status**: Accepted (Amends [ADR 0003](0003-externalize-ssh-private-key-and-decouple-runners.md) and [ADR 0040](0040-hosted-sandbox-control-plane-function.md))
+**Status**: Accepted (Amends [ADR 0003](0003-externalize-ssh-private-key-and-decouple-runners.md) and the retired hosted sandbox control-plane record (formerly ADR 0040))
 
 ## Context
 
