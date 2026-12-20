@@ -30,13 +30,13 @@ from sandbox.launch_options import (
     resolve_snapshot_launch_request,
 )
 from sandbox.cli import (
-    append_ssh_config,
     capture_snapshot,
     create_parser,
-    display_launch_summary,
-    print_access_info,
-    print_snapshot_info,
     validate_args,
+)
+from sandbox.formatting import (
+    display_launch_summary,
+    print_snapshot_info,
 )
 from sandbox.core import (
     LaunchRequest,

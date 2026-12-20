@@ -10,7 +10,7 @@ from shared.image import T3_STORAGE_MOUNT_PATH
 
 
 def test_print_access_info_shows_pairing_url_and_persistent_storage():
-    from sandbox.main import print_access_info
+    from sandbox.formatting import print_access_info
 
     output = io.StringIO()
     with patch("sys.stdout", output):

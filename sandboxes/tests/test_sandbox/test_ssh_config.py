@@ -6,13 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-from sandbox.cli import (
-    append_ssh_config,
-    create_parser,
-    generate_ssh_config_snippet,
-    validate_args,
-)
+from sandbox.cli import create_parser, validate_args
 from sandbox.core import LaunchResponse
+from sandbox.formatting import append_ssh_config, generate_ssh_config_snippet
 from sandbox.main import run_remote_launch, run_sandbox_launch
 
 
@@ -123,8 +119,8 @@ class TestSSHConfigCLI(unittest.TestCase):
 
 
 class TestSSHConfigLaunchIntegration(unittest.TestCase):
-    @patch("sandbox.main.append_ssh_config")
-    @patch("sandbox.main.print_access_info")
+    @patch("sandbox.formatting.append_ssh_config")
+    @patch("sandbox.formatting.print_access_info")
     @patch("sandbox.main.launch_sandbox")
     def test_run_sandbox_launch_appends_ssh_config_by_default(
         self,
@@ -150,8 +146,8 @@ class TestSSHConfigLaunchIntegration(unittest.TestCase):
             ssh_port=2222,
         )
 
-    @patch("sandbox.main.append_ssh_config")
-    @patch("sandbox.main.print_access_info")
+    @patch("sandbox.formatting.append_ssh_config")
+    @patch("sandbox.formatting.print_access_info")
     @patch("sandbox.main.launch_sandbox")
     def test_run_sandbox_launch_with_no_ssh_config_skips_append(
         self,
@@ -173,8 +169,8 @@ class TestSSHConfigLaunchIntegration(unittest.TestCase):
 
         mock_append.assert_not_called()
 
-    @patch("sandbox.main.append_ssh_config")
-    @patch("sandbox.main.print_access_info")
+    @patch("sandbox.formatting.append_ssh_config")
+    @patch("sandbox.formatting.print_access_info")
     @patch("sandbox.main.run_remote_request")
     def test_run_remote_launch_appends_ssh_config_by_default(
         self,
@@ -205,8 +201,8 @@ class TestSSHConfigLaunchIntegration(unittest.TestCase):
             ssh_port=2200,
         )
 
-    @patch("sandbox.main.append_ssh_config")
-    @patch("sandbox.main.print_access_info")
+    @patch("sandbox.formatting.append_ssh_config")
+    @patch("sandbox.formatting.print_access_info")
     @patch("sandbox.main.run_remote_request")
     def test_run_remote_launch_with_no_ssh_config_skips_append(
         self,

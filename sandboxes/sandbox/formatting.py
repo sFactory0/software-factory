@@ -212,15 +212,7 @@ def display_launch_summary(
     sandbox_name = data.get("sandbox_name")
     sandbox_id = data.get("sandbox_id")
 
-    main_mod = sys.modules.get("sandbox.main")
-    main_print = getattr(main_mod, "print_access_info", None) if main_mod else None
-    resolved_print_fn = (
-        main_print
-        if (hasattr(main_print, "assert_called") or hasattr(main_print, "mock_calls"))
-        else print_access_info
-    )
-
-    resolved_print_fn(
+    print_access_info(
         sandbox=sandbox,
         app_name=app_name,
         sandbox_name=sandbox_name,
@@ -253,18 +245,12 @@ def display_launch_summary(
 
     if ssh_info and register_ssh:
         instance_name = sandbox_name or app_name
-        main_append = getattr(main_mod, "append_ssh_config", None) if main_mod else None
-        append_fn = (
-            main_append
-            if (hasattr(main_append, "assert_called") or hasattr(main_append, "mock_calls"))
-            else append_ssh_config
-        )
         kwargs: dict[str, Any] = {
             "instance_name": instance_name,
             "ssh_host": ssh_info[0],
             "ssh_port": ssh_info[1],
         }
         if custom_ssh_path is not None:
-            kwargs["custom_ssh_path"] = custom_ssh_path
-        append_fn(**kwargs)
+            kwargs["config_path"] = custom_ssh_path
+        append_ssh_config(**kwargs)
 
