@@ -9,10 +9,13 @@ import json
 import logging
 import threading
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from sandbox import age_passphrase
+from sandbox._route_helpers import NO_STORE as _NO_STORE
+from sandbox._route_helpers import fail as _fail
+from sandbox._route_helpers import no_cache as _no_cache
 
 from ._relogin import LOGIN_GATE, LockedOut, NotConfigured, WrongPassword
 from ._service import CredentialsTransfer, InvalidTransfer, NothingToTransfer
@@ -21,20 +24,10 @@ logger = logging.getLogger(__name__)
 
 MAX_REQUEST_BYTES = 1_000_000
 EXPORT_FILE_NAME = "software-factory-credentials.age"
-_NO_STORE = {"Cache-Control": "no-store"}
 # age's scrypt uses hundreds of megabytes per run, so one transfer at a time.
 _BUSY = threading.Lock()
 
-
-def _no_cache(response: Response):
-    response.headers["Cache-Control"] = "no-store"
-
-
 router = APIRouter(prefix="/api/credentials-transfer", tags=["Credentials Transfer"], dependencies=[Depends(_no_cache)])
-
-
-def _fail(status: int, detail: str, **headers: str) -> HTTPException:
-    return HTTPException(status, detail, headers={**_NO_STORE, **headers})
 
 
 async def _read_body(request: Request) -> dict:

@@ -2,25 +2,17 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+
+from sandbox._route_helpers import fail as _fail
+from sandbox._route_helpers import no_cache as _no_cache
 
 from . import _factory_host
 from ._errors import Rejected, Unavailable
 from ._service import HostConfig
 
-_NO_STORE = {"Cache-Control": "no-store"}
-
-
-def _no_cache(response: Response):
-    response.headers["Cache-Control"] = "no-store"
-
-
 router = APIRouter(prefix="/api/factory-host", tags=["Factory Host Connection"], dependencies=[Depends(_no_cache)])
-
-
-def _fail(status: int, detail: str) -> HTTPException:
-    return HTTPException(status, detail, headers=_NO_STORE)
 
 
 def _call(action, *args, **kwargs):

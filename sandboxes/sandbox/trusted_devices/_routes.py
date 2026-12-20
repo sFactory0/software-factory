@@ -8,14 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
+from sandbox._route_helpers import NO_STORE as _NO_STORE
+from sandbox._route_helpers import no_cache as _no_cache
+
 from . import _bundle, _client_links, _service, _state, _tailscale_service
-
-_NO_STORE = {"Cache-Control": "no-store"}
-
-
-def _no_cache(response: Response):
-    response.headers["Cache-Control"] = "no-store"
-
 
 management_router = APIRouter(
     prefix="/api/trusted-devices", tags=["trusted-devices"], dependencies=[Depends(_no_cache)]

@@ -5,26 +5,18 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
+
+from sandbox._route_helpers import fail as _fail
+from sandbox._route_helpers import no_cache as _no_cache
 
 from . import _auth
 from ._errors import DockerAuthError, DockerUnavailable
 
-_NO_STORE = {"Cache-Control": "no-store"}
-
 # A connection Docker refuses is well-formed but lacks Cloud Sandboxes access, so it is not an auth failure.
 _REJECTED_CONNECTION = "rejected this connection"
 
-
-def _no_cache(response: Response):
-    response.headers["Cache-Control"] = "no-store"
-
-
 router = APIRouter(prefix="/api/docker-login", tags=["Docker Connection"], dependencies=[Depends(_no_cache)])
-
-
-def _fail(status: int, detail: str) -> HTTPException:
-    return HTTPException(status, detail, headers=_NO_STORE)
 
 
 def _call(action):

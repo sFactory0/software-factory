@@ -8,6 +8,9 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from sandbox._route_helpers import NO_STORE_PRAGMA as _NO_STORE
+from sandbox._route_helpers import no_cache_with_pragma as _no_cache
+
 from ._client import GitHubAppError
 from ._connection_store import default_connection_store
 from ._launch import CapabilityError, exchange, issue_for_launch, revoke_launch
@@ -22,8 +25,6 @@ from ._runtime import (
     verify_connection,
 )
 from ._store import default_github_launch_store
-
-_NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 
 management_router = APIRouter(prefix="/api/github-app", tags=["github-app"])
 device_router = APIRouter(prefix="/api/device-access", tags=["github-app"])
@@ -49,10 +50,6 @@ class LaunchCredentialBody(BaseModel):
 
 class GitHubTokenBody(BaseModel):
     credential: str = ""
-
-
-def _no_cache(response: Response) -> None:
-    response.headers.update(_NO_STORE)
 
 
 def _error_status(exc: GitHubAppError, *, fallback: int = 400) -> int:
