@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 
 from sandbox.core import LaunchRequest, validate_launch_request
+from sandbox.docker_cloud_sizes import DEFAULT_DOCKER_CLOUD_SIZE
 from sandbox.host_config import _sandbox_resources
+from sandbox.host_config._registry import REGISTRY
 from sandbox.host_config._sandbox_resources import SandboxLimits, docker_cloud_limits
 from sandbox.launch_options import LaunchArgumentParser, add_launch_arguments
 
@@ -17,6 +19,12 @@ DOCKER_PAIRS = [("micro", 1, 2048), ("small", 2, 4096), ("medium", 4, 8192), ("l
 @pytest.mark.parametrize(("size", "cpus", "memory_mib"), DOCKER_PAIRS)
 def test_each_named_size_launches_with_its_cpu_and_memory(size, cpus, memory_mib):
     assert docker_cloud_limits(size) == SandboxLimits(cpu=cpus, memory_mib=memory_mib)
+
+
+def test_an_unconfigured_docker_launch_uses_the_built_in_medium_default():
+    assert DEFAULT_DOCKER_CLOUD_SIZE == "medium"
+    assert REGISTRY.get("docker_cloud_size").default == "medium"
+    assert docker_cloud_limits(None) == SandboxLimits(cpu=4, memory_mib=8192)
 
 
 def test_a_launch_without_a_size_uses_the_saved_host_default(monkeypatch):

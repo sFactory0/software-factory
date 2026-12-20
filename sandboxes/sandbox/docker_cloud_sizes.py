@@ -8,7 +8,7 @@ This module imports nothing, so the launch-option table and the host configurati
 DOCKER_CLOUD_SIZES: tuple[tuple[str, int, int], ...] = (
     ("micro", 1, 2048), ("small", 2, 4096), ("medium", 4, 8192), ("large", 8, 16384), ("xl", 16, 32768),
 )
-DEFAULT_DOCKER_CLOUD_SIZE = "small"
+DEFAULT_DOCKER_CLOUD_SIZE = "medium"
 DOCKER_CLOUD_SIZE_CHOICES: tuple[tuple[str, str], ...] = tuple(
     (name, f"{cpus} CPU, {memory_mib // 1024} GiB ({name})") for name, cpus, memory_mib in DOCKER_CLOUD_SIZES
 )
