@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
 	DEFAULT_POSTGRES_PORT,
 	DEFAULT_REGION,
 	FALLBACK_POSTGRES_PORT,
 	SEAWEEDFS_S3_PORT,
+	SYSTEM_DATABASE_NAME,
 	isLocalOrPublicPostgresHost,
 	resolveDefaultS3Endpoint,
 	resolveDefaultS3Region,
@@ -91,6 +94,45 @@ test("Resource Plane runtime constants", async (t) => {
 				if (value === undefined) delete process.env[name];
 				else process.env[name] = value;
 			}
+		}
+	});
+
+	await t.test("project detail page resolves the configured S3 endpoint server-side and client displays it", () => {
+		const page = fs.readFileSync(
+			path.resolve(process.cwd(), "app/projects/[projectId]/page.tsx"),
+			"utf8",
+		);
+		const client = fs.readFileSync(
+			path.resolve(process.cwd(), "app/projects/[projectId]/project-detail-client.tsx"),
+			"utf8",
+		);
+		assert.match(
+			page,
+			/import\s*\{\s*resolveDefaultS3Endpoint\s*\}\s*from\s*"@\/lib\/runtime-constants"/,
+		);
+		assert.match(page, /const s3Endpoint = resolveDefaultS3Endpoint\(process\.env\);/);
+		assert.match(page, /<ProjectDetailPage[\s\S]*s3Endpoint=\{s3Endpoint\}/);
+		assert.match(client, /s3Endpoint:\s*string;/);
+		assert.match(client, /Endpoint\s*<\/label>[\s\S]{0,400}\{s3Endpoint\}/);
+		assert.ok(!client.includes("http://localhost:8333"));
+		assert.ok(!client.includes("services/bootstrap"));
+	});
+
+	await t.test("drizzle config fallback uses SYSTEM_DATABASE_NAME instead of template_db", async () => {
+		const previous = process.env.DATABASE_URL;
+		delete process.env.DATABASE_URL;
+		try {
+			const config = (await import("../drizzle.config")).default as {
+				dbCredentials: { url: string };
+			};
+			assert.strictEqual(
+				config.dbCredentials.url,
+				`postgres://postgres:postgres@localhost:${DEFAULT_POSTGRES_PORT}/${SYSTEM_DATABASE_NAME}`,
+			);
+			assert.ok(!config.dbCredentials.url.includes("template_db"));
+		} finally {
+			if (previous === undefined) delete process.env.DATABASE_URL;
+			else process.env.DATABASE_URL = previous;
 		}
 	});
 });
