@@ -13,7 +13,7 @@ Select one open GitHub issue, evaluate it against the codebase, and present a **
 List open issues per [`docs/agents/issue-tracker.md`](../../../docs/agents/issue-tracker.md) and apply [`docs/agents/triage-labels.md`](../../../docs/agents/triage-labels.md):
 
 - **Unblocked only:** exclude issues with open GitHub native blocker dependencies (per `issue-tracker.md`).
-- **Ready first:** exclude `needs-info`, `ready-for-human`, and `wontfix`; prefer `ready-for-agent`, and consider `needs-triage` only when scope is clear.
+- **Ready first:** exclude `needs-info`; prefer `ready-for-agent`, and consider any other unblocked issue when scope is clear.
 - **Smallest complete fix:** prefer the smallest bounded scope that resolves the issue cleanly; tie-break by label priority, then age.
 
 Read the top candidate(s) in full, comments included, and verify every claim against current code, tests, and [`docs/agents/domain.md`](../../../docs/agents/domain.md).

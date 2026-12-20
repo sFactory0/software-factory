@@ -86,7 +86,7 @@ def seed_db(tmp_path, rows: list[dict] | None = None, *, receipts: int = 0) -> t
 class FakeGitHub:
     def __init__(self, fail_after: int | None = None, on_create=None) -> None:
         self.repository = REPO
-        self.available = {"bug", "enhancement", "needs-triage"}
+        self.available = {"bug", "enhancement"}
         self.fail_after = fail_after
         self.on_create = on_create
         self.issues: dict[int, dict] = {}
@@ -206,7 +206,7 @@ def test_apply_creates_issues_preserves_state_and_notes_and_drops_tables(tmp_pat
         "afr-000000000003": f"https://github.com/{REPO}/issues/102",
     }
     assert result.dropped_tables == ("agent_feedback_reports", "agent_feedback_receipts")
-    assert github.issues[100]["labels"] == ["bug", "needs-triage"]
+    assert github.issues[100]["labels"] == ["bug"]
     assert github.issues[101]["labels"] == ["enhancement"]
     assert github.issues[102]["labels"] == ["bug"]
     assert github.issues[100]["state"] == "open"

@@ -27,7 +27,7 @@ SECRET_SHAPES = {
 class FakeIssueGitHub:
     """The IssueGitHub methods the Agent Feedback filer uses, without network calls."""
 
-    def __init__(self, available=("bug", "enhancement", "needs-triage")) -> None:
+    def __init__(self, available=("bug", "enhancement")) -> None:
         self.available = set(available)
         self.repository = "factory-org/factory"
         self.validated: list[str] = []
@@ -43,7 +43,7 @@ class FakeIssueGitHub:
         self.label_calls.append((repo, kind))
         if self.label_error is not None:
             raise self.label_error
-        wanted = {"bug" if kind == "bug" else "enhancement", "needs-triage"}
+        wanted = {"bug" if kind == "bug" else "enhancement"}
         return sorted(wanted & self.available)
 
     def create_issue(self, repo, title, body, labels):

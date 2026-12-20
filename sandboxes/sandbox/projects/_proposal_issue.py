@@ -17,7 +17,7 @@ from sandbox.projects._comparison import CRITERIA, Proposal
 from sandbox.projects._comparison_areas import AREAS
 from sandbox.projects._registry import FeatureRegistry
 
-LABELS = ("enhancement", "absorption-proposal", "needs-triage")
+LABELS = ("enhancement", "absorption-proposal")
 TITLE_PREFIX = "[ABSORB]: "
 HEADINGS = ("Area", "Practice", "Criterion", "Evidence", "Why it applies to every project")
 

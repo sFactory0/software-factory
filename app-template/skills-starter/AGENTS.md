@@ -11,7 +11,7 @@ GitHub issues via `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Default canonical roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+Default canonical roles (`needs-info`, `ready-for-agent`). See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

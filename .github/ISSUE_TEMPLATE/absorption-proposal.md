@@ -2,7 +2,7 @@
 name: Project Absorption Proposal
 about: Propose that the factory adopt a better practice through Project Absorption found in a connected project (ADR 0142)
 title: "[ABSORB]: "
-labels: ["enhancement", "absorption-proposal", "needs-triage"]
+labels: ["enhancement", "absorption-proposal"]
 assignees: ""
 ---
 

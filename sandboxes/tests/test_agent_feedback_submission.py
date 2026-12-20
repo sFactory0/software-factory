@@ -80,8 +80,8 @@ def test_a_problem_report_uses_bug_label_and_an_improvement_uses_enhancement(cli
     response = submit(sandbox, report_body(1), improvement, token=feedback_token)
 
     assert response.status_code == 200, response.text
-    assert feedback_github.issues[0]["labels"] == ["bug", "needs-triage"]
-    assert feedback_github.issues[1]["labels"] == ["enhancement", "needs-triage"]
+    assert feedback_github.issues[0]["labels"] == ["bug"]
+    assert feedback_github.issues[1]["labels"] == ["enhancement"]
     assert feedback_github.label_calls == [
         ("factory-org/factory", "bug"),
         ("factory-org/factory", "feature"),

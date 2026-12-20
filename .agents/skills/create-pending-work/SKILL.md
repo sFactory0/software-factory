@@ -19,7 +19,7 @@ Run only one invocation at a time per target GitHub repository, resolved from th
 Build the queue from the shared [pending-work contract](../../../docs/agents/pending-work.md#candidate-queue):
 
 1. Open non-draft PRs targeting `main`, newest by `createdAt` first.
-2. Eligible open issues using [`issue-tracker.md`](../../../docs/agents/issue-tracker.md), newest by `createdAt` first. Exclude `wontfix` issues and issues referenced by an open PR's title or body as the whole reference `#<n>`.
+2. Eligible open issues using [`issue-tracker.md`](../../../docs/agents/issue-tracker.md), newest by `createdAt` first. Exclude issues referenced by an open PR's title or body as the whole reference `#<n>`.
 3. Open decision issues where they fall in the open-issue order.
 
 Apply the shared [recorded-answer and pending-question routing](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing) before selecting so recorded answers are settled and never asked again, pending blocks are asked only once from their decision issue, and an origin item with a pending block is left to that issue.
