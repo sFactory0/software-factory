@@ -254,9 +254,9 @@ def build_integration_prompt(
     repo: str,
     features: Iterable[str],
     registry: FeatureRegistry,
-    decision_id: str,
+    confirmation_sha256: str,
 ) -> str:
-    """Build the Step-4 `$adopt-project` sandbox prompt (ADR 0138 step 4, ADR 0158)."""
+    """Build the Step-4 `$adopt-project` sandbox prompt (ADR 0138 step 4)."""
     feature_list = list(features)
     package_lines: list[str] = []
     verifiable: list[str] = []
@@ -284,7 +284,7 @@ def build_integration_prompt(
         f"$adopt-project Integrate the operator-approved Factory Features into {owner}/{repo} on a new branch.",
         "",
         "Mode: integration-only.",
-        f"Dashboard prerequisites complete (decision `{decision_id}`):",
+        f"Dashboard prerequisites complete (confirmed adoption sha256 `{confirmation_sha256}`):",
         f"- `projects connect {repo}` is already recorded in the Factory Host Project Store.",
         "- Feature selection was confirmed by the operator in the Factory Dashboard, and any required Resource Plane resources are already provisioned in `staging.env` on the Factory Host.",
         "- Do NOT re-run `connect`, do NOT re-ask for feature approval, and do NOT run `provision`, `verify`, or `pull-repo-env --name staging.env` inside this sandbox.",

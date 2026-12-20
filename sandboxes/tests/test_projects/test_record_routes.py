@@ -7,7 +7,6 @@ import base64
 import pytest
 from fastapi.testclient import TestClient
 from sandbox.factory_db import FactoryDatabase
-from sandbox.decisions import PendingDecision, compute_text_sha256, serialize_decision
 from sandbox.projects import _record_routes
 from sandbox.projects._record_store import ProjectRecordStore
 from sandbox.web import create_app
@@ -129,28 +128,12 @@ def test_workflow_and_skill_are_published(client):
     assert body["source_url"].endswith("/adopt-project/SKILL.md")
 
 
-def test_import_route_reports_counts(client, monkeypatch, tmp_path):
+def test_import_route_reports_counts(client, monkeypatch):
     http, _ = client
-    exact = "Adopt the database feature for my-app."
-    decision = PendingDecision(
-        id="adopt-1",
-        kind="project-feature-adoption",
-        subject="my-app",
-        repo="my-app",
-        title="Adopt Factory Features for my-app",
-        exact_text=exact,
-        sha256=compute_text_sha256(exact),
-        who_may_answer="operator",
-        state="pending",
-        created_at="2026-12-09T00:00:00Z",
-    )
 
     class FakeConfig:
         def __init__(self, owner, token):
-            self.files = {
-                "projects/my-app/features.yml": b"features",
-                "decisions/adopt-1.yml": serialize_decision(decision),
-            }
+            self.files = {"projects/my-app/features.yml": b"features"}
 
         def read(self, path):
             from sandbox.config_store import StoredFile
@@ -161,17 +144,12 @@ def test_import_route_reports_counts(client, monkeypatch, tmp_path):
         def list_directory(self, path):
             if path == "projects":
                 return [{"name": "my-app", "type": "dir"}]
-            if path == "decisions":
-                return [{"name": "adopt-1.yml", "type": "file"}]
             return []
 
-    class FakeStore:
-        database = FactoryDatabase(tmp_path / "decisions.db")
-
     monkeypatch.setattr(_record_routes, "CentralConfigStore", FakeConfig)
-    monkeypatch.setattr(_record_routes, "get_default_store", lambda: FakeStore())
     monkeypatch.setattr(_record_routes, "resolve_gh_org", lambda: "example-org")
     monkeypatch.setattr(_record_routes, "resolve_gh_token", lambda: "token")
     response = http.post("/api/project-records/import")
     assert response.status_code == 200
-    assert response.json()["imported"] == 2
+    assert response.json()["imported"] == 1
+    assert response.json()["conflicts"] == []

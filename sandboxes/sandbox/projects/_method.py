@@ -40,7 +40,7 @@ WORKFLOW_STEPS = (
         "number": 4,
         "title": "Confirm",
         "summary": "Choose features and the sign-up mode, then review the exact adoption text and its sha256.",
-        "writes": "A Pending Decision; it provisions nothing.",
+        "writes": "Nothing; it verifies the reviewed exact text and its sha256.",
         "runs_in": "Dashboard or skill → Project API",
     },
     {
@@ -81,7 +81,7 @@ WORKFLOW_DIAGRAM = """flowchart TB
   end
 
   subgraph Shared["One shared behavior"]
-    API["Project API<br/>validation · dependencies<br/>exact text · decision · provision"]
+    API["Project API<br/>validation · dependencies<br/>exact text · sha256 confirmation · provision"]
     REG["Project Adoption Workflow registry<br/>7 steps · diagram · skill Markdown"]
     DB[("factory.db<br/>Project Store")]
     HOST["Factory Host provisioning<br/>Resource Plane admin token stays here"]

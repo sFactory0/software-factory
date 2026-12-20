@@ -25,7 +25,7 @@ File an **improvement proposal** (`"type": "improvement_proposal"`) for one conc
 
 - One report per distinct finding. If a finding recurs, add the new occurrence to a new report.
 - A routine error that one step fixed is not a report, unless it recurs.
-- A normal gate, such as a refused sandbox or an unapproved decision, is not a report.
+- A normal gate, such as a refused sandbox or an unconfirmed adoption, is not a report.
 
 ## Collect findings
 

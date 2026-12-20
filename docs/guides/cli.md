@@ -181,8 +181,8 @@ modal-sandbox projects migrate-manifests
 
 # Create Resource Plane resources for a connected project and record its Staging Credentials
 # Run from the Factory Host or a software-factory sandbox.
-modal-sandbox projects provision my-app database object-storage
-modal-sandbox projects provision my-app database auth --signup-email owner@example.com
+modal-sandbox projects provision my-app database object-storage --confirm <sha256>
+modal-sandbox projects provision my-app database auth --signup-email owner@example.com --confirm <sha256>
 
 # In the project checkout, after installing its dependencies: copy the factory packages' payload files (explicit; never run on install)
 modal-sandbox projects sync my-app --dir ./my-app
@@ -207,15 +207,12 @@ modal-sandbox projects compare decide my-app auth-revoke-sessions-on-password-ch
 modal-sandbox projects compare check my-app auth-revoke-sessions-on-password-change
 modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change
 modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --confirm <sha256>
-modal-sandbox projects compare file my-app auth-revoke-sessions-on-password-change --decision <decision-id>
 
-# Show the exact adoption text and sha256, then record the operator's approval
+# Show the exact adoption text and sha256, then provision with the reviewed sha256
 modal-sandbox projects preview my-app --feature database --signup-email owner@example.com
-modal-sandbox projects approve my-app --feature database --sha <sha256>
-# Save the decision without approving it; approve later from the Factory Dashboard
-modal-sandbox projects approve my-app --feature database --sha <sha256> --pending
+modal-sandbox projects provision my-app database auth --confirm <sha256>
 
-# One-time: copy the old projects/, env/, and decisions/ files into the host stores
+# One-time: copy the old projects/ and env/ files into the host stores
 modal-sandbox projects import
 ```
 
@@ -227,16 +224,13 @@ modal-sandbox projects import
 
 | Option | Command | Description |
 | :--- | :--- | :--- |
-| `--org` | `connect`, `detect`, `status`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | Organization containing the selected repository (defaults to `GH_ORG_NAME`). |
-| `--token` | `connect`, `retry`, `detect`, `status`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `approve`, `import` | GitHub token (defaults to `GH_TOKEN`). |
-| `--json` | `detect`, `status`, `compare areas`, `compare show`, `preview`, `approve` | Print the report as JSON. |
+| `--org` | `connect`, `detect`, `status`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `import` | Organization containing the selected repository (defaults to `GH_ORG_NAME`). |
+| `--token` | `connect`, `retry`, `detect`, `status`, `migrate-manifests`, `provision`, `verify`, `compare save`, `compare show`, `compare decide`, `compare check`, `compare file`, `preview`, `import` | GitHub token (defaults to `GH_TOKEN`). |
+| `--json` | `detect`, `status`, `compare areas`, `compare show`, `preview` | Print the report as JSON. |
 | `--dry-run` | `migrate-manifests` | Show the translation without writing. |
-| `--feature <id>` | `preview`, `approve` | A Factory Feature to include; repeatable. Required dependencies are added automatically. |
-| `--signup-email` | `provision`, `preview`, `approve` | Email allowed to sign up when sign-up is closed; repeatable and written to `SIGNUP_ALLOWLIST`. |
-| `--signup-open / --no-signup-open` | `provision`, `preview`, `approve` | Open sign-up to any email in staging (default for new auth: open; an existing setting is preserved). `--no-signup-open` uses `SIGNUP_ALLOWLIST`. |
-| `--sha <sha256>` | `approve` | The exact adoption-text digest printed by `projects preview`; approval is refused if the text changed. |
-| `--pending` | `approve` | Save the Pending Decision without approving it. |
-| `--decision <id>` | `provision`, `compare file` | Approved Decision ID from the Factory Dashboard, read through the Factory Backend API, authorizing provisioning or filing after exact-text SHA-256 verification. |
+| `--feature <id>` | `preview` | A Factory Feature to include; repeatable. Required dependencies are added automatically. |
+| `--signup-email` | `provision`, `preview` | Email allowed to sign up when sign-up is closed; repeatable and written to `SIGNUP_ALLOWLIST`. |
+| `--signup-open / --no-signup-open` | `provision`, `preview` | Open sign-up to any email in staging (default for new auth: open; an existing setting is preserved). `--no-signup-open` uses `SIGNUP_ALLOWLIST`. |
 | `--overwrite` | `provision` | Replace existing `staging.env` values for the keys this run provisions (never `BETTER_AUTH_SECRET`). |
 | `--rotate-auth-secret` | `provision` | Generate a new `BETTER_AUTH_SECRET`, replacing the existing one and ending every session. |
 | `--dir` | `sync`, `status` | The project checkout (default: `./<repo>` if that directory exists, otherwise the current directory). |
@@ -246,7 +240,7 @@ modal-sandbox projects import
 | `<report-file>` | `compare save` | The Comparison Report, as YAML or JSON. |
 | `<proposal-id> declined\|deferred` | `compare decide` | The proposal's id (printed by `compare save` and `compare show`) and the operator's decision. |
 | `<proposal-id>` | `compare check`, `compare file` | The proposal in the latest saved report whose public text is checked or filed. |
-| `--confirm <sha256>` | `provision`, `compare file` | The sha256 digest matching the exact confirmation text (required alone for `compare file` without `--decision`; optional digest cross-check with `--decision`). |
+| `--confirm <sha256>` | `provision`, `compare file` | The sha256 digest printed for the exact confirmation text; required by both, and a changed digest is refused. |
 | `--record-filed <issue-url>` | `compare file` | Only record an issue that was already created, when a run filed it but could not record it. Checks nothing and calls no GitHub API. |
 
 #### `projects status`
@@ -257,7 +251,7 @@ With no repository, it reports only the instruction contract. An instruction bun
 
 #### `projects provision`
 
-`provision <repo> <feature>...` supports `database`, `object-storage` and `auth` ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 3). The repository must already be connected. It ensures a Resource Plane Project named after the repository, then creates, or returns if they already exist, the database (repository name with hyphens changed to underscores) and the bucket (repository name) through the same internals as `create-db` and `create-s3`. A repository name that cannot be a database or bucket name is refused rather than changed. It creates empty resources and moves no data. It needs the Resource Plane domain and admin token that `create-db` uses.
+`provision <repo> <feature>... --confirm <sha256>` supports `database`, `object-storage` and `auth` ([ADR 0138](../adr/0138-connecting-an-existing-repository-to-the-factory.md) step 3). The `--confirm` digest must equal the sha256 of the exact adoption text printed by `projects preview` for the same features and sign-up options; the Factory Backend recomputes the text and refuses a changed sha256 before provisioning. The repository must already be connected. It ensures a Resource Plane Project named after the repository, then creates, or returns if they already exist, the database (repository name with hyphens changed to underscores) and the bucket (repository name) through the same internals as `create-db` and `create-s3`. A repository name that cannot be a database or bucket name is refused rather than changed. It creates empty resources and moves no data. It needs the Resource Plane domain and admin token that `create-db` uses.
 
 The guided skill may run this command from any Development Sandbox: the CLI sends it to the Factory Backend, which performs the work with the Resource Plane admin token. The token never enters the sandbox.
 
@@ -519,9 +513,6 @@ Manages the host-local SQLite state database (`factory.db`, defaulting to `/opt/
 modal-sandbox state migrate --volume factory-state-v1 --db-path /opt/sandbox-dashboard/.data/factory.db
 modal-sandbox state migrate --from-dir ./exported-state --db-path ./factory.db
 
-# One-time, idempotent import of legacy Central Config Store decisions/*.yml into factory.db:
-modal-sandbox state import-decisions --db-path /opt/sandbox-dashboard/.data/factory.db
-
 # Integrity-checked online SQLite hot backup via sqlite3.Connection.backup():
 modal-sandbox state backup --output ./factory-backup.db
 
@@ -532,8 +523,6 @@ modal-sandbox state backup --output ./factory-backup.age --encrypt
 modal-sandbox state restore --input ./factory-backup.db --yes
 modal-sandbox state restore --input ./factory-backup.age --yes
 ```
-
-`state import-decisions` is the one-time migration from the retired Central Config Store path. It reads `GH_ORG_NAME` and `GH_TOKEN`, preserves each record's ID, state, timestamps, answer and digest, skips a row that is already present with the same content, and reports a conflict without overwriting a row whose content differs.
 
 Backups are written with mode `0600`. When `t3-usage/` exists beside `factory.db`, `state backup` and `state restore` also include a companion mode-`0600` archive (`<output>.t3-usage.tar.gz` or `.t3-usage.tar.gz.age`, skipped with `--no-t3-usage`). A plain backup contains all credentials and prints a warning. `--encrypt` uses passphrase-based age encryption, also readable by `age -d`. Both backup and restore accept `--passphrase-file`; for backup it implies encryption. Otherwise the passphrase comes from `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt. Never share the file together with its passphrase.
 
@@ -659,7 +648,7 @@ The commands below reserve automatically for their own duration. A session reser
 
 | Scope | Commands |
 | :--- | :--- |
-| `live` | `infra dashboard`; `state migrate`, `import-decisions`, and `restore` on the Live Factory database; Deployment Backend `dashboard` (Core Factory Stack) jobs; `deployment recover dashboard`. |
+| `live` | `infra dashboard`; `state migrate` and `restore` on the Live Factory database; Deployment Backend `dashboard` (Core Factory Stack) jobs; `deployment recover dashboard`. |
 | `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Staging database; Deployment Backend `staging` jobs; `deployment recover staging`. |
 | `host` | `infra deploy`, `caddy` (including `caddy restore`), `deployment-backend`, and `t3-host`; `deployment restore` and `import`; Deployment Backend `resources` jobs; `deployment recover resources`. The retired `infra deployer` command refuses before taking a reservation. |
 

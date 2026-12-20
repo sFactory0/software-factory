@@ -1,4 +1,4 @@
-"""One-time destructive retirement of the Automations and Testing features (ADR 0225).
+"""One-time destructive retirement of removed Core Factory Stack features (ADR 0225, ADR 0226).
 
 The removed features owned SQLite tables in ``factory.db`` and host state directories beside it.
 Starting the backend against an existing database drops those tables and deletes those paths once;
@@ -13,6 +13,7 @@ import shutil
 from sandbox.factory_db import FactoryDatabase
 
 RETIRED_TABLES = (
+    "decisions",
     "automation_runtime_checks",
     "automation_tasks",
     "automation_snapshots",

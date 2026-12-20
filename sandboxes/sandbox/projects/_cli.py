@@ -9,7 +9,7 @@ import sys
 from sandbox.config import resolve_factory_credentials, resolve_factory_root
 from sandbox.config_store import ConfigStoreError
 from sandbox.env_store import resolve_gh_token
-from sandbox.projects._adopt_cli import add_adopt_parsers, run_approve, run_import, run_preview
+from sandbox.projects._adopt_cli import add_adopt_parsers, run_import, run_preview
 from sandbox.projects._checkout import fetch_default_branch_checkout
 from sandbox.projects._compare_cli import add_compare_parser, run_compare
 from sandbox.projects._commands import run_detect, run_migrate
@@ -148,8 +148,8 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
         if args.command == "connect":
             return _connect(args.repo, args.org, args.token, receipts)
         if args.command == "provision":
-            if not args.features and not getattr(args, "decision", None):
-                args.provision_parser.error("provide at least one feature or --decision <id>.")
+            if not args.features:
+                args.provision_parser.error("provide at least one feature.")
             return run_provision(args, *_credentials(args.token, args.org))
         if args.command == "status":
             return run_status(args)
@@ -165,8 +165,6 @@ def main(argv: list[str] | None = None, *, receipt_store: InventoryReceiptStore 
             return _migrate(args)
         if args.command == "preview":
             return run_preview(args, *_credentials(args.token, args.org))
-        if args.command == "approve":
-            return run_approve(args, *_credentials(args.token, args.org))
         if args.command == "import":
             return run_import(*_credentials(args.token, args.org))
         return _retry(args.receipt, args.token, receipts)

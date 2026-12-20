@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import type { Decision, ProjectComparison } from "@dashboard/types";
+import type { ComparisonProposalPreview, ProjectComparison } from "@dashboard/types";
 import { Loader2, ShieldAlert } from "lucide-react";
 import {
-  approveAbsorptionDecision,
-  createAbsorptionProposalDecision,
   declineProjectComparisonProposal,
   fileProjectComparisonProposal,
+  previewAbsorptionProposalFile,
 } from "@/lib/projects";
 
 export function ProjectComparisonPanel({
@@ -22,7 +21,7 @@ export function ProjectComparisonPanel({
   onNotify?: (message: string, type?: "success" | "error" | "info") => void;
 }) {
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [fileDecision, setFileDecision] = useState<Decision | null>(null);
+  const [filePreview, setFilePreview] = useState<ComparisonProposalPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function decline(proposalId: string) {
@@ -45,12 +44,12 @@ export function ProjectComparisonPanel({
     setBusyId(proposalId);
     setError(null);
     try {
-      const decision = await createAbsorptionProposalDecision(repo, proposalId);
-      if (decision.leak_check && !decision.leak_check.passed) {
+      const preview = await previewAbsorptionProposalFile(repo, proposalId);
+      if (!preview.leak_check.passed) {
         setError("The proposal did not pass the leak check. Edit it in the private report first.");
         return;
       }
-      setFileDecision(decision);
+      setFilePreview(preview);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
@@ -61,18 +60,12 @@ export function ProjectComparisonPanel({
   }
 
   async function confirmFile() {
-    if (!fileDecision) return;
-    setBusyId(fileDecision.id);
+    if (!filePreview) return;
+    setBusyId(filePreview.proposal_id);
     setError(null);
     try {
-      await approveAbsorptionDecision(fileDecision.id, fileDecision.sha256);
-      const result = await fileProjectComparisonProposal(
-        repo,
-        (fileDecision.details.proposal_id as string) ?? "",
-        fileDecision.id,
-        fileDecision.sha256,
-      );
-      setFileDecision(null);
+      const result = await fileProjectComparisonProposal(repo, filePreview.proposal_id, filePreview.sha256);
+      setFilePreview(null);
       await onReload();
       onNotify?.(`Filed ${result.issue_url}`, "success");
     } catch (err) {
@@ -159,32 +152,32 @@ export function ProjectComparisonPanel({
         <p className="text-xs text-muted">No Project Absorption Proposals in the latest Implementation Comparison.</p>
       )}
 
-      {fileDecision && (
+      {filePreview && (
         <div className="rounded-xl border border-primary/40 bg-canvas p-3 space-y-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-primary-active">
             <ShieldAlert className="h-4 w-4" />
             Review the exact public text before filing
           </div>
           <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-hairline bg-surface-soft p-3 text-[11px] font-mono text-ink">
-            {fileDecision.exact_text}
+            {filePreview.exact_text}
           </pre>
           <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-            <span className="font-mono">sha256 {fileDecision.sha256.slice(0, 12)}…</span>
+            <span className="font-mono">sha256 {filePreview.sha256.slice(0, 12)}…</span>
             <span className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setFileDecision(null)}
+                onClick={() => setFilePreview(null)}
                 className="rounded border border-hairline bg-surface-soft px-2.5 py-1 font-semibold text-ink"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={busyId === fileDecision.id}
+                disabled={busyId === filePreview.proposal_id}
                 onClick={() => void confirmFile()}
                 className="rounded bg-primary px-2.5 py-1 font-semibold text-on-primary disabled:opacity-45"
               >
-                {busyId === fileDecision.id ? "Filing…" : "Confirm & file"}
+                {busyId === filePreview.proposal_id ? "Filing…" : "Confirm & file"}
               </button>
             </span>
           </div>

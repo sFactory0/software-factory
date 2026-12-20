@@ -42,7 +42,7 @@ def test_every_store_reads_the_same_wal_database_and_tables(tmp_path):
     assert SignIns(str(path)).sign_in(signin["id"])["name"] == "Sign-in 1"
 
 
-def test_startup_retires_automation_and_testing_tables_and_host_state(tmp_path):
+def test_startup_retires_removed_feature_tables_and_host_state(tmp_path):
     path = tmp_path / "factory.db"
     store = FactoryStateStore(db_path=path)
     store.save_app(FactoryAppRecord(app_id="app-1", slug="one", title="One", prompt="p"))
@@ -60,6 +60,7 @@ def test_startup_retires_automation_and_testing_tables_and_host_state(tmp_path):
     FactoryStateStore(db_path=path)
 
     assert not set(RETIRED_TABLES) & _tables(path)
+    assert "decisions" in RETIRED_TABLES
     assert {"apps", "launches", "singletons"} <= _tables(path)
     assert all(not (tmp_path / name).exists() for name in RETIRED_STATE_PATHS)
     assert FactoryStateStore(db_path=path).get_app("app-1").slug == "one"

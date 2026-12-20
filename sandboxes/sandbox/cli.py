@@ -74,7 +74,7 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
         "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
         "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"
         "  modal-sandbox doctor credential-locations      Report Resource Plane credentials outside staging.env (names only)\n"
-        "  modal-sandbox state <migrate|import-decisions|backup|restore>   Migrate state, import Decisions, and backup/restore SQLite\n"
+        "  modal-sandbox state <migrate|backup|restore>   Migrate state and backup/restore SQLite\n"
         "  modal-sandbox workstation [--json]             Show this workstation's identity and capabilities\n"
         "  modal-sandbox openshell <dockerfile|context|reference>   Render the OpenShell image, or print its published GHCR reference\n"
         "  modal-sandbox t3-usage <import|verify|status|compact|prune|backup|restore>   Manage Factory Host T3 usage store\n"

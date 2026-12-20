@@ -32,7 +32,6 @@ describe("Projects page", () => {
         { id: "web", version: "2.0.0", requires: [], detectable: true, provisionable: false, verifiable: true },
         { id: "database", version: "1.2.0", requires: ["web"], detectable: true, provisionable: true, verifiable: true },
       ],
-      decisions: [],
       integration_apps: [],
       provision_readiness: { ready: false, missing: ["RESOURCE_PLANE_DOMAIN"] },
     });
@@ -64,7 +63,6 @@ describe("Projects page", () => {
 
     const provision = ProjectProvisionResultSchema.parse({
       repo: "example-service",
-      decision_id: "adopt-example-service",
       confirmed_features: ["web", "database", "auth"],
       resource_plane_project: "example-service",
       resources: [{ feature: "database", kind: "postgres", name: "example-service-db", created: true }],
@@ -118,7 +116,6 @@ describe("Projects page", () => {
           repo: "loan-tracker",
           features: [],
           feature_catalog: [],
-          decisions: [],
           integration_apps: [],
           provision_readiness: { ready: true, missing: [] },
           environments: [
@@ -136,12 +133,11 @@ describe("Projects page", () => {
     expect(html).not.toContain("postgres://");
   });
 
-  it("renders Connect, Detect evidence, Provision readiness, Decision card, and Step-4 launcher", () => {
+  it("renders Connect, Detect evidence, Provision readiness, confirmed selection prompt, and Step-4 launcher", () => {
     const sampleProjects = [{
       repo: "example-service",
       features: [{ id: "web", version: "2.0.0", verified_commit: "c".repeat(40) }],
     }];
-    const sha = "e".repeat(64);
     const html = renderToStaticMarkup(
       createElement(ProjectsPage, {
         projects: sampleProjects,
@@ -154,27 +150,6 @@ describe("Projects page", () => {
             { id: "web", version: "2.0.0", requires: [], detectable: true, provisionable: false, verifiable: true },
             { id: "database", version: "1.2.0", requires: ["web"], detectable: true, provisionable: true, verifiable: true },
             { id: "auth", version: "1.0.0", requires: ["web", "database"], detectable: true, provisionable: true, verifiable: true },
-          ],
-          decisions: [
-            {
-              id: "adopt-example-service-1",
-              kind: "project-feature-adoption",
-              subject: "example-service",
-              repo: "example-service",
-              title: "Confirm adoption for example-service",
-              exact_text: "Confirm web + database + auth for example-service",
-              sha256: sha,
-              sha256_valid: true,
-              who_may_answer: "operator",
-              state: "approved",
-              created_at: "2026-12-06T00:00:00Z",
-              answered_at: "2026-12-06T00:05:00Z",
-              answered_by: "operator",
-              answer: { decision: "approved", expected_sha256: sha },
-              evidence: [{ label: "Scan", detail: "pg in src/db.ts", url: null }],
-              leak_check: null,
-              details: { features: ["web", "database", "auth"] },
-            },
           ],
           integration_apps: [],
           provision_readiness: { ready: false, missing: ["RESOURCE_PLANE_DOMAIN"] },
@@ -196,7 +171,6 @@ describe("Projects page", () => {
         },
         initialProvisionResult: {
           repo: "example-service",
-          decision_id: "adopt-example-service-1",
           confirmed_features: ["web", "database", "auth"],
           resource_plane_project: "example-service",
           resources: [{ feature: "database", kind: "postgres", name: "example-service-db", created: true }],
@@ -215,6 +189,8 @@ describe("Projects page", () => {
     expect(html).toContain("Host provisioning complete for");
     expect(html).toContain("DATABASE_URL, SIGNUP_ALLOWLIST");
     expect(html).toContain("Step 6 — Launch integration sandbox ($adopt-project)");
+    expect(html).toContain("Review and confirm the feature selection above");
+    expect(html).not.toContain("Decisions for example-service");
   });
 
   it("renders Comparison proposals with File and Decline actions", () => {
@@ -228,7 +204,6 @@ describe("Projects page", () => {
           repo: "example-service",
           features: [],
           feature_catalog: [],
-          decisions: [],
           integration_apps: [],
           provision_readiness: { ready: true, missing: [] },
           environments: [],

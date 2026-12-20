@@ -150,7 +150,15 @@ def test_credentials_are_encrypted_at_rest_and_never_printed(connected, plane, c
 
 
 def projects_main_provision(plane, *extra, features=("database", "object-storage")):
-    return projects_main(["provision", REPO, *features, *extra])
+    from sandbox.projects import _adopt_cli, _cli as projects_cli
+
+    parser = projects_cli.create_parser()
+    preview_argv = ["preview", REPO]
+    for feature in features:
+        preview_argv.extend(["--feature", feature])
+    preview_args = parser.parse_args([*preview_argv, *extra])
+    _, _, sha, _ = _adopt_cli._local_preview(REPO, _adopt_cli._payload(preview_args), OWNER)
+    return projects_main(["provision", REPO, *features, *extra, "--confirm", sha])
 
 
 @pytest.fixture(autouse=True)
@@ -161,6 +169,7 @@ def host_project_records(monkeypatch, tmp_path):
     records = ProjectRecordStore(FactoryDatabase(tmp_path.parent / f"{tmp_path.name}-project-records.db"))
     ProjectManifestStore(records).register(REPO)
     monkeypatch.setattr("sandbox.projects._provision_cli.open_project_record_store", lambda: records)
+    monkeypatch.setattr("sandbox.projects._adopt_cli.open_project_record_store", lambda: records)
     return records
 
 

@@ -103,14 +103,6 @@ def build_parser() -> argparse.ArgumentParser:
     mig.add_argument("--profile", default=None, help="Modal profile owning the source Volume.")
     mig.add_argument("--db-path", default=None, help="Target SQLite factory.db path.")
 
-    dec = sub.add_parser(
-        "import-decisions",
-        help="One-time, idempotent import of Central Config Store decisions/*.yml into factory.db.",
-    )
-    dec.add_argument("--org", default=None, help="GitHub organization holding the Central Config Store (GH_ORG_NAME).")
-    dec.add_argument("--token", default=None, help="GitHub token (GH_TOKEN).")
-    dec.add_argument("--db-path", default=None, help="Target SQLite factory.db path.")
-
     bak = sub.add_parser("backup", help="Write an online integrity-checked SQLite hot backup.")
     bak.add_argument("--db-path", default=None, help="Source SQLite factory.db path.")
     bak.add_argument("--output", required=True, help="Destination backup file path (written with mode 0600).")
@@ -142,42 +134,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _import_decisions(store: FactoryStateStore, args: argparse.Namespace) -> int:
-    """Move legacy `decisions/<id>.yml` records into the one live Factory State Store."""
-    from sandbox.config_store import CentralConfigStore, ConfigStoreError
-    from sandbox.decisions import DecisionError, DecisionStore, parse_decision
-    from sandbox.env_store import resolve_gh_org, resolve_gh_token
-
-    owner = args.org or resolve_gh_org()
-    token = args.token or resolve_gh_token()
-    if not owner or not token:
-        print("Error: GH_ORG_NAME and GH_TOKEN are required to read the Central Config Store.", file=sys.stderr)
-        return 1
-    config = CentralConfigStore(owner, token)
-    decisions = DecisionStore(store.database)
-    imported = skipped = 0
-    conflicts: list[str] = []
-    for entry in config.list_directory("decisions"):
-        name = str(entry.get("name") or "")
-        if entry.get("type", "file") != "file" or not name.endswith(".yml"):
-            continue
-        stored = config.read(f"decisions/{name}")
-        if stored is None:
-            continue
-        try:
-            record = parse_decision(stored.content)
-            if decisions.import_record(record):
-                imported += 1
-            else:
-                skipped += 1
-        except (DecisionError, ConfigStoreError) as exc:
-            conflicts.append(f"{name}: {exc}")
-    print(f"Imported {imported} Decision(s) into {store.database.path}; {skipped} already present.")
-    for conflict in conflicts:
-        print(f"Conflict: {conflict}", file=sys.stderr)
-    return 1 if conflicts else 0
-
-
 def _companion_usage_path(output: Path, *, encrypted: bool) -> Path:
     text = str(output)
     stem = text[:-4] if text.endswith(".age") else text
@@ -195,7 +151,7 @@ def _find_companion_usage_path(input_path: Path) -> Path | None:
     return None
 
 
-STATE_WRITE_COMMANDS = frozenset({"migrate", "import-decisions", "restore"})
+STATE_WRITE_COMMANDS = frozenset({"migrate", "restore"})
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -211,9 +167,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser, db_path: Path) -> int:
     store = FactoryStateStore(db_path=db_path)
-
-    if args.command == "import-decisions":
-        return _import_decisions(store, args)
 
     if args.command == "migrate":
         if args.from_dir:

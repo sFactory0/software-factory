@@ -1,4 +1,4 @@
-"""Factory Projects endpoints for listing, connecting, detecting, confirming, provisioning, and launching Step-4 integration (ADR 0138, ADR 0158)."""
+"""Factory Projects endpoints for listing, connecting, detecting, confirming, provisioning, and launching Step-4 integration (ADR 0138, ADR 0182)."""
 
 from __future__ import annotations
 
@@ -12,9 +12,7 @@ from sandbox.config import parse_env_file, resolve_factory_root
 from sandbox.apps import _routes as apps_routes
 from sandbox.apps._hosting import SandboxChoiceError
 from sandbox.apps._models import CreateAppPayload
-from sandbox.apps._store import get_default_store
 from sandbox.config_store import ConfigStoreError
-from sandbox.decisions import DecisionError, DecisionStore, to_decision_view
 from sandbox.launch_options import factory_tooling_defaults
 from sandbox.projects._adoption import build_integration_prompt
 from sandbox.projects._checkout import fetch_default_branch_checkout
@@ -48,15 +46,14 @@ from sandbox.projects._route_helpers import (
     ProjectStatusView,
     ProjectView,
     UnrecognizedLibraryView,
-    adoption_evidence_from_detection,
     build_adoption_preview,
     build_project_view,
     catalog_views,
-    decision_views_for_repo,
     http_for_project_error,
     matching_integration_apps,
     probe_provision_readiness,
     resolve_github_context,
+    verify_adoption_confirmation,
 )
 from sandbox.apps._github_repos import normalize_repo_spec
 from sandbox.staging_env import StagingEnvError
@@ -68,14 +65,9 @@ def _store() -> ProjectManifestStore:
     return ProjectManifestStore(default_project_record_store())
 
 
-def _contexts() -> tuple[str, str, ProjectManifestStore, DecisionStore]:
+def _contexts() -> tuple[str, str, ProjectManifestStore]:
     owner, token, _ = resolve_github_context()
-    return (
-        owner,
-        token,
-        ProjectManifestStore(default_project_record_store()),
-        DecisionStore(get_default_store().database),
-    )
+    return owner, token, ProjectManifestStore(default_project_record_store())
 
 
 def _detect_revision(owner: str, repo: str, token: str):
@@ -118,7 +110,7 @@ def list_projects() -> list[ProjectView]:
 
 @router.post("/api/projects/connect", response_model=ProjectView)
 def connect_project(payload: ConnectProjectPayload) -> ProjectView:
-    owner, token, manifests, _ = _contexts()
+    owner, token, manifests = _contexts()
     try:
         _, parsed_owner, bare_repo = normalize_repo_spec(payload.repo, default_org=owner)
         if parsed_owner.casefold() != owner.casefold():
@@ -182,13 +174,8 @@ def get_project_status(repo: str) -> ProjectStatusView:
 def get_project_detail(repo: str) -> ProjectDetailView:
     clean = _clean_repo(repo)
     manifests = _store()
-    decisions = DecisionStore(get_default_store().database)
     token = ""
     project = build_project_view(clean, manifests)
-    try:
-        project_decisions = decision_views_for_repo(decisions, clean)
-    except (ConfigStoreError, DecisionError) as exc:
-        raise http_for_project_error(exc, secret_values=(token,)) from None
     comparison = None
     try:
         _, stored = ComparisonStore(manifests.store).read(clean)
@@ -212,7 +199,6 @@ def get_project_detail(repo: str) -> ProjectDetailView:
         repo=project.repo,
         features=project.features,
         feature_catalog=catalog_views(),
-        decisions=project_decisions,
         integration_apps=matching_integration_apps(coordinator, clean),
         provision_readiness=probe_provision_readiness(),
         comparison=comparison,
@@ -240,7 +226,7 @@ def _vercel_hosting(repo: str, records: Any = None) -> dict[str, Any] | None:
 @router.post("/api/projects/{repo}/detect", response_model=ProjectDetectionView)
 def detect_project_features(repo: str) -> ProjectDetectionView:
     clean = _clean_repo(repo)
-    owner, token, manifests, _ = _contexts()
+    owner, token, manifests = _contexts()
     registry = load_registry()
     try:
         revision = _detect_revision(owner, clean, token)
@@ -267,10 +253,10 @@ def detect_project_features(repo: str) -> ProjectDetectionView:
     )
 
 
-@router.post("/api/projects/{repo}/decisions/preview", response_model=AdoptionPreviewView)
-def preview_project_adoption_decision(repo: str, payload: ProjectAdoptionPayload) -> AdoptionPreviewView:
+@router.post("/api/projects/{repo}/adoption/preview", response_model=AdoptionPreviewView)
+def preview_project_adoption(repo: str, payload: ProjectAdoptionPayload) -> AdoptionPreviewView:
     clean = _clean_repo(repo)
-    owner, token, manifests, _ = _contexts()
+    owner, token, manifests = _contexts()
     try:
         stored, manifest = manifests.read(clean)
         if stored is None or manifest is None:
@@ -282,6 +268,9 @@ def preview_project_adoption_decision(repo: str, payload: ProjectAdoptionPayload
         raise
     except (ConfigStoreError, ProjectManifestError, ValueError) as exc:
         raise http_for_project_error(exc, secret_values=(token,)) from None
+    signup_closed = payload.signup_open is False or (
+        payload.signup_open is None and bool(payload.signup_emails)
+    )
     return AdoptionPreviewView(
         repo=clean,
         requested_features=list(plan.requested_features),
@@ -290,82 +279,37 @@ def preview_project_adoption_decision(repo: str, payload: ProjectAdoptionPayload
         provisionable_features=list(plan.provisionable_features),
         unverified_features=list(plan.unverified_features),
         signup_emails=list(plan.signup_emails),
+        signup_open=not signup_closed,
         resources=[PlannedResourceView(**item) for item in resources],
         exact_text=exact_text,
         sha256=sha,
     )
 
 
-@router.post("/api/projects/{repo}/decisions", status_code=status.HTTP_201_CREATED)
-def create_project_adoption_decision(repo: str, payload: ProjectAdoptionPayload):
-    clean = _clean_repo(repo)
-    owner, token, manifests, decisions = _contexts()
-    try:
-        stored, manifest = manifests.read(clean)
-        if stored is None or manifest is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{clean}' is not connected.")
-        plan, exact_text, _, resources = build_adoption_preview(
-            owner=owner, repo=clean, manifest_features=manifest.features, payload=payload,
-        )
-        signup_closed = payload.signup_open is False or (
-            payload.signup_open is None and bool(payload.signup_emails)
-        )
-        details: dict[str, Any] = {
-            "features": list(plan.all_features),
-            "requested_features": list(plan.requested_features),
-            "dependencies": list(plan.dependencies),
-            "provisionable_features": list(plan.provisionable_features),
-            "signup_emails": list(plan.signup_emails),
-            "signup_open": not signup_closed,
-            "resources": resources,
-        }
-        if isinstance(payload.detection, dict):
-            if payload.detection.get("default_branch"):
-                details["default_branch"] = str(payload.detection["default_branch"])
-            if payload.detection.get("commit"):
-                details["commit"] = str(payload.detection["commit"])
-        created = decisions.create(
-            kind="project-feature-adoption",
-            subject=clean,
-            repo=clean,
-            title=payload.title or f"Adopt Factory Features for {clean}",
-            exact_text=exact_text,
-            evidence=adoption_evidence_from_detection(payload.detection),
-            details=details,
-            known_secrets=(token,),
-        )
-        return to_decision_view(created)
-    except HTTPException:
-        raise
-    except (ConfigStoreError, DecisionError, ProjectManifestError, ValueError) as exc:
-        raise http_for_project_error(exc, secret_values=(token,)) from None
-
-
 @router.post("/api/projects/{repo}/provision", response_model=ProjectProvisionView)
-def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload) -> ProjectProvisionView:
+def provision_project_from_confirmation(repo: str, payload: ProjectProvisionPayload) -> ProjectProvisionView:
     clean = _clean_repo(repo)
-    owner, token, manifests, decisions = _contexts()
+    owner, token, manifests = _contexts()
     try:
         stored, manifest = manifests.read(clean)
         if stored is None or manifest is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{clean}' is not connected.")
-        decision = decisions.require_approved(
-            payload.decision_id,
-            expected_kind="project-feature-adoption",
-            expected_repo=clean,
+        plan, _exact_text, _sha, _resources = verify_adoption_confirmation(
+            owner=owner,
+            repo=clean,
+            manifest_features=manifest.features,
+            payload=payload,
             expected_sha256=payload.expected_sha256,
         )
-        data = decision.answer or decision.details or {}
-        confirmed = [str(f).strip() for f in (data.get("features") or ()) if str(f).strip()]
-        emails = [str(e).strip() for e in (data.get("signup_emails") or ()) if str(e).strip()]
-        signup_open = data.get("signup_open")
-        if signup_open is None:
-            signup_open = not bool(emails)
+        confirmed = list(plan.all_features)
+        emails = list(plan.signup_emails)
+        signup_closed = payload.signup_open is False or (
+            payload.signup_open is None and bool(plan.signup_emails)
+        )
         plan_features = [f for f in confirmed if f in PROVISIONABLE_FEATURES]
         if not plan_features:
             return ProjectProvisionView(
                 repo=clean,
-                decision_id=decision.id,
                 confirmed_features=confirmed,
                 resource_plane_project=clean,
                 wrote_staging_env=False,
@@ -376,7 +320,7 @@ def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload)
             owner=owner,
             token=token,
             signup_emails=emails,
-            signup_open=signup_open,
+            signup_open=not signup_closed,
             overwrite=payload.overwrite,
             rotate_auth_secret=payload.rotate_auth_secret,
             store=default_project_record_store(),
@@ -384,7 +328,6 @@ def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload)
         )
         return ProjectProvisionView(
             repo=report.repo,
-            decision_id=decision.id,
             confirmed_features=confirmed,
             resource_plane_project=report.resource_plane_project,
             resources=[
@@ -398,29 +341,30 @@ def provision_project_from_decision(repo: str, payload: ProjectProvisionPayload)
         )
     except HTTPException:
         raise
-    except (ConfigStoreError, DecisionError, ProjectManifestError, ProvisionError, StagingEnvError, ValueError) as exc:
+    except (ConfigStoreError, ProjectManifestError, ProvisionError, StagingEnvError, ValueError) as exc:
         raise http_for_project_error(exc, secret_values=(token,)) from None
 
 
 @router.post("/api/projects/{repo}/launch-integration", status_code=status.HTTP_202_ACCEPTED)
 def launch_project_integration(repo: str, payload: ProjectIntegrationLaunchPayload) -> dict[str, Any]:
     clean = _clean_repo(repo)
-    owner, token, manifests, decisions = _contexts()
+    owner, token, manifests = _contexts()
     try:
         stored, manifest = manifests.read(clean)
         if stored is None or manifest is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Project '{clean}' is not connected.")
-        decision = decisions.require_approved(
-            payload.decision_id,
-            expected_kind="project-feature-adoption",
-            expected_repo=clean,
+        plan, _exact_text, sha, _resources = verify_adoption_confirmation(
+            owner=owner,
+            repo=clean,
+            manifest_features=manifest.features,
+            payload=payload,
+            expected_sha256=payload.expected_sha256,
         )
-        data = decision.answer or decision.details or {}
-        confirmed = [str(f).strip() for f in (data.get("features") or ()) if str(f).strip()]
+        confirmed = list(plan.all_features)
         if not confirmed:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Decision '{decision.id}' lists no features to integrate.",
+                detail="The confirmed adoption lists no features to integrate.",
             )
         registry = load_registry()
         prompt = build_integration_prompt(
@@ -428,7 +372,7 @@ def launch_project_integration(repo: str, payload: ProjectIntegrationLaunchPaylo
             repo=clean,
             features=confirmed,
             registry=registry,
-            decision_id=decision.id,
+            confirmation_sha256=sha,
         )
         create_kwargs: dict[str, Any] = {
             "repo": f"{owner}/{clean}",
@@ -439,7 +383,7 @@ def launch_project_integration(repo: str, payload: ProjectIntegrationLaunchPaylo
             "grill_with_docs": False,
             "vm": True,
             "no_cloudflare": True,
-            "decision_id": decision.id,
+            "adoption_sha256": sha,
             **factory_tooling_defaults(clean),
         }
         for key in ("profile", "sandbox_id", "provider", "model", "thought_level"):
@@ -456,5 +400,5 @@ def launch_project_integration(repo: str, payload: ProjectIntegrationLaunchPaylo
         raise
     except SandboxChoiceError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except (ConfigStoreError, DecisionError, ProjectManifestError, ValueError) as exc:
+    except (ConfigStoreError, ProjectManifestError, ValueError) as exc:
         raise http_for_project_error(exc, secret_values=(token,)) from None

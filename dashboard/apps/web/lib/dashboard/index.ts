@@ -17,7 +17,6 @@ import { createOpenIssues, type OpenIssues, type OpenIssuesRequest, type OpenIss
 import { createScratchpadNotes, type ScratchpadNotes, type ScratchpadNotesState } from "./scratchpad-notes";
 import { createT3Connect, type T3Connect, type T3ConnectState } from "./t3-connect";
 import { createSignInAccounts, type SignInAccounts, type SignInAccountsState } from "./sign-in-accounts";
-import { createDecisions, type Decisions, type DecisionsState } from "./decisions";
 
 export type { BrowserPort } from "./browser";
 
@@ -50,7 +49,6 @@ export interface Dashboard {
   scratchpadNotes: ScratchpadNotes;
   openIssues: OpenIssues;
   signInAccounts: SignInAccounts;
-  decisions: Decisions;
   /** Begin route-scoped behaviour and first-load fetching. Returns a function that stops it. */
   start(): () => void;
 }
@@ -84,7 +82,6 @@ export interface DashboardOptions {
     scratchpadNotes?: Partial<ScratchpadNotesState>;
     openIssues?: Partial<OpenIssuesState>;
     signInAccounts?: Partial<SignInAccountsState>;
-    decisions?: Partial<DecisionsState>;
   };
 }
 
@@ -148,7 +145,6 @@ export function createDashboard({
     initial.openIssues,
   );
   const signInAccounts = createSignInAccounts({}, initial.signInAccounts);
-  const decisions = createDecisions({ notify: feedback.notify }, initial.decisions);
 
   let bootstrapped = false;
 
@@ -164,7 +160,6 @@ export function createDashboard({
     void githubConnection.load();
     void connections.load();
     void toolsReport.load();
-    void decisions.load(true);
     void driveBackup.load();
     await Promise.all([
       modalProfile.load(),
@@ -197,7 +192,6 @@ export function createDashboard({
     scratchpadNotes,
     openIssues,
     signInAccounts,
-    decisions,
     start() {
       const stopInventory = inventory.start();
       const stopBuilder = builder.start();

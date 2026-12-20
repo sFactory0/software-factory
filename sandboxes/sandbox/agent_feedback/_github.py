@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from sandbox.decisions._models import DecisionValidationError, assert_no_secrets
 from sandbox.issues._github import IssueGitHub
+from sandbox.secret_screen import SecretScreenError, assert_no_secrets
 
 from ._models import AgentFeedbackValidationError, FeedbackIssue, FeedbackProvenance, FeedbackReport
 
@@ -33,11 +33,11 @@ def _free_text(payload: dict[str, Any]) -> list[tuple[str, str]]:
 
 
 def screen_text(fields: list[tuple[str, str]], *, label: str, known_secrets: tuple[str, ...] = ()) -> None:
-    """Refuse free text that holds a credential, using the Decisions secret screen."""
+    """Refuse free text that holds a credential or secret value."""
     for name, text in fields:
         try:
             assert_no_secrets(text, where=name, known_secrets=known_secrets)
-        except DecisionValidationError:
+        except SecretScreenError:
             raise AgentFeedbackValidationError(
                 f"{label} field '{name}' cannot contain a credential or secret value."
             ) from None

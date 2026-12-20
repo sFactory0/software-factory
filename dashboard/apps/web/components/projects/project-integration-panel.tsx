@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import type {
   CatalogFeature,
-  Decision,
   FactoryAppView,
   LaunchStatusResponse,
   ModelChoice,
@@ -11,10 +10,11 @@ import type {
 } from "@dashboard/types";
 import { ExternalLink, Loader2, Rocket, Terminal } from "lucide-react";
 import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
+import type { ConfirmedAdoption } from "@/lib/projects";
 
 export function ProjectIntegrationPanel({
   repo,
-  approvedDecisions,
+  confirmedAdoption,
   catalog,
   integrationApps,
   activeLaunch,
@@ -28,7 +28,7 @@ export function ProjectIntegrationPanel({
   onRelaunchApp,
 }: {
   repo: string;
-  approvedDecisions: Decision[];
+  confirmedAdoption: ConfirmedAdoption | null;
   catalog: CatalogFeature[];
   integrationApps: FactoryAppView[];
   activeLaunch: LaunchStatusResponse | null;
@@ -37,7 +37,11 @@ export function ProjectIntegrationPanel({
   sandboxes: SandboxSummary[];
   defaultBranch: string;
   onLaunch: (payload: {
-    decision_id: string;
+    features: string[];
+    signup_emails: string[];
+    signup_open: boolean;
+    detection: ConfirmedAdoption["detection"];
+    expected_sha256: string;
     branch?: string;
     sandbox_id?: string;
     provider?: string;
@@ -48,29 +52,19 @@ export function ProjectIntegrationPanel({
   onOpenApp: (appId: string) => void;
   onRelaunchApp: (appId: string) => void;
 }) {
-  const [chosenDecisionId, setChosenDecisionId] = useState<string>("");
   const [branch, setBranch] = useState("");
   const [sandboxId, setSandboxId] = useState("");
   const [modelKey, setModelKey] = useState("");
 
-  const activeDecision = useMemo(() => {
-    if (chosenDecisionId) {
-      const found = approvedDecisions.find((d) => d.id === chosenDecisionId);
-      if (found) return found;
-    }
-    return approvedDecisions[0] ?? null;
-  }, [approvedDecisions, chosenDecisionId]);
-
-  const approvedFeatures = useMemo(() => {
-    if (!activeDecision) return [];
-    const data = activeDecision.answer ?? activeDecision.details;
-    return Array.isArray(data?.features) ? (data.features as unknown[]).map(String) : [];
-  }, [activeDecision]);
+  const confirmedFeatures = useMemo(
+    () => confirmedAdoption?.features ?? [],
+    [confirmedAdoption],
+  );
 
   const verifiableFeatures = useMemo(() => {
     const byId = new Map(catalog.map((c) => [c.id, c]));
-    return approvedFeatures.filter((fid) => byId.get(fid)?.verifiable ?? true);
-  }, [approvedFeatures, catalog]);
+    return confirmedFeatures.filter((fid) => byId.get(fid)?.verifiable ?? true);
+  }, [confirmedFeatures, catalog]);
 
   const vmSandboxes = useMemo(
     () =>
@@ -97,9 +91,13 @@ export function ProjectIntegrationPanel({
   }`;
 
   async function handleLaunch() {
-    if (!activeDecision || launching) return;
+    if (!confirmedAdoption || launching) return;
     await onLaunch({
-      decision_id: activeDecision.id,
+      features: confirmedAdoption.features,
+      signup_emails: confirmedAdoption.signup_emails,
+      signup_open: confirmedAdoption.signup_open,
+      detection: confirmedAdoption.detection,
+      expected_sha256: confirmedAdoption.sha256,
       ...(branch.trim() ? { branch: branch.trim() } : defaultBranch ? { branch: defaultBranch } : {}),
       ...(sandboxId ? { sandbox_id: sandboxId } : {}),
       ...(selectedModel
@@ -119,33 +117,25 @@ export function ProjectIntegrationPanel({
       <div>
         <h3 className="text-sm font-semibold text-ink">Step 6 — Launch integration sandbox ($adopt-project)</h3>
         <p className="text-xs text-muted">
-          Launches a VM Development Sandbox with the <code className="font-mono">$adopt-project</code> skill to install the approved packages, sync payload files, write glue, run checks, and open a pull request.
+          Launches a VM Development Sandbox with the <code className="font-mono">$adopt-project</code> skill to install the confirmed packages, sync payload files, write glue, run checks, and open a pull request.
         </p>
       </div>
 
-      {approvedDecisions.length === 0 ? (
+      {!confirmedAdoption ? (
         <div className="rounded-xl border border-hairline bg-canvas p-3.5 text-xs text-muted">
-          Approve a feature adoption decision above (or in <span className="font-semibold text-ink">Decisions</span>) to launch the Step-6 integration sandbox.
+          Review and confirm the feature selection above to launch the Step-6 integration sandbox. Confirmation is kept only for this page session.
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            <label className="block text-xs font-medium text-body min-w-0">
-              <span>Approved decision</span>
-              <select
-                aria-label="Approved feature adoption decision"
-                value={activeDecision?.id ?? ""}
-                onChange={(e) => setChosenDecisionId(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-hairline bg-canvas px-3 py-2 text-base sm:text-xs font-mono text-ink focus:outline-none focus:border-primary"
-              >
-                {approvedDecisions.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.id}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className="rounded-xl border border-hairline bg-canvas p-3 text-xs text-muted">
+            Confirmed features:{" "}
+            <span className="font-mono text-ink">{confirmedAdoption.features.join(", ") || "none"}</span>
+            <span className="ml-2 font-mono text-[11px]">
+              sha256 {confirmedAdoption.sha256.slice(0, 12)}…
+            </span>
+          </div>
 
+          <div className="grid gap-2.5 sm:grid-cols-2">
             <label className="block text-xs font-medium text-body min-w-0">
               <span>Target branch</span>
               <input
@@ -194,14 +184,10 @@ export function ProjectIntegrationPanel({
             </label>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs text-muted">
-              Confirmed features:{" "}
-              <span className="font-mono text-ink">{approvedFeatures.join(", ") || "none"}</span>
-            </div>
+          <div className="flex justify-end">
             <button
               type="button"
-              disabled={!activeDecision || launching}
+              disabled={launching}
               onClick={() => void handleLaunch()}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-xs font-semibold disabled:opacity-45 disabled:cursor-not-allowed"
             >
@@ -245,7 +231,7 @@ export function ProjectIntegrationPanel({
                   <div className="text-[11px] text-muted font-mono break-all">
                     {app.app_id}
                     {app.sandbox_id ? ` · ${app.sandbox_id}` : ""}
-                    {app.decision_id ? ` · ${app.decision_id}` : ""}
+                    {app.adoption_sha256 ? ` · sha256 ${app.adoption_sha256.slice(0, 12)}…` : ""}
                   </div>
                   {app.last_error && <div className="text-error">{app.last_error}</div>}
                 </div>
@@ -277,7 +263,7 @@ export function ProjectIntegrationPanel({
         </div>
       )}
 
-      {approvedDecisions.length > 0 && (
+      {confirmedAdoption && (
         <div className="rounded-xl border border-hairline bg-canvas p-3 text-xs space-y-1">
           <div className="font-semibold text-ink flex items-center gap-1.5">
             <Terminal className="w-3.5 h-3.5 text-muted" />

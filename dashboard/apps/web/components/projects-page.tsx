@@ -5,7 +5,6 @@ import type {
   AdoptionPreview,
   CachedGitHubRepo,
   AdoptProjectSkill,
-  Decision,
   LaunchStatusResponse,
   ModelChoice,
   Project,
@@ -17,7 +16,6 @@ import type {
   SandboxSummary,
 } from "@dashboard/types";
 import { GitBranch, Layers, RefreshCw } from "lucide-react";
-import { DecisionCard } from "@/components/decision-card";
 import { ConnectRepoPanel } from "@/components/projects/connect-repo-panel";
 import { ProjectComparisonPanel } from "@/components/projects/project-comparison-panel";
 import { ProjectDetectionPanel } from "@/components/projects/project-detection-panel";
@@ -34,7 +32,6 @@ import type { Dashboard } from "@/lib/dashboard";
 import { createLaunchObserver, type LaunchObserver } from "@/lib/launch-observer";
 import {
   connectProject,
-  createProjectDecision,
   detectProjectFeatures,
   fetchProjectDetail,
   fetchProjectStatus,
@@ -42,6 +39,7 @@ import {
   launchProjectIntegration,
   previewProjectAdoption,
   provisionProject,
+  type ConfirmedAdoption,
 } from "@/lib/projects";
 
 export interface ProjectsPageProps {
@@ -66,7 +64,6 @@ function ProjectsWithDashboard({
   const settings = useModule(dashboard.factorySettings);
   const builder = useModule(dashboard.builder);
   const inventory = useModule(dashboard.inventory);
-  const decisionsState = useModule(dashboard.decisions);
 
   return (
     <ProjectsWorkspace
@@ -77,13 +74,10 @@ function ProjectsWithDashboard({
       refreshingCatalog={settings.refreshingRepositories}
       models={builder.models}
       sandboxes={inventory.sandboxes}
-      answeringId={decisionsState.answeringId}
       onRefreshCatalog={() => dashboard.factorySettings.refreshRepositories()}
       onReloadProjects={reloadProjects}
       onReloadInventory={() => dashboard.inventory.reloadSilently()}
       onOpenApp={(appId) => void dashboard.inventory.openFactoryApp({ app_id: appId })}
-      onAnswerDecision={(id, payload) => dashboard.decisions.answer(id, payload)}
-      onUpsertDecision={(d) => dashboard.decisions.upsert(d)}
       onNotify={dashboard.feedback.notify}
     />
   );
@@ -102,29 +96,20 @@ function ProjectsWorkspace({
   refreshingCatalog = false,
   models = [],
   sandboxes = [],
-  answeringId = null,
   onRefreshCatalog,
   onReloadProjects,
   onReloadInventory,
   onOpenApp,
-  onAnswerDecision,
-  onUpsertDecision,
   onNotify,
 }: ProjectsPageProps & {
   catalogRepos?: CachedGitHubRepo[];
   refreshingCatalog?: boolean;
   models?: ModelChoice[];
   sandboxes?: SandboxSummary[];
-  answeringId?: string | null;
   onRefreshCatalog?: () => Promise<unknown>;
   onReloadProjects?: () => Promise<void>;
   onReloadInventory?: () => Promise<void>;
   onOpenApp?: (appId: string) => void;
-  onAnswerDecision?: (
-    id: string,
-    payload: { decision: "approved" | "declined"; expected_sha256: string; note?: string },
-  ) => Promise<Decision | null>;
-  onUpsertDecision?: (d: Decision) => void;
   onNotify?: (message: string, type?: "success" | "error" | "info") => void;
 }) {
   const { searchQuery } = useSearchQuery();
@@ -140,7 +125,7 @@ function ProjectsWorkspace({
   const [statusError, setStatusError] = useState<string | null>(null);
   const [preview, setPreview] = useState<AdoptionPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
-  const [savingDecision, setSavingDecision] = useState(false);
+  const [confirmedAdoption, setConfirmedAdoption] = useState<ConfirmedAdoption | null>(null);
   const [provisioning, setProvisioning] = useState(false);
   const [provisionResult, setProvisionResult] = useState<ProjectProvisionResult | null>(initialProvisionResult);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -171,6 +156,7 @@ function ProjectsWorkspace({
     setSelectedRepo(repo);
     setDetection(null);
     setPreview(null);
+    setConfirmedAdoption(null);
     setProvisionResult(null);
     setStatus(null);
     setStatusError(null);
@@ -240,11 +226,6 @@ function ProjectsWorkspace({
     () => projects?.find((p) => p.repo === activeRepo) ?? null,
     [projects, activeRepo],
   );
-  const projectDecisions = useMemo(() => activeDetail?.decisions ?? [], [activeDetail?.decisions]);
-  const approvedDecisions = useMemo(
-    () => projectDecisions.filter((d) => d.kind === "project-feature-adoption" && d.state === "approved"),
-    [projectDecisions],
-  );
 
   async function handleConnect(rawRepo: string) {
     setConnecting(true);
@@ -305,6 +286,7 @@ function ProjectsWorkspace({
     setDetecting(true);
     setActionError(null);
     setPreview(null);
+    setConfirmedAdoption(null);
     try {
       const report = await detectProjectFeatures(activeRepo);
       setDetection(report);
@@ -326,6 +308,7 @@ function ProjectsWorkspace({
     if (!activeRepo) return null;
     setPreviewing(true);
     setActionError(null);
+    setConfirmedAdoption(null);
     try {
       const next = await previewProjectAdoption(activeRepo, payload);
       setPreview(next);
@@ -339,107 +322,50 @@ function ProjectsWorkspace({
     }
   }
 
-  async function handleSavePendingDecision(payload: {
-    features: string[];
-    signup_emails: string[];
-    signup_open: boolean;
-    detection: ProjectDetection | null;
-  }): Promise<Decision | null> {
-    if (!activeRepo) return null;
-    setSavingDecision(true);
-    setActionError(null);
-    try {
-      const created = await createProjectDecision(activeRepo, payload);
-      onUpsertDecision?.(created);
-      await loadDetail(activeRepo);
-      onNotify?.(`Saved pending decision ${created.id}`, "success");
-      return created;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setActionError(msg);
-      onNotify?.(`Failed saving decision: ${msg}`, "error");
-      return null;
-    } finally {
-      setSavingDecision(false);
-    }
-  }
-
-  async function handleApproveAndProvision(payload: {
+  function handleConfirmSelection(payload: {
     features: string[];
     signup_emails: string[];
     signup_open: boolean;
     detection: ProjectDetection | null;
     expected_sha256: string;
   }) {
-    if (!activeRepo || !onAnswerDecision) return;
-    setProvisioning(true);
     setActionError(null);
-    try {
-      const created = await createProjectDecision(activeRepo, {
-        features: payload.features,
-        signup_emails: payload.signup_emails,
-        signup_open: payload.signup_open,
-        detection: payload.detection,
-      });
-      onUpsertDecision?.(created);
-      const approved = await onAnswerDecision(created.id, {
-        decision: "approved",
-        expected_sha256: payload.expected_sha256,
-      });
-      if (!approved) return;
-      const result = await provisionProject(activeRepo, {
-        decision_id: approved.id,
-        expected_sha256: approved.sha256,
-      });
-      setProvisionResult(result);
-      await loadDetail(activeRepo);
-      onNotify?.(`Provisioned ${activeRepo}`, "success");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setActionError(msg);
-      onNotify?.(`Provisioning failed: ${msg}`, "error");
-    } finally {
-      setProvisioning(false);
-    }
+    setConfirmedAdoption({
+      features: payload.features,
+      signup_emails: payload.signup_emails,
+      signup_open: payload.signup_open,
+      detection: payload.detection,
+      sha256: payload.expected_sha256,
+    });
+    onNotify?.(`Confirmed selection for ${activeRepo ?? "this project"} in this page session.`, "success");
   }
 
-  async function handleApproveExistingAndProvision(decision: Decision, note?: string) {
-    if (!activeRepo || !onAnswerDecision) return;
-    setProvisioning(true);
-    setActionError(null);
-    try {
-      const approved = await onAnswerDecision(decision.id, {
-        decision: "approved",
-        expected_sha256: decision.sha256,
-        ...(note ? { note } : {}),
-      });
-      if (!approved) return;
-      const result = await provisionProject(activeRepo, {
-        decision_id: approved.id,
-        expected_sha256: approved.sha256,
-      });
-      setProvisionResult(result);
-      await loadDetail(activeRepo);
-      onNotify?.(`Provisioned ${activeRepo}`, "success");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setActionError(msg);
-      onNotify?.(`Provisioning failed: ${msg}`, "error");
-    } finally {
-      setProvisioning(false);
-    }
-  }
-
-  async function handleProvisionForDecision(decision: Decision) {
+  async function handleConfirmAndProvision(payload: {
+    features: string[];
+    signup_emails: string[];
+    signup_open: boolean;
+    detection: ProjectDetection | null;
+    expected_sha256: string;
+  }) {
     if (!activeRepo) return;
     setProvisioning(true);
     setActionError(null);
     try {
       const result = await provisionProject(activeRepo, {
-        decision_id: decision.id,
-        expected_sha256: decision.sha256,
+        features: payload.features,
+        signup_emails: payload.signup_emails,
+        signup_open: payload.signup_open,
+        detection: payload.detection,
+        expected_sha256: payload.expected_sha256,
       });
       setProvisionResult(result);
+      setConfirmedAdoption({
+        features: payload.features,
+        signup_emails: payload.signup_emails,
+        signup_open: payload.signup_open,
+        detection: payload.detection,
+        sha256: payload.expected_sha256,
+      });
       await loadDetail(activeRepo);
       onNotify?.(`Provisioned ${activeRepo}`, "success");
     } catch (err) {
@@ -452,7 +378,11 @@ function ProjectsWorkspace({
   }
 
   async function handleLaunchIntegration(payload: {
-    decision_id: string;
+    features: string[];
+    signup_emails: string[];
+    signup_open: boolean;
+    detection: ProjectDetection | null;
+    expected_sha256: string;
     branch?: string;
     sandbox_id?: string;
     provider?: string;
@@ -540,8 +470,8 @@ function ProjectsWorkspace({
           </button>
           <p className="text-[11px]">
             Copies the old <code className="font-mono">projects/</code>, <code className="font-mono">env/</code>,{" "}
-            <code className="font-mono">decisions/</code>, <code className="font-mono">raw/</code> notes, and the pinned
-            host key from the GitHub config repository once. Existing host records are never overwritten.
+            <code className="font-mono">raw/</code> notes, and the pinned host key from the GitHub config repository
+            once. Existing host records are never overwritten.
           </p>
         </div>
       ) : (
@@ -660,15 +590,14 @@ function ProjectsWorkspace({
                 detecting={detecting}
                 preview={preview}
                 previewing={previewing}
-                savingDecision={savingDecision}
                 provisioning={provisioning}
                 provisionResult={provisionResult}
                 provisionReadiness={activeDetail?.provision_readiness ?? { ready: true, missing: [] }}
                 error={actionError}
                 onDetect={handleDetect}
                 onPreview={handlePreview}
-                onSavePendingDecision={handleSavePendingDecision}
-                onApproveAndProvision={handleApproveAndProvision}
+                onConfirmSelection={handleConfirmSelection}
+                onConfirmAndProvision={handleConfirmAndProvision}
               />
 
               {activeDetail?.comparison && (
@@ -682,54 +611,10 @@ function ProjectsWorkspace({
 
               <ProjectEnvironmentsPanel environments={activeDetail?.environments ?? []} />
 
-              {projectDecisions.length > 0 && (
-                <section className="space-y-3">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Decisions for {activeProject.repo} ({projectDecisions.length})
-                  </h4>
-                  <div className="space-y-3">
-                    {projectDecisions.map((decision) => (
-                      <DecisionCard
-                        key={decision.id}
-                        decision={decision}
-                        busy={answeringId === decision.id || provisioning}
-                        onAnswer={
-                          onAnswerDecision
-                            ? async (id, payload) => {
-                                const updated = await onAnswerDecision(id, payload);
-                                if (updated) await loadDetail(activeProject.repo);
-                                return updated;
-                              }
-                            : undefined
-                        }
-                        onApproveAndProvision={handleApproveExistingAndProvision}
-                        footer={
-                          decision.kind === "project-feature-adoption" && decision.state === "approved" ? (
-                            <div className="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <span className="text-muted">
-                                Decision approved. Run or re-run Resource Plane provisioning on the Factory Host if needed.
-                              </span>
-                              <button
-                                type="button"
-                                disabled={provisioning}
-                                onClick={() => void handleProvisionForDecision(decision)}
-                                className="inline-flex items-center px-3 py-1.5 rounded-lg border border-hairline bg-canvas hover:bg-surface-card text-ink font-semibold disabled:opacity-45"
-                              >
-                                {provisioning ? "Provisioning…" : "Provision with this decision"}
-                              </button>
-                            </div>
-                          ) : undefined
-                        }
-                      />
-                    ))}
-                  </div>
-                </section>
-              )}
-
               <ProjectIntegrationPanel
                 key={`integration-${activeProject.repo}`}
                 repo={activeProject.repo}
-                approvedDecisions={approvedDecisions}
+                confirmedAdoption={confirmedAdoption}
                 catalog={activeDetail?.feature_catalog ?? []}
                 integrationApps={activeDetail?.integration_apps ?? []}
                 activeLaunch={activeLaunch}

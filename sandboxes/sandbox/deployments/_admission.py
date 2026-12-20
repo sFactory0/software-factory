@@ -149,7 +149,6 @@ _READ_ONLY_EXACT_PATHS = frozenset({
     "/api/profiles",
     "/api/providers",
     "/api/launch-options",
-    "/api/decisions",
     "/api/projects",
     "/api/models",
     "/api/sandboxes",
@@ -175,7 +174,6 @@ _READ_ONLY_EXACT_PATHS = frozenset({
 
 _READ_ONLY_SINGLE_SEGMENT_PREFIXES = (
     "/api/apps/",
-    "/api/decisions/",
     "/api/launches/",
     "/api/projects/",
     "/api/dashboard/deploy/",

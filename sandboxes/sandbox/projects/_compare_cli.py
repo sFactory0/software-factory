@@ -102,8 +102,7 @@ def show_data(repository: str, stored: StoredComparison) -> dict[str, Any]:
 
 def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, str]], *,
                 store: ComparisonStore | None = None, registry: FeatureRegistry | None = None,
-                environ: Mapping[str, str] | None = None, filing: FilingDeps | None = None,
-                decisions: Any = None) -> int:
+                environ: Mapping[str, str] | None = None, filing: FilingDeps | None = None) -> int:
     command = args.compare_command
     if command is None:
         args.compare_parser.print_help(sys.stderr)
@@ -129,7 +128,6 @@ def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, s
             f"/api/projects/{repo}/comparison/{args.proposal_id}/file",
             {
                 "confirm": args.confirm,
-                "decision_id": getattr(args, "decision", None),
                 "record_filed": args.record_filed,
             },
         )
@@ -145,7 +143,6 @@ def run_compare(args: argparse.Namespace, credentials: Callable[[], tuple[str, s
             owner=owner,
             token=token,
             repo=repo,
-            decisions=decisions,
             config_store=open_project_record_store(),
         )
     if command == "save":

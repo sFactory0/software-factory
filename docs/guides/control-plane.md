@@ -212,15 +212,14 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/projects` | Basic | Read-only Factory Project inventory from the host Project Store: each connected `repo` and its recorded `features` (`id`, `version`, `verified_commit`) |
 | `POST` | `/api/projects/connect` | Basic | Register an existing organization repository as a Factory Project in the host Project Store after verifying its default branch on GitHub |
 | `GET` | `/api/projects/{repo}` | Basic | One connected Factory Project by bare repository name |
-| `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, project-scoped Decisions, the latest Implementation Comparison, Step-6 integration apps, Factory Host provisioning readiness, and environment variable names with masked values |
+| `GET` | `/api/projects/{repo}/detail` | Basic | Interactive project detail: recorded features, feature catalog, the latest Implementation Comparison, Step-6 integration apps, Factory Host provisioning readiness, and environment variable names with masked values |
 | `GET` | `/api/projects/{repo}/status` | Basic | Read-only host-visible status: instruction contract, recorded features, GitHub default branch, and Hosted App health; each section names its source or says `unknown` |
 | `POST` | `/api/projects/{repo}/detect` | Basic | Read-only default-branch scan returning evidenced client libraries, importing file paths, unrecognized libraries, and feature catalog |
-| `POST` | `/api/projects/{repo}/decisions/preview` | Basic | Compute transitive feature dependencies, planned Resource Plane names/keys, exact confirmation text, and its SHA-256 digest without writing |
-| `POST` | `/api/projects/{repo}/decisions` | Basic | Persist a pending `project-feature-adoption` Decision record in the Factory State Store (`factory.db`, table `decisions`) |
-| `POST` | `/api/projects/{repo}/provision` | Basic | Require an approved `project-feature-adoption` Decision matching `expected_sha256`, provision PostgreSQL/S3/auth resources, and write `staging.env` on the Factory Host (never returns secret values) |
-| `POST` | `/api/projects/{repo}/provision-direct` | Basic | The scriptable CLI path: provision named features without a Pending Decision; the Factory Backend uses the Resource Plane admin token |
+| `POST` | `/api/projects/{repo}/adoption/preview` | Basic | Compute transitive feature dependencies, planned Resource Plane names/keys, the effective sign-up mode, exact confirmation text, and its SHA-256 digest without writing |
+| `POST` | `/api/projects/{repo}/provision` | Basic | Require the reviewed exact-text `expected_sha256` and feature/sign-up payload, recompute the confirmation text, provision PostgreSQL/S3/auth resources, and write `staging.env` on the Factory Host (never returns secret values) |
 | `POST` | `/api/projects/{repo}/comparison/{proposal_id}/decision` | Basic | Record the operator's Decline or Defer decision on an Implementation Comparison proposal |
-| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/file` | Basic | Compose the public text, run the leak guard, require the reviewed sha256 or an approved decision, file at most once, and record `filed` |
+| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/preview` | Basic | Compose the public text, run the leak guard, and return the exact text, SHA-256 and leak-check result without writing |
+| `POST` | `/api/projects/{repo}/comparison/{proposal_id}/file` | Basic | Compose the public text, run the leak guard, require the reviewed `confirm` sha256, file at most once, and record `filed` |
 | `GET` | `/api/projects/workflow` | Basic | The declared seven-step Project Adoption Workflow and its Mermaid diagram |
 | `GET` | `/api/projects/skill` | Basic | The packaged `adopt-project` skill Markdown, its sha256, and its public source URL |
 | `GET` | `/api/project-records/{path}` | Basic or scoped | Read an allowlisted Project Store record under `projects/`; a sandbox credential sees only its own repository |
@@ -229,7 +228,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/project-records` | Basic or scoped | List a Project Store directory; a sandbox credential sees only its own repository |
 | `GET` | `/api/project-records/tree` | Basic or scoped | List the Project Store record tree; a sandbox credential sees only its own repository |
 | `GET` | `/api/project-records/bundle` | Scoped only | The sandbox's own repository bundle, decrypted on the Factory Host (ADR 0208); a `repository` naming another repository gets 403; `staging.env` is never included |
-| `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/`, `env/`, and `decisions/` files, and of the Raw Notes (`raw/`) and the pinned host key (`factory-host/known_hosts`), from the GitHub config repository; conflicts are reported, never overwritten |
+| `POST` | `/api/project-records/import` | Basic | One-time, idempotent import of the old `projects/` and `env/` files, and of the Raw Notes (`raw/`) and the pinned host key (`factory-host/known_hosts`), from the GitHub config repository; conflicts are reported, never overwritten |
 | `GET` | `/api/config-records` | Basic only | List a Factory Config Store directory (`raw/` or `factory-host/`) on the Factory Host; sandbox credentials are refused (ADR 0211) |
 | `GET` | `/api/config-records/{path}` | Basic only | Read a Factory Config Store record, such as `factory-host/known_hosts` |
 | `PUT` | `/api/config-records/{path}` | Basic only | Write a Factory Config Store record with compare-and-swap `expected_sha` |
@@ -250,7 +249,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/github-app/connection/verify` | Basic | Recheck the saved GitHub Organization Connection installation, permissions, and Repository Catalog without changing the App key |
 | `DELETE` | `/api/github-app/connection` | Basic | Remove the GitHub Organization Connection and stop issuing sandbox repository access |
 | `POST` | `/api/device-access/device-token` | Bound device client token | Exchange an installed Trusted Device's bound client token for a short-lived GitHub App installation token cached only in device memory; the App key stays on the Factory Host |
-| `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require an approved `project-feature-adoption` Decision and launch the Step-6 `$adopt-project` sandbox via the Launch Coordinator |
+| `POST` | `/api/projects/{repo}/launch-integration` | Basic | Require the reviewed exact-text `expected_sha256` and feature/sign-up payload, recompute the confirmation text, and launch the Step-6 `$adopt-project` sandbox via the Launch Coordinator |
 | `GET` | `/api/vercel/connection` | Basic | Return the Vercel Hosting connection: account, selected team, teams, and a pending sign-in attempt; never a token |
 | `POST` | `/api/vercel/refresh` | Basic | Re-read the connected Vercel account and teams with the stored session |
 | `POST` | `/api/vercel/sign-in` | Basic | Start Vercel's official CLI device authorization and return the user code and verification URL |
@@ -272,10 +271,6 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/projects/{repo}/vercel/deploy` | Basic | Create one production Vercel deployment pinned to the selected commit, refusing while automatic deployments are on |
 | `POST` | `/api/projects/{repo}/vercel/refresh` | Basic | Refresh the latest Vercel deployment state |
 | `POST` | `/api/projects/{repo}/vercel/cancel` | Basic | Cancel the latest queued or building Vercel deployment |
-| `GET` | `/api/decisions` | Basic | List durable Decision records (`pending` first, filterable by `state`, `repo`, and `kind`) from the `decisions` table in `factory.db` |
-| `POST` | `/api/decisions` | Basic | Create a pending Decision record (`project-feature-adoption`, `absorption-proposal` with leak check, or other decision kinds) |
-| `GET` | `/api/decisions/{decision_id}` | Basic | Read one Decision record by ID including `sha256_valid` integrity check status |
-| `POST` | `/api/decisions/{decision_id}/answer` | Basic | Record an append-only `approved` or `declined` decision answer when `state == pending`, `expected_sha256` matches, and leak checks pass |
 | `GET` | `/api/providers` | Basic | The Provider Registry manifest in dashboard order: each Provider's `id` and `title`, its `pool` block (`labels`, `sandbox_labels`, `refresher_label`, `prefix_setting_key`) or `null`, and whether it has a `quota` and `device_signin` |
 | `GET` | `/api/launch-options` | Basic | The Launch Options manifest in command-line order: each option's `name`, `flag`, `aliases`, `kind`, `default`, `help`, `value_type`, whether it is a matched Sandbox Feature (`feature`, `feature_rank`), and its `requires`, `implies` and `conflicts` |
 | `GET` | `/api/models` | Basic | Available builder provider/model choices |

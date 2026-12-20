@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import io
+import tarfile
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -9,6 +12,9 @@ from sandbox.factory_db import FactoryDatabase
 from sandbox.projects import _comparison_routes
 from sandbox.projects._comparison import AreaFinding, ComparisonReport, Proposal
 from sandbox.projects._comparison_store import ComparisonStore
+from sandbox.projects._filing import FilingDeps
+from sandbox.projects._leak_guard import GuardSources
+from sandbox.projects._leak_secrets import SecretValues
 from sandbox.projects._manifest import ProjectManifestStore
 from sandbox.projects._proposal_issue import filing_repository
 from sandbox.projects._record_store import ProjectRecordStore
@@ -68,7 +74,7 @@ def test_decline_records_the_operator_decision(client):
     )
 
 
-def test_file_requires_the_reviewed_confirm_or_an_approved_decision(client):
+def test_file_requires_the_reviewed_confirm(client):
     http, _ = client
     response = http.post(
         f"/api/projects/{REPO}/comparison/{PROPOSAL}/file",
@@ -89,3 +95,39 @@ def test_record_filed_records_an_existing_issue_without_calling_github(client):
     assert response.status_code == 200
     assert response.json()["issue_url"] == link
     assert ComparisonStore(records).read(REPO)[1].decisions[PROPOSAL].status == "filed"
+
+
+def test_preview_returns_the_exact_public_text_and_leak_check(client, monkeypatch):
+    http, records = client
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w:gz") as tf:
+        info = tarfile.TarInfo("repo/README.md")
+        data = b"clean file\n"
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    archive_bytes = archive.getvalue()
+    monkeypatch.setattr(
+        _comparison_routes,
+        "default_project_record_store",
+        lambda: records,
+    )
+    monkeypatch.setattr(
+        _comparison_routes,
+        "build_deps",
+        lambda owner, repo, token, repository, store: FilingDeps(
+            sources=GuardSources(
+                project=lambda: ("a" * 40, archive_bytes),
+                factory=lambda: archive_bytes,
+                secrets=lambda: SecretValues(),
+            ),
+            create_issue=lambda *a: "",
+        ),
+    )
+    response = http.post(f"/api/projects/{REPO}/comparison/{PROPOSAL}/preview")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["repo"] == REPO
+    assert body["proposal_id"] == PROPOSAL
+    assert "Rotate sessions" in body["exact_text"]
+    assert len(body["sha256"]) == 64
+    assert body["leak_check"]["passed"] is True

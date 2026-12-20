@@ -10,13 +10,11 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel
 
 from sandbox._auth import sandbox_scope
-from sandbox.apps._store import get_default_store
 from sandbox.config_store import (
     CentralConfigStore,
     ConfigStoreError,
     ConfigStoreHTTPError,
 )
-from sandbox.decisions import DecisionStore, parse_decision
 from sandbox.env_store import (
     fetch_vault_env_bundle,
     fetch_vault_git_identity,
@@ -273,24 +271,9 @@ def import_records(request: Request) -> dict:
         report = _store().import_from(config)
         # The Factory Config Store's Raw Notes and pinned key come from the same GitHub repository (ADR 0211).
         config_report = default_config_record_store().import_from(config)
-        decisions = DecisionStore(get_default_store().database)
         imported = report.imported + config_report.imported
         skipped = report.skipped + config_report.skipped
         conflicts = [*report.conflicts, *config_report.conflicts]
-        for entry in config.list_directory("decisions"):
-            name = str(entry.get("name") or "")
-            if entry.get("type", "file") != "file" or not name.endswith(".yml"):
-                continue
-            stored = config.read(f"decisions/{name}")
-            if stored is None:
-                continue
-            try:
-                if decisions.import_record(parse_decision(stored.content)):
-                    imported += 1
-                else:
-                    skipped += 1
-            except Exception:  # noqa: BLE001 - report the conflicting record without stopping the import
-                conflicts.append(f"decisions/{name}")
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
         raise _error(exc) from None
     return {"imported": imported, "skipped": skipped, "conflicts": conflicts}

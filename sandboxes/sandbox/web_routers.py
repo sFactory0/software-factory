@@ -13,7 +13,6 @@ def include_routers(router) -> None:
     from sandbox.context7_login import router as context7_login_router
     from sandbox.costs import costs_router
     from sandbox.credentials_transfer import router as credentials_transfer_router
-    from sandbox.decisions import decisions_router
     from sandbox.deployments._api import router as dashboard_deploy_router
     from sandbox.device_signins import create_router as create_device_signins_router
     from sandbox.docker._api import router as docker_launches_router
@@ -38,7 +37,6 @@ def include_routers(router) -> None:
     from sandbox.openshell._api import router as openshell_launches_router
     from sandbox.projects._comparison_routes import router as project_comparison_router
     from sandbox.projects._method_routes import router as project_method_router
-    from sandbox.projects._provision_routes import router as project_provision_router
     from sandbox.projects._record_routes import router as project_records_router
     from sandbox.projects._routes import router as projects_router
     from sandbox.providers import router as providers_router
@@ -105,12 +103,10 @@ def include_routers(router) -> None:
         quota_router,
         providers_router,
         launch_options_router,
-        decisions_router,
         agent_feedback_router,
         project_records_router,
         config_records_router,
         project_method_router,
-        project_provision_router,
         project_comparison_router,
         projects_router,
         sandbox_credentials_router,

@@ -1,6 +1,6 @@
 # Operator Decisions Live in the Factory Dashboard
 
-**Status**: Accepted; implemented. Decision 1 is amended on 2026-12-09 (see the Amendment at the end): Decision records live in the Factory State Store. **Also amended by**: [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md) — the guided `connect-project` skill is the second operator surface. Applies principle 11 of `VISION.md` and extends [ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md), [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) and [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md).
+**Status**: **Superseded by [ADR 0226](0226-retire-decisions-from-the-core-factory-stack.md)**. Accepted; implemented. Decision 1 is amended on 2026-12-09 (see the Amendment at the end): Decision records live in the Factory State Store. **Also amended by**: [ADR 0180](0180-factory-project-records-live-in-the-host-project-store.md) — the guided `connect-project` skill is the second operator surface. Applies principle 11 of `VISION.md` and extends [ADR 0142](0142-the-factory-absorbs-better-practices-from-the-projects-it-connects.md), [ADR 0143](0143-the-factory-hosts-ssh-key-is-pinned-once-in-the-central-config-store.md) and [ADR 0138](0138-connecting-an-existing-repository-to-the-factory.md).
 
 ## Context
 
