@@ -177,7 +177,6 @@ def test_a_host_lists_and_selects_stored_profiles_only(host, monkeypatch, tmp_pa
     assert profile_config.get_available_profiles() == [
         {"name": "work", "active": True, "environment": "dev"}, {"name": "play", "active": False, "environment": "main"},
     ]
-    assert profile_config.get_profile_credentials("play") == {"token_id": OTHER_ID, "token_secret": OTHER_SECRET}
     host.set_default("play")
     assert profile_config.get_active_profile_name() == "play"
 

@@ -67,10 +67,6 @@ def _apply_layer(layer: LayerSpec, image: modal.Image) -> modal.Image:
     return image
 
 
-def _t3_runtime_layer(image: modal.Image) -> modal.Image:
-    return _apply_layer(_layer("t3_runtime"), image)
-
-
 # The order the layers are applied in is the order of their commands in the cached image: it is a fact of its
 # own, so it is the `rank`, not the order of the Launch Options.
 OPTIONAL_LAYERS: tuple[Layer, ...] = tuple(

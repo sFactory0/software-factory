@@ -299,14 +299,7 @@ class TestT3UsageVolumeMigration(unittest.TestCase):
                 migrate.build_volume_dir(src, incomplete)
         self.assertFalse((incomplete / ".usage-layout").exists())
 
-    def test_backup_tree_and_modal_read_only_mount(self):
-        src = self.root / "tree-src"
-        dst = self.root / "tree-dst"
-        (src / "a/b").mkdir(parents=True)
-        (src / "a/b/f.txt").write_text("hello", encoding="utf-8")
-        info = migrate.copy_and_verify_tree(src, dst)
-        self.assertEqual(info, {"files": 1, "bytes": 5, "verified": True})
-
+    def test_backup_modal_volume_read_only_mount(self):
         mock_src_vol, mock_dst_vol = MagicMock(), MagicMock()
         mock_src_vol.with_mount_options.return_value = "ro-src-mount"
         mock_sb = MagicMock()

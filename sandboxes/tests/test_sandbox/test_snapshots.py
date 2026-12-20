@@ -4,7 +4,6 @@ import contextlib
 import io
 import json
 from pathlib import Path
-import subprocess
 import sys
 import unittest
 from types import SimpleNamespace
@@ -15,15 +14,10 @@ pytestmark = pytest.mark.slow_sandbox
 
 
 class TestSnapshotCliArgsAndValidation(unittest.TestCase):
-    def setUp(self):
-        self.repo_root = Path(__file__).resolve().parents[2]
-        self.sandbox_main = self.repo_root / "sandbox" / "main.py"
-
     def _main(self, *argv):
         """Runs the real sandbox.main.main in this process and returns its exit code and streams.
 
-        test_help_contains_snapshot_flags keeps the script entry point under a real subprocess. The validation
-        checks run the same parser and validation without starting an interpreter for each one.
+        The validation checks run the same parser and validation without starting an interpreter for each one.
         """
         from sandbox.main import main
 
@@ -35,20 +29,6 @@ class TestSnapshotCliArgsAndValidation(unittest.TestCase):
             except SystemExit as exc:
                 code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
         return SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
-
-    def test_help_contains_snapshot_flags(self):
-        res = subprocess.run(
-            [sys.executable, str(self.sandbox_main), "--help"],
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(res.returncode, 0)
-        self.assertIn("--snapshot", res.stdout)
-        self.assertIn("--snapshot-ttl", res.stdout)
-        self.assertIn("--snapshot-timeout", res.stdout)
-        self.assertIn("--terminate", res.stdout)
-        self.assertIn("--from-snapshot", res.stdout)
-        self.assertIn("--name", res.stdout)
 
     def test_parser_parses_snapshot_args(self):
         from sandbox.main import create_parser

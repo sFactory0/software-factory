@@ -36,19 +36,6 @@ def extract_tar_bytes_to_dict(tar_gz_bytes: bytes) -> dict[str, str]:
     return dict(sorted(files.items()))
 
 
-def build_tar_gz_bytes(files: dict[str, str]) -> bytes:
-    """Packages {rel_path: utf8_text} into an in-memory gzipped tar archive."""
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
-        for rel, content in sorted(files.items()):
-            data = content.encode("utf-8")
-            info = tarfile.TarInfo(name=rel)
-            info.size = len(data)
-            info.mode = 0o644
-            tf.addfile(info, io.BytesIO(data))
-    return buf.getvalue()
-
-
 def fetch_vps_caddy_files(
     vps_config: VpsSshConfig,
     caddy_dir: str = DEFAULT_CADDY_DIR,

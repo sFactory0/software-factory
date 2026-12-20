@@ -254,11 +254,6 @@ def execute_remote_deploy(
     return res.returncode, res.stdout + ("\n" + res.stderr if res.stderr else "")
 
 
-def fetch_remote_admin_token(config: VpsSshConfig, timeout: int = 15) -> str | None:
-    """The remote ``ADMIN_TOKEN`` or ``None``. Use ``read_remote_admin_token`` to learn why it is missing."""
-    return read_remote_admin_token(config, timeout=timeout).token
-
-
 def sync_env_keys(
     env_file_path: Path,
     keys_to_set: dict[str, str],

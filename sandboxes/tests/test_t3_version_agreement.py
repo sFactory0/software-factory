@@ -22,7 +22,7 @@ def test_current_t3_version_is_exported_by_the_sandbox_image():
 
 
 def test_sandbox_t3_layer_verifies_before_extracting_and_removes_archive():
-    from shared.image._sandbox import _t3_runtime_layer
+    from shared.image._sandbox import _apply_layer, _layer
 
     class Recorder:
         def __init__(self):
@@ -36,7 +36,7 @@ def test_sandbox_t3_layer_verifies_before_extracting_and_removes_archive():
             return self
 
     recorder = Recorder()
-    _t3_runtime_layer(recorder)
+    _apply_layer(_layer("t3_runtime"), recorder)
     commands = recorder.commands
     archive = commands.index(f"curl -fsSL {T3_TAR_URL} -o /tmp/t3.tar.gz")
     verify = commands.index(f"echo '{T3_SHA256}  /tmp/t3.tar.gz' | sha256sum -c -")
