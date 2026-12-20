@@ -1,4 +1,4 @@
-import { proxyControlPlaneRequest } from "@/lib/control-plane";
+import { proxyControlPlaneRequest, readSupersedeFlag } from "@/lib/control-plane";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -8,12 +8,10 @@ export const runtime = "nodejs";
  * option; Deployment Backend pins the commit itself.
  */
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { supersede?: unknown } | null;
-  const payload: { supersede?: true } = {};
-  if (body?.supersede === true) payload.supersede = true;
+  const supersede = await readSupersedeFlag(request);
   return proxyControlPlaneRequest("/api/staging/deploy", {
     method: "POST",
-    body: JSON.stringify(payload),
+    body: supersede ? JSON.stringify({ supersede: true }) : undefined,
     signal: request.signal,
   });
 }

@@ -48,7 +48,7 @@ entries:
     summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory; hosted on Vercel at the deploy subdomain. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
-    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Deployment Dashboard", "Core Factory Stack", "Core Deployment Stack"]
     related: ["deployment-dashboard-web", "deployment-dashboard-bff", "deployment-dashboard-webmcp"]
 
@@ -301,7 +301,7 @@ entries:
     summary: "Same-origin Next.js route handlers behind Basic Auth middleware that forward deploy, status, retry, explicit kind-scoped Refresh build/deployment status, and commit-comparison requests to the Deployment Backend; the console deploys the Core Factory Stack and shows durable waiting checkpoints."
     code: ["dashboard-deployer/app/api", "dashboard-deployer/lib/control-plane.ts", "dashboard-deployer/middleware.ts"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221"]
+    adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Deployment Dashboard", "Core Factory Stack", "Waiting Checkpoint"]
     related: ["deployment-dashboard-web", "deployment-backend-api"]
 
@@ -657,7 +657,7 @@ entries:
     summary: "Next.js 16 and React 19 app hosted on Vercel at the App Base Domain as part of the Core Factory Stack; the dashboard-web image remains for Staging Factory and Installed Local Factory."
     code: ["dashboard/apps/web"]
     docs: ["dashboard/README.md"]
-    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
+    adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Factory Dashboard", "Core Factory Stack"]
     related: ["factory-dashboard", "factory-dashboard-bff"]
 
@@ -667,7 +667,7 @@ entries:
     summary: "Next.js 16 and React 19 deployment console hosted on Vercel at the deploy subdomain as part of the Core Deployment Stack; installs as a standalone PWA with an offline-only service worker."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md"]
-    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221"]
+    adrs: ["0099", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225"]
     terms: ["Deployment Dashboard", "Core Deployment Stack"]
     related: ["deployment-dashboard", "deployment-dashboard-bff"]
 

@@ -645,12 +645,12 @@ export function DeployerConsole() {
     setBannerError(null);
     try {
       // The browser names no commit: Deployment Backend pins main when the job is created.
-      const body: { supersede?: true } = {};
-      if (activeStagingDeploy?.status === "waiting") body.supersede = true;
+      const supersede = activeStagingDeploy?.status === "waiting";
       const res = await fetch("/api/staging/deploy", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        ...(supersede
+          ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ supersede: true }) }
+          : {}),
       });
       if (!res.ok) {
         throw new Error(await extractApiError(res));

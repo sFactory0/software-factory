@@ -584,4 +584,31 @@ describe("staging submission route", () => {
       { url: "https://deployment.modal.run/api/staging/deploy", method: "POST", body: undefined },
     ]);
   });
+
+  it("forwards only the explicit supersede option and never with_testing_worker", async () => {
+    const seen: { url: string; method?: string; body?: string }[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push({ url: String(input), method: init?.method, body: init?.body as string | undefined });
+      return Response.json(
+        { deploy_id: "stg-10", status: "queued", current_label: "Queued", created_at: "now", updated_at: "now" },
+        { status: 202 },
+      );
+    });
+    vi.stubEnv("DEPLOYMENT_BACKEND_URL", "https://deployment.modal.run");
+    vi.stubEnv("WEB_UI_USERNAME", "operator");
+    vi.stubEnv("WEB_UI_PASSWORD", "password");
+
+    const response = await submitStaging(
+      new Request("http://localhost/api/staging/deploy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ supersede: true, with_testing_worker: true, commit: "f".repeat(40) }),
+      }),
+    );
+
+    expect(response.status).toBe(202);
+    expect(seen).toEqual([
+      { url: "https://deployment.modal.run/api/staging/deploy", method: "POST", body: JSON.stringify({ supersede: true }) },
+    ]);
+  });
 });
