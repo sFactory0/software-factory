@@ -244,7 +244,6 @@ def test_caddy_wildcard_routes_t3_usage_directly_to_factory_backend():
     caddyfile = render_wildcard_site(
         "apps.example.com",
         dashboard_upstream="factory-backend:8000",
-        dashboard_web_upstream="sandbox-dashboard-web:3000",
     )
     assert "@sandbox_dashboard_cli {" in caddyfile
     assert "/api/t3-usage/*" in caddyfile

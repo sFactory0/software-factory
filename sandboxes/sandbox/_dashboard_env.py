@@ -10,10 +10,7 @@ import subprocess
 import sys
 from typing import Callable, Mapping
 
-from sandbox.caddy_wildcard import (
-    DEFAULT_DASHBOARD_WEB_UPSTREAM,
-    DEFAULT_FACTORY_BACKEND_UPSTREAM,
-)
+from sandbox.caddy_wildcard import DEFAULT_FACTORY_BACKEND_UPSTREAM
 from sandbox.config import collect_control_plane_secrets_dict, resolve_factory_root
 from sandbox.deployments._ghcr import resolve_or_build_stack_images
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
@@ -21,7 +18,6 @@ from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.source_transfer import stream_source_archive
 
 DEFAULT_DASHBOARD_REMOTE_DIR = "/opt/sandbox-dashboard"
-DEFAULT_DASHBOARD_CONTAINER = "sandbox-dashboard-web"
 DEFAULT_FACTORY_BACKEND_CONTAINER = "factory-backend"
 DEFAULT_DASHBOARD_COMPOSE_PROJECT = "sandbox-dashboard"
 DEFAULT_INTERNAL_CONTROL_PLANE_URL = f"http://{DEFAULT_FACTORY_BACKEND_UPSTREAM}"
@@ -44,13 +40,6 @@ DEFAULT_STAGING_SUBDOMAIN = "staging"
 DEFAULT_STAGING_AUTOMATION_RUNTIME_IMAGE = "factory-staging-automation-runtime:local"
 DEFAULT_STAGING_COMPOSE_FILE = "docker-compose.staging.yml"
 DEFAULT_STAGING_COMPOSE_BUILD_FILE = "docker-compose.staging.build.yml"
-
-DEFAULT_DEPLOYER_REMOTE_DIR = "/opt/dashboard-deployer"
-DEFAULT_DEPLOYER_APP_SLUG = "dashboard-deployer"
-DEFAULT_DEPLOYER_SUBDOMAIN = "deploy"
-DEFAULT_DEPLOYER_CONTAINER = "dashboard-deployer-web"
-DEFAULT_DEPLOYER_COMPOSE_PROJECT = "dashboard-deployer"
-DEFAULT_DEPLOYER_UPSTREAM = "dashboard-deployer-web:3000"
 
 # Runtime credentials are managed in Factory Settings. The GitHub deployment copies may seed runtime access once.
 FACTORY_BACKEND_PASSTHROUGH_KEYS: tuple[str, ...] = (
@@ -78,12 +67,12 @@ class VpsWebStackTarget:
 
 
 DASHBOARD_TARGET = VpsWebStackTarget(
-    label="Factory Dashboard",
+    label="Factory Backend host stack",
     folder_name="dashboard",
     remote_dir=DEFAULT_DASHBOARD_REMOTE_DIR,
-    container_name=DEFAULT_DASHBOARD_CONTAINER,
+    container_name=DEFAULT_FACTORY_BACKEND_CONTAINER,
     compose_project=DEFAULT_DASHBOARD_COMPOSE_PROJECT,
-    upstream=DEFAULT_DASHBOARD_WEB_UPSTREAM,
+    upstream=DEFAULT_FACTORY_BACKEND_UPSTREAM,
 )
 
 STAGING_TARGET = VpsWebStackTarget(
@@ -93,15 +82,6 @@ STAGING_TARGET = VpsWebStackTarget(
     container_name=DEFAULT_STAGING_CONTAINER,
     compose_project=DEFAULT_STAGING_COMPOSE_PROJECT,
     upstream=f"{DEFAULT_STAGING_CONTAINER}:3000",
-)
-
-DEPLOYER_TARGET = VpsWebStackTarget(
-    label="Deployment Dashboard",
-    folder_name="dashboard-deployer",
-    remote_dir=DEFAULT_DEPLOYER_REMOTE_DIR,
-    container_name=DEFAULT_DEPLOYER_CONTAINER,
-    compose_project=DEFAULT_DEPLOYER_COMPOSE_PROJECT,
-    upstream=DEFAULT_DEPLOYER_UPSTREAM,
 )
 
 
@@ -189,22 +169,23 @@ def build_dashboard_remote_env(
     username: str,
     password: str,
     base_domain: str | None = None,
-    container_name: str = DEFAULT_DASHBOARD_CONTAINER,
+    container_name: str | None = None,
     compose_project: str = DEFAULT_DASHBOARD_COMPOSE_PROJECT,
     dashboard_commit: str | None = None,
     extra_images: Mapping[str, str] | None = None,
     dotenv: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Builds production environment variables written to a VPS Next.js stack .env."""
+    """Builds production environment variables written to a VPS stack .env."""
     env_vars: dict[str, str] = {
         "NODE_ENV": "production",
         "PORT": "3000",
         "SANDBOX_CONTROL_PLANE_URL": control_plane_url,
         "WEB_UI_USERNAME": username,
         "WEB_UI_PASSWORD": password,
-        "DASHBOARD_CONTAINER_NAME": container_name,
         "DASHBOARD_COMPOSE_PROJECT": compose_project,
     }
+    if container_name:
+        env_vars["DASHBOARD_CONTAINER_NAME"] = container_name
     if base_domain:
         env_vars["APPS_BASE_DOMAIN"] = base_domain
         from sandbox.host_api import resolve_host_api_public_url
@@ -242,7 +223,6 @@ def build_factory_backend_remote_env(
         username=username,
         password=password,
         base_domain=base_domain,
-        container_name=DEFAULT_DASHBOARD_CONTAINER,
         compose_project=DEFAULT_DASHBOARD_COMPOSE_PROJECT,
         dashboard_commit=dashboard_commit,
         extra_images=image_vars,
@@ -250,6 +230,9 @@ def build_factory_backend_remote_env(
     )
     env_vars["FACTORY_BACKEND_CONTAINER_NAME"] = DEFAULT_FACTORY_BACKEND_CONTAINER
     env_vars["FACTORY_AUTOMATION_HOST_STATE_DIR"] = f"{DEFAULT_DASHBOARD_REMOTE_DIR}/.data"
+    # The Live Factory host stack no longer runs a Factory Dashboard web fallback.
+    env_vars.pop("DASHBOARD_WEB_IMAGE", None)
+    env_vars.pop("DASHBOARD_CONTAINER_NAME", None)
 
     from sandbox.release_channel import official_release_mode
 

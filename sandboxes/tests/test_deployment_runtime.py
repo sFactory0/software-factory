@@ -159,6 +159,7 @@ def test_keep_image_refs_includes_the_target_and_the_deployed_automation_runtime
     assert f"ghcr.io/acme/software-factory-factory-backend:sha-{COMMIT}" in refs
     assert "ghcr.io/acme/software-factory-automation-runtime:sha-old" in refs
     assert not any("t3-host" in ref for ref in refs)
+    assert not any("dashboard-web" in ref for ref in refs)
 
 
 def test_require_free_space_refuses_a_pull_below_the_minimum():
@@ -282,6 +283,7 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
     assert "SOFTWARE_FACTORY_COMMIT=" + COMMIT in write_env.call_args.args[2]
     assert f"NEXT_PUBLIC_DASHBOARD_COMMIT={COMMIT}" in write_env.call_args.args[2]
     assert "software-factory-automation-runtime:sha-" + COMMIT in write_env.call_args.args[2]
+    assert "DASHBOARD_WEB_IMAGE" not in write_env.call_args.args[2]
     assert "docker pull" not in runtime._run_ssh.call_args.args[1]
     assert "up -d --no-deps factory-backend automation-worker" in runtime._run_ssh.call_args.args[1]
 
@@ -327,52 +329,27 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
 
     assert "WEB_UI_USERNAME=old_user" in write_env.call_args.args[2]
     assert "DEFAULT_TIMEZONE=" not in write_env.call_args.args[2]
-
-    # The dashboard check reads the Factory Host's own container: the public apex is Vercel-hosted (ADR 0200).
-    runtime._run_ssh.return_value = subprocess.CompletedProcess([], 0, f'{{"dashboard_commit": "{OLD_COMMIT}"}}', "")
-    with (
-        patch("sandbox.deployments._runtime.deploy_dashboard", return_value=0) as mock_dash,
-        patch("sandbox.deployments._runtime.httpx.get") as public_get,
-        patch("sandbox.deployments._runtime.verify_public_usage") as usage_check,
-    ):
-        origin = runtime.deploy_dashboard(checkout_dir, OLD_COMMIT)
-    assert origin == "https://apps.example.com"
-    assert mock_dash.call_args.kwargs["dashboard_commit"] == OLD_COMMIT
-    public_get.assert_not_called()
-    host_script = runtime._run_ssh.call_args.args[1]
-    assert "docker exec sandbox-dashboard-web curl -fsS http://127.0.0.1:3000/api/health" in host_script
-    # The apex is Vercel-hosted and refuses /api/t3-usage/*; the canary checks the origin sandboxes use.
-    usage_check.assert_called_once_with("https://api.apps.example.com", runtime.auth)
+    assert "DASHBOARD_WEB_IMAGE" not in write_env.call_args.args[2]
 
 
-def _dashboard_runtime():
+def test_runtime_no_longer_has_host_dashboard_fallback_methods():
+    for name in ("deploy_dashboard", "restore_dashboard", "host_dashboard_commit", "_dashboard_images"):
+        assert not hasattr(DeploymentRuntime, name)
+
+
+def test_runtime_reads_saved_vercel_dashboard_state_from_the_host_api():
     runtime = object.__new__(DeploymentRuntime)
     runtime.domain = "apps.example.com"
-    runtime.origin = "https://apps.example.com"
     runtime.auth = ("user", "password")
-    runtime.log = lambda _msg: None
-    runtime.values = {}
-    runtime._image_vars = {}
-    return runtime
-
-
-@pytest.mark.parametrize(
-    ("host_payload", "reported"),
-    [('{"dashboard_commit": "968ed45"}', "968ed45"), ("{}", "no commit")],
-)
-def test_dashboard_check_refuses_a_factory_host_container_on_another_revision(tmp_path, host_payload, reported):
-    runtime = _dashboard_runtime()
-    runtime._run_ssh = Mock(return_value=subprocess.CompletedProcess([], 0, host_payload, ""))
-    with (
-        patch.object(DeploymentRuntime, "_vps_config", return_value=Mock()),
-        patch("sandbox.deployments._runtime.deploy_dashboard", return_value=0),
-        patch("sandbox.deployments._runtime.httpx.get") as public_get,
-        patch("sandbox.deployments._runtime.verify_public_usage") as usage_check,
-    ):
-        with pytest.raises(RuntimeError, match=f"reports {reported}, expected {COMMIT}"):
-            runtime.deploy_dashboard(tmp_path, COMMIT)
-    public_get.assert_not_called()
-    usage_check.assert_not_called()
+    runtime.values = {"APPS_BASE_DOMAIN": "apps.example.com"}
+    response = Mock()
+    response.json.return_value = {"available": True, "data": {"commit": COMMIT}}
+    with patch("sandbox.deployments._runtime.httpx.get", return_value=response) as get:
+        state = runtime.saved_vercel_dashboards()
+    assert state == {"available": True, "data": {"commit": COMMIT}}
+    assert get.call_args.args[0] == "https://api.apps.example.com/api/vercel/dashboards"
+    assert get.call_args.kwargs["auth"] == ("user", "password")
+    response.raise_for_status.assert_called_once_with()
 
 
 def test_dashboard_retry_refuses_configuration_drift():
@@ -437,7 +414,7 @@ def test_pre_pull_images_logs_in_and_pulls_every_host_image_before_maintenance()
 
     script = runtime._run_ssh.call_args.args[1]
     assert "docker pull ghcr.io/acme/backend@sha256:1" in script
-    assert "docker pull ghcr.io/acme/web@sha256:4" in script
+    assert "docker pull ghcr.io/acme/web@sha256:4" not in script
     assert "deployer" not in script
     assert "docker login ghcr.io" in script
-    runtime.log.assert_called_once_with("✓ Pre-pulled 4 Factory Host image reference(s) before maintenance.")
+    runtime.log.assert_called_once_with("✓ Pre-pulled 3 Factory Host image reference(s) before maintenance.")

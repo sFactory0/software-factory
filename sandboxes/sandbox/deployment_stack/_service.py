@@ -84,11 +84,14 @@ def _default_resolve_main() -> str:
     return resolve_main(_runtime_values())
 
 
-def _default_vercel_release(service_getter, commit: str, log: Callable[[str], None]) -> dict:
+def _default_vercel_release(
+    service_getter, commit: str, log: Callable[[str], None],
+    input_fingerprints: dict[str, str] | None = None,
+) -> dict:
     service = service_getter() if callable(service_getter) else service_getter
     if service is None:
         raise RuntimeError("Vercel dashboard hosting is not configured on the Factory Backend.")
-    service.deploy(commit, kinds=["deployer"])
+    service.deploy(commit, kinds=["deployer"], input_fingerprints=input_fingerprints)
     log(f"Release Vercel Deployment Dashboard submitted for {commit[:7]}")
     deadline = time.monotonic() + 900
     while True:
@@ -132,7 +135,9 @@ class DeploymentStackService:
         self._probe = probe or _default_probe
         self._resolve_main = resolve_main or _default_resolve_main
         self._vercel_release = vercel_release or (
-            (lambda commit, log: _default_vercel_release(vercel_dashboards_getter, commit, log))
+            (lambda commit, log, input_fingerprints=None: _default_vercel_release(
+                vercel_dashboards_getter, commit, log, input_fingerprints=input_fingerprints,
+            ))
         )
         self._available = available or _available
         self._configured = configured or _configured
@@ -260,6 +265,11 @@ class DeploymentStackService:
             release_version = getattr(handle, "release_version", None) or getattr(host, "release_version", None)
             if release_version:
                 self._update(run_id, release_version=release_version)
+            marker = getattr(handle, "deployer_input_fingerprint", None) or getattr(
+                host, "deployer_input_fingerprint", None,
+            )
+            if isinstance(marker, str) and marker.strip():
+                self._update(run_id, deployer_input_fingerprint=marker.strip())
             deadline = time.monotonic() + self._host_timeout
             last_label = "Queued Core Deployment Stack deployment"
             while True:
@@ -295,7 +305,10 @@ class DeploymentStackService:
         try:
             log = lambda line: self._log(run_id, line)
             log(f"Releasing Vercel Deployment Dashboard for {commit[:7]}")
-            result = self._vercel_release(commit, log)
+            latest = self._latest()
+            marker = latest.deployer_input_fingerprint if latest is not None else None
+            markers = {"deployer": marker} if isinstance(marker, str) and marker.strip() else None
+            result = self._vercel_release(commit, log, input_fingerprints=markers)
             if isinstance(result, dict) and result.get("verified") is False:
                 raise RuntimeError("Vercel Deployment Dashboard verification failed.")
             self._update(

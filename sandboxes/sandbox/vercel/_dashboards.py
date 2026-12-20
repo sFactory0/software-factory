@@ -23,12 +23,14 @@ import httpx
 from sandbox.provider_snapshots import ProviderSnapshotStore
 from sandbox.vercel._client import VercelApi, VercelApiError
 from sandbox.vercel._service import VercelError
+from sandbox.vercel._markers import (
+    ALL_DASHBOARD_KINDS, INPUT_FINGERPRINTS_KEY, saved_input_fingerprints, validated_input_fingerprints,
+)
 from sandbox.vercel._source import VercelCliSource, export_commit, export_github_commit
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DATASET = "vercel-dashboards"
 SCOPE = "live"
-ALL_DASHBOARD_KINDS = ("dashboard", "deployer")
 _FAILED_STATES = frozenset({"ERROR", "CANCELED", "CANCELLED"})
 
 _PROJECT_ENV = {
@@ -116,9 +118,10 @@ class VercelDashboardsService:
         }
 
     def deploy(self, commit: str, kinds: Iterable[str] | None = None, *,
-               recover: bool = False) -> dict[str, Any]:
+               recover: bool = False, input_fingerprints: Mapping[str, str] | None = None) -> dict[str, Any]:
         clean = _valid_commit(commit)
         selected = _selected_kinds(kinds)
+        provided_markers = validated_input_fingerprints(input_fingerprints)
         connection = self.connection()
         if connection is None:
             raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
@@ -131,6 +134,10 @@ class VercelDashboardsService:
         previous_deployments = previous.get("deployments") if isinstance(previous.get("deployments"), dict) else {}
         previous_commits = previous.get("deployment_commits") if isinstance(previous.get("deployment_commits"), dict) else {}
         previous_commit = str(previous.get("commit") or "") or None
+        markers = saved_input_fingerprints(previous)
+        for kind, value in provided_markers.items():
+            if kind in selected:
+                markers[kind] = value
         attempts = _attempts(previous)
         deployments: dict[str, Any] = {}
         deployment_commits: dict[str, str] = {}
@@ -179,6 +186,9 @@ class VercelDashboardsService:
                     )
                 attempts.pop(kind, None)
             to_upload.append(kind)
+        for kind in to_upload:
+            if kind not in provided_markers:
+                markers.pop(kind, None)
         payload = {
             "commit": clean,
             "deployments": deployments,
@@ -187,6 +197,7 @@ class VercelDashboardsService:
             "submitted_at": _now(),
             "target_kinds": list(selected),
             "submission_attempts": attempts,
+            INPUT_FINGERPRINTS_KEY: markers,
         }
         if resolved:
             self.snapshots.save_success(DATASET, SCOPE, payload, _now())
@@ -233,9 +244,10 @@ class VercelDashboardsService:
         self.snapshots.save_success(DATASET, SCOPE, payload, _now())
         return self.status()
 
-    def record(self, commit: str) -> dict[str, Any]:
+    def record(self, commit: str, *, input_fingerprints: Mapping[str, str] | None = None) -> dict[str, Any]:
         """Save an existing production release, for a CLI deployment made outside this command."""
         clean = _valid_commit(commit)
+        provided_markers = validated_input_fingerprints(input_fingerprints)
         connection = self.connection()
         if connection is None:
             raise VercelError("Vercel is not connected. Sign in under Settings → Connections first.", status=401)
@@ -268,6 +280,9 @@ class VercelDashboardsService:
             "submitted_at": _now(),
             "target_kinds": list(deployments),
             "submission_attempts": attempts,
+            INPUT_FINGERPRINTS_KEY: {
+                kind: provided_markers[kind] for kind in deployments if kind in provided_markers
+            },
         }
         self.snapshots.save_success(DATASET, SCOPE, payload, _now())
         return self.status()

@@ -21,13 +21,13 @@ PLAN = {
         )
     },
     "groups": {
-        "factory-backend": "1", "factory-dashboard-web": "2", "vercel-dashboard": "3",
-        "deployment-backend": "4", "deployment-dashboard-fallback": "5", "vercel-deployer": "6",
+        "factory-backend": "1", "vercel-dashboard": "3",
+        "deployment-backend": "4", "vercel-deployer": "6",
     },
     "markers": {
-        "FACTORY_BACKEND_FINGERPRINT": "1", "FACTORY_DASHBOARD_WEB_FINGERPRINT": "2",
+        "FACTORY_BACKEND_FINGERPRINT": "1",
         "FACTORY_DASHBOARD_VERCEL_FINGERPRINT": "3", "DEPLOYMENT_BACKEND_FINGERPRINT": "4",
-        "FACTORY_DEPLOYER_WEB_FINGERPRINT": "5", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": "6",
+        "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": "6",
     },
 }
 
@@ -39,10 +39,10 @@ def test_core_factory_plan_has_only_factory_images_and_environment_variants():
         "environment-default", "environment-modal",
     }
     assert set(scoped["markers"]) == {
-        "FACTORY_BACKEND_FINGERPRINT", "FACTORY_DASHBOARD_WEB_FINGERPRINT",
-        "FACTORY_DASHBOARD_VERCEL_FINGERPRINT",
+        "FACTORY_BACKEND_FINGERPRINT", "FACTORY_DASHBOARD_VERCEL_FINGERPRINT",
     }
     assert "deployment-backend-api" not in scoped["components"]
+    assert "factory-dashboard-web" not in scoped["groups"]
 
 
 def test_core_deployment_plan_has_only_deployment_images_and_markers():
@@ -51,9 +51,9 @@ def test_core_deployment_plan_has_only_deployment_images_and_markers():
         "deployment-backend-api", "deployment-backend-worker", "deployer-web",
     }
     assert set(scoped["markers"]) == {
-        "DEPLOYMENT_BACKEND_FINGERPRINT", "FACTORY_DEPLOYER_WEB_FINGERPRINT",
-        "FACTORY_DEPLOYER_VERCEL_FINGERPRINT",
+        "DEPLOYMENT_BACKEND_FINGERPRINT", "FACTORY_DEPLOYER_VERCEL_FINGERPRINT",
     }
+    assert "deployment-dashboard-fallback" not in scoped["groups"]
 
 
 def test_images_workflow_declares_both_scoped_stacks():

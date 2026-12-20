@@ -69,23 +69,28 @@ def test_a_live_deploy_is_refused_while_the_factory_host_is_reserved(operator_ho
     deploy.assert_not_called()
 
 
-def test_the_deployment_dashboard_deploy_holds_the_factory_host(operator_holds):
-    operator_holds("live")
+def test_the_deployment_dashboard_deploy_is_retired_without_holding_the_factory_host(operator_holds):
+    import contextlib
+    import io
 
-    with patch("sandbox.dashboard_deploy.resolve_vps_ssh_config", return_value=CONFIG), \
-            patch("sandbox.dashboard_deploy.deploy_deployer") as deploy:
+    held = operator_holds("live")
+    stderr = io.StringIO()
+    with patch("sandbox.dashboard_deploy.resolve_vps_ssh_config") as config, \
+            contextlib.redirect_stderr(stderr):
         status = dashboard_deploy.deployer_main([])
 
-    assert status == 3
-    deploy.assert_not_called()
+    assert status == 1
+    config.assert_not_called()
+    assert "retired" in stderr.getvalue()
+    # A refused retired command takes no reservation.
+    assert [row["id"] for row in ReservationLedger().status()] == [held["id"]]
 
 
-def test_the_deployment_dashboard_releases_the_host_reservation_when_it_finishes(factory_reservation_ledger):
-    with patch("sandbox.dashboard_deploy.resolve_vps_ssh_config", return_value=CONFIG), \
-            patch("sandbox.dashboard_deploy.deploy_deployer", return_value=0):
-        assert dashboard_deploy.deployer_main([]) == 0
-
-    assert factory_reservation_ledger.status() == []
+def test_the_deployment_dashboard_command_takes_no_reservation(monkeypatch):
+    monkeypatch.setattr(dashboard_deploy, "deployer_main", dashboard_deploy.deployer_main)
+    with patch("sandbox.dashboard_deploy.resolve_vps_ssh_config") as config:
+        assert dashboard_deploy.deployer_main([]) == 1
+    config.assert_not_called()
 
 
 def test_a_factory_database_write_is_refused_while_its_factory_is_reserved(factory_reservation_ledger, operator_holds, tmp_path, monkeypatch):

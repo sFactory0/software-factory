@@ -115,7 +115,6 @@ def deploy_staging(
             base_domain=resolved_base,
             cf_dns_token=resolved_cf,
             dashboard_upstream=upstream,
-            apex_cli_only=True,
             route_content=content,
             # Staging must never take over apex routing by bootstrapping the wildcard site.
             bootstrap_wildcard=False,

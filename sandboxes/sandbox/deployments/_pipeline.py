@@ -14,10 +14,9 @@ from ._source import validate_commit
 
 _COMPONENTS = {
     "backend": "factory-backend",
-    "dashboard_web": "factory-dashboard-web",
     "vercel_dashboard": "vercel-dashboard",
 }
-_CORE_KEYS = ("backend", "dashboard_web", "vercel_dashboard")
+_CORE_KEYS = ("backend", "vercel_dashboard")
 
 
 def _supports(runtime, name: str) -> bool:
@@ -110,15 +109,13 @@ def _replace_backend(runtime, source: Path, new_secret: str, commit: str) -> Non
     runtime.verify_backend(commit)
 
 
-def _restore(runtime, record, previous: dict, old_values: dict, *, backend: bool, dashboard: bool) -> None:
+def _restore(runtime, record, previous: dict, old_values: dict) -> None:
+    del old_values
     with tempfile.TemporaryDirectory(prefix="factory-restore-") as temporary:
         source = runtime.checkout(Path(temporary) / "previous", previous["commit"])
-        if backend:
-            runtime.stop_backend()
-            runtime.deploy_backend(source, record.previous_config_secret)
-            runtime.verify_backend(previous["commit"])
-        if dashboard:
-            runtime.restore_dashboard(source, previous["commit"], old_values)
+        runtime.stop_backend()
+        runtime.deploy_backend(source, record.previous_config_secret)
+        runtime.verify_backend(previous["commit"])
 
 
 def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.monotonic, sleep=time.sleep):
@@ -133,7 +130,6 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
     closed = False
     stopped = False
     backend_replaced = False
-    dashboard_attempted = False
     host_stack_ready = False
     previous: dict | None = None
     old_values: dict[str, str] = {}
@@ -209,7 +205,7 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 update(status="building", current_label="Reclaiming Factory Host disk space")
                 progress.phase("storage-reclaim", lambda: runtime.reclaim_host_storage(record.commit))
             if _supports(runtime, "pre_pull_images"):
-                if any(changes.get(key) for key in ("backend", "dashboard_web")):
+                if changes.get("backend"):
                     progress.phase("pre-pull", lambda: runtime.pre_pull_images(record.commit))
                 else:
                     progress.skip_phase("pre-pull", "no host image changed")
@@ -252,20 +248,7 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
             target = getattr(runtime, "origin", None) or (
                 f"https://{runtime.domain}" if getattr(runtime, "domain", None) else None
             )
-            update(status="deploying", current_label="Deploying Factory Dashboard")
-            if _should_run(progress, "dashboard_web", changes, "factory-dashboard-web"):
-                dashboard_attempted = True
-                result = progress.phase(
-                    "factory-dashboard-host",
-                    lambda: runtime.deploy_dashboard(source, record.commit, verify_usage=False),
-                )
-                if result:
-                    target = result
-                _complete(progress, "dashboard_web", changes, targets)
-            else:
-                progress.skip_phase("factory-dashboard-host", "Factory Dashboard inputs unchanged")
-                _complete(progress, "dashboard_web", changes, targets, action="unchanged", detail="inputs unchanged")
-
+            update(status="deploying", current_label="Releasing Factory Dashboard")
             if _supports(runtime, "verify_backend_dashboard_compatibility"):
                 progress.phase("compatibility", runtime.verify_backend_dashboard_compatibility)
             if _supports(runtime, "verify_usage_route"):
@@ -304,16 +287,12 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
             and (backend_replaced or (closed and stopped and not progress.record.backend_verified))
             and changes.get("backend", True)
         )
-        dashboard_needs_restore = bool(rollback_host and dashboard_attempted and previous is not None)
-        if backend_needs_restore or dashboard_needs_restore:
+        if backend_needs_restore:
             try:
                 current = progress.record
-                update(status="restoring", current_label="Restoring previous Core Factory Stack")
-                _restore(
-                    runtime, current, previous, old_values,
-                    backend=backend_needs_restore, dashboard=dashboard_needs_restore,
-                )
-                log("Previous Core Factory Stack restored and verified.")
+                update(status="restoring", current_label="Restoring previous Factory Backend")
+                _restore(runtime, current, previous, old_values)
+                log("Previous Factory Backend restored and verified.")
             except Exception as restore_exc:
                 recovery_error = str(restore_exc)
                 log(f"Restoration failed; maintenance remains closed. CLI recovery required: {restore_exc}")

@@ -32,10 +32,6 @@ if [ "$1" = "compose" ]; then
           sed -n 's/^DEPLOYMENT_BACKEND_WORKER_IMAGE=.*sha-\([0-9a-f]*\)$/\1/p' "$env_file" | tail -n 1 > "$FAKE_BACKEND_SERVED"
           sed -n 's/^DEPLOYMENT_BACKEND_FINGERPRINT=//p' "$env_file" | tail -n 1 > "$FAKE_BACKEND_FP"
         fi
-      else
-        if [ -z "${FAKE_DEPLOYER_STUCK:-}" ]; then
-          sed -n 's/^FACTORY_RELEASE_COMMIT=//p' "$env_file" | tail -n 1 > "$FAKE_DEPLOYER_SERVED"
-        fi
       fi
       ;;
   esac
@@ -45,10 +41,6 @@ if [ "$1" = "run" ]; then
   case "$*" in
     *upgrade-check*) if [ -n "${FAKE_BUSY:-}" ]; then echo "dashboard job is running" >&2; exit 1; fi ;;
   esac
-  exit 0
-fi
-if [ "$1" = "exec" ]; then
-  printf '{"status":"ok","deployer_commit":"%s"}' "$(cat "$FAKE_DEPLOYER_SERVED")"
   exit 0
 fi
 exit 0
@@ -67,10 +59,6 @@ def _backend_env(revision: str, fingerprint: str) -> str:
     )
 
 
-def _deployer_env(commit: str) -> str:
-    return f"DEPLOYER_WEB_IMAGE=ghcr.io/acme/software-factory-deployer-web:sha-{commit}\nFACTORY_RELEASE_COMMIT={commit}\n"
-
-
 def _executable(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
     path.chmod(0o755)
@@ -79,44 +67,36 @@ def _executable(path: Path, text: str) -> None:
 @pytest.fixture
 def host(tmp_path):
     root = tmp_path / "deployment-backend"
-    deployer = tmp_path / "dashboard-deployer"
-    for directory in (root / ".data" / "state", root / "incoming", deployer / "incoming"):
+    for directory in (root / ".data" / "state", root / "incoming"):
         directory.mkdir(parents=True)
     (root / "compose.yml").write_text("services: {}\n", encoding="utf-8")
     (root / ".env").write_text(_backend_env(OLD, OLD_FP), encoding="utf-8")
     (root / "incoming" / "compose.yml").write_text("services: {}\n", encoding="utf-8")
     (root / "incoming" / ".env").write_text(_backend_env(NEW, NEW_FP), encoding="utf-8")
-    (deployer / "docker-compose.prod.yml").write_text("services: {}\n", encoding="utf-8")
-    (deployer / ".env").write_text(_deployer_env(OLD), encoding="utf-8")
-    (deployer / "incoming" / "docker-compose.prod.yml").write_text("services: {}\n", encoding="utf-8")
-    (deployer / "incoming" / ".env").write_text(_deployer_env(NEW), encoding="utf-8")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     _executable(bin_dir / "docker", FAKE_DOCKER)
     _executable(bin_dir / "curl", FAKE_CURL)
     files = {
         "served": tmp_path / "backend.served", "fp": tmp_path / "backend.fp",
-        "deployer": tmp_path / "deployer.served", "log": tmp_path / "docker.log",
+        "log": tmp_path / "docker.log",
     }
     files["served"].write_text(OLD, encoding="utf-8")
     files["fp"].write_text(OLD_FP, encoding="utf-8")
-    files["deployer"].write_text(OLD, encoding="utf-8")
     files["log"].write_text("", encoding="utf-8")
-    return {"root": root, "deployer_root": deployer, "bin": bin_dir, **files}
+    return {"root": root, "bin": bin_dir, **files}
 
 
 def _run(host, **fake):
     env = {
         "PATH": f"{host['bin']}{os.pathsep}{os.environ['PATH']}",
         "DEPLOYMENT_BACKEND_ROOT": str(host["root"]),
-        "DEPLOYER_ROOT": str(host["deployer_root"]),
         "DEPLOYMENT_BACKEND_POLL_SECONDS": "0",
         "DEPLOYMENT_BACKEND_QUIESCE_SECONDS": "0",
         "DEPLOYMENT_BACKEND_HEALTH_SECONDS": "0",
         "FAKE_LOG": str(host["log"]),
         "FAKE_BACKEND_SERVED": str(host["served"]),
         "FAKE_BACKEND_FP": str(host["fp"]),
-        "FAKE_DEPLOYER_SERVED": str(host["deployer"]),
         **fake,
     }
     return subprocess.run(
@@ -130,25 +110,29 @@ def _status(host) -> dict[str, str]:
     return dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines() if "=" in line)
 
 
-def test_both_host_stacks_are_installed_and_verified(host):
+def test_the_deployment_backend_is_installed_and_verified_without_fallback_services(host):
     result = _run(host)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "DEPLOYMENT_BACKEND_REVISION=" + NEW in (host["root"] / ".env").read_text(encoding="utf-8")
-    assert "FACTORY_RELEASE_COMMIT=" + NEW in (host["deployer_root"] / ".env").read_text(encoding="utf-8")
     assert _status(host)["STATUS"] == "ready"
     assert _status(host)["HOST_VERIFIED"] == "true"
     assert (host["root"] / "previous-stack" / ".env").read_text(encoding="utf-8") == _backend_env(OLD, OLD_FP)
+    log = host["log"].read_text(encoding="utf-8")
+    assert "deployment-backend" in log
+    assert "dashboard-deployer" not in log
+    assert "dashboard-deployer" not in SCRIPT.read_text(encoding="utf-8")
+    assert "DEPLOYER_ROOT" not in SCRIPT.read_text(encoding="utf-8")
 
 
-def test_stuck_backend_rolls_back_both_host_stacks(host):
+def test_stuck_backend_rolls_back_the_previous_deployment_backend(host):
     result = _run(host, FAKE_BACKEND_STUCK="1")
 
     assert result.returncode == 1
     assert _status(host)["STATUS"] == "failed"
     assert "restored" in _status(host)["ERROR"]
     assert (host["root"] / ".env").read_text(encoding="utf-8") == _backend_env(OLD, OLD_FP)
-    assert (host["deployer_root"] / ".env").read_text(encoding="utf-8") == _deployer_env(OLD)
+    assert "dashboard-deployer" not in host["log"].read_text(encoding="utf-8")
 
 
 def test_busy_deployment_queue_refuses_before_swapping(host):

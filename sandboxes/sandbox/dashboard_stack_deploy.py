@@ -11,7 +11,6 @@ from typing import Callable
 from sandbox._dashboard_env import (
     DASHBOARD_TARGET,
     DEFAULT_INTERNAL_CONTROL_PLANE_URL,
-    DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL,
     DEFAULT_LEGACY_STAGING_APP_SLUG,
     DEFAULT_LEGACY_STAGING_COMPOSE_PROJECT,
     DEFAULT_LEGACY_STAGING_CONTAINER,
@@ -19,7 +18,6 @@ from sandbox._dashboard_env import (
     STAGING_TARGET,
     VpsWebStackTarget,
     _sync_dir_to_vps,
-    build_dashboard_remote_env,
     build_factory_backend_remote_env,
     build_staging_remote_env,
     find_compose_source_dir as _find_compose_source_dir,
@@ -50,11 +48,6 @@ def find_dashboard_source_dir(start_path: Path | None = None) -> Path:
     return _find_compose_source_dir("dashboard", start_path)
 
 
-def find_deployer_source_dir(start_path: Path | None = None) -> Path:
-    """Discovers the local dashboard-deployer directory containing deploy.sh and docker-compose.prod.yml."""
-    return _find_compose_source_dir("dashboard-deployer", start_path)
-
-
 def sync_dashboard_to_vps(
     config: VpsSshConfig,
     source_dir: Path | None = None,
@@ -65,20 +58,6 @@ def sync_dashboard_to_vps(
         config,
         source_dir or find_dashboard_source_dir(),
         label="Dashboard",
-        timeout=timeout,
-    )
-
-
-def sync_deployer_to_vps(
-    config: VpsSshConfig,
-    source_dir: Path | None = None,
-    timeout: int = 180,
-) -> bool:
-    """Synchronizes the local dashboard-deployer workspace to the VPS via tar over SSH."""
-    return _sync_dir_to_vps(
-        config,
-        source_dir or find_deployer_source_dir(),
-        label="Deployment Dashboard",
         timeout=timeout,
     )
 
@@ -222,9 +201,6 @@ def deploy_vps_nextjs_stack(
         bff_origin = (control_plane_url or "").strip().rstrip("/") or DEFAULT_INTERNAL_CONTROL_PLANE_URL
         creds = resolve_deploy_credentials(root, env_map, staging=target == STAGING_TARGET)
         resolved_cf = resolve_cloudflare_dns_token(None, dotenv=env_map)
-        # The deployed Deployment Dashboard always reaches the private host service. A stale public or retired
-        # Modal URL in .env must not be copied into the container.
-        deployment_url = DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL
         commit_label, full_commit, image_vars = resolve_stack_images(
             stack_key,
             root,
@@ -281,18 +257,7 @@ def deploy_vps_nextjs_stack(
             image_vars=image_vars,
         )
     else:
-        remote_env = build_dashboard_remote_env(
-            control_plane_url=bff_origin,
-            username=creds["WEB_UI_USERNAME"],
-            password=creds["WEB_UI_PASSWORD"],
-            base_domain=resolved_base,
-            container_name=target.container_name,
-            compose_project=target.compose_project,
-            dashboard_commit=commit_label,
-            extra_images=image_vars,
-            dotenv=env_map,
-        )
-        remote_env["DEPLOYMENT_BACKEND_URL"] = deployment_url
+        raise ValueError(f"Unsupported VPS stack target: {target.label}")
 
     ok_env, msg_env = _write_remote_b64(
         target_cfg, f"{target_cfg.remote_dir}/.env", serialize_dotenv(remote_env), mode="0600",

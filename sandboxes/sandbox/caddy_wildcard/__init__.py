@@ -16,7 +16,6 @@ from ._rendering import (
     DASHBOARD_CLI_PATHS,
     DASHBOARD_CLI_PROXY_RE,
     DASHBOARD_PROXY_RE,
-    DEFAULT_DASHBOARD_WEB_UPSTREAM,
     DEFAULT_FACTORY_BACKEND_UPSTREAM,
     DEFAULT_RESOURCES_SUBDOMAIN,
     DEFAULT_S3_UPSTREAM,
@@ -25,7 +24,6 @@ from ._rendering import (
     SITES_IMPORT_PATTERN,
     caddyfile_imports_sites,
     extract_dashboard_upstream,
-    extract_dashboard_web_upstream,
     format_caddy_route,
     is_subdomain_of,
     normalize_base_domain,
@@ -202,9 +200,7 @@ def ensure_wildcard_caddy(
     bootstrap: bool = False,
     email: str | None = None,
     dashboard_upstream: str | None = None,
-    dashboard_web_upstream: str | None = None,
     preserve_dashboard: bool = False,
-    apex_cli_only: bool = False,
     host_api_route: str | None = None,
     caddy_dir: str = DEFAULT_CADDY_DIR,
     container_name: str = DEFAULT_CADDY_CONTAINER,
@@ -215,29 +211,18 @@ def ensure_wildcard_caddy(
     clean_base = normalize_base_domain(base_domain)
     clean_token = resolve_cloudflare_dns_token(cf_dns_token)
     effective_upstream = dashboard_upstream
-    effective_web_upstream = dashboard_web_upstream
-    if (not effective_upstream or not effective_web_upstream) and preserve_dashboard and not bootstrap:
+    if not effective_upstream and preserve_dashboard and not bootstrap:
         ok_read, remote_site = _read_remote(vps_config, f"{caddy_dir}/conf/sites/apps-wildcard.caddy")
         if ok_read and remote_site.strip():
-            if not effective_upstream:
-                preserved = extract_dashboard_upstream(remote_site)
-                if preserved:
-                    try:
-                        effective_upstream = normalize_dashboard_upstream(preserved, base_domain=clean_base)
-                    except ValueError:
-                        effective_upstream = None
-            if not effective_web_upstream:
-                preserved_web = extract_dashboard_web_upstream(remote_site)
-                if preserved_web:
-                    try:
-                        effective_web_upstream = normalize_dashboard_web_upstream(preserved_web, base_domain=clean_base)
-                    except ValueError:
-                        effective_web_upstream = None
+            preserved = extract_dashboard_upstream(remote_site)
+            if preserved:
+                try:
+                    effective_upstream = normalize_dashboard_upstream(preserved, base_domain=clean_base)
+                except ValueError:
+                    effective_upstream = None
     site_content = render_wildcard_site(
         clean_base,
         dashboard_upstream=effective_upstream,
-        dashboard_web_upstream=effective_web_upstream,
-        apex_cli_only=apex_cli_only and not effective_web_upstream,
     )
     files = {"conf/sites/apps-wildcard.caddy": site_content}
     if host_api_route and host_api_route.strip():
@@ -258,7 +243,6 @@ __all__ = [
     "DEFAULT_CADDY_CONTAINER",
     "DEFAULT_CADDY_DIR",
     "DEFAULT_CADDY_NETWORK",
-    "DEFAULT_DASHBOARD_WEB_UPSTREAM",
     "DEFAULT_FACTORY_BACKEND_UPSTREAM",
     "DEFAULT_RESOURCES_SUBDOMAIN",
     "DEFAULT_S3_UPSTREAM",
@@ -274,7 +258,6 @@ __all__ = [
     "check_caddy_has_cloudflare_module",
     "ensure_wildcard_caddy",
     "extract_dashboard_upstream",
-    "extract_dashboard_web_upstream",
     "format_caddy_route",
     "get_client_for_profile",
     "is_subdomain_of",

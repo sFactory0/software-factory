@@ -65,10 +65,25 @@ def test_compose_file_has_no_repeated_keys(path: Path):
 def test_dashboard_stack_services_keep_their_own_health_checks():
     services = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")["services"]
 
-    assert services["web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
+    assert "web" not in services
+    assert services["factory-backend"]["healthcheck"]["test"][-1] == "http://127.0.0.1:8000/health"
     worker_check = " ".join(services["automation-worker"]["healthcheck"]["test"])
     assert "automation-worker.heartbeat" in worker_check
-    assert "automation-worker.heartbeat" not in " ".join(services["web"]["healthcheck"]["test"])
+    # Staging and Installed Local Factory keep the dashboard web image and container.
+    staging = _load_strict(ROOT / "dashboard/docker-compose.staging.yml")["services"]
+    assert staging["factory-staging-web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
+    local = _load_strict(ROOT / "installer/docker-compose.local.yml")["services"]
+    assert local["web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
+
+
+def test_host_dashboard_fallback_compose_and_deploy_paths_are_retired():
+    assert not (ROOT / "dashboard-deployer/docker-compose.prod.yml").exists()
+    assert not (ROOT / "dashboard-deployer/docker-compose.build.yml").exists()
+    assert not (ROOT / "dashboard-deployer/deploy.sh").exists()
+    prod = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")["services"]
+    assert "web" not in prod
+    build = _load_strict(ROOT / "dashboard/docker-compose.build.yml")["services"]
+    assert "web" not in build
 
 
 def test_resource_plane_storage_keeps_raw_apis_off_the_hosted_app_network():
@@ -135,4 +150,4 @@ def test_production_stack_keeps_internal_traffic_on_its_own_private_network():
     assert services["testing-worker"]["networks"] == ["private"]
     assert services["testing-worker"]["environment"]["FACTORY_REVISION"] == "${SOFTWARE_FACTORY_COMMIT:-unknown}"
     assert "private" in services["factory-backend"]["networks"]
-    assert "private" in services["web"]["networks"]
+    assert "web" not in services

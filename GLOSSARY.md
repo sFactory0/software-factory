@@ -30,15 +30,15 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 The backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory, with deployment progress and outcomes retained independently of the services it deploys. It is part of the Core Deployment Stack.
 
 **Core Factory Stack**:
-The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend (with its automation worker and runtime), the Factory Dashboard (its Vercel release and Factory Host fallback), both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex and `api.` origins. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`).
+The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend (with its automation worker and runtime), the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
 _Avoid_: Factory stack (unqualified), production stack
 
 **Core Deployment Stack**:
-The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and staging workers, with its SQLite state and snapshots preserved), the Deployment Dashboard (its Vercel release and Factory Host fallback), the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit.
+The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and staging workers, with its SQLite state and snapshots preserved), the Vercel Deployment Dashboard release, the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit; the Factory Host dashboard web fallback is retired.
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
 
 **Official Release Channel**:
-The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public images by `sha256` digest: ten GHCR stack images and both Docker Hub environment variants. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 12 required public images by `sha256` digest: ten GHCR stack images and both Docker Hub environment variants. The 12-image manifest and CI list remain unchanged after host-fallback retirement: `dashboard-web` stays for Staging and Installed Local Factory, and `deployer-web` publication remains a separate future decision. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
 _Avoid_: latest build, release branch, self-built release
 
 **Consumer Deployment Mode**:
@@ -56,7 +56,7 @@ One entry of the table of deployment jobs the Deployment Backend runs (the Core 
 _Avoid_: Deploy type, Deploy target (for the table entry)
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings (including the Deployment section). A Factory Host serves it at the bare App Base Domain; a Local Factory serves it on the operator's own machine. When it is hosted on Vercel, its pages call the host's authenticated **Host API origin** and send bulk bytes directly there.
+The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings (including the Deployment section). A Factory Host serves it from Vercel at the bare App Base Domain, where its pages call the host's authenticated **Host API origin** and send bulk bytes directly there; a Local Factory serves it on the operator's own machine. The Factory Host web fallback is retired.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
@@ -74,7 +74,7 @@ _Avoid_: Preferences, Config page
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
 **Deployment Dashboard**:
-The browser interface to the Deployment Backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory. Its **Deploy Core Factory Stack** button deploys only the Core Factory Stack and refuses in preflight when Deployment Backend or Deployment Dashboard inputs changed, naming the Factory Dashboard's **Deploy Core Deployment Stack** button and the CLI fallback.
+The browser interface to the Deployment Backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory. It is hosted on Vercel at `deploy.<APPS_BASE_DOMAIN>` with no Factory Host web fallback (`modal-sandbox infra deployer` is retired and refused). Its **Deploy Core Factory Stack** button deploys only the Core Factory Stack and refuses in preflight when Deployment Backend or Deployment Dashboard inputs changed, comparing the verified Factory Backend's saved deployer Vercel release marker and naming the Factory Dashboard's **Deploy Core Deployment Stack** button and the CLI upgrade fallback.
 _Avoid_: Dashboard Deployer, deployer dashboard, staging dashboard, self-deploy UI
 
 **Factory Docs**:
@@ -110,11 +110,11 @@ The saved result of an operator-requested GitHub lookup, covering each Deploy Ki
 _Avoid_: Commit cache, Version check
 
 **Factory Host**:
-The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Live Factory, Staging Factory, Deployment Backend, Deployment Dashboard, and Hosted Apps.
+The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Live Factory, Staging Factory, Deployment Backend, and Hosted Apps; the Deployment Dashboard is hosted on Vercel and reaches Deployment Backend through the host API origin.
 _Avoid_: resources VPS server, db-host, Resource Plane VPS
 
 **Live Factory**:
-The Factory Dashboard and Factory Backend that serve the bare App Base Domain on the Factory Host. It owns host-wide background work (Quota Refresher, Google Drive backup, T3 Connect, the Factory Host T3 server) and the Deployment Backend it drives.
+The Factory Backend and host-wide background work that serve the host API/CLI routes on the Factory Host while the Vercel-hosted Factory Dashboard calls the host API. It owns host-wide background work (Quota Refresher, Google Drive backup, T3 Connect, the Factory Host T3 server) and the Deployment Backend it drives, with no host dashboard web fallback.
 _Avoid_: production factory, main factory, primary instance
 
 **Staging Factory**:

@@ -15,7 +15,6 @@ from sandbox.caddy_wildcard import (
     check_caddy_has_cloudflare_module,
     ensure_wildcard_caddy,
     extract_dashboard_upstream,
-    extract_dashboard_web_upstream,
     is_subdomain_of,
     normalize_base_domain,
     normalize_dashboard_upstream,
@@ -92,7 +91,9 @@ class TestCaddyWildcard(unittest.TestCase):
         upstream = "https://ws--sandbox-control-plane-fastapi-app.modal.run"
         rendered = render_wildcard_site("apps.example.com", dashboard_upstream=upstream)
         self.assertIn("apps.example.com, *.apps.example.com {", rendered)
-        self.assertIn("@sandbox_dashboard host apps.example.com", rendered)
+        self.assertIn("@sandbox_dashboard_cli {", rendered)
+        self.assertIn("\t\thost apps.example.com", rendered)
+        self.assertNotIn("@sandbox_dashboard host apps.example.com", rendered)
         self.assertIn(f"reverse_proxy {upstream} {{", rendered)
         self.assertIn("header_up Host {upstream_hostport}", rendered)
         self.assertIn("flush_interval -1", rendered)
@@ -119,22 +120,20 @@ class TestCaddyWildcard(unittest.TestCase):
             self.assertEqual(up_default, DEFAULT_FACTORY_BACKEND_UPSTREAM)
             self.assertIsNone(err_default)
 
-        rendered = render_wildcard_site(
-            "apps.example.com",
-            dashboard_upstream="factory-backend:8000",
-            dashboard_web_upstream="sandbox-dashboard-web:3000",
-        )
+        rendered = render_wildcard_site("apps.example.com", dashboard_upstream="factory-backend:8000")
         self.assertIn("reverse_proxy factory-backend:8000 {", rendered)
         self.assertIn(
             "path /launch /snapshot /health /api/version /api/sign-ins/sandbox/* /api/t3-usage/* /api/device-access/* /api/internal/maintenance/*",
             rendered,
         )
         self.assertNotIn("header_up Host {upstream_hostport}", rendered)
+        self.assertNotIn("sandbox-dashboard-web", rendered)
+        self.assertNotIn("@sandbox_dashboard host", rendered)
+        self.assertIn('respond "Not Found" 404', rendered)
         cli_matcher = rendered.split("@sandbox_dashboard_cli", 1)[1].split("}", 1)[0]
         self.assertIn("/api/t3-usage/*", cli_matcher)
         self.assertNotIn("/api/usage", cli_matcher)
         self.assertEqual(extract_dashboard_upstream(rendered), "factory-backend:8000")
-        self.assertEqual(extract_dashboard_web_upstream(rendered), "sandbox-dashboard-web:3000")
 
     @patch("sandbox.caddy_wildcard._ssh_run")
     def test_check_caddy_has_cloudflare_module(self, mock_ssh):
@@ -206,7 +205,6 @@ class TestCaddyWildcard(unittest.TestCase):
             code = caddy_main(["--wildcard"])
         self.assertEqual(code, 0)
         self.assertTrue(mock_setup.call_args.kwargs["wildcard"])
-        self.assertTrue(mock_setup.call_args.kwargs["apex_cli_only"])
         self.assertNotIn("dashboard_upstream", mock_setup.call_args.kwargs)
         self.assertEqual(mock_setup.call_args.kwargs["base_domain"], "apps.example.com")
         self.assertEqual(mock_setup.call_args.kwargs["cf_dns_token"], "cf-tok")
@@ -215,42 +213,49 @@ class TestCaddyWildcard(unittest.TestCase):
             caddy_main(["--dashboard"])
         self.assertEqual(ctx.exception.code, 2)
 
-    def test_render_wildcard_site_split_apex_routing_and_preservation(self):
+    def test_render_wildcard_site_has_no_host_web_fallback_and_preserves_backend_cli_route(self):
         modal_upstream = "https://ws--sandbox-control-plane-fastapi-app.modal.run"
         web_upstream = "sandbox-dashboard-web:3000"
-        rendered = render_wildcard_site(
-            "apps.example.com",
-            dashboard_upstream=modal_upstream,
-            dashboard_web_upstream=web_upstream,
-        )
+        rendered = render_wildcard_site("apps.example.com", dashboard_upstream=modal_upstream)
         self.assertIn("@sandbox_dashboard_cli {", rendered)
         self.assertIn(
             "path /launch /snapshot /health /api/version /api/sign-ins/sandbox/* /api/t3-usage/* /api/device-access/* /api/internal/maintenance/*",
             rendered,
         )
         self.assertIn(f"reverse_proxy {modal_upstream} {{", rendered)
-        self.assertIn("@sandbox_dashboard host apps.example.com", rendered)
-        self.assertIn(f"reverse_proxy {web_upstream} {{", rendered)
+        self.assertNotIn("@sandbox_dashboard host", rendered)
+        self.assertNotIn(web_upstream, rendered)
+        self.assertIn('respond "Not Found" 404', rendered)
         self.assertEqual(extract_dashboard_upstream(rendered), modal_upstream)
-        self.assertEqual(extract_dashboard_web_upstream(rendered), web_upstream)
-
-        apex_cli = render_wildcard_site(
-            "apps.example.com",
-            dashboard_upstream=modal_upstream,
-            apex_cli_only=True,
-        )
-        self.assertIn('respond "Not Found" 404', apex_cli)
-        self.assertIsNone(extract_dashboard_web_upstream(apex_cli))
-
-        legacy = render_wildcard_site("apps.example.com", dashboard_upstream=modal_upstream)
-        self.assertIsNone(extract_dashboard_web_upstream(legacy))
 
         with self.assertRaises(ValueError):
             normalize_dashboard_web_upstream("https://apps.example.com", base_domain="apps.example.com")
 
+        legacy_with_web_fallback = (
+            "apps.example.com, *.apps.example.com {\n"
+            "\t@sandbox_dashboard_cli {\n"
+            "\t\thost apps.example.com\n"
+            "\t\tpath /launch /snapshot /health /api/version\n"
+            "\t}\n"
+            "\thandle @sandbox_dashboard_cli {\n"
+            f"\t\treverse_proxy {modal_upstream} {{\n"
+            "\t\t\tflush_interval -1\n"
+            "\t\t}\n"
+            "\t}\n"
+            "\t@sandbox_dashboard host apps.example.com\n"
+            "\thandle @sandbox_dashboard {\n"
+            f"\t\treverse_proxy {web_upstream} {{\n"
+            "\t\t\tflush_interval -1\n"
+            "\t\t}\n"
+            "\t}\n"
+            "\thandle {\n"
+            '\t\trespond "Not Found" 404\n'
+            "\t}\n"
+            "}\n"
+        )
         with (
             patch("sandbox.caddy_wildcard.prepare_runtime") as mock_prep,
-            patch("sandbox.caddy_wildcard._read_remote", return_value=(True, rendered)),
+            patch("sandbox.caddy_wildcard._read_remote", return_value=(True, legacy_with_web_fallback)),
         ):
             mock_prep.return_value = type("Res", (), {"success": True, "message": "ok"})()
             ok, _ = ensure_wildcard_caddy(
@@ -259,7 +264,8 @@ class TestCaddyWildcard(unittest.TestCase):
             self.assertTrue(ok)
             written = mock_prep.call_args.kwargs["files"]["conf/sites/apps-wildcard.caddy"]
             self.assertIn(modal_upstream, written)
-            self.assertIn(web_upstream, written)
+            self.assertNotIn(web_upstream, written)
+            self.assertNotIn("@sandbox_dashboard host", written)
 
 
     def test_staging_split_route_sends_cli_paths_to_its_backend(self):

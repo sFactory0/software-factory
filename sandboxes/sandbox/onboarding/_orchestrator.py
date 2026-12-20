@@ -22,7 +22,6 @@ INSTALL_STEPS: tuple[tuple[str, str], ...] = (
     ("resources", "Deploy Resource Plane"),
     ("caddy", "Bootstrap Host Ingress Proxy wildcard"),
     ("dashboard", "Deploy Core Factory Stack"),
-    ("deployer", "Deploy Deployment Dashboard"),
 )
 GITHUB_SECRET_PATTERNS = (
     re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{10,}\b"),
@@ -67,7 +66,6 @@ def _install_commands(commit: str, draft: BootstrapDraft) -> list[tuple[str, lis
         ("resources", ["infra", "deploy", "--commit", commit]),
         ("caddy", ["infra", "caddy", "--bootstrap", "--wildcard"]),
         ("dashboard", ["infra", "dashboard", "--commit", commit]),
-        ("deployer", ["infra", "deployer", "--commit", commit]),
     ]
 
 

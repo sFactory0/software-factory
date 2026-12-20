@@ -433,3 +433,51 @@ def test_explicit_refresh_only_probes_the_requested_kind(tmp_path):
     assert refreshed["data"]["deployments"]["dashboard"]["verified"] is False
     assert len(harness.health.calls) == 1
     assert harness.health.calls[0][0].endswith("/api/status")
+
+
+def test_deploy_persists_dashboard_and_deployer_input_markers_per_kind(tmp_path):
+    harness = Harness(tmp_path, states=READY)
+    dashboard_fp = "c" * 64
+    deployer_fp = "d" * 64
+
+    first = harness.service.deploy(COMMIT, kinds=["dashboard"], input_fingerprints={"dashboard": dashboard_fp})
+    second = harness.service.deploy(OTHER, kinds=["deployer"], input_fingerprints={"deployer": deployer_fp})
+
+    assert first["data"]["input_fingerprints"] == {"dashboard": dashboard_fp}
+    assert second["data"]["input_fingerprints"] == {"dashboard": dashboard_fp, "deployer": deployer_fp}
+    refreshed = harness.service.refresh()
+    assert refreshed["data"]["input_fingerprints"] == {
+        "dashboard": dashboard_fp, "deployer": deployer_fp,
+    }
+
+
+def test_a_new_unmarked_release_clears_a_previous_selected_marker_and_invalid_markers_are_refused(tmp_path):
+    harness = Harness(tmp_path, states=READY)
+    harness.service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": "d" * 64})
+
+    replaced = harness.service.deploy(OTHER, kinds=["deployer"])
+    assert "deployer" not in replaced["data"].get("input_fingerprints", {})
+
+    with pytest.raises(VercelError) as error:
+        harness.service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"deployer": "short"})
+    assert error.value.status == 400
+    with pytest.raises(VercelError) as unknown:
+        harness.service.deploy(COMMIT, kinds=["deployer"], input_fingerprints={"wrong": "d" * 64})
+    assert unknown.value.status == 400
+
+
+def test_record_saves_supplied_input_markers(tmp_path):
+    harness = Harness(tmp_path)
+    harness.api.rows["prj-dashboard"] = [
+        {"uid": "dpl-dashboard", "url": "dashboard.vercel.app", "readyState": "READY",
+         "meta": {"factoryCommit": COMMIT}},
+    ]
+    harness.api.rows["prj-deployer"] = [
+        {"uid": "dpl-deployer", "url": "deployer.vercel.app", "readyState": "READY",
+         "meta": {"factoryCommit": COMMIT}},
+    ]
+    saved = harness.service.record(
+        COMMIT,
+        input_fingerprints={"dashboard": "c" * 64, "deployer": "d" * 64},
+    )
+    assert saved["data"]["input_fingerprints"] == {"dashboard": "c" * 64, "deployer": "d" * 64}

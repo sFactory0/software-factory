@@ -20,6 +20,7 @@ class DeploymentStackRun(BaseModel):
     host_verified: bool = False
     vercel_verified: bool = False
     release_version: str | None = None
+    deployer_input_fingerprint: str | None = None
 
 
 class DeploymentStackStatus(BaseModel):

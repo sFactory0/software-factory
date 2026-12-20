@@ -49,8 +49,9 @@ def _service(tmp_path, *, handle=None, available=True, configured=True, release=
     host = Host(handle or Handle([{"STATUS": "ready", "LABEL": "Host live", "HOST_VERIFIED": "true"}]))
     calls = {"release": []}
 
-    def default_release(commit, log):
+    def default_release(commit, log, input_fingerprints=None):
         calls["release"].append(commit)
+        calls.setdefault("markers", []).append(input_fingerprints)
         log("Vercel Deployer Dashboard verified.")
         return {"verified": True}
 
@@ -148,7 +149,7 @@ def test_vercel_failure_is_partial_and_explicit_retry_releases_only_vercel(tmp_p
         {"verified": True},
     ])
 
-    def release(_commit, _log):
+    def release(_commit, _log, input_fingerprints=None):
         outcome = next(outcomes)
         if isinstance(outcome, Exception):
             raise outcome
@@ -185,16 +186,84 @@ def test_default_vercel_release_only_targets_the_deployment_dashboard_kind():
     logs = []
 
     class FakeDashboards:
-        def deploy(self, commit, kinds=None):
-            calls.append(("deploy", commit, tuple(kinds or ())))
+        def deploy(self, commit, kinds=None, input_fingerprints=None):
+            calls.append(("deploy", commit, tuple(kinds or ()), input_fingerprints))
             return {"data": {"deployments": {"deployer": {"state": "BUILDING"}}}}
 
         def refresh(self, kinds=None):
             calls.append(("refresh", tuple(kinds or ())))
             return {"data": {"deployments": {"deployer": {"state": "READY", "verified": True}}}}
 
-    result = _default_vercel_release(lambda: FakeDashboards(), COMMIT, logs.append)
+    marker = {"deployer": "d" * 64}
+    result = _default_vercel_release(lambda: FakeDashboards(), COMMIT, logs.append, input_fingerprints=marker)
 
     assert result == {"verified": True}
-    assert calls == [("deploy", COMMIT, ("deployer",)), ("refresh", ("deployer",))]
+    assert calls == [("deploy", COMMIT, ("deployer",), marker), ("refresh", ("deployer",))]
     assert any("verified" in line for line in logs)
+
+
+def test_host_execution_marker_is_persisted_and_passed_to_the_deployer_release(tmp_path):
+    marker = "d" * 64
+    handle = Handle([{"STATUS": "ready", "LABEL": "Host live", "HOST_VERIFIED": "true"}])
+    handle.deployer_input_fingerprint = marker
+    host = Host(handle)
+    calls = []
+
+    def release(commit, log, input_fingerprints=None):
+        calls.append((commit, input_fingerprints))
+        return {"verified": True}
+
+    service = DeploymentStackService(
+        _store(tmp_path),
+        host_factory=lambda _log: host,
+        probe=lambda: {"running_backend_commit": OLD, "running_backend_fingerprint": "e" * 64,
+                       "running_dashboard_commit": OLD, "running_dashboard_fingerprint": "f" * 64},
+        resolve_main=lambda: COMMIT,
+        vercel_release=release,
+        available=lambda: True,
+        configured=lambda: True,
+        start_thread=lambda fn: fn(),
+        poll_interval=0,
+    )
+    started = service.start()
+    latest = service.status().latest_run
+
+    assert calls == [(COMMIT, {"deployer": marker})]
+    assert latest.status == "ready"
+    assert latest.deployer_input_fingerprint == marker
+
+
+def test_partial_retry_reuses_the_saved_deployer_marker(tmp_path):
+    marker = "d" * 64
+    handle = Handle([{"STATUS": "ready", "LABEL": "Host live", "HOST_VERIFIED": "true"}])
+    handle.deployer_input_fingerprint = marker
+    host = Host(handle)
+    outcomes = iter([RuntimeError("Vercel unavailable"), {"verified": True}])
+    markers = []
+
+    def release(commit, log, input_fingerprints=None):
+        markers.append(input_fingerprints)
+        outcome = next(outcomes)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    service = DeploymentStackService(
+        _store(tmp_path),
+        host_factory=lambda _log: host,
+        probe=lambda: {"running_backend_commit": OLD, "running_backend_fingerprint": "e" * 64,
+                       "running_dashboard_commit": OLD, "running_dashboard_fingerprint": "f" * 64},
+        resolve_main=lambda: COMMIT,
+        vercel_release=release,
+        available=lambda: True,
+        configured=lambda: True,
+        start_thread=lambda fn: fn(),
+        poll_interval=0,
+    )
+    started = service.start()
+    assert service.status().latest_run.status == "partial"
+    service.retry(started.run_id)
+    latest = service.status().latest_run
+
+    assert latest.status == "ready"
+    assert markers == [{"deployer": marker}, {"deployer": marker}]
