@@ -7,17 +7,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from sandbox._time import utc_now_iso
+
 TerminationReason = Literal["operator_terminated", "lifetime_reached", "unknown"]
 TerminationSource = Literal["factory", "observed"]
 
 # Modal creates and polls timestamps on different hosts; a few minutes of clock
 # skew must not turn a real lifetime expiry into Unknown.
 LIFETIME_TOLERANCE_SECS = 300
-
-
-def utc_now_iso() -> str:
-    """Returns the current UTC timestamp in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
 
 
 def parse_iso(value: str | None) -> datetime | None:

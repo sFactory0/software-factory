@@ -4,9 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel, Field
 
-
-def now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+from sandbox._time import now_iso
 
 
 def expires_at_iso(seconds: int) -> str:

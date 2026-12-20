@@ -8,6 +8,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from sandbox._time import now_iso
+
 MAX_LOGS = 4000
 RETENTION = timedelta(hours=48)
 
@@ -18,10 +20,6 @@ _SECRETS = (
     re.compile(r"(FACTORY_GITHUB_TOKEN_URL=|FACTORY_GITHUB_CAPABILITY=)[^\s]+"),
     re.compile(r"(\"credential\"\s*:\s*\")[^\"]+(\")"),
 )
-
-
-def now_iso() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def redact(text: str) -> str:

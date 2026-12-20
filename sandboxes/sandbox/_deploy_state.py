@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import base64
-from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
 
-
-def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from sandbox._time import utc_now_iso
 
 
 def clone_latest_main(dest_dir: Path, *, org_name: str, gh_token: str) -> str:

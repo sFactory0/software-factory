@@ -4,10 +4,11 @@ import logging
 import os
 import secrets
 from collections.abc import Callable, Mapping
-from datetime import datetime, timezone
 from typing import TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from sandbox._time import now_iso
 
 from ._errors import Rejected
 from ._registry import Key
@@ -17,10 +18,6 @@ CREDENTIALS_RECORD = "host_credentials"
 
 logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
-
-
-def now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 class Entry(BaseModel):
