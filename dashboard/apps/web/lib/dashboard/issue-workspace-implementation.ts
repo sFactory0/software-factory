@@ -8,6 +8,20 @@ import {
 import type { ImplementationRun, VerificationSession } from "./issue-workspace-types";
 
 export const IMPLEMENTATION_TERMINAL = new Set(TERMINAL_RUN_STATUSES);
+export const RESTARTABLE_VERIFICATION_STATES = new Set([
+  "ready",
+  "failed",
+  "needs_decision",
+  "quota_blocked",
+  "cancelled",
+]);
+
+/** A terminal verification session may request an explicit Restart. */
+export function canRestartVerification(
+  session: VerificationSession | null | undefined,
+) {
+  return Boolean(session && RESTARTABLE_VERIFICATION_STATES.has(session.state));
+}
 
 /** A model choice is ready when its model is supported and a usable Sign-in serves it (Automatic: any of the Provider's). */
 export function selectionReady(
@@ -45,8 +59,22 @@ export function orchestratorPrefill(
   return session?.model ?? null;
 }
 
-/** Backend states that accept an explicit resume request. */
+/** Backend states that accept an explicit resume or restart request. */
 export const PUBLICATION_RESUMABLE = new Set(RESUMABLE_RUN_STATUSES);
+
+export function canResumeRun(run: ImplementationRun | null | undefined) {
+  return Boolean(run && PUBLICATION_RESUMABLE.has(run.status));
+}
+
+export function canRestartRun(run: ImplementationRun | null | undefined) {
+  return Boolean(run && PUBLICATION_RESUMABLE.has(run.status));
+}
+
+export function runSurvivalLabel(value: boolean | null | undefined) {
+  if (value === true) return "survived";
+  if (value === false) return "lost";
+  return "not checked";
+}
 
 /**
  * Whether the page may offer comment-only publication recovery.

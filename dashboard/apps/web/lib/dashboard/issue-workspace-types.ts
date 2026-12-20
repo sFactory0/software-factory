@@ -193,6 +193,19 @@ export interface VerificationSession {
   pending_round?: number | null;
   pending_question_id?: string | null;
   remaining_seconds?: number | null;
+  execution_location?: "host" | "sandbox";
+  sandbox_id?: string | null;
+  sandbox_name?: string | null;
+  sandbox_profile?: string | null;
+  checkout_survived?: boolean | null;
+  conversation_survived?: boolean | null;
+  artifact_path?: string | null;
+  artifact_head?: string | null;
+  abandoned_at?: string | null;
+  restart_pending?: boolean;
+  restarted_at?: string | null;
+  previous_session_id?: string | null;
+  history_lost?: boolean;
   created_at: string;
   updated_at: string;
   claimed_at: string | null;
@@ -276,6 +289,17 @@ export interface ImplementationRun {
   base_commit?: string | null;
   branch?: string | null;
   thread_id?: string | null;
+  resume_of?: string | null;
+  restart_of?: string | null;
+  execution_location?: "host" | "sandbox";
+  sandbox_id?: string | null;
+  sandbox_name?: string | null;
+  sandbox_profile?: string | null;
+  checkout_survived?: boolean | null;
+  conversation_survived?: boolean | null;
+  artifact_path?: string | null;
+  artifact_head?: string | null;
+  abandoned_at?: string | null;
 }
 
 export interface PublicationReceipt {
@@ -315,6 +339,7 @@ export interface IssueWorkspaceState {
   session: VerificationSession | null;
   sessionLoading: boolean;
   sessionStarting: boolean;
+  sessionRestarting: boolean;
   sessionAnswering: boolean;
   sessionAsking: boolean;
   sessionError: string;
@@ -324,6 +349,8 @@ export interface IssueWorkspaceState {
   implementationError: string;
   implementationAnswering: boolean;
   resumingPublication: boolean;
+  resumingRun: boolean;
+  restartingRun: boolean;
   actionBusy: ActionName | null;
   actionError: string;
   lastAction: ReviewedActionOutcome | null;
@@ -348,6 +375,12 @@ export interface IssueWorkspace extends Observable<IssueWorkspaceState> {
     number: number,
     selection: AutomationSelection,
   ): Promise<void>;
+  /** Explicitly restart verification; preserves identity/history when host artifacts can rebuild. */
+  restartVerification(sessionId: string): Promise<void>;
+  /** Explicitly resume a resumable implementation run after artifact verification. */
+  resumeRun(runId: string): Promise<void>;
+  /** Explicitly restart an implementation run from preserved host bundle/base. */
+  restartRun(runId: string): Promise<void>;
   /** Answer every pending question in one round and continue the same session. */
   answerRound(
     sessionId: string,

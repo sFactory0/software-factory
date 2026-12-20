@@ -161,14 +161,25 @@ class FakeDocker:
 
 
 class FakeBaseline:
-    def __init__(self):
+    def __init__(self, *, restorable=True):
         self.calls = 0
+        self.restore_calls = []
+        self.restorable = restorable
 
     def prepare(self, repo, destination):
         self.calls += 1
         (destination / "src").mkdir(parents=True, exist_ok=True)
         (destination / "src" / "app.py").write_text("def app(): pass\n")
         return VerificationBaseline(commit="b" * 40, verified_at="2026-12-07T01:00:00Z")
+
+    def can_restore(self, repo, commit):
+        return self.restorable
+
+    def restore(self, repo, destination, commit):
+        self.restore_calls.append((repo, str(destination), commit))
+        (destination / "src").mkdir(parents=True, exist_ok=True)
+        (destination / "src" / "app.py").write_text("def app(): pass\n")
+        return VerificationBaseline(commit=commit, verified_at="2026-12-07T02:00:00Z")
 
 
 class FakeCredentials:

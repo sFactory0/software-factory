@@ -96,6 +96,16 @@ export interface AutomationRun {
   failed_stage?: string | null;
   verification?: Array<{ command?: string[]; exit_code?: number; source?: string }>;
   resume_of?: string | null;
+  restart_of?: string | null;
+  execution_location?: "host" | "sandbox";
+  sandbox_id?: string | null;
+  sandbox_name?: string | null;
+  sandbox_profile?: string | null;
+  checkout_survived?: boolean | null;
+  conversation_survived?: boolean | null;
+  artifact_path?: string | null;
+  artifact_head?: string | null;
+  abandoned_at?: string | null;
   issue?: { repo: string; number: number; title?: string } | null;
 }
 
@@ -159,6 +169,7 @@ export interface Automations extends Observable<AutomationState> {
   runNow(id: string): Promise<void>;
   cancel(runId: string): Promise<void>;
   resume(runId: string): Promise<void>;
+  restart(runId: string): Promise<void>;
   inspect(runId: string): Promise<void>;
   issueCredential(repositories: string[]): Promise<void>;
   revokeCredential(id: string): Promise<void>;

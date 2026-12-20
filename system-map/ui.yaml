@@ -201,8 +201,8 @@ entries:
     docs:
       - "docs/guides/issue-workspace.md"
       - "dashboard/README.md"
-    adrs: ["0170", "0176"]
-    terms: ["Issue Workspace", "Review issue", "Issue Verification Session", "Verification Round", "Implementation Authorization", "Reviewed Proposal"]
+    adrs: ["0170", "0176", "0224"]
+    terms: ["Issue Workspace", "Review issue", "Issue Verification Session", "Verification Round", "Implementation Authorization", "Reviewed Proposal", "Automation Run Recovery"]
     related: ["ui-issue-workspace-components", "ui-factory-automations-pages"]
 
   - id: ui-factory-settings-page
@@ -426,7 +426,7 @@ entries:
   - id: ui-issue-workspace-components
     name: Issue Workspace components
     kind: component-family
-    summary: "The panels of the Issue Workspace page: its page body, verification panel and rounds, implementation panel and reviewed actions."
+    summary: "The panels of the Issue Workspace page: its page body, verification panel and rounds, implementation panel, reviewed actions, and survival/recovery controls."
     code:
       - "dashboard/apps/web/components/issue-workspace-page.tsx"
       - "dashboard/apps/web/components/issue-verification-panel.tsx"
@@ -435,8 +435,8 @@ entries:
       - "dashboard/apps/web/components/issue-reviewed-actions.tsx"
     docs:
       - "docs/guides/issue-workspace.md"
-    adrs: ["0170", "0176"]
-    terms: ["Issue Workspace", "Review issue", "Issue Verification Session", "Verification Round", "Reviewed Proposal", "Implementation Authorization"]
+    adrs: ["0170", "0176", "0224"]
+    terms: ["Issue Workspace", "Review issue", "Issue Verification Session", "Verification Round", "Reviewed Proposal", "Implementation Authorization", "Automation Run Recovery"]
     related: ["ui-factory-issue-workspace-page"]
 
   - id: ui-builder-components

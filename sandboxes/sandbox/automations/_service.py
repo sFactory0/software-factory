@@ -21,7 +21,7 @@ from ._models import (
     repository_settings_from_task,
     resolve_catalog_repository,
 )
-from ._resume import resume_run
+from ._resume import restart_run, resume_run
 from ._scheduler import AUTOMATION_TIMEZONE, next_run_at
 from ._selection import (
     MISSING,
@@ -71,6 +71,8 @@ class AutomationService:
         sign_in_ready: Callable[[str, str], bool] | None = None,
         model_catalog: Callable[[], list[dict]] | None = None,
         github=None,
+        recovery_verifier=None,
+        sandbox_verifier=None,
     ):
         self.store, self.repo_catalog, self.allowed_org = (
             store,
@@ -84,6 +86,8 @@ class AutomationService:
         )
         self.model_catalog = model_catalog
         self.github = github
+        self.recovery_verifier = recovery_verifier
+        self.sandbox_verifier = sandbox_verifier
 
     def catalog_repository(self, raw: str) -> tuple[str, str]:
         return resolve_catalog_repository(
@@ -370,6 +374,9 @@ class AutomationService:
 
     def resume(self, run_id: str) -> Run:
         return resume_run(self, run_id)
+
+    def restart(self, run_id: str) -> Run:
+        return restart_run(self, run_id)
 
     def get_run(self, run_id: str) -> Run:
         return self._run(run_id)

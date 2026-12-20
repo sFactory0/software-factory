@@ -63,6 +63,13 @@ export default function AutomationRunsPage() {
                       {run.finished_at ? ` · finished ${run.finished_at}` : ""}
                     </p>
                     {run.error && <p className="mt-1 text-sm text-error">{run.error}</p>}
+                    {(run.checkout_survived != null || run.conversation_survived != null) && (
+                      <p className="mt-1 text-xs text-muted">
+                        Checkout: {run.checkout_survived === true ? "survived" : run.checkout_survived === false ? "lost" : "not checked"}
+                        {" · "}T3 conversation: {run.conversation_survived === true ? "survived" : run.conversation_survived === false ? "lost" : "not checked"}
+                      </p>
+                    )}
+                    {run.artifact_path && <p className="mt-1 break-all text-xs text-muted">Preserved host bundle: <code className="font-mono">{run.artifact_path}</code></p>}
                     {run.summary && <p className="mt-1 text-sm">{run.summary}</p>}
                   </div>
                   <div className="flex flex-wrap gap-3 text-sm">

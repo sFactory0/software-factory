@@ -269,6 +269,7 @@ export function createAutomations(deps: AutomationDeps = {}, initial: Partial<Au
     runNow: (id) => mutate(`/api/automations/${encodeURIComponent(id)}/run`, undefined, "POST", "Automation run queued."),
     cancel: (runId) => mutate(`/api/automation-runs/${encodeURIComponent(runId)}/cancel`, undefined, "POST", "Run cancellation requested."),
     resume: (runId) => mutate(`/api/automation-runs/${encodeURIComponent(runId)}/resume`, undefined, "POST", "Run resume queued."),
+    restart: (runId) => mutate(`/api/automation-runs/${encodeURIComponent(runId)}/restart`, undefined, "POST", "Run restart queued."),
     inspect: detail,
     async issueCredential(repositories) {
       if (busy) return;

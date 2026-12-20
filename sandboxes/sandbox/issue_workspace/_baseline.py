@@ -109,6 +109,53 @@ class GitBaseline:
             verified_at=_now_iso(),
         )
 
+    def can_restore(self, repo: str, commit: str) -> bool:
+        """Whether the host baseline cache can rebuild exactly this recorded commit."""
+        if not isinstance(commit, str) or not _SHA.fullmatch(commit):
+            return False
+        try:
+            repo = _safe_repo(repo)
+        except PreparationError:
+            return False
+        owner, name = repo.split("/", 1)
+        cache = self.root_dir / "issue-workspace" / "repositories" / owner / f"{name}.git"
+        if cache.is_symlink() or not cache.is_dir():
+            return False
+        with tempfile.TemporaryDirectory(prefix="factory-baseline-check-") as home:
+            env = self._env(Path(home), None)
+            try:
+                self._run(["cat-file", "-e", f"{commit}^{{commit}}"], env, cwd=cache)
+            except PreparationError:
+                return False
+        return True
+
+    def restore(self, repo: str, destination: str | Path, commit: str) -> VerificationBaseline:
+        """Recreate one checkout at the exact recorded baseline commit from the host cache."""
+        repo = _safe_repo(repo)
+        if not self.can_restore(repo, commit):
+            raise PreparationError(
+                "The recorded main baseline cannot be rebuilt from host artifacts"
+            )
+        dest = Path(destination)
+        if dest.is_symlink():
+            raise PreparationError("The verification checkout path is unsafe")
+        dest.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if any(dest.iterdir()):
+            raise PreparationError("The verification checkout destination must be empty")
+        owner, name = repo.split("/", 1)
+        cache = self.root_dir / "issue-workspace" / "repositories" / owner / f"{name}.git"
+        with tempfile.TemporaryDirectory(prefix="factory-baseline-") as home:
+            env = self._env(Path(home), None)
+            try:
+                self._checkout(cache, dest, commit, env)
+            except (OSError, subprocess.SubprocessError, PreparationError):
+                raise PreparationError(
+                    "The recorded main baseline could not be checked out from host artifacts"
+                ) from None
+        return VerificationBaseline(
+            ref="refs/heads/main", commit=commit, verified_at=_now_iso()
+        )
+
     def _cache(self, repo: str) -> Path:
         owner, name = repo.split("/", 1)
         root = self.root_dir / "issue-workspace" / "repositories"

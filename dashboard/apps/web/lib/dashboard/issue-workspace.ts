@@ -44,6 +44,7 @@ export function createIssueWorkspace(
     session: null,
     sessionLoading: false,
     sessionStarting: false,
+    sessionRestarting: false,
     sessionAnswering: false,
     sessionAsking: false,
     sessionError: "",
@@ -53,6 +54,8 @@ export function createIssueWorkspace(
     implementationError: "",
     implementationAnswering: false,
     resumingPublication: false,
+    resumingRun: false,
+    restartingRun: false,
     actionBusy: null,
     actionError: "",
     lastAction: null,
@@ -147,6 +150,46 @@ export function createIssueWorkspace(
     }
   }
 
+  async function runRecoveryAction(runId: string, action: "resume" | "restart") {
+    if (!runId) return;
+    const state = store.snapshot();
+    if (state.resumingRun || state.restartingRun) return;
+    const own = sessionGeneration;
+    store.set({
+      ...(action === "resume" ? { resumingRun: true } : { restartingRun: true }),
+      implementationError: "",
+      progressError: "",
+    });
+    try {
+      await json(
+        `/api/automation-runs/${encodeURIComponent(runId)}/${action}`,
+        { method: "POST" },
+      );
+      if (own !== sessionGeneration) return;
+      await pollSession();
+      if (own === sessionGeneration) {
+        store.set(
+          action === "resume"
+            ? { resumingRun: false }
+            : { restartingRun: false },
+        );
+      }
+    } catch (error) {
+      if (own !== sessionGeneration) return;
+      try {
+        await pollSession();
+      } catch {
+        // Keep the operator-visible action error even if progress cannot refresh.
+      }
+      store.set({
+        ...(action === "resume"
+          ? { resumingRun: false }
+          : { restartingRun: false }),
+        implementationError: message(error),
+      });
+    }
+  }
+
   async function read(
     repo: string,
     number: number,
@@ -211,6 +254,9 @@ export function createIssueWorkspace(
           implementationError: "",
           implementationAnswering: false,
           resumingPublication: false,
+          resumingRun: false,
+          restartingRun: false,
+          sessionRestarting: false,
           sessionAnswering: false,
           sessionAsking: false,
           actionBusy: null,
@@ -239,6 +285,9 @@ export function createIssueWorkspace(
           implementationError: "",
           implementationAnswering: false,
           resumingPublication: false,
+          resumingRun: false,
+          restartingRun: false,
+          sessionRestarting: false,
           sessionLoading: false,
           sessionAnswering: false,
           sessionAsking: false,
@@ -323,6 +372,45 @@ export function createIssueWorkspace(
           store.set({ sessionStarting: false, sessionError: message(error) });
         }
       }
+    },
+    async restartVerification(sessionId) {
+      if (!sessionId || store.snapshot().sessionRestarting) return;
+      const own = ++sessionGeneration;
+      stopPolling();
+      store.set({
+        sessionRestarting: true,
+        sessionError: "",
+        implementationError: "",
+      });
+      try {
+        const session = await json<VerificationSession>(
+          `/api/issue-workspace/sessions/${encodeURIComponent(sessionId)}/restart`,
+          { method: "POST" },
+        );
+        if (own !== sessionGeneration) return;
+        store.set({
+          session,
+          sessionRestarting: false,
+          progress: null,
+          progressError: "",
+          implementationError: "",
+        });
+        if (isVerificationPolling(session)) startPolling();
+        else stopPolling();
+      } catch (error) {
+        if (own === sessionGeneration) {
+          store.set({
+            sessionRestarting: false,
+            sessionError: message(error),
+          });
+        }
+      }
+    },
+    async resumeRun(runId) {
+      await runRecoveryAction(runId, "resume");
+    },
+    async restartRun(runId) {
+      await runRecoveryAction(runId, "restart");
     },
     async answerRound(sessionId, round, answers: AnswerInput[]) {
       if (store.snapshot().sessionAnswering) return;

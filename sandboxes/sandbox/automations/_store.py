@@ -65,11 +65,11 @@ class AutomationStore:
         return Run.model_validate_json(row[0]) if row else None
 
     @staticmethod
-    def _inherited_publication(c, resume_of: str | None) -> str | None:
-        """Carry one publication identity through a chain of resume runs."""
-        if not resume_of:
+    def _inherited_publication(c, link: str | None) -> str | None:
+        """Carry one publication identity through a chain of resume or restart runs."""
+        if not link:
             return None
-        row = c.execute("SELECT data FROM automation_runs WHERE id=?", (resume_of,)).fetchone()
+        row = c.execute("SELECT data FROM automation_runs WHERE id=?", (link,)).fetchone()
         if not row:
             return None
         target = Run.model_validate_json(row[0])
@@ -138,7 +138,8 @@ class AutomationStore:
         return None, None
 
     def claim_issue_run(self, task: Task, issue: IssueSnapshot, *, source: str = "manual",
-                        resume_of: str | None = None, orchestrator=None,
+                        resume_of: str | None = None, restart_of: str | None = None,
+                        base_commit: str | None = None, orchestrator=None,
                         subagent=None, source_session_id: str | None = None,
                         issue_authorized: bool = False,
                         verification_context: dict | None = None,
@@ -160,9 +161,10 @@ class AutomationStore:
             subagent = task.subagent if subagent is None else subagent
             snapshot = task.model_copy(update={"orchestrator": orchestrator, "subagent": subagent})
             run_id = uuid.uuid4().hex
-            publication_id = publication_id or self._inherited_publication(c, resume_of) or run_id
+            publication_id = publication_id or self._inherited_publication(c, resume_of or restart_of) or run_id
             run = Run(id=run_id, task_id=task.id, task_revision=task.revision,
-                      source=source, resume_of=resume_of, issue=issue,
+                      source=source, resume_of=resume_of, restart_of=restart_of,
+                      base_commit=base_commit, issue=issue,
                       source_session_id=source_session_id,
                       issue_authorized=issue_authorized,
                       verification_context=verification_context,
@@ -221,16 +223,17 @@ class AutomationStore:
             return saved
 
     def create_run(self, task: Task, source: str, *, scheduled_at: str | None = None, resume_of: str | None = None,
+                   restart_of: str | None = None, base_commit: str | None = None,
                    orchestrator=None, subagent=None, publication_id: str | None = None) -> Run:
         orchestrator = task.orchestrator if orchestrator is None else orchestrator
         subagent = task.subagent if subagent is None else subagent
         snapshot = task.model_copy(update={"orchestrator": orchestrator, "subagent": subagent})
         with self._tx() as c:
             run_id = uuid.uuid4().hex
-            publication_id = publication_id or self._inherited_publication(c, resume_of) or run_id
+            publication_id = publication_id or self._inherited_publication(c, resume_of or restart_of) or run_id
             run = Run(id=run_id, task_id=task.id, task_revision=task.revision, source=source,
-                      scheduled_at=scheduled_at, resume_of=resume_of,
-                      publication_id=publication_id,
+                      scheduled_at=scheduled_at, resume_of=resume_of, restart_of=restart_of,
+                      base_commit=base_commit, publication_id=publication_id,
                       orchestrator=orchestrator, subagent=subagent)
             c.execute("INSERT INTO automation_runs VALUES(?,?,?,?,?,?)", (run.id, run.task_id, run.status, run.scheduled_at, run.model_dump_json(), snapshot.model_dump_json()))
         return run

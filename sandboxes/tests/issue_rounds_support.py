@@ -95,7 +95,7 @@ def handler_for():
     return handler, calls
 
 
-def service_for(tmp_path, handler):
+def service_for(tmp_path, handler, *, baseline_factory=None):
     automations = AutomationStore(tmp_path / "factory.db")
     store = IssueWorkspaceStore(
         tmp_path / "factory.db", automations=automations, clock=lambda: NOW.timestamp()
@@ -113,6 +113,7 @@ def service_for(tmp_path, handler):
         store=store,
         model_catalog=lambda: MODELS,
         sign_in_ready=lambda provider, sign_in: sign_in in {"sign-in-1", "sign-in-2"},
+        baseline_factory=baseline_factory,
     )
     return service, store
 

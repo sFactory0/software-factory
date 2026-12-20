@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
 
 from sandbox.automations._github import AutomationGitHub
 from sandbox.automations._store import AutomationConflict
 from sandbox.automations._models import issue_page_run, now_iso
-from sandbox.providers import titles
+from sandbox.automations._recovery import inspection_updates, resume_unavailable_message
 from ._authority import delegate_target, role_selection_stop, shell_subagent_issue
 from ._credentials import OrchestrationSpecUnavailable, RuntimeCredentials
 from ._run_leases import SignInWait, required_waits
@@ -20,7 +19,9 @@ from ._orchestration import capture_and_persist, handle_terminal
 from ._interaction import dispatch_pending_answer, pause_run, pending_questions
 from ._publication import verify_and_publish
 from ._reconcile import reconcile_original
+from ._restart import restart_checkout, verify_resume_source
 from ._sink import RunSinkMixin
+from ._support import RuntimeSupportMixin, _Stopped
 from ._state import (
     build_prompt,
     copy_resume,
@@ -32,17 +33,12 @@ from ._state import (
 )
 
 
-class _Stopped(RuntimeError):
-    def __init__(self, status: str, detail: str):
-        self.status, self.detail = status, detail
-
-
 class _AwaitingInput(RuntimeError):
     def __init__(self, questions):
         self.questions = questions
 
 
-class RuntimeExecutor(RunSinkMixin):
+class RuntimeExecutor(RuntimeSupportMixin, RunSinkMixin):
     """Run task-scoped T3 work and publish only independently verified changes.
 
     Factories and clock functions are injectable to keep orchestration tests offline.
@@ -51,11 +47,13 @@ class RuntimeExecutor(RunSinkMixin):
     def __init__(self, factory_store, automation_store, *, docker_factory=RunContainer,
                  github_factory=AutomationGitHub, credentials_factory=RuntimeCredentials,
                  checker_factory=ImageChecker, clock=time.time, sleep=time.sleep,
-                 poll_seconds=1):
+                 poll_seconds=1, sandbox_verifier=None, sandbox_checkout_restorer=None):
         self.factory_store, self.store = factory_store, automation_store
         self.docker_factory, self.github_factory = docker_factory, github_factory
         self.credentials_factory, self.checker_factory = credentials_factory, checker_factory
         self.clock, self.sleep, self.poll_seconds = clock, sleep, poll_seconds
+        self.sandbox_verifier = sandbox_verifier
+        self.sandbox_checkout_restorer = sandbox_checkout_restorer
 
     def check(self, task):
         return self.checker_factory(self.factory_store.root_dir).check(task)
@@ -76,8 +74,8 @@ class RuntimeExecutor(RunSinkMixin):
             self._check(run, fence)
             if not task.readiness.ready or not task.image_digest:
                 return self._finish(run, fence, "failed", error="Task revision has no verified runtime image")
-            # A resumed uncertain publication is resolved under its original receipt and identity.
-            if run.resume_of or recovering:
+            # A resumed or restarted uncertain publication is reconciled under its original receipt and identity.
+            if run.resume_of or getattr(run, "restart_of", None) or recovering:
                 reconciled = reconcile_original(self, run, fence)
                 if reconciled is not None:
                     return reconciled
@@ -114,18 +112,47 @@ class RuntimeExecutor(RunSinkMixin):
                     return self._finish(run, fence, "interrupted", error="Saved runtime identity is incomplete")
             else:
                 if run.resume_of:
+                    inspection = verify_resume_source(self, run)
+                    if not inspection.resumable:
+                        return self._finish(
+                            run, fence, "interrupted",
+                            error=resume_unavailable_message(inspection),
+                            abandoned_at=now_iso(),
+                            **inspection_updates(inspection),
+                        )
                     try:
                         self._quiesce_original(task, run)
                     except SignInWait as wait:
                         return self._waiting(run, fence, wait.provider)
-                copy_resume(self.factory_store.root_dir, run, container)
-            if not recovering and not run.resume_of:
-                base = github.prepare_checkout(task, container.workspace, task.branch)
-                self._check(run, fence)
-            elif not recovering:
-                base = self._load_meta(container).get("base_commit") or run.base_commit
-                if not base:
-                    return self._finish(run, fence, "interrupted", error="Saved workspace has no base commit")
+                restart_facts = None
+                if getattr(run, "restart_of", None):
+                    base, restart_facts, restart_source, restart_head = restart_checkout(
+                        self, task, github, container, run
+                    )
+                    self._persist(run, fence, **restart_facts)
+                    self.log(
+                        run, fence,
+                        f"Restart rebuilt the checkout from the preserved host {restart_source} at {restart_head}",
+                    )
+                    if restart_source == "base":
+                        self.log(
+                            run, fence,
+                            "No preserved committed bundle was available; restart rebuilt only the recorded base commit",
+                        )
+                elif run.resume_of:
+                    try:
+                        copy_resume(self.factory_store.root_dir, run, container)
+                    except ValueError as exc:
+                        return self._finish(
+                            run, fence, "interrupted",
+                            error=f"Resume is unavailable: {exc}. Use Restart to rebuild the checkout from the preserved host bundle or recorded base; no continuation was claimed.",
+                        )
+                    base = self._load_meta(container).get("base_commit") or run.base_commit
+                    if not base:
+                        return self._finish(run, fence, "interrupted", error="Saved workspace has no base commit")
+                else:
+                    base = github.prepare_checkout(task, container.workspace, task.branch)
+                    self._check(run, fence)
             eligible = [run.issue.model_dump()] if run.issue else None
             stage_task_inputs(task, container, eligible_issues=eligible)
             meta = self._load_meta(container)
@@ -175,7 +202,7 @@ class RuntimeExecutor(RunSinkMixin):
                 self._persist(run, fence, container_id=container_id)
                 wait_t3_ready(container, lambda: self._check(run, fence), lambda: self._remaining(run), self.sleep)
                 if not recovering:
-                    prepare_branch(container, self._branch(run), base if not run.resume_of else "HEAD")
+                    prepare_branch(container, self._branch(run), "HEAD" if (run.resume_of or getattr(run, "restart_of", None)) else base)
                 project = ensure_project(container)
                 self._save_meta(container, {**meta, "project_id": project})
             return self._attempts(task, run, fence, container, credentials, project, github, base, recovering)
@@ -427,61 +454,3 @@ class RuntimeExecutor(RunSinkMixin):
 
     def _record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection=None):
         record_attempt(self, run, fence, container, attempts, index, outcome, t3_run, selection)
-
-    def _quiesce_original(self, task, run):
-        original = self.docker_factory(self.factory_store.root_dir, run.resume_of)
-        original.stop()
-        if original.state.is_dir():
-            original_run = self.store.get_run(run.resume_of)
-            with self.credentials_factory(self.factory_store, task, run.resume_of,
-                                          original.state, self._remaining(run),
-                                          run=original_run, recovering=True) as credentials:
-                credentials.settle()
-
-    def _check(self, run, fence):
-        current = self.store.get_run(run.id)
-        if current is None:
-            raise _Stopped("interrupted", "Run record disappeared")
-        if current.status in {"cancel_requested", "cancelled"}:
-            raise _Stopped("cancelled", "Run was cancelled")
-        if self.clock() >= self._deadline(run):
-            raise _Stopped("timed_out", "Automation run deadline expired")
-        # A no-op fenced update is an authoritative lease check before each side effect.
-        self.store.update_run(run.id, fence=fence)
-
-    def _persist(self, run, fence, **updates):
-        if "status" in updates:
-            current = self.store.get_run(run.id)
-            updates["logs"] = [*getattr(current, "logs", []), f"{now_iso()} Run {updates['status']}"][-200:]
-        self.store.update_run(run.id, fence=fence, **updates)
-
-    def _finish(self, run, fence, status, **updates):
-        self._persist(run, fence, status=status, finished_at=now_iso(), **updates)
-        return {"status": status, "finished_at": now_iso(), **updates}
-
-    def _waiting(self, run, fence, provider):
-        """Keep the run queued with its reason; the worker retries it after a short delay."""
-        text = f"Waiting for an eligible {titles()[provider]} Sign-in"
-        current = self.store.get_run(run.id)
-        if current is None or current.summary != text:
-            self.log(run, fence, text)
-        return {"status": "queued", "summary": text}
-
-    def _remaining(self, run):
-        return max(1, int(self._deadline(run) - self.clock()))
-
-    @staticmethod
-    def _deadline(run):
-        return datetime.fromisoformat(run.deadline_at).timestamp() if run.deadline_at else float("inf")
-
-    @staticmethod
-    def _argv(value):
-        return isinstance(value, list) and bool(value) and all(isinstance(x, str) and x and "\x00" not in x for x in value)
-
-    @staticmethod
-    def _branch(run):
-        return f"factory/automation-{run.publication_id or run.id}"
-
-    _request_id = staticmethod(request_id)
-    _load_meta = staticmethod(load_meta)
-    _save_meta = staticmethod(save_meta)

@@ -244,6 +244,12 @@ export default function AutomationsPage() {
                 <button className="min-w-0 flex-1 text-left" onClick={() => void auto.inspect(r.id)}>
                   <span className="font-medium">{r.status}</span> · {r.source} · revision {r.task_revision}
                   <span className="block text-xs text-muted">{r.started_at ?? r.scheduled_at ?? "Not started"}{r.deadline_at ? ` · deadline ${r.deadline_at}` : ""}</span>
+                  {(r.checkout_survived != null || r.conversation_survived != null) && (
+                    <span className="block text-xs text-muted">
+                      Checkout: {r.checkout_survived === true ? "survived" : r.checkout_survived === false ? "lost" : "not checked"}
+                      {" · "}T3 conversation: {r.conversation_survived === true ? "survived" : r.conversation_survived === false ? "lost" : "not checked"}
+                    </span>
+                  )}
                 </button>
                 <a className="text-sm text-primary-active underline" href={`/automations/runs/${r.id}`}>Run canvas ↗</a>
                 {r.pr_url && <a className="text-sm text-primary-active underline" href={r.pr_url} target="_blank" rel="noreferrer">Pull request ↗</a>}
@@ -256,9 +262,17 @@ export default function AutomationsPage() {
               <div className="flex gap-2">
                 {CANCELLABLE_RUN_STATUSES.includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.cancel(auto.selectedRun!.id)}>Cancel</button>}
                 {RESUMABLE_RUN_STATUSES.includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.resume(auto.selectedRun!.id)}>Resume</button>}
+                {RESUMABLE_RUN_STATUSES.includes(auto.selectedRun.status) && <button className={button} disabled={auto.busy} onClick={() => void auto.restart(auto.selectedRun!.id)}>Restart</button>}
               </div>
             </div>
             <p className="text-sm">{auto.selectedRun.summary || auto.selectedRun.error || "No run summary yet."}</p>
+            {(auto.selectedRun.checkout_survived != null || auto.selectedRun.conversation_survived != null) && <p role="status" aria-label="Run survival" className="text-xs text-muted">
+              Checkout: {auto.selectedRun.checkout_survived === true ? "survived" : auto.selectedRun.checkout_survived === false ? "lost" : "not checked"}
+              {" · "}T3 conversation: {auto.selectedRun.conversation_survived === true ? "survived" : auto.selectedRun.conversation_survived === false ? "lost" : "not checked"}
+            </p>}
+            {auto.selectedRun.artifact_path && <p className="break-all text-xs text-muted">Preserved host bundle: <code className="font-mono">{auto.selectedRun.artifact_path}</code></p>}
+            {auto.selectedRun.abandoned_at && <p className="text-xs text-muted">Automation-owned runtime resources were marked abandoned; host artifacts were retained.</p>}
+            {auto.selectedRun.artifact_path && <p className="text-xs text-muted">Restart rebuilds the checkout from this preserved host bundle (or the recorded base) while preserving publication identity and receipts.</p>}
             {auto.selectedRun.status === "awaiting_input" && inbox.error && <p role="alert" className="text-sm text-error">{inbox.error}</p>}
             {auto.selectedRun.status === "awaiting_input" && <AutomationRunDetails
               run={auto.selectedRun as AutomationRunDetail} busy={inbox.answerBusy}

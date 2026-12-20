@@ -62,7 +62,7 @@ def dispatch(container, run, index, project, branch, selection, prompt, save):
     thread_id = request_id(run.id, 0, "thread")
     message_id = request_id(run.id, index, "message")
     # Save intent before the command. A restarted worker can safely repeat these IDs.
-    save(container, {"thread_id": thread_id, "pending_index": index, "pending_message": message_id})
+    save(container, {"thread_id": thread_id, "pending_index": index, "pending_message": message_id, "thread_verified": False})
     container.control(rpc="orchestration.dispatchCommand", payload={
         "type": "thread.create", "commandId": request_id(run.id, 0, "create"),
         "threadId": thread_id, "projectId": project,
@@ -83,7 +83,7 @@ def dispatch(container, run, index, project, branch, selection, prompt, save):
     rows = [row for row in projection.get("runs", []) if row.get("userMessageId") == message_id]
     if len(rows) != 1:
         raise RuntimeProtocolError("T3 dispatch could not be reconciled to its message")
-    save(container, {"pending_message": None, "active_run_id": rows[0]["id"], "active_index": index})
+    save(container, {"pending_message": None, "active_run_id": rows[0]["id"], "active_index": index, "thread_verified": True})
     return thread_id, rows[0]["id"]
 
 
@@ -107,5 +107,5 @@ def continue_thread(container, thread_id, message_id, selection, prompt, save):
     rows = [row for row in projection.get("runs", []) if row.get("userMessageId") == message_id]
     if len(rows) != 1:
         raise RuntimeProtocolError("T3 continuation could not be reconciled to its message")
-    save(container, {"pending_message": None, "active_run_id": rows[0]["id"]})
+    save(container, {"pending_message": None, "active_run_id": rows[0]["id"], "thread_verified": True})
     return rows[0]["id"]
