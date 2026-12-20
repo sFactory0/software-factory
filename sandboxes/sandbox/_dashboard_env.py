@@ -81,6 +81,13 @@ STAGING_TARGET = VpsWebStackTarget(
 )
 
 
+def emit_log(msg: str, *, err: bool = False, log_cb: Callable[[str], None] | None = None) -> None:
+    """Record a deployment message with the optional logger, then print it to stdout or stderr."""
+    if log_cb:
+        log_cb(msg)
+    print(msg, file=sys.stderr if err else sys.stdout)
+
+
 def _sync_dir_to_vps(
     config: VpsSshConfig,
     source_dir: Path,

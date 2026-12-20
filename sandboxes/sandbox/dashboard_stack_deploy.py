@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 import shlex
 import subprocess
-import sys
 from typing import Callable
 
 from sandbox._dashboard_env import (
@@ -20,6 +20,7 @@ from sandbox._dashboard_env import (
     _sync_dir_to_vps,
     build_factory_backend_remote_env,
     build_staging_remote_env,
+    emit_log,
     find_compose_source_dir as _find_compose_source_dir,
     resolve_stack_images,
     sync_backend_sources_to_vps,
@@ -164,10 +165,7 @@ def deploy_vps_nextjs_stack(
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
     """Shared orchestration for syncing, GHCR pull or --local-build, env sync, and Caddy convergence."""
-    def _emit(msg: str, *, err: bool = False) -> None:
-        if log_cb:
-            log_cb(msg)
-        print(msg, file=sys.stderr if err else sys.stdout)
+    _emit = partial(emit_log, log_cb=log_cb)
 
     target_cfg = VpsSshConfig(
         host=vps_config.host,
