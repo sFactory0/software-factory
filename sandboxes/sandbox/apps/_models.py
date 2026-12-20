@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field, model_validator
+
+from sandbox._time import utc_now_iso
 
 from ._prompts import (  # noqa: F401
     AppTemplateKind,
@@ -49,12 +50,6 @@ LaunchStatus = Literal[
 ]
 
 RESUMABLE_STEPS: tuple[LaunchStatus, ...] = cast(tuple[LaunchStatus, ...], resumable_statuses())
-
-
-def utc_now_iso() -> str:
-    """Returns the current UTC timestamp in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
-
 
 
 class ModelOption(BaseModel):

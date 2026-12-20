@@ -1,13 +1,10 @@
 """Durable private records and redacted public views for T3 Connect."""
 
-from datetime import datetime, timezone
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
-def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from sandbox._time import utc_now_iso as now_iso
 
 
 class DeviceAttempt(BaseModel):

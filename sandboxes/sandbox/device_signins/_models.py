@@ -1,13 +1,10 @@
 """Private device state and strict public projections."""
 
-from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-
-def now_iso() -> str:
-    return datetime.now(UTC).isoformat()
+from sandbox._time import utc_now_iso as now_iso
 
 
 class DeviceRecord(BaseModel):

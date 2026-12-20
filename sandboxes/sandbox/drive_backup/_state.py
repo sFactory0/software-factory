@@ -8,17 +8,10 @@ from typing import TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
+from sandbox._time import now_iso
+
 RECORD_NAME = "drive_backup"
 _T = TypeVar("_T")
-
-
-def now_iso() -> str:
-    return (
-        datetime.now(UTC)
-        .replace(microsecond=0)
-        .isoformat()
-        .replace("+00:00", "Z")
-    )
 
 
 def parse_iso(value: str | None) -> datetime | None:
