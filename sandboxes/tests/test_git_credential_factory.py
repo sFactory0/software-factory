@@ -62,6 +62,25 @@ def test_a_failure_never_prints_the_capability_or_a_token(monkeypatch, capsys):
     assert "Factory could not issue GitHub access" in captured.err
 
 
+def test_a_permission_failure_detail_reaches_git_without_leaking_secrets(monkeypatch, capsys):
+    import urllib.error
+
+    url = "https://factory.example.com/api/device-access/github-token"
+    monkeypatch.setenv("FACTORY_GITHUB_TOKEN_URL", url)
+    monkeypatch.setenv("FACTORY_GITHUB_CAPABILITY", "a.super-secret")
+    detail = "The GitHub App installation is missing required permissions: Actions (write)."
+    rejected = urllib.error.HTTPError(
+        url, 409, "Conflict", None, io.BytesIO(json.dumps({"detail": detail}).encode("utf-8"))
+    )
+    with patch("urllib.request.urlopen", side_effect=rejected):
+        assert _helper().main(["git-credential-factory", "get"]) == 1
+    captured = capsys.readouterr()
+    assert "Actions (write)" in captured.err
+    assert captured.out == ""
+    assert "super-secret" not in captured.err + captured.out
+    assert "ghs_" not in captured.out
+
+
 @pytest.mark.parametrize("operation", ["store", "erase"])
 def test_git_only_asks_for_credentials_on_get(monkeypatch, capsys, operation):
     monkeypatch.setenv("FACTORY_GITHUB_TOKEN_URL", "https://factory.example.com/x")

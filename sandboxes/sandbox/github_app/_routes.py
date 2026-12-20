@@ -10,11 +10,12 @@ from pydantic import BaseModel
 
 from ._client import GitHubAppError
 from ._connection_store import default_connection_store
-from ._launch import exchange, issue_for_launch, revoke_launch
+from ._launch import CapabilityError, exchange, issue_for_launch, revoke_launch
 from ._runtime import (
     complete_install_callback,
     complete_manifest_callback,
     connection_status,
+    launch_connection_error,
     remove_connection,
     save_app_credentials,
     start_manifest_flow,
@@ -185,6 +186,9 @@ def create_launch_credential(body: LaunchCredentialBody, response: Response) -> 
     """Issue a capability URL for a CLI launch that cannot reach the store directly."""
     _no_cache(response)
     try:
+        problem = launch_connection_error()
+        if problem:
+            raise GitHubAppError(problem, status=409)
         env = issue_for_launch(body.repository, body.sandbox_id, backend=body.backend)
     except GitHubAppError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
@@ -213,11 +217,13 @@ def github_token(body: GitHubTokenBody, response: Response) -> dict:
     _no_cache(response)
     try:
         token, expires_at = exchange(body.credential)
+    except CapabilityError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc), headers=_NO_STORE) from None
     except GitHubAppError as exc:
         code = (
-            status.HTTP_503_SERVICE_UNAVAILABLE
-            if exc.status is None or exc.status >= 500 or exc.status == 409
-            else status.HTTP_401_UNAUTHORIZED
+            status.HTTP_409_CONFLICT
+            if exc.status in (409, 422)
+            else status.HTTP_503_SERVICE_UNAVAILABLE
         )
         raise HTTPException(code, str(exc), headers=_NO_STORE) from None
     return {"token": token, "expires_at": expires_at}

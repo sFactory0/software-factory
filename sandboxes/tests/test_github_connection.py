@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from sandbox.apps._store import FactoryStateStore, get_default_store, set_default_store
 from sandbox.factory_db import FactoryDatabase
-from sandbox.github_app import _client, _connection_store, _flows, _runtime, _routes
+from sandbox.github_app import _client, _connection_store, _flows, _launch, _runtime, _routes
 from sandbox.github_app._client import (
     GitHubAppCredentials,
     GitHubAppError,
@@ -27,6 +27,7 @@ from sandbox.github_app._client import (
     exchange_manifest_code,
 )
 from sandbox.github_app._connection_store import GitHubConnectionStore, now_utc
+from sandbox.github_app._store import GitHubLaunchStore
 from sandbox.host_config import HostConfig, _state
 
 DETAILS = {
@@ -179,6 +180,50 @@ def test_installation_details_refuse_suspended_and_under_permissioned_apps():
         validate_installation_details(dict(DETAILS, permissions={"metadata": "read"}))
     with pytest.raises(GitHubAppError, match="repository selection"):
         validate_installation_details(dict(DETAILS, repository_selection=""))
+
+
+def test_stale_permissions_block_launches_until_verified_and_then_exchange_works(connected_store, monkeypatch):
+    store = _connection_store.default_connection_store()
+    _runtime.save_app_credentials(
+        app_id="10", installation_id="20",
+        private_key="-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----",
+        store=store,
+    )
+    stale = {key: value for key, value in DETAILS["permissions"].items() if key != "actions"}
+    store.save_connection(
+        organization="acme", app_id="10", app_slug="sf-factory-app",
+        installation_id="20", repository_selection="selected",
+        permissions=stale, repositories_count=3,
+    )
+    monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
+    status = _runtime.connection_status(store)
+    assert status["configured"] is False and status["state"] == "error"
+    assert "Actions (write)" in (status["error"] or "")
+    assert _runtime.connection_ready() is False
+
+    launch_store = GitHubLaunchStore(connected_store.database)
+    with pytest.raises(GitHubAppError, match=r"Actions \(write\)"):
+        _launch.issue_for_launch("example-org/app", "sandbox", origin="https://f.example", store=launch_store)
+    assert launch_store.for_sandbox("sandbox") == []
+
+    app = FastAPI()
+    app.include_router(_routes.management_router)
+    route = TestClient(app).post(
+        "/api/github-app/launch-credentials",
+        json={"repository": "example-org/app", "sandbox_id": "route-sandbox"},
+    )
+    assert route.status_code == 409 and "Actions (write)" in route.json()["detail"]
+    assert launch_store.for_sandbox("route-sandbox") == []
+
+    verified = _runtime.verify_connection(store)
+    assert verified["configured"] is True and verified["connection"]["permissions"]["actions"] == "write"
+    assert _runtime.connection_ready() is True
+    env = _launch.issue_for_launch("example-org/app", "sandbox", origin="https://f.example", store=launch_store)
+    minted = InstallationToken("ghs_upgraded", "2099-01-01T00:00:00Z")
+    monkeypatch.setattr(_launch, "mint_repository_token", lambda repository: minted)
+    assert _launch.exchange(env["FACTORY_GITHUB_CAPABILITY"], store=launch_store) == (
+        "ghs_upgraded", "2099-01-01T00:00:00Z",
+    )
 
 
 def test_runtime_token_is_a_cached_installation_token_and_never_falls_back_to_a_pat(connected_store, monkeypatch):

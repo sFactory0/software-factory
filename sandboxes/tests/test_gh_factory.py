@@ -100,6 +100,28 @@ def test_a_revoked_capability_stops_gh_with_a_safe_message(gh, monkeypatch, caps
     assert "revoked-secret" not in captured.err + captured.out
 
 
+def test_a_permission_failure_detail_reaches_gh_without_leaking_secrets(gh, monkeypatch, capsys):
+    import urllib.error
+
+    module, launches = gh
+    monkeypatch.setenv("FACTORY_GITHUB_TOKEN_URL", TOKEN_URL)
+    monkeypatch.setenv("FACTORY_GITHUB_CAPABILITY", "cred.secret")
+    detail = (
+        "The GitHub App installation is missing required permissions: Actions (write). "
+        "Update the App installation on GitHub, then verify or reconnect the GitHub Organization "
+        "Connection in Factory Settings → Connections."
+    )
+    rejected = urllib.error.HTTPError(
+        TOKEN_URL, 409, "Conflict", None, io.BytesIO(json.dumps({"detail": detail}).encode("utf-8"))
+    )
+    with patch("urllib.request.urlopen", side_effect=rejected):
+        assert module.main(["gh", "api", "repos/example-org/app"]) == 1
+    assert launches == []
+    captured = capsys.readouterr()
+    assert "Actions (write)" in captured.err and "verify or reconnect" in captured.err
+    assert "cred.secret" not in captured.err + captured.out
+
+
 def test_each_invocation_exchanges_the_capability_for_a_fresh_token(gh, monkeypatch):
     module, launches = gh
     monkeypatch.setenv("FACTORY_GITHUB_TOKEN_URL", TOKEN_URL)

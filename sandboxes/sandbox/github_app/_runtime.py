@@ -20,6 +20,8 @@ from ._client import (
     InstallationToken,
     credentials,
     mint_runtime_token,
+    missing_permission_labels,
+    missing_permissions_message,
 )
 from ._connection_store import GitHubConnectionStore, default_connection_store
 from ._flows import (
@@ -59,6 +61,11 @@ def connection_status(store: GitHubConnectionStore | None = None) -> dict[str, A
     creds = credentials()
     record = store.connection()
     pending = store.pending_flow()
+    missing = (
+        missing_permission_labels(record.permissions)
+        if record is not None and record.status == "connected"
+        else []
+    )
     if record is not None:
         state = record.status
         error = record.error
@@ -71,7 +78,10 @@ def connection_status(store: GitHubConnectionStore | None = None) -> dict[str, A
     else:
         state = "not_connected"
         error = None
-    configured = bool(creds) and record is not None and record.status == "connected"
+    if missing:
+        state = "error"
+        error = missing_permissions_message(missing)
+    configured = bool(creds) and record is not None and record.status == "connected" and not missing
     connection = (
         record.public()
         if record is not None
@@ -217,9 +227,33 @@ def connection_ready() -> bool:
         if credentials() is None:
             return False
         record = default_connection_store().connection()
-        return record is not None and record.status == "connected"
+        return (
+            record is not None
+            and record.status == "connected"
+            and not missing_permission_labels(record.permissions)
+        )
     except Exception:  # noqa: BLE001 - a broken store is not a connected GitHub account
         return False
+
+
+def launch_connection_error(store: GitHubConnectionStore | None = None) -> str | None:
+    """Why this Factory cannot issue a Launch Capability, or None when its connection is ready."""
+    store = store or default_connection_store()
+    record = store.connection()
+    if record is None:
+        return (
+            "GitHub App credentials are saved, but the GitHub Organization Connection is not verified. "
+            "Verify or reconnect the GitHub Organization Connection in Factory Settings → Connections."
+        )
+    if record.status != "connected":
+        return record.error or (
+            "The GitHub Organization Connection needs attention. "
+            "Verify or reconnect the GitHub Organization Connection in Factory Settings → Connections."
+        )
+    missing = missing_permission_labels(record.permissions)
+    if missing:
+        return missing_permissions_message(missing)
+    return None
 
 
 def runtime_installation_token() -> InstallationToken | None:
@@ -280,6 +314,7 @@ __all__ = [
     "connection_ready",
     "connection_status",
     "invalidate_runtime_token",
+    "launch_connection_error",
     "remove_connection",
     "runtime_installation_token",
     "runtime_token_or_none",

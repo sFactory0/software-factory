@@ -17,6 +17,10 @@ from ._store import GitHubLaunchStore, LaunchCredential, default_github_launch_s
 TOKEN_PATH = "/api/device-access/github-token"
 
 
+class CapabilityError(GitHubAppError):
+    """The sandbox presented an invalid, expired, or revoked Launch Capability."""
+
+
 def token_endpoint(origin: str) -> str:
     """The endpoint the sandbox's Git helper posts its capability to."""
     return f"{origin.rstrip('/')}{TOKEN_PATH}"
@@ -55,6 +59,11 @@ def issue_for_launch(
                 "Check the GitHub App settings and that the Factory is reachable."
             )
         return issued
+    from ._runtime import launch_connection_error
+
+    problem = launch_connection_error()
+    if problem:
+        raise GitHubAppError(problem, status=409)
     credential_id, secret = (store or default_github_launch_store()).issue(
         repository, sandbox_id, backend=backend
     )
@@ -72,11 +81,11 @@ def exchange(
     """Resolve a capability to a fresh installation token and record it for cleanup."""
     credential_id, separator, secret = (capability or "").partition(".")
     if not separator or not credential_id or not secret:
-        raise GitHubAppError("The GitHub access capability is invalid or expired.", status=401)
+        raise CapabilityError("The GitHub access capability is invalid or expired.", status=401)
     repo_store = store or default_github_launch_store()
     scope = repo_store.authorize(credential_id, secret)
     if scope is None:
-        raise GitHubAppError("The GitHub access capability is invalid or expired.")
+        raise CapabilityError("The GitHub access capability is invalid or expired.", status=401)
     token = mint_repository_token(scope.repository)
     repo_store.record_token(scope.id, token.token, token.expires_at)
     return token.token, token.expires_at
@@ -220,6 +229,9 @@ def _remote_issue(
     except httpx.HTTPError:
         return None
     if response.status_code != 201:
+        detail = _response_detail(response)
+        if detail:
+            raise GitHubAppError(detail, status=response.status_code)
         return None
     try:
         body = response.json()
@@ -233,3 +245,13 @@ def _remote_issue(
         "FACTORY_GITHUB_TOKEN_URL": url,
         "FACTORY_GITHUB_CAPABILITY": capability,
     }
+
+
+def _response_detail(response) -> str:
+    """A bounded single-line error detail from a JSON error response, or empty text."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    detail = str(body.get("detail") or "") if isinstance(body, dict) else ""
+    return " ".join(detail.split())[:500]

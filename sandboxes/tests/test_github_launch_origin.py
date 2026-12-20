@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import pytest
 
-from sandbox.factory_db import FactoryDatabase
+from sandbox.apps._store import FactoryStateStore, set_default_store
 from sandbox.github_app import _launch
-from sandbox.github_app._client import GitHubAppError
+from sandbox.github_app._client import GitHubAppError, RUNTIME_PERMISSIONS
+from sandbox.github_app._connection_store import GitHubConnectionStore
 from sandbox.github_app._store import GitHubLaunchStore
 
 TOKEN_PATH = "/api/device-access/github-token"
@@ -23,7 +24,16 @@ def backend(monkeypatch, tmp_path):
     for name in ("FACTORY_LOCAL_FACTORY", "FACTORY_PUBLIC_URL", "FACTORY_HOST_API_ORIGIN", "HOST_API_ORIGIN"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(_launch, "credentials", lambda: object())
-    return GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
+    store = FactoryStateStore(tmp_path)
+    set_default_store(store)
+    GitHubConnectionStore(store.database).save_connection(
+        organization="example-org", app_id="1", app_slug="app", installation_id="2",
+        repository_selection="selected", permissions=dict(RUNTIME_PERMISSIONS), repositories_count=1,
+    )
+    try:
+        yield GitHubLaunchStore(store.database)
+    finally:
+        set_default_store(None)
 
 
 def _token_url(store: GitHubLaunchStore) -> str:
@@ -52,3 +62,38 @@ def test_no_factory_origin_fails_closed_before_any_capability_is_recorded(backen
     with pytest.raises(GitHubAppError, match="FACTORY_PUBLIC_URL or APPS_BASE_DOMAIN"):
         _launch.issue_for_launch("example-org/app", "sandbox", store=backend)
     assert backend.for_sandbox("sandbox") == []
+
+
+def test_remote_launch_credentials_propagate_safe_refusal_detail(monkeypatch):
+    import httpx
+
+    monkeypatch.delenv("FACTORY_BACKEND_LOCAL", raising=False)
+    monkeypatch.setattr(_launch, "credentials", lambda: object())
+    detail = "The GitHub App installation is missing required permissions: Actions (write)."
+
+    class FakeResponse:
+        status_code = 409
+
+        def json(self):
+            return {"detail": detail}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(httpx, "Client", FakeClient)
+    with pytest.raises(GitHubAppError, match=r"Actions \(write\)") as caught:
+        _launch.issue_for_launch(
+            "example-org/app", "sandbox", origin="https://factory.example.com",
+            config={"WEB_UI_USERNAME": "u", "WEB_UI_PASSWORD": "p"},
+        )
+    assert caught.value.status == 409
