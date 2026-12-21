@@ -1,6 +1,7 @@
 name: Development Sandbox Environment Image
 
-# Publishes the one environment image shared by Modal and OpenShell (ADR 0201).
+# Publishes the one environment image shared by Modal and OpenShell (ADR 0201), and the
+# Playwright companion image that agents run in a temporary container (ADR 0231).
 # A launch never builds: it fails with a pointer here when the image for its
 # fingerprint is missing. A published tag is never overwritten.
 # The build lives in .github/actions/environment-image, which the Container Images
@@ -32,8 +33,13 @@ jobs:
         variant:
           - name: default
             layer: ""
+            image: environment
           - name: modal
             layer: modal_tooling
+            image: environment
+          - name: playwright
+            layer: ""
+            image: playwright
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +49,7 @@ jobs:
         with:
           variant: ${{ matrix.variant.name }}
           layer: ${{ matrix.variant.layer }}
+          image: ${{ matrix.variant.image }}
           github-token: ${{ github.token }}
           dockerhub-username: ${{ secrets.DOCKERHUB_USERNAME }}
           dockerhub-token: ${{ secrets.DOCKERHUB_TOKEN }}

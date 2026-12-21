@@ -137,6 +137,7 @@ class WorkstationContext:
     repository: str | None = None
     manifest_version: int | None = None
     manifest_digest: str | None = None
+    playwright_image: str | None = None
     capabilities: tuple[str, ...] = field(default_factory=tuple)
     access: dict[str, str] = field(default_factory=dict)
     resources: Resources = field(default_factory=Resources)
@@ -160,6 +161,7 @@ class WorkstationContext:
             "WORKSTATION_REPOSITORY": self.repository or "",
             "WORKSTATION_MANIFEST_VERSION": "" if self.manifest_version is None else str(self.manifest_version),
             "WORKSTATION_MANIFEST_DIGEST": self.manifest_digest or "",
+            "WORKSTATION_PLAYWRIGHT_IMAGE": self.playwright_image or "",
             "WORKSTATION_CAPABILITIES": ",".join(self.capabilities),
             "WORKSTATION_UNKNOWN": ",".join(self.unknown),
         }
@@ -180,11 +182,32 @@ class WorkstationContext:
             "hostname": self.hostname,
             "repository": self.repository,
             "manifest": {"version": self.manifest_version, "digest": self.manifest_digest},
+            "playwright_image": self.playwright_image,
             "capabilities": list(self.capabilities),
             "access": dict(self.access),
             "resources": self.resources.document(),
             "unknown": list(self.unknown),
         }
+
+    def _browser_testing_lines(self) -> list[str]:
+        """How an agent tests in a browser here: the T3 Code browser first, the Playwright image when it cannot."""
+        if "docker" in self.capabilities:
+            docker = "- Docker here: available."
+        else:
+            docker = (
+                "- Docker here: unavailable, so the Playwright image cannot run in this workstation; report that "
+                "instead of substituting another browser."
+            )
+        return [
+            "- Browser testing: use the T3 Code browser (`preview_*` tools) first; it is ready at launch.",
+            "- Pull the Playwright image only when the T3 Code browser cannot meet a testing requirement, or when the "
+            "tools Playwright provides would take too long to replace them.",
+            f"- Playwright image: `{self.playwright_image}`",
+            "- Run it as a temporary container where Docker is available, with the workspace mounted: "
+            '`docker run --rm --ipc=host --network host -v "$PWD:/work" -w /work <image> <command>`. '
+            "Write results into the workspace; the container is removed after the run.",
+            docker,
+        ]
 
     def markdown(self) -> str:
         """A stable instruction block for a provider's managed instruction file."""
@@ -216,6 +239,8 @@ class WorkstationContext:
             lines.append(f"- Access: {readable}")
         if self.unknown:
             lines.append(f"- Unknown here: {', '.join(self.unknown)}")
+        if self.playwright_image:
+            lines += self._browser_testing_lines()
         lines += [
             "",
             "Access lists what this workstation itself was given; nothing is inherited "
@@ -270,6 +295,7 @@ def _from_environment(env: Mapping[str, str], home: Path) -> WorkstationContext 
         repository=_clean(env.get("WORKSTATION_REPOSITORY")),
         manifest_version=_int(env.get("WORKSTATION_MANIFEST_VERSION")),
         manifest_digest=_clean(env.get("WORKSTATION_MANIFEST_DIGEST")),
+        playwright_image=_clean(env.get("WORKSTATION_PLAYWRIGHT_IMAGE")),
         capabilities=_capabilities(env.get("WORKSTATION_CAPABILITIES")),
         access=access,
         resources=Resources.from_environment(env),

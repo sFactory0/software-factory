@@ -142,7 +142,8 @@ def test_every_enable_variable_the_registry_sets_is_read_by_startup_sh():
 
 def test_implication_agrees_with_the_image_builder_and_the_request_check():
     assert {effect.name for effect in UNCONDITIONAL_EFFECTS} == {"t3", "browser"}
-    assert {"browser", "t3_opencode", "t3_runtime"} <= image_layers(())
+    assert {"t3_opencode", "t3_runtime"} <= image_layers(())
+    assert "browser" not in image_layers(())  # the browser effect sets ENABLE_BROWSER; Playwright is ADR 0231's image
     req = LaunchRequest(name="n", xfce=True)
     validate_launch_request(req)
     assert req.vm is True

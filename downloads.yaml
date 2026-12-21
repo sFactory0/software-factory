@@ -217,10 +217,10 @@ registries:
     used_by: [sandbox-image, openshell-image]
   - id: nodesource
     host: deb.nodesource.com
-    used_by: [sandbox-image]
+    used_by: [sandbox-image, openshell-image]
   - id: playwright
     host: cdn.playwright.dev
-    used_by: [sandbox-image, openshell-image]
+    used_by: [openshell-image]
   - id: google-storage
     host: storage.googleapis.com
     used_by: [sandbox-image, openshell-image]

@@ -7,7 +7,7 @@ Modal Sandboxes provide pre-configured integrations for autonomous coding agent 
 | Tool | CLI Flag | Port / Ingress | Description |
 | :--- | :--- | :--- | :--- |
 | **T3 Code** | Always included | Port `3775` (Encrypted Tunnel) | Visual coding agent harness with terminal, file editor, worktree orchestration, and mobile pairing QR. Orchestrates the configured Antigravity, OpenCode, Codex, and Claude Code providers. |
-| **Headless Chromium** | Always included | Local Headless | Pre-baked Playwright Chromium for headless browser automation and MCP tooling. T3 also runs `/opt/t3/t3 browser setup`. Full Google Chrome is installed separately by `--xfce`. |
+| **T3 Code browser** | Always included | Local Headless | T3 Code's own headless Chromium for the `preview_*` tools, set up by `/opt/t3/t3 browser setup`. Playwright runs from its companion image in a temporary Docker container when needed (ADR 0231). Full Google Chrome is installed separately by `--xfce`. |
 
 ---
 
@@ -264,11 +264,12 @@ When a lease's end cannot be confirmed, because a save or a stop is unconfirmed,
 
 **Remove** on a Sign-in or card marks it **Removal pending** at once, so no new lease is granted. The Sign-in is deleted when its last active or held lease ends, and removing the last Sign-in of an exclusive card removes the card. The interface states that removal waits for active sandboxes and runs to finish, and that removing does not revoke the provider's access. Removal does not revoke the provider's authorization, so the same account can be added again.
 
-## 2. Headless Chromium & Browser Tooling
+## 2. Browser Testing: T3 Code Browser & Playwright Image
 
-Every new Development Sandbox pre-bakes Playwright Chromium (`uvx playwright install --with-deps chromium`) and system browser libraries into the sandbox image layer:
-- T3 runs `/opt/t3/t3 browser setup` as part of its image setup.
-- Compatible with Playwright and headless browser automation tools inside containers without a display server.
+Every new Development Sandbox has the T3 Code browser ready at launch. The environment image carries its system libraries, T3 runs `/opt/t3/t3 browser setup` as part of its image setup, and agents drive it with the `preview_*` tools.
+
+Playwright is not in the environment image. Its companion image, `docker.io/<namespace>/software-factory-playwright:playwright-<fingerprint>`, carries Playwright, its matching Chromium, and the libraries Chromium needs ([ADR 0231](../adr/0231-playwright-runs-from-a-companion-image.md)). An agent runs it as a temporary Docker container with the workspace mounted, only when the T3 Code browser cannot meet a testing requirement and Docker is available. The Workstation Context gives the reference and the command. Sandboxes without Docker (Modal gVisor, OpenShell, Docker Cloud) report the image as unavailable.
+
 - Separate from `--xfce`, which installs full Google Chrome (`google-chrome-stable`) on desktop VMs (see [ADR 0070](../adr/0070-xfce-desktop-and-chrome-in-vm-sandboxes.md) and [runtimes](../architecture/runtimes.md)).
 
 ```bash

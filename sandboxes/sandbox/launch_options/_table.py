@@ -262,7 +262,7 @@ LAUNCH_OPTIONS: tuple[LaunchOption, ...] = (
 UNCONDITIONAL_EFFECTS: tuple[UnconditionalEffect, ...] = (
     UnconditionalEffect(
         "browser", env=(EnvVar("ENABLE_BROWSER", _ON),),
-        stage=(Stage("tooling", "browser", 40),), image_layers=("browser",),
+        stage=(Stage("tooling", "browser", 40),),
     ),
     UnconditionalEffect(
         "t3", env=(EnvVar("ENABLE_T3", _ON), EnvVar("T3_PORT", str(DEFAULT_T3_PORT)),
