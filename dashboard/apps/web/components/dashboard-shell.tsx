@@ -25,6 +25,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { FactoryLinksProvider } from "@/components/factory-links-context";
 import { ModalProfileScope } from "@/components/provider-tabs";
 import { useInstanceRole } from "@/components/instance-role";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
@@ -76,7 +77,9 @@ interface DashboardShellProps {
 export function DashboardShell(props: DashboardShellProps) {
   return (
     <SearchQueryProvider>
-      <ShellFrame {...props} />
+      <FactoryLinksProvider links={props.externalLinks}>
+        <ShellFrame {...props} />
+      </FactoryLinksProvider>
     </SearchQueryProvider>
   );
 }

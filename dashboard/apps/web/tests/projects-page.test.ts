@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ComponentType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,7 +9,10 @@ import {
   ProjectsSchema,
   ProjectStatusSchema,
 } from "@dashboard/types";
+import { FactoryLinksProvider } from "@/components/factory-links-context";
+import { InstanceRoleProvider, type InstanceRole } from "@/components/instance-role";
 import { ProjectsPage } from "@/components/projects-page";
+import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const projects = [{
   repo: "loan-tracker",
@@ -104,6 +107,40 @@ describe("Projects page", () => {
     expect(html).toContain("aaaaaaa");
     expect(html).toContain("database");
     expect(html).toContain("1.2.0");
+  });
+
+  it("links the Deployment Dashboard from the project workspace, and hides it on a Staging Factory", () => {
+    const deployer: FactoryExternalLink = {
+      id: "deployer",
+      label: "Deployer",
+      title: "Deployment Dashboard (deploy.apps.example.com)",
+      href: "https://deploy.apps.example.com",
+    };
+    const RoleProvider = InstanceRoleProvider as unknown as ComponentType<{ role: InstanceRole; children?: ReactNode }>;
+    const LinksProvider = FactoryLinksProvider as unknown as ComponentType<{ links: FactoryExternalLink[]; children?: ReactNode }>;
+    const render = (role: InstanceRole, links: FactoryExternalLink[]) =>
+      renderToStaticMarkup(
+        createElement(
+          RoleProvider,
+          { role },
+          createElement(
+            LinksProvider,
+            { links },
+            createElement(ProjectsPage, { projects, error: null, initialRepo: "loan-tracker" }),
+          ),
+        ),
+      );
+
+    const live = render("live", [deployer]);
+    expect(live).toContain('href="https://deploy.apps.example.com"');
+    expect(live).toContain("Deployment Dashboard");
+
+    const staging = render("staging", [deployer]);
+    expect(staging).not.toContain("deploy.apps.example.com");
+    expect(staging).not.toContain("Deployment Dashboard");
+
+    // Without the shell's links (APPS_BASE_DOMAIN unset), the workspace shows no link.
+    expect(render("live", [])).not.toContain("Deployment Dashboard");
   });
 
   it("renders project environment names with a mask and no values", () => {

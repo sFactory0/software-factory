@@ -15,7 +15,9 @@ import type {
   ProjectWorkflow,
   SandboxSummary,
 } from "@dashboard/types";
-import { GitBranch, Layers, RefreshCw } from "lucide-react";
+import { ArrowUpRight, GitBranch, Layers, RefreshCw, Rocket } from "lucide-react";
+import { useFactoryLinks } from "@/components/factory-links-context";
+import { useInstanceRole } from "@/components/instance-role";
 import { ConnectRepoPanel } from "@/components/projects/connect-repo-panel";
 import { ProjectComparisonPanel } from "@/components/projects/project-comparison-panel";
 import { ProjectDetectionPanel } from "@/components/projects/project-detection-panel";
@@ -113,6 +115,11 @@ function ProjectsWorkspace({
   onNotify?: (message: string, type?: "success" | "error" | "info") => void;
 }) {
   const { searchQuery } = useSearchQuery();
+  const instanceRole = useInstanceRole();
+  const factoryLinks = useFactoryLinks();
+  // The Deployment Dashboard link is hidden on a Staging Factory, as the shell hides it.
+  const deploymentDashboard =
+    instanceRole === "staging" ? null : (factoryLinks.find((item) => item.id === "deployer") ?? null);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(initialRepo);
   const [detail, setDetail] = useState<ProjectDetail | null>(initialDetail);
   const [detailRefreshing, setDetailRefreshing] = useState(false);
@@ -555,7 +562,23 @@ function ProjectsWorkspace({
                 <h3 className="text-sm sm:text-base font-semibold text-ink font-mono">
                   Project Adoption workspace · {activeProject.repo}
                 </h3>
-                {detailLoading && <span className="text-xs text-muted">Refreshing project details…</span>}
+                <div className="flex flex-wrap items-center gap-2">
+                  {deploymentDashboard && (
+                    <a
+                      href={deploymentDashboard.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={deploymentDashboard.title}
+                      aria-label={deploymentDashboard.title}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface-soft hover:bg-surface-card text-xs font-medium text-ink whitespace-nowrap"
+                    >
+                      <Rocket className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+                      <span>Deployment Dashboard</span>
+                      <ArrowUpRight className="w-3 h-3 text-muted-soft flex-shrink-0" />
+                    </a>
+                  )}
+                  {detailLoading && <span className="text-xs text-muted">Refreshing project details…</span>}
+                </div>
               </div>
 
               {activeDetailError && (
