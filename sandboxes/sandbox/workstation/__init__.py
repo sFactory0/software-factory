@@ -1,6 +1,6 @@
 """Workstation Context: where an agent runs, its isolation, parent, and capabilities."""
 
-from ._context import KIND_LABELS, KINDS, WorkstationContext, detect
+from ._context import ELASTIC_BURST, KIND_LABELS, KINDS, Resources, WorkstationContext, detect
 from ._inject import (
     CONTEXT_JSON_PATH,
     CONTEXT_MARKDOWN_PATH,
@@ -13,8 +13,10 @@ from ._inject import (
 __all__ = [
     "CONTEXT_JSON_PATH",
     "CONTEXT_MARKDOWN_PATH",
+    "ELASTIC_BURST",
     "KIND_LABELS",
     "KINDS",
+    "Resources",
     "WorkstationContext",
     "append_context",
     "context_files",

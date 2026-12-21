@@ -14,6 +14,7 @@ from sandbox.agent_config._compiler import (
     install_modal_context,
 )
 from sandbox.agent_config._core import load_default
+from sandbox.host_config import SandboxLimits, workstation_resources
 from sandbox.workstation import WorkstationContext
 
 
@@ -68,6 +69,7 @@ def test_modal_context_declares_the_factory_host_access_the_launch_delivered(del
         env, load_default(), request=request, sandbox_name="box-1",
         repository="sFactory0/software-factory", has_github=True,
         effects_env={}, has_t3=True, has_factory_host=delivered,
+        resources=workstation_resources(SandboxLimits(cpu=6, memory_mib=24576), backend="modal"),
     )
     assert env["WORKSTATION_ACCESS_FACTORY_HOST"] == expected
     document = json.loads(files["/etc/factory/workstation.json"])

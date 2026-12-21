@@ -121,6 +121,7 @@ write_workstation_context() {
   "hostname": "$hostname",
   "platform": {"os": "Linux", "arch": "$arch"},
   "openshell": {"ready": "$ready", "docker": "$docker_state", "cli": "$openshell_cli", "landlock": "$landlock", "tailscale_ssh": "$tailscale_ssh"},
+  "resources": {"cpu": {"request": "unknown", "limit": "unknown"}, "memory": {"request_mib": "unknown", "limit_mib": "unknown"}, "burst": "unknown"},
   "capabilities": $capabilities_json
 }
 EOF
@@ -136,6 +137,9 @@ You are on a **Trusted Device**.
 - Hostname: \`$hostname\`
 - Platform: Linux $arch
 - OpenShell: $ready (Docker $docker_state, CLI $openshell_cli, Tailscale SSH $tailscale_ssh)
+- CPU: request unknown, limit unknown
+- Memory: request unknown, limit unknown
+- Burst: unknown
 
 This identity describes where you run, not what you may access: a sandbox's access is separate from this device's access. Factory Host and GitHub access belong to this Trusted Device.
 EOF
@@ -200,6 +204,11 @@ append_env_block() {
 		printf 'export WORKSTATION_CONTEXT_MARKDOWN="%s"\n' "$WORKSTATION_MARKDOWN"
 		printf 'export WORKSTATION_ACCESS_GITHUB=device\n'
 		printf 'export WORKSTATION_ACCESS_FACTORY_HOST=device\n'
+		printf 'export WORKSTATION_CPU_REQUEST=unknown\n'
+		printf 'export WORKSTATION_CPU_LIMIT=unknown\n'
+		printf 'export WORKSTATION_MEMORY_REQUEST_MIB=unknown\n'
+		printf 'export WORKSTATION_MEMORY_LIMIT_MIB=unknown\n'
+		printf 'export WORKSTATION_BURST=unknown\n'
 		printf 'if [ -r "%s" ]; then . "%s"; export WORKSTATION_DEVICE_ID="$DEVICE_ID"; fi\n' "$DEVICE_ENV" "$DEVICE_ENV"
 		printf '%s\n' "$BLOCK_END"
 	} >>"$file"

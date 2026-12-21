@@ -302,11 +302,13 @@ class SandboxLauncher:
         if clean_repo is None: env["NO_REPO"] = "1"
         if target_repo: env["GH_REPO"] = target_repo
         env.update(effects.env)  # Launch Options: variables, tunnel ports and volumes come from the registry
+        limits = host_config.modal_limits(req.vm)  # one resolved result feeds the create call and the context
         compiled_defaults = install_modal_context(
             env, effective_spec, request=req, sandbox_name=sandbox_name,
             repository=bare_repo, has_github=bool(access_env),
             effects_env=effects.env, has_t3=snapshot_t3 is not False,
             has_factory_host=host_config.factory_host_delivered(launch_secrets.env),
+            resources=host_config.workstation_resources(limits, backend="modal"),
         )
         if "MODAL_PROFILE" not in env and os.environ.get("MODAL_PROFILE"): env["MODAL_PROFILE"] = os.environ["MODAL_PROFILE"]
         encrypted_ports, volumes, memory_gb = effects.encrypted_ports, effects.volumes, effects.memory_gb
@@ -340,7 +342,7 @@ class SandboxLauncher:
             "app": app, "name": sandbox_name, "tags": tags,
             "volumes": volumes, "unencrypted_ports": [22], "encrypted_ports": encrypted_ports,
             "env": env, "runtime": "vm" if req.vm else "gvisor",
-            **host_config.modal_resource_kwargs(req.vm),
+            **host_config.modal_resource_kwargs(limits),
             "readiness_probe": modal.Probe.with_exec("python3", "-c", STARTUP_READY_CHECK, interval_ms=500),
         }
         if target_client is not None:

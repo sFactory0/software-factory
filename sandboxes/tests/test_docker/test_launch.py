@@ -458,6 +458,12 @@ def test_a_docker_sandbox_is_created_at_the_saved_size(monkeypatch):
     launch(_request(), store=object(), client=client, recorder=RecordingRecorder())
 
     assert (client.create_body["cpus"], client.create_body["memory_mib"]) == (8, 16384)
+    # The size the sandbox was created at is the one its Workstation Context reports (ADR 0189, ADR 0210).
+    context = json.loads(base64.b64decode(client.startup_env()["WORKSTATION_CONTEXT_B64"]))
+    assert context["resources"] == {
+        "size": "large", "cpu": {"request": "unknown", "limit": 8},
+        "memory": {"request_mib": "unknown", "limit_mib": 16384}, "burst": "unknown",
+    }
 
 
 def test_an_unconfigured_docker_sandbox_is_created_at_medium(monkeypatch):

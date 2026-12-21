@@ -273,6 +273,30 @@ def _credentials_report(env: dict[str, str]) -> dict[str, Any]:
     return {"known_sources": bool(sources), "items": rows}
 
 
+def _resource_number(raw: str) -> int | float | str:
+    """A launch resource the environment names as a number; an absent or unreadable value is unknown."""
+    for convert in (int, float):
+        try:
+            return convert(raw)
+        except ValueError:
+            continue
+    return "unknown"
+
+
+def _resources_from_env(env: dict[str, str]) -> dict[str, Any]:
+    """The launch-time CPU and memory of the environment, in the shape of the Workstation Context document (ADR 0189)."""
+    resources: dict[str, Any] = {
+        "cpu": {"request": _resource_number(_env(env, "WORKSTATION_CPU_REQUEST")), "limit": _resource_number(_env(env, "WORKSTATION_CPU_LIMIT"))},
+        "memory": {
+            "request_mib": _resource_number(_env(env, "WORKSTATION_MEMORY_REQUEST_MIB")),
+            "limit_mib": _resource_number(_env(env, "WORKSTATION_MEMORY_LIMIT_MIB")),
+        },
+        "burst": _env(env, "WORKSTATION_BURST") or "unknown",
+    }
+    size = _env(env, "WORKSTATION_SIZE")
+    return {"size": size, **resources} if size else resources
+
+
 def _workstation_report(env: dict[str, str]) -> dict[str, Any]:
     """Reuse the Workstation Context (ADR 0189) instead of re-deriving where this session runs."""
     path = Path(_env(env, "WORKSTATION_CONTEXT_FILE") or "/etc/factory/workstation.json")
@@ -291,6 +315,7 @@ def _workstation_report(env: dict[str, str]) -> dict[str, Any]:
         "isolation": _env(env, "WORKSTATION_ISOLATION") or None,
         "capabilities": [item for item in _env(env, "WORKSTATION_CAPABILITIES").split(",") if item],
         "access": {},
+        "resources": _resources_from_env(env),
         "unknown": [item for item in _env(env, "WORKSTATION_UNKNOWN").split(",") if item] or (["workstation context"] if not kind else []),
     }
 
