@@ -388,6 +388,25 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
         )
 
 
+def test_triage_labels_use_the_canonical_gate_vocabulary():
+    triage = (ROOT / "docs/agents/triage-labels.md").read_text()
+    for label in ("needs-decision", "needs-live-verification", "ready-for-agent"):
+        assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
+    assert not (ROOT / ".agents/skills/next-issue").exists(), "next-issue was retired"
+    agent_docs = [
+        *(ROOT / ".agents/skills").rglob("*.md"),
+        *(ROOT / "docs/agents").glob("*.md"),
+        ROOT / "resource-plane/AGENTS.md",
+        ROOT / "app-template/skills-starter/AGENTS.md",
+    ]
+    stale = [
+        str(path.relative_to(ROOT))
+        for path in agent_docs
+        if "needs-info" in path.read_text() or "next-issue" in path.read_text()
+    ]
+    assert not stale, f"stale label or retired skill names: {stale}"
+
+
 def test_control_plane_api_routes_match_openapi():
     openapi_routes = {
         (method.upper(), path)
