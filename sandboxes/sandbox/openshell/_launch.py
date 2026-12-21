@@ -12,7 +12,7 @@ from uuid import uuid4
 from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
-from sandbox.host_config import factory_host_delivered, sandbox_limits
+from sandbox.host_config import factory_host_delivered, sandbox_limits, workstation_resources
 from sandbox.sign_in_consumers import AccountLease, release_all, settle_removed
 from sandbox.sign_ins import ProviderLeases
 from sandbox.trusted_devices import _state, _transport
@@ -187,10 +187,11 @@ def launch(
         # Bound before the sandbox exists, so a cancelled launch can still find and release these leases.
         leases.bind(response_id)
         recorder.provider_leases(_providers.attachment_records(leases))
+        limits = sandbox_limits("openshell")  # one resolved result feeds the create flags and the context
         context = workstation_context(
             req, device, sandbox_name, repository_name,
             repository_access=bool(access_env), provider_access=_providers.attachments_for(leases),
-            factory_host_access=factory_host_delivered(factory_env),
+            factory_host_access=factory_host_delivered(factory_env), resources=workstation_resources(limits, backend="openshell"),
         )
         provider_plan = _providers.build_plan(
             env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,
@@ -210,7 +211,7 @@ def launch(
             name=sandbox_name,
             env_args=env_args,
             labels=labels,
-            resource_flags=_scripts.limit_flags(sandbox_limits("openshell")),
+            resource_flags=_scripts.limit_flags(limits),
         )
         output = _run_stream(device, command, recorder, control, client=client, timeout=1500)
         created = True

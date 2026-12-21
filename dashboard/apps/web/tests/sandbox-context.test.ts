@@ -122,13 +122,52 @@ describe("View context rows", () => {
       "Sandbox ID": "sb-1",
       Repository: "acme/app",
       "Image Manifest": "revision 1 (sha256:0123)",
+      CPU: "request unknown, limit unknown",
+      Memory: "request unknown, limit unknown",
+      Burst: "unknown",
       Capabilities: "docker, t3",
       Access: "factory_host=available, github=available",
     });
     expect(workstationRows(asObject({}))).toEqual([
       { label: "Kind", value: "unknown" },
       { label: "Backend", value: "unknown" },
+      { label: "CPU", value: "request unknown, limit unknown" },
+      { label: "Memory", value: "request unknown, limit unknown" },
+      { label: "Burst", value: "unknown" },
     ]);
+  });
+
+  it("shows the launch-time CPU, memory and burst a Modal context reports, and the size a Docker Cloud context reports", () => {
+    const modal = Object.fromEntries(
+      workstationRows({
+        ...storedDocument,
+        resources: {
+          cpu: { request: 0.125, limit: 6 },
+          memory: { request_mib: 128, limit_mib: 12288 },
+          burst: "CPU and memory burst elastically from the request up to the hard limit.",
+        },
+      }).map((row) => [row.label, row.value]),
+    );
+    expect(modal.CPU).toBe("request 0.125 CPU, limit 6 CPU");
+    expect(modal.Memory).toBe("request 128 MiB, limit 12288 MiB");
+    expect(modal.Burst).toMatch(/elastically from the request up to the hard limit/);
+    expect(modal).not.toHaveProperty("Size");
+
+    const docker = Object.fromEntries(
+      workstationRows({
+        ...storedDocument,
+        resources: {
+          size: "medium",
+          cpu: { request: "unknown", limit: 4 },
+          memory: { request_mib: "unknown", limit_mib: 8192 },
+          burst: "unknown",
+        },
+      }).map((row) => [row.label, row.value]),
+    );
+    expect(docker.Size).toBe("medium");
+    expect(docker.CPU).toBe("request unknown, limit 4 CPU");
+    expect(docker.Memory).toBe("request unknown, limit 8192 MiB");
+    expect(docker.Burst).toBe("unknown");
   });
 
   it("groups the orientation report into the sections check-sf reports and names credentials without values", () => {

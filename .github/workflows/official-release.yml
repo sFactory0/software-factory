@@ -110,7 +110,16 @@ jobs:
           python - <<'PY'
           import json
           data = json.load(open('/tmp/published-release.json'))
+          expected = {
+              'factory-backend', 't3-host', 'dashboard-web', 'deployer-web',
+              'deployment-backend-api', 'deployment-backend-worker', 'resources-web',
+              'environment-default', 'environment-modal',
+          }
           assert data['channel'] == 'official' and data['version'] == '${{ inputs.version }}', 'published manifest mismatch'
-          assert len(data['images']) >= 12, 'published manifest is missing images'
-          print(f"Verified anonymous Official Release manifest {data['version']} ({len(data['images'])} images)")
+          images = set(data['images'])
+          assert images == expected, (
+              'published manifest must hold exactly the 9-image Official Release set (ADR 0225); '
+              f"missing {sorted(expected - images)}, unexpected {sorted(images - expected)}"
+          )
+          print(f"Verified anonymous Official Release manifest {data['version']} ({len(images)} images)")
           PY

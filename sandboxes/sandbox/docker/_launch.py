@@ -17,7 +17,7 @@ from sandbox import core
 from sandbox.config import TIMEOUT_SECS
 from sandbox.core import LaunchRequest, LaunchResponse
 from sandbox.github_app import GitHubAppError, issue_for_launch, revoke_launch
-from sandbox.host_config import docker_cloud_limits, factory_host_delivered
+from sandbox.host_config import docker_cloud_limits, factory_host_delivered, workstation_resources
 from sandbox.openshell._launch_request import factory_host_environment
 from sandbox.openshell._launch_store import redact
 from sandbox.sign_in_consumers import AccountLease, release_all
@@ -268,6 +268,7 @@ def launch(
             req, display_name, repository_name,
             repository_access=bool(access_env), provider_access=_providers.attachments_for(leases),
             factory_host_access=factory_host_delivered(factory_env),
+            resources=workstation_resources(limits, backend="docker"),
         )
         provider_plan = _providers.build_plan(
             env_base=_providers.launch_environment(provider_env, leases), workstation=context, leases=leases,

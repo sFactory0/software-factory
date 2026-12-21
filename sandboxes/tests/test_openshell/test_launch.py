@@ -13,6 +13,7 @@ from sandbox.openshell._launch import OpenShellError, launch, terminate
 from sandbox.openshell._output import forward
 from sandbox.openshell._registry import RegistryError
 from sandbox.trusted_devices._models import DeviceRecord, DeviceState
+from sandbox.workstation import Resources
 
 pytestmark = pytest.mark.slow_sandbox
 
@@ -273,13 +274,34 @@ def test_workstation_context_reports_repository_read_write_access():
         "sFactory0/software-factory",
         repository_access=True,
         factory_host_access=True,
+        resources=Resources(),
     )
-    without_access = workstation_context(_request(), _device(), "box", None)
+    without_access = workstation_context(_request(), _device(), "box", None, resources=Resources())
 
     assert with_access.access["github"] == "repository-read-write"
     assert with_access.access["factory_host"] == "available"
     assert without_access.access["github"] == "none"
     assert without_access.access["factory_host"] == "none"
+
+
+def test_a_saved_openshell_limit_is_both_the_create_flag_and_the_reported_value(monkeypatch):
+    from sandbox.host_config import HostConfig
+
+    monkeypatch.setenv("DOCKERHUB_OWNER", "Example-Owner")
+    HostConfig().save("openshell_cpu_limit", "4")
+    HostConfig().save("openshell_memory_limit_gib", "6")
+    client = FakeClient()
+    with (
+        patch("sandbox.openshell._launch._state.read", return_value=DeviceState(devices=[_device()])),
+        patch("sandbox.openshell._launch.published_digest", return_value=DIGEST),
+    ):
+        launch(_request(repo="sFactory0/software-factory"), store=FakeStore(_device()), client=client)
+
+    create = next(command for command in client.commands if "openshell sandbox create" in command)
+    assert "--cpu 4 --memory 6144Mi" in create
+    assert "WORKSTATION_CPU_LIMIT=4" in create
+    assert "WORKSTATION_MEMORY_LIMIT_MIB=6144" in create
+    assert "WORKSTATION_BURST=unknown" in create
 
 
 def test_a_factory_repository_launch_delivers_the_factory_host_connection_and_ssh_policy(monkeypatch):

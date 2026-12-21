@@ -9,7 +9,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from sandbox.core import LaunchRequest
-from sandbox.host_config import HostConfig, Rejected, SandboxLimits, modal_resource_kwargs, sandbox_limits
+from sandbox.host_config import (
+    HostConfig, Rejected, SandboxLimits, modal_limits, modal_resource_kwargs, sandbox_limits, workstation_resources,
+)
 from sandbox.host_config._registry import DOCKER_CLOUD_SIZES, REGISTRY
 from sandbox.host_config._transfer import exportable_keys
 from sandbox.launcher import SandboxLauncher
@@ -20,7 +22,7 @@ def test_each_sandbox_type_starts_with_its_built_in_limits():
     assert sandbox_limits("modal-gvisor") == SandboxLimits(cpu=8, memory_mib=16384)
     assert sandbox_limits("modal-vm") == SandboxLimits(cpu=8, memory_mib=16384)
     assert sandbox_limits("openshell") == SandboxLimits(cpu=None, memory_mib=None)
-    assert sandbox_limits("docker-cloud") == SandboxLimits(cpu=4, memory_mib=8192)
+    assert sandbox_limits("docker-cloud") == SandboxLimits(cpu=4, memory_mib=8192, size="medium")
 
 
 def test_a_saved_limit_changes_only_its_own_sandbox_type():
@@ -40,14 +42,34 @@ def test_removing_a_saved_openshell_limit_returns_to_the_device_default():
 
 def test_a_saved_docker_size_sets_the_pair_it_names():
     HostConfig().save("docker_cloud_size", "xl")
-    assert sandbox_limits("docker-cloud") == SandboxLimits(cpu=16, memory_mib=32768)
+    assert sandbox_limits("docker-cloud") == SandboxLimits(cpu=16, memory_mib=32768, size="xl")
 
 
 def test_modal_keeps_its_request_minimums_and_uses_the_saved_limits_as_hard_limits():
-    assert modal_resource_kwargs(vm=False) == {"cpu": (0.125, 8.0), "memory": (128, 16384)}
+    assert modal_resource_kwargs(modal_limits(vm=False)) == {"cpu": (0.125, 8.0), "memory": (128, 16384)}
     HostConfig().save("modal_gvisor_cpu_limit", "2")
-    assert modal_resource_kwargs(vm=False)["cpu"] == (0.125, 2.0)
-    assert modal_resource_kwargs(vm=True)["cpu"] == (0.125, 8.0)
+    assert modal_resource_kwargs(modal_limits(vm=False))["cpu"] == (0.125, 2.0)
+    assert modal_resource_kwargs(modal_limits(vm=True))["cpu"] == (0.125, 8.0)
+
+
+def test_a_modal_launch_reports_the_same_limits_it_is_created_with():
+    HostConfig().save("modal_vm_cpu_limit", "6")
+    HostConfig().save("modal_vm_memory_limit_gib", "12")
+    limits = modal_limits(vm=True)
+    kwargs = modal_resource_kwargs(limits)
+    resources = workstation_resources(limits, backend="modal").document()
+    assert (kwargs["cpu"], kwargs["memory"]) == ((0.125, 6.0), (128, 12288))
+    assert resources["cpu"] == {"request": 0.125, "limit": 6}
+    assert resources["memory"] == {"request_mib": 128, "limit_mib": 12288}
+    assert "elastically" in resources["burst"]
+
+
+def test_a_launch_without_a_configured_modal_limit_is_refused_before_it_is_created(monkeypatch):
+    from sandbox.host_config import _sandbox_resources
+
+    monkeypatch.setattr(_sandbox_resources, "sandbox_limits", lambda sandbox_type: SandboxLimits(cpu=None, memory_mib=None))
+    with pytest.raises(ValueError, match="Modal sandbox limits are not configured"):
+        modal_limits(vm=False)
 
 
 @pytest.mark.parametrize("value", ["0", "1025", "2.5", "eight", "-1", ""])
@@ -111,10 +133,17 @@ def test_a_modal_vm_launch_is_created_at_the_saved_limits(mock_lookup, mock_crea
     mock_sandbox.tunnels.return_value = {}
     mock_create.return_value = mock_sandbox
     HostConfig().save("modal_vm_cpu_limit", "6")
+    HostConfig().save("modal_vm_memory_limit_gib", "24")
     launcher = SandboxLauncher(build_image_fn=MagicMock(), load_pubkey_fn=MagicMock(return_value="key"))
 
     launcher.launch(LaunchRequest(name="limits-vm", vm=True), register_ssh_config=False)
 
     kwargs = mock_create.call_args.kwargs
     assert kwargs["runtime"] == "vm"
-    assert (kwargs["cpu"], kwargs["memory"]) == ((0.125, 6.0), (128, 16384))
+    assert (kwargs["cpu"], kwargs["memory"]) == ((0.125, 6.0), (128, 24576))
+    # The Workstation Context of the same launch reports the limits the sandbox was created with (ADR 0189).
+    assert kwargs["env"]["WORKSTATION_CPU_LIMIT"] == "6"
+    assert kwargs["env"]["WORKSTATION_MEMORY_LIMIT_MIB"] == "24576"
+    assert kwargs["env"]["WORKSTATION_CPU_REQUEST"] == "0.125"
+    assert kwargs["env"]["WORKSTATION_MEMORY_REQUEST_MIB"] == "128"
+    assert "elastically" in kwargs["env"]["WORKSTATION_BURST"]
