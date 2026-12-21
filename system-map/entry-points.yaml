@@ -216,6 +216,16 @@ entries:
     terms: ["Agent Feedback API"]
     related: ["factory-backend-api", "auth-sandbox-agent-feedback-credential"]
 
+  - id: factory-database-api
+    name: Factory Database API
+    kind: http-api
+    summary: "The Factory Backend's read-only `/api/factory-database` routes: the table list of `factory.db`, one bounded page of a table's rows, and one value on request. The Factory Backend masks credentials before any response and caps each response at 256 KiB; only the Dashboard login reaches the routes, and sandbox credentials and host grants are refused (ADR 0229)."
+    code: ["sandboxes/sandbox/factory_database/"]
+    docs: ["docs/guides/control-plane.md", "docs/adr/0229-factory-database-browser.md"]
+    adrs: ["0175", "0229"]
+    terms: ["Factory Database"]
+    related: ["factory-backend-api", "factory-dashboard-bff", "ui-factory-database-page"]
+
   - id: docker-login-routes
     name: Docker sign-in routes
     kind: http-api

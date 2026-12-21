@@ -121,7 +121,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("overflow-x-clip");
     expect(html).not.toContain("overflow-x-hidden");
     expect(html).not.toContain("Refresh All");
-    expect(html.match(/id="nav-tab-/g)).toHaveLength(8);
+    expect(html.match(/id="nav-tab-/g)).toHaveLength(9);
   });
 
   it("marks a Staging Factory and fences the Deployment Dashboard link", () => {

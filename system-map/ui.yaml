@@ -83,6 +83,25 @@ entries:
     terms: ["Factory Project", "Project Adoption", "Implementation Comparison", "Project Store"]
     related: ["ui-projects-components"]
 
+  - id: ui-factory-database-page
+    name: Database
+    kind: page-family
+    summary: "The Factory Dashboard's `/database` route, a read-only view of the Factory Host's `factory.db`: the table list, one page of rows at a time, and one value on request, with every credential masked by the Factory Backend (ADR 0229)."
+    code:
+      - "dashboard/apps/web/app/database/page.tsx"
+      - "dashboard/apps/web/hooks/use-factory-database.ts"
+      - "dashboard/apps/web/lib/factory-database-store.ts"
+      - "dashboard/apps/web/lib/factory-database-api.ts"
+      - "dashboard/apps/web/components/factory-database/table-list.tsx"
+      - "dashboard/apps/web/components/factory-database/table-page-view.tsx"
+      - "dashboard/apps/web/components/factory-database/cell-value.tsx"
+      - "dashboard/packages/types/src/factory-database.ts"
+    docs:
+      - "dashboard/README.md"
+    adrs: ["0229"]
+    terms: ["Factory Database"]
+    related: ["factory-database-api"]
+
   - id: ui-factory-scratchpad-page
     name: Scratchpad
     kind: page-family

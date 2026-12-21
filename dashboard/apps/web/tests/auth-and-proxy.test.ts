@@ -540,6 +540,10 @@ describe("Bulk transfer guard and range forwarding", () => {
     expect(isBulkBffPath(["modal-launches", "abc"])).toBe(false);
     expect(isBulkBffPath(["modal-launches", "abc", "stream", "extra"])).toBe(false);
     expect(isBulkBffPath(["t3-usage", "files", "cache", "deltas", "w.json"])).toBe(true);
+    // The Database page reads bounded windows (ADR 0229), so they stay on the same-origin BFF.
+    expect(isBulkBffPath(["factory-database"])).toBe(false);
+    expect(isBulkBffPath(["factory-database", "tables", "launches"])).toBe(false);
+    expect(isBulkBffPath(["factory-database", "tables", "singletons", "rows", "7", "cells", "data_json"])).toBe(false);
     expect(isBulkBffPath(["t3-usage", "manifest"])).toBe(true);
     expect(isBulkBffPath(["t3-usage"])).toBe(true);
     expect(isBulkBffPath(["t3-usages", "manifest"])).toBe(false);

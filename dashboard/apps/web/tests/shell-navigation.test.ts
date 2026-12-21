@@ -35,7 +35,7 @@ function shellHtml(pathname: string): string {
 }
 
 describe("Factory Dashboard section sidebar", () => {
-  it("places the eight sections in one sidebar before the scrolling page, not inside it", () => {
+  it("places the nine sections in one sidebar before the scrolling page, not inside it", () => {
     const html = shellHtml("/quotas");
     const navStart = html.indexOf('<nav id="dashboard-nav"');
     const navEnd = html.indexOf("</nav>", navStart);
@@ -46,13 +46,14 @@ describe("Factory Dashboard section sidebar", () => {
     expect(navEnd).toBeLessThan(mainStart);
 
     const navHtml = html.slice(navStart, navEnd);
-    expect(navHtml.match(/id="nav-tab-/g)).toHaveLength(8);
+    expect(navHtml.match(/id="nav-tab-/g)).toHaveLength(9);
+    expect(navHtml).toContain('id="nav-tab-database"');
     expect(html.slice(mainStart).match(/id="nav-tab-/g)).toBeNull();
   });
 
   it("keeps a single copy of each section, so the mobile drawer and the sidebar share one set of links", () => {
     const html = shellHtml("/quotas");
-    expect(html.match(/id="nav-tab-/g)).toHaveLength(8);
+    expect(html.match(/id="nav-tab-/g)).toHaveLength(9);
     expect(html.match(/id="dashboard-nav"/g)).toHaveLength(1);
   });
 
