@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping
+from typing import Callable, Mapping, TypeVar
 
 KINDS = (
     "modal-sandbox",
@@ -40,6 +40,88 @@ DEFAULT_CONTEXT_PATH = Path("/etc/factory/workstation.json")
 DEFAULT_MARKDOWN_PATH = Path("/etc/factory/workstation.md")
 DEVICE_CONTEXT_PATH = Path(".config/software-factory/workstation.json")
 
+UNKNOWN = "unknown"
+# The burst sentence a Modal Workstation Context states. The request is the floor and the hard limit the ceiling;
+# /proc/meminfo reports what the kernel exposes now, which can be less than the ceiling.
+ELASTIC_BURST = (
+    "CPU and memory burst elastically from the request up to the hard limit. "
+    "/proc/meminfo may show less than the burst limit, so do not read it as the sandbox cap."
+)
+_NumberT = TypeVar("_NumberT", int, float)
+
+
+def _or_unknown(value: object) -> object:
+    return UNKNOWN if value is None else value
+
+
+def _amount(value: object, unit: str) -> str:
+    return UNKNOWN if value is None else f"{value} {unit}"
+
+
+def _parse(raw: str | None, convert: Callable[[str], _NumberT]) -> _NumberT | None:
+    """A number the environment carries; ``unknown``, blank, or unreadable text is an explicit unknown (None)."""
+    if raw is None or raw.strip() in ("", UNKNOWN):
+        return None
+    try:
+        return convert(raw.strip())
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class Resources:
+    """The CPU and memory one launch configured. ``None`` is an explicit unknown, never a guessed value (ADR 0189)."""
+
+    size: str | None = None
+    cpu_request: float | None = None
+    cpu_limit: int | None = None
+    memory_request_mib: int | None = None
+    memory_limit_mib: int | None = None
+    burst: str | None = None
+
+    def document(self) -> dict[str, object]:
+        values: dict[str, object] = {
+            "cpu": {"request": _or_unknown(self.cpu_request), "limit": _or_unknown(self.cpu_limit)},
+            "memory": {
+                "request_mib": _or_unknown(self.memory_request_mib),
+                "limit_mib": _or_unknown(self.memory_limit_mib),
+            },
+            "burst": _or_unknown(self.burst),
+        }
+        return {"size": self.size, **values} if self.size else values
+
+    def environment(self) -> dict[str, str]:
+        values = {
+            "WORKSTATION_CPU_REQUEST": str(_or_unknown(self.cpu_request)),
+            "WORKSTATION_CPU_LIMIT": str(_or_unknown(self.cpu_limit)),
+            "WORKSTATION_MEMORY_REQUEST_MIB": str(_or_unknown(self.memory_request_mib)),
+            "WORKSTATION_MEMORY_LIMIT_MIB": str(_or_unknown(self.memory_limit_mib)),
+            "WORKSTATION_BURST": str(_or_unknown(self.burst)),
+        }
+        if self.size:
+            values["WORKSTATION_SIZE"] = self.size
+        return values
+
+    def markdown_lines(self) -> list[str]:
+        lines = [
+            f"- CPU: request {_amount(self.cpu_request, 'CPU')}, limit {_amount(self.cpu_limit, 'CPU')}",
+            f"- Memory: request {_amount(self.memory_request_mib, 'MiB')}, limit {_amount(self.memory_limit_mib, 'MiB')}",
+            f"- Burst: {_or_unknown(self.burst)}",
+        ]
+        return [f"- Size: `{self.size}`", *lines] if self.size else lines
+
+    @classmethod
+    def from_environment(cls, env: Mapping[str, str]) -> Resources:
+        burst = (env.get("WORKSTATION_BURST") or "").strip()
+        return cls(
+            size=_clean(env.get("WORKSTATION_SIZE")),
+            cpu_request=_parse(env.get("WORKSTATION_CPU_REQUEST"), float),
+            cpu_limit=_parse(env.get("WORKSTATION_CPU_LIMIT"), int),
+            memory_request_mib=_parse(env.get("WORKSTATION_MEMORY_REQUEST_MIB"), int),
+            memory_limit_mib=_parse(env.get("WORKSTATION_MEMORY_LIMIT_MIB"), int),
+            burst=None if burst in ("", UNKNOWN) else burst,
+        )
+
 
 @dataclass(frozen=True)
 class WorkstationContext:
@@ -57,6 +139,7 @@ class WorkstationContext:
     manifest_digest: str | None = None
     capabilities: tuple[str, ...] = field(default_factory=tuple)
     access: dict[str, str] = field(default_factory=dict)
+    resources: Resources = field(default_factory=Resources)
     unknown: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -80,6 +163,7 @@ class WorkstationContext:
             "WORKSTATION_CAPABILITIES": ",".join(self.capabilities),
             "WORKSTATION_UNKNOWN": ",".join(self.unknown),
         }
+        values.update(self.resources.environment())
         for name, value in self.access.items():
             values[f"WORKSTATION_ACCESS_{name.upper()}"] = value
         return {name: value for name, value in values.items() if value}
@@ -98,6 +182,7 @@ class WorkstationContext:
             "manifest": {"version": self.manifest_version, "digest": self.manifest_digest},
             "capabilities": list(self.capabilities),
             "access": dict(self.access),
+            "resources": self.resources.document(),
             "unknown": list(self.unknown),
         }
 
@@ -123,6 +208,7 @@ class WorkstationContext:
             if self.manifest_digest:
                 manifest += f" (`{self.manifest_digest}`)"
             lines.append(manifest)
+        lines.extend(self.resources.markdown_lines())
         if self.capabilities:
             lines.append(f"- Capabilities: {', '.join(f'`{item}`' for item in self.capabilities)}")
         if self.access:
@@ -186,6 +272,7 @@ def _from_environment(env: Mapping[str, str], home: Path) -> WorkstationContext 
         manifest_digest=_clean(env.get("WORKSTATION_MANIFEST_DIGEST")),
         capabilities=_capabilities(env.get("WORKSTATION_CAPABILITIES")),
         access=access,
+        resources=Resources.from_environment(env),
         unknown=tuple(part for part in (env.get("WORKSTATION_UNKNOWN") or "").split(",") if part),
     )
 

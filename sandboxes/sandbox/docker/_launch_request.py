@@ -19,7 +19,7 @@ from sandbox.openshell._launch_request import (
     sign_in_selections as sign_in_selections,
 )
 from sandbox.provenance import LaunchRepository
-from sandbox.workstation import WorkstationContext
+from sandbox.workstation import Resources, WorkstationContext
 
 from ._errors import DockerError
 
@@ -89,6 +89,7 @@ def workstation_context(
     repository_access: bool = False,
     provider_access: dict[str, str] | None = None,
     factory_host_access: bool = False,
+    resources: Resources,
 ) -> WorkstationContext:
     """The Workstation Context a Docker Cloud sandbox reports; it has no parent Trusted Device."""
     capabilities = list(CAPABILITIES)
@@ -110,4 +111,5 @@ def workstation_context(
         manifest_digest=manifest_digest(),
         capabilities=tuple(sorted(set(capabilities))),
         access=access,
+        resources=resources,
     )

@@ -13,6 +13,27 @@ def _presence(value: Any) -> str:
     return "present" if value is True else "absent" if value is False else "unknown"
 
 
+def _mapping(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _amount(value: Any, unit: str) -> str:
+    """A launch resource with its unit; a value the Workstation Context could not report is unknown."""
+    numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return f"{value} {unit}" if numeric else "unknown"
+
+
+def _resource_rows(workstation: dict[str, Any]) -> list[str]:
+    """The launch-time CPU and memory the Workstation Context reports; a context without them shows unknown."""
+    resources = _mapping(workstation.get("resources"))
+    cpu, memory = _mapping(resources.get("cpu")), _mapping(resources.get("memory"))
+    rows = [_row("Size", resources["size"])] if resources.get("size") else []
+    rows.append(_row("CPU", f"request {_amount(cpu.get('request'), 'CPU')}, limit {_amount(cpu.get('limit'), 'CPU')}"))
+    rows.append(_row("Memory", f"request {_amount(memory.get('request_mib'), 'MiB')}, limit {_amount(memory.get('limit_mib'), 'MiB')}"))
+    rows.append(_row("Burst", resources.get("burst")))
+    return rows
+
+
 def format_context(data: dict[str, Any]) -> str:
     sandbox, launch, preview = data["sandbox"], data["launch"], data["preview"]
     repo, python, persistence, workstation = data["repository"], data["python"], data["persistence"], data["workstation"]
@@ -22,6 +43,7 @@ def format_context(data: dict[str, Any]) -> str:
         _row("Backend", " / ".join(value for value in (workstation.get("backend"), workstation.get("isolation")) if value)),
         _row("Capabilities", ", ".join(workstation.get("capabilities") or [])),
         _row("Access", ", ".join(f"{name}={value}" for name, value in sorted((workstation.get("access") or {}).items()))),
+        *_resource_rows(workstation),
         _row("Source", workstation.get("source")),
     ])
     lines.extend(["", "Sandbox"])

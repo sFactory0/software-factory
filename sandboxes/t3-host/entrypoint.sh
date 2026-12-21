@@ -11,6 +11,7 @@ cat >/etc/factory/workstation.json <<EOF
   "backend": "host",
   "isolation": "none",
   "hostname": "$hostname",
+  "resources": {"cpu": {"request": "unknown", "limit": "unknown"}, "memory": {"request_mib": "unknown", "limit_mib": "unknown"}, "burst": "unknown"},
   "capabilities": ["docker", "factory-host", "t3"],
   "access": {"factory_host": "admin"}
 }
@@ -25,6 +26,9 @@ You are on the **Factory Host**, the VPS that administers the factory.
 - Isolation: \`none\`
 - Hostname: \`$hostname\`
 - Capabilities: \`docker\`, \`factory-host\`, \`t3\`
+- CPU: request unknown, limit unknown
+- Memory: request unknown, limit unknown
+- Burst: unknown
 
 This identity describes where you run, not what you may access. Factory Host credentials belong to this host; never copy them into a project's sandbox or deployed runtime.
 EOF
@@ -44,5 +48,10 @@ export WORKSTATION_CONTEXT_FILE=/etc/factory/workstation.json
 export WORKSTATION_CONTEXT_MARKDOWN=/etc/factory/workstation.md
 export WORKSTATION_CAPABILITIES=docker,factory-host,t3
 export WORKSTATION_ACCESS_FACTORY_HOST=admin
+export WORKSTATION_CPU_REQUEST=unknown
+export WORKSTATION_CPU_LIMIT=unknown
+export WORKSTATION_MEMORY_REQUEST_MIB=unknown
+export WORKSTATION_MEMORY_LIMIT_MIB=unknown
+export WORKSTATION_BURST=unknown
 
 exec t3 serve --base-dir /state --host 0.0.0.0 --port 3775 --mode web /host/root

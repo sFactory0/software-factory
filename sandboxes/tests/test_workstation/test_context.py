@@ -75,6 +75,11 @@ def test_document_is_json_serializable_and_environment_drops_empty_values():
     assert context.environment() == {
         "WORKSTATION_KIND": "unknown",
         "WORKSTATION_LABEL": "Unknown workstation",
+        "WORKSTATION_CPU_REQUEST": "unknown",
+        "WORKSTATION_CPU_LIMIT": "unknown",
+        "WORKSTATION_MEMORY_REQUEST_MIB": "unknown",
+        "WORKSTATION_MEMORY_LIMIT_MIB": "unknown",
+        "WORKSTATION_BURST": "unknown",
         "WORKSTATION_UNKNOWN": "workstation kind",
     }
 
