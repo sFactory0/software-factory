@@ -183,6 +183,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
       Icon: PenLine,
       id: "nav-tab-scratchpad",
     },
+    { href: "/database", label: "Database", count: null, Icon: Database, id: "nav-tab-database" },
     { href: "/settings", label: "Settings", count: null, Icon: Settings, id: "nav-tab-settings" },
   ];
 

@@ -22,6 +22,7 @@ export * from "./settings-transfer";
 export * from "./drive-backup";
 export * from "./tools-report";
 export * from "./usage";
+export * from "./factory-database";
 
 export * from "./credentials-transfer";
 
