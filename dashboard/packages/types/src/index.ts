@@ -21,6 +21,7 @@ export * from "./modal-profiles";
 export * from "./settings-transfer";
 export * from "./drive-backup";
 export * from "./tools-report";
+export * from "./credential-health";
 export * from "./usage";
 
 export * from "./credentials-transfer";

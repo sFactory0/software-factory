@@ -1,13 +1,15 @@
 """`modal-sandbox doctor credentials`: names and states only, never a value, even partly."""
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
 
 from host_key_support import FakeStore, HOST, known_hosts_line, unreachable_store
 from sandbox import host_ssh
-from sandbox.host_key import _doctor, _store
+from sandbox.credentials_map import credential_names
+from sandbox.host_key import PinStatus, _doctor, _store
 
 # Distinct, recognisable sentinels: if any piece of one reaches the output, a test fails.
 TOKEN = "tok-SENTINEL-9f3a7c1d"
@@ -249,3 +251,81 @@ def test_the_environment_is_restored_after_dotenv_values_were_made_visible(
         "RESOURCE_PLANE_ADMIN_TOKEN" not in os.environ
         and "RESOURCE_PLANE_DOMAIN" not in os.environ
     )
+
+
+USABLE = {
+    host_ssh.HOST: HOST,
+    host_ssh.PRIVATE_KEY: SSH_KEY,
+    "RESOURCE_PLANE_DOMAIN": "plane.example.test",
+    "RESOURCE_PLANE_ADMIN_TOKEN": TOKEN,
+    "GH_TOKEN": GH_TOKEN,
+    "GH_ORG_NAME": "my-org",
+}
+DOTENV_ONLY = {
+    host_ssh.HOST: HOST,
+    "RESOURCE_PLANE_DOMAIN": "plane.example.test",
+    "RESOURCE_PLANE_ADMIN_TOKEN": TOKEN,
+    "GH_ORG_NAME": "my-org",
+}
+# label -> (process environment, factory-root .env, client factory, (pin state, pin detail)).
+# The expected text lives in doctor_credentials_golden.json, captured before the report was refactored (ADR 0227).
+GOLDEN_SCENARIOS = {
+    "usable": (USABLE, {}, lambda: plane(), ("local", "")),
+    "nothing": ({}, {}, lambda: None, ("unpinned", "")),
+    "rejected": (USABLE, {}, lambda: plane(401), ("local", "")),
+    "unreachable_plane": (USABLE, {}, lambda: plane(boom=httpx.ConnectError("x")), ("store", "")),
+    "http_503": (USABLE, {}, lambda: plane(503), ("local", "")),
+    "store_unreachable": (USABLE, {}, lambda: plane(), ("unreachable", "the store said no")),
+    "fallback_token": (
+        {**USABLE, "RESOURCE_PLANE_ADMIN_TOKEN": "", "RESOURCE_PLANE_TOKEN": TOKEN},
+        {},
+        lambda: plane(),
+        ("local", ""),
+    ),
+    "dashboard_copy": (
+        {**USABLE, "FACTORY_CREDENTIAL_SOURCES": json.dumps({"RESOURCE_PLANE_ADMIN_TOKEN": "dashboard"})},
+        {},
+        lambda: plane(401),
+        ("local", ""),
+    ),
+    "dotenv_only": ({}, DOTENV_ONLY, lambda: plane(), ("local", "")),
+}
+GOLDEN = json.loads((Path(__file__).with_name("doctor_credentials_golden.json")).read_text())
+
+
+@pytest.mark.parametrize("label", sorted(GOLDEN_SCENARIOS))
+def test_the_cli_text_and_exit_code_are_pinned_for_each_scenario(label, monkeypatch, capsys):
+    environment, dotenv, client, (pin, detail) = GOLDEN_SCENARIOS[label]
+    for name in (*credential_names(), *host_ssh.ALL_NAMES, "FACTORY_CREDENTIAL_SOURCES"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    code = _doctor.main(
+        ["credentials"],
+        dotenv=dotenv,
+        client=client(),
+        status_fn=lambda host, port: PinStatus(pin, detail),
+    )
+    assert code == GOLDEN[label]["code"]
+    assert capsys.readouterr().out == GOLDEN[label]["text"]
+
+
+def test_a_saved_connection_reads_as_set_in_the_report_the_backend_renders(configured, capsys):
+    """Presence asks the saved Host Configuration first (ADR 0227, decision 4); the probe is not involved."""
+
+    def saved_for(names):
+        return "exa_api_key" if "EXA_API_KEY" in names else None
+
+    code = _doctor.main(
+        ["credentials"],
+        dotenv={},
+        client=plane(),
+        status_fn=lambda host, port: PinStatus("local"),
+        saved_for=saved_for,
+    )
+    out = capsys.readouterr().out
+    line = next(line for line in out.splitlines() if line.lstrip().startswith("EXA_API_KEY"))
+    assert line.endswith("set  (saved in Factory Settings > Connections)")
+    assert code == 0  # the configured environment is usable, so the report still ends "All good."
+    assert "All good." in out
+    assert_no_secret(out)

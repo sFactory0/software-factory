@@ -28,6 +28,18 @@ class HostConfig:
         entry = self._entry(key)
         return entry.value if entry else key.default_value()
 
+    def saved_for(self, names: tuple[str, ...]) -> str | None:
+        """The registered key that feeds one of ``names`` and holds a stored value, else ``None`` (ADR 0227, decision 4).
+
+        Presence asks only whether a value is stored. It never returns the value, so no caller can display one.
+        """
+        wanted = set(names)
+        for key in self.registry.keys:
+            feeds = {key.launch_env, *key.seed_env} - {None}
+            if wanted & feeds and self._entry(key) is not None:
+                return key.name
+        return None
+
     def view(self, name: str) -> dict:
         key = self.registry.get(name)
         entry = self._entry(key)

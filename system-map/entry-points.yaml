@@ -196,6 +196,16 @@ entries:
     adrs: ["0130", "0145", "0172", "0173", "0185", "0186", "0202", "0211", "0219", "0220"]
     terms: ["GitHub Organization Connection", "GitHub App Access", "Launch Capability"]
     related: ["factory-backend-api", "auth-github-organization-connection", "auth-github-app-launch-capability"]
+  - id: credential-health-status
+    name: Credential health status
+    kind: http-api
+    summary: "The status-only credential health panel: each credential name as set, unset, pinned or unpinned, with its origin, read from the saved Host Configuration and the process environment without contacting a provider; an explicit Refresh makes one read-only Resource Plane list_projects call that classifies the admin token as accepted, rejected or unreachable. Responses carry no value, masked hint, .env line or exception text."
+    code: ["sandboxes/sandbox/host_config/_credential_health_routes.py", "sandboxes/sandbox/host_config/_admin_token_probe.py", "sandboxes/sandbox/host_key/_doctor.py"]
+    docs: ["docs/reference/credentials.md", "docs/guides/control-plane.md"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0219", "0220", "0221", "0225", "0226", "0227"]
+    terms: ["Connection"]
+    related: ["github-organization-connection"]
+
   - id: factory-backend-api
     name: Factory Backend
     kind: http-api

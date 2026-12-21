@@ -106,3 +106,15 @@ def test_doctor_reports_every_credential_name_without_a_value(capsys):
     assert not missing, f"doctor credentials does not report: {missing}"
     assert code == 1  # the required host credentials are unset in a clean environment
     assert "set" in text and "unset" in text
+
+
+def test_the_status_report_has_one_item_per_credential_in_the_map():
+    """The panel and the CLI render one report, so it must name every credential the map declares (ADR 0227)."""
+    report = _doctor.build_report(
+        0.0,
+        dotenv={},
+        status_fn=lambda host, port: PinStatus("unpinned"),
+        probe=False,
+    )
+    labels = [row.label for row in report.rows if row.label]
+    assert labels == [credential.label for credential in CREDENTIALS]
