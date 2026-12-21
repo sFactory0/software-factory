@@ -18,6 +18,10 @@ Agents working in Development Sandboxes report problems and improvement proposal
 
 6. **The skill and save-changes step describe issue creation.** The shared `agent-feedback` skill keeps its report fields and provenance, submits after a merge into `main`, reports each created issue URL, and treats a network error or 502 as a possibly partial creation rather than blindly resending. `save-changes` step 6 reports created issue URLs instead of receipts and does not submit an empty batch.
 
+### Complete Pending Work verification findings (2026-12-21)
+
+[ADR 0230](0230-complete-pending-work-batches-live-verification.md) adds a bounded workflow exception: at the end of a qualifying Complete Pending Work live verification phase, the orchestrator files distinct verification bugs directly in that invocation's target GitHub repository, or updates matching existing issues, even if the run merged nothing. Each issue records the live observation, any later fix, and pending live retest. The same finding is not submitted again through Agent Feedback. Other Agent Feedback keeps its post-merge submission contract; the API destination, permissions, validation, and runtime behavior are unchanged.
+
 ## Considered options
 
 - **Keep the local report store and add a GitHub export.** Rejected. Two records would drift and the Inbox would remain code to maintain.
