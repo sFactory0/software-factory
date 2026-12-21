@@ -53,10 +53,11 @@ An item is blocked for `create-pending-work` when its ledger contains at least o
 
 ## Issue maintenance
 
-Apply these rules in both skills, using current `main`, accepted ADR amendments, merged PRs, and recorded answers as evidence. Never close or rewrite from an uncertain verdict.
+Apply these rules in both skills, using current `main`, accepted ADR amendments, and recorded answers as evidence. Classification verifies against `main` only: never scan merged PRs. Never close or rewrite from an uncertain verdict.
 
 - **Fully fixed or outdated:** post one comment citing the evidence (merged PR, current code or docs, or accepted ADR amendment), then close the issue per [`issue-tracker.md`](issue-tracker.md). Do not rewrite the body first.
 - **Partly fixed or outdated:** rewrite the active body to the remaining requested behavior, with a short `Completed / outdated` section listing each finished or obsolete part and its evidence or link. Preserve still-relevant rationale and every recorded-decision block. Leave the issue open for the remainder.
+- **Checklist reconciliation:** only the `complete-pending-work` orchestrator, in its single post-merge update pass (step 5), may reconcile the checklist of a picked ordinary issue. It may tick a `- [ ]` item to `- [x]` or append a `(merged #<PR>, <sha>)` annotation to a checklist item, and only when `origin/main` verifies that item and the orchestrator can cite the merged PR and the `origin/main` commit that delivered it. It changes no other author text. The rule reaches only picked ordinary issues, so a linked issue is excluded unless the run picked it as an ordinary issue. It never edits a follow-up decision body, a PR body, or an unpicked or unrelated issue. In that pass, a body rewrite covers only the scope a checklist cannot express. `create-pending-work` never ticks or annotates, and writing children stay forbidden from editing issues.
 - **Scope and reversions:** apply these rules only to issues reached by the current candidate scan in `create-pending-work`, or to the picked and linked issues named in `complete-pending-work` step 5. Already-merged work is never reverted automatically.
 
 ## Asking operator questions
