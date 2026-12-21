@@ -20,7 +20,7 @@ from sandbox.provenance import (
 )
 from sandbox.sign_ins import Selection, validate_selections
 from sandbox.trusted_devices._models import DeviceRecord
-from sandbox.workstation import WorkstationContext
+from sandbox.workstation import Resources, WorkstationContext
 
 from ._errors import OpenShellError
 from ._image import DEFAULT_LAYERS
@@ -40,6 +40,7 @@ def workstation_context(
     repository_access: bool = False,
     provider_access: dict[str, str] | None = None,
     factory_host_access: bool = False,
+    resources: Resources,
 ) -> WorkstationContext:
     capabilities = ["browser", "docker-isolation", "openshell", "t3"]
     if req.modal:
@@ -65,6 +66,7 @@ def workstation_context(
         manifest_digest=manifest_digest(),
         capabilities=tuple(sorted(set(capabilities))),
         access=access,
+        resources=resources,
     )
 
 

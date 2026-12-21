@@ -130,6 +130,11 @@ function optional(label: string, value: string | null): DetailRow[] {
   return value === null ? [] : [{ label, value }];
 }
 
+/** A launch-time CPU or memory amount with its unit; a document without a number for it reports unknown (ADR 0189). */
+function amountText(value: unknown, unit: string): string {
+  return typeof value === "number" ? `${value} ${unit}` : "unknown";
+}
+
 export function workstationRows(document: JsonObject): DetailRow[] {
   const manifest = asObject(document.manifest);
   const version = typeof manifest.version === "number" ? `revision ${manifest.version}` : null;
@@ -139,6 +144,9 @@ export function workstationRows(document: JsonObject): DetailRow[] {
     .sort()
     .map((name) => `${name}=${String(access[name])}`)
     .join(", ");
+  const resources = asObject(document.resources);
+  const cpu = asObject(resources.cpu);
+  const memory = asObject(resources.memory);
   const capabilities = asList(document.capabilities).join(", ");
   const unknown = asList(document.unknown).join(", ");
   return [
@@ -148,6 +156,10 @@ export function workstationRows(document: JsonObject): DetailRow[] {
     ...optional("Sandbox ID", asText(document.sandbox_id)),
     ...optional("Repository", asText(document.repository)),
     ...optional("Image Manifest", joined([version, digest ? `(${digest})` : null], " ")),
+    ...optional("Size", asText(resources.size)),
+    field("CPU", `request ${amountText(cpu.request, "CPU")}, limit ${amountText(cpu.limit, "CPU")}`),
+    field("Memory", `request ${amountText(memory.request_mib, "MiB")}, limit ${amountText(memory.limit_mib, "MiB")}`),
+    field("Burst", asText(resources.burst)),
     ...optional("Capabilities", capabilities || null),
     ...optional("Access", accessText || null),
     ...optional("Unknown here", unknown || null),

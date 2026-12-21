@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from sandbox.workstation._context import WorkstationContext
+from sandbox.workstation._context import Resources, WorkstationContext
 from sandbox.workstation._inject import context_files, context_markdown, opencode_settings
 
 from ._core import resolve_writing_entry
@@ -104,8 +104,12 @@ def install_modal_context(
     effects_env: dict[str, str],
     has_t3: bool,
     has_factory_host: bool = False,
+    resources: Resources,
 ) -> dict[str, str]:
-    """Set a Modal sandbox's Workstation Context and compile the files its agents read."""
+    """Set a Modal sandbox's Workstation Context and compile the files its agents read.
+
+    ``resources`` is the launch's resolved CPU and memory, the same limits the sandbox was created with.
+    """
     from shared.image._manifest import manifest_digest
 
     vm = bool(getattr(request, "vm", False))
@@ -135,6 +139,7 @@ def install_modal_context(
             "factory_host": "available" if has_factory_host else "none",
             "github": "available" if has_github else "unavailable",
         },
+        resources=resources,
         unknown=("image manifest (snapshot)",) if from_snapshot else (),
     )
     env.update(context.environment())
