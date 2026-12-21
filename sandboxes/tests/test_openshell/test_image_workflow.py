@@ -27,10 +27,23 @@ def test_the_workflow_runs_only_by_hand_for_a_named_commit():
     assert triggers["workflow_dispatch"]["inputs"]["commit"]["required"] is True
 
 
-def test_both_launch_variants_are_published_under_the_names_the_cli_reports():
+def test_every_published_variant_is_named_as_the_cli_reports():
     variants = _workflow()["jobs"]["publish"]["strategy"]["matrix"]["variant"]
-    assert {variant["name"]: variant["layer"] for variant in variants} == {"default": "", "modal": "modal_tooling"}
+    assert {variant["name"]: variant["layer"] for variant in variants} == {
+        "default": "", "modal": "modal_tooling", "playwright": "",
+    }
+    # The Playwright companion image is its own repository and smoke-checked by launching Chromium (ADR 0231).
+    assert {variant["name"]: variant["image"] for variant in variants} == {
+        "default": "environment", "modal": "environment", "playwright": "playwright",
+    }
     assert "uses: ./.github/actions/environment-image" in WORKFLOW.read_text(encoding="utf-8")
+
+
+def test_the_playwright_variant_is_smoke_checked_by_launching_chromium():
+    text = ACTION.read_text(encoding="utf-8")
+    assert "inputs.image == 'playwright'" in text
+    assert "chromium launched" in text
+    assert "--image \"$IMAGE\"" in text
 
 
 def test_the_shared_action_resolves_builds_and_publishes_the_reference_it_names():

@@ -9,6 +9,10 @@ inputs:
     description: Optional image layer. Empty for the default layers, modal_tooling for the Modal variant.
     required: false
     default: ""
+  image:
+    description: Published image, environment (the Development Sandbox Environment Image) or playwright (the Playwright companion image, ADR 0231).
+    required: false
+    default: environment
   github-token:
     description: Deprecated and ignored; kept so existing workflow callers remain compatible.
     required: false
@@ -35,9 +39,10 @@ runs:
       env:
         OWNER: ${{ inputs.dockerhub-username }}
         LAYER: ${{ inputs.layer }}
+        IMAGE: ${{ inputs.image }}
       run: |
         owner="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
-        args=(--owner "$owner")
+        args=(--owner "$owner" --image "$IMAGE")
         if [ -n "$LAYER" ]; then args+=(--layer "$LAYER"); fi
         ref="$(modal-sandbox openshell reference "${args[@]}")"
         echo "ref=$ref" >> "$GITHUB_OUTPUT"
@@ -50,8 +55,9 @@ runs:
       shell: bash
       env:
         LAYER: ${{ inputs.layer }}
+        IMAGE: ${{ inputs.image }}
       run: |
-        args=()
+        args=(--image "$IMAGE")
         if [ -n "$LAYER" ]; then args+=(--layer "$LAYER"); fi
         modal-sandbox openshell context "$RUNNER_TEMP/environment.tar.gz" "${args[@]}"
         mkdir -p "$RUNNER_TEMP/environment-context"
@@ -90,7 +96,7 @@ runs:
         cache-from: type=gha,scope=environment-${{ inputs.variant }}
         cache-to: type=gha,mode=max,scope=environment-${{ inputs.variant }}
     - name: Smoke-check the pushed image
-      if: steps.existing.outputs.published != 'true'
+      if: steps.existing.outputs.published != 'true' && inputs.image == 'environment'
       shell: bash
       env:
         REF: ${{ steps.reference.outputs.ref }}
@@ -98,4 +104,13 @@ runs:
         docker run --rm --user root --entrypoint /bin/bash "$REF" -c \
           'test -x /usr/local/bin/t3 && test -f /sandbox/.startup/openshell-startup.sh && test -f /root/.startup/startup.sh && test -f /opt/sandboxes/sandbox/__init__.py && test -f /opt/app-template/base/package.json'
         docker run --rm --entrypoint /bin/bash "$REF" -c 'test "$(id -u)" = 1000'
+        echo "Published $REF at ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+    - name: Smoke-check the pushed Playwright image
+      if: steps.existing.outputs.published != 'true' && inputs.image == 'playwright'
+      shell: bash
+      env:
+        REF: ${{ steps.reference.outputs.ref }}
+      run: |
+        docker run --rm --entrypoint /bin/bash "$REF" -c 'playwright --version && test -d /opt/ms-playwright && test "$PWD" = /work'
+        docker run --rm --ipc=host --entrypoint /bin/bash "$REF" -c "NODE_PATH=\"\$(npm root -g)\" node -e \"require('playwright').chromium.launch().then((browser) => browser.close()).then(() => console.log('chromium launched'))\""
         echo "Published $REF at ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"

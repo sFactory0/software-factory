@@ -13,7 +13,8 @@ def _with(name: str, **changes) -> list:
 
 
 def test_image_layers_come_from_the_options_that_add_them_and_those_they_imply():
-    unconditional = {"t3_opencode", "t3_runtime", "browser"}
+    # The browser effect still sets ENABLE_BROWSER for the T3 Code browser; Playwright is not a layer (ADR 0231).
+    unconditional = {"t3_opencode", "t3_runtime"}
     assert image_layers([]) == unconditional
     assert image_layers(["modal"]) == unconditional | {"modal_tooling"}
     assert image_layers(["xfce", "react_native"]) == unconditional | {"xfce", "react_native"}
@@ -27,9 +28,9 @@ def test_every_optional_image_layer_belongs_to_exactly_one_option():
 
 def test_layers_are_applied_in_the_rank_order_of_the_cached_image():
     assert [layer.id for layer in sorted(OPTIONAL_LAYERS, key=lambda layer: layer.rank)] == [
-        "react_native", "t3_opencode", "browser", "modal_tooling", "t3_runtime", "xfce",
+        "react_native", "t3_opencode", "modal_tooling", "t3_runtime", "xfce",
     ]
-    assert OPTIONAL_LAYER_IDS == ("react_native", "t3_opencode", "browser", "modal_tooling", "t3_runtime", "xfce")
+    assert OPTIONAL_LAYER_IDS == ("react_native", "t3_opencode", "modal_tooling", "t3_runtime", "xfce")
     assert len({layer.rank for layer in OPTIONAL_LAYERS}) == len(OPTIONAL_LAYERS)
 
 
@@ -39,4 +40,4 @@ def test_a_bad_image_layer_is_rejected():
     with pytest.raises(ValueError, match="belongs to no option"):
         validate_options(_with("modal", image_layers=()))
     with pytest.raises(ValueError, match="duplicate image layer owner"):
-        validate_options(_with("modal", image_layers=("modal_tooling", "browser")))
+        validate_options(_with("modal", image_layers=("modal_tooling", "t3_opencode")))

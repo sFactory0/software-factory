@@ -29,8 +29,7 @@ OPENCODE_GOLDEN = {
     "mcp": {
         "context7": {"type": "remote", "url": "https://mcp.context7.com/mcp", "oauth": False,
                      "headers": {"CONTEXT7_API_KEY": "{env:CONTEXT7_API_KEY}"}, "enabled": True},
-        "playwright": {"type": "local", "command": ["npx", "@playwright/mcp@latest", "--browser", "chrome",
-                                                         "--headless", "--no-sandbox"], "enabled": True},
+        # No default Playwright server: browser testing uses the T3 Code browser or the Playwright image (ADR 0231).
         "chrome-devtools": {"type": "local", "command": ["npx", "-y", "chrome-devtools-mcp@latest", "--headless",
                                                               "--chrome-arg=--no-sandbox",
                                                               "--chrome-arg=--disable-dev-shm-usage"]},

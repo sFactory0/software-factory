@@ -18,7 +18,7 @@ entries:
     summary: "Python adapter in `sandboxes/sandbox/docker/` that launches, tracks, cancels, and terminates Docker Cloud Sandboxes through Docker's REST API, holds the Docker Connection sign-in, and keeps the saved Docker Cloud usage snapshot."
     code: ["sandboxes/sandbox/docker"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md", "dashboard/README.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221", "0223", "0225", "0226"]
+    adrs: ["0189", "0201", "0231", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221", "0223", "0225", "0226"]
     terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection", "Docker Cloud usage"]
     related: ["docker-login-routes", "docker-launch-routes", "docker-usage-routes", "run-docker-cloud-sandbox", "execution-plane"]
 
@@ -446,7 +446,7 @@ entries:
     summary: "Non-root startup script that runs as the sandbox user in an OpenShell or Docker Cloud Sandbox, starting the Workstation Context, the repository checkout and the T3 Code Server."
     code: ["sandboxes/shared/openshell-startup.sh", "sandboxes/sandbox/openshell/_scripts.py"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0205", "0206", "0210", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0189", "0201", "0231", "0205", "0206", "0210", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["OpenShell Sandbox", "Docker Cloud Sandbox", "Workstation Context"]
 
   - id: git-credential-helper
@@ -581,7 +581,7 @@ entries:
     summary: "Manual GitHub Actions workflow that builds, pushes and smoke-checks the Development Sandbox Environment Image directly to public Docker Hub through the shared environment-image action; the `factory` stack of the Container Images workflow builds it too."
     code: [".github/workflows/openshell-image.yml", ".github/actions/environment-image/action.yml"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0179", "0201", "0215", "0218", "0221", "0225", "0226"]
+    adrs: ["0179", "0201", "0231", "0215", "0218", "0221", "0225", "0226"]
     terms: ["Development Sandbox Environment Image"]
 
   # Compose stacks

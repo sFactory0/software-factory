@@ -4,7 +4,8 @@ Modal, OpenShell, and Docker Cloud start from the same OCI image, built from the
 Image Manifest by the Environment Image workflow and published to public Docker
 Hub. The image is root-based, because Modal always runs containers as root, and
 it also carries a complete `/sandbox` home for the unprivileged OpenShell user.
-Modal ignores the image `USER`; OpenShell's policy selects uid 1000.
+Modal ignores the image `USER`; OpenShell's policy selects uid 1000. Playwright
+is not part of this image: it is the separate companion image of ADR 0231.
 
 The Dockerfile is generated, not hand-written: a `run` group is one committed
 Dockerfile `RUN` so a download, its checksum, its extraction and its removal
@@ -33,12 +34,11 @@ BASE_STAGE = manifest.base.image.registry
 SANDBOX_UID = 1000
 SANDBOX_HOME = "/sandbox"
 ROOT_HOME = "/root"
-DEFAULT_LAYERS = ("t3_opencode", "browser", "t3_runtime")
+DEFAULT_LAYERS = ("t3_opencode", "t3_runtime")
 ENVIRONMENT_LAYERS = frozenset(DEFAULT_LAYERS)
 DOCKER_HUB = "docker.io"
 DEFAULT_DOCKERHUB_OWNER = "youngmahesh"
 PUBLISHED_REPOSITORY = "software-factory-environment"
-PLAYWRIGHT_HOME = "/opt/ms-playwright"
 OPENCODE_HOME = "/opt/opencode"
 POLICY_NAME = "openshell-policy.yaml"
 _SKIPPED_NAMES = frozenset({"__pycache__", ".DS_Store", ".git", "node_modules", ".next", "_skills_source"})
@@ -109,10 +109,6 @@ def _layer_groups(enabled: Iterable[str]) -> tuple[list[str], list[tuple[str, li
         if layer.apt:
             commands.append(_apt_install(layer.apt))
         for command in render_steps(layer.install, VERSION_CONTEXT):
-            if layer.id == "browser" and command.startswith("chmod -R 777 /root/.cache/ms-playwright"):
-                # The browser cache lives under /opt and is shared by both homes. It is
-                # world-readable already; a recursive chmod would commit a second copy.
-                continue
             if layer.id == "t3_runtime" and command == "/opt/t3/t3 browser setup":
                 # Modal's adapter layer runs this as root. The OpenShell policy cannot
                 # load an AppArmor profile, so its startup disables Chrome's sandbox.
@@ -145,12 +141,6 @@ def _layer_cleanup(layer_id: str) -> list[str]:
         return [
             f"mv {ROOT_HOME}/.opencode {OPENCODE_HOME}",
             f"ln -sfn {OPENCODE_HOME} {ROOT_HOME}/.opencode",
-        ]
-    if layer_id == "browser":
-        return [
-            "rm -rf /var/lib/apt/lists/*",
-            f"rm -rf {ROOT_HOME}/.cache/uv /tmp/uv-cache",
-            f"chmod -R a+rX {PLAYWRIGHT_HOME}",
         ]
     if layer_id == "modal_tooling":
         return [
@@ -232,7 +222,6 @@ def dockerfile(*, layers: Iterable[str] = DEFAULT_LAYERS) -> str:
     base_env = [f"{key}={value}" for key, value in manifest.base.env.items()]
     build_env = [
         "HOME=/root",
-        f"PLAYWRIGHT_BROWSERS_PATH={PLAYWRIGHT_HOME}",
         "UV_CACHE_DIR=/tmp/uv-cache",
         "npm_config_cache=/tmp/npm-cache",
         "PIP_CACHE_DIR=/tmp/pip-cache",
@@ -243,7 +232,8 @@ def dockerfile(*, layers: Iterable[str] = DEFAULT_LAYERS) -> str:
     setup_commands = [
         _apt_install(manifest.base.apt),
         *(_home_path(command) for command in render_steps(manifest.base.install, VERSION_CONTEXT)),
-        "rm -rf /var/lib/apt/lists/*",
+        # The uv cache of the base installs is removed in the same RUN that filled it (ADR 0231).
+        "rm -rf /var/lib/apt/lists/* /tmp/uv-cache",
         f"mkdir -p {ROOT_HOME}/.cache {ROOT_HOME}/.config {ROOT_HOME}/.local",
     ]
     path = ":".join(

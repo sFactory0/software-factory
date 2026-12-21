@@ -199,7 +199,7 @@ entries:
     summary: "An operator-approved T3 Code computer is paired, its SSH public key is added to the Factory Host, and Factory then runs its commands over Tailscale SSH."
     code: [sandboxes/sandbox/trusted_devices/_service.py, sandboxes/sandbox/trusted_devices/_host_access.py, sandboxes/sandbox/trusted_devices/_ssh.py, sandboxes/sandbox/trusted_devices/_transport.py, sandboxes/sandbox/trusted_devices/_tailscale_connect.py, sandboxes/sandbox/trusted_devices/_tailnet.py]
     docs: [docs/guides/ai-tooling.md, docs/guides/control-plane.md, docs/architecture/runtimes.md]
-    adrs: ["0186", "0189", "0201", "0202", "0205", "0206", "0214", "0215", "0219", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0186", "0189", "0201", "0231", "0202", "0205", "0206", "0214", "0215", "0219", "0218", "0220", "0221", "0225", "0226"]
     terms: [Trusted Device, Pairing URL, Tailscale Connection]
     related: [auth-tailnet-host-sign-in, auth-trusted-device-access-token, auth-trusted-device-bundle, auth-factory-host-ssh-key]
 

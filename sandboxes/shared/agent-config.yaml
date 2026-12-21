@@ -131,10 +131,6 @@ opencode:
         oauth: false
         headers: {CONTEXT7_API_KEY: "{env:CONTEXT7_API_KEY}"}
         enabled: true
-      playwright:
-        type: local
-        command: [npx, "@playwright/mcp@latest", --browser, chrome, --headless, --no-sandbox]
-        enabled: true
       chrome-devtools:
         type: local
         command: [npx, -y, "chrome-devtools-mcp@latest", --headless, "--chrome-arg=--no-sandbox", "--chrome-arg=--disable-dev-shm-usage"]

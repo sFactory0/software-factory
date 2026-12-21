@@ -92,6 +92,7 @@ modal-sandbox --name secure-desktop --xfce --xfce-password "my-secret-pass"
 ### 5. Launch an OpenShell Sandbox on a Trusted Device
 ```bash
 modal-sandbox openshell reference --owner my-namespace  # the public Docker Hub image a launch pulls
+modal-sandbox openshell reference --owner my-namespace --image playwright  # the Playwright companion image (ADR 0231)
 modal-sandbox --remote --backend openshell --backend-device operator-laptop --repo my-app
 modal-sandbox workstation --json
 ```

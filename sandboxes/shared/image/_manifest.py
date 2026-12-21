@@ -39,6 +39,7 @@ class Versions(StrictModel):
     antigravity_build: str
     antigravity_sha512: str
     antigravity_bytes: int
+    playwright_version: str
 
 
 class ImageSpec(StrictModel):
@@ -203,11 +204,22 @@ class LayerSpec(StrictModel):
     path_prefixes: tuple[str, ...] = ()
 
 
+class PlaywrightImageSpec(StrictModel):
+    """The Playwright companion image: a standalone base, its env, apt packages and install steps (ADR 0231)."""
+
+    registry: str
+    env: dict[str, str]
+    apt: tuple[str, ...]
+    install: tuple[InstallStep, ...]
+    workdir: str
+
+
 class Manifest(StrictModel):
     version: int
     versions: Versions
     base: BaseSpec
     layers: tuple[LayerSpec, ...]
+    playwright_image: PlaywrightImageSpec
 
     @model_validator(mode="after")
     def validate_manifest(self):
@@ -223,6 +235,7 @@ class Manifest(StrictModel):
         for step in (
             *self.base.install,
             *(step for layer in self.layers for step in layer.install),
+            *self.playwright_image.install,
         ):
             for reference in _version_references(step):
                 if reference not in versions:
