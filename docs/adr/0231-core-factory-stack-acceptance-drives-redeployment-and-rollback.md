@@ -1,0 +1,46 @@
+# Core Factory Stack Acceptance Drives Redeployment and Rollback
+
+**Status**: Accepted (operator decisions Q1–Q8, 2026-12-21); implemented by the `deploy-core-factory-stack` skill, the Complete Pending Work batch wiring, and the accepted-deployment record and rollback in the Deployment Backend. Amends [ADR 0230](0230-complete-pending-work-batches-live-verification.md) for the checklist-triggered redeployment loop and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) for the status-call authorization that loop uses. Builds on [ADR 0215](0215-one-click-deploys-the-whole-factory-stack.md), [ADR 0219](0219-github-organization-connection-replaces-runtime-pats.md), and [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md).
+
+## Context
+
+A Core Factory Stack deployment is operationally ready only when a fresh default sandbox launches and can reach GitHub and the Factory Host. Those live checks fail for two different reasons: a software defect that a fix can resolve, or a credential, authorization, or provider condition that only an operator can resolve. Complete Pending Work previously allowed one rollout per invocation and left repaired bugs for a later invocation (ADR 0230). Operators need one deployment workflow that repairs and redeploys until the checks pass or an operator action is required, and that restores a verified release when a release regression leaves the Factory broken.
+
+## Decision
+
+1. **Core Factory Stack Acceptance Checklist.** The standard checklist has three items: Core Deployment Stack readiness (upgraded and verified when required), a fresh default Modal Development Sandbox launched from the Factory Dashboard's Sandboxes page with its displayed defaults, and that sandbox's access to GitHub and the Factory Host. Git and `gh` reads, a reversible push and delete of a uniquely named temporary branch, and strict host-key-checked Factory Host SSH are part of the access item. The `deploy-core-factory-stack` skill owns the exact commands. Every check records its result, timestamp, target revision, and evidence, and each verification sandbox is terminated afterwards.
+2. **Only checklist failures authorize a deployment.** The `deploy-core-factory-stack` skill redeploys the Core Factory Stack only after a checklist failure. Failures of Pending Work Verification Batch tasks, bug retests, and other live findings never authorize a deployment, a rollout, or a verification phase.
+3. **Attempt limit.** One run makes one initial forward rollout and at most four repair-driven redeployments. Stopping on success or a blocker ends the run earlier. Resuming a run preserves its count. Checkpoint Refresh calls do not consume an attempt.
+4. **Declared budgets and resumption.** Before starting, each run declares a finite elapsed-time deadline and a provider-request budget and records them with its first evidence. Exhausting either records the waiting checkpoint and stops; the same run never extends the budget. Resumption reuses existing job IDs and saved checkpoints and never submits a duplicate deployment or build. The explicit invocation of the skill authorizes the bounded provider status calls for its own deployments only, as the narrow exception in ADR 0199 describes.
+5. **Repair pass after each checklist-triggered deployment.** When Complete Pending Work calls the skill, it runs the eligible tasks of its Pending Work Verification Batch after each checklist-triggered deployment, whether the checklist passed or failed. A task whose prerequisite failed stays blocked. Newly found bugs get one bounded repair pass whose settled fixes go through the normal check, review, and merge gate. A checklist repair and the batch's settled fixes can share that pass. The next forward deployment pins the repaired latest `main`, which may include fixes that are not yet live-tested; they become retest tasks, and no batch failure starts a deployment by itself.
+6. **Accepted deployment record.** When the checklist passes, the skill records an Accepted Core Factory Stack Deployment in the Deployment Backend: the deployment job, requested commit, each component's identity and digest, its configuration snapshot, the factory database schema fingerprint, the Factory Dashboard source fingerprint, and the checklist evidence. The most recent accepted record is the only rollback target. Acceptance is never inferred from a deployment's status alone.
+7. **Code-backed rollback after a release regression.** When a checklist failure is caused by the candidate release and a compatible Accepted Core Factory Stack Deployment exists, the Deployment Backend restores that deployment on the Factory Host and verifies it before the repair pass continues. The restore reuses the accepted commit's artifacts and configuration snapshot. It keeps bug-fix commits in `main`, does not restore database backups, and does not mark the failed candidate accepted. A refusal, such as no accepted target or a compatibility fingerprint mismatch, changes nothing: the candidate keeps serving and the run stops with recovery required. A restore that starts and then fails also records recovery required for the operator. Restores are bounded separately: one restore attempt per failed candidate, and a rollback does not consume a forward attempt.
+8. **Operator stops.** Credentials, missing authorization, unsafe recovery, and provider outages that cannot finish within the declared budget record a blocker and the required operator action. The loop does not retry around them.
+
+## Trade-offs
+
+- The redeploy trigger stays narrow, so a passing deployment is never repeated for unrelated bug fixes. Bugs found after acceptance wait for a later qualifying run.
+- Rollback restores a verified release quickly, but it cannot repair data written by a newer release. Schema or data changes that an older release cannot read therefore stop the restore.
+- The attempt counter and budgets make progress visible and bounded. They do not guarantee that a defect is fixed within four repairs.
+- These are workflow instructions plus recorded deployment state. They add no scheduler, polling service, or Factory state store beyond the accepted-deployment record.
+
+```mermaid
+flowchart TD
+    C[Complete Pending Work] --> T{At least five pending verification tasks?}
+    T -->|No| W[Report pending tasks]
+    T -->|Yes| S[deploy-core-factory-stack]
+    I[Direct skill invocation] --> S
+    S --> R[Core Deployment Stack ready]
+    R --> D[Core Factory Stack deployment]
+    D --> V[Core Factory Stack Acceptance Checklist]
+    V -->|Pass| A[Record Accepted Core Factory Stack Deployment]
+    A --> P[Return to caller]
+    P -->|Complete Pending Work caller| B[Pending Work Verification Batch]
+    V -->|Fail: release regression and accepted target| K[Restore and verify accepted deployment]
+    K -->|Restored| X[Diagnose and repair]
+    V -->|Fail: software defect| X
+    V -->|Fail: operator action| O[Record blocker and stop]
+    X -->|Attempts remain| F[Check, review, merge repair]
+    F --> R
+    X -->|Attempts exhausted| O
+```

@@ -810,6 +810,8 @@ Operates the independent Deployment Backend over SSH. Global `--host`, `--user`,
 | `restore <archive> --identity <identity-file>` | Validate and restore a backup, leaving execution disabled. |
 | `import <archive> --env-file <file>` | Import verified migration state and activate the new host configuration; execution remains disabled. |
 | `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, docs, or staging job after inspecting target state. Staging takes `finalized` or `failed`. |
+| `accept dashboard <deploy-id> --evidence <file>` | Record a ready Core Factory Stack deployment as the Accepted Core Factory Stack Deployment, but only when the evidence JSON reports every Core Factory Stack Acceptance Checklist item as `passed` ([ADR 0231](../adr/0231-core-factory-stack-acceptance-drives-redeployment-and-rollback.md)). |
+| `rollback dashboard <candidate-deploy-id>` | Restore the Accepted Core Factory Stack Deployment after a release-caused checklist regression, keeping bug-fix commits in `main`. Refuses before any host change when no accepted deployment exists or the Factory Backend schema changed after acceptance; a failed restore records recovery required. |
 | `export-modal --output <archive> --recipient <recipient> --identity <file>` | Export drained legacy Modal deployment history and actual configuration snapshot contents, encrypted for migration. |
 
 See [deployment operations](deployment-backend.md) for fencing the old controller, backup/restore rehearsal, supported recovery outcomes, and verified cutover. This runtime has no public hostname; local development uses an SSH tunnel to `127.0.0.1:18001`.

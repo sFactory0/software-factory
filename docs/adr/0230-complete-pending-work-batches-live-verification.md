@@ -1,6 +1,6 @@
 # Complete Pending Work Batches Live Verification Into One Rollout
 
-**Status**: Accepted (operator decision, 2026-12-21); implemented in the pending-work instructions. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) for invocation-scoped deployment/status authorization and [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) for handled verification issues. Builds on [ADR 0215](0215-one-click-deploys-the-whole-factory-stack.md), [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md), and [ADR 0222](0222-agent-feedback-api-files-github-issues.md).
+**Status**: Accepted (operator decision, 2026-12-21); implemented in the pending-work instructions. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) for invocation-scoped deployment/status authorization and [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) for handled verification issues. Amended by [ADR 0231](0231-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) for checklist-triggered redeployment and rollback. Builds on [ADR 0215](0215-one-click-deploys-the-whole-factory-stack.md), [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md), and [ADR 0222](0222-agent-feedback-api-files-github-issues.md).
 
 ## Context
 
@@ -18,7 +18,17 @@ Complete Pending Work skipped live gates without consuming its item count. Merge
 8. **Publish findings at the end and reconcile their origins.** Create one ordinary bug issue per distinct new bug, or update the matching existing issue, with reproduction/evidence, original links, deployed revision, fix PR and merged commit or remaining repair scope, and the pending live retest. This publication is allowed even if the run merged nothing. Use the target repository's GitHub issue path; do not also submit the same finding through Agent Feedback. Other Agent Feedback retains its existing post-merge contract and is submitted once after the final merge, including repair merges. Verification originals and matching bug issues become handled issues for body, checklist, dependency, and label updates; unrelated issues remain outside that scope.
 9. **A fix is not live acceptance.** Tick live checklist entries only from recorded passing evidence. Close an original only when all its requested behavior, decisions, and gates are satisfied or obsolete; otherwise retain its remaining scope and link blocking bug issues. A merged repair leaves an explicit live retest with `needs-live-verification` and `blocked` until that retest passes. Keep the issue bodies as the durable task record, without a new Factory state store or dashboard surface.
 
-The detailed procedure lives in [the pending-work contract](../agents/pending-work.md) and [Complete Pending Work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md).
+## Amendment: checklist-triggered redeployment (ADR 0231)
+
+[ADR 0231](0231-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) amends decisions 3, 6, and 7 for the `deploy-core-factory-stack` run only:
+
+- A Core Factory Stack Acceptance Checklist failure may redeploy the Core Factory Stack after one repair pass, up to four repair-driven redeployments per run. No Pending Work Verification Batch failure, retest, or backlog count does.
+- Each such redeployment pins the repaired latest `main`, and every task records the revision it actually ran against.
+- A rollback to the Accepted Core Factory Stack Deployment after a release regression is a separate bounded recovery, not a rollout.
+
+The five-task threshold, the batch scope, the repair-pass rules, and the evidence rules otherwise stand.
+
+The detailed procedure lives in [the pending-work contract](../agents/pending-work.md), [Complete Pending Work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md), and [deploy-core-factory-stack](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/deploy-core-factory-stack/SKILL.md).
 
 ```mermaid
 flowchart TD

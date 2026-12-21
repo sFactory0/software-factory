@@ -288,6 +288,7 @@ nav:
     - '0228: Blocked Issues Carry a Blocked Label': adr/0228-blocked-issues-carry-a-blocked-label.md
     - '0229: Factory Database Browser': adr/0229-factory-database-browser.md
     - '0230: Complete Pending Work Batches Live Verification Into One Rollout': adr/0230-complete-pending-work-batches-live-verification.md
+    - '0231: Core Factory Stack Acceptance Drives Redeployment and Rollback': adr/0231-core-factory-stack-acceptance-drives-redeployment-and-rollback.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
