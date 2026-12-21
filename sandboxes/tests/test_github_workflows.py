@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
 import yaml
 
+from sandbox.release_channel import REQUIRED_RELEASE_IMAGES
+
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+# ADR 0225: the Official Release manifest carries exactly these nine components.
+OFFICIAL_RELEASE_IMAGES = frozenset({
+    "factory-backend", "t3-host", "dashboard-web", "deployer-web",
+    "deployment-backend-api", "deployment-backend-worker", "resources-web",
+    "environment-default", "environment-modal",
+})
 
 
 def _triggers(path: Path) -> dict:
@@ -57,3 +66,32 @@ def test_the_local_factory_image_release_promotes_sha_tags_without_rebuilding() 
     assert ":latest" in run
     assert "docker buildx imagetools create" in run
     assert "build-push-action" not in path.read_text(encoding="utf-8")
+
+
+def test_the_official_release_manifest_is_the_nine_image_set() -> None:
+    assert len(OFFICIAL_RELEASE_IMAGES) == 9
+    assert set(REQUIRED_RELEASE_IMAGES) == OFFICIAL_RELEASE_IMAGES
+
+
+def test_the_official_release_workflow_checks_the_pinned_image_set() -> None:
+    workflow = yaml.safe_load((WORKFLOWS / "official-release.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["publish"]["steps"]
+    run = next(
+        step["run"]
+        for step in steps
+        if step.get("name") == "Verify anonymous public access to the release manifest"
+    )
+    script = run.split("<<'PY'\n", 1)[1].split("\nPY", 1)[0]
+    body = ast.parse(script).body
+    pinned = [
+        ast.literal_eval(node.value)
+        for node in body
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "expected"
+    ]
+    assert len(pinned) == 1, "the verification step must pin one expected image set"
+    assert set(pinned[0]) == OFFICIAL_RELEASE_IMAGES, (
+        "the workflow's pinned image set must equal the nine-image Official Release set (ADR 0225)"
+    )
+    assert any(
+        isinstance(node, ast.Assert) and "expected" in ast.unparse(node.test) for node in body
+    ), "the verification step must assert the published manifest against the expected set"
