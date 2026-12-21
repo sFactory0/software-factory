@@ -285,6 +285,7 @@ nav:
     - '0224: Automations Choose an Execution Location and Transfer Committed-Only Bundles': adr/0224-automation-execution-location-and-committed-artifact-bundles.md
     - '0225: Retire Automations and Testing From the Core Factory Stack': adr/0225-retire-automations-and-testing-from-the-core-factory-stack.md
     - '0226: Retire Decisions From the Core Factory Stack': adr/0226-retire-decisions-from-the-core-factory-stack.md
+    - '0228: Blocked Issues Carry a Blocked Label': adr/0228-blocked-issues-carry-a-blocked-label.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
