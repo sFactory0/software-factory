@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 
 from sandbox.apps import (
+    CreateAppPayload,
     FactoryAppRecord,
     FactoryStateStore,
     LaunchCoordinator,
@@ -70,7 +71,7 @@ class TestAppRoutes(unittest.TestCase):
     def test_apps_and_models_require_authentication(self):
         self.assertEqual(self.unauth_client.get("/api/apps").status_code, 401)
         self.assertEqual(self.unauth_client.get("/api/models").status_code, 401)
-        self.assertEqual(self.unauth_client.post("/api/apps", json={"prompt": "hi"}).status_code, 401)
+        self.assertEqual(self.unauth_client.post("/api/apps/app_x/open").status_code, 401)
 
     def test_list_models_includes_gemini_4_hydrogen_default(self):
         res = self.client.get("/api/models")
@@ -81,16 +82,16 @@ class TestAppRoutes(unittest.TestCase):
         self.assertEqual(default_model["provider"], "antigravity")
         self.assertEqual(default_model["model"], "gemini-4-hydrogen")
 
-    def test_create_app_and_poll_launch_status(self):
-        res = self.client.post(
-            "/api/apps",
-            json={"prompt": "Build a markdown notes app", "template": "nextjs", "thought_level": "high"},
+    def test_launch_status_and_app_list_follow_a_queued_launch(self):
+        # Launches are created in-process by the Projects integration launcher; POST /api/apps is retired (ADR 0239).
+        app, launch = self.coordinator.create_and_dispatch(
+            CreateAppPayload(prompt="Build a markdown notes app", template="nextjs", thought_level="high"),
+            dispatch_fn=self.dispatched.append,
         )
-        self.assertEqual(res.status_code, 202)
-        data = res.json()
         self.assertEqual(len(self.dispatched), 1)
-        self.assertEqual(data["request_id"], self.dispatched[0])
-        self.assertEqual(data["status_url"], f"/api/launches/{data['request_id']}")
+        self.assertEqual(launch.request_id, self.dispatched[0])
+        data = {"app_id": app.app_id, "request_id": launch.request_id,
+                "status_url": f"/api/launches/{launch.request_id}"}
 
         poll_res = self.client.get(data["status_url"])
         self.assertEqual(poll_res.status_code, 200)
@@ -117,10 +118,10 @@ class TestAppRoutes(unittest.TestCase):
         claude = next(model for model in models if model["provider"] == "claudeAgent")
         self.assertEqual(claude["label"], "Claude Code · Default")
         self.assertFalse(claude["is_default"])
-        response = self.client.post("/api/apps", json={"prompt": "Build a notes app",
-            "provider": claude["provider"], "model": claude["model"]})
-        self.assertEqual(response.status_code, 202)
-        app = self.store.get_app(response.json()["app_id"])
+        app, _ = self.coordinator.create_and_dispatch(
+            CreateAppPayload(prompt="Build a notes app", provider=claude["provider"], model=claude["model"])
+        )
+        app = self.store.get_app(app.app_id)
         self.assertEqual(app.provider, "claudeAgent")
         self.assertEqual(app.model, claude["model"])
 
@@ -140,7 +141,7 @@ class TestAppRoutes(unittest.TestCase):
         offered = {model["provider"] for model in self.client.get("/api/models").json()}
         self.assertEqual(offered, {"antigravity"})  # the default and manual-sign-in provider stays listed
 
-    def test_open_stopped_relaunch_and_delete_routes(self):
+    def test_open_stopped_and_relaunch_routes_and_retired_builder_writes(self):
         app_rec = FactoryAppRecord(
             app_id="app_xyz",
             slug="xyz-app",
@@ -188,10 +189,10 @@ class TestAppRoutes(unittest.TestCase):
         self.assertEqual(resumed.json()["request"]["resume_from_step"], "waiting_t3")
         self.assertEqual(resumed.json()["app"]["sandbox_id"], "sb-stopped")
 
-        deleted = self.client.delete("/api/apps/app_xyz?terminate_sandbox=true")
-        self.assertEqual(deleted.status_code, 200)
-        self.assertTrue(deleted.json()["deleted"])
-        self.assertEqual(self.client.get("/api/apps/app_xyz").status_code, 404)
+        # The Builder's create and delete writes are retired (ADR 0239): the paths exist for reads only.
+        self.assertEqual(self.client.delete("/api/apps/app_xyz").status_code, 405)
+        self.assertEqual(self.client.post("/api/apps", json={"prompt": "hi"}).status_code, 405)
+        self.assertEqual(self.client.get("/api/apps/app_xyz").status_code, 200)
 
     def test_homepage_serves_status_page_and_dashboard_landing_redirects_to_sandboxes(self):
         res = self.client.get("/")

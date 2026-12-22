@@ -127,7 +127,7 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
             self.assertEqual(conflict_res.status_code, 409)
 
             # Mutating route blocked with 503 while closed; health, version, and maintenance endpoints remain open.
-            write_blocked = self.client.post("/api/apps", json={"prompt": "test"}, headers=BASIC_AUTH_HEADER)
+            write_blocked = self.client.post("/api/apps/app-x/relaunch", headers=BASIC_AUTH_HEADER)
             self.assertEqual(write_blocked.status_code, 503)
             self.assertEqual(self.client.get("/health").status_code, 200)
             self.assertEqual(self.client.get("/api/version", headers=BASIC_AUTH_HEADER).status_code, 200)

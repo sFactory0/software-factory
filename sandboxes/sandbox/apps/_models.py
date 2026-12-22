@@ -20,7 +20,6 @@ from ._stages import STAGES, resumable_statuses
 from ._workspace import shared_repo_base_dir
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_T3_PORT, DEFAULT_XFCE_PORT
 from shared.image import DEFAULT_T3_USAGE_VOLUME
-from sandbox.model_fallback import Choice, EnrollmentRequest
 
 DEFAULT_APP_BASE_PORT = 3001
 
@@ -175,11 +174,7 @@ class FactoryAppRecord(BaseModel):
     provider: str = Field(default_factory=lambda: _default_builder_entry()["provider"])
     model: str = Field(default_factory=lambda: _default_builder_entry()["model"])
     thought_level: str | None = None
-    # Model Fallback state: only sandbox.model_fallback reads or writes these; they are retired with that module (#727 BE-2).
-    fallback: EnrollmentRequest = Field(default_factory=EnrollmentRequest)
-    fallback_sequence: list[Choice] = Field(default_factory=list)
     imported: bool = False
-    fallback_error: str | None = None
     status: Literal["provisioning", "ready", "failed"] = "provisioning"
     latest_request_id: str | None = None
     failed_step: LaunchStatus | None = None

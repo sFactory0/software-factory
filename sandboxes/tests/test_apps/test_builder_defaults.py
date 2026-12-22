@@ -26,21 +26,6 @@ def test_custom_builder_default_flows_into_coordinator(tmp_path):
     assert (app.provider, app.model, app.thought_level) == ("antigravity", "claude-sonnet-4-6", "high")
 
 
-def test_builder_launch_records_no_fallback_sequence(tmp_path):
-    store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    payload = CreateAppPayload.model_validate({
-        "prompt": "Build a tracker",
-        "fallback": {"mode": "custom", "sequence": [
-            {"provider": "codex", "instance_id": "codex", "model": "gpt-6-luna"},
-        ]},
-    })
-
-    app, _ = LaunchCoordinator(store=store, env={}).create_and_dispatch(payload)
-
-    assert app.fallback_sequence == []
-    assert store.get_app(app.app_id).fallback_sequence == []
-
-
 def test_build_record_uses_first_catalog_row_when_no_default_is_marked():
     catalog = _custom_builder_catalog()
     catalog[1]["is_default"] = False

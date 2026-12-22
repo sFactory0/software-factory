@@ -36,7 +36,6 @@ def include_routers(router) -> None:
     from sandbox.launch_options import launch_options_router
     from sandbox.factory_database import factory_database_router
     from sandbox.factory_records import config_records_router
-    from sandbox.model_fallback._routes import router as fallback_router
     from sandbox.modal_launches._api import router as modal_launches_router
     from sandbox.openshell._api import router as openshell_launches_router
     from sandbox.projects._comparison_routes import router as project_comparison_router
@@ -99,7 +98,6 @@ def include_routers(router) -> None:
         )
 
     for feature in (
-        fallback_router,
         agent_sessions_router,
         agent_config_router,
         apps_router,
