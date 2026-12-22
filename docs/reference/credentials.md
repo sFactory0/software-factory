@@ -76,6 +76,18 @@ These are the saved logins and keys of the four LLM Providers. Each Sign-in is h
 
 LLM Sign-in credentials are never baked into an image or a snapshot, and no repository holds one. Outside `factory.db`, a Sign-in credential exists only as a leased working copy, wiped when its lease ends, or as the launch-time environment copy that [ADR 0214](../adr/0214-sign-ins-are-held-on-the-factory-host-and-leased.md) describes for a shared Sign-in. Removing a Sign-in does not revoke the provider's authorization.
 
+### Factory Test User sign-in
+
+The Factory Test User is one local-only sign-in identity that `run-project` signs connected Factory Projects in as ([ADR 0234](../adr/0234-factory-test-user.md)). Its password has no environment name, so the generated map above and `modal-sandbox doctor credentials` do not list it. This table is maintained by hand. Factory Settings shows only whether each value is saved.
+
+| Credential | Purpose | Lives in | Who may hold it |
+| :--- | :--- | :--- | :--- |
+| `factory-test-user` sandbox action | Lets one sandbox credential read the Factory Test User through `GET /api/factory-test-user`, the only route the action reaches. The route answers 403 to every other action and to the Dashboard login. | The sandbox credential the Factory Host issues at launch. `factory.db` stores its digest and its actions, never a value. | Project and standalone Development Sandboxes that run `run-project`. Never a factory-repository sandbox, because `run-project` refuses those. Never Dashboard Basic Auth. |
+| Factory Test User email and name | The identity `run-project` provisions and signs in as. Not secret. | Host Configuration keys `factory_test_user_email` and `factory_test_user_name` in the Factory Host's `factory.db`, edited in Factory Settings > Workspace > Factory Test User. | The Factory Host. A sandbox receives them only through the read route at run time, and only while the identity is enabled. |
+| Factory Test User password (`factory_test_user_password`) | The identity's password. Write-only: Factory Settings never shows it back, not even as a hint, and it is never exported in a settings export or placed in a launch environment. | Host Configuration secret in the Factory Host's `factory.db`, stored in plaintext as [ADR 0234](../adr/0234-factory-test-user.md) accepts for every Host Configuration secret. No `.env` seed and no launch variable. | The Factory Host. A project or standalone sandbox reads it only through the read route at run time, while it holds the action. Never a factory-repository sandbox, an image, a repository, or a project's deployed runtime. |
+
+The identity is revocable at any time. Turning its Enabled switch off makes the read route answer `{"enabled": false}`, and `run-project` skips sign-in on its next run. Removing the saved password has the same effect, because the route then answers 409. To revoke one sandbox's access, `DELETE /api/sandbox-credentials/{credential_id}` revokes that credential immediately, and the sandbox loses the action.
+
 ## Where a credential may be used
 
 Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` may run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host; project sandboxes remain refused. Staged and Live deploys run only on the Factory Host or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)).

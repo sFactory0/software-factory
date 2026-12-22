@@ -83,6 +83,20 @@ export const GET = createHealthHandler({ database: databaseCheck(db) });
 
 The generated browser auth client omits `baseURL`, so Better Auth uses its same-origin `/api/auth` default; it does not bake `NEXT_PUBLIC_APP_URL` into the browser bundle. The auth server keeps reading `NEXT_PUBLIC_APP_URL` from its runtime environment. `EXPO_PUBLIC_API_URL` remains in `.env.example` for the optional mobile app, which reads it in its own Expo build.
 
+### Factory Test User ensure (ADR 0234)
+
+The auth package has a local-only capability that makes the Factory Test User exist with a known email, name and password, so `run-project` can sign a local session in. It is served by the auth route the glue files already mount: `POST /api/auth/factory-test-user/ensure` with the JSON body `{ email, name, password }`. In code, `ensureFactoryTestUser(auth, identity, { env })` does the same in-process. The contract is in [`packages/auth/README.md`](packages/auth/README.md), and the decision in [ADR 0234](../docs/adr/0234-factory-test-user.md).
+
+- **Local only.** It acts only when `NODE_ENV` is `development` or `test` and the app is served from a loopback host (`localhost`, `127.0.0.1`, `[::1]`). Anything else, including staging and production, answers 403 `FACTORY_TEST_USER_NOT_LOCAL` and changes nothing.
+- **Stable ID.** The row keeps the ID `factory-test-user`, and reconciliation looks up that ID, never the email. A changed email, name or password edits the same row, so the project rows that refer to the user survive.
+- **Session revocation.** A new email or password is a credential change: it revokes every session of that user. A new name alone revokes nothing, and an identical identity writes nothing.
+- **Collision refusal.** If the email already belongs to another user, the call answers 409 `FACTORY_TEST_USER_EMAIL_TAKEN` and changes neither account. It never takes over an account.
+- **Input and output.** An email address, a non-blank name, or a password of 8 to 128 characters with no control characters is required; anything else answers 400 `FACTORY_TEST_USER_INVALID`. A success returns `{ id, email, name, status }`, where `status` is `created`, `updated` or `unchanged`. The password is never returned or logged.
+
+Ordinary sign-up and sign-in are unchanged, and ensure does not consult `SIGNUP_ALLOWLIST` or `SIGNUP_OPEN`.
+
+The source in this repository already has the capability, but it ships in auth Feature Version `1.2.0`, which is not released yet (S6 of ADR 0234). Released projects can call the route only after that release. Until then the auth Feature Version `1.1.0` has no ensure route, and `run-project` falls back to sign-in and then sign-up, which needs `SIGNUP_OPEN` or an allowlisted email.
+
 ### Styling and the web base
 
 `@import "@repo/styling/theme.css"` under Tailwind v4 supplies the colors and radii as one `@theme` block. The web base (`apps/web/base`) does not depend on any theme or styling package: its `app/globals.css` declares the same tokens inline, so it builds without `styling`, and a project that adopts the feature replaces that block with the import. The two declare identical tokens and compile to byte-identical CSS, which `packages/styling/tests` and `integration/tests/web-base.test.ts` check. Fonts and spacing stay in the TypeScript tokens, because a `--font-sans` in the theme would change the base font. `create-app` always adopts `styling`: it makes that replacement when it writes `apps/web/app/globals.css`, and the mobile base takes `warmCanvasPreset` from `@repo/styling`.
