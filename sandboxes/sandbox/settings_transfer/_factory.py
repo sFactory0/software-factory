@@ -9,6 +9,8 @@ LABEL = "Default Repository"
 
 _FIELDS = (("default_repository", "Default Repository"),)
 _KNOWN = {name for name, _ in _FIELDS}
+# Retired by ADR 0239 decision 5: an older file may still carry these keys, and they are ignored, not skipped.
+_RETIRED = {"work_on_issues_template"}
 NOT_IN_CATALOG = (
     "This repository is not in this Factory's Repository Catalog. "
     "Connect GitHub and refresh the Repository Catalog, then import again."
@@ -46,7 +48,10 @@ def _view(record: FactorySettings) -> dict:
 
 def plan(store, incoming: dict) -> SectionPlan:
     current = store.get_factory_settings()
-    skipped = [Skipped(name, "This Factory does not know this setting.") for name in incoming if name not in _KNOWN]
+    skipped = [
+        Skipped(name, "This Factory does not know this setting.")
+        for name in incoming if name not in _KNOWN | _RETIRED
+    ]
     keep: set[str] = set()
     values: dict = {}
 
@@ -66,9 +71,7 @@ def plan(store, incoming: dict) -> SectionPlan:
         held = {name: getattr(base, name) for name in keep}
         if "default_repository" in keep:
             held["default_repository_set"] = base.default_repository_set
-        moved = {name: getattr(base, name) for name in (
-            "writing_model", "work_on_issues_template", "issue_improvement_prompt"
-        )}
+        moved = {name: getattr(base, name) for name in ("writing_model", "issue_improvement_prompt")}
         return FactorySettings(**(moved | values | held))
 
     target = build(current)
