@@ -10,7 +10,7 @@ import type { Notify } from "./feedback";
 import { createStore, type Observable } from "./store";
 
 export interface FactorySettingsState {
-  /** Factory Settings (Writing Model, Default Repository, Work on Issues Template, Issue Improvement Prompt); null until first loaded. */
+  /** Factory Settings (Writing Model, Default Repository, Issue Improvement Prompt); null until first loaded. */
   settings: FactorySettingsView | null;
   /** The saved Repository Catalog. */
   catalog: RepositoryCatalogCache;

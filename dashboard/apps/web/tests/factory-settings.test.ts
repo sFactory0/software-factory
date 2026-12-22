@@ -18,8 +18,6 @@ const settings: FactorySettingsView = {
   default_repository: "sFactory0/software-factory",
   org: "sFactory0",
   updated_at: "2026-11-30T10:00:00Z",
-  work_on_issues_template: "Work on these:\n{{issues}}",
-  work_on_issues_default: "Default:\n{{issues}}",
   issue_improvement_prompt: "Be terse and specific.",
   issue_improvement_default: "Default improvement prompt.",
   options: [
