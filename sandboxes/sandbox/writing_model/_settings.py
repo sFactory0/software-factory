@@ -28,9 +28,6 @@ class FactorySettings(BaseModel):
     writing_model: str = Field(default_factory=_default_writing_entry)
     default_repository: str | None = None
     default_repository_set: bool = False
-    # Retired by ADR 0239 decision 5 and never written. Kept only so a stored record still loads and
-    # settings transfer can read the field until its own retirement slice removes it.
-    work_on_issues_template: str | None = None
     # None follows DEFAULT_ISSUE_IMPROVEMENT_PROMPT for the same reason.
     issue_improvement_prompt: str | None = None
     updated_at: str | None = None
