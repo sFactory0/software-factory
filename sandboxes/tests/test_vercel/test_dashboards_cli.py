@@ -50,3 +50,49 @@ def test_cli_recover_requires_deploy_before_loading_services(monkeypatch):
         cli.main(["--status", "--recover"])
 
     assert error.value.code == 2
+
+
+MARKER = "e" * 64
+
+
+class RecordingDashboards(FakeDashboards):
+    def deploy(self, commit, **kwargs):
+        self.calls.append(("deploy", commit, kwargs))
+        return {"available": True}
+
+
+def test_cli_deploy_of_one_kind_saves_the_marker_it_was_given(monkeypatch, capsys):
+    dashboards = RecordingDashboards()
+    monkeypatch.setattr(cli, "_services", lambda: dashboards)
+
+    def no_checkout(*_args):
+        raise AssertionError("the checkout must not be read when the marker is supplied")
+
+    monkeypatch.setattr(cli, "_input_fingerprints", no_checkout)
+
+    assert cli.main(["--deploy", "--commit", COMMIT, "--kind", "deployer", "--input-fingerprint", MARKER]) == 0
+
+    assert dashboards.calls == [
+        ("deploy", COMMIT, {"recover": False, "kinds": ["deployer"], "input_fingerprints": {"deployer": MARKER}}),
+    ]
+    assert '"available": true' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--deploy", "--commit", COMMIT, "--kind", "deployer"],
+        ["--deploy", "--commit", COMMIT, "--input-fingerprint", MARKER],
+        ["--status", "--kind", "deployer", "--input-fingerprint", MARKER],
+        ["--deploy", "--commit", COMMIT, "--kind", "other", "--input-fingerprint", MARKER],
+    ],
+)
+def test_cli_kind_and_marker_are_given_together_with_deploy(monkeypatch, argv):
+    def fail():
+        raise AssertionError("services must not load for invalid arguments")
+
+    monkeypatch.setattr(cli, "_services", fail)
+    with pytest.raises(SystemExit) as error:
+        cli.main(argv)
+
+    assert error.value.code == 2

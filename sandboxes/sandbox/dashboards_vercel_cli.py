@@ -10,6 +10,7 @@ import tempfile
 
 from sandbox.vercel import VercelDashboardsService, VercelHostingStore, VercelService, VercelStore
 from sandbox.vercel._dashboards import project_ids
+from sandbox.vercel._markers import ALL_DASHBOARD_KINDS
 
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 _DASHBOARD_GROUPS = (("dashboard", "vercel-dashboard"), ("deployer", "vercel-deployer"))
@@ -37,6 +38,15 @@ def _parser() -> argparse.ArgumentParser:
         "--recover",
         action="store_true",
         help="With --deploy, explicitly resubmit a project whose previous submission outcome is uncertain.",
+    )
+    parser.add_argument(
+        "--kind",
+        choices=ALL_DASHBOARD_KINDS,
+        help="With --deploy, submit only this kind and save --input-fingerprint as its input marker.",
+    )
+    parser.add_argument(
+        "--input-fingerprint",
+        help="With --deploy --kind, the pinned commit's 64-character input marker for that kind.",
     )
     return parser
 
@@ -114,6 +124,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.recover and not args.deploy:
         parser.error("--recover requires --deploy.")
+    if (args.kind or args.input_fingerprint) and not args.deploy:
+        parser.error("--kind and --input-fingerprint require --deploy.")
+    if bool(args.kind) != bool(args.input_fingerprint):
+        parser.error("--kind and --input-fingerprint must be given together.")
     dashboards = _services()
     if not all(project_ids(dashboards.env).values()):
         print(
@@ -138,12 +152,19 @@ def main(argv: list[str] | None = None) -> int:
             if not args.commit:
                 print("--deploy requires --commit with the full 40-character revision.")
                 return 2
-            root = getattr(dashboards, "repository_root", None) or _factory_root()
-            markers = _input_fingerprints(root, dashboards.env, args.commit.strip())
-            kwargs = {"recover": args.recover}
-            if markers:
-                kwargs["input_fingerprints"] = markers
-            result = dashboards.deploy(args.commit, **kwargs)
+            if args.kind:
+                # The Factory Backend container has no checkout, so the operator supplies the marker it resolved.
+                result = dashboards.deploy(
+                    args.commit, kinds=[args.kind], recover=args.recover,
+                    input_fingerprints={args.kind: args.input_fingerprint},
+                )
+            else:
+                root = getattr(dashboards, "repository_root", None) or _factory_root()
+                markers = _input_fingerprints(root, dashboards.env, args.commit.strip())
+                kwargs = {"recover": args.recover}
+                if markers:
+                    kwargs["input_fingerprints"] = markers
+                result = dashboards.deploy(args.commit, **kwargs)
     except Exception as exc:  # noqa: BLE001 - the CLI reports a safe provider message
         print(str(exc))
         return 1
