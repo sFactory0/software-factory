@@ -364,6 +364,23 @@ describe("@dashboard/types Zod contracts", () => {
     ).toBe(false);
   });
 
+  it("parses the Factory Test User rows under the workspace section, and its password carries no hint", () => {
+    const view = HostConfigViewSchema.parse({
+      settings: [
+        { key: "factory_test_user_enabled", label: "Factory Test User enabled", type: "boolean", secret: false, exportable: true, section: "workspace", configured: true, source: "default", updated_at: null, value: "false" },
+      ],
+      credentials: [
+        { key: "factory_test_user_password", label: "Factory Test User password", type: "text", secret: true, exportable: false, section: "workspace", configured: true, source: "saved", updated_at: "2026-12-22T10:00:00Z" },
+      ],
+    });
+    expect(view.settings[0].section).toBe("workspace");
+    expect(view.credentials[0]).not.toHaveProperty("hint");
+    expect(view.credentials[0]).not.toHaveProperty("value");
+    expect(
+      HostConfigViewSchema.safeParse({ settings: [{ ...view.settings[0], section: "elsewhere" }], credentials: [] }).success,
+    ).toBe(false);
+  });
+
   it("parses the stored Modal Profiles: only masked hints, never a token", () => {
     const view = StoredModalProfilesViewSchema.parse({
       profiles: [

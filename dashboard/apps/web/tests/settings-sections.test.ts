@@ -85,13 +85,14 @@ beforeEach(() => {
 });
 
 describe("Factory Settings section registry, routing, and search", () => {
-  it("defines the eleven sections under Workspace, Integrations, and Data", () => {
+  it("defines the twelve sections under Workspace, Integrations, and Data", () => {
     expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(["Workspace", "Integrations", "Data"]);
     expect(SETTINGS_SECTIONS.map((s) => [s.group, s.id, s.label])).toEqual([
       ["workspace", "general", "General"],
       ["workspace", "prompts", "Prompts"],
       ["workspace", "orchestration", "Orchestration"],
       ["workspace", "host-defaults", "Host Defaults"],
+      ["workspace", "factory-test-user", "Factory Test User"],
       ["integrations", "connections", "Connections"],
       ["integrations", "devices", "Devices"],
       ["integrations", "providers", "Providers"],
@@ -135,7 +136,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(11);
+    expect(filterSettingsSections("")).toHaveLength(12);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults", "connections"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -172,8 +173,24 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(signIns[0].matchingEntries.map((e) => e.id)).toEqual(["provider-tab-codex"]);
 
     const workspace = filterSettingsSections("workspace");
-    expect(workspace.map((r) => r.section.id)).toEqual(["general", "prompts", "orchestration", "host-defaults", "connections"]);
-    expect(workspace[4].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
+    expect(workspace.map((r) => r.section.id)).toEqual([
+      "general",
+      "prompts",
+      "orchestration",
+      "host-defaults",
+      "factory-test-user",
+      "connections",
+    ]);
+    expect(workspace[5].matchingEntries.map((e) => e.id)).toEqual(["settings-modal-profiles"]);
+
+    const testUser = filterSettingsSections("test user");
+    expect(testUser.map((r) => r.section.id)).toEqual(["factory-test-user"]);
+    expect(testUser[0].matchingEntries.map((e) => e.id)).toEqual([
+      "settings-factory-test-user-enabled",
+      "settings-factory-test-user-email",
+      "settings-factory-test-user-name",
+      "settings-factory-test-user-password",
+    ]);
 
     const combined = filterSettingsSections("host ssh");
     expect(combined.map((r) => r.section.id)).toEqual(["host-defaults", "connections", "devices"]);
@@ -189,6 +206,7 @@ describe("Factory Settings single-section layout", () => {
     general: 'id="settings-general"',
     prompts: 'id="settings-prompts"',
     "host-defaults": 'id="settings-host-defaults"',
+    "factory-test-user": 'id="settings-factory-test-user"',
     connections: 'id="settings-connections"',
     providers: 'id="settings-providers"',
     "model-fallback": 'id="settings-model-fallback"',
@@ -228,6 +246,7 @@ describe("Factory Settings single-section layout", () => {
       orchestration: false,
       prompts: true,
       "host-defaults": false,
+      "factory-test-user": false,
       connections: false,
       devices: false,
       providers: false,
@@ -274,6 +293,7 @@ describe("Factory Settings single-section layout", () => {
         orchestration: false,
         prompts: false,
         "host-defaults": false,
+        "factory-test-user": false,
         connections: false,
         devices: false,
         providers: false,
@@ -431,6 +451,7 @@ describe("Factory Settings search: deep links and index completeness", () => {
       "settings-prompts",
       "settings-orchestration-structured",
       "settings-host-defaults",
+      "settings-factory-test-user",
       "settings-connections",
       "settings-devices",
       "settings-providers",

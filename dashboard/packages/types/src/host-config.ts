@@ -14,8 +14,8 @@ export const HostConfigItemSchema = z.object({
   type: z.string(),
   secret: z.boolean(),
   exportable: z.boolean(),
-  /** Where the dashboard edits it: Host defaults, Connections, or Providers (Advanced). */
-  section: z.enum(["general", "connections", "providers"]).optional(),
+  /** Where the dashboard edits it: Host defaults, Connections, Providers (Advanced), or Workspace (Factory Test User). */
+  section: z.enum(["general", "connections", "providers", "workspace"]).optional(),
   configured: z.boolean(),
   source: HostConfigSourceSchema.nullable(),
   updated_at: z.string().nullable(),

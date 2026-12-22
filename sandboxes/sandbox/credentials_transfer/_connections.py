@@ -12,6 +12,7 @@ EXCLUDED_SECRET_KEYS: dict[str, str] = {
     "t3_usage_secret": "Generated for this Factory Backend; importing it would invalidate its running sandboxes.",
     "factory_host_connection": "Host-specific: verify the target Factory Host connection in Settings → Connections on this Factory.",
     "docker_connection": "Host-specific: the browser-approved OAuth session must be reconnected in Settings → Connections on the target Factory.",
+    "factory_test_user_password": "Local-only test password (ADR 0234): enter it in Settings → Workspace on the target Factory.",
 }
 
 

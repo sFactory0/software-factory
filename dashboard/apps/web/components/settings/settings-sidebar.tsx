@@ -12,6 +12,7 @@ import {
   Rocket,
   SlidersHorizontal,
   Terminal,
+  UserRound,
 } from "lucide-react";
 import {
   SETTINGS_GROUPS,
@@ -28,6 +29,7 @@ const SECTION_ICONS: Record<SettingsSectionId, ComponentType<{ className?: strin
   orchestration: Terminal,
   prompts: FileText,
   "host-defaults": Terminal,
+  "factory-test-user": UserRound,
   connections: Link2,
   devices: MonitorSmartphone,
   providers: KeyRound,

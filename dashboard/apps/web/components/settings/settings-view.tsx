@@ -15,6 +15,7 @@ import { BackupTransferSection } from "./backup-transfer-section";
 import { ConnectionsSection } from "./connections-section";
 import { DeploymentStackSection } from "./deployment-stack-section";
 import { DevicesSection } from "./devices-section";
+import { FactoryTestUserSection } from "./factory-test-user-section";
 import { GeneralSettingsSection } from "./general-section";
 import { HostDefaultsSection } from "./host-defaults-section";
 import { ModelFallbackSection } from "./model-fallback-section";
@@ -56,6 +57,7 @@ const SECTION_PANELS: Record<SettingsSectionId, ComponentType<SettingsPanelProps
   orchestration: OrchestrationSection,
   prompts: PromptsSection,
   "host-defaults": HostDefaultsSection,
+  "factory-test-user": FactoryTestUserSection,
   connections: ConnectionsSection,
   devices: DevicesSection,
   providers: ProvidersPanel,
@@ -172,6 +174,7 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
     orchestration: false,
     prompts: false,
     "host-defaults": false,
+    "factory-test-user": false,
     connections: false,
     devices: false,
     providers: false,
