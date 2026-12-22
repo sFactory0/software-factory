@@ -629,11 +629,11 @@ The one global, local-only identity (an email, a name, and a write-only password
 _Avoid_: test account, seed user, default login
 
 **Factory Test User Provisioning**:
-The step that makes the Factory Test User exist in a project's local auth database with the saved email, name, and password. `run-project` runs it through the auth feature's ensure capability, which is active only on localhost outside production. It looks the user up by a stable ID, updates that row in place when the credential changes, and refuses an email that belongs to another user. It is never a project seed script (ADR 0234).
+The step that makes the Factory Test User exist in a project's local auth database with the saved email, name, and password. `run-project` runs it through the auth feature's ensure capability, which is active only when `NODE_ENV` is `development` or `test` and the app is served from localhost. It looks the user up by a stable ID, updates that row in place when the credential changes, and refuses an email that belongs to another user. It is never a project seed script (ADR 0234).
 _Avoid_: seeding, project seed script, adoption step
 
 **Factory Test User Sign-in**:
-The step in which `run-project` signs the T3 preview in as the Factory Test User, reading the identity from the Factory Host at run time rather than from a launch-time snapshot. A Factory Host that cannot be reached makes `run-project` skip provisioning and sign-in, start the app, and report the skip (ADR 0234).
+The step in which `run-project` signs the local app in as the Factory Test User through the local sign-in helper, reading the identity from the Factory Host at run time rather than from a launch-time snapshot. The T3 preview stays unsigned, because the preview tools cannot carry the helper's session without exposing the password; the run reports that as the operator's next step. A Factory Host that cannot be reached makes `run-project` skip provisioning and sign-in, start the app, and report the skip (ADR 0234).
 _Avoid_: auto-login, RUN_ORG_APP_LOGIN
 
 **Factory Registry**:
