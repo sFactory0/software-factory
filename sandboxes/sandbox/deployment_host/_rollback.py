@@ -1,4 +1,4 @@
-"""Rolls the Factory back to the Accepted Core Factory Stack Deployment after a release regression (ADR 0231).
+"""Rolls the Factory back to the Accepted Core Factory Stack Deployment after a release regression (ADR 0233).
 
 Git history is never rewritten, so bug-fix commits stay in main. Only the Factory Backend artifacts return to the
 accepted revision, with its accepted configuration snapshot, and the Vercel Factory Dashboard is re-released only

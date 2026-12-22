@@ -70,6 +70,7 @@ VERSION_CONTEXT: dict[str, str | int] = {
     "antigravity_version": T3_ANTIGRAVITY_VERSION,
     "antigravity_sha512": T3_ANTIGRAVITY_SHA512,
     "antigravity_bytes": T3_ANTIGRAVITY_BYTES,
+    "playwright_version": _VERSIONS.playwright_version,
     "t3_tar_url": T3_TAR_URL,
     "t3_antigravity_url": T3_ANTIGRAVITY_URL,
     "t3_antigravity_managed_dir": T3_ANTIGRAVITY_MANAGED_DIR,

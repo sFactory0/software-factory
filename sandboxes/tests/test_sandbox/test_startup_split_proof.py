@@ -210,6 +210,11 @@ fi
         'echo "=== GitHub Auth Status ===" && (gh auth status 2>&1 || true)\n',
         'echo "=== GitHub Auth Status ===" && (gh auth status 2>&1 | grep -v \'Token:\' || true)\n',
     ),
+    # ADR 0231: the browser stage names the T3 Code browser and the Playwright image, not a local Playwright MCP.
+    (
+        'echo "   • MCP: Playwright & Chrome DevTools (headless, sandbox-free)"\n',
+        'echo "   • T3 Code browser: preview_* tools; Playwright runs from its image (see Workstation Context)"\n',
+    ),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

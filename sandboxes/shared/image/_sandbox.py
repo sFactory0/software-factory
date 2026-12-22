@@ -1,9 +1,10 @@
 """Modal's adapter on the one published environment image (ADR 0201).
 
 The environment image already carries the base and the unconditional layers
-(`t3_opencode`, `browser`, `t3_runtime`). Modal adds only what is specific to
-its runtime: the T3 browser profile setup, and the optional capability layers
-the Launch Options request (`modal_tooling`, `react_native`, `xfce`).
+(`t3_opencode`, `t3_runtime`). Modal adds only what is specific to its runtime:
+the T3 browser profile setup, and the optional capability layers the Launch
+Options request (`modal_tooling`, `react_native`, `xfce`). Playwright is not
+applied here: it is the companion image of ADR 0231.
 """
 
 from collections.abc import Callable, Iterable

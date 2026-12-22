@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS workers (
 )
 """
 WORKER_COLUMNS = "kind,pid,heartbeat_at,free_bytes"
-# ADR 0231: each row is one Accepted Core Factory Stack Deployment; the newest row is the rollback target.
+# ADR 0233: each row is one Accepted Core Factory Stack Deployment; the newest row is the rollback target.
 ACCEPTED_TABLE = """
 CREATE TABLE IF NOT EXISTS accepted_deployments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

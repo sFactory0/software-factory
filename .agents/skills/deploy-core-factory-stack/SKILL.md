@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Deploy Core Factory Stack
 
-This skill runs the deployment and verification loop for the Core Factory Stack. It checks the Core Deployment Stack prerequisite, submits one Core Factory Stack deployment per attempt, evaluates the [Core Factory Stack Acceptance Checklist](../../../GLOSSARY.md), repairs software defects through the normal writing-child, check, review, and merge process, and records an [Accepted Core Factory Stack Deployment](../../../GLOSSARY.md) when the checklist passes. [ADR 0231](../../../docs/adr/0231-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) is the decision record; this file is the procedure.
+This skill runs the deployment and verification loop for the Core Factory Stack. It checks the Core Deployment Stack prerequisite, submits one Core Factory Stack deployment per attempt, evaluates the [Core Factory Stack Acceptance Checklist](../../../GLOSSARY.md), repairs software defects through the normal writing-child, check, review, and merge process, and records an [Accepted Core Factory Stack Deployment](../../../GLOSSARY.md) when the checklist passes. [ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) is the decision record; this file is the procedure.
 
 ## Where it runs
 

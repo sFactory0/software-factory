@@ -1,4 +1,4 @@
-# Core Factory Stack Acceptance Drives Redeployment and Rollback
+# ADR 0233: Core Factory Stack Acceptance Drives Redeployment and Rollback
 
 **Status**: Accepted (operator decisions Q1–Q8, 2026-12-21); implemented by the `deploy-core-factory-stack` skill, the Complete Pending Work batch wiring, and the accepted-deployment record and rollback in the Deployment Backend. Amends [ADR 0230](0230-complete-pending-work-batches-live-verification.md) for the checklist-triggered redeployment loop and [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) for the status-call authorization that loop uses. Builds on [ADR 0215](0215-one-click-deploys-the-whole-factory-stack.md), [ADR 0219](0219-github-organization-connection-replaces-runtime-pats.md), and [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md).
 

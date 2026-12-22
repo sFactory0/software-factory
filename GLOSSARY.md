@@ -256,6 +256,14 @@ _Avoid_: public backend, Vercel API, dashboard proxy
 A short-lived HMAC token bound to one method and one allowlisted bulk route (backup download/upload, test artifact, OpenShell or sandbox launch stream). It is minted by `POST /api/host-grants` through the authenticated BFF and accepted only on the Factory Host API origin. It is not a general browser session.
 _Avoid_: API key, host credential, signed URL (when a header is used)
 
+**Agent Session**:
+A short-lived, revocable browser session issued for a factory-repository agent's authorized dashboard testing. A one-time login code from `modal-sandbox agent-session start` exchanges for an HttpOnly cookie; the session lasts 30 minutes, renews automatically only until its Agent Workflow deadline (at most eight hours), and is revoked by `modal-sandbox agent-session end`. It carries normal dashboard permissions while existing password re-entry checks and operator confirmations remain in force (ADR 0232).
+_Avoid_: Dashboard password, Basic Auth session, sandbox credential
+
+**Agent Workflow**:
+The bounded run whose Agent Sessions share one deadline and revocation. `modal-sandbox agent-session start` opens it through the Factory Host SSH connection and returns the workflow ID; `end` revokes every session it issued, and reaching the deadline ends it even if cleanup does not run (ADR 0232).
+_Avoid_: Browser session (unqualified), sandbox login, automation run
+
 **Provider snapshot**:
 A durable Factory SQLite record of one exact GitHub or Vercel dataset scope, holding the last successful payload and refresh time plus the latest attempt error. Reads never contact the provider; only an explicit Refresh replaces the payload, and a failure keeps the previous one.
 _Avoid_: cache entry, live data
@@ -362,6 +370,10 @@ _Avoid_: Dockerfile, image config
 **Development Sandbox Environment Image**:
 The one OCI image built from the Image Manifest for Modal, Docker Cloud, and OpenShell, published directly to one public Docker Hub repository by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201, ADR 0221). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
 _Avoid_: OpenShell image, Sandbox image, device build, build context
+
+**Playwright Companion Image**:
+The public Docker Hub image that carries Playwright, its matching Chromium, and the libraries Chromium needs. It is generated from the `playwright_image` section of the Image Manifest and tagged by that section's fingerprint. No sandbox pulls it at creation; an agent runs it as a temporary Docker container when the T3 Code browser cannot meet a testing requirement (ADR 0231).
+_Avoid_: Playwright layer, browser layer, browser image
 
 **GitHub App Access**:
 The repository-scoped access path powered by a Factory's **GitHub Organization Connection**: a Development Sandbox receives a **Launch Capability**, not a token, and the Git credential helper and the `gh` command exchange it for a one-hour installation token scoped to one repository, with `contents`, `actions`, `workflows`, `issues`, and `pull_requests` write access and `metadata` read access, so it can write code and workflow files and dispatch manual workflows; repository workflows run only by manual dispatch (`workflow_dispatch`) with no automatic or scheduled trigger (ADR 0179). The App private key stays on the Factory Host; a push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202, ADR 0219).

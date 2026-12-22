@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
 
-from shared.image import manifest_digest
+from shared.image import manifest_digest, playwright_reference
 
 from sandbox._launcher_secrets import factory_repository_launch_env, provider_launch_env
 from sandbox.config import resolve_factory_root
@@ -64,6 +64,7 @@ def workstation_context(
         repository=repository,
         manifest_version=1,
         manifest_digest=manifest_digest(),
+        playwright_image=playwright_reference(),
         capabilities=tuple(sorted(set(capabilities))),
         access=access,
         resources=resources,

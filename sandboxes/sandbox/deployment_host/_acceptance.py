@@ -1,4 +1,4 @@
-"""Accepted Core Factory Stack Deployments (ADR 0231).
+"""Accepted Core Factory Stack Deployments (ADR 0233).
 
 A ``dashboard`` job becomes the rollback target only after its Core Factory Stack Acceptance Checklist passed. The
 record keeps the requested commit, the configuration snapshot reference, the compatibility fingerprints of the

@@ -92,6 +92,7 @@ modal-sandbox --name secure-desktop --xfce --xfce-password "my-secret-pass"
 ### 5. Launch an OpenShell Sandbox on a Trusted Device
 ```bash
 modal-sandbox openshell reference --owner my-namespace  # the public Docker Hub image a launch pulls
+modal-sandbox openshell reference --owner my-namespace --image playwright  # the Playwright companion image (ADR 0231)
 modal-sandbox --remote --backend openshell --backend-device operator-laptop --repo my-app
 modal-sandbox workstation --json
 ```
@@ -630,6 +631,22 @@ modal-sandbox host migrate-staging-key --apply
 
 Keep the old Age key in Host Configuration throughout the rollback window. The migration has no rollback command; retiring the old key after that window is the operator's decision.
 
+## Agent Sessions for Dashboard Testing (`modal-sandbox agent-session`)
+
+A factory-repository Development Sandbox can test the Factory Dashboard without receiving or typing `WEB_UI_PASSWORD` ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). The CLI runs against the Factory Host through the delivered strict SSH connection and operates on the Factory Backend's own `factory.db`; the dashboard's Basic Auth login is unchanged for people.
+
+```bash
+# Start an Agent Workflow (default deadline: 8 hours; at most 8 hours)
+modal-sandbox agent-session start
+
+# Open the printed one-time login_url in the T3 Code shared browser, then finish or cancel:
+modal-sandbox agent-session end <workflow_id>
+```
+
+`start` prints JSON with `workflow_id`, `login_url`, `bootstrap_expires_at`, `session_ttl_seconds`, and `workflow_deadline`. Open `login_url` in the shared T3 Code browser. It contains a one-time code valid for two minutes; the dashboard exchanges it for an HttpOnly session cookie and redirects to `/`. The session lasts 30 minutes and renews automatically while a dashboard page is open, but never beyond the workflow deadline. Existing password re-entry checks (for example Credentials Transfer) and operator confirmations still apply.
+
+`end <workflow_id>` revokes the workflow and all sessions it issued. A workflow whose agent stops without calling `end` still ends at its deadline; expiry is the backstop. `--ttl-seconds` and `--session-ttl-seconds` shorten the bounds, while the host clamps them to eight hours and 30 minutes. `--local` operates the current host's store directly (the default inside the Factory Backend container).
+
 ## Factory Reservations (`modal-sandbox reservation`)
 
 A Factory Reservation holds the Live Factory, the Staging Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so the Factory Host and every factory-repository Development Sandbox with Factory Host SSH access see the same reservations. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md).
@@ -810,7 +827,7 @@ Operates the independent Deployment Backend over SSH. Global `--host`, `--user`,
 | `restore <archive> --identity <identity-file>` | Validate and restore a backup, leaving execution disabled. |
 | `import <archive> --env-file <file>` | Import verified migration state and activate the new host configuration; execution remains disabled. |
 | `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, docs, or staging job after inspecting target state. Staging takes `finalized` or `failed`. |
-| `accept dashboard <deploy-id> --evidence <file>` | Record a ready Core Factory Stack deployment as the Accepted Core Factory Stack Deployment, but only when the evidence JSON reports every Core Factory Stack Acceptance Checklist item as `passed` ([ADR 0231](../adr/0231-core-factory-stack-acceptance-drives-redeployment-and-rollback.md)). |
+| `accept dashboard <deploy-id> --evidence <file>` | Record a ready Core Factory Stack deployment as the Accepted Core Factory Stack Deployment, but only when the evidence JSON reports every Core Factory Stack Acceptance Checklist item as `passed` ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md)). |
 | `rollback dashboard <candidate-deploy-id>` | Restore the Accepted Core Factory Stack Deployment after a release-caused checklist regression, keeping bug-fix commits in `main`. Refuses before any host change when no accepted deployment exists or the Factory Backend schema changed after acceptance; a failed restore records recovery required. |
 | `export-modal --output <archive> --recipient <recipient> --identity <file>` | Export drained legacy Modal deployment history and actual configuration snapshot contents, encrypted for migration. |
 

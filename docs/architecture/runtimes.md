@@ -12,7 +12,7 @@ Development Sandboxes support two Modal runtimes — Standard Sandbox and VM San
 | **Kernel Privileges** | Restricted container namespace | Full Linux kernel privileges | Full Linux kernel privileges |
 | **CPU and RAM Configuration** | Burstable `(128, limit)` MiB with `0.125` to `limit` CPU; the limit defaults to 8 CPU and 16 GiB and is set per type under Host Defaults → Sandbox resources | Same as Standard, with its own saved limit under Host Defaults | Same as VM Sandbox |
 | **Display Server** | None (headless) | None (headless) | **X11 Display :1 (TigerVNC + noVNC)** |
-| **Desktop / Browser** | Headless Playwright Chromium and browser tooling (always present) | Headless Playwright Chromium and browser tooling (always present) | **XFCE 4 Desktop + Google Chrome** |
+| **Desktop / Browser** | T3 Code browser ready at launch; Playwright image unavailable (no Docker) | T3 Code browser ready at launch; Playwright image runs in a temporary Docker container (ADR 0231) | **XFCE 4 Desktop + Google Chrome** |
 | **Workstation Context resources** | Reports the request (0.125 CPU, 128 MiB), the saved hard limit, and the elastic burst; `/proc/meminfo` may show less than the burst limit | Same as Standard | Same as Standard |
 | **Swapfile Support** | Disabled | Automatically allocated | Automatically allocated |
 | **Best For** | Python apps, web APIs, scripts, AI agents | Docker compose, integration tests, custom daemons | Visual E2E testing, browser UI debugging, web desktop |
@@ -51,7 +51,7 @@ The Shared Base Image and its optional layers are declared in [`sandboxes/shared
 
 The base image also installs these apt packages: `curl`, `git`, `htop`, `jq`, `openssh-server`, `wget`, `docker.io`, `docker-buildx`, `docker-compose-v2`, `unzip`, `ripgrep`, `age`, `tree`, `lsof`, `psmisc`, `fd-find`, `python3`, `python3-pip`, `python3-venv`, `python-is-python3`, `file`, `bsdextrautils`, `bc`, `gettext-base`, `xxd`, `dos2unix`, `zip`, `zstd`, `dnsutils`, `iputils-ping`, `rsync`, `socat`, `strace`, `postgresql-client`, `sqlite3`, `shfmt`, `shellcheck`, `tmux`, `nano`, `libnss3`, `libatk1.0-0t64`, `libatk-bridge2.0-0t64`, `libatspi2.0-0t64`, `libdbus-1-3`, `libx11-6`, `libxcb1`, `libxcomposite1`, `libxdamage1`, `libxext6`, `libxfixes3`, `libxrandr2`, `libxkbcommon0`, `libgbm1`, `libatomic1`, `libasound2t64`, `libexpat1`, `fontconfig`, `fonts-liberation`.
 
-Optional layers declared in the same manifest: `react_native`, `t3_opencode`, `browser`, `modal_tooling`, `t3_runtime`, `xfce`.
+Optional layers declared in the same manifest: `react_native`, `t3_opencode`, `modal_tooling`, `t3_runtime`, `xfce`.
 <!-- /generated:image-tools -->
 
 ---

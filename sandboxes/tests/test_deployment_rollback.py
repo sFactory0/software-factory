@@ -1,4 +1,4 @@
-"""Accepted Core Factory Stack Deployments and the rollback that restores them (ADR 0231)."""
+"""Accepted Core Factory Stack Deployments and the rollback that restores them (ADR 0233)."""
 
 from __future__ import annotations
 

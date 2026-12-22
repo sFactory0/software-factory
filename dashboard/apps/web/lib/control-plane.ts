@@ -1,3 +1,4 @@
+import { agentSessionToken } from "./agent-session";
 import { loadWorkspaceEnv } from "./env";
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
@@ -170,10 +171,16 @@ export async function proxyToControlPlane(
   }
 
   let targetUrl: string;
-  let authHeader: string;
+  let authHeader = "";
+  const inboundAuth = request.headers.get("authorization") ?? "";
+  const inboundBasic = inboundAuth.toLowerCase().startsWith("basic ");
+  const sessionToken = agentSessionToken(request);
+  const usageBearer = pathSegments[0] === "t3-usage" &&
+    inboundAuth.toLowerCase().startsWith("bearer ");
+  const useAgentSession = Boolean(sessionToken) && !inboundBasic && !usageBearer;
   try {
     const origin = resolveControlPlaneOrigin(env);
-    authHeader = resolveControlPlaneAuthHeader(env);
+    if (!useAgentSession) authHeader = resolveControlPlaneAuthHeader(env);
     const reqUrl = new URL(request.url);
     targetUrl = buildUpstreamApiUrl(origin, pathSegments, reqUrl.search);
   } catch (err) {
@@ -183,13 +190,12 @@ export async function proxyToControlPlane(
   }
 
   const headers = new Headers();
-  // Usage writes authenticate with their own writer Bearer token; every other BFF call uses the
-  // server-side Basic pair. The middleware lets a Bearer /api/t3-usage/* request through, so it
-  // must reach the host API unchanged instead of being replaced by the dashboard credentials.
-  const inboundAuth = request.headers.get("authorization") ?? "";
-  const usageBearer = pathSegments[0] === "t3-usage" &&
-    inboundAuth.toLowerCase().startsWith("bearer ");
-  headers.set("Authorization", usageBearer ? inboundAuth : authHeader);
+  // Usage writes authenticate with their own writer Bearer token, and an Agent Session forwards its
+  // own opaque cookie token so the Factory Backend enforces its deadline and revocation. Every other
+  // BFF call uses the server-side Basic pair.
+  if (usageBearer) headers.set("Authorization", inboundAuth);
+  else if (useAgentSession) headers.set("X-Agent-Session", sessionToken as string);
+  else headers.set("Authorization", authHeader);
   for (const name of [
     "origin",
     "x-backup-passphrase",

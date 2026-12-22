@@ -69,6 +69,20 @@ def test_markdown_names_the_stable_facts_and_explicit_unknowns():
     assert "Unknown here: gpu" in text
 
 
+def test_agent_access_lines_appear_only_when_factory_host_is_available():
+    available = WorkstationContext(
+        kind="modal-sandbox", backend="modal", isolation="gvisor",
+        access={"factory_host": "available"},
+    ).markdown()
+    unavailable = WorkstationContext(
+        kind="modal-sandbox", backend="modal", isolation="gvisor",
+        access={"factory_host": "none"},
+    ).markdown()
+    assert "modal-sandbox agent-session start" in available
+    assert "modal-sandbox agent-session end <workflow_id>" in available
+    assert "agent-session" not in unavailable
+
+
 def test_document_is_json_serializable_and_environment_drops_empty_values():
     context = WorkstationContext(kind="unknown", unknown=("workstation kind",))
     assert json.loads(json.dumps(context.document()))["kind"] == "unknown"
