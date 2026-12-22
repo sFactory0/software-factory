@@ -18,7 +18,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/model-fallback.md"
-    adrs: ["0097", "0121", "0129", "0146"]
+    adrs: ["0097", "0121", "0129", "0146", "0239"]
     terms: ["Builder", "Builder Workspace", "Setup Checklist"]
     related: ["ui-builder-components", "ui-model-fallback-components"]
 
@@ -49,7 +49,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217", "0223"]
+    adrs: ["0047", "0049", "0133", "0150", "0161", "0166", "0217", "0223", "0239"]
     terms: ["Development Sandbox", "Sandbox Features", "Sandbox Termination Evidence", "Modal Workspace", "Docker Cloud usage"]
     related: ["ui-sandbox-inventory-components", "ui-sandbox-dialog-components", "ui-sandbox-context-components", "ui-t3-connect-components"]
 
@@ -114,7 +114,7 @@ entries:
       - "dashboard/apps/web/lib/work-on-issues.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
 
@@ -178,7 +178,7 @@ entries:
     docs:
       - "dashboard/README.md"
       - "docs/guides/control-plane.md"
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0211", "0219", "0220", "0235", "0239"]
     terms: ["Factory Settings", "Connection", "Modal Profile", "Settings Export", "Credentials Transfer", "GitHub Organization Connection"]
     related: ["ui-settings-shell-components", "ui-settings-section-components", "ui-settings-connection-components"]
 
@@ -256,7 +256,7 @@ entries:
       - "dashboard/apps/web/lib/host-direct.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
+    adrs: ["0096", "0111", "0112", "0119", "0121", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
     terms: ["Factory Dashboard", "Host API origin", "Direct-transfer grant"]
     related: ["ui-factory-shell", "ui-factory-components"]
 
@@ -274,7 +274,7 @@ entries:
       - "dashboard/apps/web/lib/dashboard/feedback.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0119", "0121", "0166"]
+    adrs: ["0096", "0119", "0121", "0166", "0239"]
     terms: ["Factory Dashboard"]
     related: ["ui-sandbox-dialog-components", "ui-factory-state-modules"]
 
@@ -302,7 +302,7 @@ entries:
       - "dashboard/apps/web/components"
     docs:
       - "dashboard/README.md"
-    adrs: ["0096", "0119", "0121"]
+    adrs: ["0096", "0119", "0121", "0239"]
     terms: ["Factory Dashboard"]
     related: ["ui-factory-shell", "ui-factory-state-modules"]
 
@@ -370,11 +370,11 @@ entries:
     code:
       - "dashboard/apps/web/components/builder/factory-app-grid.tsx"
       - "dashboard/apps/web/components/builder/sandbox-picker.tsx"
-      - "dashboard/apps/web/components/builder/launch-progress-card.tsx"
+      - "dashboard/apps/web/components/launch/launch-progress-card.tsx"
       - "dashboard/apps/web/components/builder/setup-checklist.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0097", "0121", "0129"]
+    adrs: ["0097", "0121", "0129", "0239"]
     terms: ["Builder", "Builder Workspace", "Setup Checklist", "Development Sandbox"]
     related: ["ui-factory-builder-page"]
 
@@ -390,7 +390,7 @@ entries:
       - "dashboard/apps/web/components/model-fallback/sequence-editor.tsx"
     docs:
       - "docs/guides/model-fallback.md"
-    adrs: ["0146"]
+    adrs: ["0146", "0239"]
     terms: ["Model Fallback", "Fallback Enrollment", "Fallback Sequence"]
     related: ["ui-factory-builder-page", "ui-settings-section-components"]
 
@@ -434,7 +434,7 @@ entries:
       - "dashboard/apps/web/components/settings/deployment-stack-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection", "Core Deployment Stack", "Waiting Checkpoint"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components", "ui-model-fallback-components"]
 
@@ -466,7 +466,7 @@ entries:
       - "dashboard/apps/web/components/settings/devices-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0225", "0226", "0227", "0233", "0235"]
+    adrs: ["0111", "0112", "0130", "0131", "0132", "0145", "0156", "0169", "0172", "0173", "0185", "0199", "0200", "0203", "0205", "0210", "0211", "0215", "0219", "0218", "0220", "0221", "0225", "0226", "0227", "0233", "0235", "0239"]
     terms: ["Connection", "Modal Profile", "Docker Connection", "Factory Host Connection", "Central Config Store", "Cloudflare Tunnel", "Staging Key", "Credentials Transfer", "Vercel Hosting", "Tailscale Connection", "GitHub Organization Connection"]
     related: ["ui-factory-settings-page", "ui-t3-connect-components"]
 
@@ -500,7 +500,7 @@ entries:
       - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
     terms: ["Issue Draft", "Repository Catalog", "Work on Issues Template", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 
@@ -534,7 +534,7 @@ entries:
       - "dashboard/apps/web/components/modals/snapshot-launch-modal.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221"]
+    adrs: ["0049", "0118", "0150", "0161", "0166", "0205", "0210", "0217", "0220", "0221", "0239"]
     terms: ["Launch Option", "Launch Request", "Sandbox Launch Configuration", "Filesystem Snapshot"]
     related: ["ui-factory-sandboxes-page", "ui-factory-snapshots-page", "ui-factory-dialog-feedback-hosts"]
 
@@ -563,7 +563,7 @@ entries:
       - "dashboard/apps/web/components/docker-usage-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0119", "0121", "0133", "0223"]
+    adrs: ["0119", "0121", "0133", "0223", "0239"]
     terms: ["Development Sandbox", "Modal Workspace", "Monthly Free Credits", "Applied Credits", "Docker Cloud usage"]
     related: ["ui-factory-sandboxes-page"]
 

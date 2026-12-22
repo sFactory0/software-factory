@@ -9,6 +9,12 @@ export {
 } from "./allowlist.js";
 export { authMigrations } from "./migrate.js";
 export {
+  FACTORY_TEST_USER_ID,
+  ensureFactoryTestUser,
+  factoryTestUserPlugin,
+} from "./factory-test-user.js";
+export type { FactoryTestUserIdentity, FactoryTestUserRecord } from "./factory-test-user.js";
+export {
   account,
   authSchema,
   factory,

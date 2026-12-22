@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FactoryAppView, SandboxSummary } from "@dashboard/types";
 import { createBuilder, type BuilderDraftState, type BuilderState } from "@/lib/dashboard/builder";
 import { initialDraft } from "@/lib/dashboard/builder/draft";
+import { createModelCatalog } from "@/lib/dashboard/launches";
 import { launchRequestBody } from "@/lib/dashboard/builder/launch-request";
 import {
   eligibleSandboxes,
@@ -165,6 +166,7 @@ describe("the Builder module", () => {
         notify: vi.fn(),
         confirm: vi.fn(async () => true),
         browser: { setLaunchId: vi.fn() },
+        models: createModelCatalog(),
       },
       initial,
     );

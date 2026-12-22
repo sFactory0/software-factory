@@ -118,7 +118,7 @@ entries:
     summary: "The `t3-host` build target of the shared container build, pinned to the T3 Code release, which the Factory Host runs as its persistent T3 Code Server."
     code: ["sandboxes/Dockerfile", "sandboxes/t3-host/docker-compose.prod.yml", "sandboxes/t3-host/entrypoint.sh", "sandboxes/sandbox/t3_host_deploy.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0152", "0156", "0168", "0169", "0225", "0226"]
+    adrs: ["0152", "0156", "0168", "0169", "0225", "0226", "0239"]
     terms: ["Factory Host T3 Code Server"]
     related: ["run-t3-code-server"]
 
@@ -128,7 +128,7 @@ entries:
     summary: "The factory-maintained starting filesystem that Standard, VM, OpenShell and Docker Cloud Development Sandboxes all launch from, declared in the Image Manifest."
     code: ["sandboxes/shared/image", "sandboxes/shared/startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0231", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0231", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226", "0239"]
     terms: ["Shared Base Image", "Image Manifest"]
     related: ["reg-image-manifest", "run-development-sandbox-environment-image"]
 
@@ -138,7 +138,7 @@ entries:
     summary: "The one published OCI image that Modal, Docker Cloud and OpenShell Development Sandboxes pull by digest from public Docker Hub, built by a manual workflow dispatch."
     code: [".github/workflows/openshell-image.yml", "sandboxes/sandbox/openshell/_image.py", "sandboxes/shared/image"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0231", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0231", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226", "0239"]
     terms: ["Development Sandbox Environment Image"]
     related: ["run-openshell-sandbox", "run-docker-cloud-sandbox", "run-shared-base-image", "reg-image-manifest"]
 
@@ -148,7 +148,7 @@ entries:
     summary: "The coding-agent service that every Development Sandbox starts to host agent conversations."
     code: ["sandboxes/sandbox/t3.py", "sandboxes/shared/t3-wrapper.sh", "sandboxes/shared/t3_patches.py"]
     docs: ["docs/guides/ai-tooling.md", "docs/architecture/runtimes.md"]
-    adrs: ["0025", "0075", "0152", "0156", "0168", "0169", "0225", "0226"]
+    adrs: ["0025", "0075", "0152", "0156", "0168", "0169", "0225", "0226", "0239"]
     terms: ["T3 Code Server"]
     related: ["run-codex-provider", "run-claude-provider", "run-antigravity-provider", "run-opencode-provider", "run-t3-host-image", "reg-orchestration-spec", "reg-provider-registry"]
 

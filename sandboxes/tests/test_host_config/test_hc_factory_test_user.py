@@ -1,4 +1,4 @@
-"""The Factory Test User (ADR 0234): write-only password, hidden keys, validators, the read route, and its mint action."""
+"""The Factory Test User (ADR 0234): write-only password, listed keys, validators, the read route, and its mint action."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from host_config_support import Rejected
 from sandbox.apps._store import set_default_store
+from sandbox.credentials_transfer import EXCLUDED_SECRET_KEYS, carried_keys
 from sandbox.factory_db import FactoryDatabase
 from sandbox.host_config import REGISTRY, _validators as validators
 from sandbox.sandbox_credentials import _launch
@@ -58,11 +59,24 @@ def _bearer(token: str) -> dict[str, str]:
 # Keys and validators
 
 
-def test_the_identity_is_hidden_from_the_dashboard_and_off_by_default(config):
+def test_the_identity_is_listed_under_workspace_and_off_by_default(config):
     view = config.view_all()
-    listed = {item["key"] for item in view["settings"] + view["credentials"]}
-    assert not listed & set(KEYS)
+    settings = {item["key"]: item for item in view["settings"]}
+    credentials = {item["key"] for item in view["credentials"]}
+    assert {"factory_test_user_enabled", "factory_test_user_email", "factory_test_user_name"} <= settings.keys()
+    assert "factory_test_user_password" in credentials
+    assert {settings[key]["section"] for key in KEYS[:3]} == {"workspace"}
+    assert settings["factory_test_user_enabled"]["value"] == "false"
     assert config.resolve("factory_test_user_enabled") == "false"
+
+
+def test_the_password_listing_shows_only_whether_it_is_saved(config):
+    config.save("factory_test_user_password", PASSWORD)
+    item = next(entry for entry in config.view_all()["credentials"] if entry["key"] == "factory_test_user_password")
+
+    assert item["configured"] is True
+    assert "hint" not in item and "value" not in item
+    assert PASSWORD not in repr(config.view_all())
 
 
 def test_the_password_is_a_write_only_secret_with_no_hint_and_no_export_or_launch(config):
@@ -75,6 +89,11 @@ def test_the_password_is_a_write_only_secret_with_no_hint_and_no_export_or_launc
     assert view["configured"] is True
     assert "hint" not in view and "value" not in view
     assert all(not name.startswith("FACTORY_TEST_USER") for name in config.launch_env())
+
+
+def test_the_password_is_left_out_of_credentials_transfer_with_a_reason(config):
+    assert EXCLUDED_SECRET_KEYS["factory_test_user_password"].strip()
+    assert "factory_test_user_password" not in {key.name for key in carried_keys(config)}
 
 
 def test_the_enabled_switch_accepts_only_true_or_false_in_one_spelling():

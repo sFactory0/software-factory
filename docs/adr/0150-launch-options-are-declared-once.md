@@ -1,6 +1,6 @@
 # Launch Options Are Declared Once
 
-**Status**: Accepted and implemented. Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) to what a Development Sandbox can be launched with. Builds on [ADR 0013](0013-unified-sandbox-runner.md) and [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) (Sandbox Features).
+**Status**: Accepted and implemented. Applies [ADR 0148](0148-factory-facts-are-declared-once-in-tables.md) (principle 12 of `VISION.md`) to what a Development Sandbox can be launched with. Builds on [ADR 0013](0013-unified-sandbox-runner.md) and [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) (Sandbox Features). **Amended by**: [ADR 0239](0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md) — the Builder's matching rule is retired; the launch-option table and Sandbox Feature registry stay for the launch paths that remain.
 
 A switch such as T3 Code, XFCE or React Native is written in many places:
 

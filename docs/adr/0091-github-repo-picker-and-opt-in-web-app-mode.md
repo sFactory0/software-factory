@@ -1,6 +1,6 @@
 # GitHub Repository Catalog Cache, Prime Repo Launch, and Opt-In Web App Mode
 
-**Status**: Accepted (Amends [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md)).
+**Status**: Accepted (Amends [ADR 0089](0089-prompt-homepage-and-t3-launch-coordinator.md)). **Amended by**: [ADR 0239](0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md) — the Builder's Prime Repo launch and `web app` checkbox are retired with the Builder section.
 
 We extend the Sandbox Web Dashboard Builder (`sandboxes/sandbox/apps/` and `sandboxes/sandbox/static/index.html`) with a manually refreshed **Repository Catalog Cache** alongside the prompt box, Prime Sandbox support for cloning and opening existing GitHub repositories (with optional empty prompts via idle T3 threads), and an explicit `"web app"` toggle gating `run-app` prompt injection and dev-port allocation.
 

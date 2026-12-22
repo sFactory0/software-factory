@@ -11,7 +11,7 @@ import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { SetupChecklist } from "@/components/builder/setup-checklist";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { SandboxPicker } from "@/components/builder/sandbox-picker";
-import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
+import { LaunchProgressCard } from "@/components/launch/launch-progress-card";
 import { useSearchQuery } from "@/components/search-query";
 import { useDialogs } from "@/hooks/use-dialogs";
 import { useBuilder, useFactorySettings, useInventory, useModalProfile, useModelFallback } from "@/hooks/use-dashboard";

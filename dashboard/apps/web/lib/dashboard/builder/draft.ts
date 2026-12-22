@@ -31,20 +31,6 @@ export interface BuilderDraftState {
   fallback: FallbackRequest;
 }
 
-export const DEFAULT_MODEL: ModelChoice = {
-  provider: "antigravity",
-  model: "gemini-4-hydrogen",
-  label: "Antigravity · Gemini 4 Hydrogen",
-  is_default: true,
-  thought_levels: [
-    { id: "low", label: "Low" },
-    { id: "medium", label: "Medium" },
-    { id: "high", label: "High" },
-    { id: "xhigh", label: "Extra" },
-  ],
-  default_thought_level: "xhigh",
-};
-
 /** Builder UX defaults, layered over the CLI defaults the manifest serves. */
 const BUILDER_LAUNCH_DEFAULTS: Record<string, boolean | number | string | null> = {
   vm: true,

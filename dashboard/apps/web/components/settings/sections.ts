@@ -5,6 +5,7 @@ export type SettingsSectionId =
   | "orchestration"
   | "prompts"
   | "host-defaults"
+  | "factory-test-user"
   | "connections"
   | "devices"
   | "providers"
@@ -151,6 +152,38 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
         label: "Sandbox resources",
         description: "CPU and memory limits for new Modal gVisor, Modal VM, OpenShell and Docker Cloud sandboxes.",
         keywords: ["cpu", "memory", "ram", "gib", "limit", "resources", "size", "gvisor", "vm", "openshell", "docker"],
+      },
+    ],
+  },
+  {
+    id: "factory-test-user",
+    group: "workspace",
+    label: "Factory Test User",
+    description: "One local-only sign-in identity that run-project uses on local sandboxes. Every connected Factory Project shares it, and it is never created in staging or production.",
+    entries: [
+      {
+        id: "settings-factory-test-user-enabled",
+        label: "Enabled",
+        description: "Let run-project sign in as the Factory Test User on local sandboxes.",
+        keywords: ["enable", "switch", "sign-in", "login", "local", "test", "user"],
+      },
+      {
+        id: "settings-factory-test-user-email",
+        label: "Email",
+        description: "The address the Factory Test User signs in with. A non-.test address shows a warning.",
+        keywords: ["email", "address", "login", "test", "user"],
+      },
+      {
+        id: "settings-factory-test-user-name",
+        label: "Name",
+        description: "The display name of the Factory Test User.",
+        keywords: ["name", "display", "test", "user"],
+      },
+      {
+        id: "settings-factory-test-user-password",
+        label: "Password",
+        description: "Write-only password for the Factory Test User. A saved password is never shown again.",
+        keywords: ["password", "secret", "write-only", "test", "user", "login"],
       },
     ],
   },
@@ -399,6 +432,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
 const HASH_SECTION_PREFIXES: readonly [string, SettingsSectionId][] = [
   ["settings-orchestration-", "orchestration"],
   ["settings-host-", "host-defaults"],
+  ["settings-factory-test-user", "factory-test-user"],
   ["settings-providers", "providers"],
   ["settings-quota-", "quota-refresher"],
 ];
