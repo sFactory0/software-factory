@@ -78,6 +78,17 @@ class ModelEntry(StrictModel):
     options: list[WritingOption] | None = None
 
 
+class WritingDelta(StrictModel):
+    """The stored per-entry delta of ``models.writing`` (ADR 0235 decision 2)."""
+
+    overrides: list[ModelEntry] = Field(
+        default_factory=list,
+        description="Replacements for built-in entries by ID; an override also pins its entry against a later built-in removal.",
+    )
+    additions: list[ModelEntry] = Field(default_factory=list, description="Operator-only entries whose IDs are not built in.")
+    hidden: list[str] = Field(default_factory=list, description="Built-in entry IDs the operator removed.")
+
+
 class Models(StrictModel):
     builder: list[BuilderModel] = Field(description="Maintainer-curated Builder model catalog.")
     writing: list[ModelEntry] = Field(description="Writing Model catalog entries.")
@@ -110,6 +121,9 @@ class CustomizedSection(StrictModel):
 class AgentConfigRecord(StrictModel):
     migrated: bool = False
     opencode_model_added: bool = False
+    # One-time conversion of a stored full models.writing copy into writing_delta (ADR 0235 decision 4).
+    entry_deltas_migrated: bool = False
+    writing_delta: WritingDelta = Field(default_factory=WritingDelta)
     sections: dict[str, CustomizedSection] = Field(default_factory=dict)
 
 
