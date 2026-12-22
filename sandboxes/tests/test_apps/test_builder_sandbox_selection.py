@@ -199,20 +199,6 @@ class TestQueueBehindBootingSandbox(_Fixture):
 
 
 class TestWorkspaceLifecycle(_Fixture):
-    def test_deleting_a_workspace_never_terminates_its_sandbox_or_deletes_its_directory(self):
-        coord = self.coordinator()
-        keep = self.run_prompt(coord, prompt="Keep me")
-        gone = self.run_prompt(coord, prompt="Delete me", sandbox_id="sb-1")
-
-        self.assertTrue(coord.delete_factory_app(gone.app.app_id))
-
-        self.terminate.assert_not_called()
-        self.assertTrue(self.sandboxes["sb-1"].running)
-        commands = [" ".join(cmd) for cmd, _ in self.sandboxes["sb-1"].calls]
-        self.assertFalse(any("t3 project remove" in cmd or cmd.startswith("rm ") for cmd in commands))
-        self.assertIsNone(self.store.get_app(gone.app.app_id))
-        self.assertIsNotNone(self.store.get_app(keep.app.app_id))
-
     def test_relaunch_repeats_the_choice_and_stays_on_the_same_sandbox(self):
         coord = self.coordinator()
         first = self.run_prompt(coord, prompt="Keep me")

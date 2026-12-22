@@ -337,18 +337,6 @@ describe("changing what exists", () => {
     expect(net.calls.filter((c) => c.method === "GET")).toHaveLength(0);
   });
 
-  it("asks differently when deleting a running Builder Workspace, deletes it and reloads", async () => {
-    const net = backend();
-    const { inventory, confirm, notify } = setup();
-    await inventory.deleteFactoryApp({ app_id: "app-1", title: "My App", runtime_status: "running" } as never);
-    expect(confirm.mock.calls[0][0]).toMatchObject({ message: expect.stringContaining("settled, not deleted") });
-    expect(confirm.mock.calls[0][0].message).toContain("stay in the sandbox");
-    expect(net.calls.find((c) => c.method === "DELETE")?.url).toBe("/api/apps/app-1");
-    expect(notify).toHaveBeenCalledWith('Deleted "My App".');
-    await inventory.deleteFactoryApp({ app_id: "app-2", title: "Idle", runtime_status: "stopped" } as never);
-    expect(confirm.mock.calls[1][0].message).toBe('Delete "Idle" from Factory Apps?');
-  });
-
   it("removes a snapshot record and reloads", async () => {
     const net = backend();
     const { inventory, notify } = setup({ path: "/snapshots" });

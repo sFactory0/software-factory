@@ -462,17 +462,3 @@ class LaunchCoordinator:
         chat_url = app.chat_url or build_direct_chat_url(app.t3_url, app.environment_id, app.thread_id)
         handoff_url = build_direct_chat_url(app.t3_url, app.environment_id, app.thread_id, token=token)
         return OpenAppResponse(app_id=app.app_id, handoff_url=handoff_url, chat_url=chat_url)
-
-    def delete_factory_app(self, app_id: str) -> bool:
-        """Removes a Factory App record, stops its processes, and settles its T3 thread.
-
-        The sandbox keeps running, and nothing in it is deleted: the shared repository, this app's
-        worktree, its scratch workspace, and every T3 Project stay, as do all other threads.
-        """
-        app = self.store.get_app(app_id)
-        if app is None:
-            return False
-        sb = self._get_running_sandbox(app.sandbox_id, app.profile) if app.sandbox_id else None
-        if sb is not None:
-            retire_app_workspace(sb, app, settle_thread_too=True)
-        return self.store.delete_app(app_id)
