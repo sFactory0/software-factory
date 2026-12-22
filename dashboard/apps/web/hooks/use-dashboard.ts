@@ -59,5 +59,3 @@ export const useIssueEditor = () => useDashboardModules().issueEditor;
 /** Every Provider Account card and Sign-in, with the actions that change them. */
 export const useSignInAccounts = () => useModule(useDashboardModules().signInAccounts);
 
-/** Saved fallback rules and enrolled conversation recovery. */
-export const useModelFallback = () => useModule(useDashboardModules().modelFallback);

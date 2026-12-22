@@ -123,22 +123,6 @@ describe("saving Factory Settings", () => {
     expect(notify).toHaveBeenCalledWith("Factory Settings saved.", "success");
   });
 
-  it("sends the Work on Issues Template only when the page passes one", async () => {
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      void init;
-      return Response.json(settings({ work_on_issues_template: "Mine {{issues}}" }));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const { fs } = setup({ settings: settings() });
-    await fs.save({ writingModel: "codex-luna", defaultRepository: "", workOnIssuesTemplate: "Mine {{issues}}" });
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
-      writing_model: "codex-luna",
-      default_repository: null,
-      work_on_issues_template: "Mine {{issues}}",
-    });
-    expect(fs.snapshot().settings?.work_on_issues_template).toBe("Mine {{issues}}");
-  });
-
   it("sends the Issue Improvement Prompt only when the page passes one", async () => {
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       void init;

@@ -9,7 +9,6 @@ export type SettingsSectionId =
   | "connections"
   | "devices"
   | "providers"
-  | "model-fallback"
   | "quota-refresher"
   | "deployment"
   | "backup-transfer";
@@ -84,14 +83,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "prompts",
     group: "workspace",
     label: "Prompts",
-    description: "Shared templates and instructions used by the Scratchpad and Builder.",
+    description: "Shared instruction the Writing Model follows when it improves a Scratchpad Issue Draft.",
     entries: [
-      {
-        id: "settings-work-on-issues",
-        label: "Work on Issues",
-        description: "Prompt placed in the Builder when opening GitHub issues from the Scratchpad.",
-        keywords: ["template", "issues", "builder", "scratchpad", "open in builder"],
-      },
       {
         id: "settings-issue-improvement",
         label: "Issue Improvement Prompt",
@@ -110,8 +103,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       { id: "settings-orchestration-schema-t3", label: "T3 defaults", description: "Default T3 Code thread and runtime settings.", keywords: ["thread", "environment", "mode", "sandbox", "default", "worktree"], params: { schema: "t3" } },
       { id: "settings-orchestration-schema-models", label: "Model catalogs", description: "Writing and provider model catalog entries.", keywords: ["catalog", "writing", "provider", "model", "effort", "antigravity", "codex", "claude", "opencode"], params: { schema: "models" } },
       { id: "settings-orchestration-schema-writing_model", label: "Writing Model spec", description: "Selected Writing Model catalog entry.", keywords: ["writing", "selected", "model", "scratchpad", "builder"], params: { schema: "writing_model" } },
-      { id: "settings-orchestration-schema-fallback", label: "Model Fallback spec", description: "Ordered model fallback defaults for new enrollments.", keywords: ["fallback", "rules", "provider", "model", "sequence", "quota"], params: { schema: "fallback" } },
-      { id: "settings-orchestration-schema-prompts", label: "Prompt spec", description: "Work on Issues and Issue Improvement prompts.", keywords: ["prompts", "template", "work_on_issues_template", "issue_improvement_prompt", "scratchpad", "builder"], params: { schema: "prompts" } },
+      { id: "settings-orchestration-schema-prompts", label: "Prompt spec", description: "Issue Improvement prompt.", keywords: ["prompts", "issue_improvement_prompt", "scratchpad", "improve"], params: { schema: "prompts" } },
       { id: "settings-orchestration-schema-opencode", label: "OpenCode spec", description: "OpenCode defaults and configuration.", keywords: ["opencode", "default", "provider", "model", "configuration"], params: { schema: "opencode" } },
       { id: "settings-orchestration-yaml", label: "Raw YAML editor", description: "Edit, validate, compare, upload, and download the Orchestration Spec.", keywords: ["yaml", "validate", "diff", "upload", "download"] },
       { id: "settings-orchestration-apply", label: "Apply to running sandboxes", description: "Apply the saved Orchestration Spec to running sandboxes.", keywords: ["apply", "running", "sandbox", "session", "relaunch"] },
@@ -336,20 +328,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     ],
   },
   {
-    id: "model-fallback",
-    group: "integrations",
-    label: "Model Fallback",
-    description: "Continue enrolled coding conversations after a confirmed quota limit. Each conversation keeps its saved sequence until you explicitly update it.",
-    entries: [
-      {
-        id: "settings-model-fallback",
-        label: "Fallback defaults",
-        description: "Ordered fallback sequences per starting Provider and model for new enrollments.",
-        keywords: ["fallback", "model", "quota", "sequence", "recovery", "limit", "provider"],
-      },
-    ],
-  },
-  {
     id: "quota-refresher",
     group: "integrations",
     label: "Quota Refresher",
@@ -410,7 +388,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
       {
         id: "settings-export",
         label: "Settings Export",
-        description: "Download secret-free JSON of host defaults, Writing Model, prompts, Model Fallback defaults, and Quota Refresher.",
+        description: "Download secret-free JSON of host defaults, Writing Model, prompts, and Quota Refresher.",
         keywords: ["export", "download", "json", "backup"],
       },
       {
@@ -450,12 +428,10 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-orchestration-schema-t3": "orchestration",
   "settings-orchestration-schema-models": "orchestration",
   "settings-orchestration-schema-writing_model": "orchestration",
-  "settings-orchestration-schema-fallback": "orchestration",
   "settings-orchestration-schema-prompts": "orchestration",
   "settings-orchestration-schema-opencode": "orchestration",
   "settings-orchestration-yaml": "orchestration",
   "settings-orchestration-apply": "orchestration",
-  "settings-work-on-issues": "prompts",
   "settings-issue-improvement": "prompts",
   "settings-host-defaults": "host-defaults",
   "settings-connections": "connections",
@@ -477,7 +453,6 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-staging-key": "connections",
   "settings-resource-plane": "connections",
   "settings-credential-health": "connections",
-  "settings-model-fallback": "model-fallback",
   "settings-quota-refresher": "quota-refresher",
   "settings-deployment": "deployment",
   "settings-deployment-stack": "deployment",

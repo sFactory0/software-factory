@@ -15,7 +15,7 @@ entries:
       - "docs/guides/model-fallback.md"
     adrs: ["0097", "0121", "0129", "0146", "0239"]
     terms: ["Builder", "Builder Workspace", "Setup Checklist"]
-    related: ["ui-builder-components", "ui-model-fallback-components"]
+    related: ["ui-builder-components"]
 
   - id: ui-factory-setup-page
     name: Setup page
@@ -372,21 +372,6 @@ entries:
     terms: ["Builder", "Builder Workspace", "Setup Checklist", "Development Sandbox"]
     related: ["ui-factory-builder-page"]
 
-  - id: ui-model-fallback-components
-    name: Model Fallback components
-    kind: component-family
-    summary: "Controls for Model Fallback enrollment, sequence editing, existing threads and app recovery. The Builder page that hosted them is retired (ADR 0239)."
-    code:
-      - "dashboard/apps/web/components/model-fallback/app-recovery.tsx"
-      - "dashboard/apps/web/components/model-fallback/enrollment-control.tsx"
-      - "dashboard/apps/web/components/model-fallback/existing-threads.tsx"
-      - "dashboard/apps/web/components/model-fallback/sequence-editor.tsx"
-    docs:
-      - "docs/guides/model-fallback.md"
-    adrs: ["0146", "0239"]
-    terms: ["Model Fallback", "Fallback Enrollment", "Fallback Sequence"]
-    related: ["ui-factory-builder-page", "ui-settings-section-components"]
-
   - id: ui-settings-shell-components
     name: Factory Settings shell components
     kind: component-family
@@ -409,16 +394,14 @@ entries:
   - id: ui-settings-section-components
     name: Factory Settings section panels
     kind: component-family
-    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, Work on Issues, Model Fallback, quota refresher, providers, devices, backup, connections, and the Deployment section with its waiting checkpoint and kind-scoped Refresh actions."
+    summary: "The Factory Settings panels for general settings, prompts, host defaults, orchestration, quota refresher, providers, devices, backup, connections, and the Deployment section with its waiting checkpoint and kind-scoped Refresh actions."
     code:
       - "dashboard/apps/web/components/settings/general-section.tsx"
       - "dashboard/apps/web/components/settings/prompts-section.tsx"
       - "dashboard/apps/web/components/settings/host-defaults-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-schema-field.tsx"
-      - "dashboard/apps/web/components/settings/work-on-issues-section.tsx"
       - "dashboard/apps/web/components/settings/issue-improvement-section.tsx"
-      - "dashboard/apps/web/components/settings/model-fallback-section.tsx"
       - "dashboard/apps/web/components/settings/quota-refresher-section.tsx"
       - "dashboard/apps/web/components/settings/providers-section.tsx"
       - "dashboard/apps/web/components/settings/devices-section.tsx"
@@ -429,7 +412,7 @@ entries:
       - "dashboard/README.md"
     adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection", "Core Deployment Stack", "Waiting Checkpoint"]
-    related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components", "ui-model-fallback-components"]
+    related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
   - id: ui-settings-connection-components
     name: Factory Settings connection cards

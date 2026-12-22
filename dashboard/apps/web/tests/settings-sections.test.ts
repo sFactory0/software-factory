@@ -96,7 +96,6 @@ describe("Factory Settings section registry, routing, and search", () => {
       ["integrations", "connections", "Connections"],
       ["integrations", "devices", "Devices"],
       ["integrations", "providers", "Providers"],
-      ["integrations", "model-fallback", "Model Fallback"],
       ["integrations", "quota-refresher", "Quota Refresher"],
       ["data", "deployment", "Deployment"],
       ["data", "backup-transfer", "Backup & Transfer"],
@@ -108,7 +107,7 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection("unknown")).toBe("general");
     expect(resolveSettingsSection("prompts")).toBe("prompts");
     expect(resolveSettingsSection("providers")).toBe("providers");
-    expect(resolveSettingsSection("model-fallback")).toBe("model-fallback");
+    expect(resolveSettingsSection("model-fallback")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-writing-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-subagent-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-connections")).toBe("connections");
@@ -120,12 +119,12 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-exa")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-context7")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
-    expect(resolveSettingsSection(null, "#settings-model-fallback")).toBe("model-fallback");
+    expect(resolveSettingsSection(null, "#settings-model-fallback")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
     expect(resolveSettingsSection(null, "#settings-host-defaults")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-issue-improvement")).toBe("prompts");
-    expect(resolveSettingsSection(null, "#settings-work-on-issues")).toBe("prompts");
+    expect(resolveSettingsSection(null, "#settings-work-on-issues")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-backup-transfer")).toBe("backup-transfer");
     expect(resolveSettingsSection(null, "#settings-deployment")).toBe("deployment");
     expect(resolveSettingsSection(null, "#settings-deployment-stack")).toBe("deployment");
@@ -136,7 +135,7 @@ describe("Factory Settings section registry, routing, and search", () => {
   });
 
   it("filters sections and sub-entries by keywords", () => {
-    expect(filterSettingsSections("")).toHaveLength(12);
+    expect(filterSettingsSections("")).toHaveLength(11);
     const ssh = filterSettingsSections("ssh key");
     expect(ssh.map((r) => r.section.id)).toEqual(["host-defaults", "connections"]);
     expect(ssh[0].matchingEntries.map((e) => e.id)).toEqual(["settings-host-ssh_public_key"]);
@@ -155,17 +154,15 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(context7.map((r) => r.section.id)).toEqual(["connections"]);
     expect(context7[0].matchingEntries.map((e) => e.id)).toEqual(["settings-opencode", "settings-context7"]);
 
-    const fallback = filterSettingsSections("fallback");
-    expect(fallback.map((r) => r.section.id)).toEqual(["orchestration", "model-fallback", "backup-transfer"]);
-    expect(fallback[0].matchingEntries.map((e) => e.id)).toContain("settings-orchestration-schema-fallback");
-    expect(fallback[1].matchingEntries.map((e) => e.id)).toEqual(["settings-model-fallback"]);
+    // Model Fallback is retired (ADR 0239): no section, entry or Orchestration tab still answers to its name.
+    expect(filterSettingsSections("fallback")).toEqual([]);
 
     const rawYaml = filterSettingsSections("raw yaml");
     expect(rawYaml.map((r) => r.section.id)).toEqual(["orchestration"]);
     expect(rawYaml[0].matchingEntries.map((entry) => entry.id)).toContain("settings-orchestration-yaml");
 
     const integrations = filterSettingsSections("integrations");
-    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "devices", "providers", "model-fallback", "quota-refresher"]);
+    expect(integrations.map((r) => r.section.id)).toEqual(["connections", "devices", "providers", "quota-refresher"]);
     expect(integrations.every((r) => r.matchingEntries.length === 0)).toBe(true);
 
     const signIns = filterSettingsSections("device sign-in");
@@ -209,7 +206,6 @@ describe("Factory Settings single-section layout", () => {
     "factory-test-user": 'id="settings-factory-test-user"',
     connections: 'id="settings-connections"',
     providers: 'id="settings-providers"',
-    "model-fallback": 'id="settings-model-fallback"',
     "quota-refresher": 'id="settings-quota-refresher"',
     deployment: 'id="settings-deployment"',
     "backup-transfer": 'id="settings-backup-transfer"',
@@ -250,7 +246,6 @@ describe("Factory Settings single-section layout", () => {
       connections: false,
       devices: false,
       providers: false,
-      "model-fallback": false,
       "quota-refresher": false,
       deployment: false,
       "backup-transfer": false,
@@ -297,7 +292,6 @@ describe("Factory Settings single-section layout", () => {
         connections: false,
         devices: false,
         providers: false,
-        "model-fallback": false,
         "quota-refresher": false,
         deployment: false,
         "backup-transfer": false,
@@ -406,7 +400,7 @@ describe("Factory Settings search: deep links and index completeness", () => {
       provider: "claude",
       schema: "models",
     });
-    expect(settingsHashParams("settings-orchestration-schema-fallback")).toEqual({ schema: "fallback" });
+    expect(settingsHashParams("settings-orchestration-schema-fallback")).toBeUndefined();
   });
 
   it("gives every Provider tab and every Orchestration schema tab the parameter that selects it", () => {
@@ -437,7 +431,6 @@ describe("Factory Settings search: deep links and index completeness", () => {
       ["connections", null],
       ["devices", null],
       ["providers", null],
-      ["model-fallback", null],
       ["quota-refresher", null],
     ]);
     expect(searchSettings("integrations")[0]).toMatchObject({ href: "/settings?section=connections" });
@@ -455,7 +448,6 @@ describe("Factory Settings search: deep links and index completeness", () => {
       "settings-connections",
       "settings-devices",
       "settings-providers",
-      "settings-model-fallback",
       "settings-quota-refresher",
       "settings-deployment",
       "settings-backup-transfer",

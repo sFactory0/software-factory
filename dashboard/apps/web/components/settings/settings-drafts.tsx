@@ -1,9 +1,9 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import type { FallbackPolicy, QuotaPolicy } from "@dashboard/types";
+import type { QuotaPolicy } from "@dashboard/types";
 import { canonicalEqual, type AgentConfigApplyResult } from "@/lib/agent-config";
-import { useFactorySettings, useHostConfig, useModelFallback } from "@/hooks/use-dashboard";
+import { useFactorySettings, useHostConfig } from "@/hooks/use-dashboard";
 import { loadQuotaPolicy, policiesEqual } from "@/lib/quota-policy";
 import type { SettingsSectionId } from "./sections";
 
@@ -14,14 +14,13 @@ export interface GeneralDraft {
 }
 
 export interface PromptsDraft {
-  workOnIssues?: string;
   issueImprovement?: string;
 }
 
 export interface PromptsSpecBaseline {
-  workOnIssuesTemplate: string;
+  /** The retired Work on Issues Template as the Orchestration Spec still stores it (ADR 0239): never edited here, sent back unchanged on save. */
+  retiredWorkOnIssuesTemplate: string;
   issueImprovementPrompt: string;
-  workOnIssuesDefault: string;
   issueImprovementDefault: string;
 }
 
@@ -34,15 +33,6 @@ export interface QuotaDraftState {
   setDraft: (next: QuotaPolicy | null) => void;
   setSaved: (next: QuotaPolicy) => void;
   setNotice: (next: string) => void;
-}
-
-export interface ModelFallbackDraftState {
-  draft: FallbackPolicy | null;
-  sandbox: string;
-  notice: boolean;
-  setDraft: (next: FallbackPolicy | null) => void;
-  setSandbox: (next: string) => void;
-  setNotice: (next: boolean) => void;
 }
 
 export interface SettingsDraftsValue {
@@ -77,7 +67,6 @@ export interface SettingsDraftsValue {
   setHostValue: (key: string, value: string | null) => void;
   secretValues: Record<string, string>;
   setSecretValue: (key: string, value: string) => void;
-  modelFallback: ModelFallbackDraftState;
   quota: QuotaDraftState;
   dirtySections: Record<SettingsSectionId, boolean>;
 }
@@ -102,15 +91,10 @@ const CONNECTION_SECRET_KEYS = new Set([
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-export function fallbackPoliciesEqual(a: FallbackPolicy, b: FallbackPolicy): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 /** Preserves unsaved edits across section switches inside Factory Settings and tracks per-section dirty state. */
 export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const { settings } = useFactorySettings();
   const hostConfig = useHostConfig();
-  const fallback = useModelFallback();
 
   const [general, setGeneralState] = useState<GeneralDraft>({});
   const [orchestrationState, setOrchestrationState] = useState<{
@@ -128,9 +112,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const [prompts, setPromptsState] = useState<PromptsDraft>({});
   const [hostValues, setHostValues] = useState<Record<string, string>>({});
   const [secretValues, setSecretValues] = useState<Record<string, string>>({});
-  const [modelFallbackDraft, setModelFallbackDraft] = useState<FallbackPolicy | null>(null);
-  const [modelFallbackSandbox, setModelFallbackSandbox] = useState("");
-  const [modelFallbackNotice, setModelFallbackNotice] = useState(false);
 
   const [quotaSaved, setQuotaSaved] = useState<QuotaPolicy | null>(null);
   const [quotaDraft, setQuotaDraft] = useState<QuotaPolicy | null>(null);
@@ -234,13 +215,11 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
         general.defaultRepo !== undefined &&
         general.defaultRepo !== (settings.default_repository ?? "")));
 
-  const baselineWorkOnIssues = specPrompts?.workOnIssuesTemplate ?? settings?.work_on_issues_template ?? "";
   const baselineIssueImprovement = specPrompts?.issueImprovementPrompt ?? settings?.issue_improvement_prompt ?? "";
   const promptsDirty =
     (!!specPrompts || !!settings) &&
-    ((prompts.workOnIssues !== undefined && prompts.workOnIssues !== baselineWorkOnIssues) ||
-      (prompts.issueImprovement !== undefined &&
-        prompts.issueImprovement !== baselineIssueImprovement));
+    prompts.issueImprovement !== undefined &&
+    prompts.issueImprovement !== baselineIssueImprovement;
 
   const hostFieldDirty = (key: string) => {
     if (!(key in hostValues)) return false;
@@ -266,8 +245,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const connectionsDirty =
     [...CONNECTION_TEXT_KEYS].some(hostFieldDirty) ||
     [...CONNECTION_SECRET_KEYS].some((key) => (secretValues[key] ?? "").trim() !== "");
-  const modelFallbackDirty =
-    !!fallback.policy && !!modelFallbackDraft && !fallbackPoliciesEqual(modelFallbackDraft, fallback.policy);
   const quotaDirty = !!quotaSaved && !!quotaDraft && !policiesEqual(quotaDraft, quotaSaved);
 
   const value: SettingsDraftsValue = {
@@ -299,14 +276,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     setHostValue,
     secretValues,
     setSecretValue,
-    modelFallback: {
-      draft: modelFallbackDraft,
-      sandbox: modelFallbackSandbox,
-      notice: modelFallbackNotice,
-      setDraft: setModelFallbackDraft,
-      setSandbox: setModelFallbackSandbox,
-      setNotice: setModelFallbackNotice,
-    },
     quota: {
       saved: quotaSaved,
       draft: quotaDraft,
@@ -329,7 +298,6 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       connections: connectionsDirty,
       devices: false,
       providers: false,
-      "model-fallback": modelFallbackDirty,
       "quota-refresher": quotaDirty,
       deployment: false,
       "backup-transfer": false,

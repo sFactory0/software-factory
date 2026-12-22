@@ -150,19 +150,11 @@ describe("Factory Settings Prompts section", () => {
     expect(html).not.toContain('id="settings-host-defaults"');
   });
 
-  it("shows the shared Work on Issues Template with its placeholder and Reset to default", () => {
+  it("no longer offers the retired Work on Issues Template (ADR 0239)", () => {
     const html = render(settings, [], "prompts");
-    expect(html).toContain("Work on Issues");
-    expect(html).toMatch(/id="settings-work-on-issues-template"[^>]*>Work on these:\n\{\{issues\}\}<\/textarea>/);
-    expect(html).toContain("Open in Builder");
-    expect(html).toMatch(/id="settings-work-on-issues-reset"[^>]*>Reset to default/);
-    expect(html).not.toMatch(/id="settings-work-on-issues-reset"[^>]*disabled=""/);
-    expect(html).not.toContain("cannot be empty");
-  });
-
-  it("disables Reset to default when the template already is the default", () => {
-    const html = render({ ...settings, work_on_issues_template: "Default:\n{{issues}}" }, [], "prompts");
-    expect(html).toMatch(/id="settings-work-on-issues-reset"[^>]*disabled=""/);
+    expect(html).not.toContain("settings-work-on-issues");
+    expect(html).not.toContain("Open in Builder");
+    expect(html).toContain('id="settings-issue-improvement-prompt"');
   });
 
   it("shows the shared Issue Improvement Prompt with its limit and Reset to default", () => {

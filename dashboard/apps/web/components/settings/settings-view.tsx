@@ -18,7 +18,6 @@ import { DevicesSection } from "./devices-section";
 import { FactoryTestUserSection } from "./factory-test-user-section";
 import { GeneralSettingsSection } from "./general-section";
 import { HostDefaultsSection } from "./host-defaults-section";
-import { ModelFallbackSection } from "./model-fallback-section";
 import { OrchestrationSection } from "./orchestration-section";
 import { PromptsSection } from "./prompts-section";
 import { ProvidersSection } from "./providers-section";
@@ -61,7 +60,6 @@ const SECTION_PANELS: Record<SettingsSectionId, ComponentType<SettingsPanelProps
   connections: ConnectionsSection,
   devices: DevicesSection,
   providers: ProvidersPanel,
-  "model-fallback": ModelFallbackSection,
   "quota-refresher": QuotaRefresherSection,
   deployment: DeploymentStackSection,
   "backup-transfer": BackupTransferSection,
@@ -178,7 +176,6 @@ function SettingsContent({ initialSection }: { initialSection?: SettingsSectionI
     connections: false,
     devices: false,
     providers: false,
-    "model-fallback": false,
     "quota-refresher": false,
     deployment: false,
     "backup-transfer": false,
