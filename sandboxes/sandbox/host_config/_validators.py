@@ -195,6 +195,26 @@ def api_key(value: str) -> str:
     return value
 
 
+def boolean(value: str) -> str:
+    """A saved switch in one canonical spelling, ``true`` or ``false``."""
+    clean = value.strip().lower()
+    if clean not in ("true", "false"):
+        raise Rejected("Use true or false.")
+    return clean
+
+
+def login_password(value: str) -> str:
+    """A local login password: 8 to 128 printable characters, Better Auth's default length limits (ADR 0234).
+
+    The value is never stripped, so a password keeps any space the operator typed. A refusal never names the value.
+    """
+    if not 8 <= len(value) <= 128:
+        raise Rejected("A password has 8 to 128 characters.")
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise Rejected("A password must be a single line of printable characters.")
+    return value
+
+
 _WHOLE_NUMBER = re.compile(r"[0-9]{1,6}")
 
 

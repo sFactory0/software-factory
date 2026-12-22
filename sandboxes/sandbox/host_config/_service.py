@@ -41,7 +41,8 @@ class HostConfig:
         elif not key.secret and key.default_value() is not None:
             view.update(configured=True, source="default")
         if key.secret:
-            view["hint"] = mask_hint(entry.value) if entry else None
+            if key.masked_hint:
+                view["hint"] = mask_hint(entry.value) if entry else None
             if key.public_value is not None and entry is not None:
                 try:
                     view["public_key"] = key.public_value(entry.value)
