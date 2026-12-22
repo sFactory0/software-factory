@@ -4,7 +4,7 @@ Complete [setup](prerequisites.md) first, including Modal authentication. SSH ac
 
 ## Launch from the Factory Dashboard
 
-Open the Factory Dashboard. On an installed [Local Factory](../guides/local-factory.md), that is `http://127.0.0.1:3000`. Start a new sandbox from **Sandboxes**. The Builder's **Launch new sandbox** option also starts one, with T3 Code; press **Open** on the workspace when it is ready.
+Open the Factory Dashboard. On an installed [Local Factory](../guides/local-factory.md), that is `http://127.0.0.1:3000`. Start a new sandbox from **Sandboxes**; each new sandbox runs T3 Code.
 
 The dashboard displays each sandbox's connection details, and the Sandboxes page has a terminate action for when you are finished.
 

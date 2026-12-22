@@ -52,7 +52,7 @@ If enrollment fails after bounded retries, finish creating the sandbox on Modal 
 
 ## Sandbox selection and routing mode
 
-Routing is a Development Sandbox property shared by its Builder Workspaces. Record the configured routing mode in the Sandbox Features the Builder filters on (see [ADR 0121](../adr/0121-explicit-sandbox-selection-replaces-prime-sandbox.md)). If a running sandbox's mode differs from the one requested, the operator selects a matching sandbox or launches a new one instead of silently changing the shared one. Compare configured mode, not a temporary observed fallback route.
+Routing is a Development Sandbox property shared by its Factory Apps. Record the configured routing mode in the Sandbox Features that launch selection filters on (see [ADR 0121](../adr/0121-explicit-sandbox-selection-replaces-prime-sandbox.md)). If a running sandbox's mode differs from the one requested, the operator selects a matching sandbox or launches a new one instead of silently changing the shared one. Compare configured mode, not a temporary observed fallback route.
 
 An explicit routing change on a Development Sandbox applies to every workspace sharing that sandbox; the dashboard should make that scope visible.
 

@@ -409,7 +409,7 @@ entries:
     kind: worker
     summary: "In-process timer thread on the Live Factory that wakes the Quota Refresher every five minutes."
     code: ["sandboxes/sandbox/quotas/_scheduler.py"]
-    docs: ["docs/guides/control-plane.md", "docs/guides/model-fallback.md"]
+    docs: ["docs/guides/control-plane.md"]
     adrs: ["0104", "0127", "0131"]
     terms: ["Quota Refresher", "Scheduled Refresher Run", "Ping Interval"]
 
