@@ -5,6 +5,7 @@ from __future__ import annotations
 
 def include_routers(router) -> None:
     """Include every feature router in the authenticated parent router."""
+    from sandbox.agent_sessions import router as agent_sessions_router
     from sandbox.agent_config import router as agent_config_router
     from sandbox.agent_feedback import agent_feedback_router
     from sandbox.apps import apps_router
@@ -97,6 +98,7 @@ def include_routers(router) -> None:
 
     for feature in (
         fallback_router,
+        agent_sessions_router,
         agent_config_router,
         apps_router,
         costs_router,

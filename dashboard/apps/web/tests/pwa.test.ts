@@ -72,15 +72,15 @@ describe("PWA files behind Basic Auth (ADR 0213)", () => {
     }
   });
 
-  it("lets an unauthenticated browser fetch the service worker while the dashboard still asks for credentials", () => {
+  it("lets an unauthenticated browser fetch the service worker while the dashboard still asks for credentials", async () => {
     const savedUser = process.env.WEB_UI_USERNAME;
     const savedPass = process.env.WEB_UI_PASSWORD;
     process.env.WEB_UI_USERNAME = "admin";
     process.env.WEB_UI_PASSWORD = "pw";
     try {
-      expect(middleware(new NextRequest(`${ORIGIN}/sw.js`)).status).toBe(200);
-      expect(middleware(new NextRequest(`${ORIGIN}/offline.html`)).status).toBe(200);
-      expect(middleware(new NextRequest(`${ORIGIN}/`)).status).toBe(401);
+      expect((await middleware(new NextRequest(`${ORIGIN}/sw.js`))).status).toBe(200);
+      expect((await middleware(new NextRequest(`${ORIGIN}/offline.html`))).status).toBe(200);
+      expect((await middleware(new NextRequest(`${ORIGIN}/`))).status).toBe(401);
     } finally {
       if (savedUser === undefined) delete process.env.WEB_UI_USERNAME;
       else process.env.WEB_UI_USERNAME = savedUser;

@@ -32,14 +32,47 @@ def sandbox_scope(request: Request):
     return getattr(request.state, "sandbox_scope", None)
 
 
+def agent_session(request: Request):
+    """The active Agent Session attached to this request, if any (ADR 0232)."""
+    return getattr(request.state, "agent_session", None)
+
+
+def agent_session_token(request: Request) -> str | None:
+    """The raw Agent Session token presented by the BFF or middleware; never logged."""
+    return getattr(request.state, "agent_session_token", None)
+
+
+def _agent_session_scope(token: str):
+    from sandbox.agent_sessions._store import default_agent_session_store
+
+    try:
+        return default_agent_session_store().verify(token)
+    except Exception:  # noqa: BLE001 - an unavailable store is an authentication failure, never a pass
+        return None
+
+
 def check_authentication(request: Request) -> None:
-    """Enforce Dashboard Basic authentication, or a repository-scoped sandbox credential on its narrow paths.
+    """Enforce Dashboard Basic authentication, an Agent Session, or a repository-scoped sandbox credential on its narrow paths.
 
     The favicon and health paths bypass authentication. Raises HTTPException
     with status 500 if credentials are not configured, or 401 for missing,
     malformed, or rejected authentication.
     """
     if request.url.path in ("/favicon.ico", "/health"):
+        return
+
+    session_header = request.headers.get("X-Agent-Session")
+    if session_header is not None:
+        token = session_header.strip()
+        session = _agent_session_scope(token) if token else None
+        if session is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Agent Session",
+                headers={"Cache-Control": "no-store"},
+            )
+        request.state.agent_session = session
+        request.state.agent_session_token = token
         return
 
     auth_header = request.headers.get("Authorization")

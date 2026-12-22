@@ -145,6 +145,10 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 
 The Built-in Default sets OpenCode's `formatter` setting to `false`, disabling all built-in and inherited formatters for every file type.
 
+### Testing the Factory Dashboard as an agent
+
+A factory-repository Development Sandbox can check the Factory Dashboard in the T3 Code shared browser without holding the dashboard's Basic Auth password ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). Run `modal-sandbox agent-session start` in the sandbox; it uses the delivered Factory Host SSH connection to create an Agent Workflow and prints JSON containing a one-time `login_url`. Open that URL in the shared browser, then run `modal-sandbox agent-session end <workflow_id>` when the test completes or is cancelled. Sessions expire after 30 minutes, renew automatically while the dashboard is open only within the workflow deadline (at most eight hours), and are revoked by `end`. The command never reads or prints `WEB_UI_USERNAME` or `WEB_UI_PASSWORD`, and existing password re-entry checks and operator confirmations still apply. The Workstation Context lists this path when the launch delivered `factory_host=available`.
+
 ### Delegated tasks in T3 Code
 
 Native subagents (Codex `spawn_agent`, Claude Code `Agent`) are left to their harness defaults. T3's `delegate_task` is a separate path that starts a new T3 thread; without an explicit `target` the child inherits the caller's model. A model or provider the user names always wins.

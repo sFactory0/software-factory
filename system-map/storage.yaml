@@ -18,6 +18,16 @@ entries:
     terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-project-store", "store-deployment-backend-db"]
 
+  - id: store-agent-sessions
+    name: Agent Workflow and Session records
+    kind: sqlite
+    summary: "The agent_workflows, agent_session_bootstraps, and agent_sessions tables in factory.db: workflow deadlines and revocation, single-use login-code digests, and session token digests with 30-minute expiry capped at the workflow deadline (at most eight hours)."
+    code: ["sandboxes/sandbox/agent_sessions/_store.py"]
+    docs: ["docs/guides/cli.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
+    adrs: ["0220", "0232"]
+    terms: ["Agent Session", "Agent Workflow", "Factory State Store"]
+    related: ["store-factory-state-db", "auth-agent-session"]
+
   - id: store-installed-local-factory-data
     name: Installed Local Factory data directory
     kind: host-file

@@ -4,12 +4,22 @@ entries:
   - id: auth-dashboard-login
     name: "Dashboard login"
     kind: basic-auth
-    summary: "The shared HTTP Basic login from WEB_UI_USERNAME and WEB_UI_PASSWORD, checked by Next.js middleware in the Factory Dashboard, Deployment Dashboard and Resources Dashboard and by the Factory Backend and Deployment Backend; the Factory Installer generates the Local Factory pair once and reuses it. The dashboards' public PWA files are the only exempt browser paths."
+    summary: "The shared HTTP Basic login from WEB_UI_USERNAME and WEB_UI_PASSWORD, checked by Next.js middleware in the Factory Dashboard, Deployment Dashboard and Resources Dashboard and by the Factory Backend and Deployment Backend; the Factory Installer generates the Local Factory pair once and reuses it. The dashboards' public PWA files and the one-time Agent Session login route are the only browser paths exempt from Basic Auth."
     code: [dashboard/apps/web/middleware.ts, dashboard/apps/web/lib/auth.ts, dashboard/apps/web/lib/control-plane.ts, dashboard-deployer/middleware.ts, dashboard-deployer/lib/auth.ts, resource-plane/apps/web/middleware.ts, resource-plane/apps/web/lib/auth-middleware.ts, sandboxes/sandbox/_auth.py, sandboxes/sandbox/deployment_host/_server.py]
     docs: [docs/guides/control-plane.md, docs/guides/local-factory.md, docs/reference/environment.md, dashboard/README.md, dashboard-deployer/README.md, resource-plane/README.md]
     adrs: ["0046", "0060", "0103", "0107", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0209", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: [Factory Dashboard, Deployment Dashboard, Resources Dashboard, Factory Backend, Deployment Backend]
-    related: [auth-host-direct-transfer-grant, auth-sandbox-project-record-credential, auth-credentials-transfer]
+    related: [auth-agent-session, auth-host-direct-transfer-grant, auth-sandbox-project-record-credential, auth-credentials-transfer]
+
+  - id: auth-agent-session
+    name: "Agent Session"
+    kind: scoped-credential
+    summary: "A 30-minute, revocable dashboard credential issued through the Factory Host SSH connection for an authorized factory-repository agent workflow, with a one-time login code, automatic renewal capped at the workflow deadline (at most eight hours), normal dashboard permissions, and unchanged password re-entry and operator-confirmation checks."
+    code: ["sandboxes/sandbox/agent_sessions/", "sandboxes/sandbox/_auth.py", "dashboard/apps/web/lib/agent-session.ts", "dashboard/apps/web/lib/control-plane.ts", "dashboard/apps/web/app/api/agent-session/login/route.ts"]
+    docs: ["docs/guides/cli.md", "docs/guides/ai-tooling.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0208", "0211", "0215", "0216", "0218", "0219", "0220", "0221", "0225", "0226", "0232"]
+    terms: ["Agent Session", "Agent Workflow", "Factory Host Connection", "Factory Dashboard"]
+    related: ["auth-dashboard-login", "auth-factory-host-ssh-key", "auth-host-direct-transfer-grant", "modal-sandbox-cli", "agent-session-routes"]
 
 
   - id: auth-sandbox-project-record-credential
