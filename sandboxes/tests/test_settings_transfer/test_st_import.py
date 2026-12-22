@@ -161,6 +161,21 @@ def test_an_unknown_writing_model_is_skipped_and_the_current_one_stays(target, m
     assert target.get_agent_config()[0]["writing_model"]["selected"] == "codex-luna"
 
 
+@pytest.mark.parametrize("schema_version", [1, 3])
+def test_an_import_that_carries_the_retired_template_succeeds_and_ignores_it(target, make_transfer, schema_version):
+    catalog(target, "acme/app")
+    file = {**document(factory_settings={
+        "default_repository": "acme/app", "work_on_issues_template": "Retired {{issues}}",
+    }), "schema_version": schema_version}
+    plan = section(make_transfer(target).preview(file), FACTORY)
+    assert plan["skipped"] == [] and "work_on_issues_template" not in str(plan)
+    result = section(make_transfer(target).apply(file, [FACTORY]), FACTORY)
+    assert result["outcome"] == "applied" and result["skipped"] == []
+    assert target.get_factory_settings().default_repository == "acme/app"
+    assert "work_on_issues_template" not in target.get_factory_settings().model_dump()
+    assert "work_on_issues_template" not in target.get_agent_config()[0]["prompts"]
+
+
 def test_prompts_keep_the_current_value_when_an_invalid_one_is_skipped(target, make_transfer):
     target.save_factory_settings("codex-luna", None, "Custom prompt")
     file = document(factory_settings={"writing_model": "codex-luna", "work_on_issues_template": "Retired {{issues}}", "issue_improvement_prompt": "  "})

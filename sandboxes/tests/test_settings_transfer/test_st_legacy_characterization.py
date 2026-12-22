@@ -25,6 +25,7 @@ def test_export_never_carries_the_retired_model_fallback_or_work_on_issues_templ
     spec = exported["sections"][ORCHESTRATION]
     assert "fallback" not in spec["customized"] and "fallback" not in spec["following"]
     assert "work_on_issues_template" not in spec["customized"].get("prompts", {})
+    assert "work_on_issues_template" not in exported["sections"]["factory_settings"]
 
 
 def test_schema1_factory_values_migrate_into_spec_sections_and_retired_values_are_ignored(target, make_transfer):
