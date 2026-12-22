@@ -294,6 +294,7 @@ nav:
     - '0233: Core Factory Stack Acceptance Drives Redeployment and Rollback': adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md
     - '0234: Factory Test User for Automatic Local Sign-in': adr/0234-factory-test-user.md
     - '0235: Per-Entry Model Catalog Merge': adr/0235-per-entry-model-catalog-merge.md
+    - '0236: Routine Engineering Decisions Belong to Agents': adr/0236-routine-engineering-decisions-belong-to-agents.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
