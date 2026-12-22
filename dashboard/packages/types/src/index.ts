@@ -23,6 +23,7 @@ export * from "./drive-backup";
 export * from "./tools-report";
 export * from "./credential-health";
 export * from "./usage";
+export * from "./factory-database";
 
 export * from "./credentials-transfer";
 

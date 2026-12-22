@@ -18,13 +18,19 @@ const PUBLIC_CALLBACK_PATHS: ReadonlySet<string> = new Set([
   "/api/github-app/connection/callback",
 ]);
 
+const PUBLIC_AGENT_SESSION_PATHS: ReadonlySet<string> = new Set([
+  // Exchanged for a browser cookie by its own route; the one-time login code is the credential.
+  "/api/agent-session/login",
+]);
+
 export function isExemptFromBasicAuth(pathname: string): boolean {
   if (
     pathname === "/api/health" ||
     pathname === "/favicon.ico" ||
     pathname === "/icon.svg" ||
     PUBLIC_PWA_PATHS.has(pathname) ||
-    PUBLIC_CALLBACK_PATHS.has(pathname)
+    PUBLIC_CALLBACK_PATHS.has(pathname) ||
+    PUBLIC_AGENT_SESSION_PATHS.has(pathname)
   ) {
     return true;
   }

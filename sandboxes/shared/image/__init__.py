@@ -43,6 +43,13 @@ from ._dockerfile import (
     resolve_owner,
 )
 from ._manifest import manifest, manifest_digest
+from ._playwright import (
+    playwright_build_context,
+    playwright_dockerfile,
+    playwright_published_repository,
+    playwright_reference,
+    playwright_tag,
+)
 from ._paths import (
     _SCRIPTS_SEARCH_DIRS,
     LOCAL_SCRIPTS_DIR,
@@ -277,6 +284,11 @@ __all__ = [
     "local_image_tag",
     "manifest",
     "manifest_digest",
+    "playwright_build_context",
+    "playwright_dockerfile",
+    "playwright_published_repository",
+    "playwright_reference",
+    "playwright_tag",
     "published_repository",
     "published_tag",
     "resolve_owner",

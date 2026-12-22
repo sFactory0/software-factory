@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from uuid import uuid4
 
-from shared.image import manifest_digest
+from shared.image import manifest_digest, playwright_reference
 
 from sandbox.core import LaunchRequest
 from sandbox.openshell._errors import OpenShellError
@@ -109,6 +109,7 @@ def workstation_context(
         repository=repository,
         manifest_version=1,
         manifest_digest=manifest_digest(),
+        playwright_image=playwright_reference(),
         capabilities=tuple(sorted(set(capabilities))),
         access=access,
         resources=resources,

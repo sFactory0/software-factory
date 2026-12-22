@@ -33,8 +33,14 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--local-dir", type=Path, help="Operate against an already installed local stack directory")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("status", "pause", "resume", "refresh-config", "refresh", "backup", "restore", "import", "recover",
-                 "export-modal", "handoff-status", "handoff-clear"):
+                 "export-modal", "handoff-status", "handoff-clear", "accept", "rollback"):
         command = commands.add_parser(name)
+        if name in {"accept", "rollback"}:
+            command.add_argument("kind", choices=["dashboard"])
+            command.add_argument("job_id")
+        if name == "accept":
+            command.add_argument("--evidence", type=Path, required=True,
+                                 help="Acceptance evidence JSON: run, checklist results, and evidence links")
         if name in {"backup", "restore", "import"}:
             command.add_argument("archive", type=Path)
         if name == "import":
@@ -162,6 +168,19 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
             if args.command == "import":
                 refresh_configuration(args.env_file)
         return 0
+    elif args.command in {"accept", "rollback"}:
+        evidence = None
+        if args.command == "accept":
+            evidence = args.evidence.expanduser().resolve()
+            if not evidence.is_file():
+                raise ValueError(f"Acceptance evidence not found: {evidence}")
+        result = operator(args.command, args.kind, args.job_id, capture=True,
+                          input_bytes=evidence.read_bytes() if evidence else None)
+        if result.returncode:
+            sys.stderr.write(result.stderr.decode("utf-8", "replace") if isinstance(result.stderr, bytes) else (result.stderr or ""))
+            return result.returncode
+        sys.stdout.write(result.stdout.decode() if isinstance(result.stdout, bytes) else result.stdout)
+        return 0
     elif args.command == "recover":
         if not args.kind or not args.job_id or not args.outcome:
             raise ValueError("recover requires KIND JOB_ID --outcome VERIFIED_OUTCOME")
@@ -180,6 +199,8 @@ def _reservation_for(args: argparse.Namespace) -> tuple[str | None, str]:
     if args.command == "recover":
         scope = deploy_kind_scope(args.kind) if args.kind else "host"
         return scope, f"Deployment recovery {args.kind} {args.job_id}"
+    if args.command == "rollback":
+        return deploy_kind_scope(args.kind), f"Deployment rollback {args.kind} {args.job_id}"
     return None, ""
 
 

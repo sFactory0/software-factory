@@ -33,6 +33,14 @@ The backend for deploying the Core Factory Stack, Resources Dashboard, Factory D
 The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
 _Avoid_: Factory stack (unqualified), production stack
 
+**Core Factory Stack Acceptance Checklist**:
+The standard live checks that decide whether a Core Factory Stack deployment is operationally ready: Core Deployment Stack readiness (upgraded and verified when required), a fresh default Modal Development Sandbox launched from the Factory Dashboard's Sandboxes page with its displayed defaults, and that sandbox's access to GitHub (authenticated Git and `gh` reads plus a reversible temporary-branch push and delete) and to the Factory Host (strict host-key-checked SSH). The **deploy-core-factory-stack** skill owns its authoritative contents. Only a failure of this checklist can authorize another Core Factory Stack deployment.
+_Avoid_: verification list, smoke test
+
+**Accepted Core Factory Stack Deployment**:
+The most recent Core Factory Stack deployment whose Core Factory Stack Acceptance Checklist passed, recorded with its requested commit, component identities and digests, configuration snapshot, factory database schema fingerprint, Factory Dashboard source fingerprint, and acceptance evidence. A rollback after a release-caused checklist regression restores it on the Factory Host; bug-fix commits stay in `main`, and persistent data is never restored from backup.
+_Avoid_: known-good deployment, rollback target
+
 **Core Deployment Stack**:
 The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and staging workers, with its SQLite state and snapshots preserved), the Vercel Deployment Dashboard release, the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit; the Factory Host dashboard web fallback is retired.
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
@@ -112,6 +120,10 @@ _Avoid_: Commit cache, Version check
 **Waiting Checkpoint**:
 The durable provider-wait record shared by Deployment Backend jobs and Core Deployment Stack runs: a `waiting` status plus pinned commit, stack/kind, plan, GitHub workflow or Vercel deployment IDs and states, timestamps, error, and verification/recovery flags. A waiting job or run releases its claim, target lock, and Factory Reservation, is excluded from restart-interruption recovery, guards only same-kind submissions until explicit Refresh, Retry, or supersede, and makes no automatic provider calls. Only **Refresh build status** (deployment worker GitHub access) or **Refresh deployment status** (verified Factory Backend host API for dashboards, docs worker shared Vercel connection for Factory Docs) queries the requested scope once and resumes verification.
 _Avoid_: Provider wait state, polling checkpoint, deploy lock
+
+**Factory Database**:
+The read-only view of the Factory Host's `factory.db` on the Factory Dashboard's Database page: its tables, one bounded page of rows at a time, and one value on request. The Factory Backend masks every credential before it responds, and the view executes no SQL and writes nothing (ADR 0229).
+_Avoid_: SQL Scratchpad, database console, Resource Plane database
 
 **Factory Host**:
 The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Live Factory, Staging Factory, Deployment Backend, and Hosted Apps; the Deployment Dashboard is hosted on Vercel and reaches Deployment Backend through the host API origin.
@@ -244,6 +256,14 @@ _Avoid_: public backend, Vercel API, dashboard proxy
 A short-lived HMAC token bound to one method and one allowlisted bulk route (backup download/upload, test artifact, OpenShell or sandbox launch stream). It is minted by `POST /api/host-grants` through the authenticated BFF and accepted only on the Factory Host API origin. It is not a general browser session.
 _Avoid_: API key, host credential, signed URL (when a header is used)
 
+**Agent Session**:
+A short-lived, revocable browser session issued for a factory-repository agent's authorized dashboard testing. A one-time login code from `modal-sandbox agent-session start` exchanges for an HttpOnly cookie; the session lasts 30 minutes, renews automatically only until its Agent Workflow deadline (at most eight hours), and is revoked by `modal-sandbox agent-session end`. It carries normal dashboard permissions while existing password re-entry checks and operator confirmations remain in force (ADR 0232).
+_Avoid_: Dashboard password, Basic Auth session, sandbox credential
+
+**Agent Workflow**:
+The bounded run whose Agent Sessions share one deadline and revocation. `modal-sandbox agent-session start` opens it through the Factory Host SSH connection and returns the workflow ID; `end` revokes every session it issued, and reaching the deadline ends it even if cleanup does not run (ADR 0232).
+_Avoid_: Browser session (unqualified), sandbox login, automation run
+
 **Provider snapshot**:
 A durable Factory SQLite record of one exact GitHub or Vercel dataset scope, holding the last successful payload and refresh time plus the latest attempt error. Reads never contact the provider; only an explicit Refresh replaces the payload, and a failure keeps the previous one.
 _Avoid_: cache entry, live data
@@ -280,6 +300,13 @@ A check that runs a Factory Project from a fresh checkout, with no factory crede
 A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconnecting to an already running Builder Workspace does not create a Launch Request.
 
 ### Developer checks
+
+**Live Verification Task**:
+One independently verifiable requirement that must be checked against a live environment before work is accepted. An issue may contain several tasks, and several issues may share one task.
+
+**Pending Work Verification Batch**:
+The Live Verification Tasks that one Complete Pending Work live-verification phase selects, including retests of bug fixes. Complete Pending Work runs its eligible tasks after each checklist-triggered Core Factory Stack deployment, dependent tasks wait for their passing prerequisites, and no batch failure authorizes another deployment.
+_Avoid_: pending verification list
 
 **Developer Check**:
 One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Each check is in the **regular** tier (inexpensive logic, contract checks and typechecks) or the **on-demand** tier (Docker services, builds, fresh installs and native journeys). By default `pnpm check` selects the checks and test files the branch's changes reach, widening uncertain impact instead of skipping; `pnpm check --all` runs every check once. Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another selected check confirmed in this run that it runs its tests).
@@ -343,6 +370,10 @@ _Avoid_: Dockerfile, image config
 **Development Sandbox Environment Image**:
 The one OCI image built from the Image Manifest for Modal, Docker Cloud, and OpenShell, published directly to one public Docker Hub repository by manual dispatch and pulled by digest. Its tag is named by a fingerprint over the generated Dockerfile and every file it copies, so a changed build input selects a new image and a launch never builds one (ADR 0201, ADR 0221). It is root-based, carries both `/root` and `/sandbox` homes, and Modal adds only its browser adapter and optional capability layers on top.
 _Avoid_: OpenShell image, Sandbox image, device build, build context
+
+**Playwright Companion Image**:
+The public Docker Hub image that carries Playwright, its matching Chromium, and the libraries Chromium needs. It is generated from the `playwright_image` section of the Image Manifest and tagged by that section's fingerprint. No sandbox pulls it at creation; an agent runs it as a temporary Docker container when the T3 Code browser cannot meet a testing requirement (ADR 0231).
+_Avoid_: Playwright layer, browser layer, browser image
 
 **GitHub App Access**:
 The repository-scoped access path powered by a Factory's **GitHub Organization Connection**: a Development Sandbox receives a **Launch Capability**, not a token, and the Git credential helper and the `gh` command exchange it for a one-hour installation token scoped to one repository, with `contents`, `actions`, `workflows`, `issues`, and `pull_requests` write access and `metadata` read access, so it can write code and workflow files and dispatch manual workflows; repository workflows run only by manual dispatch (`workflow_dispatch`) with no automatic or scheduled trigger (ADR 0179). The App private key stays on the Factory Host; a push still follows the repository's branch protection and rulesets. Failure, cancellation, or termination revokes the capability and its tokens, and a failed revocation stays visible as pending cleanup (ADR 0202, ADR 0219).

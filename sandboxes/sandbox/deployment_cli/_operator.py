@@ -45,6 +45,12 @@ def main(argv: list[str] | None = None) -> int:
     handoff_fail = commands.add_parser("handoff-fail")
     handoff_fail.add_argument("--reason", required=True)
     handoff_fail.add_argument("--keep-paused", action="store_true")
+    accept = commands.add_parser("accept")
+    accept.add_argument("kind")
+    accept.add_argument("job_id")
+    rollback_command = commands.add_parser("rollback")
+    rollback_command.add_argument("kind")
+    rollback_command.add_argument("job_id")
     args = parser.parse_args(argv)
     store, snapshots = DeploymentStore(), SnapshotStore()
     if args.command == "status":
@@ -110,6 +116,13 @@ def main(argv: list[str] | None = None) -> int:
         _handoff.fail(store, reason=args.reason, keep_paused=args.keep_paused)
     elif args.command == "handoff-clear":
         _handoff.clear(store)
+    elif args.command == "accept":
+        from sandbox.deployment_host import _acceptance
+        evidence = json.loads(sys.stdin.read())
+        print(json.dumps(_acceptance.accept(args.kind, args.job_id, evidence, store=store), sort_keys=True, default=str))
+    elif args.command == "rollback":
+        from sandbox.deployment_host import _rollback
+        print(json.dumps(_rollback.rollback(args.kind, args.job_id, store=store), sort_keys=True, default=str))
     elif args.command == "upgrade-check":
         status = store.control_status()
         active = [j.deploy_id for j in store.list_jobs() if j.status not in {"ready", "failed", "partial", "waiting"}]

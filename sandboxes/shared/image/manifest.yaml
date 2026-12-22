@@ -27,6 +27,8 @@ versions:
   antigravity_build: "4984632496750592"
   antigravity_sha512: "c1a8daa2fba8a7e03d2281c524bf48ff8f76d83d8f91b8dda24d9638b913eed3c98a83bc7b2d3e46ca285ce908bc363ac0d04332a37b53ffa24bab989f892c26"
   antigravity_bytes: 338625512  # size of the extracted `antigravity` executable, not the downloaded archive
+  # The Playwright companion image's runner and the Chromium it installs (ADR 0231).
+  playwright_version: "1.66.1"
 
 base:
   image:
@@ -366,14 +368,6 @@ layers:
     path_prefixes:
       - /root/.opencode/bin
 
-  - id: browser
-    rank: 30
-    install:
-      - kind: run
-        command: uvx playwright install --with-deps chromium
-      - kind: run
-        command: chmod -R 777 /root/.cache/ms-playwright 2>/dev/null || true
-
   - id: modal_tooling
     rank: 40
     install:
@@ -461,3 +455,28 @@ layers:
       - kind: run
         command: >-
           sed -i 's|Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable --no-sandbox --disable-dev-shm-usage|' /usr/share/applications/google-chrome.desktop 2>/dev/null || true
+
+# The Playwright companion image (ADR 0231). It is not a layer of the environment image: Playwright, its
+# Chromium, Node and the libraries Chromium needs are a separate public repository that no sandbox pulls at
+# creation. An agent runs it as a temporary container when the T3 Code browser cannot meet a testing
+# requirement. `playwright install --with-deps` fetches the browser into PLAYWRIGHT_BROWSERS_PATH and installs
+# its system libraries; the container's workdir is where a mounted workspace appears.
+playwright_image:
+  registry: ubuntu:24.04
+  env:
+    DEBIAN_FRONTEND: noninteractive
+    PLAYWRIGHT_BROWSERS_PATH: /opt/ms-playwright
+  apt:
+    - ca-certificates
+    - curl
+  install:
+    - kind: node
+      major: node_major
+    - kind: npm_global
+      packages:
+        - {name: playwright, version: playwright_version}
+    - kind: run
+      command: playwright install --with-deps chromium
+    - kind: run
+      command: chmod -R a+rX /opt/ms-playwright
+  workdir: /work

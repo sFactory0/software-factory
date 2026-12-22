@@ -58,6 +58,7 @@ def _build_parser(*, suppress_defaults: bool = False) -> argparse.ArgumentParser
         "  modal-sandbox onboard                          Open the pre-dashboard Official Release onboarding wizard\n"
         "  modal-sandbox infra <deploy|dashboard|deployer|dashboards|deployment-backend|t3-host|caddy>   Manage Factory Host stacks\n"
         "  modal-sandbox deployment <status|pause|resume|refresh-config|backup|restore|import|recover>   Operate Deployment Backend\n"
+        "  modal-sandbox agent-session <start|end>        Give the shared browser a short-lived Agent Session without the Basic password\n"
         "  modal-sandbox host pin                         Pin the Factory Host's SSH key once (stored in the Factory Config Store)\n"
         "  modal-sandbox host migrate-staging-key         Re-encrypt existing staging.env files to the Staging Key (dry run by default)\n"
         "  modal-sandbox doctor credentials               Check each Factory Host and Resource Plane credential (never shows a value)\n"

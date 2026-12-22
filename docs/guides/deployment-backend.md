@@ -63,6 +63,7 @@ The current CI authentication contract is:
 - Before building, the action runs `docker manifest inspect` on the resolved reference. When the tag already exists, it stops without pushing and never overwrites the tag or reruns the smoke checks.
 - After a new push, the action smoke-checks the pushed Docker Hub image: T3, both startup scripts, the sandbox package, the App Template package, and that the image's default user is uid `1000`.
 - There is no GHCR environment image, no mirror, and no Factory Host image publication path; publishing uses only the CI login above.
+- The Playwright companion image ([ADR 0231](../adr/0231-playwright-runs-from-a-companion-image.md)) is a second public repository, `docker.io/<namespace>/software-factory-playwright`, under the tag `playwright-<fingerprint>`. The same workflow publishes it through its `playwright` variant, and the action smoke-checks it by launching Chromium. `modal-sandbox openshell reference --owner <namespace> --image playwright` prints its reference. No sandbox pulls it at creation.
 - Every launch resolves the fingerprint tag through one anonymous Docker Hub digest lookup in [`sandboxes/shared/image/_registry.py`](https://github.com/YoungMahesh/software-factory/blob/main/sandboxes/shared/image/_registry.py) (`shared.image._registry.published_digest`), then pulls `docker.io/<namespace>/software-factory-environment@sha256:<digest>` on Modal, OpenShell, or Docker Cloud. A launch never builds and fails closed when the tag is missing or the registry cannot answer.
 - The **Docker Connection** in **Factory Settings → Connections** is only for Docker Cloud API access: it holds the refreshable Docker OAuth session for sandbox lifecycle, exec, and usage calls, has no publishing PAT field, and is never delivered to a sandbox.
 
@@ -120,6 +121,8 @@ Deployment Backend jobs share one durable `waiting` status and `WaitingCheckpoin
 
 A waiting job guards only same-kind submissions until explicit **Refresh build status** / **Refresh deployment status**, Retry, or an explicitly superseding deploy; it never blocks unrelated Deploy Kinds (or other VPS-slot kinds). **Refresh build status** queries the saved GitHub workflow run once with the deployment worker's GitHub access and verifies required images; **Refresh deployment status** routes through the verified Factory Backend host API (`POST /api/vercel/dashboards/refresh` with only the requested kind) or, for Factory Docs, the docs worker's shared host-side Vercel connection and one `/deploy-info.json` check. Each Refresh continues only the requested scope, leaves unrelated saved provider state untouched, and makes no automatic provider calls while waiting. A provider failure or cancellation retains the verified backend and records a partial outcome with the error checkpoint so dashboard-only retry remains available. `modal-sandbox deployment refresh <kind> <job-id> --action build|deployment` queues the same Refresh continuation from the CLI; explicit synchronous CLI bootstrap/upgrade image waits remain bounded and allowed under ADR 0199 decision 5.
 
+During a qualifying Complete Pending Work invocation, [ADR 0230](../adr/0230-complete-pending-work-batches-live-verification.md) authorizes bounded status Refresh calls for that invocation's coordinated rollout. [ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) extends the same bound to the checklist-triggered redeployments of a `deploy-core-factory-stack` run. The run declares its deadline and request budget before starting, reuses these saved checkpoints, and leaves waiting work recorded when the bound is reached. The exception does not change dashboard Refresh behavior or permit a rollout after bug-fix merges.
+
 A drain timeout aborts before replacement. A failure before reopening restores the previous Factory Backend and fails the job; no host dashboard fallback is restored because the fallback is retired. A Vercel Factory Dashboard release failure reports a partial outcome with retry at the same pinned commit only when the host stack is verified healthy and compatibility is proven. Existing dashboard/backend compatibility requirements continue to apply.
 
 Resources Dashboard deployment preserves its `.env` and persistent data, verifies its commit plus PostgreSQL and SeaweedFS health, and excludes concurrent Core Factory Stack updates. It does not close Factory Backend maintenance and does not automatically roll back database migrations after failure. Factory Docs publishes independently: it builds strictly with Zensical, uploads a prebuilt static Vercel deployment through the shared host-side Vercel connection, waits for `READY`, and verifies `/deploy-info.json` at `https://docs.<APPS_BASE_DOMAIN>` reports the pinned commit. The docs worker mounts `/opt/sandbox-dashboard/.data` at `/factory-state` and sets `FACTORY_STATE_DB_PATH` to its `factory.db`; no Vercel token is copied into the configuration snapshot.
@@ -168,6 +171,24 @@ modal-sandbox deployment recover dashboard <deploy-id> --outcome finalized
 ```
 
 The command's help describes supported outcomes. Host outage recovery uses SSH or the VPS provider console to restore Docker/ingress and start the independent stack. Preserve its data directories; deleting the database or snapshots would discard recovery evidence.
+
+## Accepted deployments and rollback
+
+The **Accepted Core Factory Stack Deployment** is the most recent `dashboard` job whose Core Factory Stack Acceptance Checklist passed ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md)). The `deploy-core-factory-stack` skill records it after its checklist passes:
+
+```bash
+modal-sandbox deployment accept dashboard <deploy-id> --evidence ./acceptance-evidence.json
+```
+
+Acceptance requires a `ready` job and stores its requested commit, configuration snapshot reference, each component's identity and digest, a compatibility fingerprint of the Factory Backend schema source, and the evidence file. It never infers acceptance from status alone.
+
+After a release-caused checklist regression, the same skill restores the accepted deployment instead of leaving the failed candidate serving:
+
+```bash
+modal-sandbox deployment rollback dashboard <candidate-deploy-id>
+```
+
+The rollback refuses before any host change when no accepted record exists, when the candidate's compatibility fingerprint differs from the accepted one (a schema change after acceptance needs an operator), or when another deployment owns Factory Backend maintenance. Otherwise it deploys the accepted commit's Factory Backend with its accepted configuration snapshot, verifies it, and re-releases the accepted Vercel Factory Dashboard only when the candidate changed that component. Provider waits save a waiting checkpoint, as dashboard recovery does. The candidate job is recorded as failed with recovery outcome `rolled_back`, naming the accepted deploy ID. Git history is unchanged, so bug-fix commits stay in `main`, and no database backup is restored. Any refusal or failed restore leaves recovery required for the operator; nothing is guessed.
 
 ## Manual encrypted backup and restore
 

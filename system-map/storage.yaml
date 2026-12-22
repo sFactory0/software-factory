@@ -14,9 +14,19 @@ entries:
       - "docs/architecture/overview.md"
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
-    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221", "0225", "0226", "0233"]
     terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-project-store", "store-deployment-backend-db"]
+
+  - id: store-agent-sessions
+    name: Agent Workflow and Session records
+    kind: sqlite
+    summary: "The agent_workflows, agent_session_bootstraps, and agent_sessions tables in factory.db: workflow deadlines and revocation, single-use login-code digests, and session token digests with 30-minute expiry capped at the workflow deadline (at most eight hours)."
+    code: ["sandboxes/sandbox/agent_sessions/_store.py"]
+    docs: ["docs/guides/cli.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
+    adrs: ["0220", "0232"]
+    terms: ["Agent Session", "Agent Workflow", "Factory State Store"]
+    related: ["store-factory-state-db", "auth-agent-session"]
 
   - id: store-installed-local-factory-data
     name: Installed Local Factory data directory
@@ -120,7 +130,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226"]
+    adrs: ["0111", "0112", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226", "0233"]
     terms: ["Deployment Backend", "Factory Host", "Waiting Checkpoint"]
     related: ["store-deployment-config-snapshots", "store-commit-comparison", "store-factory-reservations"]
 
@@ -147,7 +157,7 @@ entries:
     docs:
       - "docs/guides/deployment-backend.md"
       - "deployment-backend/README.md"
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
     terms: ["Commit Comparison"]
     related: ["store-deployment-backend-db"]
 

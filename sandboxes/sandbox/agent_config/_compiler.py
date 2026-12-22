@@ -111,6 +111,7 @@ def install_modal_context(
     ``resources`` is the launch's resolved CPU and memory, the same limits the sandbox was created with.
     """
     from shared.image._manifest import manifest_digest
+    from shared.image._playwright import playwright_reference
 
     vm = bool(getattr(request, "vm", False))
     from_snapshot = bool(getattr(request, "from_snapshot", None))
@@ -134,6 +135,7 @@ def install_modal_context(
         repository=repository,
         manifest_version=None if from_snapshot else 1,
         manifest_digest=None if from_snapshot else manifest_digest(),
+        playwright_image=None if from_snapshot else playwright_reference(),
         capabilities=tuple(sorted(capabilities)),
         access={
             "factory_host": "available" if has_factory_host else "none",

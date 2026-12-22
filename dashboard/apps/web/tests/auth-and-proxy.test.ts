@@ -48,14 +48,14 @@ describe("Basic Auth middleware and helpers", () => {
     process.env.WEB_UI_PASSWORD = "pw";
 
     try {
-      const unauth = middleware(new NextRequest("http://localhost:3000/"));
+      const unauth = await middleware(new NextRequest("http://localhost:3000/"));
       expect(unauth.status).toBe(401);
 
-      const health = middleware(new NextRequest("http://localhost:3000/api/health"));
+      const health = await middleware(new NextRequest("http://localhost:3000/api/health"));
       expect(health.status).toBe(200);
 
       const creds = Buffer.from("admin:pw").toString("base64");
-      const ok = middleware(
+      const ok = await middleware(
         new NextRequest("http://localhost:3000/api/apps", {
           headers: { Authorization: `Basic ${creds}` },
         }),
@@ -69,23 +69,23 @@ describe("Basic Auth middleware and helpers", () => {
     }
   });
 
-  it("lets a writer Bearer token through for /api/t3-usage/* only", () => {
+  it("lets a writer Bearer token through for /api/t3-usage/* only", async () => {
     const savedUser = process.env.WEB_UI_USERNAME;
     const savedPass = process.env.WEB_UI_PASSWORD;
     process.env.WEB_UI_USERNAME = "admin";
     process.env.WEB_UI_PASSWORD = "pw";
     try {
-      expect(middleware(new NextRequest("http://localhost:3000/api/t3-usage/manifest", {
+      expect((await middleware(new NextRequest("http://localhost:3000/api/t3-usage/manifest", {
         headers: { Authorization: "Bearer writer-token" },
-      })).status).toBe(200);
-      expect(middleware(new NextRequest("http://localhost:3000/api/t3-usage/tokens", {
+      }))).status).toBe(200);
+      expect((await middleware(new NextRequest("http://localhost:3000/api/t3-usage/tokens", {
         method: "POST",
         headers: { Authorization: "Bearer writer-token" },
-      })).status).toBe(200);
-      expect(middleware(new NextRequest("http://localhost:3000/api/t3-usage/manifest")).status).toBe(401);
-      expect(middleware(new NextRequest("http://localhost:3000/api/apps", {
+      }))).status).toBe(200);
+      expect((await middleware(new NextRequest("http://localhost:3000/api/t3-usage/manifest"))).status).toBe(401);
+      expect((await middleware(new NextRequest("http://localhost:3000/api/apps", {
         headers: { Authorization: "Bearer writer-token" },
-      })).status).toBe(401);
+      }))).status).toBe(401);
     } finally {
       if (savedUser === undefined) delete process.env.WEB_UI_USERNAME;
       else process.env.WEB_UI_USERNAME = savedUser;
@@ -540,6 +540,10 @@ describe("Bulk transfer guard and range forwarding", () => {
     expect(isBulkBffPath(["modal-launches", "abc"])).toBe(false);
     expect(isBulkBffPath(["modal-launches", "abc", "stream", "extra"])).toBe(false);
     expect(isBulkBffPath(["t3-usage", "files", "cache", "deltas", "w.json"])).toBe(true);
+    // The Database page reads bounded windows (ADR 0229), so they stay on the same-origin BFF.
+    expect(isBulkBffPath(["factory-database"])).toBe(false);
+    expect(isBulkBffPath(["factory-database", "tables", "launches"])).toBe(false);
+    expect(isBulkBffPath(["factory-database", "tables", "singletons", "rows", "7", "cells", "data_json"])).toBe(false);
     expect(isBulkBffPath(["t3-usage", "manifest"])).toBe(true);
     expect(isBulkBffPath(["t3-usage"])).toBe(true);
     expect(isBulkBffPath(["t3-usages", "manifest"])).toBe(false);

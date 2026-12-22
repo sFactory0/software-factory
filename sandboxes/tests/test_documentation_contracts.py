@@ -390,8 +390,14 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
 
 def test_triage_labels_use_the_canonical_gate_vocabulary():
     triage = (ROOT / "docs/agents/triage-labels.md").read_text()
-    for label in ("needs-decision", "needs-live-verification", "ready-for-agent"):
+    for label in ("blocked", "needs-decision", "needs-live-verification", "ready-for-agent"):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
+    for relative in (
+        "docs/agents/pending-work.md",
+        ".agents/skills/create-pending-work/SKILL.md",
+        ".agents/skills/complete-pending-work/SKILL.md",
+    ):
+        assert "`blocked`" in (ROOT / relative).read_text(), f"{relative} does not name `blocked`"
     assert not (ROOT / ".agents/skills/next-issue").exists(), "next-issue was retired"
     agent_docs = [
         *(ROOT / ".agents/skills").rglob("*.md"),

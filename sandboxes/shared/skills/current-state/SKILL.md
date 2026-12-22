@@ -57,7 +57,7 @@ Use an isolated, signed-out browser context. Do not reuse the operator's tab, pr
 5. Capture the full page only when the operator asks. If the available tool cannot do it, report that instead of silently substituting a viewport capture.
 6. If the site redirects to a sign-in page, capture that page and say the public view is gated. Never try to bypass it.
 
-Use the session's browser tools, for example T3 preview (`preview_open`, `preview_resize`, `preview_snapshot(save=true)`) or Playwright MCP (`browser_navigate`, `browser_resize`, `browser_take_screenshot`). If a tool writes its own file, copy it into the run directory so both paths are stable:
+Use the session's browser tools, for example T3 preview (`preview_open`, `preview_resize`, `preview_snapshot(save=true)`). When the T3 browser cannot make the capture and Docker is available, run the Playwright image named in the Workstation Context. If a tool writes its own file, copy it into the run directory so the artifact paths stay stable:
 
 ```bash
 cp "<returned path>" "$run_dir/desktop.png"

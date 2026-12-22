@@ -37,7 +37,7 @@ entries:
     summary: "A Development Sandbox that OpenShell's Docker driver runs on a qualified Linux x86_64 Trusted Device, selected with `--backend openshell`."
     code: ["sandboxes/sandbox/openshell", "sandboxes/shared/openshell-policy.yaml", "sandboxes/shared/openshell-startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0214", "0215", "0219", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0189", "0201", "0231", "0202", "0206", "0214", "0215", "0219", "0218", "0220", "0221", "0225", "0226"]
     terms: ["OpenShell Sandbox", "Sandbox Backend", "Trusted Device"]
     related: ["run-development-sandbox-environment-image", "run-shared-base-image", "run-docker-cloud-sandbox", "reg-launch-options"]
 
@@ -47,7 +47,7 @@ entries:
     summary: "A Development Sandbox that Docker's Agentic Platform runs in Docker's cloud, selected with `--backend docker`; Docker deletes it at a fixed 24-hour deadline, and the Factory Host reaches it through Docker's REST API."
     code: ["sandboxes/sandbox/docker", "sandboxes/sandbox/launcher.py"]
     docs: ["docs/architecture/runtimes.md", "docs/guides/cli.md"]
-    adrs: ["0189", "0201", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0189", "0201", "0231", "0202", "0206", "0210", "0214", "0215", "0219", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Docker Cloud Sandbox", "Sandbox Backend", "Docker Connection"]
     related: ["run-development-sandbox-environment-image", "run-shared-base-image", "run-openshell-sandbox", "reg-launch-options"]
 
@@ -57,7 +57,7 @@ entries:
     summary: "The FastAPI service behind the Factory Dashboard and the Modal Sandbox CLI, run as a container in the dashboard Compose stack on the Factory Host."
     code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "dashboard/docker-compose.prod.yml"]
     docs: ["docs/architecture/overview.md", "docs/guides/deployment-backend.md"]
-    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0232"]
     terms: ["Factory Backend", "Live Factory"]
     related: ["run-live-factory", "run-deployment-backend", "reg-launch-stages", "reg-launch-failure-rules"]
 
@@ -77,7 +77,7 @@ entries:
     summary: "The apex Factory Dashboard as a Vercel project that is not connected to GitHub and is released through the Vercel CLI at a pinned commit."
     code: ["dashboard/apps/web/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard/README.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
     terms: ["Factory Dashboard"]
     related: ["run-factory-backend", "run-deployment-dashboard-vercel"]
 
@@ -87,7 +87,7 @@ entries:
     summary: "The Deployment Dashboard as a Vercel project on the deploy subdomain, not connected to GitHub and released through the Vercel CLI at a pinned commit."
     code: ["dashboard-deployer/vercel.json", "sandboxes/sandbox/dashboards_vercel_cli.py"]
     docs: ["docs/guides/vercel-dashboards.md", "dashboard-deployer/README.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0196", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
     terms: ["Deployment Dashboard"]
     related: ["run-deployment-backend", "run-factory-dashboard-vercel"]
 
@@ -128,7 +128,7 @@ entries:
     summary: "The factory-maintained starting filesystem that Standard, VM, OpenShell and Docker Cloud Development Sandboxes all launch from, declared in the Image Manifest."
     code: ["sandboxes/shared/image", "sandboxes/shared/startup.sh"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0231", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Shared Base Image", "Image Manifest"]
     related: ["reg-image-manifest", "run-development-sandbox-environment-image"]
 
@@ -138,7 +138,7 @@ entries:
     summary: "The one published OCI image that Modal, Docker Cloud and OpenShell Development Sandboxes pull by digest from public Docker Hub, built by a manual workflow dispatch."
     code: [".github/workflows/openshell-image.yml", "sandboxes/sandbox/openshell/_image.py", "sandboxes/shared/image"]
     docs: ["docs/architecture/runtimes.md"]
-    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0008", "0148", "0150", "0157", "0162", "0189", "0201", "0231", "0206", "0207", "0214", "0215", "0218", "0220", "0221", "0225", "0226"]
     terms: ["Development Sandbox Environment Image"]
     related: ["run-openshell-sandbox", "run-docker-cloud-sandbox", "run-shared-base-image", "reg-image-manifest"]
 
@@ -197,7 +197,7 @@ entries:
     summary: "The Factory Backend and host-wide background work on the Factory Host that serve the host API/CLI routes and the Vercel-hosted Factory Dashboard; no Factory Dashboard web fallback runs on the host."
     code: ["dashboard/docker-compose.prod.yml", "sandboxes/sandbox/server.py"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0184", "0185", "0188", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0184", "0185", "0188", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
     terms: ["Live Factory"]
     related: ["run-factory-backend", "run-factory-dashboard-vercel", "run-staging-factory"]
   - id: run-staging-factory

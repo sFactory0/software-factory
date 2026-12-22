@@ -72,6 +72,22 @@ CREATE TABLE IF NOT EXISTS workers (
 )
 """
 WORKER_COLUMNS = "kind,pid,heartbeat_at,free_bytes"
+# ADR 0233: each row is one Accepted Core Factory Stack Deployment; the newest row is the rollback target.
+ACCEPTED_TABLE = """
+CREATE TABLE IF NOT EXISTS accepted_deployments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  deploy_id TEXT NOT NULL,
+  commit_hash TEXT NOT NULL,
+  config_id TEXT NOT NULL,
+  schema_fingerprint TEXT NOT NULL,
+  dashboard_fingerprint TEXT NOT NULL,
+  components TEXT NOT NULL,
+  evidence TEXT NOT NULL,
+  accepted_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS accepted_deployments_kind ON accepted_deployments(kind,id)
+"""
 
 SCHEMA = f"""
 {JOBS_TABLE};
@@ -80,6 +96,7 @@ CREATE TABLE IF NOT EXISTS control (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS admission (singleton INTEGER PRIMARY KEY CHECK(singleton=1), owner TEXT);
 INSERT OR IGNORE INTO admission(singleton,owner) VALUES(1,NULL);
 {WORKERS_TABLE};
+{ACCEPTED_TABLE};
 """
 
 # ADR 0212: the kinds are declared in code (DEPLOY_KINDS), not in the schema. Databases created before that carry a

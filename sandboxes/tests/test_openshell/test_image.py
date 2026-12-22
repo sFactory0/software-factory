@@ -25,7 +25,7 @@ pytestmark = pytest.mark.slow_sandbox
 
 
 def test_dockerfile_is_the_one_shared_environment_for_both_backends():
-    text = dockerfile(layers=("t3_opencode", "browser", "t3_runtime", "modal_tooling"))
+    text = dockerfile(layers=("t3_opencode", "t3_runtime", "modal_tooling"))
     for expected in (
         "FROM ubuntu:24.04",
         "t3-0.1.15-linux-x64.tar.gz",
@@ -36,7 +36,6 @@ def test_dockerfile_is_the_one_shared_environment_for_both_backends():
         "/usr/local/bin/t3",
         "COPY factory /tmp/factory",
         "ENV HOME=/root",
-        "ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright",
         "install -D -m 0755 /tmp/factory/shared/t3-wrapper.sh /usr/local/bin/t3",
         "install -D -m 0755 /tmp/factory/shared/provider_setup.py /usr/local/lib/factory/provider_setup.py",
         "ln -sf /usr/local/lib/factory/provider_setup.py /usr/local/bin/factory-provider-setup 2>/dev/null || true",
@@ -50,6 +49,8 @@ def test_dockerfile_is_the_one_shared_environment_for_both_backends():
         assert expected in text
     assert "USER 1000:1000" in text
     assert "/opt/t3/t3 browser setup" not in text
+    # Playwright is the companion image of ADR 0231, not a layer of the environment image.
+    assert "playwright" not in text.lower()
 
 
 def _run_blocks(text: str) -> list[str]:
@@ -58,7 +59,7 @@ def _run_blocks(text: str) -> list[str]:
 
 def test_each_image_group_is_one_committed_run():
     text = dockerfile()
-    assert len(_run_blocks(text)) == 6  # setup, home, opencode, browser, T3 runtime, sandbox home
+    assert len(_run_blocks(text)) == 5  # setup, home, opencode, T3 runtime, sandbox home
     assert "chmod -R 777" not in text
 
 
@@ -69,15 +70,16 @@ def test_transient_downloads_and_caches_are_gone_before_commit():
         assert expected in t3
     assert "mkdir -p /root/.t3/userdata" in t3
     assert "rm -rf /root/.npm /tmp/npm-cache" in text
-    assert "rm -rf /root/.cache/uv /tmp/uv-cache" in text
+    # The base installs' uv cache is removed in the RUN that filled it, not in a later layer (ADR 0231).
+    assert "rm -rf /var/lib/apt/lists/* /tmp/uv-cache" in text
     assert "rm -rf /root/.cache/pip /tmp/pip-cache" in text
-    assert "rm -rf /var/lib/apt/lists/*" in text
 
 
-def test_the_browser_cache_is_shared_outside_both_homes():
-    browser = next(block for block in _run_blocks(dockerfile()) if "playwright install" in block)
-    assert "PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright" in dockerfile()
-    assert "chmod -R a+rX /opt/ms-playwright" in browser
+def test_the_environment_image_carries_no_playwright_cache():
+    text = dockerfile(layers=("t3_runtime", "modal_tooling"))
+    assert "PLAYWRIGHT_BROWSERS_PATH" not in text
+    assert "/opt/ms-playwright" not in text
+    assert "playwright install" not in text
 
 
 def test_openshell_startup_disables_chromes_sandbox():
