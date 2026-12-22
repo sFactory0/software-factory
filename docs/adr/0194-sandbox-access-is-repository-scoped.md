@@ -30,3 +30,9 @@ The Factory Dashboard login was still delivered to every Development Sandbox thr
 ## Amendment (2026-12-16): agent feedback submission
 
 [ADR 0216](0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md) adds one action, `agent-feedback`, to the sandbox credential. Every Development Sandbox credential now carries it, and a standalone launch receives a feedback-only credential whose repository is the empty string. That action reaches only `POST /api/agent-feedback/submissions`. Decision 2 otherwise stands: `project-records` still reaches only `/api/project-records`, under the repository's own paths. Decisions 1, 3, 4, and 5 are unchanged.
+
+## Amendment: Factory Test User action (ADR 0234)
+
+**Status**: Accepted (2026-12-22). Amends decision 2 with one more action in the sandbox credential allowlist; decisions 1, 3, 4, and 5 are unchanged.
+
+[ADR 0234](0234-factory-test-user.md) adds the action `factory-test-user`. It reaches only `GET /api/factory-test-user`, and that route refuses every credential without the action, as well as the Dashboard login. A project launch and a standalone launch receive it, so `run-project` can read the global Factory Test User. A factory-repository launch does not, because `run-project` refuses factory-repository sandboxes. The Dashboard login is still never delivered to a sandbox.

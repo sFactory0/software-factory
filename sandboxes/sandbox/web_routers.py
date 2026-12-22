@@ -26,6 +26,7 @@ def include_routers(router) -> None:
     from sandbox.github_app._routes import management_router as github_app_router
     from sandbox.host_config import router as host_config_router
     from sandbox.host_config import factory_host_router
+    from sandbox.host_config import factory_test_user_router
     from sandbox.host_api import create_router as create_host_api_router
     from sandbox.sign_ins import create_router as create_sign_ins_router
     from sandbox.sign_in_volumes import create_router as create_sign_in_volumes_router
@@ -125,6 +126,7 @@ def include_routers(router) -> None:
         host_config_router,
         github_app_router,
         factory_host_router,
+        factory_test_user_router,
         create_host_api_router(),
         settings_transfer_router,
         credentials_transfer_router,
