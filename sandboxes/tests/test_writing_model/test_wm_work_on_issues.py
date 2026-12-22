@@ -1,6 +1,7 @@
 """The Work on Issues Template is retired from Factory Settings (ADR 0239 decision 5)."""
 
 import base64
+import json
 
 from fastapi.testclient import TestClient
 import pytest
@@ -45,6 +46,20 @@ def test_an_older_client_that_still_sends_the_template_is_accepted_and_nothing_i
     response = _put(client, work_on_issues_template="Fix:\n{{issues}}", issue_improvement_prompt="Terse")
     assert response.status_code == 200
     assert "work_on_issues_template" not in response.json()
-    assert client.store.get_factory_settings().work_on_issues_template is None
+    assert "work_on_issues_template" not in client.store.get_factory_settings().model_dump()
     assert "work_on_issues_template" not in client.store.get_agent_config()[0]["prompts"]
     assert client.get("/api/settings").json()["issue_improvement_prompt"] == "Terse"
+
+
+def test_a_stored_record_that_still_carries_the_template_loads_with_the_key_ignored(client):
+    raw = {"writing_model": MODEL, "default_repository": "owner/app", "default_repository_set": True,
+           "work_on_issues_template": "Old {{issues}}"}
+    with client.store._tx() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO singletons (name, updated_at, data_json) VALUES (?, ?, ?)",
+            ("factory_settings", "2026-12-01T00:00:00+00:00", json.dumps(raw)),
+        )
+    saved = client.store.get_factory_settings()
+    assert saved.default_repository == "owner/app" and saved.default_repository_set is True
+    assert "work_on_issues_template" not in saved.model_dump()
+    assert client.get("/api/settings").status_code == 200
