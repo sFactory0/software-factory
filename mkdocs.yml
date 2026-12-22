@@ -292,6 +292,7 @@ nav:
     - '0232: Agent Sessions Let Authorized Agents Test the Factory Dashboard Without the Basic Auth Password': adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md
     - '0233: Core Factory Stack Acceptance Drives Redeployment and Rollback': adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md
     - '0234: Factory Test User for Automatic Local Sign-in': adr/0234-factory-test-user.md
+    - '0235: Per-Entry Model Catalog Merge': adr/0235-per-entry-model-catalog-merge.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

@@ -30,7 +30,6 @@ function ModelAndEffortPair({
   effortValue,
   options,
   selectedOption,
-  unlistedModelLabel,
   onModelChange,
   onEffortChange,
 }: {
@@ -41,7 +40,6 @@ function ModelAndEffortPair({
   effortValue: string;
   options: WritingModelOption[];
   selectedOption: WritingModelOption | undefined;
-  unlistedModelLabel?: { value: string; text: string } | null;
   onModelChange: (nextModelId: string) => void;
   onEffortChange: (nextEffort: string) => void;
 }) {
@@ -58,11 +56,6 @@ function ModelAndEffortPair({
           value={modelValue}
           onChange={(e) => onModelChange(e.target.value)}
         >
-          {unlistedModelLabel && (
-            <option value={unlistedModelLabel.value} disabled>
-              {unlistedModelLabel.text}
-            </option>
-          )}
           {options.map((o) => (
             <option key={o.id} value={o.id}>
               {o.label}
@@ -160,11 +153,14 @@ export function GeneralSettingsSection() {
     nextEffortForModel(options.find((o) => o.id === savedWritingModel), "");
   const writingEffort =
     draft.writingEffort ?? (selected ? (savedWritingEffort || nextEffortForModel(selected, "")) : "");
-  const writingModelRetired = !!writingModel && !selected;
+  // The effective selection falls back when the saved one left the catalog; the notice names it (ADR 0235).
+  const writingModelFallback = saved?.writing_model_fallback ?? null;
 
   const defaultRepo = draft.defaultRepo ?? saved?.default_repository ?? "";
+  // A fallback counts as a change, so the next Save records the Writing Model the operator sees.
   const writingDirty =
-    !!saved && (writingModel !== savedWritingModel || writingEffort !== savedWritingEffort);
+    !!saved &&
+    (writingModel !== savedWritingModel || writingEffort !== savedWritingEffort || !!writingModelFallback);
   const defaultRepoDirty = !!saved && defaultRepo !== (saved.default_repository ?? "");
   const dirty = writingDirty || defaultRepoDirty;
 
@@ -184,12 +180,6 @@ export function GeneralSettingsSection() {
 
   async function save() {
     if (!saved || saving || !dirty) return;
-    if (writingModelRetired) {
-      setError(
-        `Your previously saved Writing Model (${writingModel}) was removed from the catalog. Choose a replacement model before saving.`,
-      );
-      return;
-    }
     setSaving(true);
     setError("");
     try {
@@ -286,21 +276,14 @@ export function GeneralSettingsSection() {
               effortValue={writingEffort}
               options={options}
               selectedOption={selected}
-              unlistedModelLabel={
-                writingModelRetired
-                  ? {
-                      value: writingModel,
-                      text: `Removed: ${writingModel} — choose a replacement`,
-                    }
-                  : null
-              }
               onModelChange={handleWritingModelChange}
               onEffortChange={(nextEffort) => setDraft({ writingEffort: nextEffort })}
             />
-            {writingModelRetired && (
-              <p role="alert" className="text-xs text-error">
-                Your saved Writing Model (<span className="font-mono">{writingModel}</span>) has been
-                removed. Choose a replacement model above and save.
+            {writingModelFallback && (
+              <p role="status" className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs sm:text-sm text-ink break-words">
+                Your saved Writing Model (<span className="font-mono">{writingModelFallback.removed}</span>)
+                was removed from the built-in catalog, so the Built-in Default is in use. Save to record
+                this choice, or pick another model above.
               </p>
             )}
             <ul className="space-y-1.5" aria-label="Provider readiness for Scratchpad Issues">
