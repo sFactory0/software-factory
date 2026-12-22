@@ -23,7 +23,7 @@ def test_registry_and_builtin_default_validate():
     assert default["t3"]["auto_settle"] == {
         "inactive_days": None, "on_merge": False, "keep_pull_requests": False,
     }
-    assert default["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
+    assert default["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
     assert all(isinstance(section_hash(value), str) for value in default.values())
 
 
@@ -35,9 +35,9 @@ def test_builtin_default_characterizes_every_migrated_source():
         {"provider": "codex", "model": "gpt-6.1-sol"},
         {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
         {"provider": "claudeAgent", "model": "claude-haiku-5-5"},
-        {"provider": "antigravity", "model": "gemini-4-hydrogen"},
-        {"provider": "antigravity-m47", "model": "gemini-4-hydrogen"},
-        {"provider": "antigravity-mgh", "model": "gemini-4-hydrogen"},
+        {"provider": "antigravity", "model": "gemini-helium"},
+        {"provider": "antigravity-m47", "model": "gemini-helium"},
+        {"provider": "antigravity-mgh", "model": "gemini-helium"},
     ]
     assert len(default["t3"]["models"]) == 13
     opencode_t3 = next(
@@ -52,12 +52,12 @@ def test_builtin_default_characterizes_every_migrated_source():
         "default_option": "high",
     }
     assert all(entry["model"] != "gemini-3.8-flash" for entry in default["t3"]["models"])
-    assert default["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
+    assert default["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
     assert [entry["id"] for entry in default["models"]["writing"]] == [
-        "antigravity-hydrogen", "codex-luna", "claude-haiku", "opencode-go-deepseek",
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek",
     ]
     efforts_by_id = {entry["id"]: entry for entry in default["models"]["writing"]}
-    assert efforts_by_id["antigravity-hydrogen"]["efforts"] == ["low", "medium", "high", "xhigh"]
+    assert efforts_by_id["antigravity-helium"]["efforts"] == ["low", "medium", "high", "xhigh"]
     assert efforts_by_id["codex-luna"]["efforts"] == ["low", "medium", "high", "xhigh", "max"]
     assert efforts_by_id["claude-haiku"]["efforts"] == ["low", "medium", "high", "xhigh", "max", "ultrathink"]
     assert efforts_by_id["opencode-go-deepseek"]["efforts"] == ["low", "high", "max"]
@@ -121,7 +121,7 @@ def test_store_imports_legacy_values_once_and_tracks_custom_sections(tmp_path):
 
 def test_legacy_values_equal_to_builtin_remain_following(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    store.save_factory_settings("antigravity-hydrogen", None, None, None)
+    store.save_factory_settings("antigravity-helium", None, None, None)
     _, states = store.get_agent_config()
     assert states["writing_model"]["state"] == "following"
     assert states["prompts"]["state"] == "following"
@@ -172,7 +172,7 @@ def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_se
             ),
         )
     effective, _ = store.get_agent_config()
-    assert effective["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
+    assert effective["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
 
     with store._tx() as conn:
         store._db_put_singleton(
@@ -197,9 +197,9 @@ def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_se
     # effective Writing Model falls back to the Built-in Default with a reason (ADR 0235 decision 5).
     updated_t3 = {**effective["t3"], "default_thread_env_mode": "local"}
     after, statuses = store.save_agent_config({"t3": updated_t3})
-    assert after["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
+    assert after["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
     assert statuses["writing_model"]["fallback"] == {
-        "removed": "opencode-mimo-free", "to": "antigravity-hydrogen", "reason": "removed_from_built_in_catalog",
+        "removed": "opencode-mimo-free", "to": "antigravity-helium", "reason": "removed_from_built_in_catalog",
     }
     assert _stored_record(store).sections["writing_model"].content["selected"] == "opencode-mimo-free"
     assert after["t3"]["default_thread_env_mode"] == "local"

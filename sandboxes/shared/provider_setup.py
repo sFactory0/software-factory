@@ -180,11 +180,11 @@ def _write_antigravity(plan: dict[str, Any], settings: dict[str, Any], env: dict
             }))
         _put_instance(settings, instance_id, {"driver": "antigravity", "displayName": display_name, "enabled": True})
         models = [{
-            "slug": "gemini-4-hydrogen",
-            "name": "Gemini 4 Hydrogen",
+            "slug": "gemini-helium",
+            "name": "Gemini Helium",
             "isCustom": False,
             "isDefault": True,
-            "aliases": [f"{instance_id}-default", "gemini-4-hydrogen-xhigh"],
+            "aliases": [f"{instance_id}-default"],
             "capabilities": {
                 "optionDescriptors": [{
                     "id": "thought_level",

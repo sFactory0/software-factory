@@ -14,8 +14,8 @@ pytestmark = pytest.mark.slow_sandbox
 
 
 WRITING_ENTRY = {
-    "id": "antigravity-hydrogen", "provider": "antigravity", "model": "gemini-4-hydrogen",
-    "label": "Antigravity · Gemini 4 Hydrogen", "options": [{"id": "thought_level", "value": "low"}],
+    "id": "antigravity-helium", "provider": "antigravity", "model": "gemini-helium",
+    "label": "Antigravity · Gemini Helium", "options": [{"id": "thought_level", "value": "low"}],
 }
 FAVORITES = [{"provider": "opencode", "model": "opencode-go/deepseek-v4.1-flash"}]
 
@@ -92,8 +92,8 @@ class TestT3CodeStartup(unittest.TestCase):
             self.assertIn("providerInstances", content)
             self.assertIn("antigravity", content)
             self.assertIn("ANTIGRAVITY_TOKENS", content)
-            self.assertIn("gemini-4-hydrogen", content)
-            self.assertIn("gemini-4-hydrogen-xhigh", content)
+            self.assertIn("gemini-helium", content)
+            self.assertNotIn("gemini-4-hydrogen", content)
             self.assertIn("writing_model.apply", content)
             self.assertIn("FACTORY_WRITING_MODEL", content)
             self.assertIn("/run/factory/t3-defaults.json", content)
@@ -137,11 +137,11 @@ class TestT3CodeStartup(unittest.TestCase):
             settings_data = json.loads(settings_path.read_text())
             self.assertEqual(
                 settings_data["sourceControlWriterModelSelection"],
-                {"instanceId": "antigravity", "model": "gemini-4-hydrogen", "options": [{"id": "thought_level", "value": "low"}]},
+                {"instanceId": "antigravity", "model": "gemini-helium", "options": [{"id": "thought_level", "value": "low"}]},
             )
             self.assertEqual(
                 settings_data["textGenerationModelSelection"],
-                {"instanceId": "antigravity", "model": "gemini-4-hydrogen", "options": [{"id": "thought_level", "value": "low"}]},
+                {"instanceId": "antigravity", "model": "gemini-helium", "options": [{"id": "thought_level", "value": "low"}]},
             )
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")
             self.assertEqual(settings_data["favorites"], FAVORITES)
@@ -152,7 +152,7 @@ class TestT3CodeStartup(unittest.TestCase):
             cache_path = home_dir / ".t3" / "caches" / "antigravity.json"
             self.assertTrue(cache_path.exists(), "antigravity.json cache was not generated")
             cache_data = json.loads(cache_path.read_text())
-            self.assertEqual([m["slug"] for m in cache_data["models"]], ["gemini-4-hydrogen"])
+            self.assertEqual([m["slug"] for m in cache_data["models"]], ["gemini-helium"])
 
     def test_setup_script_defaults_and_preserves_saved_values(self):
         startup_content = self.startup_sh.read_text()
@@ -227,7 +227,7 @@ class TestT3CodeStartup(unittest.TestCase):
             settings_path = home_dir / ".t3" / "userdata" / "settings.json"
             self.assertTrue(settings_path.exists())
             settings_data = json.loads(settings_path.read_text())
-            expected = {"instanceId": "antigravity", "model": "gemini-4-hydrogen", "options": [{"id": "thought_level", "value": "low"}]}
+            expected = {"instanceId": "antigravity", "model": "gemini-helium", "options": [{"id": "thought_level", "value": "low"}]}
             self.assertEqual(settings_data["sourceControlWriterModelSelection"], expected)
             self.assertEqual(settings_data["textGenerationModelSelection"], expected)
             self.assertEqual(settings_data["defaultThreadEnvMode"], "worktree")

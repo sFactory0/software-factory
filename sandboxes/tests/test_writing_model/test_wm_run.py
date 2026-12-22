@@ -117,14 +117,14 @@ def test_default_model_is_antigravity_and_runs_through_the_first_ready_sign_in(s
 
     payload, label = run_writing_json("prompt", store=store)
 
-    assert payload == PAYLOAD and "Hydrogen" in label
+    assert payload == PAYLOAD and "Helium" in label
     assert antigravity_calls == [
-        {"refresh": "second-refresh", "prompt": "prompt", "model": "gemini-4-hydrogen", "effort": "low"}]
+        {"refresh": "second-refresh", "prompt": "prompt", "model": "gemini-helium", "effort": "low"}]
     assert leases_of(signs, "antigravity") == []
 
 
 def test_antigravity_forwards_the_saved_effort(store, antigravity_calls):
-    store.save_agent_config({"writing_model": {"selected": "antigravity-hydrogen", "effort": "high"}})
+    store.save_agent_config({"writing_model": {"selected": "antigravity-helium", "effort": "high"}})
     sign_in(store, "antigravity", antigravity_files("only-refresh"), identity="google-sub-0001")
 
     run_writing_json("prompt", store=store)

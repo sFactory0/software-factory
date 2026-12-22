@@ -139,7 +139,7 @@ entries:
     summary: "The Google sign-in run through the pinned native Antigravity CLI in an isolated directory, completed when the operator pastes the authorization code or callback URL, with the resulting account saved to the Factory Host store."
     code: [sandboxes/sandbox/antigravity/]
     docs: [docs/guides/ai-tooling.md]
-    adrs: ["0035", "0076", "0204", "0206", "0214"]
+    adrs: ["0035", "0076", "0204", "0206", "0214", "0240"]
     terms: [Antigravity Provider, Shared Sign-in, Antigravity Login Attempt]
     related: [auth-sign-in-store]
 

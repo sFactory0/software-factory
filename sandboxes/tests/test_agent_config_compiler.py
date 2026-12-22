@@ -78,7 +78,7 @@ def test_builtin_default_compiles_to_characterized_artifacts():
         "favorites": default["t3"]["favorites"],
         "writingModelEntry": selected,
     }
-    assert selected["model"] == "gemini-4-hydrogen"
+    assert selected["model"] == "gemini-helium"
     assert selected["options"] == [{"id": "thought_level", "value": "low"}]
     assert _parse_jsonc(compile_opencode(default)) == OPENCODE_GOLDEN
     assert json.loads(compile_files(default)[CLAUDE_SETTINGS_PATH]) == {"env": {}}

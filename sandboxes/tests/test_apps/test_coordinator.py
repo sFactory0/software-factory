@@ -87,7 +87,7 @@ class _FakeSandbox:
                         "antigravity": {
                             "auth": {"status": "authenticated"},
                             "models": [
-                                {"slug": "gemini-4-hydrogen", "isDefault": True},
+                                {"slug": "gemini-helium", "isDefault": True},
                             ],
                         }
                     },
@@ -176,7 +176,7 @@ class TestLaunchCoordinator(unittest.TestCase):
             self.assertNotIn("--force", create_cmds[0])
 
             thread_start_call = next((cmd, stdin) for cmd, stdin in fake_sb.calls if cmd[:3] == ("t3", "thread", "start"))
-            self.assertIn("gemini-4-hydrogen", thread_start_call[0])
+            self.assertIn("gemini-helium", thread_start_call[0])
             self.assertIn("thought_level=high", thread_start_call[0])
             self.assertTrue(thread_start_call[1].startswith("Habit tracker"))
             self.assertIn("pnpm run dev", thread_start_call[1])

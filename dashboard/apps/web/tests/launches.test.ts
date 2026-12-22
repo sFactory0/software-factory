@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe("model catalog", () => {
   it("publishes the models it loads and returns them", async () => {
-    const items = [model("codex", "a"), model("antigravity", "gemini-4-hydrogen", { is_default: true })];
+    const items = [model("codex", "a"), model("antigravity", "gemini-helium", { is_default: true })];
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(items)));
     const catalog = createModelCatalog();
     await expect(catalog.load()).resolves.toEqual(items);

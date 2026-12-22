@@ -16,15 +16,15 @@ from ._models import REGISTRY, RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, SECTION_MO
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "shared" / "agent-config.yaml"
 _EFFORT_OPTION_IDS = ("reasoningEffort", "effort", "thought_level", "variant")
-_LEGACY_HYDROGEN_ID = "antigravity-hydrogen-low"
-_NORMALIZED_HYDROGEN_ID = "antigravity-hydrogen"
+_LEGACY_HYDROGEN_IDS = ("antigravity-hydrogen-low", "antigravity-hydrogen")
+_NORMALIZED_HYDROGEN_ID = "antigravity-helium"
 
 
 def normalize_legacy_writing_model(writing_cfg: dict[str, Any], entries: list[dict[str, Any]]) -> dict[str, Any]:
-    """Normalize retired ``antigravity-hydrogen-low`` selections to normalized Hydrogen + low effort."""
+    """Normalize retired Hydrogen Writing Model ids (``antigravity-hydrogen`` and ``-low``) to Helium, keeping the saved effort."""
     selected = writing_cfg.get("selected")
     ids = {entry["id"] for entry in entries}
-    if selected == _LEGACY_HYDROGEN_ID and _LEGACY_HYDROGEN_ID not in ids and _NORMALIZED_HYDROGEN_ID in ids:
+    if selected in _LEGACY_HYDROGEN_IDS and selected not in ids and _NORMALIZED_HYDROGEN_ID in ids:
         return {"selected": _NORMALIZED_HYDROGEN_ID, "effort": writing_cfg.get("effort") or "low"}
     return dict(writing_cfg)
 

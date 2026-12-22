@@ -65,7 +65,7 @@ def test_plan_writes_provider_instances_and_antigravity_files(tmp_path):
     assert acp["token_uri"] == "https://oauth2.googleapis.com/token"
     cache = json.loads((tmp_path / ".t3/caches/antigravity.json").read_text())
     assert cache["auth"]["status"] == "authenticated"
-    assert cache["models"][0]["slug"] == "gemini-4-hydrogen"
+    assert cache["models"][0]["slug"] == "gemini-helium"
 
     assert (tmp_path / ".config/opencode/opencode.env").read_text().splitlines() == [
         "OPENCODE_GO_API_KEY=opencode-key",

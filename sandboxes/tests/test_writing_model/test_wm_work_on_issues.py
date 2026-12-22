@@ -13,7 +13,7 @@ from sandbox.web import app
 pytestmark = pytest.mark.slow_sandbox
 
 
-MODEL = "antigravity-hydrogen"
+MODEL = "antigravity-helium"
 
 
 @pytest.fixture

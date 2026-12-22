@@ -75,7 +75,7 @@ class _RepoFakeSandbox:
                         "antigravity": {
                             "auth": {"status": "authenticated"},
                             "models": [
-                                {"slug": "gemini-4-hydrogen", "isDefault": True}
+                                {"slug": "gemini-helium", "isDefault": True}
                             ],
                         }
                     },

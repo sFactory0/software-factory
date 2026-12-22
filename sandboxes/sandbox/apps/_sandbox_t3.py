@@ -175,8 +175,8 @@ def resolve_provider_model(
         slugs = [m.get("slug") for m in cache_models if isinstance(m, dict) and m.get("slug")]
         chosen_model = requested_model
         if slugs and chosen_model not in slugs:
-            if "gemini-4-hydrogen" in slugs:
-                chosen_model = "gemini-4-hydrogen"
+            if "gemini-helium" in slugs:
+                chosen_model = "gemini-helium"
             else:
                 default_item = next((m for m in cache_models if isinstance(m, dict) and m.get("isDefault")), None)
                 chosen_model = (default_item or {}).get("slug") or slugs[0]

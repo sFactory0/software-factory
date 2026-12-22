@@ -73,14 +73,14 @@ class TestAppRoutes(unittest.TestCase):
         self.assertEqual(self.unauth_client.get("/api/models").status_code, 401)
         self.assertEqual(self.unauth_client.post("/api/apps/app_x/open").status_code, 401)
 
-    def test_list_models_includes_gemini_4_hydrogen_default(self):
+    def test_list_models_includes_gemini_helium_default(self):
         res = self.client.get("/api/models")
         self.assertEqual(res.status_code, 200)
         models = res.json()
         self.assertGreaterEqual(len(models), 1)
         default_model = next(m for m in models if m["is_default"])
         self.assertEqual(default_model["provider"], "antigravity")
-        self.assertEqual(default_model["model"], "gemini-4-hydrogen")
+        self.assertEqual(default_model["model"], "gemini-helium")
 
     def test_launch_status_and_app_list_follow_a_queued_launch(self):
         # Launches are created in-process by the Projects integration launcher; POST /api/apps is retired (ADR 0239).

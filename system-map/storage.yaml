@@ -114,7 +114,7 @@ entries:
     docs:
       - "docs/guides/control-plane.md"
       - "docs/architecture/overview.md"
-    adrs: ["0093", "0095", "0115", "0211", "0239"]
+    adrs: ["0093", "0095", "0115", "0211", "0239", "0240"]
     terms: ["Raw Note", "Scratchpad", "Factory Config Store"]
     related: ["store-factory-config", "store-central-config", "store-factory-state-db"]
 

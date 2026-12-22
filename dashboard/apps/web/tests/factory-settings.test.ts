@@ -22,10 +22,10 @@ const settings: FactorySettingsView = {
   issue_improvement_default: "Default improvement prompt.",
   options: [
     {
-      id: "antigravity-hydrogen",
+      id: "antigravity-helium",
       provider: "antigravity",
-      model: "gemini-4-hydrogen",
-      label: "Antigravity · Gemini 4 Hydrogen",
+      model: "gemini-helium",
+      label: "Antigravity · Gemini Helium",
       is_default: true,
       thought_levels: [
         { id: "low", label: "Low" },
@@ -117,10 +117,10 @@ describe("Factory Settings General section", () => {
   it("names a removed Writing Model and uses the Built-in Default until the operator saves, never blocking Save", () => {
     const html = render({
       ...settings,
-      writing_model: "antigravity-hydrogen",
+      writing_model: "antigravity-helium",
       writing_model_fallback: {
         removed: "opencode-mimo-free",
-        to: "antigravity-hydrogen",
+        to: "antigravity-helium",
         reason: "removed_from_built_in_catalog",
       },
     });
