@@ -53,7 +53,7 @@ Before every submission, read the ledger. Do not submit when five forward attemp
 
    Record the acceptance in the ledger. Then go to step 10.
 9. **Redeploy.** Only when a checklist failure has a merged repair, attempts remain, and the budget remains: pin the repaired latest `main` as the new commit and return to step 3 with the next attempt number. Batch findings never reach this step.
-10. **Report and clean up.** Terminate every verification sandbox this run launched and confirm it is gone. End any Agent Workflow started for the checklist with `modal-sandbox agent-session end <workflow_id>`. Report the ledger, each attempt's deploy ID and commit, each checklist outcome, each rollback, the accepted deployment or the blocker, the required operator action, and the budget used.
+10. **Report and clean up.** Terminate every verification sandbox this run launched and confirm it is gone ([ADR 0238](../../../docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). End any Agent Workflow started for the checklist with `modal-sandbox agent-session end <workflow_id>`. Report the ledger, each attempt's deploy ID and commit, each checklist outcome, each rollback, the accepted deployment or the blocker, the required operator action, and the budget used.
 
 ## Core Factory Stack Acceptance Checklist
 
@@ -67,7 +67,7 @@ Run the items in order. Each records its result, timestamp, target revision, exp
    - GitHub write succeeds: push a uniquely named temporary branch such as `verify/core-factory-<run-id>-<attempt>` from HEAD, confirm it with `git ls-remote`, then delete it with `git push origin --delete` and confirm it is gone. A failed deletion is an explicit unresolved cleanup, recorded as a blocker.
    - Factory Host access works: `modal-sandbox deployment status` succeeds from the sandbox over the strict host-key-checked path. A host-key mismatch or missing pin is a blocker; never trust a new key automatically.
 
-   Then terminate the verification sandbox from the Factory Dashboard's Sandboxes section (or `POST /api/sandboxes/{sandbox_id}/terminate`) and confirm it is absent from `GET /api/sandboxes`.
+   Then terminate the verification sandbox this run launched in item 2 from the Factory Dashboard's Sandboxes section (or `POST /api/sandboxes/{sandbox_id}/terminate`) and confirm it is absent from `GET /api/sandboxes`.
 
 ## Failure classification
 
