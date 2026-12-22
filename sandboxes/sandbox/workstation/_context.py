@@ -237,6 +237,13 @@ class WorkstationContext:
         if self.access:
             readable = ", ".join(f"{name}={value}" for name, value in sorted(self.access.items()))
             lines.append(f"- Access: {readable}")
+        if self.access.get("factory_host") == "available":
+            lines += [
+                "- Factory Dashboard testing: run `modal-sandbox agent-session start` for a one-time `login_url`; "
+                "open that URL in the T3 Code shared browser instead of handling Basic Auth credentials.",
+                "- The Agent Session renews for 30 minutes within the workflow deadline (at most 8 hours); run "
+                "`modal-sandbox agent-session end <workflow_id>` when the workflow completes or is cancelled.",
+            ]
         if self.unknown:
             lines.append(f"- Unknown here: {', '.join(self.unknown)}")
         if self.playwright_image:

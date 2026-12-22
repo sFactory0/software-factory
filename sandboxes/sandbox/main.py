@@ -338,6 +338,10 @@ def main():
         from sandbox.factory_reservations._cli import main as reservation_main
         sys.exit(reservation_main(sys.argv[2:]))
 
+    if len(sys.argv) > 1 and sys.argv[1] == "agent-session":
+        from sandbox.agent_sessions._cli import main as agent_session_main
+        sys.exit(agent_session_main(sys.argv[2:]))
+
     if len(sys.argv) > 1 and sys.argv[1] == "deployment":
         from sandbox.deployment_cli import main as deployment_main
         sys.exit(deployment_main(sys.argv[2:]))

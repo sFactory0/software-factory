@@ -289,6 +289,7 @@ nav:
     - '0229: Factory Database Browser': adr/0229-factory-database-browser.md
     - '0230: Complete Pending Work Batches Live Verification Into One Rollout': adr/0230-complete-pending-work-batches-live-verification.md
     - '0231: Playwright Runs From a Companion Image, Not the Environment Image': adr/0231-playwright-runs-from-a-companion-image.md
+    - '0232: Agent Sessions Let Authorized Agents Test the Factory Dashboard Without the Basic Auth Password': adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

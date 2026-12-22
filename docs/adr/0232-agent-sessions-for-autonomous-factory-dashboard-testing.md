@@ -1,0 +1,37 @@
+# Agent Sessions Let Authorized Agents Test the Factory Dashboard Without the Basic Auth Password
+
+**Status**: Accepted (operator decisions, 2026-12-22); implemented in the repository on 2026-12-22. Builds on [ADR 0185](0185-factory-host-connection-in-the-factory-dashboard.md), [ADR 0194](0194-sandbox-access-is-repository-scoped.md), [ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md), and [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md).
+
+The Factory Dashboard keeps its shared Basic Auth login, but autonomous browser testing by an agent in a factory-repository Development Sandbox stopped at that login. The agent either asked for `WEB_UI_PASSWORD`, which a sandbox must never receive, or needed the operator to sign in and then rotate the password because it had been exposed to the agent. A one-off password copy is not a safe test credential: it is reusable, long-lived, and carries every operator permission.
+
+## Decisions
+
+1. **Human Basic Auth stays; agents receive temporary Agent Sessions.** The shared `WEB_UI_USERNAME`/`WEB_UI_PASSWORD` login remains the human dashboard login and is never delivered to a sandbox. A factory-repository sandbox obtains a separate, expiring **Agent Session** through the trusted Factory Host SSH connection already delivered to it by ADR 0220. A project, standalone, or lookalike sandbox has no Factory Host connection and cannot start a session.
+2. **The host issues a one-time browser login code, not a password.** `modal-sandbox agent-session start` runs against the Factory Host's own `factory.db` (from a factory-repository sandbox it uses the delivered strict SSH connection to run the module in the `factory-backend` container). It prints a workflow ID, a deadline, and a one-time `login_url` containing a short-lived code. The agent opens that URL in the T3 Code shared browser; the dashboard's same-origin `/api/agent-session/login` route exchanges the code for an opaque session cookie and redirects to `/`. The command never reads, prints, or transfers the Basic Auth password.
+3. **Only digests are stored, and the login code is single-use.** The `agent_workflows`, `agent_session_bootstraps`, and `agent_sessions` tables in `factory.db` store workflow deadlines and revocation state, SHA-256 digests of login codes and session tokens, and session expiry. A code can be exchanged once and expires after two minutes. A session token is held by the browser in an HttpOnly, Secure (on HTTPS), SameSite=Lax cookie. Responses and logs never contain a raw token.
+4. **Agent Sessions have normal dashboard permissions.** The Factory Backend authenticates the session cookie token on every request through the dashboard BFF, which forwards `X-Agent-Session` instead of replacing it with the server-held Basic login. An authenticated Agent Session can use the same dashboard reads, writes, launches, terminations, and browser flows as the operator; it is not a sandbox credential. Existing password re-entry checks, such as Credentials Transfer, and exact-text operator confirmations remain in force and are not bypassed by session authentication. Task instructions still determine which actions are authorized.
+5. **Sessions expire after 30 minutes and renew automatically within the workflow deadline.** A session expires 30 minutes after its last exchange or renewal. While a dashboard page is open, the browser renews the session every five minutes (and when the tab becomes visible again). The Factory Host caps every renewal at the workflow deadline, which is at most eight hours from `start`; renewal can never extend the workflow. The dashboard middleware validates a session cookie against the Factory Backend on each request, so a revoked or expired session is refused immediately.
+6. **Completion or cancellation revokes the workflow; expiry is the backstop.** `modal-sandbox agent-session end <workflow_id>` revokes the workflow and every session it issued. A workflow whose agent disappears without calling `end` still stops at its deadline. The dashboard shows no new operator page for sessions; the host-side CLI is the management surface.
+
+## Alternatives
+
+- **Give the sandbox `WEB_UI_USERNAME` and `WEB_UI_PASSWORD`.** Rejected: this is the shared operator credential, remains valid until rotated, and lets any agent read or export every credential and configuration the operator can. It also reopens ADR 0194's launch-secret boundary.
+- **Use a sandbox Project Record credential for the dashboard.** Rejected: those credentials are repository-scoped API tokens, not browser sessions, and cannot authenticate the dashboard proxy or pages.
+- **Use a permanent personal access token or static API key.** Rejected: revocation and expiry would be manual, and a leaked token would outlive the test workflow.
+- **Let the BFF keep using the server Basic login after accepting an Agent Session cookie.** Rejected: the backend would see the operator password and could not enforce the session's expiry, revocation, or workflow deadline. The BFF must forward the session credential itself.
+- **One fixed-duration eight-hour session.** Rejected: it leaves a longer window for reuse if the browser token leaks, while a 30-minute session with bounded renewal covers long tests without extending beyond the original workflow.
+
+## Consequences
+
+- Autonomous browser verification can cover the [Core Factory Stack Acceptance Checklist](https://github.com/sFactory0/software-factory/pull/724) without an operator login or password rotation. Genuine blockers such as missing provider credentials or a changed host key still stop the workflow.
+- An Agent Session carries normal dashboard authority while active. Short lifetime, renewal bounded by the workflow deadline, and immediate workflow revocation limit that exposure; a compromised host SSH key was already sufficient to control the Factory Host.
+- The backend middleware adds one small validation call to the Factory Backend for each dashboard request that presents an Agent Session cookie. Password-authenticated requests keep the existing local Basic check and make no validation call.
+- Agent Sessions are stored in `factory.db` beside other Factory Host state, so `state backup` / restore and the single-writer database lock cover them. Existing deployments need the idempotent schema migration on backend start.
+- Staging Factory sessions use its own backend database and container when configured; the default command targets the Live Factory's `/opt/sandbox-dashboard` stack.
+
+## Verification
+
+- Python unit tests cover code expiry and single use, two-minute login-code expiry, 30-minute renewal, the eight-hour cap, revocation by `end`, digest-only storage, and the CLI output without the password.
+- Backend route tests cover exchange, validation, refresh, normal dashboard access, rejection after revocation, Basic Auth coexistence, and preserved Credentials Transfer password re-entry.
+- Dashboard tests cover session cookie parsing, middleware validation and Basic fallback, BFF forwarding without server Basic Auth, usage Bearer precedence, the login route's HttpOnly/SameSite/Secure cookie, and rejection of invalid or malformed login links.
+- Live browser verification of the PR #724 checklist with a real factory-repository sandbox and T3 Code shared browser remains an operator-run check after deployment.

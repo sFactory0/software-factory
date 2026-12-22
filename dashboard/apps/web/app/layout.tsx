@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { AgentSessionHeartbeat } from "@/components/agent-session-heartbeat";
 import { DashboardHost } from "@/components/dashboard-host";
 import { InstanceRoleProvider } from "@/components/instance-role";
 import { QuotaProvider } from "@/components/quota-provider";
@@ -45,6 +46,7 @@ export default function RootLayout({
     <html lang="en" className="h-full bg-canvas text-ink">
       <body className="min-h-full font-sans antialiased bg-canvas text-ink selection:bg-primary selection:text-on-primary">
         <ServiceWorkerRegistration />
+        <AgentSessionHeartbeat />
         <InstanceRoleProvider role={instanceRole}>
           <DashboardHost>
             <QuotaProvider>

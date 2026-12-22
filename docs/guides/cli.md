@@ -631,6 +631,22 @@ modal-sandbox host migrate-staging-key --apply
 
 Keep the old Age key in Host Configuration throughout the rollback window. The migration has no rollback command; retiring the old key after that window is the operator's decision.
 
+## Agent Sessions for Dashboard Testing (`modal-sandbox agent-session`)
+
+A factory-repository Development Sandbox can test the Factory Dashboard without receiving or typing `WEB_UI_PASSWORD` ([ADR 0232](../adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). The CLI runs against the Factory Host through the delivered strict SSH connection and operates on the Factory Backend's own `factory.db`; the dashboard's Basic Auth login is unchanged for people.
+
+```bash
+# Start an Agent Workflow (default deadline: 8 hours; at most 8 hours)
+modal-sandbox agent-session start
+
+# Open the printed one-time login_url in the T3 Code shared browser, then finish or cancel:
+modal-sandbox agent-session end <workflow_id>
+```
+
+`start` prints JSON with `workflow_id`, `login_url`, `bootstrap_expires_at`, `session_ttl_seconds`, and `workflow_deadline`. Open `login_url` in the shared T3 Code browser. It contains a one-time code valid for two minutes; the dashboard exchanges it for an HttpOnly session cookie and redirects to `/`. The session lasts 30 minutes and renews automatically while a dashboard page is open, but never beyond the workflow deadline. Existing password re-entry checks (for example Credentials Transfer) and operator confirmations still apply.
+
+`end <workflow_id>` revokes the workflow and all sessions it issued. A workflow whose agent stops without calling `end` still ends at its deadline; expiry is the backstop. `--ttl-seconds` and `--session-ttl-seconds` shorten the bounds, while the host clamps them to eight hours and 30 minutes. `--local` operates the current host's store directly (the default inside the Factory Backend container).
+
 ## Factory Reservations (`modal-sandbox reservation`)
 
 A Factory Reservation holds the Live Factory, the Staging Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so the Factory Host and every factory-repository Development Sandbox with Factory Host SSH access see the same reservations. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md).

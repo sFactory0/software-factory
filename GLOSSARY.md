@@ -248,6 +248,14 @@ _Avoid_: public backend, Vercel API, dashboard proxy
 A short-lived HMAC token bound to one method and one allowlisted bulk route (backup download/upload, test artifact, OpenShell or sandbox launch stream). It is minted by `POST /api/host-grants` through the authenticated BFF and accepted only on the Factory Host API origin. It is not a general browser session.
 _Avoid_: API key, host credential, signed URL (when a header is used)
 
+**Agent Session**:
+A short-lived, revocable browser session issued for a factory-repository agent's authorized dashboard testing. A one-time login code from `modal-sandbox agent-session start` exchanges for an HttpOnly cookie; the session lasts 30 minutes, renews automatically only until its Agent Workflow deadline (at most eight hours), and is revoked by `modal-sandbox agent-session end`. It carries normal dashboard permissions while existing password re-entry checks and operator confirmations remain in force (ADR 0232).
+_Avoid_: Dashboard password, Basic Auth session, sandbox credential
+
+**Agent Workflow**:
+The bounded run whose Agent Sessions share one deadline and revocation. `modal-sandbox agent-session start` opens it through the Factory Host SSH connection and returns the workflow ID; `end` revokes every session it issued, and reaching the deadline ends it even if cleanup does not run (ADR 0232).
+_Avoid_: Browser session (unqualified), sandbox login, automation run
+
 **Provider snapshot**:
 A durable Factory SQLite record of one exact GitHub or Vercel dataset scope, holding the last successful payload and refresh time plus the latest attempt error. Reads never contact the provider; only an explicit Refresh replaces the payload, and a failure keeps the previous one.
 _Avoid_: cache entry, live data
