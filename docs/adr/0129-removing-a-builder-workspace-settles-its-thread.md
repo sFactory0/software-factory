@@ -1,6 +1,6 @@
 # Removing a Builder Workspace Settles Its Thread
 
-**Status**: Accepted and implemented (Amends [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md), and [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md); replaces the Delete behaviour that the retired Prime Sandbox record described).
+**Status**: Accepted and implemented (Amends [ADR 0091](0091-github-repo-picker-and-opt-in-web-app-mode.md), [ADR 0097](0097-shared-repo-worktrees-and-dashboard-defaults.md), and [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md); replaces the Delete behaviour that the retired Prime Sandbox record described). **Amended by**: [ADR 0239](0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md) — its settlement path is the one decision 7 of ADR 0239 runs for running Builder Workspaces before the upgrade; the Builder card no longer exists.
 
 Removing a Factory App from the Builder stops its processes and **settles** its T3 thread. It deletes nothing in the sandbox. The shared repository, the app's worktree and branch, a scratch workspace directory, and every T3 Project stay exactly as they were.
 

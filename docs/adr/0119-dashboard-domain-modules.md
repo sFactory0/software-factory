@@ -1,6 +1,6 @@
 # Dashboard Domain Modules
 
-**Status**: Accepted and implemented (Amends [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md), which placed all shared Factory Dashboard state in one `DashboardProvider`; the page structure, routes, and BFF proxy it decided are unchanged). **Amended by**: [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) — explicit sandbox selection replaced Prime Sandbox in the Builder and Inventory modules.
+**Status**: Accepted and implemented (Amends [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md), which placed all shared Factory Dashboard state in one `DashboardProvider`; the page structure, routes, and BFF proxy it decided are unchanged). **Amended by**: [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) — explicit sandbox selection replaced Prime Sandbox in the Builder and Inventory modules. **Amended by**: [ADR 0239](0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md) — the Builder domain module and its Builder Workspace inventory are removed; the other modules keep their boundaries.
 
 The Factory Dashboard's single 1,383-line React context is split into framework-free domain modules, each with a small interface, one place for its fetching, polling, stale-response guards and mutations, and tests that run through that interface without mocking React.
 
