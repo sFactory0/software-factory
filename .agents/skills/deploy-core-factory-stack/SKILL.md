@@ -53,14 +53,14 @@ Before every submission, read the ledger. Do not submit when five forward attemp
 
    Record the acceptance in the ledger. Then go to step 10.
 9. **Redeploy.** Only when a checklist failure has a merged repair, attempts remain, and the budget remains: pin the repaired latest `main` as the new commit and return to step 3 with the next attempt number. Batch findings never reach this step.
-10. **Report and clean up.** Terminate every verification sandbox this run launched and confirm it is gone. Report the ledger, each attempt's deploy ID and commit, each checklist outcome, each rollback, the accepted deployment or the blocker, the required operator action, and the budget used.
+10. **Report and clean up.** Terminate every verification sandbox this run launched and confirm it is gone. End any Agent Workflow started for the checklist with `modal-sandbox agent-session end <workflow_id>`. Report the ledger, each attempt's deploy ID and commit, each checklist outcome, each rollback, the accepted deployment or the blocker, the required operator action, and the budget used.
 
 ## Core Factory Stack Acceptance Checklist
 
 Run the items in order. Each records its result, timestamp, target revision, expected and observed result, and evidence. An item whose prerequisite failed is `blocked`, not failed.
 
 1. **Deployment readiness.** `modal-sandbox deployment status` reports the Core Deployment Stack healthy at a commit compatible with the target, after step 2 when an upgrade was required.
-2. **Default Modal launch.** Use the T3 Code shared `preview_*` browser: call `preview_status` first, then open the Factory Dashboard's Sandboxes section and launch a fresh Modal Development Sandbox with the displayed defaults unchanged. The default repository is the seeded `<owner>/software-factory` unless the operator saved another. Pass when the sandbox reaches ready and T3 opens or its pairing URL is issued. Changing a setting to make the launch pass is a failure.
+2. **Default Modal launch.** Issue a temporary Agent Session with `modal-sandbox agent-session start` and open its one-time `login_url` in the T3 Code shared browser; never ask for or enter `WEB_UI_PASSWORD` ([ADR 0232](../../../docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md)). Call `preview_status` first, then open the Factory Dashboard's Sandboxes section and launch a fresh Modal Development Sandbox with the displayed defaults unchanged. The default repository is the seeded `<owner>/software-factory` unless the operator saved another. Pass when the sandbox reaches ready and T3 opens or its pairing URL is issued. Changing a setting to make the launch pass is a failure.
 3. **Sandbox access.** Run these inside the launched sandbox, from its factory checkout, through the SSH command in its launch response:
    - `modal-sandbox workstation --json` reports `access.factory_host` and `access.github`, and `check-sf --context` names `<owner>/software-factory` and the launch commit.
    - GitHub reads succeed: `gh api repos/<owner>/software-factory --jq .full_name` and `git ls-remote origin HEAD`.
@@ -73,7 +73,7 @@ Run the items in order. Each records its result, timestamp, target revision, exp
 
 - **Release regression**: the item passed on the accepted deployment and fails on the candidate, and the component identities differ. Rollback is allowed when an accepted target exists.
 - **Software defect**: the failure does not depend on the candidate change, or no accepted target exists. Repair and redeploy.
-- **Operator action or credentials**: a missing token or authorization, a Factory Dashboard sign-in that the preview browser cannot complete (HTTP sign-in is user-only), a host-key mismatch, a reservation conflict, a provider outage that cannot finish within the budget, or any blocker in the [pending-work contract](../../../docs/agents/pending-work.md). Stop, record the blocker and the browser tab, and ask the operator to complete it.
+- **Operator action or credentials**: a missing token or authorization, a failed Agent Session start when the preview browser cannot authenticate, a host-key mismatch, a reservation conflict, a provider outage that cannot finish within the budget, or any blocker in the [pending-work contract](../../../docs/agents/pending-work.md). Stop, record the blocker and the browser tab, and ask the operator to complete it.
 - When the classification is uncertain, do not roll back on a guess. Record recovery required and stop.
 
 ## Caller contract

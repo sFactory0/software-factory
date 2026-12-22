@@ -17,7 +17,7 @@ entries:
     summary: "A 30-minute, revocable dashboard credential issued through the Factory Host SSH connection for an authorized factory-repository agent workflow, with a one-time login code, automatic renewal capped at the workflow deadline (at most eight hours), normal dashboard permissions, and unchanged password re-entry and operator-confirmation checks."
     code: ["sandboxes/sandbox/agent_sessions/", "sandboxes/sandbox/_auth.py", "dashboard/apps/web/lib/agent-session.ts", "dashboard/apps/web/lib/control-plane.ts", "dashboard/apps/web/app/api/agent-session/login/route.ts"]
     docs: ["docs/guides/cli.md", "docs/guides/ai-tooling.md", "docs/guides/control-plane.md", "docs/adr/0232-agent-sessions-for-autonomous-factory-dashboard-testing.md"]
-    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0208", "0211", "0215", "0216", "0218", "0219", "0220", "0221", "0225", "0226", "0232"]
+    adrs: ["0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0208", "0211", "0215", "0216", "0218", "0219", "0220", "0221", "0225", "0226", "0232", "0233"]
     terms: ["Agent Session", "Agent Workflow", "Factory Host Connection", "Factory Dashboard"]
     related: ["auth-dashboard-login", "auth-factory-host-ssh-key", "auth-host-direct-transfer-grant", "modal-sandbox-cli", "agent-session-routes"]
 
