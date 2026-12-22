@@ -33,6 +33,14 @@ The backend for deploying the Core Factory Stack, Resources Dashboard, Factory D
 The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
 _Avoid_: Factory stack (unqualified), production stack
 
+**Core Factory Stack Acceptance Checklist**:
+The standard live checks that decide whether a Core Factory Stack deployment is operationally ready: Core Deployment Stack readiness (upgraded and verified when required), a fresh default Modal Development Sandbox launched from the Factory Dashboard's Sandboxes page with its displayed defaults, and that sandbox's access to GitHub (authenticated Git and `gh` reads plus a reversible temporary-branch push and delete) and to the Factory Host (strict host-key-checked SSH). The **deploy-core-factory-stack** skill owns its authoritative contents. Only a failure of this checklist can authorize another Core Factory Stack deployment.
+_Avoid_: verification list, smoke test
+
+**Accepted Core Factory Stack Deployment**:
+The most recent Core Factory Stack deployment whose Core Factory Stack Acceptance Checklist passed, recorded with its requested commit, component identities and digests, configuration snapshot, factory database schema fingerprint, Factory Dashboard source fingerprint, and acceptance evidence. A rollback after a release-caused checklist regression restores it on the Factory Host; bug-fix commits stay in `main`, and persistent data is never restored from backup.
+_Avoid_: known-good deployment, rollback target
+
 **Core Deployment Stack**:
 The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and staging workers, with its SQLite state and snapshots preserved), the Vercel Deployment Dashboard release, the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit; the Factory Host dashboard web fallback is retired.
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
@@ -295,6 +303,10 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 
 **Live Verification Task**:
 One independently verifiable requirement that must be checked against a live environment before work is accepted. An issue may contain several tasks, and several issues may share one task.
+
+**Pending Work Verification Batch**:
+The Live Verification Tasks that one Complete Pending Work live-verification phase selects, including retests of bug fixes. Complete Pending Work runs its eligible tasks after each checklist-triggered Core Factory Stack deployment, dependent tasks wait for their passing prerequisites, and no batch failure authorizes another deployment.
+_Avoid_: pending verification list
 
 **Developer Check**:
 One declared automated check of the repository, such as the sandbox Python suite or the Factory Dashboard build, run by `pnpm check`. Each check is in the **regular** tier (inexpensive logic, contract checks and typechecks) or the **on-demand** tier (Docker services, builds, fresh installs and native journeys). By default `pnpm check` selects the checks and test files the branch's changes reach, widening uncertain impact instead of skipping; `pnpm check --all` runs every check once. Its result is passed, failed, incomplete (a declared prerequisite is missing or a test was skipped) or covered (another selected check confirmed in this run that it runs its tests).
