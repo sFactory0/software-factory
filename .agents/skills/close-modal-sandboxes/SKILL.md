@@ -12,6 +12,7 @@ Safely inspect, filter, and terminate running Modal sandboxes without stopping o
 - **Sandbox vs App separation**: Always terminate individual `modal.Sandbox` instances (`sb.terminate()`). Never run `modal app stop`, which would kill the parent deployed application.
 - **Identity resolution**: Modal sandboxes are identified either by Modal Sandbox ID (`sb-...`) or remote-control instance name (e.g., `software-factory-286b1142`). The instance name lives inside the container at `/tmp/agy-remote-control.log` or in sandbox tags.
 - **Safety**: When closing all sandboxes except a whitelist, always verify the active list before terminating.
+- **Creator boundary**: An agent never closes a sandbox its own run did not launch ([ADR 0238](../../../docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). For any other sandbox, the agent declines and gives the operator the command below to run.
 
 ---
 
