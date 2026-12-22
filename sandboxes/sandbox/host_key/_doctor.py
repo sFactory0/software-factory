@@ -3,7 +3,7 @@
 Each line is a name and a state, never a value. The map in ``sandbox.credentials_map`` is the single list of
 credentials; AGENTS.md renders the same table, and a drift test keeps the two and ``.env.example`` aligned.
 The admin token gets one cheap authenticated read-only call (``list_projects``), so ``accepted`` / ``rejected`` /
-``unreachable`` is real, not just "present".
+``unreachable`` is real, not just "present". ``build_report`` is the structured form the CLI text is rendered from; the Factory Backend's credential health panel reads the same form (ADR 0227).
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 import os
 import sys
 from typing import Any
@@ -80,51 +81,44 @@ def _dotenv_visible(dotenv: Mapping[str, str]) -> Iterator[None]:
             os.environ.pop(key, None)
 
 
-def _token_state(
-    timeout: float, client: httpx.Client | None, call: Callable[..., Any] | None
-) -> tuple[str, str]:
-    from sandbox.db_host_client import (
-        ResourcePlaneAuthError,
-        call_mcp_tool,
-        resolve_db_host_config,
-    )
+SAVED_NOTE = "saved in Factory Settings > Connections"
+_ORIGINS = {"environment": "environment", ".env": "dotenv"}
+_PROBE_VALUES = {
+    "accepted": "accepted",
+    "rejected": "rejected",
+    "unreachable": "unreachable",
+    "not checked": "not-checked",
+}
+SavedFor = Callable[[tuple[str, ...]], str | None]
 
-    try:
-        config = resolve_db_host_config()
-    except ValueError as exc:
-        return "not checked", str(exc)
-    try:
-        (call or call_mcp_tool)(
-            config.base_url,
-            config.admin_token,
-            "list_projects",
-            {},
-            timeout=timeout,
-            client=client,
-        )
-    except ResourcePlaneAuthError as exc:
-        return "rejected", str(exc)
-    except httpx.HTTPStatusError as exc:
-        code = exc.response.status_code
-        if code == 403:
-            return (
-                "rejected",
-                f"{config.base_url} answered HTTP 403 Forbidden to the admin token.",
-            )
-        return "unreachable", f"{config.base_url} answered HTTP {code}."
-    except (httpx.TransportError, OSError) as exc:
-        return "unreachable", f"cannot reach {config.base_url} ({type(exc).__name__})."
-    except RuntimeError:
-        return (
-            "accepted",
-            "",
-        )  # the server authenticated the call and then refused the tool: the token itself is fine
-    except ValueError:
-        return (
-            "unreachable",
-            f"{config.base_url} gave an answer that is not a Resource Plane response.",
-        )
-    return "accepted", ""
+
+@dataclass(frozen=True)
+class Row:
+    """One report line: a credential (``label``), or an explanation under the credential above it (no label)."""
+
+    group: str
+    label: str
+    state: str  # what the CLI prints, for example "set", "unset", "set, accepted" or "pinned"
+    note: str = ""
+    ok: bool = True
+    base: str = ""  # the structured state: set, unset, pinned, unpinned or unknown
+    origin: str | None = None  # a set value's source: saved, environment, dotenv, dashboard, default or derived
+    probe: str | None = None  # the admin token's check: not-run, accepted, rejected, unreachable or not-checked
+
+
+@dataclass(frozen=True)
+class Report:
+    rows: tuple[Row, ...]
+
+    @property
+    def problems(self) -> int:
+        return sum(1 for row in self.rows if not row.ok)
+
+
+def _base(state: str) -> str:
+    if state.startswith("set"):
+        return "set"
+    return "unset" if state.startswith("unset") else state
 
 
 def _host_key_line(
@@ -151,13 +145,16 @@ def _host_key_line(
 
 
 def _presence(
-    credential: Credential, dotenv: Mapping[str, str]
-) -> tuple[str, str, bool]:
+    credential: Credential, dotenv: Mapping[str, str], saved_for: SavedFor | None
+) -> tuple[str, str, bool, str | None]:
+    saved = saved_for(credential.names) if saved_for and credential.names else None
+    if saved:
+        return "set", SAVED_NOTE, True, "saved"
     found = _find(credential.names, dotenv) if credential.names else None
     if found:
         name, where = found
         if where == "environment" and credential_sources().get(name) == "dashboard":
-            return "set", "delivered by the Factory Dashboard from saved settings", True
+            return "set", "delivered by the Factory Dashboard from saved settings", True, "dashboard"
         note = (
             f"read from {name}, a fallback name, in the {where}"
             if name != credential.names[0]
@@ -165,17 +162,22 @@ def _presence(
         )
         if not note and where == ".env":
             note = "read from the .env"
-        return "set", note, True
+        return "set", note, True, _ORIGINS[where]
     if credential.default:
         return (
             "set",
             f"default {credential.default}",
             not credential.problem_when_missing,
+            "default",
         )
-    return "unset", credential.note, not credential.problem_when_missing
+    return "unset", credential.note, not credential.problem_when_missing, None
 
 
-def _domain_line(dotenv: Mapping[str, str]) -> tuple[str, str, bool]:
+def _domain_line(
+    dotenv: Mapping[str, str], saved_for: SavedFor | None
+) -> tuple[str, str, bool, str | None]:
+    if saved_for and saved_for(DOMAIN_NAMES):
+        return "set", SAVED_NOTE, True, "saved"
     found = _find(DOMAIN_NAMES, dotenv)
     if found:
         name, where = found
@@ -186,10 +188,20 @@ def _domain_line(dotenv: Mapping[str, str]) -> tuple[str, str, bool]:
         )
         if not note and where == ".env":
             note = "read from the .env"
-        return "set", note, True
+        return "set", note, True, _ORIGINS[where]
     if _find(("APPS_BASE_DOMAIN",), dotenv):
-        return "set", "derived from APPS_BASE_DOMAIN", True
-    return "unset", "", False
+        return "set", "derived from APPS_BASE_DOMAIN", True, "derived"
+    return "unset", "", False, None
+
+
+@dataclass(frozen=True)
+class _Token:
+    state: str
+    note: str
+    ok: bool
+    origin: str | None
+    probe: str
+    detail: str = ""
 
 
 def _token_line(
@@ -197,45 +209,49 @@ def _token_line(
     timeout: float,
     client: httpx.Client | None,
     call: Callable[..., Any] | None,
-) -> tuple[str, str, bool, str]:
-    found = _find(TOKEN_NAMES, dotenv)
-    if not found:
-        return "unset", "not checked", False, ""
-    name, where = found
-    with _dotenv_visible(dotenv):
-        state, detail = _token_state(timeout, client, call)
-    if where == "environment" and credential_sources().get(name) == "dashboard":
-        origin = "delivered by the Factory Dashboard from the saved Resource Plane connection"
+    saved_for: SavedFor | None,
+    probe: bool,
+) -> _Token:
+    from sandbox.host_config._admin_token_probe import probe_admin_token
+
+    saved = saved_for(TOKEN_NAMES) if saved_for else None
+    found = None if saved else _find(TOKEN_NAMES, dotenv)
+    if not saved and not found:
+        return _Token("unset", "not checked", False, None, "not-checked")
+    if saved:
+        origin, note = "saved", SAVED_NOTE
     else:
-        origin = (
-            f"read from {name}, a fallback name, in the {where}"
-            if name != TOKEN_NAMES[0]
-            else f"read from the {where}"
-        )
-    return f"set, {state}", origin, state == "accepted", detail
+        name, where = found
+        if where == "environment" and credential_sources().get(name) == "dashboard":
+            origin = "dashboard"
+            note = "delivered by the Factory Dashboard from the saved Resource Plane connection"
+        else:
+            origin = _ORIGINS[where]
+            note = (
+                f"read from {name}, a fallback name, in the {where}"
+                if name != TOKEN_NAMES[0]
+                else f"read from the {where}"
+            )
+    if not probe:
+        return _Token("set", note, True, origin, "not-run")
+    with _dotenv_visible(dotenv):
+        verdict, detail = probe_admin_token(timeout, client, call)
+    return _Token(
+        f"set, {verdict}", note, verdict == "accepted", origin, _PROBE_VALUES[verdict], detail
+    )
 
 
-def run_credentials(
-    args: argparse.Namespace,
+def build_report(
+    timeout: float,
     *,
-    dotenv: Mapping[str, str] | None = None,
+    dotenv: Mapping[str, str],
     client: httpx.Client | None = None,
     call: Callable[..., Any] | None = None,
     status_fn: Callable[[str, int], PinStatus] = pin_status,
-) -> int:
-    if dotenv is None:
-        root = resolve_factory_root()
-        dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
-    problems = 0
-    rows: list[tuple[str, str, str, str]] = []
-
-    def row(
-        group: str, label: str, state: str, note: str = "", *, ok: bool = True
-    ) -> None:
-        nonlocal problems
-        problems += 0 if ok else 1
-        rows.append((group, label, state, note))
-
+    saved_for: SavedFor | None = None,
+    probe: bool = True,
+) -> Report:
+    """Every credential of the map with its state. Reads the environment and ``dotenv``; calls the Resource Plane only when ``probe``."""
     try:
         port = int(
             host_ssh.read_sources(host_ssh.PORT, environ=os.environ, dotenv=dotenv)
@@ -247,43 +263,88 @@ def run_credentials(
         host_ssh.read_sources(host_ssh.HOST, environ=os.environ, dotenv=dotenv)
         or None
     )
-
+    rows: list[Row] = []
     for credential in CREDENTIALS:
         if credential.check == "host-key":
             state, note = _host_key_line(host, port, status_fn)
-            row(credential.group, credential.label, state, note, ok=state == "pinned")
+            rows.append(Row(credential.group, credential.label, state, note, state == "pinned", state))
         elif credential.check == "domain":
-            state, note, ok = _domain_line(dotenv)
-            row(credential.group, credential.label, state, note, ok=ok)
+            state, note, ok, origin = _domain_line(dotenv, saved_for)
+            rows.append(Row(credential.group, credential.label, state, note, ok, _base(state), origin))
         elif credential.check == "admin-token":
-            state, note, ok, detail = _token_line(dotenv, args.timeout, client, call)
-            row(credential.group, credential.label, state, note, ok=ok)
-            if detail:
-                rows.append((credential.group, "", "", detail))
+            token = _token_line(dotenv, timeout, client, call, saved_for, probe)
+            rows.append(
+                Row(
+                    credential.group,
+                    credential.label,
+                    token.state,
+                    token.note,
+                    token.ok,
+                    _base(token.state),
+                    token.origin,
+                    token.probe,
+                )
+            )
+            if token.detail:
+                rows.append(Row(credential.group, "", "", token.detail))
         else:
-            state, note, ok = _presence(credential, dotenv)
-            row(credential.group, credential.label, state, note, ok=ok)
+            state, note, ok, origin = _presence(credential, dotenv, saved_for)
+            rows.append(Row(credential.group, credential.label, state, note, ok, _base(state), origin))
+    return Report(tuple(rows))
 
-    print(
-        "Credentials for the Factory Host and the Resource Plane (values are never shown):"
-    )
-    width = max((len(label) for _, label, _, _ in rows), default=0)
+
+def format_report(report: Report) -> str:
+    """The CLI text: the lines ``doctor credentials`` has always printed."""
+    lines = ["Credentials for the Factory Host and the Resource Plane (values are never shown):"]
+    width = max((len(row.label) for row in report.rows), default=0)
     group = None
-    for row_group, label, state, note in rows:
-        if row_group != group:
-            print(f"\n  {row_group}:")
-            group = row_group
-        if label:
-            print(f"    {label:<{width}}  {state}" + (f"  ({note})" if note else ""))
+    for row in report.rows:
+        if row.group != group:
+            lines.append(f"\n  {row.group}:")
+            group = row.group
+        if row.label:
+            lines.append(f"    {row.label:<{width}}  {row.state}" + (f"  ({row.note})" if row.note else ""))
         else:
-            print(f"      {note}")
-    if any(state.startswith("unset") for _, _, state, _ in rows):
-        print(
-            "Only the process environment and the factory-root .env are read. On a Factory Host, or if the value is "
-            "kept in a saved Connection, it can be set there and still show as unset here."
+            lines.append(f"      {row.note}")
+    if any(row.state.startswith("unset") for row in report.rows):
+        lines.append(
+            "Only the process environment and the factory-root .env are read. On a Factory Host, or if the value is kept in a saved Connection, it can be set there and still show as unset here."
         )
-    print("All good." if not problems else f"{problems} item(s) need attention.")
-    return 0 if not problems else 1
+    lines.append("All good." if not report.problems else f"{report.problems} item(s) need attention.")
+    return "\n".join(lines)
+
+
+def _host_config_lookup() -> SavedFor | None:
+    """Inside a Factory Backend process the saved Host Configuration answers presence; a host shell reads only the environment."""
+    from sandbox.host_config import HostConfig, on_factory_host
+
+    if not on_factory_host():
+        return None
+    return HostConfig().saved_for
+
+
+def run_credentials(
+    args: argparse.Namespace,
+    *,
+    dotenv: Mapping[str, str] | None = None,
+    client: httpx.Client | None = None,
+    call: Callable[..., Any] | None = None,
+    status_fn: Callable[[str, int], PinStatus] = pin_status,
+    saved_for: SavedFor | None = None,
+) -> int:
+    if dotenv is None:
+        root = resolve_factory_root()
+        dotenv = parse_env_file(root / ".env") if (root / ".env").is_file() else {}
+    report = build_report(
+        args.timeout,
+        dotenv=dotenv,
+        client=client,
+        call=call,
+        status_fn=status_fn,
+        saved_for=saved_for or _host_config_lookup(),
+    )
+    print(format_report(report))
+    return 0 if not report.problems else 1
 
 
 def main(argv: list[str], **deps: Any) -> int:

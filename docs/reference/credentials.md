@@ -4,6 +4,8 @@ This page names each credential the factory reads, the surface that owns it, and
 
 The Factory Host's SSH settings use the `FACTORY_HOST_SSH_*` names. The old `RESOURCE_PLANE_SSH_*` names and `DEPLOYMENT_HOST_SSH_*` overrides remain accepted as compatibility aliases during migration. Read the map below before guessing a name, then run `modal-sandbox doctor credentials` to see each name and its `set`/`unset` state (never a value). Credentials whose location says Host Configuration live in the Factory Host's `factory.db`; outside a Factory Host the process environment and factory-root `.env` are the fallback.
 
+Factory Settings > Connections also shows a **Credential health** card for these names (ADR 0227). It lists each name as set, unset, or saved, with where a set value came from. Its **Refresh** button is the only action that contacts the Resource Plane, and it checks the admin token with one read-only call. The card shows no value, no masked hint, and no line of the host `.env`, and no browser action reads a secret from that file.
+
 ## Credential map
 
 <!-- generated:factory-host-credentials - edit the registry, then run python -m sandbox.docgen -->

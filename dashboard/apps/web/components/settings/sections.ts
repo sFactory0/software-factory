@@ -161,6 +161,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     description: "Credentials the factory uses for external services. They are never shown again after saving.",
     entries: [
       {
+        id: "settings-credential-health",
+        label: "Credential health",
+        description: "Read-only status for each credential name, and a Refresh that checks the Resource Plane admin token once.",
+        keywords: ["credential", "health", "status", "saved", "set", "unset", "refresh", "admin token", "check"],
+      },
+      {
         id: "settings-vercel",
         label: "Vercel hosting",
         description: "Sign in to Vercel and choose the team used for on-request Factory Project deployments.",
@@ -436,6 +442,7 @@ const HASH_TO_SECTION: Record<string, SettingsSectionId> = {
   "settings-factory-host": "connections",
   "settings-staging-key": "connections",
   "settings-resource-plane": "connections",
+  "settings-credential-health": "connections",
   "settings-model-fallback": "model-fallback",
   "settings-quota-refresher": "quota-refresher",
   "settings-deployment": "deployment",

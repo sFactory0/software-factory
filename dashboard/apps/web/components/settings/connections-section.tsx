@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CloudflareTunnelCard } from "@/components/settings/cloudflare-tunnel-card";
 import { ConfigStoreCard } from "@/components/settings/config-store-card";
+import { CredentialHealthCard } from "@/components/settings/credential-health-card";
 import { DockerConnectionCard } from "@/components/settings/docker-connection-card";
 import { FactoryHostCard } from "@/components/settings/factory-host-card";
 import { GitHubAccessCard } from "@/components/settings/github-access-card";
@@ -26,6 +27,7 @@ export function ConnectionsSection() {
       groupLabel="Integrations"
       description="Credentials the factory uses for external services, such as Vercel hosting, Modal Profiles, the GitHub Organization Connection, the Factory Host connection, the Cloudflare tunnel, the configuration store, the Staging Key, and the Resource Plane. They are never shown again after saving."
     >
+      <CredentialHealthCard />
       <VercelCard />
       <OpenCodeConnectionsCard />
       <DockerConnectionCard />
