@@ -236,18 +236,9 @@ def run_launch_pipeline(
         flusher.flush()
         chat_url = build_direct_chat_url(t3_url, environment_id, thread_id)
 
-        fallback_error = None
-        if app.fallback_sequence:
-            from sandbox.model_fallback._service import start_for_launch
-            enrolled = app.model_copy(update={"thread_id": thread_id, "sandbox_id": sandbox_id})
-            try:
-                start_for_launch(deps.store, sb, enrolled, deps.store.get_sandbox_features(sandbox_id))
-            except Exception:
-                fallback_error = "Recovery runtime could not be installed; apply Automatic fallback to retry"
         return deps.store.complete_launch_request(
             app.app_id, request_id,
             updates={
-                "fallback_error": fallback_error,
                 "workspace_ready": True, "provider_instance_id": instance_id, "model": chosen_model,
                 "sandbox_id": sandbox_id, "sandbox_name": launch_resp.sandbox_name,
                 "environment_id": environment_id, "project_id": project_id, "thread_id": thread_id,
