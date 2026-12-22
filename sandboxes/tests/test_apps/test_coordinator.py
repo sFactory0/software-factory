@@ -437,31 +437,17 @@ class TestLaunchCoordinator(unittest.TestCase):
             with self.assertRaises(AppNotFoundError):
                 coord.open_factory_app("missing-id")
 
-    def test_delete_and_relaunch_factory_app(self):
+    def test_relaunch_factory_app_terminates_nothing(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))
-            app = FactoryAppRecord(
-                app_id="app_del",
-                slug="del-app",
-                title="Del App",
-                prompt="Original prompt",
-                status="ready",
-                sandbox_id="sb-del-1",
-            )
-            store.save_app(app)
 
-            live_sb = _FakeSandbox("sb-del-1", running=True)
-            mock_terminate = MagicMock(return_value={"id": "sb-del-1", "status": "terminated"})
+            live_sb = _FakeSandbox("sb-live-1", running=True)
+            mock_terminate = MagicMock(return_value={"id": "sb-live-1", "status": "terminated"})
             coord = LaunchCoordinator(
                 store=store,
                 sandbox_from_id_fn=MagicMock(return_value=live_sb),
                 terminate_fn=mock_terminate,
             )
-
-            deleted = coord.delete_factory_app("app_del")
-            self.assertTrue(deleted)
-            mock_terminate.assert_not_called()
-            self.assertIsNone(store.get_app("app_del"))
 
             stopped_app = FactoryAppRecord(
                 app_id="app_rel",
@@ -478,3 +464,4 @@ class TestLaunchCoordinator(unittest.TestCase):
             self.assertEqual(relaunched_app.status, "provisioning")
             self.assertIsNone(relaunched_app.sandbox_id)
             self.assertEqual(dispatched, [relaunch_req.request_id])
+            mock_terminate.assert_not_called()

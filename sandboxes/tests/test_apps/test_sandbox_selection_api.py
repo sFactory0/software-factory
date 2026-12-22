@@ -6,7 +6,7 @@ import base64
 from datetime import datetime, timedelta, timezone
 import os
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -106,17 +106,6 @@ class TestChoosingASandbox(_ApiCase):
         app, _ = self._create()
 
         self.assertIsNone(self.store.get_app(app.app_id).requested_sandbox_id)
-
-    def test_deleting_a_workspace_ignores_a_request_to_terminate_its_sandbox(self):
-        self.store.save_app(FactoryAppRecord(app_id="app_1", slug="a", title="a", prompt="p", status="ready", sandbox_id="sb-ext"))
-        terminate = MagicMock()
-        coordinator = LaunchCoordinator(
-            store=self.store, env={}, terminate_fn=terminate, sandbox_from_id_fn=lambda sid, **_kw: self.sandboxes[sid]
-        )
-
-        self.assertTrue(coordinator.delete_factory_app("app_1"))
-
-        terminate.assert_not_called()
 
 
 class TestSandboxListingCarriesFeatures(_ApiCase):

@@ -7,7 +7,6 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 export interface Mutations {
   /** Open the workspace's T3 chat in a new tab, minting its pairing token only now. */
   openFactoryApp(app: Pick<FactoryAppView, "app_id">): Promise<void>;
-  deleteFactoryApp(app: FactoryAppView): Promise<void>;
   terminateSandbox(sandbox: SandboxSummary): Promise<void>;
   deleteSnapshotRecord(snapshot: SnapshotSummary): Promise<void>;
   recordPairUrl(sandboxId: string, url: string): void;
@@ -47,27 +46,6 @@ export function createMutations(
     } catch (err) {
       tab.close();
       notify(`Could not open T3 chat: ${message(err)}`, "error");
-    }
-  }
-
-  async function deleteFactoryApp(app: FactoryAppView) {
-    const accepted = await confirm({
-      title: "Delete Factory App",
-      message:
-        app.runtime_status === "running"
-          ? `Delete "${app.title}"? Its T3 thread is settled, not deleted. The repository, its worktree and every other thread stay in the sandbox, which keeps running.`
-          : `Delete "${app.title}" from Factory Apps?`,
-      confirmLabel: "Delete",
-      destructive: true,
-    });
-    if (!accepted) return;
-    try {
-      const res = await fetch(`/api/apps/${encodeURIComponent(app.app_id)}`, { method: "DELETE" });
-      if (!res.ok) throw new Error((await extractApiError(res)).message);
-      notify(`Deleted "${app.title}".`);
-      await reload({ silent: false });
-    } catch (err) {
-      notify(`Delete failed: ${message(err)}`, "error");
     }
   }
 
@@ -118,7 +96,6 @@ export function createMutations(
 
   return {
     openFactoryApp,
-    deleteFactoryApp,
     terminateSandbox,
     deleteSnapshotRecord,
     recordPairUrl: (sandboxId, url) =>
