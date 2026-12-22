@@ -15,6 +15,8 @@ Reserve consequential product, public-contract, or architecture choices for the 
 
 Missing credentials, authorization, infrastructure, or required live evidence remain non-decision blockers. This authority changes neither task scope nor operational safety, checks, review and merge gates, live-verification thresholds, attempt limits, budgets, or role permissions. `create-pending-work` still only triages and writes issues; `complete-pending-work` implements agent-settled work, including reasonable discoveries during writing or repair, in the same invocation under its existing limits. When a run discovers a reserved decision or external prerequisite in a selected work item, independently safe settled slices still proceed and dependent work waits; no implementation or merge may assume missing approval. A work item already known to need one stays `blocked` until `create-pending-work` clears it.
 
+Terminating a sandbox the run did not launch is an irreversible action beyond existing authorization, so it is reserved to the operator. An agent terminates only the sandboxes its own run launched and reports any other sandbox instead of closing it ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)).
+
 ## Selection
 
 `count` is a hard limit on the newest work items (PRs and issues), never a count of qualifying work. Build one list of open non-draft PRs targeting `main` and open issues, ordered newest `createdAt` first with no group priority, then filter by label and take the first `count`:

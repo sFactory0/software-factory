@@ -14,32 +14,31 @@ def _custom_builder_catalog() -> list[dict]:
     return catalog
 
 
-def test_custom_builder_default_flows_into_coordinator_and_fallback(tmp_path):
+def test_custom_builder_default_flows_into_coordinator(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     catalog = _custom_builder_catalog()
-    fallback = {
-        "enabled": True,
-        "rules": [{
-            "provider": "antigravity",
-            "model": "claude-sonnet-4-6",
-            "sequence": [{
-                "provider": "codex",
-                "instance_id": "codex",
-                "model": "gpt-6-luna",
-            }],
-        }],
-    }
     models = store.get_agent_config()[0]["models"]
-    store.save_agent_config({
-        "models": {**models, "builder": catalog},
-        "fallback": fallback,
-    })
+    store.save_agent_config({"models": {**models, "builder": catalog}})
 
     payload = CreateAppPayload.model_validate({"prompt": "Build a tracker"})
     app, _ = LaunchCoordinator(store=store, env={}).create_and_dispatch(payload)
 
     assert (app.provider, app.model, app.thought_level) == ("antigravity", "claude-sonnet-4-6", "high")
-    assert [choice.model for choice in app.fallback_sequence] == ["gpt-6-luna"]
+
+
+def test_builder_launch_records_no_fallback_sequence(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    payload = CreateAppPayload.model_validate({
+        "prompt": "Build a tracker",
+        "fallback": {"mode": "custom", "sequence": [
+            {"provider": "codex", "instance_id": "codex", "model": "gpt-6-luna"},
+        ]},
+    })
+
+    app, _ = LaunchCoordinator(store=store, env={}).create_and_dispatch(payload)
+
+    assert app.fallback_sequence == []
+    assert store.get_app(app.app_id).fallback_sequence == []
 
 
 def test_build_record_uses_first_catalog_row_when_no_default_is_marked():

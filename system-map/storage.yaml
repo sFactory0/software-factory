@@ -114,7 +114,7 @@ entries:
     docs:
       - "docs/guides/control-plane.md"
       - "docs/architecture/overview.md"
-    adrs: ["0093", "0095", "0115", "0211"]
+    adrs: ["0093", "0095", "0115", "0211", "0239"]
     terms: ["Raw Note", "Scratchpad", "Factory Config Store"]
     related: ["store-factory-config", "store-central-config", "store-factory-state-db"]
 
@@ -247,7 +247,7 @@ entries:
     docs:
       - "docs/guides/cli.md"
       - "docs/architecture/snapshots.md"
-    adrs: ["0044", "0075", "0152", "0156", "0168", "0169", "0172", "0225", "0226"]
+    adrs: ["0044", "0075", "0152", "0156", "0168", "0169", "0172", "0225", "0226", "0239"]
     terms: ["T3 Code Server"]
     related: ["store-t3-usage-host"]
 
