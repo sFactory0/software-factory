@@ -308,11 +308,9 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `GET` | `/api/internal/maintenance/status` | Basic | Return durable SQLite maintenance gate owner and in-process active ticket counts |
 | `POST` | `/api/internal/maintenance/open` | Basic | Release Factory Backend maintenance gate held by the given owner |
 | `GET` | `/api/apps` | Basic | List Builder Workspaces enriched with sandbox state and snapshots |
-| `POST` | `/api/apps` | Basic | Create a Builder Workspace and spawn a durable Launch Request; optional `sandbox_id` selects the hosting sandbox (absent launches a new one) and a sandbox that is unknown, stopped, or lacks the selected features is rejected with 409 |
 | `GET` | `/api/apps/{app_id}` | Basic | Get one Builder Workspace enriched with live sandbox state |
 | `POST` | `/api/apps/{app_id}/open` | Basic | Reconnect to a running Builder Workspace with a fresh pairing token and T3 chat handoff URL (the only place a token is minted) |
 | `POST` | `/api/apps/{app_id}/relaunch` | Basic | Spawn a Launch Request (`?resume=true` resumes from failed step when sandbox is alive) |
-| `DELETE` | `/api/apps/{app_id}` | Basic | Remove a Builder Workspace: stop its processes and settle its T3 thread. The repository, worktree, scratch directory and T3 Projects are never deleted, and its sandbox keeps running |
 | `GET` | `/api/launches/{request_id}` | Basic | Poll Launch Request progress and logs |
 | `GET` | `/api/sandbox-commits` | Basic | Read the saved per-section Factory commit status for Sandboxes and Snapshots (`sandboxes` and `snapshots`); never contacts GitHub |
 | `POST` | `/api/sandbox-commits/refresh` | Basic | Body `{section, revisions}`. Fetch one Latest Main Commit and compare each distinct Factory creation hash once for that section; a failed refresh keeps the previous counts and reports the error |
@@ -364,13 +362,6 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Builder 
 | `POST` | `/api/docs/deploy/{deploy_id}/refresh` | Basic | Queue one explicit kind-scoped Refresh deployment status continuation for a waiting Factory Docs job (`{action: build|deployment}`) |
 | `POST` | `/launch` | Basic | Launch a sandbox from `core.LaunchRequest` configuration |
 | `POST` | `/snapshot` | Basic | Headless snapshot capture |
-| `GET` | `/api/model-fallback` | Basic | Read saved Model Fallback defaults; active enrollments retain their own sequence |
-| `PUT` | `/api/model-fallback` | Basic | Save ordered fallback defaults per starting Provider/model |
-| `GET` | `/api/sandboxes/{sandbox_id}/t3-threads` | Basic | List eligible top-level conversations and actual sandbox Provider/model choices |
-| `POST` | `/api/sandboxes/{sandbox_id}/t3-threads/{thread_id}` | Basic | Register an existing conversation as a Factory App with its selected fallback setting, without a Launch Request or task prompt |
-| `GET` | `/api/apps/{app_id}/fallback` | Basic | Read live conversation state, saved sequence, recovery status and history |
-| `PUT` | `/api/apps/{app_id}/fallback` | Basic | Explicitly apply a fallback setting to this conversation; install the runtime in its existing sandbox |
-| `DELETE` | `/api/apps/{app_id}/fallback` | Basic | Pause Factory recovery without interrupting accepted agent work |
 | `GET` | `/api/quotas` | Basic | Cached numeric provider quotas, the Quota Refresher `policy`, last and next scheduled run times, active run and history |
 | `POST` | `/api/quotas/refresh` | Basic | Dispatch a cron, manual or check-only quota run; a cron tick before the Ping Interval has elapsed returns `skipped: not_due` and creates no run |
 | `PUT` | `/api/quotas/policy` | Basic | Replace the Quota Refresher settings (Ping Settings, Ping Interval, No-ping Period) and log the change |

@@ -6,8 +6,8 @@ from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING, Any, Callable, Literal
 
-from sandbox.model_fallback import _runtime
 from ._models import FactoryAppRecord
+from ._retire_fallback import fallback_state, read_threads
 from ._thread_rpc import settle_thread
 from ._workspace import exec_in_sandbox
 
@@ -176,7 +176,7 @@ def _settle_sandbox(sb: Any, sandbox_id: str, apps: list[FactoryAppRecord]) -> d
     if not paused:
         return results
     try:
-        threads = {thread["id"]: thread for thread in _runtime.inspect(sb)["threads"]}
+        threads = {thread["id"]: thread for thread in read_threads(sb)}
     except Exception as exc:
         for app, fallback in paused:
             results[app.app_id] = BuilderSettlement(
@@ -199,12 +199,12 @@ def _settle_sandbox(sb: Any, sandbox_id: str, apps: list[FactoryAppRecord]) -> d
 
 def _pause_enrolled_fallback(sb: Any, sandbox_id: str, thread_id: str) -> FallbackState:
     """Pauses the worker's enrollment for one thread. An enrollment that is already paused is left untouched."""
-    current = _runtime.state(sb, sandbox_id, thread_id)
+    current = fallback_state(sb, sandbox_id, thread_id)
     if current is None:
         return "no enrollment"
     if not current.get("enabled"):
         return "already paused"
-    confirmed = _runtime.state(sb, sandbox_id, thread_id, pause=True)
+    confirmed = fallback_state(sb, sandbox_id, thread_id, pause=True)
     if not confirmed or confirmed.get("enabled"):
         raise RuntimeError("the worker did not confirm the pause")
     return "paused"

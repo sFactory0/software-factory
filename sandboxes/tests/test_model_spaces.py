@@ -1,42 +1,13 @@
 """Characterize the model spaces that deliberately do not share ``t3.models``.
 
-Automation and Issue selections choose a Provider/model/Sign-in from the
-Orchestration Spec. Two neighbours look similar but are different spaces, so
-they stay on their own contracts rather than being forced through that rule.
+The Writing Model catalog is its own space: its harness provider and thought
+levels differ from the T3 catalog, so it stays on its own contract.
 """
 
 from __future__ import annotations
 
 from sandbox.apps import FactoryStateStore
-from sandbox.model_fallback import Choice, Policy
-from sandbox.model_fallback._models import Rule
 from sandbox.writing_model._catalog import writing_model_options
-
-
-def test_model_fallback_choice_names_a_runtime_instance_not_a_sign_in():
-    choice = Choice(
-        provider="codex",
-        instance_id="runtime-instance-id",
-        model="not-in-the-t3-catalog",
-        options={"reasoningEffort": "not-a-t3-option"},
-    )
-    policy = Policy(
-        enabled=True,
-        rules=[
-            Rule(
-                provider="codex",
-                model="not-in-the-t3-catalog",
-                sequence=[choice],
-            )
-        ],
-    )
-
-    assert choice.selection() == {
-        "instanceId": "runtime-instance-id",
-        "model": "not-in-the-t3-catalog",
-        "options": {"reasoningEffort": "not-a-t3-option"},
-    }
-    assert policy.rules[0].sequence == [choice]
 
 
 def test_writing_model_is_selected_by_writing_catalog_id_and_provider(tmp_path):

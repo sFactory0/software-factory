@@ -413,15 +413,6 @@ entries:
     adrs: ["0104", "0127", "0131"]
     terms: ["Quota Refresher", "Scheduled Refresher Run", "Ping Interval"]
 
-  - id: model-fallback-worker
-    name: Model Fallback worker
-    kind: sandbox-entrypoint
-    summary: "Restartable supervisor process that the Factory Backend starts inside each enrolled Development Sandbox to continue a Model Fallback conversation."
-    code: ["sandboxes/shared/model_fallback/worker.py", "sandboxes/sandbox/model_fallback/_runtime.py"]
-    docs: ["docs/guides/model-fallback.md"]
-    adrs: ["0146", "0239"]
-    terms: ["Model Fallback", "Fallback Enrollment", "Fallback Sequence"]
-
   # Sandbox processes
   - id: sandbox-startup
     name: Development Sandbox startup

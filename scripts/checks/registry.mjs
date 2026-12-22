@@ -358,7 +358,7 @@ export function developerChecks(repoRoot) {
         "sandboxes/sandbox/_t3_snapshot.py",
         "sandboxes/tests/test_t3",
         "sandboxes/tests/test_sandbox/test_t3",
-        "sandboxes/tests/test_model_fallback_t3_protocol.py",
+        "sandboxes/tests/test_apps/test_settling_native_t3.py",
         "sandboxes/tests/test_device_signins_native.py",
       ],
       sandboxGroup,

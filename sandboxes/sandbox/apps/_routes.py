@@ -14,9 +14,7 @@ from ._coordinator import (
     LaunchCoordinator,
 )
 from ._github_repos import RepositoryCatalogCache
-from ._hosting import SandboxChoiceError
 from ._models import (
-    CreateAppPayload,
     FactoryAppRecord,
     FactoryAppView,
     LaunchRequestRecord,
@@ -106,22 +104,6 @@ def api_list_apps(
     return get_coordinator().list_apps_with_status(profile=effective_profile)
 
 
-@apps_router.post("/api/apps", status_code=status.HTTP_202_ACCEPTED)
-def api_create_app(payload: CreateAppPayload) -> dict[str, Any]:
-    """Creates a Factory App and spawns a durable Launch Request."""
-    coordinator = get_coordinator()
-    try:
-        app, launch = coordinator.create_and_dispatch(
-            payload,
-            dispatch_fn=lambda req_id: _dispatch_launch(req_id, coordinator),
-        )
-    except SandboxChoiceError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    return _launch_accepted_payload(app, launch)
-
-
 @apps_router.get("/api/apps/{app_id}", response_model=FactoryAppView)
 def api_get_app(app_id: str) -> FactoryAppView:
     """Returns a single Factory App enriched with live runtime status."""
@@ -185,12 +167,3 @@ def api_relaunch_app(
     except AppNotReadyError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _launch_accepted_payload(app, launch)
-
-
-@apps_router.delete("/api/apps/{app_id}")
-def api_delete_app(app_id: str) -> dict[str, Any]:
-    """Removes a Factory App record and cleans up its workspace; the sandbox keeps running."""
-    deleted = get_coordinator().delete_factory_app(app_id)
-    if not deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Factory App '{app_id}' not found")
-    return {"app_id": app_id, "deleted": True}
