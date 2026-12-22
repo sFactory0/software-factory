@@ -37,7 +37,8 @@ landing it.
    prints, or `On-demand tests: none (0s).`
 
 4. **PR.** Push the branch, write the body with the `pr` skill, and run
-   `gh pr create --base main --body-file <path>`. Record the verdict in
+   `gh pr create --base main --label ready-for-agent --body-file <path>`
+   (`blocked` instead when an external prerequisite prevents progress). Record the verdict in
    Evidence and Missing evidence. If an open PR already exists, update it;
    create no replacement.
 

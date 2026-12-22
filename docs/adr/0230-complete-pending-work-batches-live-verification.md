@@ -1,6 +1,6 @@
 # Complete Pending Work Batches Live Verification Into One Rollout
 
-**Status**: Accepted (operator decision, 2026-12-21); implemented in the pending-work instructions. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) for invocation-scoped deployment/status authorization and [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) for handled verification issues. Amended by [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) for checklist-triggered redeployment and rollback. Builds on [ADR 0215](0215-one-click-deploys-the-whole-factory-stack.md), [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md), and [ADR 0222](0222-agent-feedback-api-files-github-issues.md).
+**Status**: Accepted (operator decision, 2026-12-21); implemented in the pending-work instructions. Amends [ADR 0199](0199-manual-external-data-refresh-and-direct-bulk-transfers.md) for invocation-scoped deployment/status authorization and [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) for handled verification issues. Amended by [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) (live tasks are counted only on the selected work items, and agent-runnable live checks stay `ready-for-agent`) and by [ADR 0233](0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) for checklist-triggered redeployment and rollback. Builds on [ADR 0215](0215-one-click-deploys-the-whole-factory-stack.md), [ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md), and [ADR 0222](0222-agent-feedback-api-files-github-issues.md).
 
 ## Context
 
@@ -25,6 +25,13 @@ Complete Pending Work skipped live gates without consuming its item count. Merge
 - A Core Factory Stack Acceptance Checklist failure may redeploy the Core Factory Stack after one repair pass, up to four repair-driven redeployments per run. No Pending Work Verification Batch failure, retest, or backlog count does.
 - Each such redeployment pins the repaired latest `main`, and every task records the revision it actually ran against.
 - A rollback to the Accepted Core Factory Stack Deployment after a release regression is a separate bounded recovery, not a rollout.
+
+## Amendment: selected work items only (ADR 0237)
+
+[ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) amends decisions 1, 8 and 9:
+
+- Count pending tasks only on the selected work items, not every open `needs-live-verification` issue. A larger `count` reaches more tasks.
+- A live check an agent can run leaves its work item `ready-for-agent` with `needs-live-verification` as a tag; a pending retest is `blocked` only when a prerequisite is missing.
 
 The five-task threshold, the batch scope, the repair-pass rules, and the evidence rules otherwise stand.
 

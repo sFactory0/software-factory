@@ -2,7 +2,7 @@
 
 **Status**: Accepted (operator decision, 2026-12-21); implemented in the repository on 2026-12-21. Applies principles 8 and 12 of `VISION.md`. Does not reopen the retired dashboard issue workflows of [ADR 0160](0160-manually-selected-github-issues-drive-automation-runs.md) and [ADR 0164](0164-manually-refreshed-issue-dependency-graph.md); those remain retired under [ADR 0225](0225-retire-automations-and-testing-from-the-core-factory-stack.md).
 
-**Amended by**: [ADR 0230](0230-complete-pending-work-batches-live-verification.md) adds qualifying live verification tasks, their original issues, and matching bug issues to Complete Pending Work's handled scope; issue bodies remain the source of truth.
+**Amended by**: [ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) applies the labels to PRs, makes `ready-for-agent` the exclusive opposite of `blocked` on every open work item, and replaces the repository-wide label sweep with reconciliation of the selected work items. [ADR 0230](0230-complete-pending-work-batches-live-verification.md) adds qualifying live verification tasks, their original issues, and matching bug issues to Complete Pending Work's handled scope; issue bodies remain the source of truth.
 
 ## Context
 
@@ -25,6 +25,10 @@ The pending-work skills use GitHub issues as the durable queue. [`triage-labels.
 4. **The pending-work skills own reconciliation.** On each run, `create-pending-work` reconciles `blocked` and the cause labels for every open issue in the target repository, not only candidates reached before stopping. It derives blocked state from recorded pending blocks, routed origins, live-gate records, native blockers, and required operator actions or checklists; an unclear gate is classified by a read-only child rather than guessed. It applies or clears labels and comments the evidence. `complete-pending-work` applies `blocked` and `needs-decision` when it creates a pending-question issue or confirms a pending block on an open origin, clears resolved labels on items it updates or closes, and handles the verification originals and matching bug issues selected by ADR 0230's qualifying phase. It does not sweep unrelated issues; `create-pending-work` owns the full label reconciliation.
 
 5. **No new automation or state store.** GitHub keeps the labels. No automatic GitHub Actions workflow is added ([ADR 0179](0179-github-workflows-run-only-by-manual-dispatch.md)), no Factory Dashboard surface or Factory state field is added, and no runtime code changes.
+
+## Amendment: PRs, readiness and bounded reconciliation (ADR 0237)
+
+[ADR 0237](0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md) amends decisions 1, 2 and 4: `blocked` and `ready-for-agent` apply to PRs as well as issues; every open work item carries exactly one of them; and `create-pending-work` reconciles labels only on its selected work items instead of every open issue.
 
 ## Rejected alternatives
 
