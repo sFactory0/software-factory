@@ -1,6 +1,6 @@
 # Explicit Conversation Model Fallback
 
-**Status**: Accepted and implemented. Verification uses an isolated T3 server and synthetic quota failures; real subscription exhaustion is not forced.
+**Status**: **Superseded by [ADR 0239](0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md)**. Accepted and implemented. Verification uses an isolated T3 server and synthetic quota failures; real subscription exhaustion is not forced.
 
 Long-running coding conversations can exhaust a provider's quota while the operator is away. Model Fallback continues an explicitly enrolled conversation through operator-configured alternatives, with reusable rules in Factory Settings, enrollment at Builder launch or by registering an existing T3 conversation, and recovery status on Builder Workspace cards.
 
