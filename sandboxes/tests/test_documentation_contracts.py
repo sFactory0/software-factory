@@ -220,12 +220,15 @@ def test_run_project_skill_has_the_sandbox_gates_and_local_environment_rules():
         "FACTORY_REPOSITORY_SANDBOX=1",
         "projects detect",
         "Project Store",
-        "RUN_ORG_APP_LOGIN_",
+        "FACTORY_API_TOKEN",
+        "GET /api/factory-test-user",
+        "local-dev-login --prepare-env",
         "pull-repo-env",
         "report-bug",
     ):
         assert phrase in skill, f"run-project skill lost the rule: {phrase}"
     assert "Central Config Store" not in skill
+    assert "RUN_ORG_APP_LOGIN_" not in skill, "run-project still names the retired login variables (ADR 0234)"
 
 
 def test_current_state_skill_is_read_only_and_never_guesses_a_url():
