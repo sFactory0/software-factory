@@ -75,9 +75,7 @@ def test_empty_and_oversized_prompts_are_rejected_and_the_saved_one_survives(cli
     assert client.get("/api/settings").json()["issue_improvement_prompt"] == "Keep me"
 
 
-def test_the_prompt_and_the_work_on_issues_template_are_saved_independently(client):
-    _put(client, issue_improvement_prompt="Terse", work_on_issues_template="Fix:\n{{issues}}")
-    view = _put(client, issue_improvement_prompt="Verbose").json()
-    assert view["work_on_issues_template"] == "Fix:\n{{issues}}"
-    view = _put(client, work_on_issues_template="Other:\n{{issues}}").json()
-    assert view["issue_improvement_prompt"] == "Verbose"
+def test_a_retired_template_in_a_save_leaves_the_issue_improvement_prompt_alone(client):
+    _put(client, issue_improvement_prompt="Terse")
+    view = _put(client, work_on_issues_template="Fix:\n{{issues}}").json()
+    assert view["issue_improvement_prompt"] == "Terse"

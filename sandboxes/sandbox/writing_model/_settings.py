@@ -10,7 +10,6 @@ from sandbox.agent_config._core import load_default, normalize_legacy_writing_mo
 
 SEED_REPOSITORY = "software-factory"
 _SINGLETON = "factory_settings"
-WORK_ON_ISSUES_MAX_LENGTH = 20_000
 # Smaller than the template cap: the whole Improve request (prompt, draft, answers and repository
 # templates) must fit the Writing Model's 32,000-character input limit.
 ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH = 8_000
@@ -19,9 +18,7 @@ ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH = 8_000
 def _default_writing_entry() -> str:
     return load_default()["writing_model"]["selected"]
 
-_PROMPT_DEFAULTS = load_default()["prompts"]
-DEFAULT_WORK_ON_ISSUES_TEMPLATE = _PROMPT_DEFAULTS["work_on_issues_template"]
-DEFAULT_ISSUE_IMPROVEMENT_PROMPT = _PROMPT_DEFAULTS["issue_improvement_prompt"]
+DEFAULT_ISSUE_IMPROVEMENT_PROMPT = load_default()["prompts"]["issue_improvement_prompt"]
 
 
 class FactorySettings(BaseModel):
@@ -31,7 +28,8 @@ class FactorySettings(BaseModel):
     writing_model: str = Field(default_factory=_default_writing_entry)
     default_repository: str | None = None
     default_repository_set: bool = False
-    # None follows DEFAULT_WORK_ON_ISSUES_TEMPLATE, so improvements to the default reach it.
+    # Retired by ADR 0239 decision 5 and never written. Kept only so a stored record still loads and
+    # settings transfer can read the field until its own retirement slice removes it.
     work_on_issues_template: str | None = None
     # None follows DEFAULT_ISSUE_IMPROVEMENT_PROMPT for the same reason.
     issue_improvement_prompt: str | None = None
@@ -52,10 +50,6 @@ def _normalized(text: str, default: str, name: str, limit: int) -> str | None:
     if len(text) > limit:
         raise ValueError(f"The {name} is longer than {limit} characters")
     return None if text.strip() == default.strip() else text
-
-
-def normalized_work_on_issues_template(text: str) -> str | None:
-    return _normalized(text, DEFAULT_WORK_ON_ISSUES_TEMPLATE, "Work on Issues Template", WORK_ON_ISSUES_MAX_LENGTH)
 
 
 def normalized_issue_improvement_prompt(text: str) -> str | None:
@@ -84,23 +78,19 @@ class FactorySettingsMixin:
 
     def save_factory_settings(
         self, writing_model: str, default_repository: str | None,
-        work_on_issues_template: str | None = None, issue_improvement_prompt: str | None = None,
-        writing_effort: str | None = None,
+        issue_improvement_prompt: str | None = None, writing_effort: str | None = None,
     ) -> FactorySettings:
-        """Replace the record. A None template or prompt means the built-in default."""
+        """Replace the record. A None prompt means the built-in default."""
         current_spec = self.get_agent_config()[0]
         catalog_ids = {entry["id"] for entry in current_spec["models"]["writing"]}
         if writing_model not in catalog_ids:
             raise ValueError(f"Unknown Writing Model '{writing_model}'")
-        if work_on_issues_template is not None:
-            work_on_issues_template = normalized_work_on_issues_template(work_on_issues_template)
         if issue_improvement_prompt is not None:
             issue_improvement_prompt = normalized_issue_improvement_prompt(issue_improvement_prompt)
         stamp = datetime.now(timezone.utc).isoformat()
         record = FactorySettings(
             writing_model=writing_model, default_repository=default_repository or None,
-            default_repository_set=True, work_on_issues_template=work_on_issues_template,
-            issue_improvement_prompt=issue_improvement_prompt, updated_at=stamp,
+            default_repository_set=True, issue_improvement_prompt=issue_improvement_prompt, updated_at=stamp,
         )
         with self._tx() as conn:
             self._db_put_singleton(conn, _SINGLETON, record, updated_at=stamp)
@@ -115,7 +105,6 @@ class FactorySettingsMixin:
         self.save_agent_config({
             "writing_model": {"selected": writing_model, **({"effort": effort} if effort is not None else {})},
             "prompts": {
-                "work_on_issues_template": work_on_issues_template or prompts["work_on_issues_template"],
                 "issue_improvement_prompt": issue_improvement_prompt or prompts["issue_improvement_prompt"],
             },
         })

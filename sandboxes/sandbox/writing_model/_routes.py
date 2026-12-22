@@ -11,8 +11,7 @@ from pydantic import BaseModel, Field
 from sandbox.agent_config._core import resolve_writing_entry
 
 from ._settings import (
-    DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH,
-    WORK_ON_ISSUES_MAX_LENGTH, effective_default_repository,
+    DEFAULT_ISSUE_IMPROVEMENT_PROMPT, ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH, effective_default_repository,
 )
 
 settings_router = APIRouter(prefix="/api/settings", tags=["factory-settings"])
@@ -22,8 +21,6 @@ class SettingsUpdate(BaseModel):
     writing_model: str
     writing_effort: str | None = None
     default_repository: str | None = Field(default=None, max_length=150)
-    # Omitted keeps the saved template, so older clients cannot erase it.
-    work_on_issues_template: str | None = Field(default=None, max_length=WORK_ON_ISSUES_MAX_LENGTH)
     # Omitted keeps the saved Issue Improvement Prompt (ADR 0128).
     issue_improvement_prompt: str | None = Field(default=None, max_length=ISSUE_IMPROVEMENT_PROMPT_MAX_LENGTH)
 
@@ -53,8 +50,6 @@ def _view(store) -> dict:
         "writing_effort": (writing_entry or {}).get("effort") or document["writing_model"].get("effort"),
         "default_repository": effective_default_repository(saved, org),
         "org": org or None,
-        "work_on_issues_template": document["prompts"]["work_on_issues_template"],
-        "work_on_issues_default": DEFAULT_WORK_ON_ISSUES_TEMPLATE,
         "issue_improvement_prompt": document["prompts"]["issue_improvement_prompt"],
         "issue_improvement_default": DEFAULT_ISSUE_IMPROVEMENT_PROMPT,
         "updated_at": saved.updated_at,
@@ -93,12 +88,9 @@ def put_settings(payload: SettingsUpdate):
         raise HTTPException(400, f"Unknown Thinking Effort '{payload.writing_effort}' for '{payload.writing_model}'")
     repository = _validated_repository(store, payload.default_repository, _org())
     current = store.get_agent_config()[0]["prompts"]
-    template = current["work_on_issues_template"] if payload.work_on_issues_template is None else payload.work_on_issues_template
     prompt = current["issue_improvement_prompt"] if payload.issue_improvement_prompt is None else payload.issue_improvement_prompt
     try:
-        store.save_factory_settings(
-            payload.writing_model, repository, template, prompt, writing_effort=payload.writing_effort
-        )
+        store.save_factory_settings(payload.writing_model, repository, prompt, writing_effort=payload.writing_effort)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     return _view(store)

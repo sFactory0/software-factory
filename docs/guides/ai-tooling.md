@@ -129,16 +129,6 @@ Saving changes the defaults used by future launches. **Apply to running sandboxe
 | **Models** (`models`) | `writing.*.options.*.value` | Configured value value. |
 | **Writing Model** (`writing_model`) | `selected` | ID of the selected Writing Model catalog entry. |
 | **Writing Model** (`writing_model`) | `effort` | Thinking effort for the selected Writing Model. |
-| **Fallback** (`fallback`) | `enabled` | Configured enabled value. |
-| **Fallback** (`fallback`) | `rules` | Configured rules value. |
-| **Fallback** (`fallback`) | `rules.*.provider` | Configured provider value. |
-| **Fallback** (`fallback`) | `rules.*.model` | Configured model value. |
-| **Fallback** (`fallback`) | `rules.*.sequence` | Configured sequence value. |
-| **Fallback** (`fallback`) | `rules.*.sequence.*.provider` | Configured provider value. |
-| **Fallback** (`fallback`) | `rules.*.sequence.*.instance_id` | Configured instance id value. |
-| **Fallback** (`fallback`) | `rules.*.sequence.*.model` | Configured model value. |
-| **Fallback** (`fallback`) | `rules.*.sequence.*.options` | Configured options value. |
-| **Prompts** (`prompts`) | `work_on_issues_template` | Work on Issues Template used by the Builder. |
 | **Prompts** (`prompts`) | `issue_improvement_prompt` | Editorial prompt used to improve GitHub issues. |
 | **OpenCode** (`opencode`) | `settings` | Non-secret OpenCode MCP and formatter settings. |
 <!-- /generated:orchestration-sections -->
