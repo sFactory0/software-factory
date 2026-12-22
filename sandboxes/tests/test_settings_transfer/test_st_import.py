@@ -161,15 +161,13 @@ def test_an_unknown_writing_model_is_skipped_and_the_current_one_stays(target, m
     assert target.get_agent_config()[0]["writing_model"]["selected"] == "codex-luna"
 
 
-def test_prompts_follow_the_default_when_null_and_an_invalid_one_is_skipped(target, make_transfer):
-    target.save_factory_settings("codex-luna", None, "Custom template {{issues}}", "Custom prompt")
-    file = document(factory_settings={"writing_model": "codex-luna", "work_on_issues_template": None, "issue_improvement_prompt": "  "})
+def test_prompts_keep_the_current_value_when_an_invalid_one_is_skipped(target, make_transfer):
+    target.save_factory_settings("codex-luna", None, "Custom prompt")
+    file = document(factory_settings={"writing_model": "codex-luna", "work_on_issues_template": "Retired {{issues}}", "issue_improvement_prompt": "  "})
     plan = section(make_transfer(target).apply(file, [ORCHESTRATION]), ORCHESTRATION)
     assert "Prompts" in skipped(plan)
     assert "improvement_prompt" in skipped(plan)["Prompts"]
-    saved = target.get_agent_config()[0]["prompts"]
-    assert saved["work_on_issues_template"] == "Custom template {{issues}}"
-    assert saved["issue_improvement_prompt"] == "Custom prompt"
+    assert target.get_agent_config()[0]["prompts"] == {"issue_improvement_prompt": "Custom prompt"}
 
 
 def test_factory_section_statuses(target, make_transfer):
@@ -317,7 +315,7 @@ def test_a_section_that_is_not_an_object_is_refused_and_unknown_sections_are_ign
 def test_export_from_one_host_imports_cleanly_on_another(store, target, make_transfer):
     config = HostConfig(store)
     config.save("git_name", "Ada")
-    store.save_factory_settings("codex-luna", None, "Do {{issues}}", None)
+    store.save_factory_settings("codex-luna", None, "Tighten the wording.")
     make_transfer(store).apply(document(quota_refresher=POLICY), [QUOTA])
     exported = make_transfer(store).export()
     result = make_transfer(target).apply(exported, ["host_settings", "factory_settings", "orchestration_spec", "quota_refresher"])

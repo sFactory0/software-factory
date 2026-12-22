@@ -6,8 +6,7 @@ from fastapi.testclient import TestClient
 
 from sandbox.agent_config._core import load_default, section_hash, validate_document
 from sandbox.apps._store import FactoryStateStore
-from sandbox.model_fallback._models import Policy
-from sandbox.writing_model._settings import DEFAULT_ISSUE_IMPROVEMENT_PROMPT, DEFAULT_WORK_ON_ISSUES_TEMPLATE
+from sandbox.writing_model._settings import DEFAULT_ISSUE_IMPROVEMENT_PROMPT
 from sandbox.agent_config._routes import get_schema, validate_agent_config, YamlDocument
 from sandbox.agent_config._core import yaml_text
 from sandbox.agent_config import _routes
@@ -19,7 +18,7 @@ pytestmark = pytest.mark.slow_sandbox
 
 def test_registry_and_builtin_default_validate():
     default = load_default()
-    assert set(default) == {"t3", "models", "writing_model", "fallback", "prompts", "opencode"}
+    assert set(default) == {"t3", "models", "writing_model", "prompts", "opencode"}
     assert default["t3"]["default_thread_env_mode"] == "worktree"
     assert default["t3"]["auto_settle"] == {
         "inactive_days": None, "on_merge": False, "keep_pull_requests": False,
@@ -68,9 +67,7 @@ def test_builtin_default_characterizes_every_migrated_source():
     assert [(entry["provider"], entry["model"]) for entry in default["models"]["builder"][2:]] == [
         ("opencode", "default"), ("codex", "gpt-5.4"), ("claudeAgent", "claude-opus-5-5")
     ]
-    assert default["prompts"]["work_on_issues_template"] == DEFAULT_WORK_ON_ISSUES_TEMPLATE
-    assert default["prompts"]["issue_improvement_prompt"] == DEFAULT_ISSUE_IMPROVEMENT_PROMPT
-    assert default["fallback"] == Policy().model_dump(mode="json")
+    assert default["prompts"] == {"issue_improvement_prompt": DEFAULT_ISSUE_IMPROVEMENT_PROMPT}
     assert "exa" not in default["opencode"]["settings"]["mcp"]
     assert default["opencode"]["settings"]["mcp"]["context7"]["headers"]["CONTEXT7_API_KEY"] == "{env:CONTEXT7_API_KEY}"
     assert default["opencode"]["settings"]["provider"]["opencode-go"]["env"] == ["{env:OPENCODE_GO_API_KEY}"]
@@ -111,17 +108,13 @@ def test_unknown_section_and_literal_opencode_secret_are_refused():
 
 def test_store_imports_legacy_values_once_and_tracks_custom_sections(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    defaults = load_default()
-    store.save_factory_settings(
-        "codex-luna", None, "custom template", defaults["prompts"]["issue_improvement_prompt"]
-    )
-    store.save_fallback_policy(Policy(enabled=True))
+    store.save_factory_settings("codex-luna", None, "custom improve prompt")
     effective, state = store.get_agent_config()
     assert effective["writing_model"]["selected"] == "codex-luna"
-    assert effective["prompts"]["work_on_issues_template"] == "custom template"
+    assert effective["prompts"]["issue_improvement_prompt"] == "custom improve prompt"
     assert state["writing_model"]["state"] == "customized"
     assert state["prompts"]["state"] == "customized"
-    assert state["fallback"]["state"] == "customized"
+    assert "fallback" not in state and "fallback" not in effective
     store.reset_agent_config_section("writing_model")
     assert store.get_agent_config()[1]["writing_model"]["state"] == "following"
 
@@ -129,11 +122,9 @@ def test_store_imports_legacy_values_once_and_tracks_custom_sections(tmp_path):
 def test_legacy_values_equal_to_builtin_remain_following(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     store.save_factory_settings("antigravity-hydrogen", None, None, None)
-    store.save_fallback_policy(Policy())
     _, states = store.get_agent_config()
     assert states["writing_model"]["state"] == "following"
     assert states["prompts"]["state"] == "following"
-    assert states["fallback"]["state"] == "following"
 
 
 def test_saved_subagents_section_is_dropped_on_read_and_cannot_be_saved_again(tmp_path):
@@ -157,8 +148,8 @@ def test_saved_subagents_section_is_dropped_on_read_and_cannot_be_saved_again(tm
     effective, states = store.get_agent_config()
     assert "subagents" not in effective and "subagents" not in states
     assert "subagents" not in _stored_record(store).sections
-    with pytest.raises(ValueError, match="Unknown section 'subagents'"):
-        store.save_agent_config({"subagents": retired})
+    store.save_agent_config({"subagents": retired})
+    assert "subagents" not in _stored_record(store).sections
 
 
 def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_sections(tmp_path):
@@ -214,21 +205,15 @@ def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_se
     assert after["t3"]["default_thread_env_mode"] == "local"
 
 
-def test_legacy_writing_model_prompts_and_fallback_saves_update_the_spec(tmp_path):
+def test_legacy_writing_model_and_prompt_saves_update_the_spec(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     store.get_agent_config()
-    store.save_factory_settings("codex-luna", None, "Updated work template", "Updated issue prompt")
-    policy = Policy(enabled=True, rules=[{
-        "provider": "codex", "model": "primary",
-        "sequence": [{"provider": "codex", "instance_id": "codex", "model": "secondary"}],
-    }])
-    store.save_fallback_policy(policy)
+    store.save_factory_settings("codex-luna", None, "Updated issue prompt")
 
     document, _ = store.get_agent_config()
     assert document["writing_model"]["selected"] == "codex-luna"
-    assert document["prompts"]["work_on_issues_template"] == "Updated work template"
-    assert document["prompts"]["issue_improvement_prompt"] == "Updated issue prompt"
-    assert document["fallback"] == policy.model_dump(mode="json")
+    assert document["prompts"] == {"issue_improvement_prompt": "Updated issue prompt"}
+    assert "fallback" not in document
 
 
 def test_noop_save_follows_default_and_hash_drift_is_reported(tmp_path, monkeypatch):
@@ -254,14 +239,10 @@ def test_schema_and_validate_routes_are_registry_derived():
 def test_invalid_multi_section_save_leaves_all_sections_unchanged(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     before, _ = store.get_agent_config()
-    with pytest.raises(ValueError, match="unknown provider"):
+    with pytest.raises(ValueError, match="issue_improvement_prompt"):
         store.save_agent_config({
             "writing_model": {"selected": "codex-luna"},
-            "fallback": {"enabled": True, "rules": [
-                {"provider": "missing", "model": "x", "sequence": [
-                    {"provider": "codex", "instance_id": "codex", "model": "secondary"},
-                ]},
-            ]},
+            "prompts": {"issue_improvement_prompt": ""},
         })
     after, _ = store.get_agent_config()
     assert after == before
@@ -283,16 +264,12 @@ def test_http_routes_read_validate_save_atomically_and_reset(tmp_path, monkeypat
     payload = {
         "sections": {
             "writing_model": {"selected": "codex-luna"},
-            "fallback": {"enabled": True, "rules": [
-                {"provider": "missing", "model": "x", "sequence": [
-                    {"provider": "codex", "instance_id": "codex", "model": "secondary"},
-                ]},
-            ]},
+            "prompts": {"issue_improvement_prompt": ""},
         }
     }
     failed = client.put("/api/agent-config", json=payload)
     assert failed.status_code == 400
-    assert failed.json()["detail"]["errors"][0]["section"] == "fallback"
+    assert failed.json()["detail"]["errors"][0]["section"] == "prompts"
     assert client.get("/api/agent-config").json()["sections"]["writing_model"]["state"] == "following"
     valid = client.put("/api/agent-config", json={"sections": {"writing_model": {"selected": "codex-luna"}}})
     assert valid.status_code == 200
@@ -323,7 +300,7 @@ def test_saving_other_sections_keeps_the_default_changed_flag(tmp_path, monkeypa
 
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     default = load_default()
-    custom_prompts = {**default["prompts"], "work_on_issues_template": "custom template"}
+    custom_prompts = {**default["prompts"], "issue_improvement_prompt": "custom improve prompt"}
     store.save_agent_config({"prompts": custom_prompts})
     before = _stored_record(store).sections["prompts"]
 
@@ -331,24 +308,22 @@ def test_saving_other_sections_keeps_the_default_changed_flag(tmp_path, monkeypa
     monkeypatch.setattr(_state, "load_default", lambda: moved)
     assert store.get_agent_config()[1]["prompts"]["default_changed"] is True
 
-    # The raw editor saves the whole document; only the fallback section changes.
+    # The raw editor saves the whole document; only the t3 section changes.
     document, _ = store.get_agent_config()
-    document["fallback"] = Policy(enabled=True).model_dump(mode="json")
+    document["t3"] = {**document["t3"], "default_thread_env_mode": "local"}
     store.save_agent_config(document, replace=True)
     _, states = store.get_agent_config()
-    assert states["fallback"]["state"] == "customized"
+    assert states["t3"]["state"] == "customized"
     assert states["prompts"]["default_changed"] is True
     assert _stored_record(store).sections["prompts"] == before
 
-    # The legacy Settings route re-sends the effective prompts and must not clear the flag either.
-    store.save_factory_settings(
-        "codex-luna", None, custom_prompts["work_on_issues_template"], custom_prompts["issue_improvement_prompt"]
-    )
+    # The legacy Settings route re-sends the effective prompt and must not clear the flag either.
+    store.save_factory_settings("codex-luna", None, custom_prompts["issue_improvement_prompt"])
     assert store.get_agent_config()[1]["prompts"]["default_changed"] is True
     assert _stored_record(store).sections["prompts"] == before
 
     # Changing the section itself is a new save: it is stamped against the current default.
-    store.save_agent_config({"prompts": {**custom_prompts, "work_on_issues_template": "edited again"}})
+    store.save_agent_config({"prompts": {**custom_prompts, "issue_improvement_prompt": "edited again"}})
     assert store.get_agent_config()[1]["prompts"]["default_changed"] is False
 
 
@@ -358,7 +333,7 @@ def test_keep_section_route_clears_default_changed_and_preserves_custom_copy(tmp
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     monkeypatch.setattr(_routes, "_store", lambda: store)
     default = load_default()
-    custom_prompts = {**default["prompts"], "work_on_issues_template": "custom operator template"}
+    custom_prompts = {**default["prompts"], "issue_improvement_prompt": "custom operator prompt"}
     store.save_agent_config({"prompts": custom_prompts})
 
     moved = {**default, "prompts": {**default["prompts"], "issue_improvement_prompt": "Newer built-in prompt"}}
@@ -374,7 +349,7 @@ def test_keep_section_route_clears_default_changed_and_preserves_custom_copy(tmp
     assert kept.status_code == 200
     body = kept.json()
     assert body["sections"]["prompts"] == {"state": "customized", "default_changed": False}
-    assert body["document"]["prompts"]["work_on_issues_template"] == "custom operator template"
+    assert body["document"]["prompts"]["issue_improvement_prompt"] == "custom operator prompt"
     assert client.post("/api/agent-config/sections/unknown/keep").status_code == 404
 
 
