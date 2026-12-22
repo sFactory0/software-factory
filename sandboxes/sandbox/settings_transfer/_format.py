@@ -20,7 +20,6 @@ def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
     sections = dict(document["sections"])
     had_factory = "factory_settings" in sections
     old_factory = sections.pop("factory_settings", None)
-    sections.pop("model_fallback", None)
     moved: dict[str, dict] = {}
     defaults = load_default()
     if isinstance(old_factory, dict):

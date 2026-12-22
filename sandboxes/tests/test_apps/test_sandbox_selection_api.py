@@ -1,4 +1,4 @@
-"""HTTP contract for choosing a Builder Workspace's sandbox and listing candidates (ADR 0121)."""
+"""Sandbox choice for Factory App launches and the sandbox listing's features (ADR 0121)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
-from sandbox.apps import FactoryAppRecord, LaunchCoordinator, set_coordinator_factory, set_launch_dispatcher
+from sandbox.apps import CreateAppPayload, FactoryAppRecord, LaunchCoordinator, set_coordinator_factory, set_launch_dispatcher
 from sandbox.apps._features import SandboxFeatures
+from sandbox.apps._hosting import SandboxChoiceError
 from sandbox.apps._store import get_default_store
 from sandbox.web import app
 
@@ -51,52 +52,60 @@ class _ApiCase(unittest.TestCase):
         self.client = TestClient(app, headers={"Authorization": f"Basic {auth}"})
         self.store = get_default_store()
         self.sandboxes = {"sb-ext": MultiAppFakeSandbox("sb-ext")}
-        coordinator = LaunchCoordinator(store=self.store, env={}, sandbox_from_id_fn=lambda sid, **_kw: self.sandboxes[sid])
-        set_coordinator_factory(lambda: coordinator)
+        self.coordinator = LaunchCoordinator(store=self.store, env={}, sandbox_from_id_fn=lambda sid, **_kw: self.sandboxes[sid])
+        set_coordinator_factory(lambda: self.coordinator)
         set_launch_dispatcher(lambda _request_id: None)
         self.addCleanup(set_coordinator_factory, None)
         self.addCleanup(set_launch_dispatcher, None)
 
 
 class TestChoosingASandbox(_ApiCase):
+    """A launch that names its sandbox is checked against the sandbox's Sandbox Features (ADR 0121).
+
+    The Builder's POST /api/apps is retired (ADR 0239); Projects integration launches reach the same
+    coordinator check in-process, so these rules are exercised on the coordinator.
+    """
+
     def _create(self, **payload):
-        return self.client.post("/api/apps", json={"prompt": "Build a thing", "profile": "alpha", **payload})
+        return self.coordinator.create_and_dispatch(
+            CreateAppPayload(**{"prompt": "Build a thing", "profile": "alpha", **payload}),
+            dispatch_fn=lambda _request_id: None,
+        )
 
     def test_a_workspace_can_be_created_on_a_sandbox_that_covers_the_selection(self):
         self.store.record_sandbox_features(_record())
 
-        res = self._create(sandbox_id="sb-ext")
+        app, _ = self._create(sandbox_id="sb-ext")
 
-        self.assertEqual(res.status_code, 202)
-        stored = self.store.get_app(res.json()["app"]["app_id"])
-        self.assertEqual(stored.requested_sandbox_id, "sb-ext")
+        self.assertEqual(self.store.get_app(app.app_id).requested_sandbox_id, "sb-ext")
 
     def test_a_sandbox_without_recorded_features_is_rejected(self):
-        res = self._create(sandbox_id="sb-ext")
+        with self.assertRaises(SandboxChoiceError) as rejected:
+            self._create(sandbox_id="sb-ext")
 
-        self.assertEqual(res.status_code, 409)
-        self.assertIn("Sandbox Features", res.json()["detail"])
+        self.assertIn("Sandbox Features", str(rejected.exception))
         self.assertEqual(self.store.list_apps(), [])
 
     def test_a_sandbox_lacking_a_selected_feature_is_rejected_by_name(self):
         self.store.record_sandbox_features(_record())
 
-        res = self._create(sandbox_id="sb-ext", react_native=True)
+        with self.assertRaises(SandboxChoiceError) as rejected:
+            self._create(sandbox_id="sb-ext", react_native=True)
 
-        self.assertEqual(res.status_code, 409)
-        self.assertIn("react_native", res.json()["detail"])
+        self.assertIn("react_native", str(rejected.exception))
 
     def test_the_modal_profile_and_testing_mode_must_match(self):
         self.store.record_sandbox_features(_record())
 
-        self.assertEqual(self._create(sandbox_id="sb-ext", profile="beta").status_code, 409)
-        self.assertEqual(self._create(sandbox_id="sb-ext", testing=True).status_code, 409)
+        with self.assertRaises(SandboxChoiceError):
+            self._create(sandbox_id="sb-ext", profile="beta")
+        with self.assertRaises(SandboxChoiceError):
+            self._create(sandbox_id="sb-ext", testing=True)
 
     def test_launching_new_needs_no_sandbox_id(self):
-        res = self._create()
+        app, _ = self._create()
 
-        self.assertEqual(res.status_code, 202)
-        self.assertIsNone(self.store.get_app(res.json()["app"]["app_id"]).requested_sandbox_id)
+        self.assertIsNone(self.store.get_app(app.app_id).requested_sandbox_id)
 
     def test_deleting_a_workspace_ignores_a_request_to_terminate_its_sandbox(self):
         self.store.save_app(FactoryAppRecord(app_id="app_1", slug="a", title="a", prompt="p", status="ready", sandbox_id="sb-ext"))
@@ -104,11 +113,9 @@ class TestChoosingASandbox(_ApiCase):
         coordinator = LaunchCoordinator(
             store=self.store, env={}, terminate_fn=terminate, sandbox_from_id_fn=lambda sid, **_kw: self.sandboxes[sid]
         )
-        set_coordinator_factory(lambda: coordinator)
 
-        res = self.client.delete("/api/apps/app_1?terminate_sandbox=true")
+        self.assertTrue(coordinator.delete_factory_app("app_1"))
 
-        self.assertEqual(res.status_code, 200)
         terminate.assert_not_called()
 
 

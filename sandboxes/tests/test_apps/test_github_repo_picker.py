@@ -452,18 +452,12 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                     self.assertEqual(len(cached_after.json()["repos"]), 1)
                     fetch_mock.assert_called_once()
 
-                    # Launch empty-prompt repo via HTTP route
-                    created = client.post(
-                        "/api/apps",
-                        json={
-                            "repo": "my-org/web-app",
-                            "branch": "main",
-                            "web_app": False,
-                        },
+                    # Launch empty-prompt repo through the coordinator; POST /api/apps is retired (ADR 0239).
+                    created_app, _ = coord.create_and_dispatch(
+                        CreateAppPayload(repo="my-org/web-app", branch="main", web_app=False)
                     )
-                    self.assertEqual(created.status_code, 202)
-                    self.assertEqual(created.json()["app"]["repo"], "my-org/web-app")
-                    self.assertFalse(created.json()["app"]["web_app"])
+                    self.assertEqual(created_app.repo, "my-org/web-app")
+                    self.assertFalse(created_app.web_app)
 
                     root_res = client.get("/")
                     self.assertEqual(root_res.status_code, 200)
