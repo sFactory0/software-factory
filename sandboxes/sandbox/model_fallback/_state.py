@@ -4,12 +4,14 @@ from ._models import Policy
 
 class FallbackStateMixin:
     def get_fallback_policy(self) -> Policy:
-        effective, _ = self.get_agent_config()
-        return Policy.model_validate(effective["fallback"])
+        # Compatibility read (ADR 0239 decision 6): the Orchestration Spec's fallback section is retired,
+        # so no stored policy remains. Until this package is deleted (#727 BE-2), reads answer the
+        # built-in disabled policy, which keeps default-mode enrollments without a fallback sequence.
+        return Policy()
 
     def save_fallback_policy(self, policy: Policy) -> Policy:
-        self.save_agent_config({"fallback": policy.model_dump(mode="json")})
-        return policy
+        # Refused rather than stored: no section holds a policy, and a silent no-op would report a save that did not happen.
+        raise ValueError("Model Fallback is retired (ADR 0239): its policy can no longer be saved.")
 
     def register_existing_thread(self, app):
         # BEGIN IMMEDIATE serializes concurrent imports, including imports through different workers.

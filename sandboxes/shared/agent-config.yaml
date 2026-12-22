@@ -76,24 +76,7 @@ models:
 writing_model:
   selected: antigravity-hydrogen
   effort: low
-fallback:
-  enabled: false
-  rules: []
 prompts:
-  work_on_issues_template: |
-    Work on the GitHub issues listed below, one at a time and in the order given. They all belong to this repository.
-
-    {{issues}}
-
-    For each issue:
-    1. Read it in full, including its comments, with `gh issue view <number> --comments`.
-    2. If it is too unclear to implement without guessing, skip it and note what is missing.
-    3. Otherwise implement it, add or update tests that cover the change, and run the relevant test suites.
-    4. Commit the work for that issue in its own commit whose message mentions the issue number.
-
-    When every issue has been handled, push this branch and open one pull request. Its description must contain a `Closes #<number>` line for each issue you finished and must not close skipped issues.
-
-    Finish with a short summary that lists each issue as done or skipped, with the reason for every skipped issue.
   issue_improvement_prompt: |
     You edit bug reports and feature requests for GitHub.
 

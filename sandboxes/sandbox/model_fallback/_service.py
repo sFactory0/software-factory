@@ -6,7 +6,7 @@ import hashlib
 
 from shared.model_fallback.policy import eligible, normalized, timestamp
 from . import _runtime
-from ._models import Policy, resolve_sequence
+from ._models import resolve_sequence
 
 
 class Service:
@@ -48,7 +48,7 @@ class Service:
         provider = next((p for p in data["providers"] if p["instance_id"] == selection["instanceId"]), None)
         if not provider:
             raise ValueError("The conversation's Provider is unavailable")
-        policy = Policy.model_validate(self.store.get_agent_config()[0]["fallback"])
+        policy = self.store.get_fallback_policy()
         sequence = resolve_sequence(request, policy, provider["provider"], selection["model"])
         identity = hashlib.sha256(f"{sandbox_id}:{thread_id}".encode()).hexdigest()[:20]
         app = FactoryAppRecord(
@@ -101,7 +101,7 @@ class Service:
         if not provider:
             raise ValueError("Conversation Provider is unavailable")
         source, source_provider = policy_source(thread, paused, data["providers"], app.provider)
-        policy = Policy.model_validate(self.store.get_agent_config()[0]["fallback"])
+        policy = self.store.get_fallback_policy()
         sequence = resolve_sequence(request, policy, source_provider, source["model"])
         app = self.store.update_app(app_id, fallback=request, fallback_sequence=sequence, fallback_error=None)
         try:

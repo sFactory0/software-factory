@@ -7,7 +7,7 @@ from ._core import (
     canonical, custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
     resolve, section_hash, stored_view, validate_document, writing_delta_from,
 )
-from ._models import AgentConfigRecord, CustomizedSection, WritingDelta
+from ._models import RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, AgentConfigRecord, CustomizedSection, WritingDelta
 
 _KEY = "agent_config"
 
@@ -40,15 +40,39 @@ def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -
     )
 
 
+def _has_retired_keys(record: AgentConfigRecord) -> bool:
+    prompts = record.sections.get("prompts")
+    return any(name in record.sections for name in RETIRED_SECTIONS) or bool(
+        prompts and any(key in prompts.content for key in RETIRED_PROMPT_KEYS)
+    )
+
+
+def _drop_retired_keys(record: AgentConfigRecord, defaults: dict[str, Any]) -> None:
+    """Remove retired sections and prompt keys in place (ADR 0239 decision 6).
+
+    A stored prompts copy that the removal leaves equal to the Built-in Default follows the default again.
+    Otherwise it keeps its recorded default hash, so this cleanup never resets a default-changed flag.
+    """
+    for name in RETIRED_SECTIONS:
+        record.sections.pop(name, None)
+    prompts = record.sections.get("prompts")
+    if prompts is None or not any(key in prompts.content for key in RETIRED_PROMPT_KEYS):
+        return
+    kept = {key: value for key, value in prompts.content.items() if key not in RETIRED_PROMPT_KEYS}
+    content = {**defaults["prompts"], **kept}
+    if canonical(content) == canonical(defaults["prompts"]):
+        record.sections.pop("prompts")
+    else:
+        record.sections["prompts"] = prompts.model_copy(update={"content": content})
+
+
 class AgentConfigStateMixin:
     def _ensure_agent_config(self, conn) -> AgentConfigRecord:
         current = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
         if current is not None:
-            changed = False
-            if "subagents" in current.sections:
-                # The subagents section is retired: no factory-wide Subagent Model default remains.
-                current.sections.pop("subagents")
-                changed = True
+            changed = _has_retired_keys(current)
+            if changed:
+                _drop_retired_keys(current, load_default())
             if not current.entry_deltas_migrated:
                 current = _migrate_entry_deltas(current, load_default())
                 changed = True
@@ -58,12 +82,11 @@ class AgentConfigStateMixin:
         defaults = load_default()
         sections: dict[str, Any] = {}
         # Import the old operator values exactly once. The Default Repository and conversation
-        # enrollments deliberately remain in their existing records.
+        # enrollments deliberately remain in their existing records. The retired Model Fallback
+        # policy and Work on Issues Template are not imported (ADR 0239 decision 6).
         from sandbox.writing_model._settings import FactorySettings
-        from sandbox.model_fallback._models import Policy
 
         factory = self._db_get_singleton(conn, "factory_settings", FactorySettings) or FactorySettings()
-        legacy_policy = self._db_get_singleton(conn, "model_fallback", Policy) or Policy()
         writing_candidate = normalize_legacy_writing_model(
             {"selected": factory.writing_model}, defaults["models"]["writing"]
         )
@@ -72,13 +95,8 @@ class AgentConfigStateMixin:
         elif writing_candidate["selected"] == defaults["writing_model"]["selected"] and "effort" not in writing_candidate:
             writing_candidate = defaults["writing_model"]
         prompts = defaults["prompts"].copy()
-        prompts["work_on_issues_template"] = factory.work_on_issues_template or prompts["work_on_issues_template"]
         prompts["issue_improvement_prompt"] = factory.issue_improvement_prompt or prompts["issue_improvement_prompt"]
-        candidates = {
-            "writing_model": writing_candidate,
-            "prompts": prompts,
-            "fallback": legacy_policy.model_dump(mode="json"),
-        }
+        candidates = {"writing_model": writing_candidate, "prompts": prompts}
         for name, content in candidates.items():
             typed = validate_document({**defaults, name: content})[name]
             record = custom_record(typed, defaults[name])
@@ -133,7 +151,7 @@ class AgentConfigStateMixin:
         defaults = load_default()
         with self._tx(read_only=True) as conn:
             state = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
-        if state is None or "subagents" in state.sections or not state.entry_deltas_migrated:
+        if state is None or _has_retired_keys(state) or not state.entry_deltas_migrated:
             with self._tx() as conn:
                 state = self._ensure_agent_config(conn)
         if "t3" in state.sections:

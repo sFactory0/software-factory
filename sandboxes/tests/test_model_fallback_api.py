@@ -93,17 +93,19 @@ def test_import_filters_explicit_waits_but_keeps_quota_failures(configured):
         service.register("sb-existing", "thread", EnrollmentRequest(mode="off"))
 
 
-def test_saved_defaults_do_not_change_existing_enrollment(configured):
+def test_saved_defaults_do_not_change_existing_enrollment(configured, monkeypatch):
     store, service, _, install = configured
     policy = Policy.model_validate({"enabled": True, "rules": [{"provider": "codex", "model": "primary", "sequence": [
         {"provider": "codex", "instance_id": "codex", "model": "secondary"}]}]})
-    store.save_fallback_policy(policy)
+    current = {"policy": policy}
+    # Policy saves are refused (ADR 0239), so the default is changed at the read seam.
+    monkeypatch.setattr(store, "get_fallback_policy", lambda: current["policy"])
     result = service.register("sb-existing", "thread", EnrollmentRequest())
     record = store.get_app(result["app"]["app_id"])
     assert record.fallback_sequence[0].model == "secondary"
     install.assert_called_once()
     assert install.call_args.args[2]["origin"]["model"] == "primary"
-    store.save_fallback_policy(Policy())
+    current["policy"] = Policy()
     assert store.get_app(record.app_id).fallback_sequence[0].model == "secondary"
     assert not service.register("sb-existing", "thread", EnrollmentRequest(mode="off"))["created"]
     assert store.get_app(record.app_id).fallback_sequence[0].model == "secondary"
@@ -116,6 +118,14 @@ def test_unknown_sandbox_or_stopped_sandbox_is_not_imported(configured):
     service.coordinator._get_running_sandbox.return_value = None
     with pytest.raises(ValueError, match="no longer running"):
         service.register("sb-existing", "thread", EnrollmentRequest(mode="off"))
+
+
+def test_policy_saves_are_refused_because_model_fallback_is_retired(configured):
+    client = TestClient(app, headers={"Authorization": "Basic b3BlcmF0b3I6cGFzc3dvcmQ="})
+    response = client.put("/api/model-fallback", json={"enabled": True, "rules": []})
+    assert response.status_code == 409
+    assert "retired" in response.json()["detail"]
+    assert client.get("/api/model-fallback").json() == {"enabled": False, "rules": []}
 
 
 def test_invalid_policy_and_custom_enrollment_are_rejected(configured):
@@ -133,10 +143,11 @@ def test_explicit_default_update_retains_starting_rule_after_an_automatic_switch
     result = service.register("sb-existing", "thread", EnrollmentRequest(mode="off"))
     snapshot["threads"][0]["modelSelection"] = current
     monkeypatch.setattr(_runtime, "state", Mock(return_value={"origin": original, "current": current}))
-    store.save_fallback_policy(Policy.model_validate({"enabled": True, "rules": [
+    policy = Policy.model_validate({"enabled": True, "rules": [
         {"provider": "codex", "model": "primary", "sequence": [{"provider": "codex", "instance_id": "codex", "model": "third"}]},
         {"provider": "codex", "model": "secondary", "sequence": [{"provider": "codex", "instance_id": "codex", "model": "wrong-rule"}]},
-    ]}))
+    ]})
+    monkeypatch.setattr(store, "get_fallback_policy", lambda: policy)
     service.apply(result["app"]["app_id"], EnrollmentRequest())
     payload = install.call_args.args[2]
     assert payload["origin"] == original and payload["current"] == current

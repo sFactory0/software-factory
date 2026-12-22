@@ -74,15 +74,6 @@ def parse_yaml(text: str):
     return load_yaml_text(text)
 
 
-def _validate_providers(data: dict[str, Any]) -> None:
-    from sandbox.providers import ids
-
-    known = set(ids())
-    for index, rule in enumerate(data.get("fallback", {}).get("rules", [])):
-        if rule.get("provider") not in known:
-            raise ValueError(f"fallback.rules.{index}: unknown provider {rule.get('provider')!r}")
-
-
 def _validate_secret_refs(value: Any, path: str = "opencode") -> None:
     if isinstance(value, dict):
         for key, child in value.items():
@@ -117,7 +108,6 @@ def validate_document(data: Any) -> dict[str, dict[str, Any]]:
                 errors.append(f"{section.name}.{path}: {error['msg']}")
     if errors:
         raise ValueError("\n".join(errors))
-    _validate_providers(result)
     _validate_secret_refs(result["opencode"])
     writing_entries = {entry["id"]: entry for entry in result["models"]["writing"]}
     if len(writing_entries) != len(result["models"]["writing"]):

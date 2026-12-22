@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
-from sandbox.model_fallback._models import Policy as FallbackPolicy
 
 
 class StrictModel(BaseModel):
@@ -99,12 +98,7 @@ class WritingModel(StrictModel):
     effort: str | None = Field(default=None, description="Thinking effort for the selected Writing Model.")
 
 
-class Fallback(FallbackPolicy):
-    """The existing, explicit Model Fallback policy contract."""
-
-
 class Prompts(StrictModel):
-    work_on_issues_template: str = Field(min_length=1, max_length=20000, description="Work on Issues Template used by the Builder.")
     issue_improvement_prompt: str = Field(min_length=1, max_length=8000, description="Editorial prompt used to improve GitHub issues.")
 
 
@@ -132,12 +126,16 @@ class Section:
         self.name, self.model, self.title, self.description = name, model, title, description
 
 
+# Keys the Orchestration Spec retired (ADR 0239 decision 6). A stored copy is removed once and idempotently;
+# no retired key is ever validated, and an import that carries one ignores it.
+RETIRED_SECTIONS = ("subagents", "fallback")
+RETIRED_PROMPT_KEYS = ("work_on_issues_template",)
+
 SECTIONS = (
     Section("t3", T3, "T3", "T3 thread defaults and curated model choices."),
     Section("models", Models, "Models", "Builder and Writing Model catalogs."),
     Section("writing_model", WritingModel, "Writing Model", "Selected Writing Model catalog entry."),
-    Section("fallback", Fallback, "Fallback", "Model Fallback policy defaults."),
-    Section("prompts", Prompts, "Prompts", "Work on Issues and Issue Improvement prompts."),
+    Section("prompts", Prompts, "Prompts", "Issue Improvement prompt."),
     Section("opencode", OpenCode, "OpenCode", "Non-secret OpenCode MCP and formatter settings."),
 )
 

@@ -9,7 +9,6 @@ from unittest.mock import Mock
 import pytest
 
 from sandbox.model_fallback._runtime import ASSETS, _INSTALL
-from sandbox.model_fallback import Policy
 from sandbox.apps import FactoryStateStore
 from sandbox.settings_transfer import SettingsTransfer
 
@@ -47,22 +46,20 @@ def test_snapshot_owner_mismatch_is_rejected_before_writing_files(tmp_path, monk
     assert not (tmp_path / ".local").exists()
 
 
-def test_policy_export_import_excludes_enrollments_and_keeps_signins_as_references(tmp_path):
+def test_settings_export_carries_no_model_fallback_policy_or_enrollments(tmp_path):
     source = FactoryStateStore(root_dir=tmp_path / "source")
-    policy = Policy.model_validate({"enabled": True, "rules": [{"provider": "codex", "model": "primary", "sequence": [
-        {"provider": "codex", "instance_id": "codex-a", "model": "secondary", "options": {"reasoningEffort": "high"}}]}]})
-    source.save_fallback_policy(policy)
     document = SettingsTransfer(source).export()
     spec = document["sections"]["orchestration_spec"]
-    assert spec["customized"]["fallback"] == policy.model_dump()
+    assert "fallback" not in spec["customized"] and "fallback" not in spec["following"]
     assert "enrollments" not in spec
     assert "sign_ins" not in document["sections"]
+
+
+def test_settings_import_ignores_a_model_fallback_policy_from_an_older_export(tmp_path):
+    source = FactoryStateStore(root_dir=tmp_path / "source")
+    document = SettingsTransfer(source).export()
+    document["sections"]["orchestration_spec"]["customized"]["fallback"] = {"enabled": True, "rules": []}
     destination = FactoryStateStore(root_dir=tmp_path / "destination")
-    preview = SettingsTransfer(destination).preview(document)
-    fallback_section = next(s for s in preview["sections"] if s["id"] == "orchestration_spec")
-    fallback_field = next(f for f in fallback_section["fields"] if f["key"] == "fallback")
-    assert fallback_field["current"] == "following"
-    assert fallback_field["incoming"] == "customized"
     result = SettingsTransfer(destination).apply(document, ["orchestration_spec"])
-    assert result["sections"][0]["outcome"] == "applied"
-    assert destination.get_fallback_policy() == policy
+    assert result["sections"][0]["outcome"] != "failed"
+    assert "fallback" not in destination.get_agent_config()[0]
