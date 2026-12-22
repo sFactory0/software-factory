@@ -18,8 +18,6 @@ export interface PromptsDraft {
 }
 
 export interface PromptsSpecBaseline {
-  /** The retired Work on Issues Template as the Orchestration Spec still stores it (ADR 0239): never edited here, sent back unchanged on save. */
-  retiredWorkOnIssuesTemplate: string;
   issueImprovementPrompt: string;
   issueImprovementDefault: string;
 }

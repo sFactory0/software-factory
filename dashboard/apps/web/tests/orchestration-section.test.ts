@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApplyResultsList, DriftNotice, RawYamlEditor, SchemaField, diff } from "@/components/settings/orchestration-section";
 import {
   canonicalEqual,
-  fetchAgentConfigSchema,
   nextEffortForModel,
   savePromptsViaSpec,
   saveWritingModelViaSpec,
@@ -237,35 +236,17 @@ describe("Orchestration Spec controls", () => {
     );
 
     await savePromptsViaSpec({
-      retiredWorkOnIssuesTemplate: "Template {{issues}}",
       issueImprovementPrompt: "Improve prompt",
       reloadSettings,
       notify,
     });
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/agent-config");
     expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({
-      sections: {
-        prompts: {
-          work_on_issues_template: "Template {{issues}}",
-          issue_improvement_prompt: "Improve prompt",
-        },
-      },
+      sections: { prompts: { issue_improvement_prompt: "Improve prompt" } },
       replace: false,
     });
     expect(reloadSettings).toHaveBeenCalledTimes(2);
     expect(notify).toHaveBeenCalledWith("Prompts saved.", "success");
-  });
-
-  it("hides the retired fallback section from the Orchestration Spec schema (ADR 0239)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
-      sections: [
-        { name: "prompts", title: "Prompts", description: "", schema: {} },
-        { name: "fallback", title: "Model Fallback", description: "", schema: {} },
-        { name: "models", title: "Models", description: "", schema: {} },
-      ],
-    })));
-    const body = await fetchAgentConfigSchema();
-    expect(body.sections.map((section) => section.name)).toEqual(["prompts", "models"]);
   });
 
   it("updates Thinking Effort when the selected model changes", () => {

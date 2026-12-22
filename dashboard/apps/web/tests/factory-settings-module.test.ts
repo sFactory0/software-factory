@@ -19,8 +19,6 @@ const settings = (patch: Partial<FactorySettingsView> = {}): FactorySettingsView
   default_repository: "sFactory0/software-factory",
   org: "sFactory0",
   updated_at: "2026-11-30T10:00:00Z",
-  work_on_issues_template: "Work on these:\n{{issues}}",
-  work_on_issues_default: "Default:\n{{issues}}",
   issue_improvement_prompt: "Be terse.",
   issue_improvement_default: "Default prompt.",
   options: [option("codex-luna"), option("codex-bad", { issues_ready: false, issues_detail: "signed out" })],

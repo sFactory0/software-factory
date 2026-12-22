@@ -27,7 +27,6 @@ export * from "./factory-database";
 
 export * from "./credentials-transfer";
 
-export * from "./model-fallback";
 export * from "./projects";
 export * from "./vercel";
 export * from "./deployment-stack";

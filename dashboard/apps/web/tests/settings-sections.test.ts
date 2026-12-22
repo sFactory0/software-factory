@@ -107,7 +107,6 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection("unknown")).toBe("general");
     expect(resolveSettingsSection("prompts")).toBe("prompts");
     expect(resolveSettingsSection("providers")).toBe("providers");
-    expect(resolveSettingsSection("model-fallback")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-writing-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-subagent-model")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-connections")).toBe("connections");
@@ -119,12 +118,10 @@ describe("Factory Settings section registry, routing, and search", () => {
     expect(resolveSettingsSection(null, "#settings-exa")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-context7")).toBe("connections");
     expect(resolveSettingsSection(null, "#settings-modal-profiles")).toBe("connections");
-    expect(resolveSettingsSection(null, "#settings-model-fallback")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-quota-refresher")).toBe("quota-refresher");
     expect(resolveSettingsSection(null, "#settings-host-defaults")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-host-ssh_public_key")).toBe("host-defaults");
     expect(resolveSettingsSection(null, "#settings-issue-improvement")).toBe("prompts");
-    expect(resolveSettingsSection(null, "#settings-work-on-issues")).toBe("general");
     expect(resolveSettingsSection(null, "#settings-backup-transfer")).toBe("backup-transfer");
     expect(resolveSettingsSection(null, "#settings-deployment")).toBe("deployment");
     expect(resolveSettingsSection(null, "#settings-deployment-stack")).toBe("deployment");

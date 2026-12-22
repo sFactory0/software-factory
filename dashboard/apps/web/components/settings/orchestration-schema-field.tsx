@@ -338,7 +338,7 @@ export function SchemaField({
     );
   }
 
-  // `string | boolean` union (e.g. `fallback.rules.*.sequence.*.options` values).
+  // `string | boolean` union (e.g. an option value that is either text or a flag).
   if (
     fieldSchema.anyOf?.length === 2 &&
     fieldSchema.anyOf.some((branch) => branch.type === "string") &&
@@ -404,7 +404,7 @@ export function SchemaField({
     );
   }
 
-  // Reorderable arrays (fallback sequences, driver_order, rules, models).
+  // Reorderable arrays (driver_order, rules, models).
   if (fieldSchema.type === "array") {
     const values = Array.isArray(value) ? value : [];
     const itemSchema = fieldSchema.items ?? { type: "string" };

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { FallbackChoiceSchema, FallbackRequestSchema } from "./model-fallback";
 import { LaunchOptionValuesSchema } from "./launch-options";
 import { SandboxLaunchConfigSchema } from "./sandboxes";
 
@@ -82,7 +81,6 @@ export const CreateAppPayloadSchema = z
     provider: z.string().default("antigravity"),
     model: z.string().default("gemini-4-hydrogen"),
     thought_level: z.string().nullable().optional(),
-    fallback: FallbackRequestSchema.optional().default({ mode: "default", sequence: [] }),
   })
   .extend(LaunchOptionValuesSchema.shape)
   .extend({
@@ -138,9 +136,6 @@ export const FactoryAppRecordSchema = z.object({
   provider: z.string().optional().default("antigravity"),
   model: z.string().optional().default("gemini-4-hydrogen"),
   thought_level: z.string().nullable().optional(),
-  fallback: FallbackRequestSchema.optional().default({ mode: "default", sequence: [] }),
-  fallback_sequence: z.array(FallbackChoiceSchema).default([]),
-  fallback_error: z.string().nullable().optional(),
   imported: z.boolean().default(false),
   status: z.enum(["provisioning", "ready", "failed"]),
   latest_request_id: z.string().nullable().optional(),
