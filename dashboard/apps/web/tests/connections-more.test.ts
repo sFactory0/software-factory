@@ -6,7 +6,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 import type { HostConfigItem, ToolEntry } from "@dashboard/types";
-import BuilderPage from "@/app/page";
+import SetupPage from "@/app/setup/page";
 import SettingsPage from "@/app/settings/page";
 import { FreshSandboxModal } from "@/components/modals/fresh-sandbox-modal";
 import { SnapshotLaunchModal } from "@/components/modals/snapshot-launch-modal";
@@ -197,9 +197,9 @@ describe("gating the new features", () => {
     expect(html).toContain("Sign-ins for this sandbox");
   });
 
-  it("the Builder lists the missing items, and the launch dialog says what a missing key limits", () => {
+  it("the Setup page lists the missing items, and the launch dialog says what a missing key limits", () => {
     const missing = hostConfig(["tunnel_token", "age_private_key"], false);
-    expect(render(BuilderPage, missing)).toContain('data-checklist-item="age-key"');
+    expect(render(SetupPage, missing)).toContain('data-checklist-item="age-key"');
     const dialog = (host: HostConfigState) =>
       renderWithDashboard(
         createElement(FreshSandboxModal, {

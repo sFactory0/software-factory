@@ -11,13 +11,16 @@ KIND = "software-factory-settings-export"
 MAX_DOCUMENT_BYTES = 1_000_000
 
 def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
-    """Move legacy Writing Model, prompts, and fallback values into the spec section."""
+    """Move legacy Writing Model and prompt values into the spec section.
+
+    The retired Model Fallback section and Work on Issues Template are ignored (ADR 0239 decision 6).
+    """
     from sandbox.agent_config._core import load_default
 
     sections = dict(document["sections"])
     had_factory = "factory_settings" in sections
     old_factory = sections.pop("factory_settings", None)
-    fallback = sections.pop("model_fallback", None)
+    sections.pop("model_fallback", None)
     moved: dict[str, dict] = {}
     defaults = load_default()
     if isinstance(old_factory, dict):
@@ -30,7 +33,7 @@ def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
             )
         prompt_values = {
             name: defaults["prompts"][name] if old_factory[name] is None else old_factory[name]
-            for name in ("work_on_issues_template", "issue_improvement_prompt")
+            for name in ("issue_improvement_prompt",)
             if name in old_factory
         }
         if prompt_values:
@@ -39,13 +42,9 @@ def _migrate_v1(document: dict[str, Any]) -> dict[str, Any]:
             sections["factory_settings"] = {"default_repository": old_factory["default_repository"]}
     elif had_factory:
         sections["factory_settings"] = old_factory
-    if isinstance(fallback, dict):
-        moved["fallback"] = fallback
-    elif fallback is not None:
-        raise InvalidFile("The Model Fallback section must be an object.")
-    # A file that carried neither moved section has nothing to migrate. Adding the spec section
+    # A file that carried no factory record has nothing to migrate. Adding the spec section
     # anyway would make an import of such a file reset every section to the default.
-    if had_factory or fallback is not None:
+    if had_factory:
         sections["orchestration_spec"] = {
             "customized": moved,
             "following": [name for name in defaults if name not in moved],

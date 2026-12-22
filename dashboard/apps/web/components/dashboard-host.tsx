@@ -38,7 +38,7 @@ export function DashboardHost({
     if (hash === "sandboxes" || hash === "snapshots" || hash === "scratchpad") {
       router.replace(`/${hash}${search}`);
     } else if (hash === "builder") {
-      router.replace(`/${search}`);
+      router.replace(`/sandboxes${search}`);
     }
   }, [router]);
 

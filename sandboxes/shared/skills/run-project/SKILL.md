@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 Run a **Factory Project** from the configured GitHub organization in a checkout outside `software-factory` and start its development server inside the sandbox where this skill is invoked. Use port 3000 by default, or pass `--port <port>` when the workspace has an allocated preview port.
 
-When the project has the factory `auth` feature and the login variables below are present, also create or sign in the configured local development user and leave the T3 preview signed in. Pass `--no-login` after the repository name to skip both (for example, `run-project loan-tracker --no-login`).
+When the project has the factory `auth` feature and the Factory Test User is enabled, also provision that local development user on the running app and sign the sandbox's local session in as it (ADR 0234). The identity is read from the Factory Host at run time, never from the environment. An unreachable Factory Host skips login without blocking the app. Pass `--no-login` after the repository name to skip login (for example, `run-project loan-tracker --no-login`).
 
 ## 0. Sandbox Gates and Ownership Rules
 
@@ -37,11 +37,7 @@ Accept `<target-repo>` (bare repository name or `<owner>/<repo>`), an optional b
 1. Resolve `<owner>` from the explicit prefix or `GH_ORG_NAME`.
 2. Resolve a GitHub token from `GH_TOKEN`/`GITHUB_TOKEN` or `gh auth token`.
 3. Do not resolve or print the default age key here. `pull-repo-env` reads the sandbox's own bundle through the Factory API when the sandbox holds no age key (ADR 0208). If that pull fails, the skill falls back to `.env.example` as section 4 describes.
-4. Resolve the optional local login (used only by section 7) from the environment:
-   - `RUN_ORG_APP_LOGIN_EMAIL`
-   - `RUN_ORG_APP_LOGIN_PASSWORD`
-   - `RUN_ORG_APP_LOGIN_NAME` (default `Local User`)
-   Never hardcode these values in this skill, and never print the password in the final report. These variable names predate this skill and stay for compatibility.
+4. Check the sandbox's Factory API credential, used only by sections 4 and 7: `FACTORY_API_URL` and `FACTORY_API_TOKEN`. Do not read a login value here. `local-dev-login` fetches the Factory Test User from the Factory Host at run time (`GET /api/factory-test-user`, ADR 0234), so an edit in Factory Settings applies to the next run, and no login value is copied into the environment or this report. If either variable is unset, login is skipped and recorded in section 8; the app still starts.
 5. **Gate**: If `<owner>` or a GitHub token cannot be resolved, stop and name the missing setting (`GH_ORG_NAME`, `GH_TOKEN`, or `gh auth login`).
 
 ## 2. Require a Factory Project and Detect Auth
@@ -107,13 +103,10 @@ Then reconcile local-only defaults without overwriting the pulled values:
 
 1. Append a key from `<target>/.env.example` only when it is absent from `.env`, its example value is non-empty, and its name is not secret-like (`SECRET`, `TOKEN`, `PASSWORD`, `PRIVATE`, `CREDENTIAL`, `SALT`, `API_KEY`, `ACCESS_KEY`, or a standalone `KEY`). This fills `NEXT_PUBLIC_APP_URL`, `SIGNUP_ALLOWLIST`, ports and similar local defaults; it never copies a placeholder secret. Do this with Python, preserve existing lines exactly, and keep the file mode `0600`.
 2. If the selected port differs from `3000` and `NEXT_PUBLIC_APP_URL` is the generated `http://localhost:3000`, update only that local URL in `.env` to `http://localhost:<port>`. Preserve non-local URLs and every other value.
-3. If the project has auth and `--no-login` was not passed:
-   - Read `RUN_ORG_APP_LOGIN_EMAIL`. If it is unset, skip section 7 and record that local login was not configured.
-   - Append that email to `SIGNUP_ALLOWLIST` in `.env` when absent (case-insensitive), preserving every existing entry. If the key is absent, add `SIGNUP_ALLOWLIST=<email>`.
-   - Do this before starting the server: the auth package reads the allowlist on each sign-up, but the app process reads `.env` only at startup.
+3. If the project has auth and `--no-login` was not passed, run `local-dev-login --prepare-env "<target>/.env"`. It fetches the Factory Test User from the Factory Host and appends its email to `SIGNUP_ALLOWLIST` in `.env` when absent (case-insensitive), keeping every other line and mode `0600`. It prints no password. Run it before starting the server, because the app process reads `.env` only at startup. A project on auth 1.2.0 or later provisions through the ensure capability and does not need the entry; it keeps the sign-up fallback working until that release. Exit `4` means login is skipped and the reason is printed: record it, skip section 7, and continue. If the helper is absent, record that login was not possible and do not install it.
 3. Never write a secret into a tracked file. If an example key is missing from `.env` and is secret-like, leave it for the store or the app's documented development fallback.
 
-**Done when**: `<target>` has its local `.env` ready, it contains no **Staging Credentials**, missing safe defaults are filled, and the configured login email is allowed to sign up locally.
+**Done when**: `<target>` has its local `.env` ready, it contains no **Staging Credentials**, missing safe defaults are filled, and, when login applies, the Factory Test User's email is allowed to sign up locally or login is recorded as skipped.
 
 ## 5. Install Dependencies and Start Local Backing Services
 
@@ -146,24 +139,30 @@ Then reconcile local-only defaults without overwriting the pulled values:
 
 ## 7. Local Auth Login (Skip With `--no-login`)
 
-Run this only when the project has auth, `--no-login` was not passed, the app is localhost, and section 1 found an email and password.
+Run this only when the project has auth, `--no-login` was not passed, the app is localhost, and section 4 did not skip login.
 
-1. Ensure the user exists and the session works through the app's own Better Auth API. Run the installed helper, passing the password through the environment rather than `argv`:
+1. Provision and sign in with the installed helper. It reads the Factory Test User from the Factory Host at run time, provisions it on the running app, and verifies the session:
 
    ```bash
-   local-dev-login --url "http://localhost:<port>" \
-     --email "$RUN_ORG_APP_LOGIN_EMAIL" --name "${RUN_ORG_APP_LOGIN_NAME:-Local User}"
+   local-dev-login --url "http://localhost:<port>"
    ```
 
-   It prints no password, signs in first, creates the user only when missing, verifies `/api/auth/get-session`, and refuses non-localhost origins. Exit `2` means sign-up is closed or configuration is missing; exit `3` means the user exists with a different password. If the command is absent, report that local login was not possible in this sandbox and do not install it.
+   - It calls the app's local-only ensure capability, `POST /api/auth/factory-test-user/ensure`. That makes the one Factory Test User row match the Factory Host's identity: it is created when absent, and its email, name and password are updated while its project data is kept. It does not rerun Project Adoption, and no project seed script or SQL runs.
+   - When the app predates the ensure capability (auth before 1.2.0), the helper reports `ensure: unavailable` and falls back to sign-in, then sign-up when the user is missing.
+   - It prints no password, verifies `/api/auth/get-session`, and refuses non-localhost origins before any request.
+   - Exit codes: `0` signed in; `4` skipped (the Factory Host or its credential is unavailable, the Factory Test User is off or incomplete, or the credential lacks the `factory-test-user` action); `2` refused (non-localhost origin, sign-up closed, or ensure refused outside local development); `3` the local user exists with a different password; `1` any other failure.
+   - If the command is absent, report that local login was not possible in this sandbox and do not install it.
 
-2. If T3 `preview_*` tools are available, open `http://localhost:<port>` with `preview_open` (`target: {kind: "environment-port", port: <port>}`), then sign the preview browser in with the same credentials:
-   - Use `preview_evaluate` to `POST` JSON to `/api/auth/sign-in/email` with `credentials: "include"`; the browser stores the `Set-Cookie` session.
-   - Reload or navigate the tab to `/` so the app's session hook sees the cookie. Verify the page shows the signed-in app (or `GET /api/auth/get-session` returns a user).
-   - If the preview tools are unavailable, report that the user is ready and the operator can sign in with the configured credentials. Do not write the password into the report or a tracked file.
-3. If login fails, leave the app running, report the exact classification from section 8, and do not retry with a different password silently.
+2. Act on the exit code:
+   - `0`: record the login as signed in, with the `ensure` value and the `action` the helper printed.
+   - `4`: the app keeps running. Record the skip reason in the report. Do not retry in a loop.
+   - `3`: stop and report. Upgrade the project's auth feature to a release with the ensure capability, or delete and recreate that local user in the app database. Do not retry with another password, and never print one.
+   - `2`: report the refusal and its message. Section 8 names the next action.
+   - `1`: report the exact message, as section 8 describes.
 
-**Done when**: The configured local user is authenticated, or the preview/login limitation is reported with the next action.
+3. The T3 preview is not signed in by this run. The preview tools cannot import the helper's session cookie, and signing the preview in needs the password inside a page script, which this skill never places in a tool call or a report. Report the preview as unsigned, with the next action: the operator opens `http://localhost:<port>` and signs in with the Factory Test User email and the password saved in Factory Settings.
+
+**Done when**: The local session is signed in through the helper, or the skip, mismatch or refusal is reported with its next action.
 
 ## 8. Diagnose Slow Starts and Report Ownership
 
@@ -176,7 +175,7 @@ A start is **slow or troubled** when any of these is true, or whenever a fallbac
 - the first page compiles for more than 60 seconds after ready;
 - `.env` reconciliation, a Compose override, a port change, a retry, a closed sign-up, or a login failure occurred.
 
-Always end the run with a short **Run report**: target, URL, health, login status, timings, workarounds, and this table. If no signal fired, write `No project or skill change suggested`.
+Always end the run with a short **Run report**: target, URL, health, login status (signed in with its `ensure` value, or skipped or failed with its exit code and reason), timings, workarounds, and this table. If no signal fired, write `No project or skill change suggested`.
 
 | Signal | Belongs to | Suggested update |
 | --- | --- | --- |
@@ -188,6 +187,9 @@ Always end the run with a short **Run report**: target, URL, health, login statu
 | A factory-owned file is wrong or stale | Factory | Change `software-factory`, release the package/feature, then `modal-sandbox projects sync` or upgrade. Do not hand-edit the checkout. |
 | Cold download, image pull, first Turbopack compile | None | Report the duration only; retry once warm before proposing a change. |
 | Port conflict or Docker daemon stopped | Operator / environment | Ask before killing an unrelated listener; do not change code. |
+| Factory Test User not read: Factory Host unreachable, credential lacks `factory-test-user`, or the Factory Test User is off or incomplete (exit `4`) | Factory Host (Factory Settings); the sandbox launch | Enable the Factory Test User and save its email and password in Factory Settings. A launch that carries the action is a project or standalone launch; a factory-repository launch never carries it (ADR 0234), so relaunch from the right kind. Do not widen the scope. |
+| `ensure: unavailable`: the auth feature predates the ensure capability | Factory auth feature | Release the auth feature version with the ensure capability (ADR 0234 decision 9) and upgrade the project. Until then the sign-up fallback runs. |
+| Password mismatch (exit `3`) | Local database of the running app | Upgrade the auth feature so ensure resets the password, or delete and recreate the local user. Never retry with another password. |
 | The same manual step was needed twice | This skill | Add a deterministic preflight to this file. |
 
 When a signal belongs to the connected project, state the exact file and change, but do not make it in this run. When it belongs to the factory, state the package/payload and the release/sync step. When it belongs to this skill, state the preflight that should be added. This is how the next run gets faster without violating the project's ownership boundary.

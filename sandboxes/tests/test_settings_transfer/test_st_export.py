@@ -50,7 +50,7 @@ def test_defaults_that_were_never_stored_are_not_exported(store, make_transfer):
 def test_spec_sections_never_saved_are_explicitly_marked_following(store, make_transfer):
     spec = make_transfer(store).export()["sections"]["orchestration_spec"]
     assert spec["customized"] == {}
-    assert spec["following"] == ["t3", "models", "writing_model", "fallback", "prompts", "opencode"]
+    assert spec["following"] == ["t3", "models", "writing_model", "prompts", "opencode"]
 
 
 def test_a_key_added_by_a_later_slice_is_exported_without_any_change_here(tmp_path, monkeypatch, make_transfer):

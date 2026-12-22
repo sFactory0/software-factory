@@ -480,9 +480,11 @@ class TestGitHubRepoPickerAndWebAppToggle(unittest.TestCase):
                     settings_ts = (
                         web_root / "lib" / "dashboard" / "factory-settings.ts"
                     ).read_text(encoding="utf-8")
-                    self.assertIn("github-repos-panel", builder_tsx)
-                    self.assertIn("refresh-github-repos-btn", builder_tsx)
-                    self.assertIn("builder-webapp-checkbox", builder_tsx)
+                    # ADR 0239: the Builder page is retired; "/" redirects to /sandboxes and its repo picker is gone.
+                    self.assertIn('redirect("/sandboxes")', builder_tsx)
+                    self.assertNotIn("github-repos-panel", builder_tsx)
+                    self.assertNotIn("refresh-github-repos-btn", builder_tsx)
+                    self.assertNotIn("builder-webapp-checkbox", builder_tsx)
                     self.assertIn("/api/github/repos/refresh", settings_ts)
             finally:
                 set_coordinator_factory(None)

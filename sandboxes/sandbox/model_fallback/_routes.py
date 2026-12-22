@@ -27,7 +27,7 @@ def get_policy():
 
 @router.put("/api/model-fallback")
 def put_policy(policy: Policy):
-    return service().store.save_fallback_policy(policy)
+    return invoke(lambda: service().store.save_fallback_policy(policy))
 
 
 @router.get("/api/sandboxes/{sandbox_id}/t3-threads")

@@ -1,7 +1,7 @@
 """Portable, secret-free transfer of customized and default-following spec sections."""
 
 from sandbox.agent_config._core import canonical, load_default, normalize_legacy_writing_model, validate_document
-from sandbox.agent_config._models import REGISTRY, SECTION_MODELS
+from sandbox.agent_config._models import REGISTRY, RETIRED_SECTIONS, SECTION_MODELS
 
 from ._plan import FieldChange, InvalidFile, SectionPlan, Skipped
 
@@ -24,6 +24,9 @@ def _read(incoming: dict) -> tuple[dict, list[str]]:
     custom, following = incoming["customized"], incoming["following"]
     if not isinstance(custom, dict) or not isinstance(following, list) or any(not isinstance(x, str) for x in following):
         raise InvalidFile("The Orchestration Spec section has an invalid section list.")
+    # An older export may still name a retired section (ADR 0239 decision 6); it is ignored, never an error.
+    custom = {name: value for name, value in custom.items() if name not in RETIRED_SECTIONS}
+    following = [name for name in following if name not in RETIRED_SECTIONS]
     names = set(custom) | set(following)
     if names != set(_NAMES) or len(following) != len(set(following)) or set(custom) & set(following):
         raise InvalidFile("The Orchestration Spec section must include each known section exactly once.")

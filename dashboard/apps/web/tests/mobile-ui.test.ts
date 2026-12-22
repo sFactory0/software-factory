@@ -1,7 +1,6 @@
 import { createElement, type ComponentType, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { FactoryAppView, ProfileInfo } from "@dashboard/types";
+import type { ProfileInfo } from "@dashboard/types";
 import type { FactoryExternalLink } from "@/lib/factory-links";
 
 const mocks = vi.hoisted(() => ({
@@ -25,7 +24,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/quota-provider", () => ({ useQuotas: () => mocks.quotas }));
 
 import SettingsPage from "@/app/settings/page";
-import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { InstanceRoleProvider } from "@/components/instance-role";
 import { createDashboard } from "@/lib/dashboard";
@@ -42,45 +40,6 @@ const dashboardWith = (loaded: boolean) =>
       inventory: { autoRefresh: true },
     },
   });
-
-const baseApp: FactoryAppView = {
-  fallback: { mode: "off", sequence: [] },
-  fallback_sequence: [],
-  imported: false,
-  app_id: "app-1",
-  slug: "my-app",
-  title: "My App",
-  prompt: "Build app",
-  repo: null,
-  branch: null,
-  worktree_branch: null,
-  workspace_path: "/root/my-app",
-  repo_base_path: null,
-  template: "nextjs",
-  web_app: true,
-  grill_with_docs: false,
-  mobile_app: false,
-  vm: true,
-  memory: null,
-  testing: false,
-  full_clone: false,
-  t3: true,
-  no_t3_persist: false,
-  modal: true,
-  sops: true,
-  browser: false,
-  react_native: false,
-  no_cloudflare: true,
-  xfce: false,
-  profile: "beta",
-  provider: "antigravity",
-  model: "gemini-4-hydrogen",
-  status: "ready",
-  workspace_ready: true,
-  created_at: "2026-11-28T00:00:00Z",
-  updated_at: "2026-11-28T00:00:00Z",
-  runtime_status: "stopped",
-};
 
 describe("mobile-friendly Factory Dashboard UI", () => {
   it("renders labeled Modal Profile switcher, Services drawer, and 8 tabs without header Refresh", () => {
@@ -112,7 +71,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).not.toContain("Decisions");
     expect(html).not.toContain("nav-tab-decisions");
     expect(html).toContain("Quotas");
-    expect(html).toContain("Builder");
+    expect(html).not.toContain("nav-tab-builder");
     expect(html).toContain("Sandboxes");
     expect(html).toContain("Snapshots");
     expect(html).toContain("Scratchpad");
@@ -121,7 +80,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html).toContain("overflow-x-clip");
     expect(html).not.toContain("overflow-x-hidden");
     expect(html).not.toContain("Refresh All");
-    expect(html.match(/id="nav-tab-/g)).toHaveLength(9);
+    expect(html.match(/id="nav-tab-/g)).toHaveLength(8);
   });
 
   it("marks a Staging Factory and fences the Deployment Dashboard link", () => {
@@ -219,34 +178,5 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(claudeReadyHtml).toContain("Loading Claude accounts");
     expect(claudeReadyHtml).not.toContain('id="claude-modal-profile"');
     expect(claudeReadyHtml).not.toContain("Testing volumes");
-  });
-
-  it("wires section Refresh and Delete actions on FactoryAppGrid while disabling Delete during provisioning", () => {
-    const html = renderToStaticMarkup(
-      createElement(FactoryAppGrid, {
-        apps: [
-          { ...baseApp, app_id: "app-stopped", title: "Stopped App", runtime_status: "stopped" },
-          {
-            ...baseApp,
-            app_id: "app-prov",
-            title: "Busy App",
-            status: "provisioning",
-            runtime_status: "provisioning",
-          },
-        ],
-        onRefresh: vi.fn(),
-        onOpen: vi.fn(),
-        onSnapshot: vi.fn(),
-        onTrackProgress: vi.fn(),
-        onRelaunch: vi.fn(),
-        onResumeSnapshot: vi.fn(),
-        onDelete: vi.fn(),
-      }),
-    );
-    expect(html).toContain('aria-label="Refresh Factory Apps"');
-    expect(html).toContain('aria-label="Delete Stopped App"');
-    expect(html).toContain(
-      'disabled="" title="Cannot delete while provisioning" aria-label="Delete Busy App"',
-    );
   });
 });

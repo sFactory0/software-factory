@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { useOpenIssues } from "@/hooks/use-dashboard";
 import { formatDate } from "@/lib/format";
@@ -9,11 +8,10 @@ import { formatDate } from "@/lib/format";
 const button = "rounded-lg border border-hairline px-3 py-2 text-sm font-medium disabled:opacity-40 hover:bg-surface-soft";
 
 /**
- * A repository's open GitHub issues, five at a time, for choosing which ones to work on. Open in
- * Builder fills the Builder from the Work on Issues Template; launching happens there (ADR 0123).
+ * A repository's open GitHub issues, five at a time, and the operator's selection of them (ADR 0123).
+ * The Builder handoff is retired with the Builder (ADR 0239); the selection stays.
  */
 export function OpenIssuesPanel({ repo }: { repo: string }) {
-  const router = useRouter();
   const open = useOpenIssues();
   const { show } = open;
   useEffect(() => {
@@ -30,10 +28,6 @@ export function OpenIssuesPanel({ repo }: { repo: string }) {
 
   const picked = new Set(open.selected.map((issue) => issue.number));
   const count = open.selected.length;
-
-  async function openInBuilder() {
-    if (await open.openInBuilder()) router.push("/");
-  }
 
   return (
     <section id="open-issues-panel" className="rounded-xl border border-hairline bg-surface-card p-4 space-y-4">
@@ -120,20 +114,7 @@ export function OpenIssuesPanel({ repo }: { repo: string }) {
             </>
           )}
         </p>
-        <button
-          id="open-issues-open-in-builder"
-          type="button"
-          disabled={count === 0}
-          onClick={() => void openInBuilder()}
-          className="w-full sm:w-auto rounded-lg px-4 py-2.5 sm:py-2 text-sm font-semibold bg-primary hover:bg-primary-active text-on-primary disabled:opacity-50"
-        >
-          Open in Builder
-        </button>
       </div>
-      <p className="text-xs text-muted">
-        Fills the Builder with the Work on Issues Template from Factory Settings. Review the prompt and
-        sandbox there, then launch one workspace for all selected issues.
-      </p>
     </section>
   );
 }

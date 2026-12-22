@@ -18,27 +18,9 @@ const page = (numbers: number[], next_cursor: string | null = null, repo = "sFac
 
 function setup({
   request = vi.fn<OpenIssuesRequest>(async () => page([9, 8, 7, 6, 5], "c1")),
-  template = "Work on:\n{{issues}}" as string | null,
-  accept = true,
 } = {}) {
-  const notify = vi.fn();
-  const builder = { loadIssueWork: vi.fn(async () => accept) };
-  const settings = {
-    snapshot: () => ({
-      settings:
-        template === null
-          ? null
-          : ({ work_on_issues_template: template, work_on_issues_default: "Default {{issues}}" } as never),
-      catalog: {
-        org: "sFactory0",
-        refreshed_at: null,
-        repos: [{ full_name: "sFactory0/app", name: "app", owner: "sFactory0", default_branch: "develop" }],
-      } as never,
-      refreshingRepositories: false,
-    }),
-  };
-  const open = createOpenIssues({ request, builder, settings, notify });
-  return { open, request, builder, notify };
+  const open = createOpenIssues({ request });
+  return { open, request };
 }
 
 describe("open issues list", () => {
@@ -129,47 +111,5 @@ describe("selecting open issues", () => {
     expect(open.snapshot().selected).toEqual([]);
     await open.show("");
     expect(open.snapshot()).toMatchObject({ repo: "", issues: [], loaded: false });
-  });
-});
-
-describe("Open in Builder", () => {
-  it("fills the Builder from the template, names the workspace and clears the selection", async () => {
-    const { open, builder, notify } = setup();
-    await open.show("sFactory0/app");
-    open.toggle(issue(7));
-    open.toggle(issue(9));
-    expect(await open.openInBuilder()).toBe(true);
-    expect(builder.loadIssueWork).toHaveBeenCalledWith({
-      repo: "sFactory0/app",
-      branch: "develop",
-      prompt:
-        "Work on:\n- #9 Issue 9 — https://github.com/sFactory0/app/issues/9\n" +
-        "- #7 Issue 7 — https://github.com/sFactory0/app/issues/7",
-      name: "Issues #9 #7",
-    });
-    expect(open.snapshot().selected).toEqual([]);
-    expect(notify).toHaveBeenCalledWith(expect.stringContaining("Loaded 2 issue(s) into the Builder"));
-  });
-
-  it("keeps the selection when the operator declines to replace the Builder prompt", async () => {
-    const { open } = setup({ accept: false });
-    await open.show("sFactory0/app");
-    open.toggle(issue(7));
-    expect(await open.openInBuilder()).toBe(false);
-    expect(open.snapshot().selected).toHaveLength(1);
-  });
-
-  it("does nothing without a selection or before Factory Settings load", async () => {
-    const empty = setup();
-    await empty.open.show("sFactory0/app");
-    expect(await empty.open.openInBuilder()).toBe(false);
-    expect(empty.builder.loadIssueWork).not.toHaveBeenCalled();
-
-    const loading = setup({ template: null });
-    await loading.open.show("sFactory0/app");
-    loading.open.toggle(issue(7));
-    expect(await loading.open.openInBuilder()).toBe(false);
-    expect(loading.builder.loadIssueWork).not.toHaveBeenCalled();
-    expect(loading.notify).toHaveBeenCalledWith(expect.stringContaining("still loading"), "error");
   });
 });

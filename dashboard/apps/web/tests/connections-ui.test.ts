@@ -6,11 +6,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 import type { GitHubConnectionView, HostConfigItem, ModalLoginAttempt, StoredModalProfile } from "@dashboard/types";
-import BuilderPage from "@/app/page";
 import ScratchpadPage from "@/app/scratchpad/page";
 import SettingsPage from "@/app/settings/page";
+import SetupPage from "@/app/setup/page";
 import { createDashboard } from "@/lib/dashboard";
-import { initialDraft } from "@/lib/dashboard/builder/draft";
 import type { ModalProfilesState } from "@/lib/dashboard/connections";
 import type { HostConfigState } from "@/lib/dashboard/host-config";
 import type { GithubConnectionState } from "@/lib/dashboard/github-connection";
@@ -92,11 +91,9 @@ const login = (patch: Partial<ModalLoginAttempt> = {}): ModalLoginAttempt => ({
   ...patch,
 });
 
-// The Builder starts with a prompt, so only a missing Connection can be what disables Create App.
-const builder = { draft: { ...initialDraft(), prompt: "Build a habit tracker" } };
 const render = (page: () => unknown, hostConfig: HostConfigState, connections: ModalProfilesState, github: Partial<GithubConnectionState> = githubState()) =>
   renderWithDashboard(createElement(page as never), createDashboard({ initial: {
-    hostConfig, connections, builder, githubConnection: github,
+    hostConfig, connections, githubConnection: github,
   } }));
 const control = (html: string, id: string) =>
   html.match(new RegExp(`<(?:input|textarea|button|select|summary|a)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
@@ -196,15 +193,12 @@ describe("Connections section", () => {
 });
 
 describe("gated features with nothing configured", () => {
-  it("the Builder loads, shows the Setup Checklist items, disables Create App, and says what is missing", () => {
-    const html = render(BuilderPage, empty(), modal(), githubState("not_connected"));
+  it("the Setup page shows the Setup Checklist items and says what is missing", () => {
+    const html = render(SetupPage, empty(), modal(), githubState("not_connected"));
     expect(html).toContain('data-checklist-item="modal-profile"');
     expect(html).toContain('data-checklist-item="github"');
     expect(html).toContain("Add a Modal Profile");
     expect(html).toContain("Connect GitHub");
-    expect(control(html, "builder-submit-btn")).toContain('disabled=""');
-    expect(html).toContain('data-blocked-feature="launch-sandbox"');
-    expect(html).toContain('data-blocked-feature="repository-catalog"');
     expect(html).toContain('href="/settings?section=connections"');
   });
 
@@ -215,15 +209,14 @@ describe("gated features with nothing configured", () => {
   });
 
   it("nothing is gated, and no checklist item shows, once both Connections exist", () => {
-    const html = render(BuilderPage, connected(), modal({ defaultName: "work", profiles: [profile("work", { default: true })] }), githubState("connected"));
+    const html = render(SetupPage, connected(), modal({ defaultName: "work", profiles: [profile("work", { default: true })] }), githubState("connected"));
     expect(html).not.toContain("data-blocked-feature");
     expect(html).not.toContain('data-checklist-item="modal-profile"');
     expect(html).not.toContain('data-checklist-item="github"');
-    expect(control(html, "builder-submit-btn")).not.toContain('disabled=""');
   });
 
   it("nothing is gated while the facts have not loaded", () => {
-    const html = render(BuilderPage, { status: "idle", settings: [], credentials: [] }, modal({ status: "idle" }), { status: "idle", view: null, manifestForm: null, notice: "" });
+    const html = render(ScratchpadPage, { status: "idle", settings: [], credentials: [] }, modal({ status: "idle" }), { status: "idle", view: null, manifestForm: null, notice: "" });
     expect(html).not.toContain("data-blocked-feature");
   });
 });

@@ -5,15 +5,13 @@ import { createDashboard } from "@/lib/dashboard";
 import { IssueEditor } from "@/lib/issue-editor";
 import { deferred } from "./support/render";
 
-function fakeBrowser(remembered: Record<string, string> = {}, pendingLaunch: string | null = null) {
+function fakeBrowser(remembered: Record<string, string> = {}) {
   const data = new Map(Object.entries(remembered));
   const guards: (() => boolean)[] = [];
   const removed = vi.fn();
   const browser: BrowserPort = {
     storage: { get: (k) => data.get(k) ?? null, set: (k, v) => void data.set(k, v) },
     openTab: vi.fn(() => null),
-    pendingLaunchId: () => pendingLaunch,
-    setLaunchId: vi.fn(),
     guardUnload(shouldWarn) {
       guards.push(shouldWarn);
       return removed;
@@ -21,11 +19,6 @@ function fakeBrowser(remembered: Record<string, string> = {}, pendingLaunch: str
   };
   return { browser, data, guards, removed };
 }
-
-const launchStatus = (status: string) => ({
-  request: { request_id: "req-7", app_id: "a", kind: "create", status, current_label: status, steps: [], logs: [], created_at: "t", updated_at: "t" },
-  app: null,
-});
 
 function backend(overrides: Record<string, () => Response | Promise<Response>> = {}) {
   const calls: string[] = [];
@@ -39,7 +32,6 @@ function backend(overrides: Record<string, () => Response | Promise<Response>> =
     if (url === "/api/settings") return Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] });
     if (url === "/api/github/repos") return Response.json({ org: "sFactory0", refreshed_at: null, repos: [{ full_name: "sFactory0/software-factory", name: "software-factory", owner: "sFactory0", private: false, default_branch: "develop" }] });
     if (url === "/api/scratchpad/notes") return Response.json({ raw_directory: "raw", raw: [] });
-    if (url.startsWith("/api/launches/")) return Response.json(launchStatus("failed"));
     return Response.json([]);
   }));
   return calls;
@@ -62,7 +54,7 @@ describe("first load", () => {
     stop();
   });
 
-  it("finishes loading settings and the catalog before it starts the Builder on the Default Repository and loads Inventory", async () => {
+  it("loads the model catalog for the Projects launcher, then waits for settings before it loads Inventory", async () => {
     const settings = deferred<Response>();
     const calls = backend({ "/api/settings": () => settings.promise });
     const dashboard = createDashboard({ path: "/", browser: fakeBrowser().browser });
@@ -70,12 +62,11 @@ describe("first load", () => {
 
     await vi.waitFor(() => expect(calls).toContain("/api/scratchpad/notes"));
     await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toContain("/api/models");
     expect(inventoryCalls(calls)).toEqual([]);
-    expect(dashboard.builder.snapshot().draft.repo).toBeNull();
 
     settings.resolve(Response.json({ writing_model: "m", default_repository: "sFactory0/software-factory", org: "sFactory0", updated_at: null, options: [] }));
     await vi.waitFor(() => expect(inventoryCalls(calls).length).toBeGreaterThan(0));
-    expect(dashboard.builder.snapshot().draft).toMatchObject({ repo: "sFactory0/software-factory", branch: "develop" });
     stop();
   });
 
@@ -92,23 +83,6 @@ describe("first load", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     hostConfig.resolve(Response.json({ detail: "down" }, { status: 503 }));
     await vi.waitFor(() => expect(dashboard.hostConfig.snapshot().status).toBe("unavailable"));
-    stop();
-  });
-
-  it("follows a Launch Request named in the URL only after Inventory has loaded", async () => {
-    const sandboxes = deferred<Response>();
-    const calls = backend({ "/api/sandboxes?": () => sandboxes.promise });
-    const { browser } = fakeBrowser({}, "req-7");
-    const dashboard = createDashboard({ path: "/sandboxes", browser });
-    const stop = dashboard.start();
-
-    await vi.waitFor(() => expect(calls.some((u) => u.startsWith("/api/sandboxes?"))).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(calls.some((u) => u.startsWith("/api/launches/"))).toBe(false);
-
-    sandboxes.resolve(Response.json([]));
-    await vi.waitFor(() => expect(calls).toContain("/api/launches/req-7"));
-    expect(browser.setLaunchId).toHaveBeenCalledWith("req-7");
     stop();
   });
 
