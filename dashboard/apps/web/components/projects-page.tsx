@@ -31,7 +31,8 @@ import { DashboardContext } from "@/hooks/use-dashboard";
 import { useModule } from "@/hooks/use-module";
 import { useProjects } from "@/hooks/use-projects";
 import type { Dashboard } from "@/lib/dashboard";
-import { createLaunchObserver, type LaunchObserver } from "@/lib/launch-observer";
+import type { LaunchObserver } from "@/lib/launch-observer";
+import { createLaunchFollower, requestRelaunch } from "@/lib/dashboard/launches";
 import {
   connectProject,
   detectProjectFeatures,
@@ -64,7 +65,7 @@ function ProjectsWithDashboard({
 }) {
   const { projects, error, reload: reloadProjects } = useProjects();
   const settings = useModule(dashboard.factorySettings);
-  const builder = useModule(dashboard.builder);
+  const modelCatalog = useModule(dashboard.modelCatalog);
   const inventory = useModule(dashboard.inventory);
 
   return (
@@ -74,7 +75,7 @@ function ProjectsWithDashboard({
       initialRepo={initialRepo}
       catalogRepos={settings.catalog.repos ?? []}
       refreshingCatalog={settings.refreshingRepositories}
-      models={builder.models}
+      models={modelCatalog.models}
       sandboxes={inventory.sandboxes}
       onRefreshCatalog={() => dashboard.factorySettings.refreshRepositories()}
       onReloadProjects={reloadProjects}
@@ -210,11 +211,7 @@ function ProjectsWorkspace({
     (Boolean(activeRepo) && activeDetail === null && activeDetailError === null);
 
   useEffect(() => {
-    const observer = createLaunchObserver({
-      request: async (id, signal) => {
-        const res = await fetch(`/api/launches/${encodeURIComponent(id)}`, { signal, cache: "no-store" });
-        return { ok: res.ok, status: res.status, json: () => res.json() as Promise<LaunchStatusResponse> };
-      },
+    const observer = createLaunchFollower({
       publish: (status) => setActiveLaunch(status),
       refresh: async () => {
         if (activeRepo) await loadDetail(activeRepo);
@@ -416,7 +413,7 @@ function ProjectsWorkspace({
 
   async function handleRelaunchApp(appId: string) {
     try {
-      const res = await fetch(`/api/apps/${encodeURIComponent(appId)}/relaunch`, { method: "POST" });
+      const res = await requestRelaunch(appId);
       if (!res.ok) throw new Error(`Relaunch failed (${res.status})`);
       const accepted = (await res.json()) as { request_id: string };
       void observerRef.current?.track(accepted.request_id);

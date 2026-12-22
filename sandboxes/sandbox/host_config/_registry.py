@@ -208,13 +208,14 @@ REGISTRY = validate_registry(Registry((
     Key("resource_plane_admin_token", "Resource Plane admin token", type="resource-plane-token", secret=True, seed_env=("RESOURCE_PLANE_ADMIN_TOKEN",), launch_env="RESOURCE_PLANE_ADMIN_TOKEN", validate=connection_validators.admin_token, connection=True, launch_scope="factory-repository"),
     # An optional override; without one the Resource Plane is resources.<APPS_BASE_DOMAIN>, derived where it is used.
     Key("resource_plane_domain", "Resource Plane domain", type="resource-plane-domain", seed_env=("RESOURCE_PLANE_DOMAIN",), launch_env="RESOURCE_PLANE_DOMAIN", validate=validators.domain, derived=derived_resource_plane_domain, connection=True),
-    # The Factory Test User (ADR 0234): one local-only identity that run-project signs in with. Hidden until its Settings
-    # section lands, so only the API edits it. No launch variable and no environment seed: a sandbox reads it only
-    # through GET /api/factory-test-user, with the factory-test-user action (ADR 0130 decision 4).
-    Key("factory_test_user_enabled", "Factory Test User enabled", type="boolean", default="false", validate=validators.boolean, section="workspace", hidden=True),
-    Key("factory_test_user_email", "Factory Test User email", type="email", validate=validators.email, section="workspace", hidden=True),
-    Key("factory_test_user_name", "Factory Test User name", type="text", validate=validators.person_name, section="workspace", hidden=True),
-    Key("factory_test_user_password", "Factory Test User password", secret=True, validate=validators.login_password, masked_hint=False, section="workspace", hidden=True),
+    # The Factory Test User (ADR 0234): one local-only identity that run-project signs in with, edited under Factory
+    # Settings → Workspace → Factory Test User. No launch variable and no environment seed: a sandbox reads it only
+    # through GET /api/factory-test-user, with the factory-test-user action (ADR 0130 decision 4). The password is
+    # write-only with no hint, and Credentials Transfer leaves it out.
+    Key("factory_test_user_enabled", "Factory Test User enabled", type="boolean", default="false", validate=validators.boolean, section="workspace"),
+    Key("factory_test_user_email", "Factory Test User email", type="email", validate=validators.email, section="workspace"),
+    Key("factory_test_user_name", "Factory Test User name", type="text", validate=validators.person_name, section="workspace"),
+    Key("factory_test_user_password", "Factory Test User password", secret=True, validate=validators.login_password, masked_hint=False, section="workspace"),
     # The Factory Host connection (ADR 0185): one verified record holding host, user, port, private key, and pinned
     # public keys. It has no generic field and is never imported from .env, because a complete, verified connection
     # includes key material that the environment only names by path.
