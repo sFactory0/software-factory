@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Create or sign in a local development user for a Better Auth app and verify the session.
+"""Provision the Factory Test User on a local Better Auth app, then sign in as it (ADR 0234).
 
-`run-project` calls this after the dev server answers. The password is read from
-`RUN_ORG_APP_LOGIN_PASSWORD` (or `--password`) and is never printed. The default
-target is localhost only: the operator's development password must never be sent
-to a Staging Environment by accident.
+`run-project` calls this after the dev server answers. The identity is read from the Factory Host at run time through
+`GET /api/factory-test-user`, authenticated with the sandbox's `FACTORY_API_TOKEN` at `FACTORY_API_URL`; it is never
+taken from the environment. The app's local-only ensure endpoint then makes its user match, and the script signs in and
+verifies the session. `--prepare-env` adds the identity's email to `SIGNUP_ALLOWLIST` in a checkout's `.env` before the
+dev server starts. The password is never printed, and the target is localhost only.
+
+Exit codes: 0 signed in or prepared; 1 failed; 2 refused (not localhost, sign-up closed, ensure refused); 3 the local
+user has a different password; 4 skipped (Factory Host or credential unavailable, or the Factory Test User is off or
+incomplete). A skip never blocks the app: the caller starts it normally and reports the reason.
 """
 
 from __future__ import annotations
@@ -23,6 +28,13 @@ DEFAULT_BASE_PATH = "/api/auth"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 SIGNUP_CLOSED_CODE = "SIGNUP_CLOSED"
 USER_EXISTS_CODE = "USER_ALREADY_EXISTS"
+FACTORY_TEST_USER_PATH = "/api/factory-test-user"
+ENSURE_PATH = "/factory-test-user/ensure"
+NOT_LOCAL_CODE = "FACTORY_TEST_USER_NOT_LOCAL"
+EMAIL_TAKEN_CODE = "FACTORY_TEST_USER_EMAIL_TAKEN"
+ALLOWLIST_KEY = "SIGNUP_ALLOWLIST"
+DEFAULT_NAME = "Local User"
+SKIPPED_EXIT_CODE = 4
 
 
 class LoginError(Exception):
@@ -56,6 +68,7 @@ def _request(
     url: str,
     payload: dict | None,
     timeout: float,
+    headers: dict[str, str] | None = None,
 ) -> tuple[int, str]:
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
@@ -65,6 +78,7 @@ def _request(
         headers={
             "Accept": "application/json",
             **({"Content-Type": "application/json"} if data else {}),
+            **(headers or {}),
         },
     )
     try:
@@ -72,8 +86,8 @@ def _request(
             return response.status, response.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as error:
         return error.code, error.read().decode("utf-8", errors="replace")
-    except urllib.error.URLError as error:
-        raise LoginError(f"Cannot reach {url}: {error.reason}", 1) from error
+    except OSError as error:  # URLError, refused connections and timeouts alike
+        raise LoginError(f"Cannot reach {url}: {getattr(error, 'reason', error)}", 1) from error
 
 
 def _body_code(body: str) -> str:
@@ -103,6 +117,116 @@ def _allowlist_hint(email: str) -> str:
     )
 
 
+def _skip(reason: str) -> LoginError:
+    return LoginError(f"{reason} Login is skipped; the app still runs.", SKIPPED_EXIT_CODE)
+
+
+def fetch_factory_test_user(factory_url: str, token: str, timeout: float = 15.0) -> dict[str, str]:
+    """Read the Factory Test User from the Factory Host now (ADR 0234). Every failure is a skip, never a block."""
+    if not (factory_url.strip() and token.strip()):
+        raise _skip("The Factory Host is not reachable from this sandbox: FACTORY_API_URL or FACTORY_API_TOKEN is unset.")
+    try:
+        _origin(factory_url.strip())
+    except LoginError as error:
+        raise _skip(f"FACTORY_API_URL is not usable ({error}).") from error
+    url = factory_url.strip().rstrip("/") + FACTORY_TEST_USER_PATH
+    try:
+        status, body = _request(
+            urllib.request.build_opener(), "GET", url, None, timeout, {"Authorization": f"Bearer {token.strip()}"}
+        )
+    except LoginError as error:
+        raise _skip(f"The Factory Host is unreachable ({error}).") from error
+    if status != 200:
+        reasons = {
+            401: "The sandbox credential was not accepted.",
+            403: "The sandbox credential lacks the factory-test-user action; relaunch the sandbox from a project or standalone launch.",
+            404: "This Factory Host has no Factory Test User route; upgrade the factory.",
+            409: "The Factory Test User is enabled but has no email or password saved in Factory Settings.",
+        }
+        reason = reasons.get(status) or f"The Factory Host answered HTTP {status}."
+        raise _skip(f"The Factory Test User was not read. {reason}")
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError:
+        payload = None
+    if not isinstance(payload, dict):
+        raise _skip("The Factory Host returned an unreadable Factory Test User.")
+    if payload.get("enabled") is not True:
+        raise _skip("The Factory Test User is off in Factory Settings.")
+    email = str(payload.get("email") or "").strip()
+    password = str(payload.get("password") or "")
+    if not (email and password):
+        raise _skip("The Factory Test User has no email or password saved.")
+    return {"email": email, "name": str(payload.get("name") or "").strip() or DEFAULT_NAME, "password": password}
+
+
+def _ensure_factory_test_user(
+    opener: urllib.request.OpenerDirector, base: str, identity: dict[str, str], timeout: float
+) -> str:
+    """Make the app's Factory Test User match the Factory Host's identity. Returns `ensured`, or `unavailable` when the
+    auth feature predates the ensure capability; the sign-in and sign-up path then runs as before."""
+    status, body = _request(opener, "POST", f"{base}{ENSURE_PATH}", identity, timeout)
+    if status == 200:
+        return "ensured"
+    if status == 404:
+        return "unavailable"
+    code = _body_code(body)
+    if status == 403 and NOT_LOCAL_CODE in code:
+        raise LoginError(
+            "The app refused to ensure the Factory Test User: it is not a local development server "
+            "(NODE_ENV must be development or test, served from localhost).",
+            2,
+        )
+    if status == 409 and EMAIL_TAKEN_CODE in code:
+        raise LoginError(
+            f"The email {identity['email']} already belongs to another account, so the Factory Test User was not "
+            "changed. Choose a different Factory Test User email in Factory Settings.",
+            1,
+        )
+    if status == 400:
+        raise LoginError(
+            f"The app rejected the Factory Test User ({code or 'invalid values'}). "
+            "Check its email, name and password in Factory Settings.",
+            1,
+        )
+    raise LoginError(f"Ensuring the Factory Test User failed with HTTP {status}: {body[:400]}", 1)
+
+
+def _is_allowlist_line(line: str) -> bool:
+    key, separator, _ = line.partition("=")
+    return bool(separator) and key.strip() == ALLOWLIST_KEY
+
+
+def prepare_allowlist(env_path: Path, email: str) -> str:
+    """Add `email` to SIGNUP_ALLOWLIST in a checkout's `.env`, keeping every other line. Returns `added` or `present`."""
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    except OSError as error:
+        raise LoginError(f"Cannot read {env_path}: {error.strerror or error}", 1) from error
+    wanted = email.strip().lower()
+    index = next((i for i in reversed(range(len(lines))) if _is_allowlist_line(lines[i])), None)
+    if index is None:
+        separator = "" if not lines or lines[-1].endswith("\n") else "\n"
+        lines.append(f"{separator}{ALLOWLIST_KEY}={wanted}\n")
+    else:
+        key, _, raw = lines[index].partition("=")
+        value = raw.strip()
+        quote = value[0] if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0] else ""
+        inner = value[1:-1] if quote else value
+        entries = [entry.strip() for entry in inner.split(",") if entry.strip()]
+        if wanted in {entry.lower() for entry in entries}:
+            return "present"
+        entries.append(wanted)
+        ending = "\n" if raw.endswith("\n") else ""
+        lines[index] = f"{key}={quote}{','.join(entries)}{quote}{ending}"
+    env_path.write_text("".join(lines), encoding="utf-8")
+    try:
+        env_path.chmod(0o600)
+    except OSError:
+        pass
+    return "added"
+
+
 def local_dev_login(
     *,
     url: str,
@@ -114,7 +238,7 @@ def local_dev_login(
     cookie_jar: Path | None = None,
     allow_remote: bool = False,
 ) -> dict:
-    """Sign in, create the user when missing, and return a JSON-safe result.
+    """Ensure the Factory Test User on the app, sign in (signing up when missing), and return a JSON-safe result.
 
     `action` is `sign-in` or `sign-up`. The returned dict never contains the password.
     """
@@ -129,6 +253,9 @@ def local_dev_login(
         except (OSError, http.cookiejar.LoadError):
             pass
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    provisioned = _ensure_factory_test_user(
+        opener, base, {"email": email, "name": name, "password": password}, timeout
+    )
 
     status, body = _request(
         opener,
@@ -156,8 +283,9 @@ def local_dev_login(
             USER_EXISTS_CODE in code or "already exists" in body.lower()
         ):
             raise LoginError(
-                f"The login user {email} exists but sign-in failed, so its password differs from "
-                "RUN_ORG_APP_LOGIN_PASSWORD. Change the setting or reset that user.",
+                f"The local user {email} exists but sign-in failed, so its password differs from "
+                "the Factory Test User. Upgrade the auth feature to a release with the ensure capability, "
+                "or delete and recreate that local user. The password is never printed.",
                 3,
             )
         if status not in (200, 201):
@@ -183,6 +311,7 @@ def local_dev_login(
         "email": email,
         "origin": origin,
         "authenticated": True,
+        "provisioned": provisioned,
         "cookie_names": sorted({cookie.name for cookie in jar}),
     }
 
@@ -195,15 +324,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="App origin (default: http://localhost:3000)",
     )
     parser.add_argument(
-        "--email", default=os.environ.get("RUN_ORG_APP_LOGIN_EMAIL", "")
-    )
-    parser.add_argument(
-        "--password",
+        "--prepare-env",
+        type=Path,
         default=None,
-        help="Prefer RUN_ORG_APP_LOGIN_PASSWORD; argv is visible in ps",
-    )
-    parser.add_argument(
-        "--name", default=os.environ.get("RUN_ORG_APP_LOGIN_NAME", "Local User")
+        help="Before the dev server starts: add the Factory Test User email to SIGNUP_ALLOWLIST in this .env file",
     )
     parser.add_argument("--base-path", default=DEFAULT_BASE_PATH)
     parser.add_argument("--timeout", type=float, default=15.0)
@@ -215,46 +339,50 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _report_error(error: LoginError, as_json: bool) -> int:
+    skipped = error.exit_code == SKIPPED_EXIT_CODE
+    if as_json:
+        payload = {"ok": False, "skipped": skipped, "error": str(error), "exit_code": error.exit_code}
+        print(json.dumps(payload), file=sys.stderr)
+    else:
+        print(f"{'⚠️' if skipped else '❌'} {error}", file=sys.stderr)
+    return error.exit_code
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    email = args.email.strip()
-    password = args.password or os.environ.get("RUN_ORG_APP_LOGIN_PASSWORD", "")
-    if not email or not password:
-        message = "Set RUN_ORG_APP_LOGIN_EMAIL and RUN_ORG_APP_LOGIN_PASSWORD (or pass --email/--password)."
-        print(
-            json.dumps({"ok": False, "error": message})
-            if args.json
-            else f"❌ {message}",
-            file=sys.stderr,
-        )
-        return 2
+    factory_url = os.environ.get("FACTORY_API_URL", "")
+    token = os.environ.get("FACTORY_API_TOKEN", "")
     try:
-        result = local_dev_login(
-            url=args.url,
-            email=email,
-            password=password,
-            name=args.name,
-            base_path=args.base_path,
-            timeout=args.timeout,
-            cookie_jar=args.cookie_jar,
-            allow_remote=args.allow_remote,
-        )
+        if args.prepare_env is not None:
+            identity = fetch_factory_test_user(factory_url, token, args.timeout)
+            status = prepare_allowlist(args.prepare_env, identity["email"])
+            verb = "already lists" if status == "present" else "now lists"
+            result = {"ok": True, "action": status, "email": identity["email"]}
+            message = f"✅ SIGNUP_ALLOWLIST {verb} {identity['email']} in {args.prepare_env}"
+        else:
+            origin = _origin(args.url)
+            if not args.allow_remote:
+                _check_local(origin)
+            identity = fetch_factory_test_user(factory_url, token, args.timeout)
+            result = local_dev_login(
+                url=args.url,
+                email=identity["email"],
+                password=identity["password"],
+                name=identity["name"],
+                base_path=args.base_path,
+                timeout=args.timeout,
+                cookie_jar=args.cookie_jar,
+                allow_remote=args.allow_remote,
+            )
+            target = f" ({args.cookie_jar})" if args.cookie_jar else ""
+            message = (
+                f"✅ Local user ready via {result['action']} (ensure: {result['provisioned']}): "
+                f"{identity['email']} (session active){target}"
+            )
     except LoginError as error:
-        print(
-            json.dumps({"ok": False, "error": str(error), "exit_code": error.exit_code})
-            if args.json
-            else f"❌ {error}",
-            file=sys.stderr,
-        )
-        return error.exit_code
-
-    if args.json:
-        print(json.dumps(result))
-    else:
-        target = f" ({args.cookie_jar})" if args.cookie_jar else ""
-        print(
-            f"✅ Local user ready via {result['action']}: {email} (session active){target}"
-        )
+        return _report_error(error, args.json)
+    print(json.dumps(result) if args.json else message)
     return 0
 
 
