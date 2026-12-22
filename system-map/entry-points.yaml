@@ -79,7 +79,7 @@ entries:
     summary: "Command-line interface for launching and managing Development Sandboxes, with infra, deployment, openshell, workstation, projects, host, doctor, state, t3-usage, reservation, agent-session, and onboard command groups, run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host."
     code: ["sandboxes/sandbox/main.py", "sandboxes/sandbox/cli.py", "sandboxes/sandbox/agent_sessions/_cli.py", "sandboxes/sandbox/onboarding/", "sandboxes/sandbox/release_channel/"]
     docs: ["docs/guides/cli.md"]
-    adrs: ["0013", "0098", "0099", "0150", "0184", "0212", "0218", "0219", "0221", "0225", "0226", "0232"]
+    adrs: ["0013", "0098", "0099", "0150", "0184", "0212", "0218", "0219", "0221", "0225", "0226", "0232", "0239"]
     terms: ["Modal Sandbox CLI", "Official Release Onboarding Wizard", "Consumer Deployment Mode", "Agent Session"]
     commands: ["modal-sandbox", "modal-sandbox agent-session"]
 
@@ -419,7 +419,7 @@ entries:
     summary: "Restartable supervisor process that the Factory Backend starts inside each enrolled Development Sandbox to continue a Model Fallback conversation."
     code: ["sandboxes/shared/model_fallback/worker.py", "sandboxes/sandbox/model_fallback/_runtime.py"]
     docs: ["docs/guides/model-fallback.md"]
-    adrs: ["0146"]
+    adrs: ["0146", "0239"]
     terms: ["Model Fallback", "Fallback Enrollment", "Fallback Sequence"]
 
   # Sandbox processes
@@ -429,7 +429,7 @@ entries:
     summary: "Entrypoint of Standard and VM Sandboxes that runs the stage scripts in `startup.d/` in four ordered phases: daemons, tooling, credentials and services."
     code: ["sandboxes/shared/startup.sh", "sandboxes/shared/startup.d"]
     docs: ["docs/architecture/overview.md", "docs/architecture/runtimes.md"]
-    adrs: ["0008", "0012", "0013", "0054", "0150", "0157"]
+    adrs: ["0008", "0012", "0013", "0054", "0150", "0157", "0239"]
     terms: ["Development Sandbox", "Standard Sandbox", "VM Sandbox", "Launch Option"]
     related: ["sandbox-t3-code-server", "t3-usage-sync", "xfce-desktop-service", "sandbox-cloudflare-tunnel"]
 
@@ -439,7 +439,7 @@ entries:
     summary: "`t3 serve` on port 3775, started by the services stage of the sandbox startup in every new Development Sandbox."
     code: ["sandboxes/shared/startup.d/services/20-t3-server.sh", "sandboxes/shared/t3-wrapper.sh"]
     docs: ["docs/architecture/ingress.md", "docs/architecture/runtimes.md"]
-    adrs: ["0025", "0075", "0152", "0156", "0168", "0169", "0225", "0226"]
+    adrs: ["0025", "0075", "0152", "0156", "0168", "0169", "0225", "0226", "0239"]
     terms: ["T3 Code Server", "Pairing URL"]
 
   - id: t3-usage-sync
