@@ -58,7 +58,7 @@ entries:
     summary: "The global bearer credential that authorizes Resource Plane MCP and stdio administration, checked by the Resource Plane web app and kept on the Factory Host as a Connection."
     code: [resource-plane/apps/web/services/admin-token.ts, resource-plane/apps/web/lib/auth-middleware.ts, resource-plane/apps/web/routes/mcp.ts, resource-plane/apps/web/mcp/stdio.ts, resource-plane/apps/web/app/mcp/route.ts, resource-plane/apps/web/app/api/mcp/route.ts]
     docs: [resource-plane/README.md, resource-plane/docs/adr/0008-global-admin-token-for-mcp.md, docs/reference/environment.md]
-    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226"]
+    adrs: ["0130", "0132", "0145", "0172", "0173", "0185", "0194", "0208", "0211", "0216", "0219", "0220", "0226", "0235"]
     terms: [Admin Token, Connection, Resource Plane]
     related: [auth-credentials-transfer, auth-dashboard-login]
 
@@ -269,7 +269,7 @@ entries:
     summary: "The passphrase-encrypted age file that moves Connections and host-held Sign-ins, which needs the dashboard login typed again and a passphrase for each direction."
     code: [sandboxes/sandbox/credentials_transfer/, sandboxes/sandbox/age_passphrase.py]
     docs: [docs/guides/control-plane.md, docs/reference/environment.md]
-    adrs: ["0132", "0185", "0211", "0220"]
+    adrs: ["0132", "0185", "0211", "0220", "0235"]
     terms: [Credentials Transfer, Connection, Settings Export]
     related: [auth-dashboard-login, auth-resource-plane-admin-token]
   - id: auth-google-drive-backup-connection

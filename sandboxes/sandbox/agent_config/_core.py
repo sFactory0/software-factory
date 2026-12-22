@@ -64,7 +64,10 @@ def section_hash(value: Any) -> str:
 
 
 def load_default() -> dict[str, dict[str, Any]]:
-    return validate_document(load_yaml_file(DEFAULT_PATH))
+    document = validate_document(load_yaml_file(DEFAULT_PATH))
+    if document["writing_model"]["selected"] not in {entry["id"] for entry in document["models"]["writing"]}:
+        raise ValueError("writing_model.selected: the Built-in Default must name a catalog entry")
+    return document
 
 
 def parse_yaml(text: str):
@@ -122,11 +125,11 @@ def validate_document(data: Any) -> dict[str, dict[str, Any]]:
     for entry in result["models"]["writing"]:
         if entry.get("default_effort") is not None and entry.get("efforts") and entry["default_effort"] not in entry["efforts"]:
             raise ValueError(f"models.writing.{entry['id']}.default_effort: must be one of {', '.join(entry['efforts'])}")
+    # A selection missing from the catalog is not refused here: resolve() falls back to the
+    # Built-in Default selection and reports it (ADR 0235 decision 5).
     selected_id = result["writing_model"]["selected"]
-    if selected_id not in writing_entries:
-        raise ValueError("writing_model.selected: must name a catalog entry")
     writing_effort = result["writing_model"].get("effort")
-    supported_efforts = writing_entries[selected_id].get("efforts") or []
+    supported_efforts = (writing_entries.get(selected_id) or {}).get("efforts") or []
     if writing_effort is not None and supported_efforts and writing_effort not in supported_efforts:
         raise ValueError(f"writing_model.effort: must be one of {', '.join(supported_efforts)}")
     if writing_effort is None:
@@ -134,17 +137,93 @@ def validate_document(data: Any) -> dict[str, dict[str, Any]]:
     return result
 
 
-def resolve(default: dict[str, dict[str, Any]], stored: dict[str, Any] | None) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+def stored_view(name: str, section: dict[str, Any]) -> dict[str, Any]:
+    """The part of a section that a Customized Section stores as a full copy (ADR 0235 decision 3).
+
+    ``models.writing`` is stored as a per-entry delta instead, so the ``models`` record holds only
+    the Builder catalog, which stays section-level.
+    """
+    return {"builder": section["builder"]} if name == "models" else section
+
+
+def writing_delta_from(entries: list[dict[str, Any]], default_entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Store a merged Writing Model catalog as a delta against the Built-in Default (ADR 0235 decision 2).
+
+    A built-in ID that is absent from the catalog is an explicit hide. Reordering is not stored.
+    """
+    built_in = {entry["id"]: entry for entry in default_entries}
+    present = {entry["id"] for entry in entries}
+    return {
+        "overrides": [e for e in entries if e["id"] in built_in and canonical(e) != canonical(built_in[e["id"]])],
+        "additions": [e for e in entries if e["id"] not in built_in],
+        "hidden": [entry_id for entry_id in built_in if entry_id not in present],
+    }
+
+
+def migrate_writing_entries(entries: list[dict[str, Any]], default_entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Convert a stored full catalog once (ADR 0235 decision 4). Missing built-in IDs follow the new default."""
+    return {**writing_delta_from(entries, default_entries), "hidden": []}
+
+
+def merge_writing(default_entries: list[dict[str, Any]], delta: dict[str, Any]) -> list[dict[str, Any]]:
+    """Resolve ``models.writing`` per entry (ADR 0235 decision 3).
+
+    Order: built-in entries; overrides by ID; additions; explicit hides last. An override whose
+    built-in entry was removed stays, pinned. An addition whose ID is now built in is an override.
+    """
+    built_in_ids = {entry["id"] for entry in default_entries}
+    hidden = set(delta.get("hidden", []))
+    replacements = {entry["id"]: entry for entry in delta.get("overrides", [])}
+    additions = []
+    for entry in delta.get("additions", []):
+        if entry["id"] in built_in_ids:
+            replacements.setdefault(entry["id"], entry)
+        else:
+            additions.append(entry)
+    pinned = [entry for entry in delta.get("overrides", []) if entry["id"] not in built_in_ids]
+    merged = [replacements.get(entry["id"], entry) for entry in default_entries if entry["id"] not in hidden]
+    merged += [entry for entry in [*pinned, *additions] if entry["id"] not in hidden]
+    return merged
+
+
+def _has_writing_delta(delta: dict[str, Any]) -> bool:
+    return any(delta.get(key) for key in ("overrides", "additions", "hidden"))
+
+
+def resolve(
+    default: dict[str, dict[str, Any]],
+    stored: dict[str, Any] | None,
+    writing_delta: dict[str, Any] | None = None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Resolve the effective spec. Sections are whole; ``models.writing`` merges per entry (ADR 0235)."""
     stored = stored or {}
+    delta = writing_delta or {}
     effective, states = {}, {}
     for name, built_in in default.items():
         record = stored.get(name)
-        customized = bool(record)
-        effective[name] = record["content"] if customized else built_in
-        states[name] = {
-            "state": "customized" if customized else "following",
-            "default_changed": customized and record["default_hash"] != section_hash(built_in),
+        if name == "models":
+            builder = record["content"].get("builder", built_in["builder"]) if record else built_in["builder"]
+            effective[name] = {"builder": builder, "writing": merge_writing(built_in["writing"], delta)}
+            customized = bool(record) or _has_writing_delta(delta)
+            default_changed = bool(record) and record["default_hash"] != section_hash(stored_view(name, built_in))
+        else:
+            effective[name] = record["content"] if record else built_in
+            customized = bool(record)
+            default_changed = customized and record["default_hash"] != section_hash(built_in)
+        states[name] = {"state": "customized" if customized else "following", "default_changed": default_changed}
+    states["writing_model"]["fallback"] = None
+    saved = normalize_legacy_writing_model(effective["writing_model"], effective["models"]["writing"])
+    ids = {entry["id"] for entry in effective["models"]["writing"]}
+    if saved["selected"] not in ids:
+        # The saved selection is left untouched; only the effective selection falls back (ADR 0235 decision 5).
+        effective["writing_model"] = dict(default["writing_model"])
+        states["writing_model"]["fallback"] = {
+            "removed": saved["selected"],
+            "to": default["writing_model"]["selected"],
+            "reason": "removed_from_built_in_catalog",
         }
+    else:
+        effective["writing_model"] = saved
     return effective, states
 
 
