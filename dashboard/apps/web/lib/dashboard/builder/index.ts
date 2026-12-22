@@ -1,12 +1,13 @@
 import type { LaunchStatusResponse, ModelChoice, SandboxSummary } from "@dashboard/types";
-import { createLaunchObserver, type LaunchObserver } from "@/lib/launch-observer";
+import type { LaunchObserver } from "@/lib/launch-observer";
 import { extractApiError } from "@/lib/format";
 import type { BrowserPort } from "../browser";
 import type { Confirm, Notify } from "../feedback";
 import type { RepositorySelection } from "../factory-settings";
 import type { Inventory } from "../inventory";
+import { createLaunchFollower, DEFAULT_MODEL, requestRelaunch, type ModelCatalog } from "../launches";
 import { createStore, type Observable } from "../store";
-import { DEFAULT_MODEL, draftRules, initialDraft, type BuilderDraftState } from "./draft";
+import { draftRules, initialDraft, type BuilderDraftState } from "./draft";
 import { canLaunch, launchRequestBody } from "./launch-request";
 import { eligibleSandboxes, requirementsFor, resolveChoice, type SandboxChoice } from "./sandbox-choice";
 
@@ -33,6 +34,8 @@ export interface BuilderDeps {
   /** Asks before an Issue Work handoff replaces a prompt the operator typed. */
   confirm: Confirm;
   browser: Pick<BrowserPort, "setLaunchId">;
+  /** The model picker's catalog, shared with the Projects integration launcher. */
+  models: Pick<ModelCatalog, "load">;
 }
 
 /** What the Scratchpad hands the Builder for the selected issues (ADR 0123). */
@@ -105,11 +108,7 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
 
   let observer: LaunchObserver | null = null;
   function launchObserver(): LaunchObserver {
-    observer ??= createLaunchObserver({
-      request: async (id, signal) => {
-        const res = await fetch(`/api/launches/${encodeURIComponent(id)}`, { signal, cache: "no-store" });
-        return { ok: res.ok, status: res.status, json: () => res.json() as Promise<LaunchStatusResponse> };
-      },
+    observer ??= createLaunchFollower({
       publish: (activeLaunch) => store.set({ activeLaunch }),
       refresh: () => deps.inventory.reloadSilently(),
       setRequestId: deps.browser.setLaunchId,
@@ -120,9 +119,8 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
 
   async function loadModels() {
     try {
-      const res = await fetch("/api/models", { cache: "no-store" });
-      const items: ModelChoice[] = res.ok ? await res.json() : [];
-      if (!Array.isArray(items) || items.length === 0) return;
+      const items = await deps.models.load();
+      if (!items) return;
       const chosen = items.find((m) => m.is_default) ?? items[0];
       store.set({ models: items });
       edit((d) => ({
@@ -182,8 +180,7 @@ export function createBuilder(deps: BuilderDeps, initial: Partial<BuilderState> 
   async function relaunch(app: { app_id: string }, { resume = false }: { resume?: boolean } = {}) {
     if (!app?.app_id) return;
     try {
-      const suffix = resume ? "?resume=true" : "";
-      const res = await fetch(`/api/apps/${encodeURIComponent(app.app_id)}/relaunch${suffix}`, { method: "POST" });
+      const res = await requestRelaunch(app.app_id, { resume });
       if (!res.ok) throw new Error((await extractApiError(res)).message);
       const data = (await res.json()) as { request_id: string };
       await deps.inventory.reloadSilently();

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelChoice } from "@dashboard/types";
 import { createBuilder, type BuilderDraftState, type BuilderState } from "@/lib/dashboard/builder";
+import { createModelCatalog } from "@/lib/dashboard/launches";
 import { deferred } from "./support/render";
+import { launchBackend } from "./support/launch-backend";
 
 const model = (provider: string, name: string, extra: Partial<ModelChoice> = {}): ModelChoice => ({
   provider,
@@ -30,6 +32,7 @@ function setup({
       notify,
       confirm,
       browser,
+      models: createModelCatalog(),
     },
     initial,
   );
@@ -145,17 +148,6 @@ describe("models and the Default Repository", () => {
     expect(other.draft()).toMatchObject({ provider: "codex", model: "a", thought_level: "low" });
   });
 
-  it("keeps the built-in model when none can be loaded", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
-    const { builder } = setup();
-    await builder.loadModels();
-    expect(builder.snapshot().models).toHaveLength(1);
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
-    await builder.loadModels();
-    expect(builder.snapshot().models).toHaveLength(1);
-  });
-
   it("starts on the Default Repository, but never replaces a repository already chosen", () => {
     const selection = { repo: "sFactory0/software-factory", branch: "develop" };
     const fresh = setup({ selection });
@@ -171,23 +163,6 @@ describe("models and the Default Repository", () => {
     expect(none.draft().repo).toBeNull();
   });
 });
-
-function launchBackend(launchStatus = "failed") {
-  const calls: { url: string; init?: RequestInit }[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
-    calls.push({ url, init });
-    if (url === "/api/apps") return Response.json({ request_id: "req-1" });
-    if (url.endsWith("/relaunch") || url.includes("/relaunch?")) return Response.json({ request_id: "req-2" });
-    if (url.startsWith("/api/launches/")) {
-      return Response.json({
-        request: { request_id: url.split("/").pop(), app_id: "a", kind: "create", status: launchStatus, current_label: launchStatus, steps: [], logs: [], created_at: "t", updated_at: "t" },
-        app: null,
-      });
-    }
-    return Response.json({});
-  }));
-  return calls;
-}
 
 describe("launching", () => {
   it("does nothing for an empty draft or one that is already submitting", async () => {
@@ -289,41 +264,6 @@ describe("launching", () => {
     const { builder, notify } = setup();
     await builder.relaunch({ app_id: "app-1" });
     expect(notify).toHaveBeenCalledWith("Relaunch failed: Sandbox gone", "error");
-  });
-});
-
-describe("following a launch", () => {
-  it("publishes progress, refreshes inventory when it ends, and can be dismissed", async () => {
-    launchBackend("failed");
-    const { builder, inventory, browser } = setup();
-    await builder.track("req-9");
-    expect(builder.snapshot().activeLaunch?.request.request_id).toBe("req-9");
-    expect(inventory.reloadSilently).toHaveBeenCalledTimes(1);
-
-    builder.dismissLaunch();
-    expect(builder.snapshot().activeLaunch).toBeNull();
-    expect(browser.setLaunchId).toHaveBeenLastCalledWith(null);
-  });
-
-  it("shows a ready launch without opening anything, and stops carrying it in the URL", async () => {
-    launchBackend("ready");
-    const { builder, browser, inventory } = setup();
-    await builder.track("req-9");
-    expect(builder.snapshot().activeLaunch?.request.status).toBe("ready");
-    expect(inventory.reloadSilently).toHaveBeenCalledTimes(1);
-    expect(browser.setLaunchId).toHaveBeenLastCalledWith(null);
-  });
-
-  it("stops following when the module is stopped", async () => {
-    vi.useFakeTimers();
-    const calls = launchBackend("queued");
-    const { builder } = setup();
-    const stop = builder.start();
-    await builder.track("req-9");
-    expect(calls).toHaveLength(1);
-    stop();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(calls).toHaveLength(1);
   });
 });
 

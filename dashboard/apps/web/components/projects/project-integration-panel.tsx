@@ -9,7 +9,7 @@ import type {
   SandboxSummary,
 } from "@dashboard/types";
 import { ExternalLink, Loader2, Rocket, Terminal } from "lucide-react";
-import { LaunchProgressCard } from "@/components/builder/launch-progress-card";
+import { LaunchProgressCard } from "@/components/launch/launch-progress-card";
 import type { ConfirmedAdoption } from "@/lib/projects";
 
 export function ProjectIntegrationPanel({

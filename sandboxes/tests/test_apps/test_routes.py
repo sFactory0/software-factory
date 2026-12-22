@@ -201,11 +201,12 @@ class TestAppRoutes(unittest.TestCase):
         web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
         builder_tsx = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")
         builder_ts = (web_root / "lib" / "dashboard" / "builder" / "index.ts").read_text(encoding="utf-8")
+        launches_ts = (web_root / "lib" / "dashboard" / "launches.ts").read_text(encoding="utf-8")
         grid_tsx = (web_root / "components" / "builder" / "factory-app-grid.tsx").read_text(encoding="utf-8")
 
         self.assertIn("builder-prompt-input", builder_tsx)
         self.assertIn("/api/apps", builder_ts)
-        self.assertIn("/api/launches/", builder_ts)
-        self.assertIn("/api/models", builder_ts)
+        self.assertIn("/api/launches/", launches_ts)
+        self.assertIn("/api/models", launches_ts)
         self.assertIn("Relaunch", grid_tsx)
         self.assertIn("Resume Snapshot", grid_tsx)

@@ -370,7 +370,7 @@ entries:
     code:
       - "dashboard/apps/web/components/builder/factory-app-grid.tsx"
       - "dashboard/apps/web/components/builder/sandbox-picker.tsx"
-      - "dashboard/apps/web/components/builder/launch-progress-card.tsx"
+      - "dashboard/apps/web/components/launch/launch-progress-card.tsx"
       - "dashboard/apps/web/components/builder/setup-checklist.tsx"
     docs:
       - "dashboard/README.md"
