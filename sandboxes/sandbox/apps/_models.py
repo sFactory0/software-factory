@@ -100,7 +100,6 @@ class CreateAppPayload(BaseModel):
     provider: str = Field(default_factory=lambda: _default_builder_entry()["provider"])
     model: str = Field(default_factory=lambda: _default_builder_entry()["model"])
     thought_level: str | None = None
-    fallback: EnrollmentRequest = Field(default_factory=EnrollmentRequest)
 
     @model_validator(mode="after")
     def _validate_inputs(self) -> CreateAppPayload:
@@ -176,6 +175,7 @@ class FactoryAppRecord(BaseModel):
     provider: str = Field(default_factory=lambda: _default_builder_entry()["provider"])
     model: str = Field(default_factory=lambda: _default_builder_entry()["model"])
     thought_level: str | None = None
+    # Model Fallback state: only sandbox.model_fallback reads or writes these; they are retired with that module (#727 BE-2).
     fallback: EnrollmentRequest = Field(default_factory=EnrollmentRequest)
     fallback_sequence: list[Choice] = Field(default_factory=list)
     imported: bool = False
