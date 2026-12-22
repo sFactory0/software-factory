@@ -5,65 +5,27 @@ description: Ask the operator clear decision questions with their origin, a diag
 
 # Detailed Questions
 
-Ask the operator only decisions they own. Look up any fact you can find yourself; never ask the operator for something the environment can answer. Map the open choices as a **design tree**: every decision branches into the decisions that hang off it.
-
-Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask now without guessing at answers you have not heard yet. Ask the whole frontier in one round, numbered `Q1`, `Q2`, …; then wait for the answers before the next round. A question whose answer depends on another question still open in this round belongs to a later round.
+Ask only decisions the operator owns; investigate facts the codebase or environment can answer. In each round, ask all questions whose prerequisites are settled, defer dependent questions, and wait for answers before the next round.
 
 ## Format every question
 
-Write each numbered question in this exact order:
+Use this order for every question. Separate question blocks with `---`, only between blocks.
 
-1. **Origin** — one short causal chain: what the agent wants to do, the steps or actions and results that led there with links to the item, PR, or issue, and the specific rule or gap blocking it with its ADR or file citation. For example: "We are trying to <action> for <item>. <steps/results>. This stopped at <gate> because <rule or missing choice> (<ADR or file>)."
-2. **Mermaid diagram** — one compact `flowchart TD` showing the executed flow, the blocked step, and the unresolved options with the recommended option labelled. Use solid edges for what happened and dotted edges for open branches. For a design question, model the proposed system behavior or module relationships instead.
-3. **Complete question** — a numbered, titled question body that lays out the choices, followed by the recommended answer worded so `yes` or `Qn, yes` accepts it exactly.
-4. **If the recommended answer is accepted** — the concrete consequences: what changes, what stays, costs, follow-up work, and risks.
-5. **If the alternative is accepted** — the same for the main competing option; use the status quo when the question does not name one.
+1. **Origin:** briefly describe the task, problem, proposed change, relevant actions/results, and the rule or missing choice requiring operator judgment. Put supporting links after the explanation.
+2. **Mermaid diagram:** a compact `flowchart TD` showing the relevant flow, blocked step and options; label the recommendation. Use solid edges for observed actions and dotted edges for proposed or unresolved paths. For design questions, show the proposed behavior or module relationships.
+3. **Q1 — Descriptive title:** state the choices, followed by **Recommended answer** with a brief reason. Phrase the recommendation as an outcome so `Yes` or `Qn, yes` accepts it exactly, including when recommending the status quo.
+4. **If the recommended answer is accepted:** explain what changes, what stays, and material costs, risks and follow-up work.
+5. **If the alternative is accepted:** explain the same for the main alternative; use the status quo if no other option is named.
 
-Use this layout:
+Use meaningful descriptions in prose, titles and diagram labels; issue IDs and ADR numbers are supporting references. Name the actual changes instead of phrases such as "slices become ready." Number questions `Q1`, `Q2`, etc.
 
-````markdown
-**Origin:** <causal chain with links and the blocking rule or gap>
+For permissions, state who may act, on which resources, under what conditions, and whether instructions or software enforce the restriction. Distinguish recording an answer now from later implementation, deployment and label updates; accepting a decision does not complete that work.
 
-```mermaid
-flowchart TD
-  ...
-```
-
-❓ **Qn** — **<question title>**: <question body with choices>
-
-➡️ **Recommended answer:** <answer worded so "yes" or "Qn, yes" accepts it>
-
-**If the recommended answer is accepted:** <consequences>
-
-**If the alternative is accepted:** <consequences>
-
----
-
-**Origin:** <next question's causal chain with links and the blocking rule or gap>
-
-```mermaid
-flowchart TD
-  ...
-```
-
-❓ **Qn+1** — **<next question title>**: <next question body with choices>
-
-➡️ **Recommended answer:** <answer worded so "yes" or "Qn+1, yes" accepts it>
-
-**If the recommended answer is accepted:** <consequences>
-
-**If the alternative is accepted:** <consequences>
-````
-
-Put a Markdown horizontal rule (`---`) between consecutive question blocks, and nowhere else in the sequence: not before the first question or after the last.
-
-Keep each consequence section to concise, concrete bullets or sentences.
+Keep each question concise and understandable without opening its links. Before asking, check that the operator can identify the proposed change and the concrete effect of each answer.
 
 ## Reading answers
 
-- `Yes` or `Qn, yes` accepts that question's recommended answer exactly as worded.
-- `Yes, but …` accepts it with the stated change; apply the change and confirm the new wording.
-- Any other clear reply is a custom answer. Ambiguous or partial replies leave the question open.
-- Each reply reshapes the tree: record settled decisions, recompute the frontier, and ask only the next unblocked round.
-
-Do not act on an agreed decision or design until the user confirms it; the calling skill decides whether the confirmed outcomes are recorded or implemented.
+- `Yes` or `Qn, yes` accepts the recommendation as worded.
+- `Yes, but …` accepts it with the stated change; restate the adjusted decision.
+- Other clear replies are custom answers. Ambiguous or partial replies leave the affected question open; never infer consent.
+- Carry settled decisions forward and ask the next round only when its prerequisites are settled. Follow the calling skill's rules for recording or implementing confirmed answers; do not extend approval beyond the accepted choice.
