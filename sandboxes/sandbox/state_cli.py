@@ -12,6 +12,8 @@ from typing import Any, Sequence
 
 import modal
 
+from sandbox.apps import LaunchCoordinator
+from sandbox.apps._retire import settle_builder_workspaces
 from sandbox.apps._sqlite import resolve_cli_db_path
 from sandbox.age_passphrase import NotDecryptable, looks_encrypted
 from sandbox.apps._sqlite_io import is_encrypted_backup
@@ -131,6 +133,19 @@ def build_parser() -> argparse.ArgumentParser:
     _passphrase_options(rst)
     rst.add_argument("--yes", action="store_true", help="Confirm overwriting destination factory.db.")
 
+    settle = sub.add_parser(
+        "settle-builder-workspaces",
+        help="Pause each Builder Workspace's automatic fallback and settle its T3 thread. Deletes nothing (ADR 0129).",
+        description=(
+            "Run on the Factory Host before upgrading to the release that removes Model Fallback. For every Builder "
+            "Workspace whose sandbox is running, pauses its enrolled fallback worker, then settles its T3 thread "
+            "through the Builder removal path: its own processes stop and the conversation is kept. No Factory App record, "
+            "worktree, branch, repository or T3 project is deleted. Exits 1 while a workspace is unsettled; run again "
+            "after fixing it, since a rerun changes nothing that is already done."
+        ),
+    )
+    settle.add_argument("--db-path", default=None, help="Source SQLite factory.db path.")
+
     return parser
 
 
@@ -163,6 +178,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     if scope is None:
         return _run_command(args, parser, db_path)
     return run_reserved(scope, f"Factory state {args.command}", lambda: _run_command(args, parser, db_path))
+
+
+def _settle_builder_workspaces(store: FactoryStateStore) -> int:
+    """Prints one line per Builder Workspace and the totals. Exits 1 while any workspace is unsettled (ADR 0129)."""
+    # The coordinator attaches each sandbox with its profile's client, the same way the Factory Backend does.
+    results = settle_builder_workspaces(store, LaunchCoordinator(store=store)._get_running_sandbox)
+    for item in results:
+        note = f" ({item.reason})" if item.reason else ""
+        print(f"{item.outcome:<16} {item.app_id}  {item.title}  fallback: {item.fallback}{note}")
+    totals = {name: sum(1 for item in results if item.outcome == name)
+              for name in ("settled", "already settled", "skipped", "failed")}
+    print("Summary: " + ", ".join(f"{name} {count}" for name, count in totals.items()))
+    return 1 if totals["failed"] else 0
 
 
 def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser, db_path: Path) -> int:
@@ -233,5 +261,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser, db_p
         if usage_restored is not None:
             print(f"Restored and integrity-checked T3 usage store: {usage_restored}")
         return 0
+
+    if args.command == "settle-builder-workspaces":
+        return _settle_builder_workspaces(store)
 
     return 2

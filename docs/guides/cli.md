@@ -527,6 +527,23 @@ modal-sandbox state restore --input ./factory-backup.age --yes
 
 Backups are written with mode `0600`. When `t3-usage/` exists beside `factory.db`, `state backup` and `state restore` also include a companion mode-`0600` archive (`<output>.t3-usage.tar.gz` or `.t3-usage.tar.gz.age`, skipped with `--no-t3-usage`). A plain backup contains all credentials and prints a warning. `--encrypt` uses passphrase-based age encryption, also readable by `age -d`. Both backup and restore accept `--passphrase-file`; for backup it implies encryption. Otherwise the passphrase comes from `FACTORY_BACKUP_PASSPHRASE` or a hidden prompt. Never share the file together with its passphrase.
 
+### Settle Builder Workspaces (`state settle-builder-workspaces`)
+
+Run this on the Factory Host before the upgrade that removes Model Fallback:
+
+```bash
+modal-sandbox state settle-builder-workspaces --db-path /opt/sandbox-dashboard/.data/factory.db
+```
+
+Enrolled fallback workers run inside their sandboxes, without the Factory Backend, so they keep switching models after the Builder is gone unless each enrollment is paused first. For every Factory App record with a T3 thread in a running sandbox, the command:
+
+1. Reads that thread's enrollment in the sandbox's fallback worker and pauses it when enabled. An enrollment that is already paused, or none, is left alone. This step does not need T3 to be reachable.
+2. Reads the sandbox's T3 snapshot once and settles each thread still active through the Builder removal path ([ADR 0129](../adr/0129-removing-a-builder-workspace-settles-its-thread.md)). The app's own processes stop, and the conversation is kept and can be unsettled in T3. A thread that is already settled is left alone.
+
+The command writes no `factory.db` row and drops no table. Factory App records, worktrees, branches, repository checkouts and T3 projects all stay. It needs the Modal access that reaches each sandbox's profile.
+
+Output is one line per record (`settled`, `already settled`, `skipped` or `failed`) with the fallback state it found and any reason, then a summary. A record is `skipped` when it never got a sandbox or a T3 thread, when its sandbox is not running, or when T3 no longer has its thread. A record is `failed` when a step did not complete (its worker could not be paused, T3 was unreadable, or a stop or settle step was refused); the warning log names the step. The command exits `1` while any record failed. Fix the cause and run it again: a rerun pauses and settles nothing that is already done.
+
 ## T3 Usage Store (`modal-sandbox t3-usage`)
 
 Import read-only copies of Modal Profile usage volumes into the Factory Host `t3-usage/` store without modifying source Modal Volumes, verify totals with the T3 harness, compact/prune records, and create standalone usage archives:
