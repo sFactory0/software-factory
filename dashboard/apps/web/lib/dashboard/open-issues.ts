@@ -1,9 +1,5 @@
 import { OpenIssuePageSchema, type OpenIssue, type OpenIssuePage } from "@dashboard/types";
 import { extractApiError } from "@/lib/format";
-import { issueWorkspaceName, renderWorkOnIssuesPrompt } from "@/lib/work-on-issues";
-import type { Builder } from "./builder";
-import type { FactorySettings } from "./factory-settings";
-import type { Notify } from "./feedback";
 import { createStore, type Observable } from "./store";
 
 export interface OpenIssuesState {
@@ -48,16 +44,13 @@ export const openIssuesRefresh: OpenIssuesRequest = async (repo, cursor) => {
 export interface OpenIssuesDeps {
   request?: OpenIssuesRequest;
   refreshRequest?: OpenIssuesRequest;
-  builder: Pick<Builder, "loadIssueWork">;
-  settings: Pick<FactorySettings, "snapshot">;
-  notify: Notify;
 }
 
 /**
  * The Scratchpad's open-issues view of a repository (ADR 0123), the saved page it reads, and the
  * operator's selection of those issues. The list is a durable snapshot refreshed only by an explicit
- * Refresh; loading it reads the saved page and never contacts GitHub. Handing the selection to the
- * Builder only fills its draft, which the operator reviews and launches there.
+ * Refresh; loading it reads the saved page and never contacts GitHub. The Builder handoff that used
+ * the selection is retired with the Builder (ADR 0239); the selection stays.
  */
 export interface OpenIssues extends Observable<OpenIssuesState> {
   /** List this repository from its first page; a different repository clears the selection. */
@@ -67,11 +60,6 @@ export interface OpenIssues extends Observable<OpenIssuesState> {
   loadMore(): Promise<void>;
   toggle(issue: OpenIssue): void;
   clearSelection(): void;
-  /**
-   * Fill the Builder draft from the Work on Issues Template. Resolves true when the draft was
-   * filled (the caller then opens the Builder) and false when nothing changed.
-   */
-  openInBuilder(): Promise<boolean>;
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -84,7 +72,7 @@ function inListOrder(issues: OpenIssue[], selected: OpenIssue[]): OpenIssue[] {
   return [...listed, ...selected.filter((issue) => !shown.has(issue.number))];
 }
 
-export function createOpenIssues(deps: OpenIssuesDeps, initial: Partial<OpenIssuesState> = {}): OpenIssues {
+export function createOpenIssues(deps: OpenIssuesDeps = {}, initial: Partial<OpenIssuesState> = {}): OpenIssues {
   const request = deps.request ?? openIssuesRequest;
   const refreshRequest = deps.refreshRequest ?? deps.request ?? openIssuesRefresh;
   const store = createStore<OpenIssuesState>({
@@ -136,28 +124,6 @@ export function createOpenIssues(deps: OpenIssuesDeps, initial: Partial<OpenIssu
     await fetchPage(null, { live: false });
   }
 
-  async function openInBuilder() {
-    const { repo, selected } = store.snapshot();
-    if (!repo || selected.length === 0) return false;
-    const { settings, catalog } = deps.settings.snapshot();
-    const template = settings?.work_on_issues_template || settings?.work_on_issues_default;
-    if (!template) {
-      deps.notify("Factory Settings are still loading. Try again in a moment.", "error");
-      return false;
-    }
-    const match = catalog.repos.find((r) => r.full_name.toLowerCase() === repo.toLowerCase());
-    const accepted = await deps.builder.loadIssueWork({
-      repo,
-      branch: match?.default_branch || "main",
-      prompt: renderWorkOnIssuesPrompt(template, selected),
-      name: issueWorkspaceName(selected.map((issue) => issue.number)),
-    });
-    if (!accepted) return false;
-    store.set({ selected: [] });
-    deps.notify(`Loaded ${selected.length} issue(s) into the Builder. Review the prompt and sandbox, then launch.`);
-    return true;
-  }
-
   return {
     snapshot: store.snapshot,
     subscribe: store.subscribe,
@@ -175,6 +141,5 @@ export function createOpenIssues(deps: OpenIssuesDeps, initial: Partial<OpenIssu
       });
     },
     clearSelection: () => store.set({ selected: [] }),
-    openInBuilder,
   };
 }

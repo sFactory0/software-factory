@@ -1,10 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useSearchQuery } from "@/components/search-query";
-import { useBuilder, useNotify, useScratchpadNotes } from "@/hooks/use-dashboard";
+import { useNotify, useScratchpadNotes } from "@/hooks/use-dashboard";
 import { BlockedNotice } from "@/components/blocked-notice";
 import { IssuesSection } from "@/components/scratchpad/issues-section";
 import { copyToClipboard } from "@/lib/format";
@@ -12,8 +11,6 @@ import { copyToClipboard } from "@/lib/format";
 type ScratchpadView = "issues" | "raw";
 
 export default function ScratchpadPage() {
-  const router = useRouter();
-  const { loadPrompt } = useBuilder();
   const {
     catalog: scratchpadCatalog,
     loading: scratchpadLoading,
@@ -27,13 +24,6 @@ export default function ScratchpadPage() {
   } = useScratchpadNotes();
   const { searchQuery } = useSearchQuery();
   const showToast = useNotify();
-
-  function loadNoteIntoBuilder(note: { content?: string; title: string }) {
-    if (!note?.content) return;
-    loadPrompt(note.content);
-    showToast(`Loaded '${note.title}' into Builder prompt.`);
-    router.push("/");
-  }
 
   // Issues is the default view; Raw notes stay one click away.
   const [view, setView] = useState<ScratchpadView>("issues");
@@ -236,14 +226,6 @@ export default function ScratchpadPage() {
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete</span>
-                  </button>
-                  <button
-                    id="scratchpad-use-in-builder-btn"
-                    type="button"
-                    onClick={() => loadNoteIntoBuilder(selectedNote)}
-                    className="flex-1 sm:flex-initial px-3.5 py-2 sm:py-1.5 rounded-lg bg-primary hover:bg-primary-active text-on-primary text-xs font-semibold shadow-2xs text-center"
-                  >
-                    Use in Builder →
                   </button>
                 </div>
               </div>

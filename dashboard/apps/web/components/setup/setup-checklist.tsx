@@ -5,7 +5,7 @@ import { ListChecks } from "lucide-react";
 import { useSetupChecklist } from "@/hooks/use-setup-checklist";
 
 /**
- * The Setup Checklist at the top of the Builder (ADR 0130, decision 13): what is still missing and
+ * The Setup Checklist at the top of the Setup page (ADR 0130, decision 13): what is still missing and
  * which features each missing item blocks. Informational only; it renders nothing while the
  * facts are loading or when nothing is missing, and never gets in the way of the page.
  */

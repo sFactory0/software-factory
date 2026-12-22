@@ -24,10 +24,6 @@ export interface BrowserPort {
    * Returns null when the browser refused. The dashboard's own tab is never navigated away.
    */
   openTab(): PendingTab | null;
-  /** The `?launch=` request id the page was opened with, if any. */
-  pendingLaunchId(): string | null;
-  /** Mirror the tracked Launch Request into the URL without adding a history entry. */
-  setLaunchId(id: string | null): void;
   /** Ask the browser to warn before the page is closed while `shouldWarn()` is true. Returns a remover. */
   guardUnload(shouldWarn: () => boolean): () => void;
 }
@@ -69,17 +65,6 @@ export const windowBrowser: BrowserPort = {
         tab.close();
       },
     };
-  },
-  pendingLaunchId() {
-    if (typeof window === "undefined") return null;
-    return new URLSearchParams(window.location.search).get("launch");
-  },
-  setLaunchId(id) {
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("launch", id);
-    else url.searchParams.delete("launch");
-    window.history.replaceState({}, "", url.toString());
   },
   guardUnload(shouldWarn) {
     if (typeof window === "undefined") return () => undefined;

@@ -2,7 +2,6 @@ import { createModelFallback, type ModelFallback } from "./model-fallback";
 import { windowBrowser, type BrowserPort } from "./browser";
 import { createInventory, type Inventory, type InventoryState } from "./inventory";
 import { createModalProfile, type ModalProfile, type ModalProfileState } from "./modal-profile";
-import { createBuilder, type Builder, type BuilderState } from "./builder";
 import { createModelCatalog, type ModelCatalog } from "./launches";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createConnections, type Connections, type ModalProfilesState } from "./connections";
@@ -30,8 +29,7 @@ export interface Dashboard {
   route: Route;
   modalProfile: ModalProfile;
   inventory: Inventory;
-  builder: Builder;
-  /** The model picker's catalog, read by the Builder and the Projects integration launcher. */
+  /** The model picker's catalog, read by the Projects integration launcher. */
   modelCatalog: ModelCatalog;
   issueEditor: IssueEditor;
   t3Connect: T3Connect;
@@ -73,7 +71,6 @@ export interface DashboardOptions {
     feedback?: Partial<FeedbackState>;
     modalProfile?: Partial<ModalProfileState>;
     inventory?: Partial<InventoryState>;
-    builder?: Partial<BuilderState>;
     t3Connect?: Partial<T3ConnectState>;
     factorySettings?: Partial<FactorySettingsState>;
     hostConfig?: Partial<HostConfigState>;
@@ -129,35 +126,19 @@ export function createDashboard({
     initial.driveBackup,
   );
   const modelCatalog = createModelCatalog();
-  const builder = createBuilder(
-    {
-      inventory,
-      profile: modalProfile,
-      defaultRepository: factorySettings,
-      notify: feedback.notify,
-      confirm: feedback.confirm,
-      browser,
-      models: modelCatalog,
-    },
-    initial.builder,
-  );
   const scratchpadNotes = createScratchpadNotes(
     { notify: feedback.notify, confirm: feedback.confirm },
     initial.scratchpadNotes,
   );
-  const openIssues = createOpenIssues(
-    { request: openIssuesRequest, builder, settings: factorySettings, notify: feedback.notify },
-    initial.openIssues,
-  );
+  const openIssues = createOpenIssues({ request: openIssuesRequest }, initial.openIssues);
   const signInAccounts = createSignInAccounts({}, initial.signInAccounts);
 
   let bootstrapped = false;
 
   /**
    * First load, in this order: restore the remembered Modal Profile (before anything asks for
-   * profile-scoped data), load profiles, models, Factory Settings with the Repository Catalog
-   * and the Scratchpad catalog together, start the Builder on the Default Repository, load
-   * Inventory, and finally follow a Launch Request named by `?launch=`. Host Configuration loads
+   * profile-scoped data), load profiles, the model catalog, Factory Settings with the Repository
+   * Catalog and the Scratchpad catalog together, and finally Inventory. Host Configuration loads
    * alongside, but nothing waits for it: the Setup Checklist it feeds never holds the dashboard back.
    */
   async function bootstrap() {
@@ -168,14 +149,11 @@ export function createDashboard({
     void driveBackup.load();
     await Promise.all([
       modalProfile.load(),
-      builder.loadModels(),
+      modelCatalog.load().catch((err: unknown) => console.error("Failed fetching models:", err)),
       factorySettings.load(),
       scratchpadNotes.load(),
     ]);
-    builder.preselectDefaultRepository();
     await Promise.all([inventory.reload(), inventory.loadFactoryCommitStatus()]);
-    const pendingLaunch = browser.pendingLaunchId();
-    if (pendingLaunch) await builder.track(pendingLaunch);
   }
 
   return {
@@ -183,7 +161,6 @@ export function createDashboard({
     route,
     modalProfile,
     inventory,
-    builder,
     modelCatalog,
     issueEditor,
     t3Connect,
@@ -200,7 +177,6 @@ export function createDashboard({
     signInAccounts,
     start() {
       const stopInventory = inventory.start();
-      const stopBuilder = builder.start();
       const stopT3Connect = t3Connect.start();
       const stopUnloadGuard = browser.guardUnload(() => issueEditor.dirty);
       if (!bootstrapped) {
@@ -209,7 +185,6 @@ export function createDashboard({
       }
       return () => {
         stopInventory();
-        stopBuilder();
         stopT3Connect();
         issueEditor.dispose();
         stopUnloadGuard();

@@ -1,6 +1,7 @@
 "use client";
 
-import { ISSUES_PLACEHOLDER } from "@/lib/work-on-issues";
+/** Where the selected issues go in the template. The lib that renders it is retired with the Builder (ADR 0239). */
+const ISSUES_PLACEHOLDER = "{{issues}}";
 
 const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";

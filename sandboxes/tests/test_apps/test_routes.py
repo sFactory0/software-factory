@@ -193,20 +193,16 @@ class TestAppRoutes(unittest.TestCase):
         self.assertTrue(deleted.json()["deleted"])
         self.assertEqual(self.client.get("/api/apps/app_xyz").status_code, 404)
 
-    def test_homepage_serves_status_page_and_nextjs_builder_exposes_operator_flows(self):
+    def test_homepage_serves_status_page_and_dashboard_landing_redirects_to_sandboxes(self):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
         self.assertIn("Factory Backend API", res.text)
 
         web_root = Path(__file__).resolve().parents[3] / "dashboard" / "apps" / "web"
-        builder_tsx = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")
-        builder_ts = (web_root / "lib" / "dashboard" / "builder" / "index.ts").read_text(encoding="utf-8")
+        landing_tsx = (web_root / "app" / "page.tsx").read_text(encoding="utf-8")
         launches_ts = (web_root / "lib" / "dashboard" / "launches.ts").read_text(encoding="utf-8")
-        grid_tsx = (web_root / "components" / "builder" / "factory-app-grid.tsx").read_text(encoding="utf-8")
 
-        self.assertIn("builder-prompt-input", builder_tsx)
-        self.assertIn("/api/apps", builder_ts)
+        # The Builder that used to live at the dashboard's / is retired (ADR 0239).
+        self.assertIn('redirect("/sandboxes")', landing_tsx)
         self.assertIn("/api/launches/", launches_ts)
         self.assertIn("/api/models", launches_ts)
-        self.assertIn("Relaunch", grid_tsx)
-        self.assertIn("Resume Snapshot", grid_tsx)
