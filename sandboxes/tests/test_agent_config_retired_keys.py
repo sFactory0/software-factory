@@ -2,7 +2,7 @@
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from sandbox.agent_config._core import load_default, section_hash
+from sandbox.agent_config._core import load_default, section_hash, validate_document
 from sandbox.agent_config._models import AgentConfigRecord, CustomizedSection
 from sandbox.apps._store import FactoryStateStore
 from sandbox.writing_model._settings import FactorySettings
@@ -70,14 +70,23 @@ def test_a_customized_prompt_keeps_its_recorded_hash_when_only_the_retired_key_i
     assert _stored(store).sections["prompts"] == record
 
 
-def test_retired_sections_and_keys_cannot_be_saved_again(tmp_path):
+def test_retired_sections_and_keys_are_ignored_on_save(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
-    with pytest.raises(ValueError, match="Unknown section 'fallback'"):
-        store.save_agent_config({"fallback": {"enabled": True, "rules": []}})
-    with pytest.raises(ValueError, match="work_on_issues_template"):
-        store.save_agent_config({"prompts": {"issue_improvement_prompt": "x", "work_on_issues_template": "y"}})
-    with pytest.raises(ValueError, match="Unknown section 'fallback'"):
-        store.save_agent_config({**load_default(), "fallback": {"enabled": False, "rules": []}}, replace=True)
+    store.save_agent_config({"fallback": {"enabled": True, "rules": []}})
+    store.save_agent_config({"prompts": {"issue_improvement_prompt": "x", "work_on_issues_template": "y"}})
+    store.save_agent_config({**load_default(), "fallback": {"enabled": False, "rules": []}}, replace=True)
+    stored = _stored(store).sections
+    assert "fallback" not in stored
+    prompts = stored.get("prompts")
+    assert prompts is None or "work_on_issues_template" not in prompts.content
+
+
+def test_validate_document_ignores_retired_sections_and_keys():
+    document = load_default()
+    prompts = {**document["prompts"], "work_on_issues_template": "retired"}
+    parsed = validate_document({**document, "fallback": {"enabled": False, "rules": []}, "prompts": prompts})
+    assert "fallback" not in parsed
+    assert "work_on_issues_template" not in parsed["prompts"]
 
 
 def test_the_first_import_ignores_the_retired_model_fallback_and_template(tmp_path):

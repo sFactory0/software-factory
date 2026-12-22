@@ -12,7 +12,7 @@ import yaml
 from pydantic import ValidationError
 from shared.yaml_loader import load_yaml_file, load_yaml_text
 
-from ._models import REGISTRY, SECTION_MODELS
+from ._models import REGISTRY, RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, SECTION_MODELS
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "shared" / "agent-config.yaml"
 _EFFORT_OPTION_IDS = ("reasoningEffort", "effort", "thought_level", "variant")
@@ -88,9 +88,19 @@ def _validate_secret_refs(value: Any, path: str = "opencode") -> None:
             _validate_secret_refs(child, f"{path}.{index}")
 
 
+def without_retired(data: dict[str, Any]) -> dict[str, Any]:
+    """Drop retired sections and prompt keys (ADR 0239 decision 6). A save or import ignores them; it never fails."""
+    kept = {name: value for name, value in data.items() if name not in RETIRED_SECTIONS}
+    prompts = kept.get("prompts")
+    if isinstance(prompts, dict) and any(key in prompts for key in RETIRED_PROMPT_KEYS):
+        kept["prompts"] = {key: value for key, value in prompts.items() if key not in RETIRED_PROMPT_KEYS}
+    return kept
+
+
 def validate_document(data: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(data, dict):
         raise ValueError("document: expected a mapping")
+    data = without_retired(data)
     unknown = set(data) - set(SECTION_MODELS)
     if unknown:
         raise ValueError(f"document: unknown section {sorted(unknown)[0]!r}")

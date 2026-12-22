@@ -148,8 +148,8 @@ def test_saved_subagents_section_is_dropped_on_read_and_cannot_be_saved_again(tm
     effective, states = store.get_agent_config()
     assert "subagents" not in effective and "subagents" not in states
     assert "subagents" not in _stored_record(store).sections
-    with pytest.raises(ValueError, match="Unknown section 'subagents'"):
-        store.save_agent_config({"subagents": retired})
+    store.save_agent_config({"subagents": retired})
+    assert "subagents" not in _stored_record(store).sections
 
 
 def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_sections(tmp_path):
@@ -239,10 +239,10 @@ def test_schema_and_validate_routes_are_registry_derived():
 def test_invalid_multi_section_save_leaves_all_sections_unchanged(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     before, _ = store.get_agent_config()
-    with pytest.raises(ValueError, match="work_on_issues_template"):
+    with pytest.raises(ValueError, match="issue_improvement_prompt"):
         store.save_agent_config({
             "writing_model": {"selected": "codex-luna"},
-            "prompts": {"issue_improvement_prompt": "Edited", "work_on_issues_template": "retired"},
+            "prompts": {"issue_improvement_prompt": ""},
         })
     after, _ = store.get_agent_config()
     assert after == before
@@ -264,7 +264,7 @@ def test_http_routes_read_validate_save_atomically_and_reset(tmp_path, monkeypat
     payload = {
         "sections": {
             "writing_model": {"selected": "codex-luna"},
-            "prompts": {"issue_improvement_prompt": "Edited", "work_on_issues_template": "retired"},
+            "prompts": {"issue_improvement_prompt": ""},
         }
     }
     failed = client.put("/api/agent-config", json=payload)

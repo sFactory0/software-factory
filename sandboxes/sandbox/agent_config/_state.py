@@ -5,7 +5,7 @@ from typing import Any
 
 from ._core import (
     canonical, custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
-    resolve, section_hash, stored_view, validate_document, writing_delta_from,
+    resolve, section_hash, stored_view, validate_document, without_retired, writing_delta_from,
 )
 from ._models import RETIRED_PROMPT_KEYS, RETIRED_SECTIONS, AgentConfigRecord, CustomizedSection, WritingDelta
 
@@ -165,6 +165,7 @@ class AgentConfigStateMixin:
         return effective, statuses
 
     def save_agent_config(self, sections: dict[str, Any], *, replace: bool = False):
+        sections = without_retired(sections)
         defaults = load_default()
         unknown = set(sections) - set(defaults)
         if unknown:
