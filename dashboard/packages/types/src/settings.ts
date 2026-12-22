@@ -27,10 +27,6 @@ export const FactorySettingsViewSchema = z.object({
   writing_effort: z.string().nullable().optional(),
   default_repository: z.string().nullable().optional(),
   org: z.string().nullable().optional(),
-  /** The saved Work on Issues Template, or the built-in default (ADR 0123). */
-  work_on_issues_template: z.string().optional().default(""),
-  /** The built-in default, for Reset to default. */
-  work_on_issues_default: z.string().optional().default(""),
   /** The saved Issue Improvement Prompt, or the built-in default (ADR 0128). */
   issue_improvement_prompt: z.string().optional().default(""),
   /** The built-in Issue Improvement Prompt, for Reset to default. */
