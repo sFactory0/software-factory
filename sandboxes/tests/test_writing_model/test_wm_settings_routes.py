@@ -66,12 +66,12 @@ def test_generic_apply_route_uses_saved_effective_spec(client):
 
 def test_defaults_seed_the_repository_and_offer_only_configured_providers(client):
     view = client.get("/api/settings").json()
-    assert view["writing_model"] == "antigravity-hydrogen"
+    assert view["writing_model"] == "antigravity-helium"
     assert view["writing_effort"] == "low"
     assert "subagent_model" not in view and "subagent_options" not in view
     assert view["default_repository"] == "owner/software-factory"
     assert view["updated_at"] is None and view["org"] == "owner"
-    assert [o["id"] for o in view["options"]] == ["antigravity-hydrogen"]
+    assert [o["id"] for o in view["options"]] == ["antigravity-helium"]
     assert view["options"][0]["thought_levels"] == [
         {"id": "low", "label": "Low"},
         {"id": "medium", "label": "Medium"},
@@ -99,7 +99,7 @@ def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):
         signs.set_credentials(card["sign_ins"][0]["id"], SIGN_IN_FILES[provider], identity=f"{provider}@example.test")
 
     options = {o["id"]: o for o in client.get("/api/settings").json()["options"]}
-    assert set(options) == {"antigravity-hydrogen", "codex-luna", "claude-haiku", "opencode-go-deepseek"}
+    assert set(options) == {"antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek"}
     assert options["codex-luna"]["provider"] == "codex" and options["claude-haiku"]["provider"] == "claudeAgent"
     assert options["codex-luna"]["issues_ready"] is True and options["codex-luna"]["issues_detail"] == "Codex sign-in is ready"
     assert options["opencode-go-deepseek"]["issues_ready"] is True
@@ -120,16 +120,16 @@ def test_gating_and_issue_readiness_come_from_the_eligible_sign_ins(client):
 def test_save_validates_persists_and_allows_clearing_the_default_repository(client):
     assert client.put("/api/settings", json={"writing_model": "nope"}).status_code == 400
     assert client.put("/api/settings", json={"writing_model": "opencode-go-deepseek", "writing_effort": "medium"}).status_code == 400
-    assert client.put("/api/settings", json={"writing_model": "antigravity-hydrogen",
+    assert client.put("/api/settings", json={"writing_model": "antigravity-helium",
                                              "default_repository": "owner/missing"}).status_code == 400
-    saved = client.put("/api/settings", json={"writing_model": "antigravity-hydrogen",
+    saved = client.put("/api/settings", json={"writing_model": "antigravity-helium",
                                               "writing_effort": "high",
                                               "default_repository": "app"}).json()
     assert saved["default_repository"] == "owner/app" and saved["updated_at"]
     assert saved["writing_effort"] == "high"
     assert "operator" not in str(saved)  # single shared Basic Auth login: no actor is recorded
     assert client.get("/api/settings").json()["default_repository"] == "owner/app"
-    cleared = client.put("/api/settings", json={"writing_model": "antigravity-hydrogen",
+    cleared = client.put("/api/settings", json={"writing_model": "antigravity-helium",
                                                 "default_repository": None}).json()
     assert cleared["default_repository"] is None  # cleared stays cleared; it is not re-seeded
     assert client.get("/api/settings").json()["default_repository"] is None
@@ -245,18 +245,20 @@ def test_cli_launch_fetches_settings_and_uses_the_default_when_unreachable(monke
     assert get.call_args.args[0] == "https://factory.example/api/agent-config"
     with patch("modal.is_local", return_value=True), patch("httpx.get", side_effect=OSError("down")):
         entry, note = writing_model.resolve_launch_entry(config)
-    assert entry == "antigravity-hydrogen" and "using the Built-in Default" in note
+    assert entry == "antigravity-helium" and "using the Built-in Default" in note
     with patch("modal.is_local", return_value=True):
-        assert writing_model.resolve_launch_entry({})[0] == "antigravity-hydrogen"
+        assert writing_model.resolve_launch_entry({})[0] == "antigravity-helium"
 
 
 def test_apply_on_launch_never_fails_the_launch():
     logs = []
-    with patch.object(_apply, "resolve_launch_entry", side_effect=RuntimeError("boom")):
+    with patch("sandbox.antigravity._warmup.warm_up_on_launch"), \
+         patch.object(_apply, "resolve_launch_entry", side_effect=RuntimeError("boom")):
         _apply.apply_on_launch(MagicMock(), {}, logs.append)
     assert logs and "not applied" in logs[0]
     logs.clear()
-    with patch.object(_apply, "resolve_launch_entry", return_value=("codex-luna", "note")), \
+    with patch("sandbox.antigravity._warmup.warm_up_on_launch"), \
+         patch.object(_apply, "resolve_launch_entry", return_value=("codex-luna", "note")), \
          patch.object(_apply, "apply_to_sandbox", return_value={"message": "Writing Model Codex selected"}) as apply:
         _apply.apply_on_launch(MagicMock(), {}, logs.append)
     assert apply.call_args.kwargs == {"wait_secs": 30}

@@ -44,21 +44,21 @@ def test_shared_writer_has_no_catalog_and_consumes_spec_entry():
     assert not hasattr(wm, "ENTRIES") and not hasattr(wm, "DEFAULT_ENTRY")
     assert entry("codex-luna", "low")["options"] == [{"id": "reasoningEffort", "value": "low"}]
     assert entry("claude-haiku", "low")["options"] == [{"id": "effort", "value": "low"}]
-    assert entry("antigravity-hydrogen", "low")["options"] == [{"id": "thought_level", "value": "low"}]
+    assert entry("antigravity-helium", "low")["options"] == [{"id": "thought_level", "value": "low"}]
     assert entry("opencode-go-deepseek", "high")["options"] == [{"id": "variant", "value": "high"}]
 
 
 def test_antigravity_account_order_is_selection_not_fallback():
-    assert wm.resolve_instance("antigravity-hydrogen", entry("antigravity-hydrogen"), settings(), {}) == ("antigravity", "")
+    assert wm.resolve_instance("antigravity-helium", entry("antigravity-helium"), settings(), {}) == ("antigravity", "")
     only_secondary = settings()
     del only_secondary["providerInstances"]["antigravity"]
-    assert wm.resolve_instance("antigravity-hydrogen", entry("antigravity-hydrogen"), only_secondary, {}) == ("antigravity-secondary", "")
+    assert wm.resolve_instance("antigravity-helium", entry("antigravity-helium"), only_secondary, {}) == ("antigravity-secondary", "")
     reordered = {"providerInstances": {
         "antigravity-tertiary": {"driver": "antigravity", "enabled": True},
         "antigravity": {"driver": "antigravity", "enabled": True},
     }}
-    assert wm.resolve_instance("antigravity-hydrogen", entry("antigravity-hydrogen"), reordered, {}) == ("antigravity-tertiary", "")
-    assert wm.resolve_instance("antigravity-hydrogen", entry("antigravity-hydrogen"), {"providerInstances": {}}, {})[0] is None
+    assert wm.resolve_instance("antigravity-helium", entry("antigravity-helium"), reordered, {}) == ("antigravity-tertiary", "")
+    assert wm.resolve_instance("antigravity-helium", entry("antigravity-helium"), {"providerInstances": {}}, {})[0] is None
 
 
 def test_codex_and_claude_need_an_enabled_provider_and_a_saved_login(tmp_path, signed_in):
@@ -85,7 +85,7 @@ def test_apply_overwrites_both_selections_with_options(signed_in):
 
 
 def test_unusable_model_leaves_t3_selection_untouched_and_says_why(tmp_path):
-    original = {"instanceId": "antigravity", "model": "gemini-4-hydrogen"}
+    original = {"instanceId": "antigravity", "model": "gemini-helium"}
     data = settings(sourceControlWriterModelSelection=dict(original), textGenerationModelSelection=dict(original))
     changed, message = wm.apply(data, entry("codex-luna"), {"CODEX_HOME": str(tmp_path)})
     assert not changed and "not usable" in message and "no saved login" in message
@@ -94,15 +94,15 @@ def test_unusable_model_leaves_t3_selection_untouched_and_says_why(tmp_path):
 
 def test_patch_file_is_atomic_and_reports_machine_readable_results(tmp_path):
     path = tmp_path / "settings.json"
-    assert wm.patch_file(str(path), entry("antigravity-hydrogen", "low"), {})["message"].endswith("does not exist yet")
+    assert wm.patch_file(str(path), entry("antigravity-helium", "low"), {})["message"].endswith("does not exist yet")
     path.write_text(json.dumps(settings(keep="me")))
-    result = wm.patch_file(str(path), entry("antigravity-hydrogen", "low"), {})
+    result = wm.patch_file(str(path), entry("antigravity-helium", "low"), {})
     assert result == {"ok": True, "changed": True, "message": result["message"]}
     saved = json.loads(path.read_text())
-    assert saved["keep"] == "me" and saved["textGenerationModelSelection"]["model"] == "gemini-4-hydrogen"
+    assert saved["keep"] == "me" and saved["textGenerationModelSelection"]["model"] == "gemini-helium"
     assert saved["textGenerationModelSelection"]["options"] == [{"id": "thought_level", "value": "low"}]
-    assert wm.patch_file(str(path), entry("antigravity-hydrogen", "low"), {})["changed"] is False
+    assert wm.patch_file(str(path), entry("antigravity-helium", "low"), {})["changed"] is False
     assert wm.patch_file(str(path), entry("codex-luna"), {"CODEX_HOME": str(tmp_path)})["ok"] is False
     assert list(tmp_path.glob(".settings-*")) == []
     path.write_text("not json")
-    assert wm.patch_file(str(path), entry("antigravity-hydrogen", "low"), {})["ok"] is False
+    assert wm.patch_file(str(path), entry("antigravity-helium", "low"), {})["ok"] is False

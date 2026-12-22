@@ -15,7 +15,7 @@ from sandbox.writing_model._settings import (
 pytestmark = pytest.mark.slow_sandbox
 
 
-MODEL = "antigravity-hydrogen"
+MODEL = "antigravity-helium"
 
 
 @pytest.fixture

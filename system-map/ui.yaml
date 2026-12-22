@@ -12,7 +12,7 @@ entries:
       - "dashboard/apps/web/app/page.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0097", "0121", "0129", "0146", "0239"]
+    adrs: ["0097", "0121", "0129", "0146", "0239", "0240"]
     terms: ["Factory Dashboard"]
     related: ["ui-factory-setup-page"]
 
@@ -110,7 +110,7 @@ entries:
       - "dashboard/apps/web/lib/issue-editor.ts"
     docs:
       - "dashboard/README.md"
-    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
+    adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240"]
     terms: ["Scratchpad", "Raw Note", "Issue Draft", "Repository Catalog"]
     related: ["ui-scratchpad-components"]
 
@@ -367,7 +367,7 @@ entries:
       - "dashboard/apps/web/components/launch/launch-progress-card.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0097", "0121", "0129", "0239"]
+    adrs: ["0097", "0121", "0129", "0239", "0240"]
     terms: ["Launch Request", "Development Sandbox"]
 
   - id: ui-settings-shell-components
@@ -408,7 +408,7 @@ entries:
       - "dashboard/apps/web/components/settings/deployment-stack-section.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
+    adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240"]
     terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection", "Core Deployment Stack", "Waiting Checkpoint"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
@@ -474,7 +474,7 @@ entries:
       - "dashboard/apps/web/components/scratchpad/open-issues-panel.tsx"
     docs:
       - "dashboard/README.md"
-    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
+    adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239", "0240"]
     terms: ["Issue Draft", "Repository Catalog", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 

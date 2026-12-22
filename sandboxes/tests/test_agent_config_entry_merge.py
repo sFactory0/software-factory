@@ -13,7 +13,7 @@ pytestmark = pytest.mark.slow_sandbox
 
 FALLBACK = {
     "removed": "opencode-go-deepseek",
-    "to": "antigravity-hydrogen",
+    "to": "antigravity-helium",
     "reason": "removed_from_built_in_catalog",
 }
 
@@ -55,7 +55,7 @@ def test_merge_applies_overrides_then_additions_then_hides():
 
     merged = merge_writing(default, delta)
 
-    assert [row["id"] for row in merged] == ["antigravity-hydrogen", "codex-luna", "claude-haiku", "custom"]
+    assert [row["id"] for row in merged] == ["antigravity-helium", "codex-luna", "claude-haiku", "custom"]
     assert merged[2]["label"] == "Mine"
 
 
@@ -82,7 +82,7 @@ def test_a_stored_delta_round_trips_through_the_merged_catalog():
 def test_built_in_additions_and_removals_reach_a_customized_catalog(tmp_path, monkeypatch):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     _save_writing(store, [
-        _entry("antigravity-hydrogen"),
+        _entry("antigravity-helium"),
         _entry("claude-haiku", label="Mine"),
         _entry("opencode-go-deepseek"),
         {**_entry("codex-luna"), "id": "custom", "model": "custom-model"},
@@ -95,7 +95,7 @@ def test_built_in_additions_and_removals_reach_a_customized_catalog(tmp_path, mo
     effective, statuses = store.get_agent_config()
 
     assert [row["id"] for row in effective["models"]["writing"]] == [
-        "antigravity-hydrogen", "claude-haiku", "codex-next", "custom",
+        "antigravity-helium", "claude-haiku", "codex-next", "custom",
     ]
     assert effective["models"]["writing"][1]["label"] == "Mine"
     assert statuses["models"]["state"] == "customized"
@@ -109,10 +109,10 @@ def test_removed_selected_writing_model_falls_back_with_a_notice_and_keeps_the_s
 
     effective, statuses = store.get_agent_config()
 
-    assert effective["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
+    assert effective["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
     assert statuses["writing_model"]["fallback"] == FALLBACK
     # The fallback is resolution only: the compiled entry is the Built-in Default, not another provider's model.
-    assert resolve_writing_entry(effective)["id"] == "antigravity-hydrogen"
+    assert resolve_writing_entry(effective)["id"] == "antigravity-helium"
     assert _stored(store).sections["writing_model"].content == {"selected": "opencode-go-deepseek", "effort": "high"}
 
 
@@ -137,14 +137,14 @@ def test_settings_view_reports_the_fallback_notice(tmp_path, monkeypatch):
 
     view = _view(store)
 
-    assert view["writing_model"] == "antigravity-hydrogen"
+    assert view["writing_model"] == "antigravity-helium"
     assert view["writing_model_fallback"] == FALLBACK
 
 
 def test_the_built_in_default_writing_model_cannot_be_hidden(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     with pytest.raises(ValueError, match="cannot be removed"):
-        _save_writing(store, _without("antigravity-hydrogen"))
+        _save_writing(store, _without("antigravity-helium"))
 
 
 def test_an_unknown_selection_is_refused_but_a_saved_one_survives_a_raw_replace(tmp_path, monkeypatch):
@@ -161,7 +161,7 @@ def test_an_unknown_selection_is_refused_but_a_saved_one_survives_a_raw_replace(
     effective, statuses = store.save_agent_config(
         {**upgraded, "writing_model": {"selected": "opencode-go-deepseek", "effort": "high"}}, replace=True
     )
-    assert effective["writing_model"]["selected"] == "antigravity-hydrogen"
+    assert effective["writing_model"]["selected"] == "antigravity-helium"
     assert statuses["writing_model"]["fallback"] == FALLBACK
 
 
@@ -170,7 +170,7 @@ def test_a_stored_full_catalog_migrates_once_into_a_delta(tmp_path):
     default = load_default()
     builder = [{**default["models"]["builder"][0], "label": "Old builder"}, *default["models"]["builder"][1:]]
     full_copy = [
-        _entry("antigravity-hydrogen"),
+        _entry("antigravity-helium"),
         _entry("claude-haiku", label="Mine"),
         {**_entry("codex-luna"), "id": "custom", "model": "custom-model"},
     ]
@@ -187,7 +187,7 @@ def test_a_stored_full_catalog_migrates_once_into_a_delta(tmp_path):
 
     # Built-in IDs missing from the stored copy follow the default, so codex-luna and opencode-go-deepseek appear.
     assert [row["id"] for row in effective["models"]["writing"]] == [
-        "antigravity-hydrogen", "codex-luna", "claude-haiku", "opencode-go-deepseek", "custom",
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "custom",
     ]
     stored = _stored(store)
     assert stored.entry_deltas_migrated is True

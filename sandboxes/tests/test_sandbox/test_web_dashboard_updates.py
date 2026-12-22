@@ -69,12 +69,12 @@ class TestSandboxWebDashboardUpdates(unittest.TestCase):
             self.assertFalse(req.vm)
             self.assertIsNone(req.memory)
 
-    def test_models_default_thought_level_xhigh_for_gemini_4_hydrogen_and_advanced_flags(self):
+    def test_models_default_thought_level_xhigh_for_gemini_helium_and_advanced_flags(self):
         models_res = self.client.get("/api/models")
         self.assertEqual(models_res.status_code, 200)
         models = models_res.json()
-        hydrogen = next(m for m in models if m["model"] == "gemini-4-hydrogen")
-        self.assertEqual(hydrogen["default_thought_level"], "xhigh")
+        helium = next(m for m in models if m["model"] == "gemini-helium")
+        self.assertEqual(helium["default_thought_level"], "xhigh")
 
         with tempfile.TemporaryDirectory() as tmpdir:
             store = FactoryStateStore(root_dir=Path(tmpdir))

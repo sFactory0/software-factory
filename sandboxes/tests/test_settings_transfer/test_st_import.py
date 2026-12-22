@@ -118,7 +118,7 @@ def test_a_section_that_fails_changes_nothing_and_does_not_stop_the_others(targe
 
 
 def test_default_repository_outside_the_catalog_is_skipped_telling_the_operator_what_to_do(target, make_transfer):
-    target.save_factory_settings("antigravity-hydrogen", "acme/keep", None, None)
+    target.save_factory_settings("antigravity-helium", "acme/keep", None, None)
     catalog(target, "acme/keep")
     file = document(factory_settings={"writing_model": "codex-luna", "default_repository": "other/elsewhere"})
     plan = section(make_transfer(target).apply(file, [FACTORY, ORCHESTRATION]), FACTORY)
@@ -141,8 +141,8 @@ def test_an_empty_catalog_gives_the_same_guidance(target, make_transfer):
 
 
 def test_an_unsaved_default_repository_resets_the_target_to_never_configured(target, make_transfer):
-    target.save_factory_settings("antigravity-hydrogen", None, None, None)
-    make_transfer(target).apply(document(factory_settings={"writing_model": "antigravity-hydrogen"}), [FACTORY])
+    target.save_factory_settings("antigravity-helium", None, None, None)
+    make_transfer(target).apply(document(factory_settings={"writing_model": "antigravity-helium"}), [FACTORY])
     assert target.get_factory_settings().default_repository_set is False
 
 

@@ -215,6 +215,13 @@ fi
         'echo "   • MCP: Playwright & Chrome DevTools (headless, sandbox-free)"\n',
         'echo "   • T3 Code browser: preview_* tools; Playwright runs from its image (see Workstation Context)"\n',
     ),
+    # ADR 0240: Gemini Helium replaces Hydrogen as the Antigravity pre-query seed default.
+    ('"slug": "gemini-4-hydrogen",\n', '"slug": "gemini-helium",\n'),
+    ('"name": "Gemini 4 Hydrogen",\n', '"name": "Gemini Helium",\n'),
+    (
+        '"aliases": [f"{instance_id}-default", "gemini-4-hydrogen-xhigh"],\n',
+        '"aliases": [f"{instance_id}-default"],\n',
+    ),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

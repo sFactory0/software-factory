@@ -193,11 +193,11 @@ for instance_id, display_name, slug, refresh_token, is_primary, account_client_i
         t3_cache_file = os.path.join(t3_cache_dir, f"{instance_id}.json")
         models_data = [
             {
-                "slug": "gemini-4-hydrogen",
-                "name": "Gemini 4 Hydrogen",
+                "slug": "gemini-helium",
+                "name": "Gemini Helium",
                 "isCustom": False,
                 "isDefault": True,
-                "aliases": [f"{instance_id}-default", "gemini-4-hydrogen-xhigh"],
+                "aliases": [f"{instance_id}-default"],
                 "capabilities": {
                     "optionDescriptors": [
                         {

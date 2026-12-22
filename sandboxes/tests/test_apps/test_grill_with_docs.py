@@ -118,7 +118,7 @@ class TestTheThreadsFirstMessage(unittest.TestCase):
 
         thread_id, _, worktree, _ = start_worktree_thread_for_repo(
             sb, app, "/root/repo", added_project_id="p-1", existing_threads=[], instance_id="antigravity",
-            model="gemini-4-hydrogen", thought_level=None,
+            model="gemini-helium", thought_level=None,
         )
 
         self.assertEqual((thread_id, worktree), ("t-1", "/root/.t3/worktrees/repo/wt"))
@@ -131,7 +131,7 @@ class TestTheThreadsFirstMessage(unittest.TestCase):
 
         start_worktree_thread_for_repo(
             sb, app, "/root/repo", added_project_id="p-1", existing_threads=[], instance_id="antigravity",
-            model="gemini-4-hydrogen", thought_level=None,
+            model="gemini-helium", thought_level=None,
         )
 
         self.assertFalse(any(cmd[:3] == ("t3", "thread", "send") for cmd, _ in sb.calls))

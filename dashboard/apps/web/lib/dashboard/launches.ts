@@ -10,8 +10,8 @@ import { createStore, type Observable } from "./store";
 /** The built-in model: shown until the catalog loads, and whenever it cannot be loaded. */
 export const DEFAULT_MODEL: ModelChoice = {
   provider: "antigravity",
-  model: "gemini-4-hydrogen",
-  label: "Antigravity · Gemini 4 Hydrogen",
+  model: "gemini-helium",
+  label: "Antigravity · Gemini Helium",
   is_default: true,
   thought_levels: [
     { id: "low", label: "Low" },

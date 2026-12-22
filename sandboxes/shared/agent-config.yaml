@@ -10,9 +10,9 @@ t3:
     - {provider: codex, model: gpt-6.1-sol}
     - {provider: claudeAgent, model: claude-sonnet-5-5}
     - {provider: claudeAgent, model: claude-haiku-5-5}
-    - {provider: antigravity, model: gemini-4-hydrogen}
-    - {provider: antigravity-m47, model: gemini-4-hydrogen}
-    - {provider: antigravity-mgh, model: gemini-4-hydrogen}
+    - {provider: antigravity, model: gemini-helium}
+    - {provider: antigravity-m47, model: gemini-helium}
+    - {provider: antigravity-mgh, model: gemini-helium}
   models:
     - {provider: codex, model: gpt-6.2-sol, label: "Codex · GPT-6.2 Sol", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
     - {provider: codex, model: gpt-6.2-astra, label: "Codex · GPT-6.2 Astra", option_key: reasoningEffort, options: [low, medium, high, xhigh, max, ultra], default_option: low}
@@ -24,14 +24,14 @@ t3:
     - {provider: claude, model: claude-sonnet-5-5, label: "Claude · Sonnet 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: high}
     - {provider: claude, model: claude-fable-5-2, label: "Claude · Fable 5.2", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
     - {provider: claude, model: claude-haiku-5-5, label: "Claude · Haiku 5.5", option_key: effort, options: [low, medium, high, xhigh, max, ultrathink], default_option: medium}
-    - {provider: antigravity, model: gemini-4-hydrogen, label: "Antigravity · Gemini 4 Hydrogen", option_key: thought_level, options: [low, medium, high, xhigh], default_option: xhigh}
+    - {provider: antigravity, model: gemini-helium, label: "Antigravity · Gemini Helium", option_key: thought_level, options: [low, medium, high, xhigh], default_option: xhigh}
     - {provider: antigravity, model: claude-sonnet-4-6, label: "Antigravity · Claude Sonnet 4.6", option_key: thought_level, options: [low, medium, high, xhigh], default_option: high}
     - {provider: opencode, model: opencode-go/deepseek-v4.1-flash, label: "OpenCode Go · DeepSeek V4.1 Flash 1214", option_key: variant, options: [low, high, max], default_option: high}
 models:
   builder:
     - provider: antigravity
-      model: gemini-4-hydrogen
-      label: "Antigravity · Gemini 4 Hydrogen"
+      model: gemini-helium
+      label: "Antigravity · Gemini Helium"
       is_default: true
       default_thought_level: xhigh
       thought_levels: [{id: low, label: Low}, {id: medium, label: Medium}, {id: high, label: High}, {id: xhigh, label: Extra}]
@@ -45,10 +45,10 @@ models:
     - {provider: codex, model: gpt-5.4, label: "Codex · Default"}
     - {provider: claudeAgent, model: claude-opus-5-5, label: "Claude Code · Default"}
   writing:
-    - id: antigravity-hydrogen
+    - id: antigravity-helium
       provider: antigravity
-      model: gemini-4-hydrogen
-      label: "Antigravity · Gemini 4 Hydrogen"
+      model: gemini-helium
+      label: "Antigravity · Gemini Helium"
       option_key: thought_level
       efforts: [low, medium, high, xhigh]
       default_effort: xhigh
@@ -74,7 +74,7 @@ models:
       efforts: [low, high, max]
       default_effort: high
 writing_model:
-  selected: antigravity-hydrogen
+  selected: antigravity-helium
   effort: low
 prompts:
   issue_improvement_prompt: |

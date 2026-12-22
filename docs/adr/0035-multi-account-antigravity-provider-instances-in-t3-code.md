@@ -1,6 +1,6 @@
 # Multi-Account Antigravity Provider Instances in T3 Code
 
-**Status**: Accepted (Amends [ADR 0025](0025-t3-code-server-and-agent-control-surface.md))
+**Status**: Accepted (Amends [ADR 0025](0025-t3-code-server-and-agent-control-surface.md)) **Amended by**: [ADR 0240](0240-gemini-helium-replaces-hydrogen-as-the-antigravity-default.md) (Gemini Helium replaces Hydrogen as the Antigravity default).
 
 We added support for multiple simultaneous Google Antigravity accounts inside Modal sandboxes launched with T3 Code (`--t3` or `--t3code`). Sandboxes automatically stage and decrypt three separate OAuth credentials (`antigravity-oauth-token.json`, `antigravity-oauth-token-mgh.json`, and `antigravity-oauth-token-anv.json`), synthesizing isolated ACP agent runtime credentials and status caches for each account in T3 Code (`antigravity`, `antigravity-mgh`, and `antigravity-anv`).
 

@@ -53,7 +53,7 @@ class MultiAppFakeSandbox:
                         "caches": {
                             "antigravity": {
                                 "auth": {"status": "authenticated"},
-                                "models": [{"slug": "gemini-4-hydrogen", "isDefault": True}],
+                                "models": [{"slug": "gemini-helium", "isDefault": True}],
                             }
                         },
                     }
