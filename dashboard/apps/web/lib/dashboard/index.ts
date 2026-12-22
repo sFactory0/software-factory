@@ -3,6 +3,7 @@ import { windowBrowser, type BrowserPort } from "./browser";
 import { createInventory, type Inventory, type InventoryState } from "./inventory";
 import { createModalProfile, type ModalProfile, type ModalProfileState } from "./modal-profile";
 import { createBuilder, type Builder, type BuilderState } from "./builder";
+import { createModelCatalog, type ModelCatalog } from "./launches";
 import { createFactorySettings, type FactorySettings, type FactorySettingsState } from "./factory-settings";
 import { createConnections, type Connections, type ModalProfilesState } from "./connections";
 import { createHostConfig, type HostConfig, type HostConfigState } from "./host-config";
@@ -30,6 +31,8 @@ export interface Dashboard {
   modalProfile: ModalProfile;
   inventory: Inventory;
   builder: Builder;
+  /** The model picker's catalog, read by the Builder and the Projects integration launcher. */
+  modelCatalog: ModelCatalog;
   issueEditor: IssueEditor;
   t3Connect: T3Connect;
   modelFallback: ModelFallback;
@@ -125,6 +128,7 @@ export function createDashboard({
     { notify: feedback.notify, confirm: feedback.confirm },
     initial.driveBackup,
   );
+  const modelCatalog = createModelCatalog();
   const builder = createBuilder(
     {
       inventory,
@@ -133,6 +137,7 @@ export function createDashboard({
       notify: feedback.notify,
       confirm: feedback.confirm,
       browser,
+      models: modelCatalog,
     },
     initial.builder,
   );
@@ -179,6 +184,7 @@ export function createDashboard({
     modalProfile,
     inventory,
     builder,
+    modelCatalog,
     issueEditor,
     t3Connect,
     modelFallback,
