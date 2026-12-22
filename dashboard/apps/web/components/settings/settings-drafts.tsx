@@ -85,6 +85,7 @@ export interface SettingsDraftsValue {
 const SettingsDraftsContext = createContext<SettingsDraftsValue | null>(null);
 
 const HOST_DEFAULTS_KEYS = new Set(["git_name", "git_email", "timezone", "ssh_public_key"]);
+const FACTORY_TEST_USER_TEXT_KEYS = new Set(["factory_test_user_email", "factory_test_user_name"]);
 const CONNECTION_TEXT_KEYS = new Set([
   "github_app_id",
   "github_app_installation_id",
@@ -260,6 +261,8 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     orchestrationYamlState.draft !== orchestrationYamlState.baseline;
 
   const hostDefaultsDirty = [...HOST_DEFAULTS_KEYS].some(hostFieldDirty);
+  const factoryTestUserDirty =
+    [...FACTORY_TEST_USER_TEXT_KEYS].some(hostFieldDirty) || (secretValues.factory_test_user_password ?? "").trim() !== "";
   const connectionsDirty =
     [...CONNECTION_TEXT_KEYS].some(hostFieldDirty) ||
     [...CONNECTION_SECRET_KEYS].some((key) => (secretValues[key] ?? "").trim() !== "");
@@ -322,6 +325,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
       orchestration: orchestrationStructuredDirty || orchestrationYamlDirty,
       prompts: promptsDirty,
       "host-defaults": hostDefaultsDirty,
+      "factory-test-user": factoryTestUserDirty,
       connections: connectionsDirty,
       devices: false,
       providers: false,

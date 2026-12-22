@@ -19,11 +19,12 @@ def test_a_saved_credential_is_viewed_as_a_hint_and_never_as_a_value(config):
 
 def test_view_all_separates_settings_from_credentials(config):
     names = {part: [item["key"] for item in items] for part, items in config.view_all().items()}
-    assert names["credentials"] == ["github_app_private_key", "exa_api_key", "context7_api_key", "tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token", "test_token"]
+    assert names["credentials"] == ["github_app_private_key", "exa_api_key", "context7_api_key", "tunnel_token", "age_private_key", "staging_age_private_key", "resource_plane_admin_token", "factory_test_user_password", "test_token"]
     assert names["settings"] == ["git_name", "git_email", "timezone", "tunnel_domain", "codex_pool_prefix", "claude_pool_prefix", "ssh_public_key",
         "modal_gvisor_cpu_limit", "modal_gvisor_memory_limit_gib", "modal_vm_cpu_limit", "modal_vm_memory_limit_gib",
         "openshell_cpu_limit", "openshell_memory_limit_gib", "docker_cloud_size",
-        "github_app_id", "github_app_installation_id", "resource_plane_domain"]
+        "github_app_id", "github_app_installation_id", "resource_plane_domain",
+        "factory_test_user_enabled", "factory_test_user_email", "factory_test_user_name"]
 
 
 def test_a_credential_lives_in_its_own_record_and_a_setting_never_does(config):

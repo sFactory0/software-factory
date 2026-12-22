@@ -51,11 +51,24 @@ interface FieldProps {
   publicKeyLabel?: string;
 }
 
+/** The value a secret control sends: trimmed, except a verbatim secret (the Factory Test User password) keeps every character (ADR 0234). */
+export function submittedSecret(draft: string, verbatim: boolean): string {
+  return verbatim ? draft : draft.trim();
+}
+
 /**
  * A write-only Connection value: shown only as its `…last4` hint, never read back. Saving replaces it; nothing is
- * checked over the network, so a saved value is well formed but not proven to work.
+ * checked over the network, so a saved value is well formed but not proven to work. A secret with no hint (ADR 0234)
+ * shows only that it is saved.
  */
-export function SecretField({ itemKey, label, help, placeholder, publicKeyLabel = "Public key" }: FieldProps) {
+export function SecretField({
+  itemKey,
+  label,
+  help,
+  placeholder,
+  publicKeyLabel = "Public key",
+  verbatim = false,
+}: FieldProps & { verbatim?: boolean }) {
   const hostConfig = useHostConfig();
   const drafts = useOptionalSettingsDrafts();
   const item = hostConfig.credentials.find((entry) => entry.key === itemKey);
@@ -70,7 +83,10 @@ export function SecretField({ itemKey, label, help, placeholder, publicKeyLabel 
   async function run(action: "save" | "remove") {
     setBusy(action);
     setError("");
-    const outcome = action === "save" ? await hostConfig.save(itemKey, draft.trim()) : await hostConfig.remove(itemKey);
+    const outcome =
+      action === "save"
+        ? await hostConfig.save(itemKey, submittedSecret(draft, verbatim))
+        : await hostConfig.remove(itemKey);
     if (!outcome.ok) setError(outcome.error);
     else if (action === "save") setDraft("");
     setBusy(null);
@@ -85,8 +101,15 @@ export function SecretField({ itemKey, label, help, placeholder, publicKeyLabel 
       <p className="text-xs text-muted" data-secret-state={item?.configured ? "saved" : "missing"}>
         {item?.configured ? (
           <>
-            Saved <span className="font-mono text-ink">{item.hint}</span>
-            {item.source ? ` · ${SOURCE[item.source]}` : ""}
+            {item.hint ? (
+              <>
+                Saved <span className="font-mono text-ink">{item.hint}</span>
+              </>
+            ) : (
+              "Saved"
+            )}
+            {/* A secret with no hint says "Saved" once: its source is that same saved value. */}
+            {item.source && (item.hint || item.source !== "saved") ? ` · ${SOURCE[item.source]}` : ""}
             {item.updated_at ? ` · ${formatDate(item.updated_at)}` : ""}. Paste a new one to replace it.
           </>
         ) : (
@@ -128,8 +151,11 @@ export function SecretField({ itemKey, label, help, placeholder, publicKeyLabel 
   );
 }
 
-/** A plain setting that sits beside its Connection: shown, editable, and removable once saved. */
-export function SettingField({ itemKey, label, help, placeholder }: FieldProps) {
+/**
+ * A plain setting that sits beside its Connection: shown, editable, and removable once saved. `note` may warn about the
+ * value as shown; a warning never blocks Save.
+ */
+export function SettingField({ itemKey, label, help, placeholder, note }: FieldProps & { note?: (value: string) => string | null }) {
   const hostConfig = useHostConfig();
   const drafts = useOptionalSettingsDrafts();
   const item = hostConfig.settings.find((entry) => entry.key === itemKey);
@@ -141,6 +167,7 @@ export function SettingField({ itemKey, label, help, placeholder }: FieldProps) 
   const setDraft = (value: string | null) =>
     drafts ? drafts.setHostValue(itemKey, value) : setLocalDraft(value);
   const shown = draft ?? item?.value ?? "";
+  const warning = note?.(shown) ?? null;
   const dirty = shown.trim() !== "" && shown.trim() !== (item?.value ?? "");
   const removable = item?.source === "saved" || item?.source === "imported";
 
@@ -168,6 +195,11 @@ export function SettingField({ itemKey, label, help, placeholder }: FieldProps) 
         autoComplete="off"
         onChange={(e) => setDraft(e.target.value)}
       />
+      {warning && (
+        <p role="status" className="text-xs text-warning">
+          {warning}
+        </p>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <button type="button" id={`${id}-save`} className={primaryButton} disabled={busy !== null || !dirty} onClick={() => void run("save")}>
           {busy === "save" && <Loader2 className="w-4 h-4 animate-spin" />}
