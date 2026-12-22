@@ -164,10 +164,6 @@ class LaunchCoordinator:
         builder_catalog = self.store.get_agent_config()[0]["models"]["builder"]
         app = build_factory_app_record(payload, app_id=app_id, request_id=request_id, repo_full=repo_full,
                                        builder_catalog=builder_catalog)
-        from sandbox.model_fallback import Policy, resolve_sequence
-        app = app.model_copy(update={"fallback": payload.fallback, "fallback_sequence": resolve_sequence(
-            payload.fallback, Policy.model_validate(self.store.get_agent_config()[0]["fallback"]), app.provider, app.model,
-        )})
         if app.requested_sandbox_id:
             check_sandbox_choice(self.store, app, app.requested_sandbox_id)
         launch = LaunchRequestRecord(
@@ -478,11 +474,5 @@ class LaunchCoordinator:
             return False
         sb = self._get_running_sandbox(app.sandbox_id, app.profile) if app.sandbox_id else None
         if sb is not None:
-            if app.thread_id and app.fallback_sequence:
-                from sandbox.model_fallback._runtime import state as fallback_state
-                try:
-                    fallback_state(sb, app.sandbox_id, app.thread_id, pause=True)
-                except Exception:
-                    logger.warning("Could not pause fallback for removed Factory App %s", app_id)
             retire_app_workspace(sb, app, settle_thread_too=True)
         return self.store.delete_app(app_id)

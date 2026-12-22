@@ -296,6 +296,8 @@ nav:
     - '0235: Per-Entry Model Catalog Merge': adr/0235-per-entry-model-catalog-merge.md
     - '0236: Routine Engineering Decisions Belong to Agents': adr/0236-routine-engineering-decisions-belong-to-agents.md
     - '0237: Pending-Work Counts Bound the Queue and Labels Are the Handoff': adr/0237-pending-work-counts-bound-the-queue-and-labels-are-the-handoff.md
+    - '0238: Agents Never Terminate Sandboxes They Did Not Create': adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md
+    - '0239: Retire Builder and Model Fallback From the Core Factory Stack': adr/0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md
