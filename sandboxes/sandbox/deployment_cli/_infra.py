@@ -41,6 +41,43 @@ def _registry_login(config, values):
         raise RuntimeError("Factory Host could not authenticate to GHCR")
 
 
+FACTORY_BACKEND_CONTAINER = "factory-backend"
+
+
+def _deployer_marker(root: Path, env: dict[str, str], commit: str) -> str:
+    """The pinned commit's Deployment Dashboard input marker, resolved before the Deployment Backend is replaced."""
+    from sandbox.dashboards_vercel_cli import _input_fingerprints
+
+    marker = _input_fingerprints(root, env, commit).get("deployer")
+    if not marker:
+        raise RuntimeError(
+            f"Could not resolve the Deployment Dashboard input marker for {commit[:12]}; "
+            "the Deployment Backend was not changed."
+        )
+    return marker
+
+
+def _release_deployer(config, env: dict[str, str], commit: str, marker: str) -> None:
+    """Submits the Deployment Dashboard through the Factory Backend, which saves the marker (as the Core Deployment Stack)."""
+    container = env.get("FACTORY_BACKEND_CONTAINER_NAME") or FACTORY_BACKEND_CONTAINER
+    command = (
+        f"docker exec {shlex.quote(container)} python -m sandbox.dashboards_vercel_cli --deploy "
+        f"--kind deployer --commit {shlex.quote(commit)} --input-fingerprint {shlex.quote(marker)}"
+    )
+    upgraded = "the Deployment Backend was upgraded"
+    try:
+        result = subprocess.run(build_ssh_cmd(config, command), capture_output=True, text=True, check=False, timeout=900)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"The Vercel Deployment Dashboard release timed out; {upgraded}.") from exc
+    if result.returncode:
+        detail = (result.stdout or result.stderr or "").strip()[-500:]
+        raise RuntimeError(f"The Vercel Deployment Dashboard release failed; {upgraded}. {detail}")
+    print(
+        f"Vercel Deployment Dashboard submitted at {commit[:12]} with its input marker recorded. "
+        "Run `modal-sandbox infra dashboards --refresh` until the deployer reports verified."
+    )
+
+
 def _require_github_org(env: dict[str, str]) -> dict[str, str]:
     """GH_ORG_NAME is non-secret; the API names the repository for the Commit Comparison."""
     org = (env.get("GH_ORG_NAME") or "").strip()
@@ -128,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
             commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
         if len(commit) != 40:
             raise ValueError("Deployment Backend images require a full 40-character commit SHA.")
+        # Resolved before anything is replaced, so an unknown marker fails the upgrade with the old stack still running.
+        deployer_marker = _deployer_marker(root, env, commit) if args.action == "upgrade" else None
         preflight = f"docker info >/dev/null && mkdir -p {shlex.quote(REMOTE_DIR)} && chmod 700 {shlex.quote(REMOTE_DIR)}"
         subprocess.run(build_ssh_cmd(config, preflight), check=True)
         source, official_images, cleanup = _deployment_source(root, commit, env, official)
@@ -161,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
             # Every action of this command installs the stack that holds the ledger, so it may run before the ledger exists.
             with reserve_scope("host", f"Deployment Backend {args.action}", config=config, allow_not_installed=True):
                 subprocess.run(build_ssh_cmd(config, remote), input=initial_env.encode(), check=True)
+                if deployer_marker:
+                    _release_deployer(config, env, commit, deployer_marker)
             print(f"Deployment Backend {args.action} finished at {REMOTE_DIR} using pinned images for {commit[:12]}.")
             return 0
         finally:

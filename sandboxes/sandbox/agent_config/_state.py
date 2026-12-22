@@ -3,19 +3,56 @@ from __future__ import annotations
 
 from typing import Any
 
-from ._core import custom_record, load_default, normalize_legacy_writing_model, resolve, validate_document
-from ._models import AgentConfigRecord
+from ._core import (
+    canonical, custom_record, load_default, migrate_writing_entries, normalize_legacy_writing_model,
+    resolve, section_hash, stored_view, validate_document, writing_delta_from,
+)
+from ._models import AgentConfigRecord, CustomizedSection, WritingDelta
 
 _KEY = "agent_config"
+
+
+def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -> AgentConfigRecord:
+    """Convert a stored full models copy into the per-entry delta, once (ADR 0235 decision 4).
+
+    Matching IDs that differ become overrides and unknown IDs become additions. Built-in IDs missing
+    from the stored copy follow the new default, so an older removal may reappear once and can be hidden.
+    The Builder catalog stays a section-level record, kept only when it differs from the default.
+    """
+    sections = dict(record.sections)
+    writing_delta = record.writing_delta
+    stored = sections.get("models")
+    if stored is not None:
+        content = stored.content
+        if isinstance(content.get("writing"), list):
+            writing_delta = WritingDelta(**migrate_writing_entries(content["writing"], defaults["models"]["writing"]))
+        builder = content.get("builder", defaults["models"]["builder"])
+        if canonical(builder) != canonical(defaults["models"]["builder"]):
+            sections["models"] = CustomizedSection(
+                content={"builder": builder},
+                default_hash=section_hash(stored_view("models", defaults["models"])),
+                saved_at=stored.saved_at,
+            )
+        else:
+            sections.pop("models")
+    return record.model_copy(
+        update={"sections": sections, "writing_delta": writing_delta, "entry_deltas_migrated": True}
+    )
 
 
 class AgentConfigStateMixin:
     def _ensure_agent_config(self, conn) -> AgentConfigRecord:
         current = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
         if current is not None:
+            changed = False
             if "subagents" in current.sections:
                 # The subagents section is retired: no factory-wide Subagent Model default remains.
                 current.sections.pop("subagents")
+                changed = True
+            if not current.entry_deltas_migrated:
+                current = _migrate_entry_deltas(current, load_default())
+                changed = True
+            if changed:
                 self._db_put_singleton(conn, _KEY, current)
             return current
         defaults = load_default()
@@ -47,7 +84,7 @@ class AgentConfigStateMixin:
             record = custom_record(typed, defaults[name])
             if record:
                 sections[name] = record
-        result = AgentConfigRecord(migrated=True, sections=sections)
+        result = AgentConfigRecord(migrated=True, entry_deltas_migrated=True, sections=sections)
         self._db_put_singleton(conn, _KEY, result)
         return result
 
@@ -96,13 +133,14 @@ class AgentConfigStateMixin:
         defaults = load_default()
         with self._tx(read_only=True) as conn:
             state = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
-        if state is None or "subagents" in state.sections:
+        if state is None or "subagents" in state.sections or not state.entry_deltas_migrated:
             with self._tx() as conn:
                 state = self._ensure_agent_config(conn)
         if "t3" in state.sections:
             with self._tx() as conn:
                 state = self._amend_opencode_catalog(conn, state)
-        effective, statuses = resolve(defaults, state.model_dump(mode="json")["sections"])
+        dumped = state.model_dump(mode="json")
+        effective, statuses = resolve(defaults, dumped["sections"], dumped["writing_delta"])
         normalized = normalize_legacy_writing_model(effective["writing_model"], effective["models"]["writing"])
         if normalized != effective["writing_model"]:
             effective["writing_model"] = normalized
@@ -115,7 +153,9 @@ class AgentConfigStateMixin:
             raise ValueError(f"Unknown section {sorted(unknown)[0]!r}")
         with self._tx() as conn:
             state = self._ensure_agent_config(conn)
-            effective, _ = resolve(defaults, state.model_dump(mode="json")["sections"])
+            dumped = state.model_dump(mode="json")
+            stored = dumped["sections"]
+            effective, _ = resolve(defaults, stored, dumped["writing_delta"])
             candidate = dict(defaults if replace else effective)
             candidate.update(sections)
             if not replace and "writing_model" not in sections:
@@ -128,10 +168,22 @@ class AgentConfigStateMixin:
                     # A retired selection (such as MiMo) stays in writing_model until replaced without blocking unrelated section saves.
                     candidate["writing_model"] = defaults["writing_model"]
             parsed = validate_document(candidate)
-            stored = state.model_dump(mode="json")["sections"]
+            known = {entry["id"] for entry in parsed["models"]["writing"]}
+            if replace or "models" in sections:
+                writing_delta = WritingDelta(**writing_delta_from(parsed["models"]["writing"], defaults["models"]["writing"]))
+            else:
+                writing_delta = WritingDelta(**dumped["writing_delta"])
+            if defaults["writing_model"]["selected"] in writing_delta.hidden:
+                raise ValueError("models.writing: the Built-in Default Writing Model cannot be removed")
+            # A new selection must name a catalog entry. A raw or imported document may keep the selection
+            # already saved even after its built-in entry left the catalog; it then falls back (ADR 0235).
+            selected = parsed["writing_model"]["selected"]
+            saved_selection = (stored.get("writing_model") or {}).get("content", {}).get("selected")
+            if selected not in known and (not replace or selected != saved_selection):
+                raise ValueError("writing_model.selected: must name a catalog entry")
             records = {} if replace else dict(stored)
-            for name in sections if not replace else parsed:
-                record = custom_record(parsed[name], defaults[name], stored.get(name))
+            for name in parsed if replace else sections:
+                record = custom_record(stored_view(name, parsed[name]), stored_view(name, defaults[name]), stored.get(name))
                 if record is None:
                     records.pop(name, None)
                 else:
@@ -139,6 +191,8 @@ class AgentConfigStateMixin:
             state = AgentConfigRecord(
                 migrated=True,
                 opencode_model_added=state.opencode_model_added,
+                entry_deltas_migrated=True,
+                writing_delta=writing_delta,
                 sections=records,
             )
             self._db_put_singleton(conn, _KEY, state)
@@ -147,9 +201,12 @@ class AgentConfigStateMixin:
     def reset_agent_config_section(self, name: str):
         with self._tx() as conn:
             state = self._ensure_agent_config(conn)
-            if name not in state.sections:
+            clears_delta = name == "models" and state.writing_delta != WritingDelta()
+            if name not in state.sections and not clears_delta:
                 return False
-            state.sections.pop(name)
+            state.sections.pop(name, None)
+            if name == "models":
+                state.writing_delta = WritingDelta()
             self._db_put_singleton(conn, _KEY, state)
         return True
 
@@ -163,7 +220,7 @@ class AgentConfigStateMixin:
             existing = state.sections.get(name)
             if existing is None:
                 return False
-            record = custom_record(existing.content, defaults[name])
+            record = custom_record(existing.content, stored_view(name, defaults[name]))
             if record is None:
                 state.sections.pop(name, None)
             else:

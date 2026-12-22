@@ -88,7 +88,7 @@ entries:
     summary: "The YAML record of shared agent configuration and model defaults, compiled into Development Sandboxes and edited in Factory Settings."
     code: ["sandboxes/shared/agent-config.yaml", "sandboxes/sandbox/agent_config/_models.py", "sandboxes/sandbox/agent_config/_compiler.py"]
     docs: ["docs/guides/ai-tooling.md"]
-    adrs: ["0155", "0170", "0176", "0225", "0226"]
+    adrs: ["0155", "0170", "0176", "0225", "0226", "0235"]
     terms: ["Orchestration Spec", "Shared Agent Configuration"]
     related: ["run-t3-code-server", "reg-settings-sections"]
 

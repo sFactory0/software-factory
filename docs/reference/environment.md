@@ -59,6 +59,10 @@ On a Factory Host (and a Local Factory, `FACTORY_BACKEND_LOCAL=1`) the Factory B
 | `staging_age_private_key` | Staging decryption key | credential | none | `STAGING_AGE_PRIVATE_KEY` | no | Host Defaults |
 | `resource_plane_admin_token` | Resource Plane admin token | credential | `RESOURCE_PLANE_ADMIN_TOKEN` | `RESOURCE_PLANE_ADMIN_TOKEN` | no | Host Defaults |
 | `resource_plane_domain` | Resource Plane domain | setting | `RESOURCE_PLANE_DOMAIN` | `RESOURCE_PLANE_DOMAIN` | yes | Host Defaults |
+| `factory_test_user_enabled` | Factory Test User enabled | setting | none | none | yes | Workspace |
+| `factory_test_user_email` | Factory Test User email | setting | none | none | yes | Workspace |
+| `factory_test_user_name` | Factory Test User name | setting | none | none | yes | Workspace |
+| `factory_test_user_password` | Factory Test User password | credential | none | none | no | Workspace |
 | `factory_host_connection` | Factory Host connection | credential | none | none | no | Connections |
 <!-- /generated:host-config-keys -->
 

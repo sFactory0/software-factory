@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS sandbox_credentials (
 );
 """
 
-_ALLOWED_ACTIONS = frozenset({"project-records", "agent-feedback"})
+# `factory-test-user` reaches only GET /api/factory-test-user (ADR 0234); each route checks its own action.
+_ALLOWED_ACTIONS = frozenset({"project-records", "agent-feedback", "factory-test-user"})
 
 
 class SandboxCredentialStore:

@@ -10,11 +10,22 @@ import urllib.request
 from collections.abc import Callable
 
 from sandbox.config import resolve_factory_endpoint
+from sandbox.provenance import factory_repository_identity, is_factory_repository
 
 # Contract section 1: every Modal Development Sandbox may submit Agent Feedback, and a repository launch also reads
 # its Project Records. A standalone launch has no Target Repository, so its credential is feedback-only.
 _REPOSITORY_ACTIONS: tuple[str, ...] = ("project-records", "agent-feedback")
 _FEEDBACK_ACTIONS: tuple[str, ...] = ("agent-feedback",)
+# ADR 0234: run-project reads the Factory Test User through this action. Factory-repository sandboxes never run
+# run-project, so they receive no such action.
+_FACTORY_TEST_USER_ACTION = "factory-test-user"
+
+
+def _launch_actions(repository: str | None, config: dict[str, str]) -> tuple[str, ...]:
+    if repository and is_factory_repository(repository, factory_repository_identity(config.get("GH_ORG_NAME"))):
+        return _REPOSITORY_ACTIONS
+    base = _REPOSITORY_ACTIONS if repository else _FEEDBACK_ACTIONS
+    return (*base, _FACTORY_TEST_USER_ACTION)
 
 
 def _remote_credential(
@@ -79,7 +90,7 @@ def mint_launch_credential(
     Record API or submit Agent Feedback, which is safer than falling back to the operator's Dashboard password.
     """
     scope = "project records and agent feedback" if repository else "agent feedback"
-    actions = _REPOSITORY_ACTIONS if repository else _FEEDBACK_ACTIONS
+    actions = _launch_actions(repository, config)
     try:
         endpoint = resolve_factory_endpoint(config)
     except Exception:  # noqa: BLE001 - a launch never fails for want of a credential

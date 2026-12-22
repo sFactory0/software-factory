@@ -624,6 +624,18 @@ _Avoid_: Docker workspace usage, Docker Cloud Workspace
 The deployment-time configuration (the root `.env` file): the dashboard login, App Base Domain, the Factory Host's SSH access, and deployment tokens. It holds no credential the running Factory Backend uses, and a Local Factory needs none. The Factory Host connection saved in the Dashboard becomes authoritative after activation; `.env` remains the first-install and explicit-recovery input.
 _Avoid_: Factory Environment Configuration, environment configuration
 
+**Factory Test User**:
+The one global, local-only identity (an email, a name, and a write-only password) that every connected Factory Project's local app signs in with. It is held in Host Configuration and edited under Factory Settings → Workspace, it is off by default and never exists in a Staging Environment or production, and it carries identity only; project roles stay project-owned (ADR 0234).
+_Avoid_: test account, seed user, default login
+
+**Factory Test User Provisioning**:
+The step that makes the Factory Test User exist in a project's local auth database with the saved email, name, and password. `run-project` runs it through the auth feature's ensure capability, which is active only on localhost outside production. It looks the user up by a stable ID, updates that row in place when the credential changes, and refuses an email that belongs to another user. It is never a project seed script (ADR 0234).
+_Avoid_: seeding, project seed script, adoption step
+
+**Factory Test User Sign-in**:
+The step in which `run-project` signs the T3 preview in as the Factory Test User, reading the identity from the Factory Host at run time rather than from a launch-time snapshot. A Factory Host that cannot be reached makes `run-project` skip provisioning and sign-in, start the app, and report the skip (ADR 0234).
+_Avoid_: auto-login, RUN_ORG_APP_LOGIN
+
 **Factory Registry**:
 A plain typed table in code that states one kind of fact the factory needs exactly once (the Host Configuration keys, the Provider Registry, the Launch Options, the Deploy Kinds). Everything else that needs the fact derives from it or is checked against it (ADR 0148, principle 12 of `VISION.md`). The Orchestration Spec and the Image Manifest are recorded YAML exceptions (ADR 0155, ADR 0162).
 _Avoid_: Config table, constants file, Snapshot Registry (a different thing)

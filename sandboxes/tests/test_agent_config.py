@@ -202,10 +202,15 @@ def test_legacy_hydrogen_low_normalizes_and_retired_mimo_does_not_block_other_se
         store.save_agent_config({"writing_model": {"selected": "opencode-mimo-free"}})
     with pytest.raises(ValueError, match="writing_model.effort"):
         store.save_agent_config({"writing_model": {"selected": "opencode-go-deepseek", "effort": "medium"}})
-    # Updating another section stays unblocked while the retired Writing Model awaits replacement.
+    # Updating another section stays unblocked. The saved retired selection is left untouched while the
+    # effective Writing Model falls back to the Built-in Default with a reason (ADR 0235 decision 5).
     updated_t3 = {**effective["t3"], "default_thread_env_mode": "local"}
-    after, _ = store.save_agent_config({"t3": updated_t3})
-    assert after["writing_model"]["selected"] == "opencode-mimo-free"
+    after, statuses = store.save_agent_config({"t3": updated_t3})
+    assert after["writing_model"] == {"selected": "antigravity-hydrogen", "effort": "low"}
+    assert statuses["writing_model"]["fallback"] == {
+        "removed": "opencode-mimo-free", "to": "antigravity-hydrogen", "reason": "removed_from_built_in_catalog",
+    }
+    assert _stored_record(store).sections["writing_model"].content["selected"] == "opencode-mimo-free"
     assert after["t3"]["default_thread_env_mode"] == "local"
 
 
