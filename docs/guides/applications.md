@@ -65,7 +65,7 @@ create-app my-mobile-app --github --provision-db --provision-s3 --mobile-app -y
 
 Cloud operations execute in sequence and are not one transaction. If a later step fails, inspect resources already created before retrying. When the scaffold was committed but the GitHub repository creation, push, or registration failed, run `create-app <name> --github --resume -y`: it verifies and reuses that committed checkout and repeats only the push and registration, without regenerating or committing project files. Commit or discard any uncommitted changes first.
 
-The `create-project` shared skill guides an agent through the description-to-resources confirmation and these commands. The Dashboard Builder owns the separate sandbox/chat/preview workflow; CLI scaffolding and cloud wiring do not create a Builder Workspace record.
+The `create-project` shared skill guides an agent through the description-to-resources confirmation and these commands. CLI scaffolding and cloud wiring do not create a Factory App record.
 
 ## Prepare VPS deployment
 
@@ -118,7 +118,7 @@ A Factory Project can deploy its web app to Vercel instead of the Factory Host (
 
 ## Ownership and recovery
 
-Hosted App ownership is tracked independently of Builder Workspace records and sandbox lifetime. Deploy and teardown serialize mutations with a VPS deployment lock and ownership records under `/opt/caddy/.factory-apps/`. The command checks repository identity, existing container labels, and route ownership before mutation. It refuses conflicting ownership, unverifiable legacy directories, and hostnames already assigned to another app. `--subdomain` can resolve a hostname conflict, but cannot bypass an app-name ownership conflict; use a distinct repository name when separate apps would produce the same slug.
+Hosted App ownership is tracked independently of Factory App records and sandbox lifetime. Deploy and teardown serialize mutations with a VPS deployment lock and ownership records under `/opt/caddy/.factory-apps/`. The command checks repository identity, existing container labels, and route ownership before mutation. It refuses conflicting ownership, unverifiable legacy directories, and hostnames already assigned to another app. `--subdomain` can resolve a hostname conflict, but cannot bypass an app-name ownership conflict; use a distinct repository name when separate apps would produce the same slug.
 
 The commit and CI image checks finish before the host ownership claim is made. Once host mutation begins, a failed deploy keeps its claim for a safe retry. Retry the same branch/ref after fixing the failure, or use `--build-on-host` if CI or GHCR is unavailable.
 

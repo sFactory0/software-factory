@@ -4,18 +4,17 @@ entries:
   # ---------------------------------------------------------------
   # Factory Dashboard: page families (one per route group under app/)
   # ---------------------------------------------------------------
-  - id: ui-factory-builder-page
+  - id: ui-factory-landing-redirect
     name: Landing redirect
     kind: page-family
-    summary: "The Factory Dashboard's `/` route, which redirects to `/sandboxes`. The Builder page that used to live here is retired (ADR 0239)."
+    summary: "The Factory Dashboard's `/` route, which redirects to `/sandboxes` (ADR 0239)."
     code:
       - "dashboard/apps/web/app/page.tsx"
     docs:
       - "dashboard/README.md"
-      - "docs/guides/model-fallback.md"
     adrs: ["0097", "0121", "0129", "0146", "0239"]
-    terms: ["Builder", "Builder Workspace", "Setup Checklist"]
-    related: ["ui-builder-components"]
+    terms: ["Factory Dashboard"]
+    related: ["ui-factory-setup-page"]
 
   - id: ui-factory-setup-page
     name: Setup page
@@ -32,7 +31,7 @@ entries:
       - "docs/guides/local-factory.md"
     adrs: ["0131", "0145", "0204", "0206", "0209", "0214", "0219"]
     terms: ["Local Factory", "Setup Checklist", "Connection", "Providers", "GitHub Organization Connection"]
-    related: ["ui-factory-builder-page", "ui-factory-settings-page", "ui-settings-connection-components"]
+    related: ["ui-factory-landing-redirect", "ui-factory-settings-page", "ui-settings-connection-components"]
 
   - id: ui-factory-sandboxes-page
     name: Sandboxes page
@@ -360,17 +359,16 @@ entries:
 
 
 
-  - id: ui-builder-components
+  - id: ui-launch-progress-components
     name: Launch progress card
     kind: component-family
-    summary: "The launch progress card that the Projects integration launcher and the Sandboxes launch share. The Builder grid, sandbox picker and Builder control are retired (ADR 0239)."
+    summary: "The launch progress card that the Projects integration launcher and the Sandboxes launch share (ADR 0239)."
     code:
       - "dashboard/apps/web/components/launch/launch-progress-card.tsx"
     docs:
       - "dashboard/README.md"
     adrs: ["0097", "0121", "0129", "0239"]
-    terms: ["Builder", "Builder Workspace", "Setup Checklist", "Development Sandbox"]
-    related: ["ui-factory-builder-page"]
+    terms: ["Launch Request", "Development Sandbox"]
 
   - id: ui-settings-shell-components
     name: Factory Settings shell components
@@ -411,7 +409,7 @@ entries:
     docs:
       - "dashboard/README.md"
     adrs: ["0111", "0112", "0115", "0123", "0127", "0128", "0131", "0145", "0146", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
-    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Work on Issues Template", "Issue Improvement Prompt", "Quota Refresher", "Model Fallback", "Providers", "GitHub Organization Connection", "Core Deployment Stack", "Waiting Checkpoint"]
+    terms: ["Writing Model", "Default Repository", "Orchestration Spec", "Issue Improvement Prompt", "Quota Refresher", "Providers", "GitHub Organization Connection", "Core Deployment Stack", "Waiting Checkpoint"]
     related: ["ui-factory-settings-page", "ui-provider-sign-in-components", "ui-quota-usage-components"]
 
   - id: ui-settings-connection-components
@@ -477,7 +475,7 @@ entries:
     docs:
       - "dashboard/README.md"
     adrs: ["0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
-    terms: ["Issue Draft", "Repository Catalog", "Work on Issues Template", "Issue Improvement Prompt"]
+    terms: ["Issue Draft", "Repository Catalog", "Issue Improvement Prompt"]
     related: ["ui-factory-scratchpad-page"]
 
   - id: ui-quota-usage-components

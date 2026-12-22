@@ -85,7 +85,6 @@ nav:
   - Resource Plane VPS Deployment: guides/resource-plane-deployment.md
   - Object Storage Recovery: guides/storage-recovery.md
   - AI Developer Tooling: guides/ai-tooling.md
-  - Model Fallback: guides/model-fallback.md
   - Deploying Documentation: guides/deploying-documentation.md
   - Landing Page: guides/landing-page.md
 - Architecture Decisions (ADRs):
