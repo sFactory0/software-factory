@@ -282,7 +282,6 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
       const defaultPrompts = body.default_document.prompts;
       if (prompts && defaultPrompts) {
         drafts.setSpecPrompts({
-          retiredWorkOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
           issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
           issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
         });

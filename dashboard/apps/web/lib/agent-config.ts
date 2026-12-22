@@ -158,14 +158,10 @@ export async function fetchAgentConfig(): Promise<AgentConfigResponse> {
   return response.json() as Promise<AgentConfigResponse>;
 }
 
-/** Orchestration Spec sections retired with Model Fallback (ADR 0239), hidden from every Settings surface until the backend stops serving them. */
-const RETIRED_SPEC_SECTIONS = new Set(["fallback"]);
-
 export async function fetchAgentConfigSchema(): Promise<{ sections: SectionSchema[] }> {
   const response = await fetch("/api/agent-config/schema", { cache: "no-store" });
   if (!response.ok) return readErrorOrThrow(response, "Unable to load Orchestration Spec schema.");
-  const body = (await response.json()) as { sections: SectionSchema[] };
-  return { ...body, sections: body.sections.filter((section) => !RETIRED_SPEC_SECTIONS.has(section.name)) };
+  return response.json() as Promise<{ sections: SectionSchema[] }>;
 }
 
 export async function validateAgentConfigYaml(yaml: string): Promise<AgentConfigValidationResult> {
@@ -266,27 +262,18 @@ export async function saveWritingModelViaSpec({
   return saved;
 }
 
-/**
- * Save the Issue Improvement Prompt into the Orchestration Spec and refresh Factory Settings state. The backend's
- * Prompts model still requires the retired Work on Issues Template (ADR 0239), so the value the spec already holds
- * goes back unchanged; this save never edits it.
- */
+/** Save the Issue Improvement Prompt into the Orchestration Spec and refresh Factory Settings state. */
 export async function savePromptsViaSpec({
-  retiredWorkOnIssuesTemplate,
   issueImprovementPrompt,
   reloadSettings,
   notify,
 }: {
-  retiredWorkOnIssuesTemplate: string;
   issueImprovementPrompt: string;
   reloadSettings: () => Promise<void>;
   notify: Notify;
 }): Promise<AgentConfigResponse> {
   const saved = await saveAgentConfigSections({
-    prompts: {
-      work_on_issues_template: retiredWorkOnIssuesTemplate,
-      issue_improvement_prompt: issueImprovementPrompt,
-    },
+    prompts: { issue_improvement_prompt: issueImprovementPrompt },
   });
   await reloadSettings();
   notify("Prompts saved.", "success");

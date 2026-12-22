@@ -36,7 +36,6 @@ export function PromptsSection() {
           const defaultPrompts = spec.default_document.prompts;
           if (prompts && defaultPrompts) {
             const baseline: PromptsSpecBaseline = {
-              retiredWorkOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
               issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
               issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
             };
@@ -63,7 +62,6 @@ export function PromptsSection() {
 
   const baseline = localSpecBaseline ?? drafts?.specPrompts ?? (saved
     ? {
-        retiredWorkOnIssuesTemplate: saved.work_on_issues_template ?? "",
         issueImprovementPrompt: saved.issue_improvement_prompt ?? "",
         issueImprovementDefault: saved.issue_improvement_default ?? "",
       }
@@ -79,7 +77,6 @@ export function PromptsSection() {
     setError("");
     try {
       const nextSpec = await savePromptsViaSpec({
-        retiredWorkOnIssuesTemplate: baseline.retiredWorkOnIssuesTemplate,
         issueImprovementPrompt: issueImprovement,
         reloadSettings: settings.load,
         notify: dashboard?.feedback.notify ?? (() => undefined),
@@ -88,7 +85,6 @@ export function PromptsSection() {
       const defaultPrompts = nextSpec.default_document.prompts;
       if (prompts && defaultPrompts) {
         const nextBaseline: PromptsSpecBaseline = {
-          retiredWorkOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
           issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
           issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
         };
