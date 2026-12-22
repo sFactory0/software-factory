@@ -23,7 +23,7 @@ The programmatic interface for managing Resource Plane Projects, application dat
 _Avoid_: Resource Plane Management API, Resources Backend, unqualified control plane API
 
 **Factory Backend**:
-The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible for managing Development Sandboxes, Builder Workspaces, Launch Requests, and Filesystem Snapshots.
+The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible for managing Development Sandboxes, Launch Requests, and Filesystem Snapshots.
 _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
 
 **Deployment Backend**:
@@ -64,18 +64,18 @@ One entry of the table of deployment jobs the Deployment Backend runs (the Core 
 _Avoid_: Deploy type, Deploy target (for the table entry)
 
 **Factory Dashboard**:
-The factory's primary browser interface for Builder Workspaces, Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings (including the Deployment section). A Factory Host serves it from Vercel at the bare App Base Domain, where its pages call the host's authenticated **Host API origin** and send bulk bytes directly there; a Local Factory serves it on the operator's own machine. The Factory Host web fallback is retired.
+The factory's primary browser interface for Development Sandboxes, Filesystem Snapshots, the Scratchpad, Quota Refresher status, Providers, and Factory Settings (including the Deployment section). A Factory Host serves it from Vercel at the bare App Base Domain, where its pages call the host's authenticated **Host API origin** and send bulk bytes directly there; a Local Factory serves it on the operator's own machine. The Factory Host web fallback is retired.
 _Avoid_: Sandbox Web Dashboard, Main Dashboard, Modal Sandbox Runner, runner dashboard
 
 **Builder**:
-The area of the Factory Dashboard for creating and opening Builder Workspaces, where the operator selects a running Development Sandbox with the required Sandbox Features or launches a new one.
+Retired (ADR 0239). The Factory Dashboard no longer has a Builder section. Builder Workspaces are inert records, and the Projects integration launcher keeps its launch plumbing.
 
 **Providers**:
 The **Factory Settings → Integrations** section for managing each Provider's Provider Accounts and their Sign-ins (Codex, Claude, Antigravity, and OpenCode), including the Sign-in Leases that hold them.
 _Avoid_: Profiles page, provider accounts page
 
 **Factory Settings**:
-The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model, Work on Issues Template, Issue Improvement Prompt, and Model Fallback defaults), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, the Deployment section (the running Core Deployment Stack commits and the **Deploy Core Deployment Stack** button), Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
+The area of the Factory Dashboard, shared by all operators, for the Orchestration Spec (which holds the Writing Model and the Issue Improvement Prompt), Default Repository, host defaults (such as git identity, timezone, and the sandbox SSH public key), Connections, Devices, Providers, the Deployment section (the running Core Deployment Stack commits and the **Deploy Core Deployment Stack** button), Quota Refresher settings (the Ping Settings, Ping Interval, and No-ping Period), the Google Drive usage backup and restore, and the Settings Export and Credentials Transfer.
 _Avoid_: Preferences, Config page
 
 **Modal Sandbox CLI**:
@@ -150,7 +150,7 @@ A time-limited, token-protected claim on one part of the Factory Host: the Live 
 _Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for this coordination; a deployment lock serializes one target's remote commands)
 
 **Setup Checklist**:
-The list at the top of the Builder and on the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
+The list at the top of the first-run Setup page showing which Connections and settings are still missing and which Factory Dashboard features each one blocks. It never prevents the dashboard itself from loading.
 
 **Factory State Store**:
 The Factory Host's `factory.db`, owned through `FactoryStateStore` and `FactoryDatabase`, holding Factory Apps and Launch Requests, Sign-ins and their Sign-in Leases, the Project Store, and the Factory Config Store. A Local Factory keeps its own copy in its data directory.
@@ -179,7 +179,7 @@ _Avoid_: Create-base-app, bootstrap script
 The source repository selected for sandbox work.
 
 **Default Repository**:
-The repository preselected in the Launch Sandbox form, the Builder, and new Issue Drafts until the operator chooses another. It is a convenience preselection, not itself a Target Repository.
+The repository preselected in the Launch Sandbox form and new Issue Drafts until the operator chooses another. It is a convenience preselection, not itself a Target Repository.
 _Avoid_: Default Target Repository, Home repository
 
 **Factory Project**:
@@ -226,11 +226,11 @@ _Avoid_: Absorption, Learning, merge, port, import, absorbing a project, importi
 The anonymized, operator-approved public statement proposing one Project Absorption, written only in the factory's own terms with no project name and no project code.
 
 **Builder Workspace**:
-A development workspace registered with the Builder, either created there or attached from an existing top-level T3 conversation, hosted in a Development Sandbox that the operator selects or launches for it; existing UI and API terminology calls this a Factory App. Its identity is separate from its Target Repository and any Hosted App, and its tracking ends when its sandbox terminates. Removing it settles its conversation and leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched.
+Retired (ADR 0239). Its record stays inert in the `apps` table, and the Factory Dashboard neither creates nor shows it. A running one is settled before the upgrade by `modal-sandbox state settle-builder-workspaces`, which leaves the Target Repository, its worktree, and every other conversation in the sandbox untouched. Existing UI and API terminology calls it a Factory App.
 _Avoid_: Factory App (except existing UI/API names), Builder project, prompt project
 
 **Scratch Workspace**:
-A Builder Workspace created without a Target Repository, from the Next.js starter. It starts without a database and is not a Factory Project until it adopts a Target Repository.
+A retired Builder Workspace (ADR 0239) created without a Target Repository, from the Next.js starter. It starts without a database and is not a Factory Project until it adopts a Target Repository.
 _Avoid_: Scratch app (except existing code and UI names), blank workspace
 
 **Resource Plane Project**:
@@ -531,13 +531,7 @@ _Avoid_: Text Generation Model, Source Control Writer Model (these remain only a
 The factory capability that checks provider quota windows on a schedule and, for each Provider whose Ping Setting is on, starts eligible unused windows with a Quota Ping. It takes a Sign-in Lease on an eligible Sign-in of each Provider Account it checks, and skips an account with none. The operator can also run it on demand.
 
 **Model Fallback**:
-The factory capability that continues an explicitly enrolled coding conversation on an operator-configured alternative after a confirmed provider quota limit. When its configured choices are exhausted, it waits for a known provider reset; without a reliable reset time, it remains paused.
-
-**Fallback Enrollment**:
-The operator's explicit selection of one top-level coding conversation for Model Fallback. It applies only to that conversation, independently of its sibling conversations and delegated child agents.
-
-**Fallback Sequence**:
-The ordered alternatives saved for a Fallback Enrollment, with a Provider, Sign-in, model, and supported thinking level for each choice. It is selected for the conversation's starting Provider and model and changes only when the operator explicitly applies an update.
+Retired (ADR 0239; supersedes ADR 0146). The Factory Backend, the sandbox runtime and the Factory Dashboard no longer provide Model Fallback. Running enrollments are settled before the upgrade.
 
 **Scheduled Refresher Run**:
 A Quota Refresher run that occurs by itself every Ping Interval, as opposed to a run the operator triggers.
@@ -563,7 +557,7 @@ A successful Quota Ping for which the provider has not yet reported the five-hou
 Editor and agent settings supplied to Development Sandboxes, compiled from the Orchestration Spec.
 
 **Orchestration Spec**:
-The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, model catalogs, prompts, Writing Model, and Model Fallback defaults. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
+The single operator-editable document, kept in Factory Settings, that declares the shared agent runtime configuration, model catalogs, prompts, and Writing Model. It never holds a credential, and it deliberately carries no factory-wide Subagent Model default.
 _Avoid_: Agent config file, Orchestration config
 
 **Subagent Model**:
@@ -715,7 +709,7 @@ The browser access path to an XFCE Desktop Sandbox's graphical desktop.
 ### Notes and catalogs
 
 **Scratchpad**:
-The area of the Factory Dashboard for capturing Raw Notes, preparing Issue Drafts, and choosing published GitHub issues of one repository to work on through the Builder.
+The area of the Factory Dashboard for capturing Raw Notes, preparing Issue Drafts, and choosing published GitHub issues of one repository to work on.
 
 **Raw Note**:
 A Scratchpad note saved verbatim without AI refinement, held in the Factory Config Store (ADR 0211).
@@ -728,11 +722,11 @@ The operator-editable instructions, kept in Factory Settings, that the Writing M
 _Avoid_: Improve Prompt, Issue Template
 
 **Work on Issues Template**:
-The operator-editable instructions, kept in Factory Settings, that become a Builder prompt for working on the published GitHub issues chosen in the Scratchpad. The operator reviews and launches that prompt in the Builder like any other.
+Retired (ADR 0239). The template and its Builder handoff were removed; Scratchpad issue selection remains.
 _Avoid_: Work on Issues skill, issue skill
 
 **Repository Catalog**:
-The factory's saved list of accessible GitHub repositories available for selection in the Builder, Launch Sandbox form, Scratchpad, and Factory Settings.
+The factory's saved list of accessible GitHub repositories available for selection in the Launch Sandbox form, Scratchpad, and Factory Settings.
 _Avoid_: Repository Catalog Cache
 
 **Agent Feedback API**:
