@@ -116,11 +116,21 @@ describe("Factory Settings General section", () => {
     expect(html).not.toContain('id="settings-quota-refresher"');
   });
 
-  it("asks for a replacement when a retired model such as MiMo is saved instead of silently selecting another", () => {
-    const html = render({ ...settings, writing_model: "opencode-mimo-free" });
+  it("names a removed Writing Model and uses the Built-in Default until the operator saves, never blocking Save", () => {
+    const html = render({
+      ...settings,
+      writing_model: "antigravity-hydrogen",
+      writing_model_fallback: {
+        removed: "opencode-mimo-free",
+        to: "antigravity-hydrogen",
+        reason: "removed_from_built_in_catalog",
+      },
+    });
     expect(html).toContain("opencode-mimo-free");
-    expect(html).toContain("choose a replacement");
-    expect(html).toContain("Choose a replacement model above and save");
+    expect(html).toContain("was removed from the built-in catalog");
+    expect(html).toContain("Save to record this choice");
+    expect(html).not.toContain("choose a replacement");
+    expect(html).not.toMatch(/id="settings-save-btn"[^>]*disabled=""/);
   });
 
   it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {

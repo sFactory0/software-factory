@@ -42,12 +42,14 @@ def _view(store) -> dict:
     from ._catalog import writing_model_options
 
     saved = store.get_factory_settings()
-    document, _ = store.get_agent_config()
+    document, statuses = store.get_agent_config()
     org = _org()
     selected_writing = document["writing_model"]["selected"]
     writing_entry = resolve_writing_entry(document)
     return {
         "writing_model": selected_writing,
+        # Set when the saved Writing Model left the catalog and the Built-in Default is in use (ADR 0235).
+        "writing_model_fallback": statuses["writing_model"].get("fallback"),
         "writing_effort": (writing_entry or {}).get("effort") or document["writing_model"].get("effort"),
         "default_repository": effective_default_repository(saved, org),
         "org": org or None,

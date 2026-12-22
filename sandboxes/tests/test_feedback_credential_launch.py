@@ -1,7 +1,8 @@
 """The Factory API credential a Modal Development Sandbox launch carries (contract section 1).
 
 Every launch and snapshot resume mints one credential through SandboxLauncher.launch. A repository launch carries
-project-records and agent-feedback; a standalone launch carries agent-feedback alone. The token reaches the sandbox
+project-records, agent-feedback, and factory-test-user (ADR 0234); a standalone launch carries agent-feedback and
+factory-test-user. A factory-repository launch carries project-records and agent-feedback only. The token reaches the sandbox
 only through the Modal Secret. A refused mint launches the sandbox without the variables and warns; it never fails
 the launch.
 """
@@ -23,8 +24,8 @@ ENDPOINT = "https://api.factory.test"
 REPOSITORY = "example-org/my-app"
 OPERATOR_AUTH = "Basic " + base64.b64encode(b"operator:private-password").decode("ascii")
 TOKEN = "cred-1.feedback-secret-value"
-REPOSITORY_BODY = {"repository": REPOSITORY, "actions": ["project-records", "agent-feedback"]}
-STANDALONE_BODY = {"repository": None, "actions": ["agent-feedback"]}
+REPOSITORY_BODY = {"repository": REPOSITORY, "actions": ["project-records", "agent-feedback", "factory-test-user"]}
+STANDALONE_BODY = {"repository": None, "actions": ["agent-feedback", "factory-test-user"]}
 SNAPSHOT_CONFIG = {
     "vm": False, "memory": None, "modal": False, "sops": False, "react_native": False, "metro_port": 9000,
     "no_cloudflare": True, "xfce": False, "xfce_port": 6080, "xfce_password": None, "testing": False,
@@ -206,8 +207,8 @@ def test_a_snapshot_resume_mints_again_for_its_own_scope(tmp_path, factory_api, 
 @pytest.mark.parametrize(
     ("repository", "actions"),
     [
-        pytest.param(REPOSITORY, ("project-records", "agent-feedback"), id="repository"),
-        pytest.param(None, ("agent-feedback",), id="standalone"),
+        pytest.param(REPOSITORY, ("project-records", "agent-feedback", "factory-test-user"), id="repository"),
+        pytest.param(None, ("agent-feedback", "factory-test-user"), id="standalone"),
     ],
 )
 def test_a_factory_host_issues_the_same_scopes_from_its_own_store(monkeypatch, repository, actions):

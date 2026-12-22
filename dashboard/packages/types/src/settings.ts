@@ -12,9 +12,18 @@ export const WritingModelOptionSchema = ModelChoiceSchema.extend({
 });
 export type WritingModelOption = z.infer<typeof WritingModelOptionSchema>;
 
+/** Set when the saved Writing Model left the catalog and the Built-in Default selection is in use (ADR 0235). */
+export const WritingModelFallbackSchema = z.object({
+  removed: z.string(),
+  to: z.string(),
+  reason: z.string(),
+});
+export type WritingModelFallback = z.infer<typeof WritingModelFallbackSchema>;
+
 /** Factory Settings: shared by all operators; there is no per-user actor (single Basic Auth login). */
 export const FactorySettingsViewSchema = z.object({
   writing_model: z.string(),
+  writing_model_fallback: WritingModelFallbackSchema.nullable().optional(),
   writing_effort: z.string().nullable().optional(),
   default_repository: z.string().nullable().optional(),
   org: z.string().nullable().optional(),
