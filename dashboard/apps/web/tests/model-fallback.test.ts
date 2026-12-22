@@ -4,8 +4,6 @@ import { ModelFallbackSection } from "../components/settings/model-fallback-sect
 import { SettingsDraftsProvider, fallbackPoliciesEqual } from "../components/settings/settings-drafts";
 import { createDashboard } from "../lib/dashboard";
 import { createModelFallback } from "../lib/dashboard/model-fallback";
-import { initialDraft } from "../lib/dashboard/builder/draft";
-import { launchRequestBody } from "../lib/dashboard/builder/launch-request";
 import { renderWithDashboard } from "./support/render";
 
 const policy = { enabled: true, rules: [{ provider: "codex", model: "primary", sequence: [
@@ -72,12 +70,6 @@ describe("Model Fallback module", () => {
     expect(await fallbackModule.register("sandbox", "thread", { mode: "off", sequence: [] })).toBeUndefined();
     expect(fallbackModule.snapshot().error).toBe("Conversation is now waiting");
     expect(reload).not.toHaveBeenCalled();
-  });
-
-  it("sends custom enrollment with the launch without rewriting its sequence", () => {
-    const draft = initialDraft();
-    draft.fallback = { mode: "custom", sequence: policy.rules[0].sequence };
-    expect(launchRequestBody(draft, "all").fallback).toEqual(draft.fallback);
   });
 });
 

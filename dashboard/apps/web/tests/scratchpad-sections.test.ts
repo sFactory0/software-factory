@@ -88,7 +88,7 @@ describe("Open on GitHub", () => {
     expect(renderPanel("", {})).toContain("Choose a repository above to list its open issues.");
   });
 
-  it("lists issues with read-only labels, Load more, and Open in Builder disabled until one is selected", () => {
+  it("lists issues with read-only labels and Load more, and no Builder handoff (ADR 0239)", () => {
     const html = renderPanel("sFactory0/app", {
       repo: "sFactory0/app",
       loaded: true,
@@ -101,11 +101,11 @@ describe("Open on GitHub", () => {
     expect(html).toContain('href="https://github.com/sFactory0/app/issues/12"');
     expect(html).toContain("Load more");
     expect(html).toContain("0 selected");
-    expect(html).toMatch(/id="open-issues-open-in-builder"[^>]*disabled=""/);
+    expect(html).not.toContain("Open in Builder");
     expect(html).not.toMatch(/search|filter by label/i);
   });
 
-  it("counts the selection, offers Clear and enables Open in Builder", () => {
+  it("counts the selection and offers Clear", () => {
     const html = renderPanel("sFactory0/app", {
       repo: "sFactory0/app",
       loaded: true,
@@ -115,7 +115,7 @@ describe("Open on GitHub", () => {
     expect(html).toMatch(/id="open-issue-9"[^>]*checked/);
     expect(html).toContain("1 selected");
     expect(html).toContain(">Clear<");
-    expect(html).not.toMatch(/id="open-issues-open-in-builder"[^>]*disabled=""/);
+    expect(html).not.toContain("Open in Builder");
     expect(html).not.toContain("Load more");
   });
 

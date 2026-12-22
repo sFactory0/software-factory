@@ -5,16 +5,11 @@ entries:
   # Factory Dashboard: page families (one per route group under app/)
   # ---------------------------------------------------------------
   - id: ui-factory-builder-page
-    name: Builder
+    name: Landing redirect
     kind: page-family
-    summary: "The Factory Dashboard's `/` route, where an operator opens or creates Builder Workspaces on a chosen Development Sandbox."
+    summary: "The Factory Dashboard's `/` route, which redirects to `/sandboxes`. The Builder page that used to live here is retired (ADR 0239)."
     code:
       - "dashboard/apps/web/app/page.tsx"
-      - "dashboard/apps/web/lib/dashboard/builder"
-      - "dashboard/apps/web/lib/dashboard/setup-checklist"
-      - "dashboard/apps/web/hooks/use-setup-checklist.ts"
-      - "dashboard/apps/web/lib/fallback-models.ts"
-      - "dashboard/apps/web/lib/launch-observer.ts"
     docs:
       - "dashboard/README.md"
       - "docs/guides/model-fallback.md"
@@ -25,10 +20,13 @@ entries:
   - id: ui-factory-setup-page
     name: Setup page
     kind: page-family
-    summary: "The Factory Dashboard's `/setup` route, the first-run page the Factory Installer opens; it reuses the Connections, Providers and Setup Checklist components so a new user connects accounts before opening the Builder."
+    summary: "The Factory Dashboard's `/setup` route, the first-run page the Factory Installer opens; it reuses the Connections, Providers and Setup Checklist components so a new user connects accounts before opening Sandboxes."
     code:
       - "dashboard/apps/web/app/setup/page.tsx"
       - "dashboard/apps/web/components/setup/setup-page.tsx"
+      - "dashboard/apps/web/components/setup/setup-checklist.tsx"
+      - "dashboard/apps/web/hooks/use-setup-checklist.ts"
+      - "dashboard/apps/web/lib/dashboard/setup-checklist"
     docs:
       - "dashboard/README.md"
       - "docs/guides/local-factory.md"
@@ -105,13 +103,12 @@ entries:
   - id: ui-factory-scratchpad-page
     name: Scratchpad
     kind: page-family
-    summary: "The Factory Dashboard's `/scratchpad` route, which holds Raw Notes, Issue Drafts and the open GitHub issues an operator hands to the Builder."
+    summary: "The Factory Dashboard's `/scratchpad` route, which holds Raw Notes, Issue Drafts and the open GitHub issues an operator selects."
     code:
       - "dashboard/apps/web/app/scratchpad/page.tsx"
       - "dashboard/apps/web/lib/dashboard/scratchpad-notes.ts"
       - "dashboard/apps/web/lib/dashboard/open-issues.ts"
       - "dashboard/apps/web/lib/issue-editor.ts"
-      - "dashboard/apps/web/lib/work-on-issues.ts"
     docs:
       - "dashboard/README.md"
     adrs: ["0093", "0095", "0110", "0111", "0112", "0115", "0123", "0128", "0131", "0156", "0169", "0176", "0185", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0233", "0239"]
@@ -364,14 +361,11 @@ entries:
 
 
   - id: ui-builder-components
-    name: Builder components
+    name: Launch progress card
     kind: component-family
-    summary: "The Builder page's grid of Builder Workspaces, sandbox picker, launch progress card and Setup Checklist."
+    summary: "The launch progress card that the Projects integration launcher and the Sandboxes launch share. The Builder grid, sandbox picker and Builder control are retired (ADR 0239)."
     code:
-      - "dashboard/apps/web/components/builder/factory-app-grid.tsx"
-      - "dashboard/apps/web/components/builder/sandbox-picker.tsx"
       - "dashboard/apps/web/components/launch/launch-progress-card.tsx"
-      - "dashboard/apps/web/components/builder/setup-checklist.tsx"
     docs:
       - "dashboard/README.md"
     adrs: ["0097", "0121", "0129", "0239"]
@@ -381,10 +375,9 @@ entries:
   - id: ui-model-fallback-components
     name: Model Fallback components
     kind: component-family
-    summary: "Controls for Model Fallback enrollment, sequence editing, existing threads and app recovery, shown on the Builder page and in Factory Settings."
+    summary: "Controls for Model Fallback enrollment, sequence editing, existing threads and app recovery. The Builder page that hosted them is retired (ADR 0239)."
     code:
       - "dashboard/apps/web/components/model-fallback/app-recovery.tsx"
-      - "dashboard/apps/web/components/model-fallback/builder-control.tsx"
       - "dashboard/apps/web/components/model-fallback/enrollment-control.tsx"
       - "dashboard/apps/web/components/model-fallback/existing-threads.tsx"
       - "dashboard/apps/web/components/model-fallback/sequence-editor.tsx"

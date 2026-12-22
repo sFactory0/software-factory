@@ -23,7 +23,6 @@ import {
   Settings,
   TrendingUp,
   X,
-  Zap,
 } from "lucide-react";
 import { FactoryLinksProvider } from "@/components/factory-links-context";
 import { ModalProfileScope } from "@/components/provider-tabs";
@@ -95,7 +94,7 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
   const { catalog: scratchpadCatalog } = useScratchpadNotes();
   const { version, dashboardCommit } = useFactoryVersions();
   const { openFreshLaunch } = useDialogs();
-  const { autoRefresh, setAutoRefresh, apps, sandboxes, snapshots } = useInventory();
+  const { autoRefresh, setAutoRefresh, sandboxes, snapshots } = useInventory();
   const { selected: selectedProfile, select: selectProfile, profiles } = useModalProfile();
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -161,7 +160,6 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
     { href: "/quotas", label: "Quotas", count: null, Icon: Gauge, id: "nav-tab-quotas" },
     { href: "/usage", label: "Usage", count: null, Icon: TrendingUp, id: "nav-tab-usage" },
     { href: "/projects", label: "Projects", count: null, Icon: Layers, id: "nav-tab-projects" },
-    { href: "/", label: "Builder", count: apps.length, Icon: Zap, id: "nav-tab-builder" },
     {
       href: "/sandboxes",
       label: "Sandboxes",

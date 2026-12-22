@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { SetupChecklist } from "@/components/builder/setup-checklist";
+import { SetupChecklist } from "@/components/setup/setup-checklist";
 import { GitHubAccessCard } from "@/components/settings/github-access-card";
 import { ModalProfilesCard } from "@/components/settings/modal-profiles-card";
 import { ProvidersSection } from "@/components/settings/providers-section";
@@ -28,9 +28,9 @@ const STEPS: readonly SetupStep[] = [
   },
   {
     number: 3,
-    title: "Open the Builder",
-    detail: "Describe what you want to build and open a workspace.",
-    href: "/",
+    title: "Open Sandboxes",
+    detail: "Launch a Development Sandbox for a repository from the Sandboxes page.",
+    href: "/sandboxes",
   },
 ];
 
@@ -129,10 +129,10 @@ export function SetupPage() {
           All settings
         </Link>
         <Link
-          href="/"
+          href="/sandboxes"
           className="text-primary-active underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          Skip to Builder
+          Skip to Sandboxes
         </Link>
       </footer>
     </div>

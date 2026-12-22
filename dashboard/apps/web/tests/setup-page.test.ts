@@ -61,7 +61,7 @@ const profile: StoredModalProfile = {
 };
 
 describe("Setup page", () => {
-  it("welcomes the operator, shows the three steps, and links to the Builder and to Settings", () => {
+  it("welcomes the operator, shows the three steps, and links to Sandboxes and to Settings", () => {
     const html = renderWithDashboard(createElement(SetupPage), createDashboard());
 
     expect(html.match(/<h1\b/g)).toHaveLength(1);
@@ -70,11 +70,12 @@ describe("Setup page", () => {
     expect(html).toContain("Connect the accounts you already use");
     expect(html).toContain("sandboxes run on Modal");
 
-    for (const step of ["Connect Modal", "Connect a GitHub organization and providers", "Open the Builder"]) {
+    for (const step of ["Connect Modal", "Connect a GitHub organization and providers", "Open Sandboxes"]) {
       expect(html).toContain(step);
     }
-    expect(html).toMatch(/<a[^>]*href="\/"[^>]*>Open the Builder<\/a>/);
-    expect(html).toMatch(/<a[^>]*href="\/"[^>]*>Skip to Builder<\/a>/);
+    expect(html).not.toContain("Builder");
+    expect(html).toMatch(/<a[^>]*href="\/sandboxes"[^>]*>Open Sandboxes<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/sandboxes"[^>]*>Skip to Sandboxes<\/a>/);
     expect(html).toMatch(/<a[^>]*href="\/settings"[^>]*>All settings<\/a>/);
   });
 
