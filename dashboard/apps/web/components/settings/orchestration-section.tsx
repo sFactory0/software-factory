@@ -282,9 +282,8 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
       const defaultPrompts = body.default_document.prompts;
       if (prompts && defaultPrompts) {
         drafts.setSpecPrompts({
-          workOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
+          retiredWorkOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
           issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
-          workOnIssuesDefault: String(defaultPrompts.work_on_issues_template ?? ""),
           issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
         });
       }
@@ -294,7 +293,6 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
   function refreshDashboardAdapters() {
     if (!dashboard) return;
     void dashboard.factorySettings.load();
-    void dashboard.modelFallback.loadPolicy();
   }
 
   async function load() {

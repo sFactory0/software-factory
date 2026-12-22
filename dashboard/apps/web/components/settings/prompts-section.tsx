@@ -8,21 +8,20 @@ import { IssueImprovementSection } from "./issue-improvement-section";
 import { SettingsSection } from "./section-nav";
 import { settingsSectionMeta } from "./sections";
 import { useOptionalSettingsDrafts, type PromptsSpecBaseline } from "./settings-drafts";
-import { WorkOnIssuesSection } from "./work-on-issues-section";
 
 export const PROMPTS_SECTION_ID = "settings-prompts";
 
 const button =
   "inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50";
 
-/** Prompts section: Work on Issues Template and Issue Improvement Prompt, reading and saving through the Orchestration Spec (ADR 0145, ADR 0155). */
+/** Prompts section: the Issue Improvement Prompt, reading and saving through the Orchestration Spec (ADR 0145, ADR 0155, ADR 0239). */
 export function PromptsSection() {
   const dashboard = useContext(DashboardContext);
   const settings = useFactorySettings();
   const drafts = useOptionalSettingsDrafts();
   const saved = settings.settings;
 
-  const [localDraft, setLocalDraft] = useState<{ workOnIssues?: string; issueImprovement?: string }>({});
+  const [localDraft, setLocalDraft] = useState<{ issueImprovement?: string }>({});
   const [localSpecBaseline, setLocalSpecBaseline] = useState<PromptsSpecBaseline | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -37,9 +36,8 @@ export function PromptsSection() {
           const defaultPrompts = spec.default_document.prompts;
           if (prompts && defaultPrompts) {
             const baseline: PromptsSpecBaseline = {
-              workOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
+              retiredWorkOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
               issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
-              workOnIssuesDefault: String(defaultPrompts.work_on_issues_template ?? ""),
               issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
             };
             setLocalSpecBaseline(baseline);
@@ -59,26 +57,21 @@ export function PromptsSection() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const draft = drafts ? drafts.prompts : localDraft;
-  const setDraft = (patch: { workOnIssues?: string; issueImprovement?: string }) =>
+  const setDraft = (patch: { issueImprovement?: string }) =>
     drafts ? drafts.setPrompts(patch) : setLocalDraft((d) => ({ ...d, ...patch }));
   const clearDraft = () => (drafts ? drafts.clearPrompts() : setLocalDraft({}));
 
   const baseline = localSpecBaseline ?? drafts?.specPrompts ?? (saved
     ? {
-        workOnIssuesTemplate: saved.work_on_issues_template ?? "",
+        retiredWorkOnIssuesTemplate: saved.work_on_issues_template ?? "",
         issueImprovementPrompt: saved.issue_improvement_prompt ?? "",
-        workOnIssuesDefault: saved.work_on_issues_default ?? "",
         issueImprovementDefault: saved.issue_improvement_default ?? "",
       }
     : null);
 
-  const workOnIssues = draft.workOnIssues ?? baseline?.workOnIssuesTemplate ?? "";
   const issueImprovement = draft.issueImprovement ?? baseline?.issueImprovementPrompt ?? "";
-  const dirty =
-    !!baseline &&
-    (workOnIssues !== baseline.workOnIssuesTemplate ||
-      issueImprovement !== baseline.issueImprovementPrompt);
-  const textEmpty = !workOnIssues.trim() || !issueImprovement.trim();
+  const dirty = !!baseline && issueImprovement !== baseline.issueImprovementPrompt;
+  const textEmpty = !issueImprovement.trim();
 
   async function save() {
     if (!baseline || saving || !dirty || textEmpty) return;
@@ -86,7 +79,7 @@ export function PromptsSection() {
     setError("");
     try {
       const nextSpec = await savePromptsViaSpec({
-        workOnIssuesTemplate: workOnIssues,
+        retiredWorkOnIssuesTemplate: baseline.retiredWorkOnIssuesTemplate,
         issueImprovementPrompt: issueImprovement,
         reloadSettings: settings.load,
         notify: dashboard?.feedback.notify ?? (() => undefined),
@@ -95,9 +88,8 @@ export function PromptsSection() {
       const defaultPrompts = nextSpec.default_document.prompts;
       if (prompts && defaultPrompts) {
         const nextBaseline: PromptsSpecBaseline = {
-          workOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
+          retiredWorkOnIssuesTemplate: String(prompts.work_on_issues_template ?? ""),
           issueImprovementPrompt: String(prompts.issue_improvement_prompt ?? ""),
-          workOnIssuesDefault: String(defaultPrompts.work_on_issues_template ?? ""),
           issueImprovementDefault: String(defaultPrompts.issue_improvement_prompt ?? ""),
         };
         setLocalSpecBaseline(nextBaseline);
@@ -126,12 +118,6 @@ export function PromptsSection() {
         <div className="py-10 text-center text-sm text-muted">Loading prompts…</div>
       ) : (
         <>
-          <WorkOnIssuesSection
-            value={workOnIssues}
-            defaultText={baseline.workOnIssuesDefault}
-            onChange={(value) => setDraft({ workOnIssues: value })}
-          />
-
           <IssueImprovementSection
             value={issueImprovement}
             defaultText={baseline.issueImprovementDefault}

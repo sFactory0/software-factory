@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApplyResultsList, DriftNotice, RawYamlEditor, SchemaField, diff } from "@/components/settings/orchestration-section";
 import {
   canonicalEqual,
+  fetchAgentConfigSchema,
   nextEffortForModel,
   savePromptsViaSpec,
   saveWritingModelViaSpec,
@@ -48,7 +49,7 @@ describe("Orchestration Spec controls", () => {
             type: "object",
             additionalProperties: { anyOf: [{ type: "string" }, { type: "boolean" }] },
           },
-          work_on_issues_template: { type: "string", minLength: 1, maxLength: 20000 },
+          issue_improvement_prompt: { type: "string", minLength: 1, maxLength: 20000 },
           effort_mode: { anyOf: [{ type: "string" }, { const: "off", type: "string" }] },
         },
       },
@@ -56,7 +57,7 @@ describe("Orchestration Spec controls", () => {
         options: ["a", "b"],
         settings: { mcp: { local: true } },
         choice_options: { fast: true, effort: "xhigh" },
-        work_on_issues_template: "Line 1\nLine 2",
+        issue_improvement_prompt: "Line 1\nLine 2",
         effort_mode: "claude-haiku-5-5",
       },
       path: ["test"],
@@ -236,7 +237,7 @@ describe("Orchestration Spec controls", () => {
     );
 
     await savePromptsViaSpec({
-      workOnIssuesTemplate: "Template {{issues}}",
+      retiredWorkOnIssuesTemplate: "Template {{issues}}",
       issueImprovementPrompt: "Improve prompt",
       reloadSettings,
       notify,
@@ -253,6 +254,18 @@ describe("Orchestration Spec controls", () => {
     });
     expect(reloadSettings).toHaveBeenCalledTimes(2);
     expect(notify).toHaveBeenCalledWith("Prompts saved.", "success");
+  });
+
+  it("hides the retired fallback section from the Orchestration Spec schema (ADR 0239)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      sections: [
+        { name: "prompts", title: "Prompts", description: "", schema: {} },
+        { name: "fallback", title: "Model Fallback", description: "", schema: {} },
+        { name: "models", title: "Models", description: "", schema: {} },
+      ],
+    })));
+    const body = await fetchAgentConfigSchema();
+    expect(body.sections.map((section) => section.name)).toEqual(["prompts", "models"]);
   });
 
   it("updates Thinking Effort when the selected model changes", () => {

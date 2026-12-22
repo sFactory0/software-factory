@@ -1,10 +1,5 @@
 "use client";
 
-import { fallbackStartingModels } from "@/lib/fallback-models";
-import { AppRecovery } from "@/components/model-fallback/app-recovery";
-import { ExistingThreads } from "@/components/model-fallback/existing-threads";
-import { BuilderFallbackControl } from "@/components/model-fallback/builder-control";
-
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, X } from "lucide-react";
 import { FactoryAppGrid } from "@/components/builder/factory-app-grid";
@@ -14,7 +9,7 @@ import { SandboxPicker } from "@/components/builder/sandbox-picker";
 import { LaunchProgressCard } from "@/components/launch/launch-progress-card";
 import { useSearchQuery } from "@/components/search-query";
 import { useDialogs } from "@/hooks/use-dialogs";
-import { useBuilder, useFactorySettings, useInventory, useModalProfile, useModelFallback } from "@/hooks/use-dashboard";
+import { useBuilder, useFactorySettings, useInventory, useModalProfile } from "@/hooks/use-dashboard";
 import { useBlockedReason } from "@/hooks/use-setup-checklist";
 import { formatDate } from "@/lib/format";
 
@@ -61,12 +56,8 @@ export default function BuilderPage() {
   const [repoSearchQuery, setRepoSearchQuery] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const fallback = useModelFallback();
   const { eligible: eligibleSandboxes, selectedId: selectedSandboxId } = sandboxSelection();
-  const models = useMemo(() => fallbackStartingModels(hostModels, fallback.policy,
-    fallback.discovery?.sandbox_id === selectedSandboxId ? fallback.discovery.providers : [],
-    { provider: builderDraft.provider, model: builderDraft.model }),
-    [hostModels, fallback.policy, fallback.discovery, selectedSandboxId, builderDraft.provider, builderDraft.model]);
+  const models = hostModels;
 
   const selectedModelIndex = useMemo(() => {
     const idx = models.findIndex(
@@ -146,8 +137,6 @@ export default function BuilderPage() {
             onChoose={chooseSandbox}
             onRefresh={() => void refreshInventory("sandboxes")}
           />
-          <ExistingThreads key={selectedSandboxId ?? "new"} sandboxId={selectedSandboxId}
-            booting={eligibleSandboxes.find(s => s.id === selectedSandboxId)?.booting ?? false} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
@@ -211,7 +200,6 @@ export default function BuilderPage() {
             </div>
 
             <div className="space-y-3">
-              <BuilderFallbackControl sandboxId={selectedSandboxId} />
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 pt-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs w-full sm:w-auto">
                   <select
@@ -734,7 +722,6 @@ export default function BuilderPage() {
       )}
 
       <FactoryAppGrid
-        renderRecovery={app => <AppRecovery app={app} />}
         apps={filteredApps}
         sandboxCosts={sandboxCosts}
         refreshing={appsRefreshing}

@@ -129,7 +129,7 @@ export function BackupTransferSection() {
         <div>
           <h4 className="text-base font-semibold text-ink">Settings Export</h4>
           <p className="text-xs sm:text-sm text-muted">
-            Download your host defaults, Writing Model, Default Repository, prompts, Model Fallback defaults and Quota Refresher settings as one
+            Download your host defaults, Writing Model, Default Repository, prompts and Quota Refresher settings as one
             file. It never contains a Connection or a Sign-in, so it is safe to share or attach to an issue.
           </p>
         </div>
