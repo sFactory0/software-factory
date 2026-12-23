@@ -3,8 +3,8 @@
 Only the process that holds the Vercel connection can use it (ADR 0200), so the Deployment Backend's staging job calls
 these operations through the authenticated host API. This service runs the existing Vercel modules there, in order:
 the FACTORY_INSTANCE_ROLE and NEXT_PUBLIC_DASHBOARD_COMMIT writes to the preview target (before any upload), then
-`vercel deploy --environment=preview`, then `vercel alias set` to the Preview alias (sf-factory-preview.vercel.app).
-Reads never write.
+`vercel deploy --environment=preview` of the source archive the caller uploaded for that commit (issue #782), then
+`vercel alias set` to the Preview alias (sf-factory-preview.vercel.app). Reads never write.
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ from typing import Any
 from sandbox.vercel._alias import set_preview_alias
 from sandbox.vercel._client import VercelApi, VercelApiError
 from sandbox.vercel._credentials import VercelCredentials
-from sandbox.vercel._dashboards import _source_exporter
 from sandbox.vercel._service import VercelError
 from sandbox.vercel._source import VercelCliSource
+from sandbox.vercel._source_store import SourceArchiveStore, release_exporter
 
 PROJECT_KEY = "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"
 COMMIT_KEY = "NEXT_PUBLIC_DASHBOARD_COMMIT"
@@ -38,11 +38,13 @@ class PreviewReleaseService:
         env: Mapping[str, str] | None = None,
         repository_root: Path | None = None,
         api_factory: Callable[..., VercelApi] = VercelApi,
+        sources: SourceArchiveStore | None = None,
     ):
         self.credentials = credentials
         self.env = env if env is not None else os.environ
         self.repository_root = repository_root
         self.api_factory = api_factory
+        self.sources = sources
 
     def _session(self) -> tuple[str, str | None, VercelApi]:
         connection = self.credentials.connection()
@@ -74,7 +76,7 @@ class PreviewReleaseService:
             ) from None
         root = self.repository_root or _factory_root()
         source = VercelCliSource(
-            root, token, scope=team, exporter=_source_exporter(root, dict(self.env)),
+            root, token, scope=team, exporter=release_exporter(root, dict(self.env), self.sources),
         ).deploy(commit, project, deployment_environment=PREVIEW_ENVIRONMENT)
         return {"deployment_id": source.id, "url": source.url, "state": source.state}
 

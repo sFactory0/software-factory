@@ -6,8 +6,9 @@ two pinned deployments and returns; only an operator Refresh checks the provider
 the live production domains. No push, timer, or page read creates a deployment.
 
 The dashboards are not connected to GitHub (ADR 0203). A release exports the pinned
-commit with ``git archive`` and hands that clean tree to the Vercel CLI, so no
-credential or working-tree file is uploaded and no Git link is required.
+commit from the source archive its caller uploaded (issue #782), or from a local checkout,
+and hands that clean tree to the Vercel CLI, so no credential or working-tree file is
+uploaded and no Git link is required.
 """
 
 from __future__ import annotations
@@ -26,7 +27,8 @@ from sandbox.vercel._service import VercelError
 from sandbox.vercel._markers import (
     ALL_DASHBOARD_KINDS, INPUT_FINGERPRINTS_KEY, saved_input_fingerprints, validated_input_fingerprints,
 )
-from sandbox.vercel._source import VercelCliSource, export_commit, export_github_commit
+from sandbox.vercel._source import VercelCliSource
+from sandbox.vercel._source_store import SourceArchiveStore, release_exporter
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DATASET = "vercel-dashboards"
@@ -91,6 +93,7 @@ class VercelDashboardsService:
         source_upload: Callable[[str, str], Any] | None = None,
         repository_root: Path | None = None,
         auth: tuple[str, str] | None = None,
+        sources: SourceArchiveStore | None = None,
     ):
         self.snapshots = snapshots
         self.connection = connection
@@ -101,6 +104,7 @@ class VercelDashboardsService:
         self.source_upload = source_upload
         self.repository_root = repository_root
         self.auth = auth if auth is not None else basic_auth(self.env)
+        self.sources = sources
 
     def status(self) -> dict[str, Any]:
         row = self.snapshots.read(DATASET, SCOPE)
@@ -357,35 +361,8 @@ class VercelDashboardsService:
         root = self.repository_root or resolve_factory_root()
         scope = str(connection.get("team_id") or "").strip() or None
         return VercelCliSource(
-            root, token, scope=scope, exporter=_source_exporter(root, self.env),
+            root, token, scope=scope, exporter=release_exporter(root, self.env, self.sources),
         ).deploy
-
-
-def _source_exporter(root: Path, env: Mapping[str, str]) -> Callable[[str, Path], None]:
-    """Export locally from a checkout, or fetch the exact commit from GitHub in a host container."""
-    def export(commit: str, destination: Path) -> None:
-        try:
-            export_commit(root, commit, destination)
-            return
-        except VercelError as exc:
-            if exc.status != 404:
-                raise
-        from sandbox.release_channel import official_release_mode, release_channel
-
-        if official_release_mode(env):
-            channel = release_channel(env)
-            release = channel.resolve(commit=commit, verify_images=False, current_version=None)
-            channel.fetch_source(release, destination)
-            return
-        token = (env.get("GH_TOKEN") or "").strip()
-        org = (env.get("GH_ORG_NAME") or "").strip()
-        if not token or not org:
-            raise VercelError(
-                f"Commit {commit} is not available in this checkout; fetch it, then retry the release.",
-                status=404,
-            )
-        export_github_commit(commit, destination, token=token, org=org)
-    return export
 
 
 def _selected_kinds(kinds: Iterable[str] | None) -> tuple[str, ...]:

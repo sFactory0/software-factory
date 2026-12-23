@@ -41,6 +41,24 @@ def _detail(response: httpx.Response) -> str:
     return text.strip()[:400] or f"HTTP {response.status_code}"
 
 
+def _upload_source(send: Callable[..., httpx.Response], origin: str, auth: tuple[str, str], commit: str,
+                   archive: bytes) -> None:
+    """Send the pinned commit's archive, which the Factory Backend exports before it uploads to Vercel (issue #782)."""
+    response = send(
+        "PUT",
+        f"{origin}/api/vercel/source/{commit}",
+        auth=auth,
+        content=archive,
+        headers={"Content-Type": "application/x-tar"},
+        timeout=600,
+    )
+    if response.status_code in (404, 405):
+        raise VercelReleaseError(
+            "The Factory Backend does not accept source archive uploads yet; upgrade the Factory Backend, then retry."
+        )
+    _checked(response, f"upload the source archive for {commit[:7]}")
+
+
 def _checked(response: httpx.Response, action: str) -> dict[str, Any]:
     if response.status_code >= 400:
         raise VercelReleaseError(
@@ -148,6 +166,7 @@ def release_vercel_dashboards(
     sleep: Callable[[float], None] | None = None,
     request: Callable[..., httpx.Response] | None = None,
     verify_usage: Callable[[str, tuple[str, str]], None] = verify_public_usage,
+    source_archive: Callable[[], bytes] | None = None,
 ) -> dict[str, Any]:
     del timeout, poll_interval, clock, sleep
     validate_commit(commit)
@@ -247,6 +266,9 @@ def release_vercel_dashboards(
         )
         raise WaitingForProvider(cp, f"Vercel Dashboards are waiting: {_summary(data, requested_kinds)}.")
     log(f"Releasing Vercel Dashboards at {commit[:7]}...")
+    if source_archive is None:
+        raise VercelReleaseError(f"The release of {commit[:7]} needs the pinned commit's source archive.")
+    _upload_source(send, api_origin, auth, commit, source_archive())
     body: dict[str, Any] = {"commit": commit}
     if requested_kinds is not None:
         body["kinds"] = requested_kinds

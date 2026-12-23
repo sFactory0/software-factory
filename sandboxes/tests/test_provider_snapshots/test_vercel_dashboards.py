@@ -127,19 +127,20 @@ class Harness:
         )
 
 
-def test_source_exporter_falls_back_to_github_outside_a_checkout(tmp_path, monkeypatch):
-    from sandbox.vercel import _dashboards
+def test_host_cli_release_falls_back_to_github_outside_a_checkout(tmp_path, monkeypatch):
+    # The host CLI has no upload store, so a commit missing from its checkout is still fetched from GitHub (#782).
+    from sandbox.vercel import _source_store
 
     calls = []
     monkeypatch.setattr(
-        _dashboards,
+        _source_store,
         "export_github_commit",
         lambda commit, destination, *, token, org: calls.append(
             (commit, destination, token, org)
         ),
     )
     destination = tmp_path / "export"
-    exporter = _dashboards._source_exporter(tmp_path, {"GH_TOKEN": "gh", "GH_ORG_NAME": "org"})
+    exporter = _source_store.release_exporter(tmp_path, {"GH_TOKEN": "gh", "GH_ORG_NAME": "org"}, None)
 
     exporter(COMMIT, destination)
 
