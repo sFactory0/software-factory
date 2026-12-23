@@ -16,6 +16,10 @@ DASHBOARD_CLI_PATHS = (
     "/launch /snapshot /health /api/version /api/sign-ins/sandbox/* "
     "/api/t3-usage/* /api/device-access/* /api/internal/maintenance/*"
 )
+# Once the Preview web container retires, the staging host keeps every /api/ path and the CLI paths on the backend.
+PREVIEW_BACKEND_PATHS = " ".join(
+    ["/api/*", *(path for path in DASHBOARD_CLI_PATHS.split() if not path.startswith("/api/"))]
+)
 
 SITES_IMPORT_PATTERN = re.compile(
     r"^\s*import\s+(?:/etc/caddy/sites/\*\.caddy|sites/\*\.caddy)\s*$",
@@ -294,26 +298,58 @@ def render_wildcard_site(
     )
 
 
+def _format_redirect_handle(matcher_name: str, matcher_decl: str, origin: str) -> str:
+    # 302, not 301/308: the Preview alias can move, and a browser must not cache the redirect.
+    return (
+        f"{matcher_decl}"
+        f"\thandle @{matcher_name} {{\n"
+        f"\t\tredir {origin}{{uri}} 302\n"
+        "\t}\n"
+    )
+
+
+def _browser_redirect_origin(origin: str) -> str:
+    """Validates the origin a retired route redirects browser pages to: https, with no path, query or fragment."""
+    parsed = urllib.parse.urlsplit(origin.strip())
+    bare_path = parsed.path in ("", "/")
+    if parsed.scheme != "https" or not parsed.hostname or not bare_path or parsed.query or parsed.fragment:
+        raise ValueError(f"Browser redirect origin '{origin}' must be an https origin without a path.")
+    return f"https://{parsed.netloc.lower()}"
+
+
 def render_dashboard_split_route(
     fqdn: str,
     backend_upstream: str,
-    web_upstream: str,
+    web_upstream: str | None,
     *,
     matcher_name: str = "factory_staging",
+    browser_redirect_origin: str | None = None,
 ) -> str:
-    """Renders a host-matched snippet that splits CLI/API traffic to a second Factory Backend."""
+    """Renders a host-matched snippet that splits API traffic to a backend from browser pages.
+
+    Before the Preview web container retires, browser pages proxy to `web_upstream`, and only the CLI paths reach the
+    backend. After it retires, pass `browser_redirect_origin` instead of a web upstream: the backend keeps every /api/
+    path and the CLI paths, and each other browser path redirects to that origin with the same path and query.
+    """
+    if (web_upstream is None) == (browser_redirect_origin is None):
+        raise ValueError("Pass exactly one of web_upstream or browser_redirect_origin.")
     clean_host = fqdn.strip().lower()
     normalized_backend = normalize_dashboard_upstream(backend_upstream)
-    normalized_web = normalize_dashboard_web_upstream(web_upstream)
     cli_matcher = f"{matcher_name}_cli"
     web_matcher = f"{matcher_name}_web"
     cli_decl = (
         f"\t@{cli_matcher} {{\n"
         f"\t\thost {clean_host}\n"
-        f"\t\tpath {DASHBOARD_CLI_PATHS}\n"
+        f"\t\tpath {PREVIEW_BACKEND_PATHS if browser_redirect_origin is not None else DASHBOARD_CLI_PATHS}\n"
         "\t}\n"
     )
     web_decl = f"\t@{web_matcher} host {clean_host}\n"
+    if browser_redirect_origin is not None:
+        web_handle = _format_redirect_handle(web_matcher, web_decl, _browser_redirect_origin(browser_redirect_origin))
+    elif web_upstream is not None:
+        web_handle = _format_proxy_handle(web_matcher, web_decl, normalize_dashboard_web_upstream(web_upstream))
+    else:  # pragma: no cover - the check above refuses this combination
+        raise ValueError("Pass exactly one of web_upstream or browser_redirect_origin.")
     return (
         "# Managed by modal-sandbox infra dashboard --staging (Staging Factory)\n"
         + _format_proxy_handle(
@@ -322,5 +358,5 @@ def render_dashboard_split_route(
             normalized_backend,
             preserve_host=normalized_backend.startswith("https://"),
         )
-        + _format_proxy_handle(web_matcher, web_decl, normalized_web)
+        + web_handle
     )

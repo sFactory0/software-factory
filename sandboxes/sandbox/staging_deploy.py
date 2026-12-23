@@ -259,7 +259,7 @@ def execute_staging_deploy(
     revision_fn: Callable[[str], str] = staging_revision,
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     preview_fn: Callable[[Mapping[str, str], str], PreviewPlatform] = HostPreviewPlatform,
-    retire_fn: Callable[[VpsSshConfig], None] = retire_preview_web,
+    retire_fn: Callable[[VpsSshConfig, str], None] = retire_preview_web,
 ) -> StagingDeployRecord:
     """Runs one queued Deploy Preview Factory job in saved steps: backend, Vercel release, alias, then web retirement.
 
@@ -436,7 +436,7 @@ def execute_staging_deploy(
                 log(f"✓ {target_url} serves {record.commit_short}.")
             # Step 5: only a verified alias retires the web container, so the Preview never loses its surface early.
             if not state.web_retired:
-                retire_fn(vps_config)
+                retire_fn(vps_config, domain)
                 save(web_retired=True)
                 log(f"✓ Retired {DEFAULT_STAGING_CONTAINER}; Preview is served by Vercel.")
             return update(status="ready", target_url=target_url, current_label=f"Preview live at {target_url}",

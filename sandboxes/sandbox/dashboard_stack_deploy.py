@@ -226,16 +226,21 @@ def deploy_vps_nextjs_stack(
             return 1
 
     if target == STAGING_TARGET:
-        remote_env = build_staging_remote_env(
-            root,
-            env_map,
-            base_domain=resolved_base,
-            username=creds["WEB_UI_USERNAME"],
-            password=creds["WEB_UI_PASSWORD"],
-            dashboard_commit=commit_label,
-            full_commit=full_commit,
-            image_vars=image_vars,
-        )
+        # A refused Preview .env (missing project id or identity) stops here, before the backend starts.
+        try:
+            remote_env = build_staging_remote_env(
+                root,
+                env_map,
+                base_domain=resolved_base,
+                username=creds["WEB_UI_USERNAME"],
+                password=creds["WEB_UI_PASSWORD"],
+                dashboard_commit=commit_label,
+                full_commit=full_commit,
+                image_vars=image_vars,
+            )
+        except (ValueError, RuntimeError) as exc:
+            _emit(f"❌ {exc}", err=True)
+            return 1
     elif target == DASHBOARD_TARGET:
         remote_env = build_factory_backend_remote_env(
             root,

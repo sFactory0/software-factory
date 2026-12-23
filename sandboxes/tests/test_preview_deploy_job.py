@@ -94,7 +94,7 @@ def _run(store, deploy_id, events, platform, *, deploy_code=0, revision="same", 
             raise revision
         return revision
 
-    def retire_fn(_cfg):
+    def retire_fn(_cfg, _domain):
         events.append("retire")
         if not retire:
             raise RuntimeError("retire refused")
@@ -334,7 +334,7 @@ def test_the_preview_backend_plans_its_images_from_the_pinned_checkout(store, mo
         config_fn=_config, checkout_fn=_checkout,
         ssh_check_fn=lambda _cfg: True, docker_check_fn=lambda _cfg: (True, "Docker OK"),
         deploy_fn=deploy, revision_fn=lambda _domain: COMMIT,
-        preview_fn=lambda _values, _domain: FakePreview(events), retire_fn=lambda _cfg: None,
+        preview_fn=lambda _values, _domain: FakePreview(events), retire_fn=lambda _cfg, _domain: None,
     )
 
     assert [(stack, commit) for stack, commit, _root in planned] == [("dashboard", COMMIT)]

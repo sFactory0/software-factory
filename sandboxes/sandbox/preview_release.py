@@ -21,11 +21,14 @@ import httpx
 from pydantic import BaseModel
 
 from sandbox._dashboard_env import (
+    DEFAULT_STAGING_APP_SLUG,
+    DEFAULT_STAGING_BACKEND_CONTAINER,
     DEFAULT_STAGING_CONTAINER,
     DEFAULT_STAGING_REMOTE_DIR,
     DEFAULT_STAGING_SUBDOMAIN,
 )
-from sandbox.caddy_wildcard import resolve_apps_base_domain
+from sandbox.app_deploy._caddy import ensure_app_caddy_route
+from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
 from sandbox.deployments._progress import WaitingCheckpoint
 from sandbox.host_api import DEFAULT_HOST_API_LABEL, validate_host_api_origin
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
@@ -171,16 +174,27 @@ def preview_checkpoint(*, commit: str, state: PreviewState, provider_state: str,
     )
 
 
-def retire_preview_web(vps_config: VpsSshConfig) -> None:
-    """Remove the Preview host web container after its Vercel alias is verified (ADR 0212, decision 7).
+def retire_preview_web(vps_config: VpsSshConfig, base_domain: str) -> None:
+    """Retire the Preview host web container after its Vercel alias is verified (ADR 0212, decision 7; issue #774).
 
-    The compose file no longer defines the service, and the backend deploy starts only its own service, so no later
-    deploy brings the container back. Nothing here touches the Caddy route, which still serves the backend paths.
+    The staging route stops proxying browser pages first: they redirect to the Preview origin with the same path, and
+    the backend keeps /api/ and the CLI paths. Only then is the container removed, so the route never points at a
+    missing container. The compose file no longer defines the service, and the backend deploy starts only its own
+    service, so no later deploy brings the container back.
     """
     target = VpsSshConfig(
         host=vps_config.host, user=vps_config.user, port=vps_config.port,
         key_path=vps_config.key_path, remote_dir=DEFAULT_STAGING_REMOTE_DIR,
     )
+    fqdn = f"{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+    backend = f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000"
+    route = render_dashboard_split_route(fqdn, backend, None, browser_redirect_origin=preview_domain(base_domain))
+    route_ok, route_msg = ensure_app_caddy_route(
+        target, DEFAULT_STAGING_APP_SLUG, fqdn, backend,
+        base_domain=base_domain, route_content=route, bootstrap_wildcard=False,
+    )
+    if not route_ok:
+        raise RuntimeError(f"Could not redirect browser pages on {fqdn} to the Preview origin: {route_msg}")
     name = shlex.quote(DEFAULT_STAGING_CONTAINER)
     present = shlex.quote(f"name=^{DEFAULT_STAGING_CONTAINER}$")
     script = (
