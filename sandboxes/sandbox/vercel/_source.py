@@ -28,6 +28,9 @@ from sandbox.vercel._service import VercelError
 
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 _TIMEOUT_SECONDS = 900
+# The CLI version the sandbox and Deployment Backend images install. Its `deploy --help` lists `--environment`.
+_CLI_PACKAGE = "vercel@69.1.0"
+_ENVIRONMENT_FLAGS = {"production": ["--prod"], "preview": ["--environment=preview"]}
 
 
 @dataclass(frozen=True)
@@ -132,7 +135,7 @@ def cli_command() -> list[str]:
     if shutil.which("vercel"):
         return ["vercel"]
     if shutil.which("npx"):
-        return ["npx", "--yes", "vercel"]
+        return ["npx", "--yes", _CLI_PACKAGE]
     raise VercelError(
         "The Vercel CLI is not installed. Install it on the Factory Host or set VERCEL_CLI.",
         status=503,
@@ -159,11 +162,15 @@ class VercelCliSource:
         self.environment = environment
         self.exporter = exporter
 
-    def deploy(self, commit: str, project_id: str) -> SourceDeployment:
+    def deploy(
+        self, commit: str, project_id: str, *, deployment_environment: str = "production",
+    ) -> SourceDeployment:
+        if deployment_environment not in _ENVIRONMENT_FLAGS:
+            raise ValueError(f"Unknown Vercel deployment environment '{deployment_environment}'.")
         command = [
             *cli_command(),
             "deploy",
-            "--prod",
+            *_ENVIRONMENT_FLAGS[deployment_environment],
             "--yes",
             "--no-wait",
             "--json",

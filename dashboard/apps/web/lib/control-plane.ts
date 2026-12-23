@@ -104,7 +104,10 @@ export function resolveControlPlaneOrigin(env: NodeJS.ProcessEnv = process.env):
   const baseDomain = normalizeBaseDomain(env.APPS_BASE_DOMAIN);
   const configuredOrigin = `${parsed.protocol}//${parsed.host}`;
   const hostApiOrigin = resolveConfiguredHostApiOrigin(env);
-  if (baseDomain && isSubdomainOf(parsed.hostname, baseDomain) && configuredOrigin !== hostApiOrigin) {
+  // The Preview Factory's host API is exempt by exact origin only: https, this host, no port (issue #765).
+  const previewApiOrigin = baseDomain ? `https://preview-api.${baseDomain}` : null;
+  const exempt = configuredOrigin === hostApiOrigin || configuredOrigin === previewApiOrigin;
+  if (baseDomain && isSubdomainOf(parsed.hostname, baseDomain) && !exempt) {
     throw new ControlPlaneConfigError(
       `SANDBOX_CONTROL_PLANE_URL '${raw}' cannot target '${baseDomain}' or its subdomains (proxy loop guard).`,
     );
