@@ -221,7 +221,7 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
 
     values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com"}
     platform = HostPreviewPlatform(values, "apps.example.com", request=request)
-    assert platform.origin == "https://api.apps.example.com"
+    assert platform.origin == "https://staging.apps.example.com"
 
     release = platform.release(COMMIT)
     assert release == PreviewRelease(deployment_id="dpl_9", url="factory-dashboard-9.vercel.app", state="BUILDING")
@@ -230,9 +230,9 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
     with pytest.raises(RuntimeError, match=r"HTTP 503\): Vercel sign-in expired"):
         platform.deployment_state("dpl_9")
 
-    assert sent[0] == ("POST", "https://api.apps.example.com/api/vercel/preview/release",
+    assert sent[0] == ("POST", "https://staging.apps.example.com/api/vercel/preview/release",
                        ("operator", "secret-pair"), {"commit": COMMIT})
-    assert sent[1][1] == "https://api.apps.example.com/api/vercel/preview/deployments/dpl_9"
+    assert sent[1][1] == "https://staging.apps.example.com/api/vercel/preview/deployments/dpl_9"
     assert sent[2][3] == {"url": "factory-dashboard-9.vercel.app"}
 
 
@@ -249,6 +249,103 @@ def test_an_unreadable_alias_reply_is_treated_as_uncertain():
         "apps.example.com", request=lambda *_a, **_k: Response(),
     )
     assert platform.alias("factory-dashboard-9.vercel.app").state == "uncertain"
+
+
+# --- The Preview origin (#779): the Preview backend's own origin, never the Production host API -------------
+
+PREVIEW_VALUES = {
+    "WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com",
+}
+
+
+class _Reply:
+    status_code = 200
+
+    def __init__(self, body):
+        self._body = body
+        self.text = str(body)
+
+    def json(self):
+        return self._body
+
+
+def _answering(sent: list[str]):
+    """Answers each Preview step with a success reply and records the URL it was sent to."""
+
+    def request(_method, url, **_kwargs):
+        sent.append(url)
+        if url.endswith("/api/vercel/preview/release"):
+            return _Reply({"deployment_id": "dpl_9", "url": "factory-dashboard-9.vercel.app", "state": "BUILDING"})
+        if "/api/vercel/preview/deployments/" in url:
+            return _Reply({"state": "READY"})
+        return _Reply({"alias": "preview.apps.example.com", "deployment": "x", "state": "aliased"})
+
+    return request
+
+
+def test_without_an_explicit_origin_the_preview_steps_reach_the_preview_backend_not_production(monkeypatch):
+    monkeypatch.delenv("FACTORY_HOST_API_ORIGIN", raising=False)
+    sent: list[str] = []
+    platform = HostPreviewPlatform(dict(PREVIEW_VALUES), "apps.example.com", request=_answering(sent))
+    assert platform.origin == "https://staging.apps.example.com"
+
+    platform.release(COMMIT)
+    platform.deployment_state("dpl_9")
+    platform.alias("factory-dashboard-9.vercel.app")
+
+    assert len(sent) == 3
+    assert all(url.startswith("https://staging.apps.example.com/api/vercel/preview/") for url in sent)
+    assert not any(url.startswith("https://api.apps.example.com") for url in sent)
+
+
+def test_an_explicit_preview_origin_is_used_for_every_step():
+    sent: list[str] = []
+    values = {**PREVIEW_VALUES, "FACTORY_HOST_API_ORIGIN": "https://preview-api.apps.example.com"}
+    platform = HostPreviewPlatform(values, "apps.example.com", request=_answering(sent))
+    assert platform.origin == "https://preview-api.apps.example.com"
+
+    platform.release(COMMIT)
+    assert sent == ["https://preview-api.apps.example.com/api/vercel/preview/release"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"FACTORY_HOST_API_ORIGIN": "https://api.apps.example.com"},
+        {"HOST_API_ORIGIN": "api.apps.example.com"},
+        {"FACTORY_HOST_API_ORIGIN": "https://api.apps.example.com:443"},
+    ],
+    ids=["factory-origin-name", "alias-origin-name", "explicit-default-port"],
+)
+def test_an_explicit_production_origin_is_refused_before_any_call(entry):
+    sent: list[str] = []
+    with pytest.raises(RuntimeError, match="Production host API origin"):
+        HostPreviewPlatform({**PREVIEW_VALUES, **entry}, "apps.example.com", request=_answering(sent))
+    assert sent == []
+
+
+def test_an_undeterminable_preview_origin_raises_before_any_call(monkeypatch):
+    monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
+    monkeypatch.delenv("FACTORY_HOST_API_ORIGIN", raising=False)
+    sent: list[str] = []
+    values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair"}
+    with pytest.raises(RuntimeError, match="Preview origin cannot be determined"):
+        HostPreviewPlatform(values, "", request=_answering(sent))
+    assert sent == []
+
+
+@pytest.mark.parametrize("entry", [{}, {"FACTORY_HOST_API_ORIGIN": "https://preview-api.apps.example.com"}],
+                         ids=["derived-origin", "explicit-origin"])
+def test_the_release_state_and_alias_steps_all_use_one_origin(entry):
+    sent: list[str] = []
+    platform = HostPreviewPlatform({**PREVIEW_VALUES, **entry}, "apps.example.com", request=_answering(sent))
+
+    platform.release(COMMIT)
+    platform.deployment_state("dpl_9")
+    platform.alias("factory-dashboard-9.vercel.app")
+
+    assert len(sent) == 3
+    assert {url.split("/api/", 1)[0] for url in sent} == {platform.origin}
 
 
 # --- Web retirement: one targeted remove, then a check that it is gone -------------------------------------

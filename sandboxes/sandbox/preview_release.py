@@ -15,7 +15,7 @@ import shlex
 import subprocess
 import time
 from typing import Any, Protocol
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from pydantic import BaseModel
@@ -25,13 +25,15 @@ from sandbox._dashboard_env import (
     DEFAULT_STAGING_REMOTE_DIR,
     DEFAULT_STAGING_SUBDOMAIN,
 )
+from sandbox.caddy_wildcard import resolve_apps_base_domain
 from sandbox.deployments._progress import WaitingCheckpoint
-from sandbox.host_api import resolve_host_api_origin
+from sandbox.host_api import DEFAULT_HOST_API_LABEL, validate_host_api_origin
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
 from sandbox.vercel._alias import PREVIEW_LABEL, AliasResult
 
 PROJECT_KEY = "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"
 PREVIEW_ENVIRONMENT = "preview"
+_EXPLICIT_ORIGIN_NAMES = ("FACTORY_HOST_API_ORIGIN", "HOST_API_ORIGIN")
 _FAILED_STATES = frozenset({"ERROR", "CANCELED", "CANCELLED"})
 
 
@@ -72,6 +74,33 @@ def preview_domain(base_domain: str) -> str:
     return f"https://{PREVIEW_LABEL}.{base_domain}"
 
 
+def preview_backend_origin(base_domain: str) -> str:
+    """The Preview backend's own origin, https://staging.<APPS_BASE_DOMAIN>, which its Caddy route serves (ADR 0184)."""
+    return f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+
+
+def preview_api_origin(values: Mapping[str, str], domain: str) -> str:
+    """The origin the Preview Vercel steps call (#779). It is never the generic host API, which is Production.
+
+    An explicit FACTORY_HOST_API_ORIGIN or HOST_API_ORIGIN in the Preview configuration is used unless it names the
+    Production host API, api.<APPS_BASE_DOMAIN>. Without one, the Preview backend's own origin is used.
+    """
+    try:
+        base = resolve_apps_base_domain(domain or None, dotenv=dict(values))
+    except ValueError as exc:
+        raise RuntimeError(f"The Preview origin cannot be determined: {exc}") from exc
+    explicit = ""
+    for name in _EXPLICIT_ORIGIN_NAMES:
+        explicit = str(values.get(name) or "").strip()
+        if explicit:
+            break
+    origin = validate_host_api_origin(explicit or preview_backend_origin(base))
+    production_host = f"{DEFAULT_HOST_API_LABEL}.{base}"
+    if urlsplit(origin).hostname == production_host:
+        raise RuntimeError(f"The Preview origin must not be the Production host API origin ({production_host}).")
+    return origin
+
+
 def _detail(response: httpx.Response) -> str:
     try:
         body = response.json()
@@ -88,7 +117,7 @@ class HostPreviewPlatform:
     """The Preview Vercel steps, run by the Factory Backend that holds the connection, through the host API."""
 
     def __init__(self, values: Mapping[str, str], domain: str, *, request: Callable[..., httpx.Response] | None = None):
-        self.origin = resolve_host_api_origin(domain, dotenv=dict(values)).rstrip("/")
+        self.origin = preview_api_origin(values, domain)
         self.auth = (str(values.get("WEB_UI_USERNAME") or ""), str(values.get("WEB_UI_PASSWORD") or ""))
         self.request = request or httpx.request
 
@@ -179,7 +208,7 @@ def verify_preview_backend(
     """
     from sandbox.deployments._usage_canary import UsageIngressError, verify_public_usage
 
-    origin = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+    origin = preview_backend_origin(base_domain)
     auth = (username, password)
     deadline = time.monotonic() + timeout
     last_error = "no response"
