@@ -101,7 +101,7 @@ For the Device Sign-in browser workflow check, run `pnpm --dir dashboard/apps/we
 
 ## Preview Factory
 
-A Factory Host can also serve a second, isolated **Preview Factory** at `https://staging.<APPS_BASE_DOMAIN>` (ADR 0184). Under #765 its dashboard moves to the Vercel Preview environment at `https://preview.<APPS_BASE_DOMAIN>`, which calls the Preview backend at `preview-api.<APPS_BASE_DOMAIN>`, and the host `staging` web container retires. It runs `/opt/factory-staging/docker-compose.staging.yml`, which mirrors the Factory Backend and Preview dashboard web services under unique `factory-staging-*` service names and a `factory-staging-private` network, so Docker DNS aliases cannot shadow `factory-backend` on `dbhost-network`. The Preview stack keeps its own `.data/factory.db`, `t3-usage`, and an empty `.t3-host` directory. Until the #765 Preview move, the Preview Factory is also a reason the `dashboard-web` image is built for host containers; afterwards only the Installed Local Factory uses it.
+A Factory Host can also serve a second, isolated **Preview Factory** at `https://staging.<APPS_BASE_DOMAIN>` (ADR 0184). Under #765 its dashboard moves to the Vercel Preview environment at `https://preview.<APPS_BASE_DOMAIN>`, which calls the Preview backend at `preview-api.<APPS_BASE_DOMAIN>`, and the host `staging` web container retires. It runs `/opt/factory-staging/docker-compose.stack.yml` with the `staging` profile, which mirrors the Factory Backend and Preview dashboard web services under unique `factory-staging-*` service names and a `factory-staging-private` network, so Docker DNS aliases cannot shadow `factory-backend` on `dbhost-network`. The Preview stack keeps its own `.data/factory.db`, `t3-usage`, and an empty `.t3-host` directory. Until the #765 Preview move, the Preview Factory is also a reason the `dashboard-web` image is built for host containers; afterwards only the Installed Local Factory uses it.
 
 ```bash
 # Deploy uncommitted working-tree changes, or a specific prebuilt commit
@@ -119,7 +119,7 @@ Preview Factory environment variables that differ from the Production Factory st
 | --- | --- |
 | `FACTORY_INSTANCE_ROLE=staging` | Disables host-wide Quota Refresher, Drive Backup, and T3 Connect workers unless `FACTORY_STAGING_BACKGROUND_WORKERS=1`; `/api/health` reports the role and the UI shows the Preview badge and banner. |
 | `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` | Optional Basic-auth override written into the Preview `.env`; falls back to `WEB_UI_*`. |
-| `FACTORY_COMPOSE_FILE` / `FACTORY_COMPOSE_BUILD_FILE` | Select `docker-compose.staging.yml` and its build overlay; live deployments keep the production files. |
+| `FACTORY_COMPOSE_FILE` / `FACTORY_COMPOSE_BUILD_FILE` | Select `docker-compose.stack.yml` and its build overlay `docker-compose.build.yml`; `COMPOSE_PROFILES` (set from `FACTORY_INSTANCE_ROLE`) picks the stack's services. |
 | `MODAL_SANDBOX_ENDPOINT_URL=https://staging.<APPS_BASE_DOMAIN>` | Sandboxes launched from the Preview Factory call back to it. |
 
 The Preview Factory never receives `DEPLOYMENT_BACKEND_URL`, the Factory Host T3 state directory, or a copy of the Production `factory.db`. Connections and Sign-ins are entered in the Preview dashboard, imported through Settings Export and an explicit Credentials Transfer, or supplied by Preview-scoped Modal Profiles.

@@ -507,7 +507,7 @@ The doctor report lists *required* tools (Python 3.11+, Node, `git`), *provision
 
 ## Factory State Migration & Backup (`modal-sandbox state`)
 
-Manages the host-local SQLite state database (`factory.db`, defaulting to `/opt/sandbox-dashboard/.data/factory.db` on the Factory Host when that directory exists, otherwise `resolve_state_paths()`):
+Manages the host-local SQLite state database (`factory.db`). The database is the `--db-path` given, else `FACTORY_STATE_DB_PATH` or `FACTORY_STATE_DIR`, else `factory.db` in `FACTORY_DATA_DIR`. A directory that exists on disk never selects a factory, so on the Factory Host export `FACTORY_DATA_DIR` (the Production Factory's `.data`, `/opt/sandbox-dashboard/.data`, until its cutover) before running a state command:
 
 ```bash
 # One-time migration from legacy Modal Volume factory-state-v1 (or an exported JSON directory):

@@ -36,6 +36,8 @@ export function backendEnv({ env, repoRoot, dataDir, port, login, home }) {
     PYTHONUNBUFFERED: "1",
     FACTORY_BACKEND_LOCAL: "1",
     FACTORY_LOCAL_FACTORY: "1",
+    // A Local Factory is its own live factory; the backend refuses to start without an explicit role (issue #765).
+    FACTORY_INSTANCE_ROLE: "live",
     FACTORY_BACKEND_HOST: HOST,
     FACTORY_BACKEND_PORT: String(port),
     FACTORY_DATA_DIR: dataDir,

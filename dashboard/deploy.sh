@@ -39,12 +39,31 @@ if [ -f ".ghcr.env" ]; then
 fi
 set +a
 
+# Fail closed: the stack declares its role and data directory explicitly (issue #765).
+case "${FACTORY_INSTANCE_ROLE:-}" in
+live | staging) ;;
+*)
+	echo "[ERROR] Set FACTORY_INSTANCE_ROLE to live or staging in ${SCRIPT_DIR}/.env." >&2
+	exit 1
+	;;
+esac
+if [ -z "${FACTORY_DATA_DIR:-}" ]; then
+	echo "[ERROR] Set FACTORY_DATA_DIR to this stack's .data directory in ${SCRIPT_DIR}/.env." >&2
+	exit 1
+fi
+if [ ! -d "${FACTORY_DATA_DIR}" ]; then
+	# A missing directory would start an empty factory.db. Move the stack's data there first (issue #765, Phase 2).
+	echo "[ERROR] FACTORY_DATA_DIR ${FACTORY_DATA_DIR} does not exist; the stack's .data must be in place before deploy." >&2
+	exit 1
+fi
+# One stack file serves both stacks: the role selects that stack's services (docker-compose.stack.yml).
+export COMPOSE_PROFILES="${FACTORY_INSTANCE_ROLE}"
+
 CONTAINER_NAME="${DASHBOARD_CONTAINER_NAME:-factory-staging-web}"
 BACKEND_CONTAINER="${FACTORY_BACKEND_CONTAINER_NAME:-factory-backend}"
 COMPOSE_PROJECT="${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}"
-COMPOSE_FILE="${FACTORY_COMPOSE_FILE:-docker-compose.prod.yml}"
+COMPOSE_FILE="${FACTORY_COMPOSE_FILE:-docker-compose.stack.yml}"
 COMPOSE_BUILD_FILE="${FACTORY_COMPOSE_BUILD_FILE:-docker-compose.build.yml}"
-mkdir -p "${SCRIPT_DIR}/.data"
 
 if ! docker network inspect dbhost-network >/dev/null 2>&1; then
 	docker network create dbhost-network >/dev/null 2>&1 || true
@@ -66,8 +85,8 @@ cleanup_retired() {
 	if [ -n "${images}" ]; then
 		printf '%s\n' "${images}" | xargs -r docker image rm -f >/dev/null 2>&1 || true
 	fi
-	rm -rf .data/automations .data/testing-reports .data/testing-state .testing-state \
-		.data/automation-worker.heartbeat .data/automation-worker.lock
+	rm -rf "${FACTORY_DATA_DIR}/automations" "${FACTORY_DATA_DIR}/testing-reports" "${FACTORY_DATA_DIR}/testing-state" .testing-state \
+		"${FACTORY_DATA_DIR}/automation-worker.heartbeat" "${FACTORY_DATA_DIR}/automation-worker.lock"
 	local previous_testing_dir="" testing_dir=""
 	if [ -f .env.previous ]; then
 		previous_testing_dir=$(sed -n 's/^FACTORY_TESTING_HOST_STATE_DIR=//p' .env.previous | tail -n 1 | tr -d '"')
@@ -103,7 +122,7 @@ HEALTH_CONTAINERS=("${BACKEND_CONTAINER}")
 # Only stacks that define the web service (Preview Factory) have a dashboard web container to verify;
 # the Production Factory host stack has no host web fallback.
 compose_services="$(docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" config --services 2>/dev/null || true)"
-if printf '%s\n' "${compose_services}" | grep -qx 'web'; then
+if printf '%s\n' "${compose_services}" | grep -qx 'factory-staging-web'; then
 	HEALTH_CONTAINERS+=("${CONTAINER_NAME}")
 fi
 for cname in "${HEALTH_CONTAINERS[@]}"; do

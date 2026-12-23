@@ -13,6 +13,7 @@ services:
     environment:
       FACTORY_BACKEND_LOCAL: "1"
       FACTORY_LOCAL_FACTORY: "1"
+      FACTORY_INSTANCE_ROLE: live
       FACTORY_MAINTENANCE_TRACKING: "1"
       FACTORY_DATA_DIR: /app/.data
       FACTORY_STATE_DIR: /app/.data

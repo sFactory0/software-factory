@@ -69,7 +69,7 @@ services:
     volumes:
       - ./.data/state:/state
       - ./.data/snapshots:/snapshots
-      - ../sandbox-dashboard/.data:/factory-state
+      - ${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR (the Factory Host .data directory the docs worker reads)}:/factory-state
     networks: [deployment-private]
 networks:
   deployment-private:

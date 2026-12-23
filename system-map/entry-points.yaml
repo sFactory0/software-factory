@@ -610,7 +610,7 @@ entries:
     name: Production Factory stack
     kind: compose-stack
     summary: "Compose project for the Production Factory: the Factory Backend only. The Factory Dashboard and Deployment Dashboard are hosted on Vercel, and no host web fallback containers run."
-    code: ["dashboard/docker-compose.prod.yml", "dashboard/docker-compose.build.yml"]
+    code: ["dashboard/docker-compose.stack.yml", "dashboard/docker-compose.build.yml"]
     docs: ["dashboard/README.md", "docs/guides/control-plane.md"]
     adrs: ["0105", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
     terms: ["Production Factory"]
@@ -619,8 +619,8 @@ entries:
   - id: staging-factory-stack
     name: Preview Factory stack
     kind: compose-stack
-    summary: "Compose project for the Preview Factory, a separate copy of the same services with its own state and Docker labels."
-    code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml"]
+    summary: "Compose project for the Preview Factory, a separate copy of the same services with its own state and Docker labels. It is selected from the shared stack file by its profile."
+    code: ["dashboard/docker-compose.stack.yml", "dashboard/docker-compose.build.yml"]
     docs: ["dashboard/README.md"]
     adrs: ["0131", "0184", "0212", "0225", "0226"]
     terms: ["Preview Factory"]
