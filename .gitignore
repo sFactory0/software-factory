@@ -4,6 +4,9 @@ __pycache__/
 # Virtual environments
 .venv
 
+# uv run writes a per-worktree lock; Python dependencies are not locked in git
+uv.lock
+
 .playwright-mcp
 .secrets/
 
