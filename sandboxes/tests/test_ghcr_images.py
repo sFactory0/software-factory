@@ -144,7 +144,7 @@ def test_ensure_stack_images_dispatches_workflow_when_missing_and_waits_for_comp
     assert len(dispatch_bodies) == 1
     assert f'"commit": "{COMMIT}"' in dispatch_bodies[0] or f'"commit":"{COMMIT}"' in dispatch_bodies[0]
     assert imgs["FACTORY_BACKEND_IMAGE"].endswith(f":sha-{COMMIT}")
-    compose = yaml.safe_load((root / "dashboard/docker-compose.prod.yml").read_text())
+    compose = yaml.safe_load((root / "dashboard/docker-compose.stack.yml").read_text())
     required_image_vars = {
         re.match(r"\$\{(\w+)", service["image"])[1]
         for service in compose["services"].values()

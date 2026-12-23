@@ -203,5 +203,5 @@ def test_remote_cli_uses_the_factory_host_container_module(monkeypatch):
     monkeypatch.setenv("FACTORY_HOST_DASHBOARD_DIR", "/opt/sandbox-dashboard")
     command = _cli._remote_command(["end", "workflow-1"])
     assert "cd /opt/sandbox-dashboard" in command
-    assert "docker compose -f docker-compose.prod.yml exec -T factory-backend" in command
+    assert "docker compose -f docker-compose.stack.yml exec -T factory-backend" in command
     assert "python -m sandbox.agent_sessions._cli end workflow-1 --local" in command

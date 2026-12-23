@@ -61,7 +61,11 @@ def test_fresh_backend_boots_with_bootstrap_configuration_only(tmp_path):
     from fastapi.testclient import TestClient
     from sandbox.apps._store import set_default_store
     from sandbox.server import create_server_app
-    bootstrap = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "private-password", "APPS_BASE_DOMAIN": "apps.example.com"}
+    # Bootstrap configuration names the stack's role and data directory explicitly; nothing else is defaulted (issue #765).
+    bootstrap = {
+        "WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "private-password", "APPS_BASE_DOMAIN": "apps.example.com",
+        "FACTORY_INSTANCE_ROLE": "live", "FACTORY_DATA_DIR": str(tmp_path / "factory"),
+    }
     try:
         with patch.dict(os.environ, bootstrap, clear=True), \
              patch("sandbox.server.start_t3_connect_worker", return_value=lambda: None), \

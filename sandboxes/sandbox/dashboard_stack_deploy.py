@@ -45,7 +45,7 @@ from sandbox.infra_deploy import (
 
 
 def find_dashboard_source_dir(start_path: Path | None = None) -> Path:
-    """Discovers the local dashboard directory containing deploy.sh and docker-compose.prod.yml."""
+    """Discovers the local dashboard directory containing deploy.sh and the Factory Host stack file."""
     return _find_compose_source_dir("dashboard", start_path)
 
 

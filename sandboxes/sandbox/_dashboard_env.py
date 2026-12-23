@@ -12,6 +12,7 @@ from typing import Callable, Mapping
 from sandbox.caddy_wildcard import DEFAULT_FACTORY_BACKEND_UPSTREAM
 from sandbox.config import collect_control_plane_secrets_dict, resolve_factory_root
 from sandbox.deployments._ghcr import resolve_or_build_stack_images
+from sandbox.factory_instance import PREVIEW_DATA_DIR, PRODUCTION_DATA_DIR
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.source_transfer import stream_source_archive
@@ -34,8 +35,10 @@ DEFAULT_STAGING_BACKEND_CONTAINER = "factory-staging-backend"
 DEFAULT_STAGING_COMPOSE_PROJECT = "factory-staging"
 DEFAULT_STAGING_APP_SLUG = "factory-staging"
 DEFAULT_STAGING_SUBDOMAIN = "staging"
-DEFAULT_STAGING_COMPOSE_FILE = "docker-compose.staging.yml"
-DEFAULT_STAGING_COMPOSE_BUILD_FILE = "docker-compose.staging.build.yml"
+# One Factory Host compose file serves both stacks; each stack's COMPOSE_PROFILES selects its services (issue #765).
+FACTORY_STACK_COMPOSE_FILE = "docker-compose.stack.yml"
+DEFAULT_STAGING_COMPOSE_FILE = FACTORY_STACK_COMPOSE_FILE
+DEFAULT_STAGING_COMPOSE_BUILD_FILE = "docker-compose.build.yml"
 
 # Runtime credentials are managed in Factory Settings. The GitHub deployment copies may seed runtime access once.
 FACTORY_BACKEND_PASSTHROUGH_KEYS: tuple[str, ...] = (
@@ -232,6 +235,12 @@ def build_factory_backend_remote_env(
         dotenv=env_map,
     )
     env_vars["FACTORY_BACKEND_CONTAINER_NAME"] = DEFAULT_FACTORY_BACKEND_CONTAINER
+    # Explicit identity: the Production Factory's role, its data directory, and its profile in the shared stack file.
+    env_vars.update({
+        "FACTORY_INSTANCE_ROLE": "live",
+        "FACTORY_DATA_DIR": PRODUCTION_DATA_DIR,
+        "COMPOSE_PROFILES": "live",
+    })
     # The Live Factory host stack no longer runs a Factory Dashboard web fallback.
     env_vars.pop("DASHBOARD_WEB_IMAGE", None)
     env_vars.pop("DASHBOARD_CONTAINER_NAME", None)
@@ -298,6 +307,8 @@ def build_staging_remote_env(
             "FACTORY_BACKEND_CONTAINER_NAME": DEFAULT_STAGING_BACKEND_CONTAINER,
             "FACTORY_COMPOSE_FILE": DEFAULT_STAGING_COMPOSE_FILE,
             "FACTORY_COMPOSE_BUILD_FILE": DEFAULT_STAGING_COMPOSE_BUILD_FILE,
+            "FACTORY_DATA_DIR": PREVIEW_DATA_DIR,
+            "COMPOSE_PROFILES": "staging",
             # The Factory Host's T3 server belongs to the Live Factory; staging keeps an empty local directory.
             "T3_HOST_STATE_DIR": f"{DEFAULT_STAGING_REMOTE_DIR}/.t3-host",
             "T3_HOST_PUBLIC_URL": "",
@@ -348,11 +359,11 @@ def resolve_dashboard_commit(
 
 
 def find_compose_source_dir(folder_name: str, start_path: Path | None = None) -> Path:
-    """Discovers a local Next.js stack directory containing deploy.sh and docker-compose.prod.yml."""
+    """Discovers a local Next.js stack directory containing deploy.sh and the Factory Host stack file."""
     current = (start_path or Path(__file__)).resolve()
     if start_path is not None:
         source = current / folder_name
-        if source.is_dir() and (source / "deploy.sh").is_file() and (source / "docker-compose.prod.yml").is_file():
+        if source.is_dir() and (source / "deploy.sh").is_file() and (source / FACTORY_STACK_COMPOSE_FILE).is_file():
             return source
         raise FileNotFoundError(f"Missing {folder_name} deployment sources in selected checkout: {current}")
     candidates = [
@@ -362,10 +373,10 @@ def find_compose_source_dir(folder_name: str, start_path: Path | None = None) ->
         Path.cwd() / folder_name,
     ]
     for cand in candidates:
-        if cand.is_dir() and (cand / "deploy.sh").is_file() and (cand / "docker-compose.prod.yml").is_file():
+        if cand.is_dir() and (cand / "deploy.sh").is_file() and (cand / FACTORY_STACK_COMPOSE_FILE).is_file():
             return cand
     raise FileNotFoundError(
-        f"Could not locate local '{folder_name}' directory containing deploy.sh and docker-compose.prod.yml."
+        f"Could not locate local '{folder_name}' directory containing deploy.sh and {FACTORY_STACK_COMPOSE_FILE}."
     )
 
 

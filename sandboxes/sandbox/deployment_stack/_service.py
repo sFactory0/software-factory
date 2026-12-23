@@ -32,7 +32,8 @@ def _default_start_thread(fn: Callable[[], None]) -> None:
 
 
 def _available() -> bool:
-    role = (os.environ.get("FACTORY_INSTANCE_ROLE") or "live").strip().lower()
+    # Fail closed: an unset role is not the Production Factory (issue #765, decision 4).
+    role = (os.environ.get("FACTORY_INSTANCE_ROLE") or "").strip().lower()
     return (
         os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
         and os.environ.get("FACTORY_LOCAL_FACTORY") != "1"

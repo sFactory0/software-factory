@@ -240,7 +240,7 @@ def artifact_plan(
     groups = {
         "factory-backend": _group_fingerprint(
             root, components, ("factory-backend",),
-            ("dashboard/docker-compose.prod.yml", "dashboard/deploy.sh"),
+            ("dashboard/docker-compose.stack.yml", "dashboard/deploy.sh"),
         ),
         "deployment-backend": _group_fingerprint(
             root, components, ("deployment-backend-api", "deployment-backend-worker"),

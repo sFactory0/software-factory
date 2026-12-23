@@ -161,7 +161,7 @@ def teardown_staging(
     _emit = partial(emit_log, log_cb=log_cb)
 
     remote = shlex.quote(DEFAULT_STAGING_REMOTE_DIR)
-    compose_file = shlex.quote(f"{DEFAULT_STAGING_REMOTE_DIR}/docker-compose.staging.yml")
+    compose_file = shlex.quote(f"{DEFAULT_STAGING_REMOTE_DIR}/docker-compose.stack.yml")
     containers = " ".join(
         shlex.quote(name)
         for name in (
@@ -172,7 +172,7 @@ def teardown_staging(
     script = (
         f"if [ -f {compose_file} ]; then "
         f"cd {remote} && docker compose -p {shlex.quote(DEFAULT_STAGING_COMPOSE_PROJECT)} "
-        f"-f {shlex.quote('docker-compose.staging.yml')} down --remove-orphans "
+        f"-f {shlex.quote('docker-compose.stack.yml')} down --remove-orphans "
         ">/dev/null 2>&1 || true; fi; "
         f"docker rm -f {containers} >/dev/null 2>&1 || true; "
     )

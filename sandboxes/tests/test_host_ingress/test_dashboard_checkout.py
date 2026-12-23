@@ -17,7 +17,7 @@ def test_dashboard_ingress_uses_selected_checkout_outside_worker_source(ingress,
     dashboard = checkout / "dashboard"
     dashboard.mkdir(parents=True)
     (dashboard / "deploy.sh").touch()
-    (dashboard / "docker-compose.prod.yml").touch()
+    (dashboard / "docker-compose.stack.yml").touch()
     source = checkout / "resource-plane" / "caddy"
     shutil.copytree(ingress.source, source)
     with (source / "Dockerfile").open("a") as target:
