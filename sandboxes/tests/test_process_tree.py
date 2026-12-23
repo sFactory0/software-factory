@@ -40,6 +40,14 @@ while True:
 """
 
 
+def _read_pid(path: Path) -> int | None:
+    """Return the PID once the synthetic process has written it; None while the file is absent or still empty."""
+    try:
+        return int(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+
+
 def _start_tree(tmp_path: Path, mode: str) -> tuple[subprocess.Popen, tuple[int, int]]:
     script = tmp_path / "tree.py"
     script.write_text(_TREE, encoding="utf-8")
@@ -53,13 +61,16 @@ def _start_tree(tmp_path: Path, mode: str) -> tuple[subprocess.Popen, tuple[int,
         stderr=subprocess.DEVNULL,
     )
     deadline = time.monotonic() + 10
-    while not (parent_file.exists() and child_file.exists()):
+    while True:
+        parent_pid = _read_pid(parent_file)
+        child_pid = _read_pid(child_file)
+        if parent_pid is not None and child_pid is not None:
+            return process, (parent_pid, child_pid)
         if process.poll() is not None:
             raise AssertionError(f"synthetic process tree exited with {process.returncode}")
         if time.monotonic() > deadline:
             raise AssertionError("synthetic process tree did not start")
         time.sleep(0.02)
-    return process, (int(parent_file.read_text()), int(child_file.read_text()))
 
 
 def _wait_dead(pids: tuple[int, int], timeout: float = 3.0) -> None:
@@ -109,5 +120,32 @@ def test_usage_harness_server_cleanup_stops_the_server_and_its_child(tmp_path):
         t3_usage_harness._stop_server(process)
         assert process.poll() is not None
         _wait_dead(pids)
+    finally:
+        _cleanup(process, pids)
+
+
+def test_start_tree_returns_pids_only_after_both_files_hold_them(tmp_path, monkeypatch):
+    # The synthetic process creates each PID file before it writes the PID, so the helper must wait for content.
+    delayed_writes = """
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+pid_file = Path(sys.argv[1])
+child_file = pid_file.with_name(pid_file.name + ".child")
+child_file.write_text("")
+pid_file.write_text("")
+time.sleep(0.5)
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+child_file.write_text(str(child.pid))
+pid_file.write_text(str(os.getpid()))
+time.sleep(60)
+"""
+    monkeypatch.setattr(sys.modules[__name__], "_TREE", delayed_writes)
+    process, pids = _start_tree(tmp_path, "term")
+    try:
+        assert pids == (process.pid, int((tmp_path / "pids" / "parent.pid.child").read_text()))
     finally:
         _cleanup(process, pids)
