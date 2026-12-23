@@ -34,3 +34,7 @@ The Staging Factory is named the Preview Factory and the Live Factory the Produc
 - **Vercel:** one project, `factory-dashboard`, has a Production environment at the apex and a Preview environment aliased to `preview.<APPS_BASE_DOMAIN>` (`vercel deploy --environment=preview`, then `vercel alias set`). Custom environments are not used on the Hobby plan.
 - **Deploy Preview Factory and retirements:** the staging job becomes Deploy Preview Factory (backend deploy, then the Vercel Preview release and alias, with a saved checkpoint and explicit Refresh). Per-PR Preview Factories are retired, and `factory-staging-web` retires after the Preview move.
 - **Wire values kept:** `FACTORY_INSTANCE_ROLE=live` and `staging`, the `instance_role` field, the reservation scopes, `STAGING_WEB_UI_*`, `staging-worker`, the `stg-` job prefix, and the install directories `/opt/sandbox-dashboard` and `/opt/factory-staging`.
+
+## Amendment (2026-12-23, #765): Preview alias
+
+The Preview Factory's Vercel alias is `sf-factory-preview.vercel.app`, not `preview.<APPS_BASE_DOMAIN>`. Vercel rejected a custom subdomain under the App Base Domain for this team, and the operator accepted a Vercel-provided domain on Hobby. Where this ADR names `preview.<APPS_BASE_DOMAIN>` as the Preview alias, read the Vercel alias instead. The Preview backend is verified at `preview-api.<APPS_BASE_DOMAIN>` (#773). The job is described in [ADR 0212](0212-staging-factory-deploys-from-the-deployment-dashboard.md).
