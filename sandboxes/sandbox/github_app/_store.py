@@ -9,6 +9,7 @@ them even after this process restarts.
 from __future__ import annotations
 
 import secrets
+import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -27,7 +28,9 @@ CREATE TABLE IF NOT EXISTS github_launch_credentials (
     expires_at TEXT NOT NULL,
     revoked INTEGER NOT NULL DEFAULT 0,
     cleanup_pending INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    tokens_minted INTEGER NOT NULL DEFAULT 0,
+    last_minted_at TEXT
 );
 CREATE TABLE IF NOT EXISTS github_launch_tokens (
     credential_id TEXT NOT NULL,
@@ -40,6 +43,31 @@ CREATE TABLE IF NOT EXISTS github_launch_tokens (
 """
 
 DEFAULT_TTL = timedelta(days=7)
+CREDENTIAL_RETENTION = timedelta(days=7)
+
+
+def _migrate_mint_counts(connection: sqlite3.Connection) -> None:
+    """Add the per-credential mint counters to a database created before them, once.
+
+    The counters start from the token rows still recorded, so the count is right for tokens minted before
+    the upgrade. Later starts see the columns and change nothing, so pruned rows are never counted back.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(github_launch_credentials)")}
+    if "tokens_minted" in columns:
+        return
+    connection.execute(
+        "ALTER TABLE github_launch_credentials ADD COLUMN tokens_minted INTEGER NOT NULL DEFAULT 0"
+    )
+    connection.execute("ALTER TABLE github_launch_credentials ADD COLUMN last_minted_at TEXT")
+    connection.execute(
+        "UPDATE github_launch_credentials SET tokens_minted = "
+        "(SELECT COUNT(*) FROM github_launch_tokens t WHERE t.credential_id = github_launch_credentials.id)"
+    )
+    connection.execute(
+        "UPDATE github_launch_credentials SET last_minted_at = "
+        "(SELECT replace(MAX(t.created_at), ' ', 'T') || 'Z' FROM github_launch_tokens t "
+        "WHERE t.credential_id = github_launch_credentials.id)"
+    )
 
 
 def utc_now() -> datetime:
@@ -67,6 +95,8 @@ class LaunchCredential:
     revoked: bool
     cleanup_pending: bool
     created_at: str
+    tokens_minted: int = 0
+    last_minted_at: str | None = None
 
 
 class GitHubLaunchStore:
@@ -74,7 +104,7 @@ class GitHubLaunchStore:
 
     def __init__(self, database: FactoryDatabase | str | Path):
         self.database = FactoryDatabase.coerce(database)
-        self.database.register_schema("github_app_launch", _SCHEMA)
+        self.database.register_schema("github_app_launch", _SCHEMA, migrate=_migrate_mint_counts)
 
     def issue(
         self,
@@ -133,27 +163,38 @@ class GitHubLaunchStore:
         return credential
 
     def record_token(
-        self, credential_id: str, token: str, expires_at: str
+        self, credential_id: str, token: str, expires_at: str, *, now: datetime | None = None
     ) -> None:
+        """Keep one row for a live token and count the mint on its credential, in one transaction."""
+        minted_at = iso(now or utc_now())
         with self.database.transaction() as connection:
-            connection.execute(
+            inserted = connection.execute(
                 "INSERT OR IGNORE INTO github_launch_tokens "
                 "(credential_id, token, expires_at) VALUES (?, ?, ?)",
                 (credential_id, token, expires_at),
-            )
+            ).rowcount
+            if inserted:
+                connection.execute(
+                    "UPDATE github_launch_credentials SET tokens_minted = tokens_minted + 1, "
+                    "last_minted_at = ? WHERE id = ?",
+                    (minted_at, credential_id),
+                )
 
-    def outstanding_tokens(self, credential_id: str) -> list[str]:
+    def outstanding_tokens(self, credential_id: str, *, now: datetime | None = None) -> list[str]:
+        """Tokens that GitHub may still accept: recorded, unexpired, and not yet deleted after revocation."""
         with self.database.read() as connection:
             rows = connection.execute(
-                "SELECT token FROM github_launch_tokens WHERE credential_id = ? AND revoked = 0",
-                (credential_id,),
+                "SELECT token FROM github_launch_tokens WHERE credential_id = ? "
+                "AND datetime(expires_at) > datetime(?)",
+                (credential_id, iso(now or utc_now())),
             ).fetchall()
         return [str(row["token"]) for row in rows]
 
-    def mark_token_revoked(self, credential_id: str, token: str) -> None:
+    def delete_token(self, credential_id: str, token: str) -> None:
+        """Forget a token once GitHub has revoked it; the mint count stays on the credential."""
         with self.database.transaction() as connection:
             connection.execute(
-                "UPDATE github_launch_tokens SET revoked = 1 WHERE credential_id = ? AND token = ?",
+                "DELETE FROM github_launch_tokens WHERE credential_id = ? AND token = ?",
                 (credential_id, token),
             )
 
@@ -207,6 +248,8 @@ class GitHubLaunchStore:
                 "revoked": credential.revoked,
                 "cleanup_pending": credential.cleanup_pending,
                 "created_at": credential.created_at,
+                "tokens_minted": credential.tokens_minted,
+                "last_minted_at": credential.last_minted_at,
             }
             for row in rows
             if (credential := self._row(row)) is not None
@@ -215,17 +258,24 @@ class GitHubLaunchStore:
     def pending_cleanup(self) -> list[dict[str, object]]:
         return [row for row in self.list() if row["cleanup_pending"]]
 
-    def prune(self, *, now: datetime | None = None) -> int:
-        cutoff = iso((now or utc_now()) - timedelta(days=7))
+    def prune(self, *, now: datetime | None = None) -> dict[str, int]:
+        """Delete token rows that can no longer revoke anything, and revoked credentials past retention.
+
+        A token row is useless once it is revoked or its GitHub expiry has passed. A credential with a
+        failed revocation (`cleanup_pending`) is kept, because its visible pending state is still needed.
+        """
+        moment = now or utc_now()
         with self.database.transaction() as connection:
-            cursor = connection.execute(
-                "DELETE FROM github_launch_credentials WHERE revoked = 1 AND cleanup_pending = 0 AND created_at < ?",
-                (cutoff,),
-            )
-            connection.execute(
-                "DELETE FROM github_launch_tokens WHERE revoked = 1 AND expires_at < ?", (iso(now or utc_now()),)
-            )
-        return cursor.rowcount
+            tokens = connection.execute(
+                "DELETE FROM github_launch_tokens WHERE revoked = 1 OR datetime(expires_at) <= datetime(?)",
+                (iso(moment),),
+            ).rowcount
+            credentials = connection.execute(
+                "DELETE FROM github_launch_credentials WHERE revoked = 1 AND cleanup_pending = 0 "
+                "AND datetime(created_at) < datetime(?)",
+                (iso(moment - CREDENTIAL_RETENTION),),
+            ).rowcount
+        return {"tokens": int(tokens), "credentials": int(credentials)}
 
     @staticmethod
     def _row(row) -> LaunchCredential | None:
@@ -239,6 +289,8 @@ class GitHubLaunchStore:
                 revoked=bool(row["revoked"]),
                 cleanup_pending=bool(row["cleanup_pending"]),
                 created_at=str(row["created_at"]),
+                tokens_minted=int(row["tokens_minted"] or 0),
+                last_minted_at=str(row["last_minted_at"]) if row["last_minted_at"] else None,
             )
         except Exception:  # noqa: BLE001 - a malformed historical row is not a usable credential
             return None

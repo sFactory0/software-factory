@@ -219,15 +219,16 @@ def test_a_write_capability_mints_and_revokes_only_its_one_repository(monkeypatc
     store = GitHubLaunchStore(FactoryDatabase(tmp_path / "factory.db"))
     credential_id, secret = store.issue("example-org/private-app", "sandbox")
     minted: list[str] = []
+    expiry = iso(utc_now() + timedelta(hours=1))
 
     def mint(repository, **_kwargs):
         minted.append(repository)
-        return InstallationToken("ghs_write", "2026-12-13T07:00:00Z")
+        return InstallationToken("ghs_write", expiry)
 
     monkeypatch.setattr(_launch, "mint_repository_token", mint)
     token, expires_at = _launch.exchange(f"{credential_id}.{secret}", store=store)
 
-    assert (token, expires_at) == ("ghs_write", "2026-12-13T07:00:00Z")
+    assert (token, expires_at) == ("ghs_write", expiry)
     assert minted == ["example-org/private-app"]
     assert store.outstanding_tokens(credential_id) == ["ghs_write"]
 

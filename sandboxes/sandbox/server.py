@@ -26,6 +26,7 @@ from sandbox.deployments._admission import start_background
 from sandbox.drive_backup import start_drive_backup_worker
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher, start_quota_scheduler
 from sandbox.factory_instance import require_instance_identity, require_instance_role
+from sandbox.github_app import default_github_launch_store, prune_spent_records
 from sandbox.web import create_app
 from sandbox.t3_connect import start_worker as start_t3_connect_worker
 from sandbox.device_signins import start_worker as start_device_signins_worker
@@ -75,6 +76,7 @@ def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryState
 
     store = FactoryStateStore(db_path=db_path)
     set_default_store(store)
+    prune_spent_records(default_github_launch_store())  # ADR 0202: spent launch token rows, once per start
     seed_modal_environment_from_tokens()
     recover_interrupted_logins(store)
     set_launch_dispatcher(
