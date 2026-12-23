@@ -341,3 +341,23 @@ def test_the_preview_backend_plans_its_images_from_the_pinned_checkout(store, mo
     assert planned[0][2].name == "release"
     assert resolved == [(plan, "dashboard")]
     assert images == {"FACTORY_BACKEND_IMAGE": "ghcr.io/acme/software-factory-factory-backend:input-x"}
+
+
+def test_a_preview_job_without_its_own_pair_stops_before_the_backend_or_any_vercel_step(store):
+    """The shared Factory pair is never written into the Preview backend (ADR 0212, decision 7; #765)."""
+    job = store.enqueue("staging", commit=COMMIT)
+    events: list[str] = []
+    result = staging_deploy.execute_staging_deploy(
+        job.deploy_id, store,
+        config_fn=_config,
+        checkout_fn=_checkout,
+        ssh_check_fn=lambda _cfg: True,
+        docker_check_fn=lambda _cfg: (True, "Docker OK"),
+        deploy_fn=lambda *_a, **_k: events.append("backend") or 0,
+        revision_fn=lambda: COMMIT,
+        retire_fn=lambda _cfg, _domain: events.append("retire"),
+    )
+    assert result.status == "failed"
+    assert "STAGING_WEB_UI_USERNAME" in result.error
+    assert "web-ui-password-secret" not in result.error
+    assert events == []

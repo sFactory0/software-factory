@@ -145,7 +145,7 @@ class HostExecutor:
 
     def start(self, run_id: str, commit: str, log: Callable[[str], None] | None = None, *,
               checkpoint=None) -> HostExecution:
-        from sandbox.config import resolve_web_ui_credentials
+        from sandbox.config import resolve_staging_web_ui_credentials, resolve_web_ui_credentials
         from sandbox.release_channel import release_channel, resolve_release_for_deployment
 
         emit = log or self.log
@@ -203,7 +203,9 @@ class HostExecutor:
                 backend_settings["FACTORY_DEPLOYMENT_CHANNEL"] = OFFICIAL_RELEASE_MODE
                 if self.values.get("FACTORY_RELEASE_MANIFEST_URL"):
                     backend_settings["FACTORY_RELEASE_MANIFEST_URL"] = self.values["FACTORY_RELEASE_MANIFEST_URL"]
-            backend_env = _render_host_env(credentials, backend_images, backend_settings)
+            backend_env = _render_host_env(
+                {**credentials, **resolve_staging_web_ui_credentials(self.values)}, backend_images, backend_settings,
+            )
             files = {
                 f"{ROOT}/incoming/compose.yml": (source / "deployment-backend/compose.yml").read_bytes(),
                 f"{ROOT}/incoming/.env": backend_env.encode("utf-8"),

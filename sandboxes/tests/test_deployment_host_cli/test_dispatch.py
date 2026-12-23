@@ -11,8 +11,9 @@ from sandbox import host_ssh
 from sandbox.app_deploy._config import serialize_dotenv
 from sandbox.deployments._ghcr import build_stack_images
 from sandbox.deployment_cli._cli import _parser, _run, main
+from sandbox.bootstrap_config import deployment_values
 from sandbox.deployment_cli._infra import _render_host_env, _require_github_org
-from sandbox.config import parse_env_file
+from sandbox.config import parse_env_file, resolve_staging_web_ui_credentials
 from sandbox.host_key import HostKeyNotPinned
 
 
@@ -85,6 +86,46 @@ def test_host_environment_allows_consumer_deployments_without_github_organizatio
         _render_host_env(credentials, images, {"FACTORY_DEPLOYMENT_CHANNEL": "official-release"})
     )
     assert official["FACTORY_DEPLOYMENT_CHANNEL"] == "official-release"
+
+
+def test_host_environment_carries_the_staging_pair_only_when_it_is_provided() -> None:
+    images = build_stack_images("deployment-backend", "a" * 40, owner="YoungMahesh", repo="software-factory")
+    shared = {"WEB_UI_USERNAME": "factory", "WEB_UI_PASSWORD": "strong secret"}
+    staged = {**shared, "STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "preview-secret"}
+    rendered = parse_env_file(_render_host_env(staged, images, {"GH_ORG_NAME": "acme"}))
+    assert rendered["STAGING_WEB_UI_USERNAME"] == "factory-preview"
+    assert rendered["STAGING_WEB_UI_PASSWORD"] == "preview-secret"
+    assert "STAGING_WEB_UI_" not in _render_host_env(shared, images, {"GH_ORG_NAME": "acme"})
+    dollar = _render_host_env({**shared, "STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "pre$view"},
+                              images, {"GH_ORG_NAME": "acme"})
+    assert 'STAGING_WEB_UI_PASSWORD="pre$$view"' in dollar
+    with pytest.raises(ValueError, match="together"):
+        _render_host_env({**shared, "STAGING_WEB_UI_USERNAME": "factory-preview"}, images, {"GH_ORG_NAME": "acme"})
+
+
+def test_the_configuration_snapshot_keeps_the_staging_pair_from_the_rendered_environment() -> None:
+    images = build_stack_images("deployment-backend", "a" * 40, owner="YoungMahesh", repo="software-factory")
+    credentials = {
+        "WEB_UI_USERNAME": "factory", "WEB_UI_PASSWORD": "strong secret",
+        "STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "preview-secret",
+    }
+    # The Deployment Backend's previous_configuration() reads this rendered file back, so the pair must survive it.
+    snapshot = deployment_values(parse_env_file(_render_host_env(credentials, images, {"GH_ORG_NAME": "acme"})))
+    assert snapshot["STAGING_WEB_UI_USERNAME"] == "factory-preview"
+    assert snapshot["STAGING_WEB_UI_PASSWORD"] == "preview-secret"
+
+
+@pytest.mark.parametrize("env", [
+    {"WEB_UI_USERNAME": "factory", "WEB_UI_PASSWORD": "strong secret"},
+    {"WEB_UI_USERNAME": "factory", "WEB_UI_PASSWORD": "strong secret", "STAGING_WEB_UI_USERNAME": ""},
+])
+def test_the_staging_pair_is_absent_unless_the_environment_sets_both_names(env) -> None:
+    assert resolve_staging_web_ui_credentials(env) == {}
+
+
+def test_a_half_staging_pair_is_refused_so_no_snapshot_or_host_file_takes_one_name() -> None:
+    with pytest.raises(ValueError, match="together"):
+        resolve_staging_web_ui_credentials({"STAGING_WEB_UI_PASSWORD": "preview-secret"})
 
 
 @pytest.mark.parametrize("env", [{}, {"GH_ORG_NAME": "  "}, {"GH_ORG_NAME": "bad org"}])

@@ -19,7 +19,12 @@ from sandbox.factory_reservations._remote import report_refusal, reserve_scope
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
 from sandbox.source_transfer import stream_source_archive
 from sandbox.deployments._ghcr import ensure_stack_images
-from sandbox.config import parse_env_file, resolve_factory_root, resolve_web_ui_credentials
+from sandbox.config import (
+    parse_env_file,
+    resolve_factory_root,
+    resolve_staging_web_ui_credentials,
+    resolve_web_ui_credentials,
+)
 from sandbox.app_deploy._config import serialize_dotenv
 
 REMOTE_DIR = "/opt/deployment-backend"
@@ -134,8 +139,13 @@ def _render_host_env(credentials: dict[str, str], images: dict[str, str], settin
             if "replace-with" in str(values[name]):
                 raise ValueError(f"Factory Host Deployment Backend environment is missing a real value for {name}.")
             safe_values[name] = values[name]
+    # The Preview Factory's own pair rides with the shared pair when the environment sets it (ADR 0212, decision 7).
+    staging = resolve_staging_web_ui_credentials(values)
+    if any("replace-with" in value for value in staging.values()):
+        raise ValueError("Factory Host Deployment Backend environment is missing a real value for STAGING_WEB_UI_*.")
+    safe_values.update(staging)
     # Compose expands dollar references in dotenv values; $$ preserves a literal dollar.
-    for name in ("WEB_UI_USERNAME", "WEB_UI_PASSWORD"):
+    for name in ("WEB_UI_USERNAME", "WEB_UI_PASSWORD", *staging):
         safe_values[name] = safe_values[name].replace("$", "$$")
     return serialize_dotenv({key: safe_values[key] for key in sorted(safe_values)})
 
@@ -224,7 +234,10 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 images = ensure_stack_images("deployment-backend", commit, gh_token=env.get("GH_TOKEN"), env=env, log=print)
                 _registry_login(config, env)
-            credentials = resolve_web_ui_credentials(root, env=env, enforce=True)
+            credentials = {
+                **resolve_web_ui_credentials(root, env=env, enforce=True),
+                **resolve_staging_web_ui_credentials(env),
+            }
             initial_env = _render_host_env(credentials, images, settings)
             remote += (
                 "docker compose --env-file .env -p deployment-backend -f compose.yml config >/dev/null && "

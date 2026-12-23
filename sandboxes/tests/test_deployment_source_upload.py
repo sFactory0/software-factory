@@ -177,7 +177,11 @@ def test_the_preview_release_uploads_the_archive_of_its_pinned_checkout(tmp_path
             "deployment_id": "dpl_9", "url": "factory-dashboard-9.vercel.app", "state": "BUILDING",
         })),
     ])
-    values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "pair", "APPS_BASE_DOMAIN": "apps.example.com"}
+    values = {
+        "WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "shared-pair",
+        "STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "pair",
+        "APPS_BASE_DOMAIN": "apps.example.com",
+    }
 
     release = HostPreviewPlatform(values, "apps.example.com", request=recorder).release(commit)
 

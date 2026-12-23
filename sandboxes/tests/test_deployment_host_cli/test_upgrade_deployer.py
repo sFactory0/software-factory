@@ -99,6 +99,21 @@ def test_upgrade_refuses_before_replacing_the_backend_when_the_marker_is_unknown
     assert "the Deployment Backend was not changed" in capsys.readouterr().err
 
 
+def test_upgrade_renders_the_staging_pair_from_the_root_environment(host, monkeypatch):
+    rendered: list[dict] = []
+    root_env = {"STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "preview-secret"}
+    monkeypatch.setattr(_infra, "parse_env_file", lambda _path: root_env)
+
+    def record(credentials, *_args):
+        rendered.append(credentials)
+        return "WEB_UI_USERNAME=admin\n"
+
+    monkeypatch.setattr(_infra, "_render_host_env", record)
+    assert _upgrade() == 0
+    assert rendered[0]["STAGING_WEB_UI_USERNAME"] == "factory-preview"
+    assert rendered[0]["STAGING_WEB_UI_PASSWORD"] == "preview-secret"
+
+
 def test_deploy_action_leaves_the_deployer_alone(host):
     assert _upgrade(action="deploy") == 0
 
