@@ -14,7 +14,7 @@ import pytest
 
 from sandbox._sandbox_startup import INSTALL_DEFAULTS, sandbox_startup_args
 from shared.image import (
-    REMOTE_STARTUP_SCRIPT, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT_STRICT,
+    REMOTE_STARTUP_SCRIPT, REMOTE_T3_USAGE_COPY, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT_STRICT,
     REMOTE_T3_USAGE_ROOTS, REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_SYNC,
     SHARED_DIR, restore_refresh_files,
 )
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.slow_sandbox
 
 USAGE_FILES = {
     REMOTE_T3_USAGE_SYNC, REMOTE_T3_USAGE_LAYOUT, REMOTE_T3_USAGE_LAYOUT_STRICT,
-    REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_ROOTS,
+    REMOTE_T3_USAGE_SLIM, REMOTE_T3_USAGE_ROOTS, REMOTE_T3_USAGE_COPY,
 }
 # Linux refuses a single argv element above 128 KiB; the payload shares one element with the agent defaults.
 MAX_ARG_STRLEN = 131072

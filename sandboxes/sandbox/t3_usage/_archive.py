@@ -94,11 +94,12 @@ def stage_archive(
                 extracted = tar.extractfile(member)
                 if extracted is None:
                     raise ValueError(f"Missing payload for archive member: {rel!r}")
-                data = extracted.read()
-                validate_archive_payload(rel, parts, data)
+                payload = validate_archive_payload(rel, parts, extracted.read())
+                if payload is None:
+                    continue
                 atomic_write_bytes(
                     staging / Path(*parts),
-                    data,
+                    payload,
                     mtime_ns=int(member.mtime * 1_000_000_000)
                     if member.mtime
                     else None,

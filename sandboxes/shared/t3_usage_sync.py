@@ -351,6 +351,8 @@ class T3UsageSync:
             return counts
 
         self.userdata_dir.mkdir(parents=True, exist_ok=True)
+        # Copies pulled from the Factory Host may predate the usage-only format; make them usage-only here.
+        t3_usage_slim.normalize_storage(self.storage_dir, self.userdata_dir)
         t3_usage_layout.hydrate(self, counts)
         logger.info(
             "Hydration complete: %d cache files, %d conversations, %d transcripts restored",
@@ -370,6 +372,8 @@ class T3UsageSync:
         t3_usage_layout.sync_cache(self, counts, name=self.writer_id)
         t3_usage_slim.sync_antigravity_slim(self, counts)
         t3_usage_layout.sync_opencode(self, counts, name=self.writer_id)
+        # Only usage-only copies may leave the sandbox: anything still carrying text is rewritten before the push.
+        t3_usage_slim.normalize_storage(self.storage_dir, self.userdata_dir)
         if self.remote_enabled:
             self._push_to_host()
 

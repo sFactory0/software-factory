@@ -44,6 +44,12 @@ Decision 1's statement that `--testing` launches keep `ENABLE_T3_PERSISTENCE=0` 
 
 **Known gap, not fixed here.** T3 Code 0.1.15 writes its scan cache as version 18, while the Factory Host store base is version 17. A delta is merged only when its version equals the base's (`_merged_storage` in `sandboxes/shared/t3_usage_layout.py`), so a 0.1.15 sandbox's delta is uploaded and counted in the store's status but is left out of the usage report. The base has to move to version 18 first (the pin-change runbook in [ADR 0156](0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md) Consequences). Doing that is an operator decision.
 
+## Amendment (2026-12-23): usage-only data, enforced on write and restore
+
+Decision 1's "no conversation transcripts or message blobs are stored" is now enforced in code. Sandboxes send **Usage Copies** of OpenCode and Antigravity databases (see the ADR 0156 amendment of the same date). The Factory Host accepts only Usage Copies under `opencode/` and `conversations/`, and archive restores and imports redact to Usage Copies. Conversations stay in their Development Sandboxes and in Filesystem Snapshots of them.
+
+Not yet done, by design: the live store and the pre-v18 backup folder on the Factory Host still hold conversation text written before this change, and the daily T3 Usage Backups in Google Drive keep it until the newest 30 successful backups age out (ADR 0172). Removing that is an explicit, confirmed operator action. The host write guard applies once the Factory Backend is deployed; sandboxes running the previous image push full copies, which the host refuses until they are relaunched.
+
 ## Amendment (2026-12-23, #765): usage records per stack
 
 The authoritative `t3-usage/` store moves with each stack's data directory, so Preview usage is kept apart from Production usage (acceptance criterion 10 of #765). The `records-1` format and the `/api/t3-usage/*` endpoints are unchanged.

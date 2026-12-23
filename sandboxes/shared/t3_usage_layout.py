@@ -2,20 +2,18 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-import contextlib
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-import sqlite3
-import tempfile
 from typing import Any
 
 try:
-    from shared import t3_usage_layout_strict, t3_usage_roots
+    from shared import t3_usage_copy, t3_usage_layout_strict, t3_usage_roots
 except ImportError:  # Installed as a standalone script beside its helper.
+    import t3_usage_copy
     import t3_usage_layout_strict
     import t3_usage_roots
 
@@ -411,12 +409,12 @@ def sync_cache(syncer: Any, counts: dict[str, int], name: str | None = None) -> 
 
 
 def sync_opencode(syncer: Any, counts: dict[str, int], name: str | None = None) -> None:
-    """Back up the sandbox's local OpenCode SQLite database to a per-sandbox storage file."""
+    """Write the sandbox's OpenCode database to its per-sandbox storage file as a Usage Copy (ADR 0169)."""
     sandbox = name or sandbox_name()
     source = syncer.home_dir / ".local/share/opencode/opencode.db"
     if not source.is_file():
         return
-    sig: list[list[Any]] = []
+    sig: list[list[Any]] = [["usage-copy", t3_usage_copy.FORMAT_VERSION]]
     for candidate in (
         source,
         source.with_name(f"{source.name}-wal"),
@@ -430,25 +428,12 @@ def sync_opencode(syncer: Any, counts: dict[str, int], name: str | None = None) 
     dest = syncer.storage_opencode / f"opencode-{sandbox}.db"
     if state.get(sandbox) == sig and dest.is_file():
         return
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(dir=dest.parent, suffix=".db")
-    os.close(fd)
-    try:
-        with (
-            contextlib.closing(sqlite3.connect(f"file:{source}?mode=ro", uri=True)) as src_con,
-            contextlib.closing(sqlite3.connect(temp_name)) as dst_con,
-        ):
-            src_con.backup(dst_con)
-            dst_con.execute("PRAGMA journal_mode=DELETE")
-            dst_con.commit()
-        os.replace(temp_name, dest)
-        syncer.userdata_dir.mkdir(parents=True, exist_ok=True)
-        state[sandbox] = sig
-        _atomic_json(state_path, state)
-        counts["transcripts"] += 1
-    finally:
-        for suffix in ("", "-wal", "-shm"):
-            Path(f"{temp_name}{suffix}").unlink(missing_ok=True)
+    t3_usage_copy.redact_opencode_db(source, dest)
+    syncer.userdata_dir.mkdir(parents=True, exist_ok=True)
+    state[sandbox] = sig
+    _atomic_json(state_path, state)
+    t3_usage_copy.record_clean(syncer.userdata_dir, f"opencode/{dest.name}", dest)
+    counts["transcripts"] += 1
 
 
 def sync(syncer: Any, counts: dict[str, int]) -> None:

@@ -15,7 +15,7 @@ from typing import Any, Callable, Sequence
 import modal
 
 from sandbox.profiles import get_client_for_profile, load_profiles_config
-from shared import t3_usage_layout, t3_usage_roots, t3_usage_slim
+from shared import t3_usage_copy, t3_usage_layout, t3_usage_roots, t3_usage_slim
 
 from ._store import OPENCODE_NAME_RE, SQLITE_NAME_RE, T3UsageStore
 from ._verify import T3_BINARY, verify_combined_usage
@@ -277,8 +277,7 @@ def import_usage_dirs(
                     if digest in existing_oc_hashes:
                         continue
                     dest = _unique_opencode_dest(target_oc, oc.name, label)
-                    shutil.copy2(snap, dest)
-                    os.utime(dest, ns=(src_mtime, src_mtime))
+                    t3_usage_copy.redact_opencode_db(snap, dest, mtime_ns=src_mtime)
                     existing_oc_hashes.add(digest)
                     opencode_imported += 1
 

@@ -205,14 +205,14 @@ def test_routes_enforce_bearer_auth_writer_isolation_slim_tables_and_mtime(host_
         assert client.put("/api/t3-usage/files/conversations/raw.db", content=raw_conv, headers=hdr_a).status_code == 403
 
         # Invalid SQLite or wrong sha256 rejected with 400.
-        slim_v2 = _make_sqlite_bytes(["create table steps (idx int, metadata blob)", "insert into steps values (2, x'02')"])
+        slim_v2 = _make_sqlite_bytes(["create table steps (idx int, metadata blob)", "insert into steps values (2, x'')"])
         assert client.put("/api/t3-usage/files/conversations/c1.db", content=b"not-sqlite", headers=hdr_a).status_code == 400
         assert client.put(
             "/api/t3-usage/files/conversations/c1.db", content=slim_v2, headers={**hdr_a, "X-Sha256": "0" * 64}
         ).status_code == 400
 
         # Mtime ordering prevents an older copy from clobbering a newer conversation DB.
-        slim_v1 = _make_sqlite_bytes(["create table steps (idx int, metadata blob)", "insert into steps values (1, x'01')"])
+        slim_v1 = _make_sqlite_bytes(["create table steps (idx int, metadata blob)", "insert into steps values (1, x'')"])
         assert client.put(
             "/api/t3-usage/files/conversations/c1.db", content=slim_v2, headers={**hdr_a, "X-Mtime-Ns": "2000000000"}
         ).status_code == 200
@@ -278,7 +278,7 @@ def test_host_state_and_t3_usage_backups_include_usage_store_plain_and_encrypted
     usage = T3UsageStore(data_dir)
     delta_bytes = json.dumps({"version": 17, "files": {}, "models": [], "sessions": []}).encode()
     usage.put_writer_file("w1", "cache/deltas/w1.json", delta_bytes)
-    usage.put_writer_file("w1", "conversations/c1.db", _make_sqlite_bytes(["create table steps (idx int)"]))
+    usage.put_writer_file("w1", "conversations/c1.db", _make_sqlite_bytes(["create table steps (idx int, metadata blob)"]))
     usage.put_writer_file("w1", "opencode/opencode-w1.db", _make_sqlite_bytes(["create table session (id text)"]))
 
     # Encrypted state backup produces both factory.db.age and factory.db.t3-usage.tar.gz.age (mode 0600).

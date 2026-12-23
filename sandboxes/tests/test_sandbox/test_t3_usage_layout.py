@@ -167,7 +167,8 @@ class TestT3UsageLayout(unittest.TestCase):
         for db_file in persisted:
             with sqlite3.connect(db_file) as con:
                 self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0], "delete")
-                self.assertEqual(len(con.execute("SELECT value FROM item").fetchall()), 1)
+                # `item` is not a table the usage reader reads, so the Usage Copy keeps its schema and no rows.
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM item").fetchone()[0], 0)
 
     def test_name_sanitization_adds_hash_only_when_needed(self):
         self.assertEqual(sandbox_name({"SANDBOX_NAME": "clean-123", "APP_NAME": "fallback"}), "clean-123")
@@ -386,7 +387,8 @@ class TestT3UsageLayout(unittest.TestCase):
         with sqlite3.connect(self.storage / "conversations/live.db") as db:
             tables = {r[0] for r in db.execute("select name from sqlite_master where type='table'")}
             self.assertEqual(tables, {"steps"})
-            self.assertEqual(db.execute("select idx, metadata from steps").fetchall(), [(0, b"\x01\x02")])
+            # The fixture blob is not valid protobuf, so the Usage Copy keeps no bytes of it (ADR 0169 amendment).
+            self.assertEqual(db.execute("select idx, metadata from steps").fetchall(), [(0, b"")])
         self.assertFalse((syncer.userdata_dir / "old.db").exists())
         self.assertEqual((claude_projects / "proj/chat.jsonl").read_text(), "live claude")
         self.assertFalse((syncer.home_dir / ".codex/sessions/session.jsonl").exists())
