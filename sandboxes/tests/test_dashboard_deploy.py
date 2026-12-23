@@ -121,7 +121,7 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertEqual(len(logs), 2)
 
     @patch("sandbox.dashboard_stack_deploy.cleanup_legacy_staging_dashboard")
-    @patch("sandbox.staging_deploy.verify_staging_public")
+    @patch("sandbox.staging_deploy.verify_preview_backend")
     @patch("sandbox.staging_deploy.ensure_app_caddy_route", return_value=(True, "Routed"))
     @patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy", return_value=(0, ""))
     @patch("sandbox.dashboard_stack_deploy._write_remote_b64", return_value=(True, "ok"))
@@ -160,6 +160,8 @@ class TestDashboardDeploy(unittest.TestCase):
                 stream=False,
             )
         self.assertEqual(code, 0)
+        # The Preview backend deploy starts only its own service, so the web container is never recreated or removed here.
+        self.assertEqual(mock_exec.call_args.kwargs["services"], ("factory-staging-backend",))
         self.assertEqual(mock_sync.call_args.args[0].remote_dir, "/opt/factory-staging")
         self.assertEqual(mock_write.call_args.args[1], "/opt/factory-staging/.env")
         written_env = mock_write.call_args.args[2]

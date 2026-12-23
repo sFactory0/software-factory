@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import sqlite3
 from types import SimpleNamespace
 
@@ -20,15 +19,6 @@ NEXT = "f" * 40
 DOCS = "d" * 40
 
 
-@pytest.fixture
-def store(tmp_path, monkeypatch):
-    monkeypatch.setenv("FACTORY_DEPLOYMENT_DIR", str(tmp_path))
-    host_store = DeploymentStore(root_dir=tmp_path)
-    host_store.set_submissions(True)
-    host_store.set_enabled(True)
-    return host_store
-
-
 def _valid_config() -> dict[str, str]:
     return {
         "GH_TOKEN": "ghp_super_secret_token",
@@ -41,9 +31,13 @@ def _valid_config() -> dict[str, str]:
     }
 
 
-def _fake_checkout(dest: Path, _commit: str, _values: dict[str, str]) -> Path:
-    dest.mkdir(parents=True)
-    return dest
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTORY_DEPLOYMENT_DIR", str(tmp_path))
+    host_store = DeploymentStore(root_dir=tmp_path)
+    host_store.set_submissions(True)
+    host_store.set_enabled(True)
+    return host_store
 
 
 # --- Host slot and conflicts --------------------------------------------------------------------------------------
@@ -148,79 +142,7 @@ def test_a_database_with_the_legacy_kind_check_is_rebuilt_once_and_keeps_its_his
     assert store.get("staging", staged.deploy_id).commit == COMMIT
 
 
-# --- Executor ---------------------------------------------------------------------------------------------------
-
-
-@pytest.fixture
-def headless(monkeypatch):
-    monkeypatch.setattr(staging_deploy, "ensure_headless_ssh_config", lambda: None)
-
-
-def test_staging_job_runs_deploy_staging_at_its_pinned_commit_and_reports_ready(store, headless):
-    job = store.enqueue("staging", commit=COMMIT)
-    calls: dict[str, object] = {}
-
-    def fake_deploy(cfg, **kwargs):
-        calls.update(kwargs)
-        calls["host"] = cfg.host
-        kwargs["log_cb"]("Using token ghp_super_secret_token for the pull")
-        return 0
-
-    result = staging_deploy.execute_staging_deploy(
-        job.deploy_id, store,
-        config_fn=_valid_config,
-        checkout_fn=_fake_checkout,
-        ssh_check_fn=lambda _cfg: True,
-        docker_check_fn=lambda _cfg: (True, "Docker OK"),
-        deploy_fn=fake_deploy,
-        revision_fn=lambda domain: COMMIT,
-    )
-    assert result.status == "ready"
-    assert result.target_url == "https://staging.apps.example.com"
-    assert calls["dashboard_commit"] == COMMIT
-    assert calls["host"] == "203.0.113.10"
-    assert isinstance(calls["factory_root"], Path)
-    assert "ghp_super_secret_token" not in "\n".join(result.logs)
-    assert store.admission_status()["owner"] is None
-
-
-def test_staging_job_fails_when_the_stack_reports_another_commit(store, headless):
-    job = store.enqueue("staging", commit=COMMIT)
-    result = staging_deploy.execute_staging_deploy(
-        job.deploy_id, store,
-        config_fn=_valid_config,
-        checkout_fn=_fake_checkout,
-        ssh_check_fn=lambda _cfg: True,
-        docker_check_fn=lambda _cfg: (True, "Docker OK"),
-        deploy_fn=lambda _cfg, **_kwargs: 0,
-        revision_fn=lambda domain: NEXT,
-    )
-    assert result.status == "failed"
-    assert result.error == f"Staging Factory reports {NEXT}; expected {COMMIT}."
-
-
-def test_staging_job_fails_on_a_nonzero_deploy_exit_and_names_missing_settings(store, headless):
-    job = store.enqueue("staging", commit=COMMIT)
-    failed = staging_deploy.execute_staging_deploy(
-        job.deploy_id, store,
-        config_fn=_valid_config,
-        checkout_fn=_fake_checkout,
-        ssh_check_fn=lambda _cfg: True,
-        docker_check_fn=lambda _cfg: (True, "Docker OK"),
-        deploy_fn=lambda _cfg, **_kwargs: 1,
-        revision_fn=lambda domain: COMMIT,
-    )
-    assert failed.status == "failed"
-    assert failed.error == "Staging Factory deploy failed with exit code 1."
-
-    second = store.enqueue("staging", commit=NEXT)
-    missing = staging_deploy.execute_staging_deploy(
-        second.deploy_id, store,
-        config_fn=lambda: {"GH_TOKEN": "", "APPS_BASE_DOMAIN": "apps.example.com"},
-        checkout_fn=_fake_checkout,
-    )
-    assert missing.status == "failed"
-    assert missing.error.startswith("Missing required deployment settings: GH_TOKEN")
+# The job's executor (Deploy Preview Factory) is covered by test_preview_deploy_job.py.
 
 
 # --- Verification and recovery ---------------------------------------------------------------------------------

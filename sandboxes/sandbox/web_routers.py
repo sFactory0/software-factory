@@ -87,6 +87,12 @@ def include_routers(router) -> None:
             vercel_token,
         )
 
+    def vercel_previews():
+        from sandbox.vercel._credentials import VercelCredentials
+        from sandbox.vercel._preview_release import PreviewReleaseService
+
+        return PreviewReleaseService(VercelCredentials(vercel_store()))
+
     def docker_usage():
         from sandbox.apps._store import get_default_store
         from sandbox.docker import _auth
@@ -142,7 +148,9 @@ def include_routers(router) -> None:
         docs_deploy_router,
         create_sign_ins_router(before_read=reconcile_on_read),
         create_sign_in_volumes_router(),
-        create_vercel_router(vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards),
+        create_vercel_router(
+            vercel_store, vercel_hosting, usage=vercel_usage, dashboards=vercel_dashboards, previews=vercel_previews,
+        ),
         create_deployment_stack_router(vercel_dashboards_getter=vercel_dashboards),
         create_commit_status_router(),
     ):

@@ -26,7 +26,7 @@ from sandbox.dashboard_stack_deploy import (
 )
 from sandbox.factory_reservations._remote import run_reserved
 from sandbox.infra_deploy import VpsSshConfig, resolve_vps_ssh_config
-from sandbox.staging_deploy import deploy_staging, teardown_staging, verify_staging_public
+from sandbox.staging_deploy import deploy_staging, teardown_staging, verify_preview_backend
 
 __all__ = [
     "DASHBOARD_TARGET",
@@ -45,7 +45,7 @@ __all__ = [
     "main",
     "sync_dashboard_to_vps",
     "teardown_staging",
-    "verify_staging_public",
+    "verify_preview_backend",
 ]
 
 

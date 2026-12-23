@@ -12,7 +12,7 @@ from typing import Callable, Mapping
 from sandbox.caddy_wildcard import DEFAULT_FACTORY_BACKEND_UPSTREAM
 from sandbox.config import collect_control_plane_secrets_dict, resolve_factory_root
 from sandbox.deployments._ghcr import resolve_or_build_stack_images
-from sandbox.factory_instance import PREVIEW_DATA_DIR, PRODUCTION_DATA_DIR
+from sandbox.factory_instance import PREVIEW_DATA_DIR, PRODUCTION_DATA_DIR, require_preview_identity
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.source_transfer import stream_source_archive
@@ -335,6 +335,8 @@ def build_staging_remote_env(
     for prov_key in ("SOFTWARE_FACTORY_REF", "SOFTWARE_FACTORY_DIRTY"):
         if prov.get(prov_key):
             env_vars[prov_key] = prov[prov_key]
+    # Refuse to write a Preview .env that does not declare the Preview role and its own data directory (ADR 0212).
+    require_preview_identity(env_vars)
     return env_vars
 
 

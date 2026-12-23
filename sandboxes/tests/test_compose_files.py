@@ -68,7 +68,8 @@ def test_dashboard_stack_services_keep_their_own_health_checks():
     services = _load_strict(STACK)["services"]
 
     assert services["factory-backend"]["healthcheck"]["test"][-1] == "http://127.0.0.1:8000/health"
-    assert services["factory-staging-web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
+    # The Preview host web container is retired after its Vercel alias (ADR 0212): no service defines it any more.
+    assert "factory-staging-web" not in services
     assert "automation-worker" not in services
     assert "testing-worker" not in services
     local = _load_strict(ROOT / "installer/docker-compose.local.yml")["services"]
@@ -128,7 +129,7 @@ def test_the_two_stacks_never_share_a_service_key_and_the_live_key_is_unchanged(
 
     # Docker adds service names as network aliases on dbhost-network, so a shared key would shadow the other stack (ADR 0184).
     assert live == {"factory-backend"}
-    assert staging == {"factory-staging-backend", "factory-staging-web"}
+    assert staging == {"factory-staging-backend"}
     assert live.isdisjoint(staging)
 
 
@@ -149,9 +150,8 @@ def test_staging_stack_uses_unique_service_names_and_a_private_network():
     private = stack["networks"]["private"]["name"]
     assert private.replace("${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}", "factory-staging") == "factory-staging-private"
     assert stack["networks"]["dbhost-network"]["external"] is True
-    assert services["factory-staging-web"]["networks"] == ["dbhost-network", "private"]
     assert services["factory-staging-backend"]["networks"] == ["dbhost-network", "private"]
-    assert "factory-staging-web" in services["factory-staging-web"]["container_name"]
+    assert "factory-staging-web" not in services
     assert "factory-staging-backend" in services["factory-staging-backend"]["container_name"]
 
 
