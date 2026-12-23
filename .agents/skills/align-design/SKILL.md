@@ -1,13 +1,13 @@
 ---
 name: align-design
-description: Refine an idea with the user into an agreed design through concise explanations, evolving Mermaid diagrams, and codebase, glossary, and ADR checks. Use when the user wants to reach shared understanding before implementation planning.
+description: Refine an idea into an agreed design with Mermaid diagrams and codebase, glossary, and ADR checks, then hand off an explicitly chosen GitHub issue or implementation action.
 ---
 
 # Align Design
 
-Build a shared understanding of the problem, desired behavior, and design before implementation planning. Start with the user's idea, investigate the relevant codebase, and iterate until the user explicitly confirms that the latest design captures what they want.
+Build a shared understanding of the problem, desired behavior, and design. Start with the user's idea, investigate the relevant codebase, and iterate until the user explicitly confirms that the latest design captures what they want.
 
-Keep the discussion in the conversation. This skill authorizes investigation and design discussion; it does not itself authorize implementation, repository edits, issue publication, commits, or deployment. Honor any separately authorized actions, but do not interpret agreement with the design as a request to execute it.
+Keep the discussion in the conversation. Design discussion authorizes investigation, not publication or implementation. Honor prior explicit action authorization without asking again; agreement with a design or silence authorizes neither action. Follow the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs) when an action is authorized. No handoff adds deployment, access, or unrelated-work authority.
 
 ## Ground the discussion
 
@@ -65,17 +65,9 @@ Add a separate current-state diagram when comparing existing and proposed behavi
 
 ### 6. Ask for the next decisions
 
-Ask only decisions the user can resolve now; defer questions that depend on unanswered choices. Keep each round small enough to answer comfortably. Number and title every open question, and give a recommended answer with its rationale, worded so that "yes" accepts it. For example:
+Settle routine engineering choices under [decision authority](../../../docs/agents/pending-work.md#decision-authority), with concise rationale and evidence. Ask only decisions the user owns and can resolve now; defer questions that depend on unanswered choices. Use [detailed-questions](../detailed-questions/SKILL.md) for question format and answer interpretation rather than defining a second protocol here. Its question diagrams supplement the complete current design diagram required in every round.
 
-> **Q1 — Reuse the existing module?** I recommend extending its current interface because it already owns this responsibility. Shall we use that approach?
-
-Read the reply as follows:
-- "Yes" or "Qn, yes" accepts that recommendation exactly as worded. Record it as settled and carry it forward.
-- "Yes, but …" accepts it with the stated change applied. Apply the change and confirm the new wording in the next round.
-- Any other reply, such as a counter-proposal, a question, or a partial answer, leaves the question open.
-- A "yes" to a question that has no recommendation means ask which option the user means.
-
-Wait for the user's response before resolving those choices. Incorporate corrections, recheck affected facts and ADRs, and update the understanding and diagram in the next round. Silence, partial answers, and agreement with one recommendation do not confirm the entire design.
+Wait for answers before resolving reserved choices. Carry settled decisions forward, incorporate corrections, recheck affected facts and ADRs, and update the understanding and diagram. Silence, partial answers, and agreement with one recommendation do not confirm the entire design.
 
 ## Finish with explicit agreement
 
@@ -83,4 +75,11 @@ When there are no unresolved decisions blocking a coherent design, ask whether t
 
 On confirmation, give a concise agreed-design recap: outcome and scope, key decisions, observable acceptance criteria, and any explicitly deferred details or uncertainties. Include the final Mermaid diagram and any accepted terminology or ADR implications. If later feedback changes the design, resume iteration on the changed parts.
 
-Finish at agreement. Save a design brief, publish a specification, or proceed to implementation only when requested; preserve the agreed design and its unresolved details in any authorized handoff.
+## Choose the next action
+
+After confirmation, offer **Create GitHub issue** or **Implement now** unless the user already explicitly authorized one. A reply must identify the action unambiguously; a bare design confirmation or silence selects neither. If no action is selected, leave the agreed recap in the conversation and stop.
+
+- **Create GitHub issue:** use [create-issue](../create-issue/SKILL.md) with the agreed outcome, scope, decisions, acceptance criteria, final diagram, relevant code/ADR links, deferred details, dependencies and publication authorization. Return its issue URL and created/reused/blocked outcome. Creating the issue does not authorize implementation.
+- **Implement now:** use [implement-work](../implement-work/SKILL.md) with the agreed design and acceptance criteria, relevant evidence, explicit implementation authorization, and this caller's run context. The coordinator delegates preparation and completes review, merge and final feedback through the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate). Return merged PRs and evidence, or open PRs and their blockers. Do not deploy automatically.
+
+If implementation discovers a new reserved design decision, return it to this design discussion using `detailed-questions`; continue independently safe work and resume the changed design rounds. Routine choices do not reopen agreement. Preserve the accepted design in the handoff and do not publish a duplicate issue or PR merely to move between skills.

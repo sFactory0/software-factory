@@ -42,7 +42,7 @@ Before every submission, read the ledger. Do not submit when five forward attemp
 6. **Decide.** When every item passes, go to step 8. When any item fails, record the failing evidence, classify the failure, and go to step 7.
 7. **Recover or repair.**
    - Release regression with an accepted target: run `modal-sandbox deployment rollback dashboard <candidate-deploy-id>`, then repeat checklist item 1 on the restored deployment. A refused or failed rollback stops the run with recovery required.
-   - Software defect: fix it through the normal process (writing child, check, review, merge), then go to step 9.
+   - Software defect: hand settled checklist repairs to [`implement-work`](../implement-work/SKILL.md) under the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs). Only PREPARE runs in isolated writing-child worktrees; the caller coordinator owns independent review and gated sequential merges. Preserve this run's authorization, repair-pass limits, deadline, request budget, and attempt count; return new decisions or blockers to the caller. Then go to step 9 only after the required repair merges.
    - Operator action or credentials required: stop with the blocker and the required action. Do not retry.
    - Attempts or budget exhausted: stop with an incomplete outcome.
 8. **Accept.** For a passing checklist on a `ready` job, write the evidence JSON to a file and run `modal-sandbox deployment accept dashboard <deploy_id> --evidence <file>`. The file has this shape, and the command refuses any item that is not `passed`:
@@ -73,7 +73,7 @@ Run the items in order. Each records its result, timestamp, target revision, exp
 
 - **Release regression**: the item passed on the accepted deployment and fails on the candidate, and the component identities differ. Rollback is allowed when an accepted target exists.
 - **Software defect**: the failure does not depend on the candidate change, or no accepted target exists. Repair and redeploy.
-- **Operator action or credentials**: a missing token or authorization, a failed Agent Session start when the preview browser cannot authenticate, a host-key mismatch, a reservation conflict, a provider outage that cannot finish within the budget, or any blocker in the [pending-work contract](../../../docs/agents/pending-work.md). Stop, record the blocker and the browser tab, and ask the operator to complete it.
+- **Operator action or credentials**: a missing token or authorization, a failed Agent Session start when the preview browser cannot authenticate, a host-key mismatch, a reservation conflict, a provider outage that cannot finish within the budget, or any blocker in the [pending-work contract](../../../docs/agents/pending-work.md). Stop and record the blocker, required operator action, and browser tab. When called by Complete Pending Work, return them to that caller without asking a chat question; a direct invocation uses [`detailed-questions`](../detailed-questions/SKILL.md) for any operator-owned decision.
 - When the classification is uncertain, do not roll back on a guess. Record recovery required and stop.
 
 ## Caller contract
