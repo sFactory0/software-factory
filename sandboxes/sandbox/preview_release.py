@@ -116,12 +116,23 @@ def _detail(response: httpx.Response) -> str:
     return (response.text or "").strip()[:400] or f"HTTP {response.status_code}"
 
 
+def preview_basic_auth(values: Mapping[str, str]) -> tuple[str, str]:
+    """The Basic Auth pair the Preview Factory accepts: its own STAGING_WEB_UI_* pair, else the shared WEB_UI_* pair.
+
+    Each field falls back on its own, as the staging deploy resolves its pair, so the release authenticates with the same
+    pair the Preview backend and its staging gate were written with.
+    """
+    username = str(values.get("STAGING_WEB_UI_USERNAME") or values.get("WEB_UI_USERNAME") or "")
+    password = str(values.get("STAGING_WEB_UI_PASSWORD") or values.get("WEB_UI_PASSWORD") or "")
+    return (username, password)
+
+
 class HostPreviewPlatform:
     """The Preview Vercel steps, run by the Factory Backend that holds the connection, through the host API."""
 
     def __init__(self, values: Mapping[str, str], domain: str, *, request: Callable[..., httpx.Response] | None = None):
         self.origin = preview_api_origin(values, domain)
-        self.auth = (str(values.get("WEB_UI_USERNAME") or ""), str(values.get("WEB_UI_PASSWORD") or ""))
+        self.auth = preview_basic_auth(values)
         self.request = request or httpx.request
 
     def _call(self, method: str, path: str, *, timeout: float, json: dict[str, Any] | None = None) -> dict[str, Any]:
