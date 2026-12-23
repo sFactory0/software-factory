@@ -1,6 +1,6 @@
 """Local Pydantic contracts matching the deployment records without Modal imports."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sandbox.dashboard_self_deploy import ArtifactProvenance, ComponentOutcome, PhaseTiming, WaitingCheckpoint
@@ -64,6 +64,8 @@ class DocsRecord(StoredRecord):
 class StagingRecord(StoredRecord):
     kind: Literal["staging"] = "staging"
     status: Literal["queued", "cloning", "building", "waiting", "deploying", "ready", "failed"] = "queued"
+    # Deploy Preview Factory's saved steps (ADR 0212); the job's own model types it as PreviewState.
+    preview: dict[str, Any] | None = None
 
 
 MODELS = {"dashboard": DashboardRecord, "resources": ResourcesRecord, "docs": DocsRecord, "staging": StagingRecord}

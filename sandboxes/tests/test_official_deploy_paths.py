@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -88,6 +89,7 @@ def _base_config() -> dict[str, str]:
         "FACTORY_HOST_SSH_HOST": "203.0.113.10",
         "FACTORY_HOST_SSH_PRIVATE_KEY": KEY,
         "APPS_BASE_DOMAIN": "apps.example.com",
+        "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": "prj_factory_dashboard",
     }
 
 
@@ -146,6 +148,12 @@ def test_staging_job_runs_in_official_release_mode_without_github_credentials(tm
         seen["deploy"] = kwargs
         return 0
 
+    class Release:
+        # The Vercel Preview step is faked: this test pins only the official-release credentials of the backend step.
+        def release(self, commit):
+            seen["release"] = commit
+            return SimpleNamespace(deployment_id="dpl_official", url="factory-dashboard.vercel.app", state="BUILDING")
+
     result = execute_staging_deploy(
         job.deploy_id,
         store,
@@ -155,9 +163,11 @@ def test_staging_job_runs_in_official_release_mode_without_github_credentials(tm
         docker_check_fn=lambda _cfg: (True, "Docker OK"),
         deploy_fn=deploy,
         revision_fn=lambda domain: COMMIT,
+        preview_fn=lambda _values, _domain: Release(),
     )
 
-    assert result.status == "ready", result.error
+    assert result.status == "waiting", result.error
+    assert seen["release"] == COMMIT
     assert seen["checkout"][0] == COMMIT
     assert seen["deploy"]["dashboard_commit"] == COMMIT
     values = seen["deploy"]["dotenv"]

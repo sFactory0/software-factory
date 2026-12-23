@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from sandbox.projects._manifest import ProjectManifestError, validate_repo_name
 from sandbox.vercel._models import VercelRecordError
+from sandbox.vercel._client import VercelApiError
 from sandbox.vercel._service import VercelError, VercelService
 
 
@@ -28,8 +29,20 @@ class RefreshBody(BaseModel):
     kinds: list[str] | None = None
 
 
+class PreviewReleaseBody(BaseModel):
+    commit: str | None = None
+
+
+class PreviewAliasBody(BaseModel):
+    url: str
+
+
 def _error(exc: VercelError) -> HTTPException:
     return HTTPException(status_code=exc.status, detail=str(exc))
+
+
+def _preview_error(exc: VercelError | VercelApiError) -> HTTPException:
+    return HTTPException(status_code=getattr(exc, "status", None) or 502, detail=str(exc))
 
 
 def _repo(repo: str) -> str:
@@ -49,11 +62,12 @@ def _read(fn):
 
 
 def create_router(store_or_getter, hosting, *, owner_token=None, transport=None, github=None, clock=None,
-                  usage=None, dashboards=None):
+                  usage=None, dashboards=None, previews=None):
     get_store = store_or_getter if callable(store_or_getter) else (lambda: store_or_getter)
     get_hosting = hosting if callable(hosting) else (lambda: hosting)
     get_usage = None if usage is None else (usage if callable(usage) else (lambda: usage))
     get_dashboards = None if dashboards is None else (dashboards if callable(dashboards) else (lambda: dashboards))
+    get_previews = None if previews is None else (previews if callable(previews) else (lambda: previews))
 
     def service() -> VercelService:
         options = {} if clock is None else {"clock": clock}
@@ -98,6 +112,36 @@ def create_router(store_or_getter, hosting, *, owner_token=None, transport=None,
             return get_dashboards().deploy(body.commit, kinds=body.kinds, recover=body.recover)
         except VercelError as exc:
             raise _error(exc) from None
+
+    @router.post("/api/vercel/preview/release")
+    def preview_release(body: PreviewReleaseBody):
+        # Deploy Preview Factory's release: the Preview role and commit are written before the upload (ADR 0212).
+        if get_previews is None:
+            raise HTTPException(status_code=503, detail="Vercel Preview release is not configured.")
+        if not body.commit:
+            raise HTTPException(status_code=422, detail="A full commit is required.")
+        try:
+            return get_previews().release(body.commit)
+        except (VercelError, VercelApiError) as exc:
+            raise _preview_error(exc) from None
+
+    @router.get("/api/vercel/preview/deployments/{deployment_id}")
+    def preview_deployment(deployment_id: str):
+        if get_previews is None:
+            raise HTTPException(status_code=503, detail="Vercel Preview release is not configured.")
+        try:
+            return get_previews().deployment_state(deployment_id)
+        except (VercelError, VercelApiError) as exc:
+            raise _preview_error(exc) from None
+
+    @router.post("/api/vercel/preview/alias")
+    def preview_alias(body: PreviewAliasBody):
+        if get_previews is None:
+            raise HTTPException(status_code=503, detail="Vercel Preview release is not configured.")
+        try:
+            return get_previews().alias(body.url)
+        except (VercelError, VercelApiError) as exc:
+            raise _preview_error(exc) from None
 
     @router.post("/api/vercel/dashboards/refresh")
     def dashboards_refresh(body: RefreshBody | None = None):

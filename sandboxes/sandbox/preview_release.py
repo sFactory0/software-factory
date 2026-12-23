@@ -1,0 +1,197 @@
+"""Deploy Preview Factory's saved steps, Vercel Preview calls, and web retirement (ADR 0212; issue #765).
+
+The staging job releases the Factory Dashboard's Preview environment in saved steps: the Preview role and commit
+writes, `vercel deploy --environment=preview`, and `vercel alias set` to preview.<APPS_BASE_DOMAIN>. The Vercel
+connection lives in the Factory Backend's factory.db, so the Vercel steps run there through the authenticated host
+API (ADR 0200), as the production dashboard release does. This module holds the job's state, its checkpoint, the
+HTTP platform, and the Factory Host steps that retire the Preview web container.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+import shlex
+import subprocess
+import time
+from typing import Any, Protocol
+from urllib.parse import quote
+
+import httpx
+from pydantic import BaseModel
+
+from sandbox._dashboard_env import (
+    DEFAULT_STAGING_CONTAINER,
+    DEFAULT_STAGING_REMOTE_DIR,
+    DEFAULT_STAGING_SUBDOMAIN,
+)
+from sandbox.deployments._progress import WaitingCheckpoint
+from sandbox.host_api import resolve_host_api_origin
+from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
+from sandbox.vercel._alias import PREVIEW_LABEL, AliasResult
+
+PROJECT_KEY = "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"
+PREVIEW_ENVIRONMENT = "preview"
+_FAILED_STATES = frozenset({"ERROR", "CANCELED", "CANCELLED"})
+
+
+class PreviewState(BaseModel):
+    """What the Preview job has already completed. Each step is saved before the next starts, so a Refresh resumes."""
+
+    backend_verified: bool = False
+    deployment_id: str | None = None
+    deployment_url: str | None = None
+    deployment_state: str | None = None
+    release_ready: bool = False
+    alias: dict[str, Any] | None = None
+    verified: bool = False
+    web_retired: bool = False
+
+
+@dataclass(frozen=True)
+class PreviewRelease:
+    """The deployment the Factory Backend reported for one Preview upload."""
+
+    deployment_id: str
+    url: str | None
+    state: str | None
+
+
+class PreviewPlatform(Protocol):
+    """The Vercel operations the job needs. Tests substitute fakes; production uses HostPreviewPlatform."""
+
+    def release(self, commit: str) -> PreviewRelease: ...
+
+    def deployment_state(self, deployment_id: str) -> str: ...
+
+    def alias(self, deployment_url: str) -> AliasResult: ...
+
+
+def preview_domain(base_domain: str) -> str:
+    """The Preview origin, https://preview.<APPS_BASE_DOMAIN>."""
+    return f"https://{PREVIEW_LABEL}.{base_domain}"
+
+
+def _detail(response: httpx.Response) -> str:
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        value = body.get("detail") or body.get("error") or body.get("message")
+        if isinstance(value, str) and value.strip():
+            return value.strip()[:400]
+    return (response.text or "").strip()[:400] or f"HTTP {response.status_code}"
+
+
+class HostPreviewPlatform:
+    """The Preview Vercel steps, run by the Factory Backend that holds the connection, through the host API."""
+
+    def __init__(self, values: Mapping[str, str], domain: str, *, request: Callable[..., httpx.Response] | None = None):
+        self.origin = resolve_host_api_origin(domain, dotenv=dict(values)).rstrip("/")
+        self.auth = (str(values.get("WEB_UI_USERNAME") or ""), str(values.get("WEB_UI_PASSWORD") or ""))
+        self.request = request or httpx.request
+
+    def _call(self, method: str, path: str, *, timeout: float, json: dict[str, Any] | None = None) -> dict[str, Any]:
+        response = self.request(method, f"{self.origin}{path}", auth=self.auth, json=json, timeout=timeout)
+        if response.status_code >= 400:
+            raise RuntimeError(f"Preview step {path} failed (HTTP {response.status_code}): {_detail(response)}")
+        body = response.json()
+        if not isinstance(body, dict):
+            raise RuntimeError(f"Preview step {path} returned no JSON object.")
+        return body
+
+    def release(self, commit: str) -> PreviewRelease:
+        body = self._call("POST", "/api/vercel/preview/release", timeout=900, json={"commit": commit})
+        deployment_id = str(body.get("deployment_id") or "").strip()
+        if not deployment_id:
+            raise RuntimeError("The Factory Backend did not record a Vercel Preview deployment.")
+        url = body.get("url")
+        state = body.get("state")
+        return PreviewRelease(deployment_id=deployment_id, url=str(url) if url else None, state=str(state) if state else None)
+
+    def deployment_state(self, deployment_id: str) -> str:
+        body = self._call("GET", f"/api/vercel/preview/deployments/{quote(deployment_id, safe='')}", timeout=60)
+        return str(body.get("state") or "UNKNOWN").upper()
+
+    def alias(self, deployment_url: str) -> AliasResult:
+        body = self._call("POST", "/api/vercel/preview/alias", timeout=330, json={"url": deployment_url})
+        # A reply without a known state is treated as uncertain, so the job stops rather than retiring the web.
+        return AliasResult(
+            alias=str(body.get("alias") or ""),
+            deployment=str(body.get("deployment") or ""),
+            state=str(body.get("state") or "uncertain"),
+            detail=str(body["detail"]) if body.get("detail") else None,
+        )
+
+
+def failed_deployment_state(state: str) -> bool:
+    """True when Vercel reports that a Preview build ended without serving a deployment."""
+    return state.upper() in _FAILED_STATES
+
+
+def preview_checkpoint(*, commit: str, state: PreviewState, provider_state: str, message: str | None = None) -> WaitingCheckpoint:
+    """The durable wait for a Preview step that needs an explicit Refresh deployment status (ADR 0200)."""
+    ids = {PREVIEW_ENVIRONMENT: state.deployment_id} if state.deployment_id else {}
+    states = {PREVIEW_ENVIRONMENT: state.deployment_state} if ids and state.deployment_state else {}
+    return WaitingCheckpoint.create(
+        wait_kind="deployment", kind="staging", stack=PREVIEW_ENVIRONMENT, commit=commit,
+        deployment_ids=ids, deployment_commits={PREVIEW_ENVIRONMENT: commit} if ids else {},
+        deployment_states=states, backend_verified=state.backend_verified,
+        provider_state=provider_state, error=message,
+    )
+
+
+def retire_preview_web(vps_config: VpsSshConfig) -> None:
+    """Remove the Preview host web container after its Vercel alias is verified (ADR 0212, decision 7).
+
+    The compose file no longer defines the service, and the backend deploy starts only its own service, so no later
+    deploy brings the container back. Nothing here touches the Caddy route, which still serves the backend paths.
+    """
+    target = VpsSshConfig(
+        host=vps_config.host, user=vps_config.user, port=vps_config.port,
+        key_path=vps_config.key_path, remote_dir=DEFAULT_STAGING_REMOTE_DIR,
+    )
+    name = shlex.quote(DEFAULT_STAGING_CONTAINER)
+    present = shlex.quote(f"name=^{DEFAULT_STAGING_CONTAINER}$")
+    script = (
+        f"docker rm -f {name} >/dev/null 2>&1 || true; "
+        f"if docker ps -aq --filter {present} | grep -q .; then echo WEB_STILL_PRESENT; exit 1; fi; "
+        "echo PREVIEW_WEB_RETIRED"
+    )
+    result = subprocess.run(build_ssh_cmd(target, script), check=False, capture_output=True, text=True)
+    if result.returncode != 0 or "PREVIEW_WEB_RETIRED" not in (result.stdout or ""):
+        detail = (result.stderr or result.stdout or "").strip()[-300:]
+        raise RuntimeError(f"Could not retire {DEFAULT_STAGING_CONTAINER}: {detail or 'no output'}")
+
+
+def verify_preview_backend(
+    base_domain: str,
+    username: str,
+    password: str,
+    *,
+    timeout: int = 120,
+    log_cb: Callable[[str], None] | None = None,
+) -> None:
+    """Waits for the Preview backend to answer on its API origin and route usage traffic (ADR 0184).
+
+    The host web container is not consulted: the Preview browser is the Vercel environment, verified at its own origin.
+    """
+    from sandbox.deployments._usage_canary import UsageIngressError, verify_public_usage
+
+    origin = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+    auth = (username, password)
+    deadline = time.monotonic() + timeout
+    last_error = "no response"
+    while time.monotonic() < deadline:
+        try:
+            backend = httpx.get(f"{origin}/health", auth=auth, timeout=10, follow_redirects=False)
+            backend.raise_for_status()
+            verify_public_usage(origin, auth, timeout=15)
+            if log_cb:
+                log_cb(f"   ✓ Preview backend health and /api/t3-usage/* routing verified at {origin}")
+            return
+        except (httpx.HTTPError, ValueError, RuntimeError, UsageIngressError) as exc:
+            last_error = str(exc)
+            time.sleep(3)
+    raise RuntimeError(f"Preview backend did not become healthy at {origin}: {last_error}")

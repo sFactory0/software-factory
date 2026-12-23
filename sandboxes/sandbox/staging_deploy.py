@@ -1,14 +1,14 @@
-"""Deploy, verify, and tear down the isolated Staging Factory stack (ADR 0184)."""
+"""Deploy, verify, and tear down the isolated Staging Factory stack (ADR 0184), and run its Deploy Preview Factory job (ADR 0212)."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 import re
 import shlex
 import subprocess
 import tempfile
-import time
 from typing import Any, Callable, Literal
 import uuid
 
@@ -21,6 +21,7 @@ from sandbox._dashboard_env import (
     DEFAULT_STAGING_APP_SLUG,
     DEFAULT_STAGING_BACKEND_CONTAINER,
     DEFAULT_STAGING_COMPOSE_PROJECT,
+    DEFAULT_STAGING_CONTAINER,
     DEFAULT_STAGING_REMOTE_DIR,
     DEFAULT_STAGING_SUBDOMAIN,
     STAGING_TARGET,
@@ -40,6 +41,17 @@ from sandbox.infra_deploy import (
     check_ssh_connection,
     resolve_vps_ssh_config,
 )
+from sandbox.preview_release import (
+    PROJECT_KEY,
+    PreviewPlatform,
+    HostPreviewPlatform,
+    PreviewState,
+    failed_deployment_state,
+    preview_checkpoint,
+    preview_domain,
+    retire_preview_web,
+    verify_preview_backend,
+)
 from sandbox.resources_deploy import redact_deploy_log_line
 from sandbox.dashboard_stack_deploy import (
     deploy_vps_nextjs_stack,
@@ -47,43 +59,9 @@ from sandbox.dashboard_stack_deploy import (
     sync_dashboard_to_vps,
 )
 
-
-def verify_staging_public(
-    base_domain: str,
-    username: str,
-    password: str,
-    *,
-    timeout: int = 120,
-    log_cb: Callable[[str], None] | None = None,
-) -> None:
-    """Waits for the public Staging Factory to report its role and route usage traffic to its backend."""
-    import httpx
-
-    from sandbox.deployments._usage_canary import UsageIngressError, verify_public_usage
-
-    origin = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
-    auth = (username, password)
-    deadline = time.monotonic() + timeout
-    last_error = "no response"
-    while time.monotonic() < deadline:
-        try:
-            health = httpx.get(f"{origin}/api/health", timeout=10, follow_redirects=False)
-            health.raise_for_status()
-            payload = health.json()
-            if payload.get("instance_role") != "staging":
-                raise RuntimeError(
-                    f"Staging health reported instance_role={payload.get('instance_role')!r}."
-                )
-            backend = httpx.get(f"{origin}/health", auth=auth, timeout=10, follow_redirects=False)
-            backend.raise_for_status()
-            verify_public_usage(origin, auth, timeout=15)
-            if log_cb:
-                log_cb(f"   ✓ Staging health and /api/t3-usage/* routing verified at {origin}")
-            return
-        except (httpx.HTTPError, ValueError, RuntimeError, UsageIngressError) as exc:
-            last_error = str(exc)
-            time.sleep(3)
-    raise RuntimeError(f"Staging Factory did not become healthy at {origin}: {last_error}")
+# The only service the Preview backend deploy starts. Scoping the compose up to it means the backend step never
+# removes or recreates factory-staging-web, which stays up until its Vercel alias is verified (ADR 0212, decision 7).
+DEFAULT_STAGING_BACKEND_SERVICE = "factory-staging-backend"
 
 
 def deploy_staging(
@@ -97,7 +75,7 @@ def deploy_staging(
     stream: bool = True,
     log_cb: Callable[[str], None] | None = None,
 ) -> int:
-    """Deploys an isolated Staging Factory to /opt/factory-staging at staging.<APPS_BASE_DOMAIN>."""
+    """Deploys the Preview backend to /opt/factory-staging at staging.<APPS_BASE_DOMAIN>; the web container is retired."""
 
     def _wire_staging(
         target_cfg: VpsSshConfig,
@@ -124,7 +102,7 @@ def deploy_staging(
         return (ok, f"Staging Factory live at https://{fqdn} ({msg})" if ok else msg)
 
     def _verify(resolved_base: str, creds: dict[str, str]) -> None:
-        verify_staging_public(
+        verify_preview_backend(
             resolved_base,
             creds["WEB_UI_USERNAME"],
             creds["WEB_UI_PASSWORD"],
@@ -144,6 +122,7 @@ def deploy_staging(
         dashboard_commit=dashboard_commit,
         local_build=local_build,
         ensure_images_fn=ensure_images_fn,
+        services=(DEFAULT_STAGING_BACKEND_SERVICE,),
         after_wire_fn=_verify,
         stream=stream,
         log_cb=log_cb,
@@ -217,13 +196,13 @@ def teardown_staging(
     return 0
 
 
-# --- Deployment Backend job kind `staging` (ADR 0212) -------------------------------------------------------------
+# --- Deployment Backend job kind `staging`: Deploy Preview Factory (ADR 0212, #765) ---------------------------------
 
 StagingDeployStatus = Literal["queued", "cloning", "building", "waiting", "deploying", "ready", "failed"]
 
 
 class StagingDeployRecord(BaseModel):
-    """Durable state record for a Deployment-Backend-triggered Staging Factory deploy."""
+    """Durable state record for a Deployment-Backend-triggered Preview Factory deploy."""
 
     deploy_id: str
     status: StagingDeployStatus = "queued"
@@ -237,6 +216,7 @@ class StagingDeployRecord(BaseModel):
     recovery_required: bool = False
     recovery_command: str | None = None
     waiting_checkpoint: WaitingCheckpoint | None = None
+    preview: PreviewState | None = None
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 
@@ -248,23 +228,21 @@ class StagingDeployStatusResponse(BaseModel):
 
 
 def read_staging_health(base_domain: str, *, timeout: float = 15.0) -> dict[str, Any]:
-    """The public /api/health of the Staging Factory. Raises when it cannot be read."""
-    response = httpx.get(
-        f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}/api/health", timeout=timeout, follow_redirects=False,
-    )
+    """The public /api/health of the Preview Factory, served by Vercel. Raises when it cannot be read."""
+    response = httpx.get(f"{preview_domain(base_domain)}/api/health", timeout=timeout, follow_redirects=False)
     response.raise_for_status()
     payload = response.json()
     return payload if isinstance(payload, dict) else {}
 
 
 def staging_revision(base_domain: str) -> str:
-    """The commit the Staging Factory reports, after confirming its role. Empty when it reports none."""
+    """The commit the Preview Factory reports, after confirming its role. Empty when it reports none."""
     try:
         payload = read_staging_health(base_domain)
     except (httpx.HTTPError, ValueError) as exc:
-        raise RuntimeError(f"Staging Factory health could not be read: {exc}") from exc
+        raise RuntimeError(f"Preview Factory health could not be read: {exc}") from exc
     if payload.get("instance_role") != "staging":
-        raise RuntimeError(f"Staging health reported instance_role={payload.get('instance_role')!r}.")
+        raise RuntimeError(f"Preview health reported instance_role={payload.get('instance_role')!r}.")
     revision = payload.get("dashboard_commit")
     return revision if isinstance(revision, str) else ""
 
@@ -280,14 +258,23 @@ def execute_staging_deploy(
     deploy_fn: Callable[..., int] = deploy_staging,
     revision_fn: Callable[[str], str] = staging_revision,
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
+    preview_fn: Callable[[Mapping[str, str], str], PreviewPlatform] = HostPreviewPlatform,
+    retire_fn: Callable[[VpsSshConfig], None] = retire_preview_web,
 ) -> StagingDeployRecord:
-    """Runs one queued Staging Factory job through `deploy_staging()`, the path `infra dashboard --staging` uses."""
+    """Runs one queued Deploy Preview Factory job in saved steps: backend, Vercel release, alias, then web retirement.
+
+    Each completed step is saved on the record before the next one starts. A Vercel wait is a durable checkpoint
+    advanced only by an explicit Refresh (ADR 0200). A failure stops the job, keeps the checkpoint, and leaves the
+    web container running. A completed step is never submitted again.
+    """
     jobs = store.jobs("staging")
     if not jobs.claim(deploy_id, uuid.uuid4().hex):
         return jobs.get(deploy_id)
     record = jobs.get(deploy_id)
     secret_values: list[str] = []
     pre_resolution: dict[str, Any] | None = None
+    raw_preview = getattr(record, "preview", None)
+    state = raw_preview if isinstance(raw_preview, PreviewState) else PreviewState.model_validate(raw_preview or {})
 
     def update(**fields: Any) -> StagingDeployRecord:
         nonlocal record
@@ -297,6 +284,15 @@ def execute_staging_deploy(
     def log(message: str) -> None:
         update(append_logs=[redact_deploy_log_line(message, secret_values)])
 
+    def save(**changes: Any) -> None:
+        nonlocal state
+        state = state.model_copy(update=changes)
+        update(preview=state.model_dump())
+
+    def wait_for(provider_state: str) -> WaitingForProvider:
+        checkpoint = preview_checkpoint(commit=record.commit, state=state, provider_state=provider_state)
+        return WaitingForProvider(checkpoint, provider_state)
+
     try:
         from sandbox.release_channel import official_release_mode
 
@@ -304,7 +300,7 @@ def execute_staging_deploy(
         secret_values = [v for v in values.values() if isinstance(v, str) and len(v) >= 8]
         required = (
             "WEB_UI_USERNAME", "WEB_UI_PASSWORD", host_ssh.HOST, host_ssh.PRIVATE_KEY,
-            "APPS_BASE_DOMAIN",
+            "APPS_BASE_DOMAIN", PROJECT_KEY,
         )
         if not official_release_mode(values):
             required = ("GH_TOKEN", "GH_ORG_NAME", *required)
@@ -313,21 +309,26 @@ def execute_staging_deploy(
             raise ValueError("Missing required deployment settings: " + ", ".join(missing))
 
         validate_commit(record.commit)
+        refreshing_deployment = False
         raw_checkpoint = getattr(record, "waiting_checkpoint", None)
         if raw_checkpoint is not None:
             checkpoint = WaitingCheckpoint.model_validate(raw_checkpoint)
             if checkpoint.refresh_requested_at:
-                if checkpoint.wait_kind != "build" or not checkpoint.plan:
-                    raise RuntimeError("Staging Factory supports only a saved build waiting checkpoint.")
-                update(status="building", current_label="Refreshing build status")
-                pre_resolution = prepare_deployment_artifacts(
-                    checkpoint.plan, kind="staging", stack=checkpoint.stack or "dashboard",
-                    gh_token=values["GH_TOKEN"], env=values, log=log, checkpoint=checkpoint,
-                )
-                update(waiting_checkpoint=None)
-                log("Using artifacts verified by the explicit Refresh build status action.")
+                if checkpoint.wait_kind == "build" and checkpoint.plan:
+                    update(status="building", current_label="Refreshing build status")
+                    pre_resolution = prepare_deployment_artifacts(
+                        checkpoint.plan, kind="staging", stack=checkpoint.stack or "dashboard",
+                        gh_token=values["GH_TOKEN"], env=values, log=log, checkpoint=checkpoint,
+                    )
+                    update(waiting_checkpoint=None)
+                    log("Using artifacts verified by the explicit Refresh build status action.")
+                elif checkpoint.wait_kind == "deployment":
+                    refreshing_deployment = True
+                    update(waiting_checkpoint=None)
+                else:
+                    raise RuntimeError("Deploy Preview Factory supports only a saved build or deployment checkpoint.")
         domain = resolve_apps_base_domain(values["APPS_BASE_DOMAIN"], dotenv=values)
-        target_url = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{domain}"
+        target_url = preview_domain(domain)
         update(status="cloning", target_url=target_url, current_label=f"Checking out {record.commit_short}")
 
         with tempfile.TemporaryDirectory(prefix="staging-deploy-") as tmp_dir:
@@ -352,6 +353,7 @@ def execute_staging_deploy(
             docker_ok, docker_msg = docker_check_fn(vps_config)
             if not docker_ok:
                 raise RuntimeError(docker_msg)
+            platform = preview_fn(values, domain)
 
             def _ensure_images(stack: str, target_sha: str | None = None, **kwargs) -> dict[str, str]:
                 if pre_resolution is not None:
@@ -365,33 +367,87 @@ def execute_staging_deploy(
                 )
                 return dict(resolution["image_vars"])
 
-            update(status="deploying", current_label=f"Deploying Staging Factory ({record.commit_short})")
-            code = deploy_fn(
-                vps_config,
-                factory_root=source,
-                dotenv=values,
-                dashboard_commit=record.commit,
-                ensure_images_fn=_ensure_images,
-                stream=False,
-                log_cb=log,
-            )
-            if code != 0:
-                raise RuntimeError(f"Staging Factory deploy failed with exit code {code}.")
+            # Step 1: the Preview backend. Its role and data directory come from the staging .env, never a default.
+            if not state.backend_verified:
+                update(status="deploying", current_label=f"Deploying Preview backend ({record.commit_short})")
+                code = deploy_fn(
+                    vps_config,
+                    factory_root=source,
+                    dotenv=values,
+                    dashboard_commit=record.commit,
+                    ensure_images_fn=_ensure_images,
+                    stream=False,
+                    log_cb=log,
+                )
+                if code != 0:
+                    raise RuntimeError(f"Preview backend deploy failed with exit code {code}.")
+                save(backend_verified=True)
+                log(f"✓ Preview backend deployed and verified ({record.commit_short}).")
 
-            live = revision_fn(domain)
-            if live != record.commit:
-                raise RuntimeError(f"Staging Factory reports {live or 'no commit'}; expected {record.commit}.")
-            log(f"✅ Staging Factory live at {target_url} ({record.commit_short}).")
-            return update(status="ready", target_url=target_url, current_label=f"Live at {target_url}",
+            # Step 2: the Vercel Preview release. Its role and commit writes precede the upload, and it is submitted once.
+            if state.deployment_id is None:
+                update(status="deploying", current_label=f"Releasing Vercel Preview ({record.commit_short})")
+                release = platform.release(record.commit)
+                save(deployment_id=release.deployment_id, deployment_url=release.url,
+                     deployment_state=release.state or "QUEUED")
+                log(f"Vercel Preview deployment {release.deployment_id} submitted for {record.commit_short}.")
+                raise wait_for(f"Waiting for the Vercel Preview build ({state.deployment_state}) — Refresh deployment status")
+            if not state.release_ready:
+                if not refreshing_deployment:
+                    raise wait_for("Waiting for the Vercel Preview build — Refresh deployment status")
+                deployment_state = platform.deployment_state(state.deployment_id or "")
+                save(deployment_state=deployment_state, release_ready=deployment_state == "READY")
+                if failed_deployment_state(deployment_state):
+                    raise RuntimeError(
+                        f"Vercel Preview deployment {state.deployment_id} ended {deployment_state}; no alias was set."
+                    )
+                if not state.release_ready:
+                    raise wait_for(f"Waiting for the Vercel Preview build ({deployment_state}) — Refresh deployment status")
+                log(f"✓ Vercel Preview deployment {state.deployment_id} is READY.")
+
+            # Step 3: alias preview.<APPS_BASE_DOMAIN> to the ready deployment. Any outcome but `aliased` stops the job.
+            if state.alias is None:
+                if not state.deployment_url:
+                    raise RuntimeError("Vercel did not report the Preview deployment URL; no alias was set.")
+                result = platform.alias(state.deployment_url)
+                save(alias=result.as_record())
+                if result.state != "aliased":
+                    raise RuntimeError(
+                        f"Vercel alias {result.alias} is {result.state}: {result.detail or 'no detail'}. "
+                        f"{DEFAULT_STAGING_CONTAINER} is kept; check the alias on Vercel before redeploying."
+                    )
+                log(f"✓ Vercel alias {result.alias} set.")
+                raise wait_for(f"Alias set — Refresh deployment status to verify {target_url} and retire {DEFAULT_STAGING_CONTAINER}")
+
+            # Step 4: after an explicit Refresh, the Preview origin must serve the pinned commit before the web container goes.
+            if not state.verified:
+                if not refreshing_deployment:
+                    raise wait_for(f"Alias set — Refresh deployment status to verify {target_url}")
+                try:
+                    live = revision_fn(domain)
+                    reason = ""
+                except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+                    live, reason = "", str(exc)
+                if live != record.commit:
+                    detail = reason or f"{target_url} reports {live or 'no commit'}"
+                    raise wait_for(f"{detail}; expected {record.commit_short}. Refresh deployment status again.")
+                save(verified=True)
+                log(f"✓ {target_url} serves {record.commit_short}.")
+            # Step 5: only a verified alias retires the web container, so the Preview never loses its surface early.
+            if not state.web_retired:
+                retire_fn(vps_config)
+                save(web_retired=True)
+                log(f"✓ Retired {DEFAULT_STAGING_CONTAINER}; Preview is served by Vercel.")
+            return update(status="ready", target_url=target_url, current_label=f"Preview live at {target_url}",
                           waiting_checkpoint=None, error=None)
     except WaitingForProvider as waiting:
         cp = waiting.checkpoint
         log(waiting.message)
-        return update(
-            status="waiting",
-            current_label=f"Waiting for GitHub image build ({cp.commit[:7]}) — Refresh build status",
-            waiting_checkpoint=cp, error=None,
+        label = (
+            f"Waiting for GitHub image build ({cp.commit[:7]}) — Refresh build status"
+            if cp.wait_kind == "build" else waiting.message
         )
+        return update(status="waiting", current_label=label, waiting_checkpoint=cp, error=None)
     except ProviderWaitFailed as failed:
         log(str(failed))
         return update(

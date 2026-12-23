@@ -54,3 +54,14 @@ def require_data_dir(environ: Mapping[str, str] | None = None) -> Path:
 def require_instance_identity(environ: Mapping[str, str] | None = None) -> tuple[str, Path]:
     """Both declared values, checked together, so a server refuses to start unless each is explicit."""
     return require_instance_role(environ), require_data_dir(environ)
+
+
+def require_preview_identity(environ: Mapping[str, str]) -> None:
+    """Refuse to write a Preview Factory .env unless it declares the Preview role and its own data directory (ADR 0212)."""
+    role, data_dir = require_instance_identity(environ)
+    if role != "staging":
+        raise RuntimeError(f"Refusing to deploy the Preview Factory: FACTORY_INSTANCE_ROLE must be 'staging'; got {role!r}.")
+    if str(data_dir) != PREVIEW_DATA_DIR:
+        raise RuntimeError(
+            f"Refusing to deploy the Preview Factory: FACTORY_DATA_DIR must be {PREVIEW_DATA_DIR}; got {str(data_dir)!r}."
+        )
