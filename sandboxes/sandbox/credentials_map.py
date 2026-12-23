@@ -103,16 +103,20 @@ CREDENTIALS: tuple[Credential, ...] = (
         names=("WEB_UI_USERNAME",),
         purpose="Shared Basic-auth user for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
         "Resources Dashboard.",
-        location="Factory-root `.env`; `/opt/*/.env` on the Factory Host.",
-        holders="Factory Host only. Never a Development Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
+        location="Factory-root `.env`; `/opt/*/.env` on the Factory Host; the Vercel dashboard project's Production "
+        "and Preview targets. The Preview target has its own user, kept in `/opt/factory-preview/web-ui.env` (mode 600).",
+        holders="Factory Host and the Vercel dashboard project (Production and Preview targets). Never a Development "
+        "Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
     ),
     Credential(
         group=GROUPS[1],
         names=("WEB_UI_PASSWORD",),
         purpose="Shared Basic-auth password for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
         "Resources Dashboard.",
-        location="Factory-root `.env`; `/opt/*/.env` on the Factory Host.",
-        holders="Factory Host only. Never a Development Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
+        location="Factory-root `.env`; `/opt/*/.env` on the Factory Host; the Vercel dashboard project's Production "
+        "and Preview targets (encrypted). The Preview target has its own password, kept in `/opt/factory-preview/web-ui.env` (mode 600).",
+        holders="Factory Host and the Vercel dashboard project (Production and Preview targets). Never a Development "
+        "Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
     ),
     Credential(
         group=GROUPS[1],

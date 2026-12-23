@@ -15,6 +15,7 @@ from sandbox.host_api import (
     grant_secret,
     mint_grant,
     render_host_api_route,
+    render_preview_api_route,
     resolve_host_api_origin,
     verify_grant,
 )
@@ -53,6 +54,18 @@ def test_caddy_route_serves_both_backends_from_one_origin():
     assert "reverse_proxy deployment-backend-api:8000" in content
     assert "reverse_proxy factory-backend:8000" in content
     assert "flush_interval -1" in content
+
+
+def test_preview_api_route_serves_api_paths_without_a_basic_gate():
+    content = render_preview_api_route("apps.example.com")
+    assert "host preview-api.apps.example.com" in content
+    assert "path /api/* /launch* /snapshot* /health" in content
+    assert "reverse_proxy factory-staging-backend:8000" in content
+    assert "flush_interval -1" in content
+    assert 'respond "Not Found" 404' in content
+    assert "basicauth" not in content.lower()
+    with pytest.raises(ValueError):
+        render_preview_api_route("not a domain")
 
 
 def test_only_bulk_and_stream_routes_are_grantable():

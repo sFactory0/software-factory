@@ -25,6 +25,7 @@ from sandbox.dashboard_deploy import (
 )
 from sandbox._dashboard_env import sync_backend_sources_to_vps
 from sandbox.caddy_wildcard import render_dashboard_split_route
+from sandbox.host_api import render_preview_api_route
 from sandbox.infra_deploy import VpsSshConfig
 from sandbox.main import main as sandbox_main
 
@@ -177,6 +178,12 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertNotIn("FACTORY_ENABLE_TESTING_WORKER", written_env)
         self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-staging-backend:8000", written_env)
         self.assertIn("MODAL_SANDBOX_ENDPOINT_URL=https://staging.apps.example.com", written_env)
+        # Browsers and Agent Session login links reach the Preview backend from its Vercel alias (ADR 0184).
+        self.assertIn(
+            "FACTORY_DASHBOARD_ORIGINS=https://staging.apps.example.com,https://sf-factory-preview.vercel.app",
+            written_env,
+        )
+        self.assertIn("FACTORY_PUBLIC_URL=https://sf-factory-preview.vercel.app", written_env)
         self.assertIn("T3_HOST_STATE_DIR=/opt/factory-staging/.t3-host", written_env)
         self.assertIn("WEB_UI_USERNAME=staging-user", written_env)
         self.assertIn("WEB_UI_PASSWORD=staging-secret", written_env)
@@ -190,7 +197,7 @@ class TestDashboardDeploy(unittest.TestCase):
             "staging.apps.example.com",
             "http://factory-staging-backend:8000",
             "factory-staging-web:3000",
-        ))
+        ) + "\n" + render_preview_api_route("apps.example.com"))
         self.assertFalse(route_kwargs["bootstrap_wildcard"])
         mock_verify.assert_called_once()
         mock_cleanup.assert_not_called()
