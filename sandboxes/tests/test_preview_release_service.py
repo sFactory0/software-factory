@@ -351,26 +351,77 @@ def test_the_release_state_and_alias_steps_all_use_one_origin(entry):
 # --- Web retirement: one targeted remove, then a check that it is gone -------------------------------------
 
 
+def _route_writer(monkeypatch, events: list, *, ok=True):
+    """Records each staging route write instead of reaching the Factory Host's Caddy."""
+    routes: list = []
+
+    def fake_route(_cfg, slug, fqdn, upstream, **kwargs):
+        events.append("route")
+        routes.append({"slug": slug, "fqdn": fqdn, "upstream": upstream, **kwargs})
+        return ok, "Configured" if ok else "Caddy reload failed"
+
+    monkeypatch.setattr(preview_release, "ensure_app_caddy_route", fake_route)
+    return routes
+
+
 def test_the_retirement_removes_only_the_preview_web_container(monkeypatch):
     commands: list = []
+    events: list = []
+    routes = _route_writer(monkeypatch, events)
 
     def fake_run(cmd, **_kwargs):
         commands.append(" ".join(cmd))
+        events.append("docker")
         return SimpleNamespace(returncode=0, stdout="PREVIEW_WEB_RETIRED\n", stderr="")
 
     monkeypatch.setattr(preview_release.subprocess, "run", fake_run)
     cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
-    preview_release.retire_preview_web(cfg)
+    preview_release.retire_preview_web(cfg, "apps.example.com")
     assert len(commands) == 1
     assert "docker rm -f factory-staging-web" in commands[0]
     assert "factory-staging-backend" not in commands[0]
+    # The browser redirect is in place before the container it used to reach is removed (issue #774).
+    assert events == ["route", "docker"]
+    assert routes[0]["fqdn"] == "staging.apps.example.com"
+    assert routes[0]["upstream"] == "http://factory-staging-backend:8000"
+    assert routes[0]["bootstrap_wildcard"] is False
+
+
+def test_the_retirement_route_redirects_browser_pages_and_keeps_the_backend_paths(monkeypatch):
+    events: list = []
+    routes = _route_writer(monkeypatch, events)
+    monkeypatch.setattr(
+        preview_release.subprocess, "run",
+        lambda *_a, **_k: SimpleNamespace(returncode=0, stdout="PREVIEW_WEB_RETIRED\n", stderr=""),
+    )
+    cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
+    preview_release.retire_preview_web(cfg, "apps.example.com")
+
+    content = routes[0]["route_content"]
+    assert "path /api/* /launch /snapshot /health\n" in content
+    assert "redir https://preview.apps.example.com{uri} 302" in content
+    assert "factory-staging-web" not in content
+
+
+def test_a_failed_route_switch_keeps_the_web_container(monkeypatch):
+    events: list = []
+    _route_writer(monkeypatch, events, ok=False)
+    monkeypatch.setattr(
+        preview_release.subprocess, "run",
+        lambda *_a, **_k: SimpleNamespace(returncode=0, stdout="PREVIEW_WEB_RETIRED\n", stderr=""),
+    )
+    cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
+    with pytest.raises(RuntimeError, match="Could not redirect browser pages on staging.apps.example.com"):
+        preview_release.retire_preview_web(cfg, "apps.example.com")
+    assert events == ["route"]
 
 
 def test_a_retirement_that_leaves_the_container_is_an_error(monkeypatch):
+    _route_writer(monkeypatch, [])
     monkeypatch.setattr(
         preview_release.subprocess, "run",
         lambda *_a, **_k: SimpleNamespace(returncode=1, stdout="WEB_STILL_PRESENT\n", stderr=""),
     )
     cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
     with pytest.raises(RuntimeError, match="Could not retire factory-staging-web"):
-        preview_release.retire_preview_web(cfg)
+        preview_release.retire_preview_web(cfg, "apps.example.com")
