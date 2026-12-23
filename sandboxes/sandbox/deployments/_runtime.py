@@ -281,10 +281,10 @@ class DeploymentRuntime:
         with tempfile.TemporaryDirectory(prefix="factory-stop-") as tmp:
             cfg = self._vps_config(Path(tmp) / "vps-key")
             script = (
-                f"if [ -f {shlex.quote(cfg.remote_dir + '/docker-compose.prod.yml')} ]; then "
+                f"if [ -f {shlex.quote(cfg.remote_dir + '/docker-compose.stack.yml')} ]; then "
                 f"cd {shlex.quote(cfg.remote_dir)} && "
                 f"docker compose -p {shlex.quote(DASHBOARD_TARGET.compose_project)} "
-                "-f docker-compose.prod.yml stop factory-backend; "
+                "-f docker-compose.stack.yml stop factory-backend; "
                 "fi"
             )
             res = self._run_ssh(cfg, script, timeout=60)
@@ -296,7 +296,7 @@ class DeploymentRuntime:
             "sandboxes/sandbox/server.py",
             "sandboxes/sandbox/_host_routes.py",
             "sandboxes/Dockerfile",
-            "dashboard/docker-compose.prod.yml",
+            "dashboard/docker-compose.stack.yml",
         )
         missing = [rel for rel in required if not (root / rel).is_file()]
         if missing:
@@ -378,7 +378,7 @@ class DeploymentRuntime:
             gh_user = registry_env.get("GHCR_USERNAME") or "x-access-token"
             pull_up = (
                 f"cd {shlex.quote(cfg.remote_dir)} && "
-                "docker compose -p sandbox-dashboard -f docker-compose.prod.yml "
+                "docker compose -p sandbox-dashboard -f docker-compose.stack.yml "
                 "up -d --no-deps --remove-orphans factory-backend"
             )
             login_prefix = (

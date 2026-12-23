@@ -25,6 +25,7 @@ from sandbox.apps import (
 from sandbox.deployments._admission import start_background
 from sandbox.drive_backup import start_drive_backup_worker
 from sandbox.quotas import execute_refresh, set_refresh_dispatcher, start_quota_scheduler
+from sandbox.factory_instance import require_instance_identity, require_instance_role
 from sandbox.web import create_app
 from sandbox.t3_connect import start_worker as start_t3_connect_worker
 from sandbox.device_signins import start_worker as start_device_signins_worker
@@ -43,9 +44,8 @@ def seed_modal_environment_from_tokens() -> None:
 
 
 def background_workers_enabled() -> bool:
-    """Host-wide reconcilers run in the Live Factory; a Staging Factory must opt in explicitly."""
-    role = (os.environ.get("FACTORY_INSTANCE_ROLE") or "live").strip().lower()
-    if role != "staging":
+    """Host-wide reconcilers run in the Production Factory; a Preview (staging) Factory must opt in explicitly."""
+    if require_instance_role() != "staging":
         return True
     return (os.environ.get("FACTORY_STAGING_BACKGROUND_WORKERS") or "").strip().lower() in {
         "1",
@@ -69,6 +69,7 @@ def _dispatch_quota_refresh(run: Any):
 
 def configure_host_backend(*, db_path: Path | str | None = None) -> FactoryStateStore:
     """Initializes local WAL SQLite state, Modal credentials, and in-process workers."""
+    require_instance_identity()
     os.environ["FACTORY_BACKEND_LOCAL"] = "1"
     os.environ["FACTORY_MAINTENANCE_TRACKING"] = "1"
 
@@ -119,6 +120,7 @@ def main() -> None:
 
     host = os.environ.get("FACTORY_BACKEND_HOST", "0.0.0.0")
     port = int(os.environ.get("FACTORY_BACKEND_PORT", "8000"))
+    require_instance_identity()
     # Single worker process is required to serialize SQLite WAL and local maintenance tickets.
     uvicorn.run("sandbox.server:app", host=host, port=port, workers=1)
 

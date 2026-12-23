@@ -32,7 +32,7 @@ def test_explicit_checkout_cannot_fall_back_to_installed_dashboard(tmp_path):
     source = tmp_path / "dashboard"
     source.mkdir()
     (source / "deploy.sh").touch()
-    (source / "docker-compose.prod.yml").touch()
+    (source / "docker-compose.stack.yml").touch()
     assert find_dashboard_source_dir(tmp_path) == source
 
 
@@ -243,7 +243,7 @@ def test_deploy_backend_and_stop_backend_preserve_data_and_use_ghcr_sha(tmp_path
     checkout_dir = tmp_path / "release"
     (checkout_dir / "dashboard").mkdir(parents=True)
     (checkout_dir / "dashboard" / "deploy.sh").touch()
-    (checkout_dir / "dashboard" / "docker-compose.prod.yml").touch()
+    (checkout_dir / "dashboard" / "docker-compose.stack.yml").touch()
 
     runtime = object.__new__(DeploymentRuntime)
     runtime.domain = "apps.example.com"
@@ -291,7 +291,7 @@ def test_deploy_backend_restores_previous_config_snapshot_and_verifies_commit(tm
     checkout_dir = tmp_path / "release"
     (checkout_dir / "dashboard").mkdir(parents=True)
     (checkout_dir / "dashboard" / "deploy.sh").touch()
-    (checkout_dir / "dashboard" / "docker-compose.prod.yml").touch()
+    (checkout_dir / "dashboard" / "docker-compose.stack.yml").touch()
 
     prev_values = {
         "GH_TOKEN": "ghp_old",

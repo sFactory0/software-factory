@@ -37,7 +37,7 @@ class TestDashboardDeploy(unittest.TestCase):
             source = self.tmp_path / name
             source.mkdir()
             (source / "deploy.sh").touch()
-            (source / "docker-compose.prod.yml").touch()
+            (source / "docker-compose.stack.yml").touch()
         self.key_file = self.tmp_path / "vps_key"
         self.key_file.write_text("dummy", encoding="utf-8")
         self.key_file.chmod(0o600)
@@ -53,7 +53,7 @@ class TestDashboardDeploy(unittest.TestCase):
     def test_find_source_dirs_and_env_builder(self):
         dash_dir = find_dashboard_source_dir()
         self.assertTrue((dash_dir / "deploy.sh").is_file())
-        self.assertTrue((dash_dir / "docker-compose.prod.yml").is_file())
+        self.assertTrue((dash_dir / "docker-compose.stack.yml").is_file())
 
         env_vars = build_dashboard_remote_env(
             control_plane_url="https://ws.modal.run",
@@ -167,7 +167,10 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertIn("DASHBOARD_COMPOSE_PROJECT=factory-staging", written_env)
         self.assertIn("FACTORY_BACKEND_CONTAINER_NAME=factory-staging-backend", written_env)
         self.assertIn("FACTORY_INSTANCE_ROLE=staging", written_env)
-        self.assertIn("FACTORY_COMPOSE_FILE=docker-compose.staging.yml", written_env)
+        self.assertIn("FACTORY_COMPOSE_FILE=docker-compose.stack.yml", written_env)
+        # The Preview Factory names its own data directory and its profile in the shared stack file (issue #765).
+        self.assertIn("FACTORY_DATA_DIR=/opt/factory-preview/.data", written_env)
+        self.assertIn("COMPOSE_PROFILES=staging", written_env)
         self.assertNotIn("FACTORY_ENABLE_TESTING_WORKER", written_env)
         self.assertIn("SANDBOX_CONTROL_PLANE_URL=http://factory-staging-backend:8000", written_env)
         self.assertIn("MODAL_SANDBOX_ENDPOINT_URL=https://staging.apps.example.com", written_env)
@@ -232,7 +235,7 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertEqual(teardown_staging(self.vps_config, stream=False), 0)
         script = mock_run.call_args.args[0][-1]
         self.assertIn("/opt/factory-staging", script)
-        self.assertIn("docker-compose.staging.yml", script)
+        self.assertIn("docker-compose.stack.yml", script)
         self.assertIn("label=software-factory.instance=staging", script)
         self.assertNotIn("rm -rf", script)
 
@@ -315,6 +318,10 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertNotIn("MODAL_SANDBOX_ENDPOINT_URL=https://apps.example.com", written_env)
         self.assertIn("FACTORY_DASHBOARD_VERCEL_PROJECT_ID=prj-dashboard", written_env)
         self.assertIn("FACTORY_DEPLOYER_VERCEL_PROJECT_ID=prj-deployer", written_env)
+        # The Production Factory keeps its current data directory until the operator cutover (issue #765).
+        self.assertIn("FACTORY_INSTANCE_ROLE=live", written_env)
+        self.assertIn("FACTORY_DATA_DIR=/opt/sandbox-dashboard/.data", written_env)
+        self.assertIn("COMPOSE_PROFILES=live", written_env)
         self.assertNotIn("FACTORY_AUTOMATION_HOST_STATE_DIR", written_env)
         self.assertIn(f"FACTORY_BACKEND_IMAGE=ghcr.io/youngmahesh/software-factory-factory-backend:sha-{'a' * 40}", written_env)
         self.assertIn(f"NEXT_PUBLIC_DASHBOARD_COMMIT={'a' * 40}", written_env)

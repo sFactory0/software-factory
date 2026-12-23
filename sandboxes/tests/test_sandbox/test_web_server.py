@@ -178,6 +178,9 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
             **AUTH_ENV,
             "MODAL_TOKENS": modal_tokens,
             "FACTORY_STATE_DB_PATH": str(self.store.db_path),
+            # A Factory Host stack declares its role and data directory explicitly (issue #765).
+            "FACTORY_INSTANCE_ROLE": "live",
+            "FACTORY_DATA_DIR": str(self.store.db_path.parent),
         }
         with patch.dict("os.environ", env, clear=True):
             seed_modal_environment_from_tokens()
@@ -213,7 +216,12 @@ class TestFactoryHostServerAndRoutes(unittest.TestCase):
 
     def test_lifespan_runs_the_quota_timer_with_the_shared_dispatcher_and_stops_it_on_shutdown(self):
         from sandbox.quotas import _routes as quotas_routes
-        env = {**AUTH_ENV, "FACTORY_STATE_DB_PATH": str(self.store.db_path)}
+        env = {
+            **AUTH_ENV,
+            "FACTORY_STATE_DB_PATH": str(self.store.db_path),
+            "FACTORY_INSTANCE_ROLE": "live",
+            "FACTORY_DATA_DIR": str(self.store.db_path.parent),
+        }
         with patch.dict("os.environ", env, clear=True), \
                 patch("sandbox.server.start_t3_connect_worker", return_value=MagicMock()) as connect, \
                 patch("sandbox.server.start_quota_scheduler") as start_timer:

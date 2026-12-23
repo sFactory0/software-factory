@@ -17,7 +17,7 @@ from sandbox.config import parse_env_file, resolve_factory_root
 
 DEFAULT_HOST_DIR = "/opt/sandbox-dashboard"
 DEFAULT_SERVICE = "factory-backend"
-DEFAULT_COMPOSE_FILE = "docker-compose.prod.yml"
+DEFAULT_COMPOSE_FILE = "docker-compose.stack.yml"
 
 
 def _iso(timestamp: float) -> str:

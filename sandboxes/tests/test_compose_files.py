@@ -12,6 +12,8 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+STACK = ROOT / "dashboard/docker-compose.stack.yml"
+BUILD = ROOT / "dashboard/docker-compose.build.yml"
 SKIPPED_DIRS = {"node_modules", ".git", ".venv", ".next"}
 PATTERNS = ("docker-compose*.yml", "docker-compose*.yaml", "compose.yml", "compose.yaml")
 
@@ -54,7 +56,7 @@ def test_the_strict_loader_rejects_a_repeated_key():
 
 def test_compose_files_are_found():
     names = {path.name for path in _compose_files()}
-    assert {"docker-compose.prod.yml", "docker-compose.build.yml"} <= names
+    assert {"docker-compose.stack.yml", "docker-compose.build.yml"} <= names
 
 
 @pytest.mark.parametrize("path", _compose_files(), ids=lambda path: str(path.relative_to(ROOT)))
@@ -63,31 +65,31 @@ def test_compose_file_has_no_repeated_keys(path: Path):
 
 
 def test_dashboard_stack_services_keep_their_own_health_checks():
-    services = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")["services"]
+    services = _load_strict(STACK)["services"]
 
-    assert set(services) == {"factory-backend"}
     assert services["factory-backend"]["healthcheck"]["test"][-1] == "http://127.0.0.1:8000/health"
-    assert "web" not in services
+    assert services["factory-staging-web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
     assert "automation-worker" not in services
     assert "testing-worker" not in services
-    # Staging and Installed Local Factory keep the dashboard web image and container.
-    staging = _load_strict(ROOT / "dashboard/docker-compose.staging.yml")["services"]
-    assert set(staging) == {"factory-staging-backend", "factory-staging-web"}
-    assert staging["factory-staging-web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
     local = _load_strict(ROOT / "installer/docker-compose.local.yml")["services"]
     assert "automation-worker" not in local
     assert "testing-worker" not in local
     assert local["web"]["healthcheck"]["test"][-1] == "http://127.0.0.1:3000/api/health"
 
 
+def test_the_three_retired_stack_files_are_gone_and_one_stack_file_replaces_them():
+    for name in ("docker-compose.prod.yml", "docker-compose.staging.yml", "docker-compose.staging.build.yml"):
+        assert not (ROOT / "dashboard" / name).exists()
+    assert STACK.is_file()
+    assert BUILD.is_file()
+
+
 def test_host_dashboard_fallback_compose_and_deploy_paths_are_retired():
     assert not (ROOT / "dashboard-deployer/docker-compose.prod.yml").exists()
     assert not (ROOT / "dashboard-deployer/docker-compose.build.yml").exists()
     assert not (ROOT / "dashboard-deployer/deploy.sh").exists()
-    prod = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")["services"]
-    assert "web" not in prod
-    build = _load_strict(ROOT / "dashboard/docker-compose.build.yml")["services"]
-    assert "web" not in build
+    assert "web" not in _load_strict(STACK)["services"]
+    assert "web" not in _load_strict(BUILD)["services"]
 
 
 def test_resource_plane_storage_keeps_raw_apis_off_the_hosted_app_network():
@@ -105,20 +107,52 @@ def test_resource_plane_storage_keeps_raw_apis_off_the_hosted_app_network():
     assert set(services["web"]["networks"]) == {"dbhost-network", "storage-network"}
 
 
-def test_staging_stack_uses_unique_service_names_and_a_private_network():
-    staging = _load_strict(ROOT / "dashboard/docker-compose.staging.yml")
-    services = staging["services"]
+def test_each_stack_service_declares_its_profile_role_and_data_directory_explicitly():
+    services = _load_strict(STACK)["services"]
 
-    # Docker adds service names as network aliases; reusing factory-backend would shadow the Live Factory.
-    assert set(services) == {"factory-staging-backend", "factory-staging-web"}
-    assert "factory-backend" not in services
+    for name, service in services.items():
+        (profile,) = service["profiles"]
+        assert service["environment"]["FACTORY_INSTANCE_ROLE"] == profile, name
+        if name.endswith("backend"):
+            # The container sees /app/.data; the host side is the declared FACTORY_DATA_DIR, never a fixed path.
+            assert service["environment"]["FACTORY_DATA_DIR"] == "/app/.data", name
+            assert any(
+                volume.startswith("${FACTORY_DATA_DIR:?") and volume.endswith(":/app/.data") for volume in service["volumes"]
+            ), name
+
+
+def test_the_two_stacks_never_share_a_service_key_and_the_live_key_is_unchanged():
+    services = _load_strict(STACK)["services"]
+    live = {name for name, service in services.items() if service["profiles"] == ["live"]}
+    staging = {name for name, service in services.items() if service["profiles"] == ["staging"]}
+
+    # Docker adds service names as network aliases on dbhost-network, so a shared key would shadow the other stack (ADR 0184).
+    assert live == {"factory-backend"}
+    assert staging == {"factory-staging-backend", "factory-staging-web"}
+    assert live.isdisjoint(staging)
+
+
+def test_the_build_overlay_builds_every_service_in_the_stack_file():
+    services = _load_strict(STACK)["services"]
+    build = _load_strict(BUILD)["services"]
+
+    assert set(build) == set(services)
+    assert all("build" in service for service in build.values())
+
+
+def test_staging_stack_uses_unique_service_names_and_a_private_network():
+    stack = _load_strict(STACK)
+    services = stack["services"]
+
     assert "sandbox-dashboard-web" not in services
-    assert staging["networks"]["private"]["name"] == "factory-staging-private"
-    assert staging["networks"]["dbhost-network"]["external"] is True
-    assert "factory-staging-web" in services["factory-staging-web"]["container_name"]
-    assert "factory-staging-backend" in services["factory-staging-backend"]["container_name"]
+    # Staging's project is factory-staging, so its private network is factory-staging-private.
+    private = stack["networks"]["private"]["name"]
+    assert private.replace("${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}", "factory-staging") == "factory-staging-private"
+    assert stack["networks"]["dbhost-network"]["external"] is True
     assert services["factory-staging-web"]["networks"] == ["dbhost-network", "private"]
     assert services["factory-staging-backend"]["networks"] == ["dbhost-network", "private"]
+    assert "factory-staging-web" in services["factory-staging-web"]["container_name"]
+    assert "factory-staging-backend" in services["factory-staging-backend"]["container_name"]
 
 
 def test_docs_worker_mounts_only_its_worker_the_shared_factory_state_for_vercel_credentials():
@@ -128,19 +162,11 @@ def test_docs_worker_mounts_only_its_worker_the_shared_factory_state_for_vercel_
 
     assert "FACTORY_STATE_DB_PATH" in docs["environment"]
     assert docs["environment"]["FACTORY_STATE_DB_PATH"] == "/factory-state/factory.db"
-    assert "../sandbox-dashboard/.data:/factory-state" in docs["volumes"]
+    # The docs worker reads the Production database from the explicit data directory, never a relative old path (issue #765).
+    assert any(
+        volume.startswith("${FACTORY_DATA_DIR:?") and volume.endswith(":/factory-state") for volume in docs["volumes"]
+    )
+    assert not any("sandbox-dashboard" in volume for volume in docs["volumes"])
     for name in ("dashboard-worker", "resources-worker", "staging-worker"):
         assert all("sandbox-dashboard" not in volume for volume in services[name]["volumes"])
         assert "FACTORY_STATE_DB_PATH" not in services[name]["environment"]
-
-
-def test_production_stack_keeps_internal_traffic_on_its_own_private_network():
-    prod = _load_strict(ROOT / "dashboard/docker-compose.prod.yml")
-    services = prod["services"]
-
-    assert prod["networks"]["private"]["name"] == "${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}-private"
-    assert set(services) == {"factory-backend"}
-    assert "private" in services["factory-backend"]["networks"]
-    assert "web" not in services
-    assert "automation-worker" not in services
-    assert "testing-worker" not in services

@@ -1,0 +1,105 @@
+# The Factory Host stack for both control-plane stacks (issue #765; ADR 0184).
+#
+# Compose cannot interpolate service keys, so each stack keeps its own literal keys and a profile selects them:
+#   COMPOSE_PROFILES=live     Production Factory at /opt/sandbox-dashboard:  factory-backend
+#   COMPOSE_PROFILES=staging  Preview Factory at /opt/factory-staging:       factory-staging-backend, factory-staging-web
+# Every key is unique in this file, so Docker DNS aliases on the shared dbhost-network never collide (ADR 0184).
+# Each stack's .env sets COMPOSE_PROFILES, FACTORY_INSTANCE_ROLE, and FACTORY_DATA_DIR (the host path of its .data).
+# Build sections live in docker-compose.build.yml, so an image-only pull never attempts a local build.
+services:
+  factory-backend:
+    profiles: [live]
+    image: ${FACTORY_BACKEND_IMAGE:-ghcr.io/youngmahesh/software-factory-factory-backend:latest}
+    container_name: ${FACTORY_BACKEND_CONTAINER_NAME:-factory-backend}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FACTORY_BACKEND_LOCAL: "1"
+      FACTORY_MAINTENANCE_TRACKING: "1"
+      FACTORY_INSTANCE_ROLE: live
+      FACTORY_DATA_DIR: /app/.data
+      FACTORY_STATE_DB_PATH: /app/.data/factory.db
+      FACTORY_BACKEND_HOST: 0.0.0.0
+      FACTORY_BACKEND_PORT: "8000"
+      T3_HOST_BASE_DIR: /var/lib/t3-host
+      T3_HOST_PUBLIC_URL: ${T3_HOST_PUBLIC_URL-https://t3.${APPS_BASE_DOMAIN:?set APPS_BASE_DOMAIN}}
+    volumes:
+      - ${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR to this stack's .data directory}:/app/.data
+      - ${T3_HOST_STATE_DIR:-/opt/t3-host/state}:/var/lib/t3-host
+    networks:
+      - dbhost-network
+      - private
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  factory-staging-backend:
+    profiles: [staging]
+    image: ${FACTORY_BACKEND_IMAGE:-ghcr.io/youngmahesh/software-factory-factory-backend:latest}
+    container_name: ${FACTORY_BACKEND_CONTAINER_NAME:-factory-staging-backend}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      FACTORY_BACKEND_LOCAL: "1"
+      FACTORY_MAINTENANCE_TRACKING: "1"
+      FACTORY_INSTANCE_ROLE: staging
+      FACTORY_DATA_DIR: /app/.data
+      FACTORY_STATE_DB_PATH: /app/.data/factory.db
+      FACTORY_BACKEND_HOST: 0.0.0.0
+      FACTORY_BACKEND_PORT: "8000"
+      FACTORY_PUBLIC_URL: https://staging.${APPS_BASE_DOMAIN}
+      T3_HOST_BASE_DIR: /var/lib/t3-host
+      T3_HOST_PUBLIC_URL: ${T3_HOST_PUBLIC_URL:-}
+    volumes:
+      - ${FACTORY_DATA_DIR:?set FACTORY_DATA_DIR to this stack's .data directory}:/app/.data
+      - ${T3_HOST_STATE_DIR:-/opt/factory-staging/.t3-host}:/var/lib/t3-host
+    networks:
+      - dbhost-network
+      - private
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  factory-staging-web:
+    profiles: [staging]
+    image: ${DASHBOARD_WEB_IMAGE:-ghcr.io/youngmahesh/software-factory-dashboard-web:latest}
+    container_name: ${DASHBOARD_CONTAINER_NAME:-factory-staging-web}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      FACTORY_INSTANCE_ROLE: staging
+      SANDBOX_CONTROL_PLANE_URL: ${SANDBOX_CONTROL_PLANE_URL:-http://factory-staging-backend:8000}
+      NEXT_PUBLIC_DASHBOARD_COMMIT: ${NEXT_PUBLIC_DASHBOARD_COMMIT:-}
+      FACTORY_RELEASE_COMMIT: ${FACTORY_RELEASE_COMMIT:-}
+    depends_on:
+      factory-staging-backend:
+        condition: service_healthy
+    networks:
+      - dbhost-network
+      - private
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+networks:
+  dbhost-network:
+    name: dbhost-network
+    external: true
+  private:
+    # Per-stack network keeps worker and BFF traffic off the shared ingress network (ADR 0184).
+    name: ${DASHBOARD_COMPOSE_PROJECT:-sandbox-dashboard}-private
