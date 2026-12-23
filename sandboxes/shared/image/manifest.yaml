@@ -261,6 +261,10 @@ base:
       source: shared/t3_usage_layout_strict.py
       install: /usr/local/bin/t3_usage_layout_strict.py
       refresh_on_restore: true
+    - name: t3-usage-copy
+      source: shared/t3_usage_copy.py
+      install: /usr/local/bin/t3_usage_copy.py
+      refresh_on_restore: true
     - name: t3-usage-slim
       source: shared/t3_usage_slim.py
       install: /usr/local/bin/t3_usage_slim.py

@@ -90,8 +90,11 @@ class TestT3UsageSlimAndPrune(unittest.TestCase):
                 self.assertEqual(slim_con.execute("PRAGMA journal_mode").fetchone()[0], "delete")
                 tables = {r[0] for r in slim_con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 self.assertEqual(tables, {"gen_metadata", "steps", "trajectory_metadata_blob"})
-                for table in tables:
-                    self.assertEqual(_query_digest(open_con, table), _query_digest(slim_con, table))
+                # `idx` is INTEGER PRIMARY KEY in this fixture, so each rowid is its idx. The uncheckpointed WAL row
+                # (idx 1) is included. The fixture blobs are not valid protobuf, so the Usage Copy keeps no bytes of them.
+                self.assertEqual(slim_con.execute(QUERIES["gen_metadata"]).fetchall(), [(0, 0, b"")])
+                self.assertEqual(slim_con.execute(QUERIES["steps"]).fetchall(), [(0, 0, b""), (1, 1, b"")])
+                self.assertEqual(slim_con.execute(QUERIES["trajectory_metadata_blob"]).fetchall(), [(b"",)])
                 self.assertEqual(slim_con.execute("SELECT COUNT(*) FROM steps").fetchone()[0], 2)
         finally:
             if open_con:

@@ -67,6 +67,14 @@ Decision 2 says "the later read wins" when a path appears in more than one cache
 
 **Check.** On the same copy, merging the pending v18 delta now raises profile-mode records from 24,408 to 24,476. Under the earlier later-wins rule the same merge lowers them to 23,962. Promotion to the Live store is not yet approved and is tracked in issue #505.
 
+## Amendment (2026-12-23): Usage Copies replace slim copies
+
+Decision 3 assumed the slim Antigravity copy kept "only what T3 Code's usage reader selects". That held at table level only. The kept blobs carry conversation text in protobuf fields the reader never reads: in `gen_metadata`, fields 1.2, 1.8, 1.16 and 1.20, decoded from the T3 0.1.15 bundle. The reader reads 1.3, 1.4, 1.9, 1.17, 1.19 and 1.21 of each generation. The OpenCode copy was a full backup of `opencode.db`, including assistant replies and user prompts. Both contradicted Decision 1 ("usage records and nothing else").
+
+Both providers' stored data are now **Usage Copies** (see the glossary): the same schema and rowids, keeping only the fields the reader consumes (`sandboxes/shared/t3_usage_copy.py`). The sandbox writes them. The Factory Host refuses any upload that is not already a Usage Copy. Archive restores and imports redact to Usage Copies, so an archive made before this change cannot restore conversation text. Allowlists are pinned to `READER_T3_VERSION` (0.1.15), and a test fails when the image pin changes.
+
+Verified on the sandbox's own corpus of 59 OpenCode and 372 Antigravity copies: the T3 report built from the full copies and from the Usage Copies has the same 178 buckets, with identical records, tokens, costs and unpriced counts. Stored copies from before this change are rewritten in the sandbox before any push. This amendment does not remove content already on the Factory Host; that is a separate, confirmed operator action.
+
 ## Implementation record
 
 Implemented on 2026-12-04 in issue #354 and its slices, all merged: #357 (this ADR), #365 (S1, the conflict-free layout: per-sandbox deltas, per-sandbox OpenCode database, layout marker), #376 (S2, no transcripts or memory on a marker volume, and the throwaway-T3 verification harness), #378 (S3, slim Antigravity copies, age pruning, and the backup, build and verify tool), #379 (S3, the operator-approved cutover), #380 (S4, documentation and the pin-change runbook step), #383 (S6, snapshot launches reinstall the usage-sync tools), #384 (S5, canonical Sign-in roots in the cache) and #385 (S4, the legacy path removed).

@@ -100,6 +100,7 @@ def _paths(name: str) -> tuple[Path, str]:
 (LOCAL_T3_USAGE_LAYOUT_STRICT, REMOTE_T3_USAGE_LAYOUT_STRICT) = _paths(
     "t3-usage-layout-strict"
 )
+(LOCAL_T3_USAGE_COPY, REMOTE_T3_USAGE_COPY) = _paths("t3-usage-copy")
 (LOCAL_T3_USAGE_SLIM, REMOTE_T3_USAGE_SLIM) = _paths("t3-usage-slim")
 (LOCAL_T3_USAGE_ROOTS, REMOTE_T3_USAGE_ROOTS) = _paths("t3-usage-roots")
 (LOCAL_WRITING_MODEL, REMOTE_WRITING_MODEL) = _paths("writing-model")

@@ -407,6 +407,14 @@ The catalog of Filesystem Snapshots and their associated sandbox metadata. Remov
 **T3 Code Persistent Storage Volume** (retired; superseded by the Factory Host `t3-usage/` store in ADR 0169):
 Historical Modal Volume (`t3code-usage-v1`/`v2`) for T3 Code usage records. Replaced by Factory Host-backed HTTPS storage (`<state_root>/t3-usage/`) keeping the `records-1` usage-only layout so sandboxes across Modal profiles share combined history (ADR 0156, ADR 0169).
 
+**Usage Copy**:
+A copy of an OpenCode or Antigravity provider database that keeps the schema and row identities but only the fields T3 Code's usage reader reads, so conversation text never leaves a Development Sandbox. The sandbox writes Usage Copies, the Factory Host accepts only Usage Copies, and archive restores and imports redact to them (ADR 0156, ADR 0169 amendments).
+_Avoid_: Slim copy, usage export, conversation copy
+
+**Conversation Database**:
+The sandbox's own full OpenCode or Antigravity database, which holds conversation text. It stays in its Development Sandbox and in any Filesystem Snapshot taken from it; only its **Usage Copy** leaves.
+_Avoid_: Conversation copy, transcript store
+
 **T3 Usage Backup**:
 A complete age-encrypted archive of the Factory Host `t3-usage/` store, uploaded to the **Software Factory Backups** Drive folder. The Factory Backend creates one daily at 03:00 UTC, keeps the newest 30 successful snapshots, and never prunes after a failed attempt (ADR 0172).
 _Avoid_: Snapshot (unqualified), usage export

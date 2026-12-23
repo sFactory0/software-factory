@@ -18,6 +18,25 @@ from sandbox.t3_usage import (
 )
 from sandbox.t3_usage._cli import main as cli_main
 from scripts import t3_usage_harness, t3_usage_volume_migrate  # noqa: F401
+
+
+OC_MESSAGES_DDL = (
+    "CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, "
+    "time_created INTEGER, time_updated INTEGER, data TEXT)"
+)
+
+
+def _oc_message_insert(message_id: str) -> str:
+    data = json.dumps(
+        {
+            "role": "assistant",
+            "model": {"id": "model-x", "providerID": "provider-y"},
+            "tokens": {"input": 10, "output": 5, "reasoning": 0, "cache": {"read": 0, "write": 0}},
+            "time": {"created": 1},
+            "content": [{"type": "text", "text": "secret reply text"}],
+        }
+    )
+    return f"INSERT INTO session_message VALUES ('{message_id}', 'ses-1', 'assistant', 1, 1, 1, '{data}')"
 from shared import t3_usage_slim
 
 
@@ -74,8 +93,8 @@ def test_import_modal_volumes_merges_multi_profile_collisions_without_mutating_s
     conv_a = _make_sqlite_bytes(["CREATE TABLE steps (idx INTEGER, metadata BLOB)", "INSERT INTO steps VALUES (10, x'10')"], scratch, "ca.db")
     conv_b = _make_sqlite_bytes(["CREATE TABLE steps (idx INTEGER, metadata BLOB)", "INSERT INTO steps VALUES (20, x'20')"], scratch, "cb.db")
     conv_unreadable = _make_sqlite_bytes(["CREATE TABLE unrelated (x TEXT)"], scratch, "unreadable.db")
-    oc_a = _make_sqlite_bytes(["CREATE TABLE session (id TEXT)", "INSERT INTO session VALUES ('oc-profile-a')"], scratch, "oc-a.db")
-    oc_b = _make_sqlite_bytes(["CREATE TABLE session (id TEXT)", "INSERT INTO session VALUES ('oc-profile-b')"], scratch, "oc-b.db")
+    oc_a = _make_sqlite_bytes([OC_MESSAGES_DDL, _oc_message_insert("oc-profile-a")], scratch, "oc-a.db")
+    oc_b = _make_sqlite_bytes([OC_MESSAGES_DDL, _oc_message_insert("oc-profile-b")], scratch, "oc-b.db")
 
     vol_a = FakeVolume({
         ".usage-layout": (b"records-1\n", 1700000100.0),
@@ -159,11 +178,13 @@ def test_import_modal_volumes_merges_multi_profile_collisions_without_mutating_s
     # Colliding opencode-sbx-1.db preserved as two separate valid SQLite files.
     oc_files = sorted((store.root / "opencode").glob("opencode*.db"))
     assert len(oc_files) == 2
-    seen_sessions = set()
+    seen_messages = set()
     for p in oc_files:
         with sqlite3.connect(p) as db:
-            seen_sessions.update(r[0] for r in db.execute("SELECT id FROM session").fetchall())
-    assert seen_sessions == {"oc-profile-a", "oc-profile-b"}
+            seen_messages.update(r[0] for r in db.execute("SELECT id FROM session_message").fetchall())
+    assert seen_messages == {"oc-profile-a", "oc-profile-b"}
+    # Imported OpenCode copies are Usage Copies: the reply text in the source message never reaches the store.
+    assert all(b"secret reply text" not in p.read_bytes() for p in oc_files)
 
     # Shared conversation kept newer row and was stripped to slim USED_TABLES only.
     with sqlite3.connect(store.root / "conversations/shared.db") as db:

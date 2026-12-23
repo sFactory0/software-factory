@@ -1,4 +1,4 @@
-"""Slim Antigravity SQLite copies and retention pruning for marker usage volumes (ADR 0156 S3)."""
+"""Antigravity Usage Copies, storage normalisation and retention pruning (ADR 0156 S3, ADR 0169)."""
 from __future__ import annotations
 
 import contextlib
@@ -14,13 +14,14 @@ from typing import Any
 from urllib.parse import quote
 
 try:
-    from shared import t3_usage_layout
+    from shared import t3_usage_copy, t3_usage_layout
 except ImportError:  # Installed in /usr/local/bin beside t3_usage_sync.py.
+    import t3_usage_copy
     import t3_usage_layout
 
 logger = logging.getLogger("t3-usage-sync")
 
-USED_TABLES = ("gen_metadata", "steps", "trajectory_metadata_blob")
+USED_TABLES = t3_usage_copy.ANTIGRAVITY_TABLES
 DEFAULT_RETENTION_DAYS = 92
 SECONDS_PER_DAY = 86400
 _SLIM_STATE_FILE = ".antigravity-slim-state.json"
@@ -105,12 +106,15 @@ def _read_source_tables(src: Path) -> list[tuple[str, list[tuple[Any, ...]]]]:
 
 
 def slim_antigravity_db(src: Path, dst: Path) -> bool:
-    """Write a slimmed SQLite snapshot of src containing only T3 usage columns and rowids."""
+    """Write the Usage Copy of an Antigravity database: its usage tables, keeping only usage fields and rowids."""
     try:
         st = src.stat()
         wal_sig = _file_sig(Path(f"{src}-wal"))
         mtime_ns = max(st.st_mtime_ns, wal_sig[0]) if wal_sig and wal_sig[1] > 0 else st.st_mtime_ns
-        tables = _read_source_tables(src)
+        tables = [
+            (table, t3_usage_copy.redact_antigravity_rows(table, rows))
+            for table, rows in _read_source_tables(src)
+        ]
     except (OSError, sqlite3.Error) as exc:
         logger.warning("Skipping unreadable Antigravity DB %s: %s", src, exc)
         return False
@@ -143,12 +147,13 @@ def slim_antigravity_db(src: Path, dst: Path) -> bool:
 
 
 def _load_state(path: Path) -> dict[str, list[int]]:
+    """Source signatures: [format version, main mtime, main size, WAL mtime, WAL size]."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             return {
                 k: v for k, v in data.items()
-                if isinstance(k, str) and isinstance(v, list) and len(v) == 4
+                if isinstance(k, str) and isinstance(v, list) and len(v) == 5
             }
     except (OSError, ValueError):
         pass
@@ -165,9 +170,10 @@ def sync_antigravity_slim(syncer: Any, counts: dict[str, int]) -> None:
         for db_file in sorted(live_dir.glob("*.db")):
             if not db_file.is_file():
                 continue
-            sig = _source_signature(db_file)
-            if sig is None:
+            source_sig = _source_signature(db_file)
+            if source_sig is None:
                 continue
+            sig = [t3_usage_copy.FORMAT_VERSION, *source_sig]
             target = syncer.storage_conversations / db_file.name
             if state.get(db_file.name) == sig and target.is_file():
                 continue
@@ -175,10 +181,73 @@ def sync_antigravity_slim(syncer: Any, counts: dict[str, int]) -> None:
                 state[db_file.name] = sig
                 dirty = True
                 counts["conversations"] += 1
+                t3_usage_copy.record_clean(syncer.userdata_dir, f"conversations/{target.name}", target)
 
     if dirty:
         syncer.userdata_dir.mkdir(parents=True, exist_ok=True)
         t3_usage_layout._atomic_json(state_path, state)
+
+
+def _rewrite_copy(kind: str, path: Path) -> bool:
+    """Replace a stored copy with its Usage Copy form, keeping its modification time."""
+    if kind == "opencode":
+        try:
+            t3_usage_copy.redact_opencode_db(path, path, mtime_ns=path.stat().st_mtime_ns)
+        except sqlite3.Error as exc:
+            logger.warning("Could not redact OpenCode copy %s: %s", path, exc)
+            return False
+        return True
+    return slim_antigravity_db(path, path)
+
+
+def normalize_storage(storage_dir: Path, userdata_dir: Path) -> int:
+    """Rewrite every stored OpenCode and Antigravity copy that is not a Usage Copy; return how many changed.
+
+    Copies from before this format, and copies pulled from the Factory Host that still hold conversation text,
+    are rewritten here, so a sandbox never pushes or reuses content it must not keep. A copy a producer has
+    recorded as clean is not re-checked. A copy that cannot be read is left alone and retried on the next sync;
+    a readable copy that cannot be made usage-only is removed, since the live database and the Factory Host
+    keep the source of truth.
+    """
+    state = t3_usage_copy.read_clean_state(userdata_dir)
+    original = dict(state)
+    rewritten = 0
+    seen: set[str] = set()
+    for kind, folder in (("conversation", "conversations"), ("opencode", "opencode")):
+        directory = storage_dir / folder
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.glob("*.db")):
+            if not path.is_file() or path.name.startswith("."):
+                continue
+            rel = f"{folder}/{path.name}"
+            seen.add(rel)
+            sig = t3_usage_copy.clean_signature(path)
+            if state.get(rel) == sig:
+                continue
+            problems = t3_usage_copy.copy_violations(kind, path)
+            if problems:
+                if any(p.startswith(t3_usage_copy.UNREADABLE) for p in problems):
+                    logger.info("Stored T3 usage copy %s is unreadable for now; it is checked again next sync", rel)
+                    state.pop(rel, None)
+                    continue
+                _rewrite_copy(kind, path)
+                problems = t3_usage_copy.copy_violations(kind, path)
+                if problems:
+                    logger.warning("Removing stored T3 usage copy %s; it could not be made usage-only", rel)
+                    path.unlink(missing_ok=True)
+                    state.pop(rel, None)
+                    continue
+                rewritten += 1
+                sig = t3_usage_copy.clean_signature(path)
+            state[rel] = sig
+    for stale in set(state) - seen:
+        del state[stale]
+    if state != original:
+        t3_usage_copy.write_clean_state(userdata_dir, state)
+    if rewritten:
+        logger.info("Rewrote %d stored T3 usage copies to the usage-only format", rewritten)
+    return rewritten
 
 
 def retention_days(userdata_dir: Path) -> int | None:

@@ -9,7 +9,7 @@ import re
 import sqlite3
 import tempfile
 
-from shared import t3_usage_layout, t3_usage_slim
+from shared import t3_usage_copy, t3_usage_layout, t3_usage_slim
 
 SCAN_CACHE_RE = re.compile(r"^usage-scan-cache-v\d+\.json$")
 JSON_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}\.json$")
@@ -188,13 +188,31 @@ def validate_archive_member_path(parts: tuple[str, ...]) -> None:
 
 def validate_archive_payload(
     rel_path: str, parts: tuple[str, ...], data: bytes
-) -> None:
+) -> bytes | None:
+    """Validate one archive member and return the bytes to store, or None to omit it.
+
+    Databases are redacted to their Usage Copy form, so an archive made before the usage-only format restores
+    usage without conversation text (ADR 0169).
+    """
     if rel_path.endswith(".json"):
         validate_json_dict(data)
-    elif rel_path.endswith(".db"):
-        validate_sqlite_bytes(
-            data,
-            allowed_tables=frozenset(t3_usage_slim.USED_TABLES)
-            if parts[0] == "conversations"
-            else None,
-        )
+        return data
+    if rel_path.endswith(".db"):
+        validate_sqlite_bytes(data)
+        return _usage_copy_bytes(parts[0], data)
+    return data
+
+
+def _usage_copy_bytes(folder: str, data: bytes) -> bytes | None:
+    try:
+        if folder == "opencode":
+            return t3_usage_copy.redact_opencode_bytes(data)
+        with tempfile.TemporaryDirectory(prefix="t3-usage-redact-") as tmp:
+            source = Path(tmp) / "source.db"
+            source.write_bytes(data)
+            target = Path(tmp) / "usage-copy.db"
+            if not t3_usage_slim.slim_antigravity_db(source, target):
+                return None
+            return target.read_bytes()
+    except sqlite3.Error as exc:
+        raise ValueError(f"Corrupt SQLite payload: {exc}") from exc

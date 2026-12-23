@@ -254,11 +254,12 @@ entries:
   - id: store-t3-usage-host
     name: T3 Usage Store
     kind: host-file
-    summary: "The Factory Host's authoritative store of T3 Code usage records, a t3-usage/ directory beside factory.db (under the data directory on a Local Factory) that sandboxes write to over writer-scoped HTTPS."
+    summary: "The Factory Host's authoritative store of T3 Code usage records, a t3-usage/ directory beside factory.db (under the data directory on a Local Factory) that sandboxes write to over writer-scoped HTTPS. It holds only Usage Copies of OpenCode and Antigravity databases, never conversation text (ADR 0169 amendment)."
     code:
       - "sandboxes/sandbox/t3_usage/_store.py"
       - "sandboxes/sandbox/t3_usage/_routes.py"
       - "sandboxes/sandbox/t3_usage/_archive.py"
+      - "sandboxes/shared/t3_usage_copy.py"
     docs:
       - "docs/architecture/snapshots.md"
       - "docs/architecture/secrets.md"

@@ -10,7 +10,7 @@ import time
 from typing import Any
 
 from sandbox.age_passphrase import check_passphrase, encrypt
-from shared import t3_usage_layout, t3_usage_slim
+from shared import t3_usage_copy, t3_usage_layout, t3_usage_slim
 
 from . import _archive
 from ._archive import StagedArchive
@@ -170,10 +170,12 @@ class T3UsageStore:
             validate_json_dict(data)
         elif kind == "opencode":
             validate_sqlite_bytes(data)
+            t3_usage_copy.require_usage_copy("opencode", data)
         else:
             validate_sqlite_bytes(
                 data, allowed_tables=frozenset(t3_usage_slim.USED_TABLES)
             )
+            t3_usage_copy.require_usage_copy("conversation", data)
 
         with self._lock:
             if _RESTORE_HOLDS.get(self.root.resolve()) is not None:
