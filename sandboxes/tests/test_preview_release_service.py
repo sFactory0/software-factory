@@ -13,6 +13,9 @@ from fastapi.testclient import TestClient
 import pytest
 
 from sandbox import preview_release
+from sandbox._dashboard_env import PREVIEW_DASHBOARD_ORIGIN
+from sandbox.caddy_wildcard import render_dashboard_split_route
+from sandbox.host_api import render_preview_api_route
 from sandbox.preview_release import HostPreviewPlatform, PreviewRelease, preview_basic_auth
 from sandbox.vercel import _preview_release as backend_release
 from sandbox.vercel._alias import AliasResult
@@ -196,7 +199,7 @@ def test_the_preview_routes_are_unavailable_without_a_service():
 # --- The job's HTTP platform: the three steps reach the Factory Backend with the host API pair -------------
 
 
-def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_failures(monkeypatch):
+def test_the_host_platform_posts_each_step_with_the_staging_pair_and_reports_failures(monkeypatch):
     sent: list = []
 
     class Response:
@@ -219,7 +222,11 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
         sent.append((method, url, kwargs["auth"], kwargs.get("json")))
         return next(replies)
 
-    values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com"}
+    values = {
+        "WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "shared-pair",
+        "STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "secret-pair",
+        "APPS_BASE_DOMAIN": "apps.example.com",
+    }
     platform = HostPreviewPlatform(values, "apps.example.com", request=request)
     assert platform.origin == "https://preview-api.apps.example.com"
 
@@ -231,7 +238,7 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
         platform.deployment_state("dpl_9")
 
     assert sent[0] == ("POST", "https://preview-api.apps.example.com/api/vercel/preview/release",
-                       ("operator", "secret-pair"), {"commit": COMMIT})
+                       ("factory-preview", "secret-pair"), {"commit": COMMIT})
     assert sent[1][1] == "https://preview-api.apps.example.com/api/vercel/preview/deployments/dpl_9"
     assert sent[2][3] == {"url": "factory-dashboard-9.vercel.app"}
 
@@ -245,7 +252,7 @@ def test_an_unreadable_alias_reply_is_treated_as_uncertain():
             return {}
 
     platform = HostPreviewPlatform(
-        {"WEB_UI_USERNAME": "u", "WEB_UI_PASSWORD": "p", "APPS_BASE_DOMAIN": "apps.example.com"},
+        {"STAGING_WEB_UI_USERNAME": "u", "STAGING_WEB_UI_PASSWORD": "p", "APPS_BASE_DOMAIN": "apps.example.com"},
         "apps.example.com", request=lambda *_a, **_k: Response(),
     )
     assert platform.alias("factory-dashboard-9.vercel.app").state == "uncertain"
@@ -254,7 +261,7 @@ def test_an_unreadable_alias_reply_is_treated_as_uncertain():
 # --- The Preview origin (#779): the Preview backend's own origin, never the Production host API -------------
 
 PREVIEW_VALUES = {
-    "WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com",
+    "STAGING_WEB_UI_USERNAME": "operator", "STAGING_WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com",
 }
 
 
@@ -422,6 +429,26 @@ def test_the_retirement_route_redirects_browser_pages_and_keeps_the_backend_path
     assert "factory-staging-web" not in content
 
 
+def test_the_retirement_writes_the_browser_redirect_and_the_preview_api_host_in_one_snippet(monkeypatch):
+    routes = _route_writer(monkeypatch, [])
+    monkeypatch.setattr(
+        preview_release.subprocess, "run",
+        lambda *_a, **_k: SimpleNamespace(returncode=0, stdout="PREVIEW_WEB_RETIRED\n", stderr=""),
+    )
+    cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
+    preview_release.retire_preview_web(cfg, "apps.example.com")
+
+    content = routes[0]["route_content"]
+    redirect = render_dashboard_split_route(
+        "staging.apps.example.com", "http://factory-staging-backend:8000", None,
+        browser_redirect_origin=PREVIEW_DASHBOARD_ORIGIN,
+    )
+    # Both blocks are written, so the Preview API host stays served after the web container is gone (#765).
+    assert content == redirect + "\n" + render_preview_api_route("apps.example.com")
+    assert content[len(redirect) + 1:] == render_preview_api_route("apps.example.com")
+    assert "host preview-api.apps.example.com" in content
+
+
 def test_a_failed_route_switch_keeps_the_web_container(monkeypatch):
     events: list = []
     _route_writer(monkeypatch, events, ok=False)
@@ -446,18 +473,19 @@ def test_a_retirement_that_leaves_the_container_is_an_error(monkeypatch):
         preview_release.retire_preview_web(cfg, "apps.example.com")
 
 
-def test_preview_basic_auth_prefers_the_staging_pair_and_falls_back_per_field():
-    shared = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "shared"}
-    assert preview_basic_auth(shared) == ("operator", "shared")
-    preview_only = {
-        **shared,
-        "STAGING_WEB_UI_USERNAME": "factory-preview",
-        "STAGING_WEB_UI_PASSWORD": "preview-only",
-    }
+def test_preview_basic_auth_uses_only_the_staging_pair_and_refuses_the_shared_fallback():
+    shared = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "shared-secret"}
+    preview_only = {**shared, "STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "preview-only"}
     assert preview_basic_auth(preview_only) == ("factory-preview", "preview-only")
-    half = {**shared, "STAGING_WEB_UI_USERNAME": "factory-preview"}
-    assert preview_basic_auth(half) == ("factory-preview", "shared")
+    for missing in (shared, {**shared, "STAGING_WEB_UI_USERNAME": "factory-preview"}):
+        with pytest.raises(RuntimeError, match="STAGING_WEB_UI_USERNAME and STAGING_WEB_UI_PASSWORD") as refusal:
+            preview_basic_auth(missing)
+        assert "shared-secret" not in str(refusal.value)
+    sent: list[str] = []
+    with pytest.raises(RuntimeError, match="STAGING_WEB_UI_USERNAME"):
+        HostPreviewPlatform({**shared, "APPS_BASE_DOMAIN": "apps.example.com"}, "apps.example.com", request=_answering(sent))
+    assert sent == []
     platform = HostPreviewPlatform(
-        {**preview_only, "APPS_BASE_DOMAIN": "apps.example.com"}, "apps.example.com", request=lambda *a, **k: None,
+        {**preview_only, "APPS_BASE_DOMAIN": "apps.example.com"}, "apps.example.com", request=_answering(sent),
     )
     assert platform.auth == ("factory-preview", "preview-only")

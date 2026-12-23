@@ -16,6 +16,7 @@ from pathlib import Path
 
 import httpx
 
+from sandbox.config import resolve_staging_web_ui_credentials
 from sandbox.deployment_cli._infra import _registry_login, _render_host_env, _require_github_org
 from sandbox.deployments._ghcr import resolve_ghcr_coordinates
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
@@ -123,10 +124,9 @@ def stage_handoff(cfg: VpsSshConfig, values: Mapping[str, str], source: Path, *,
         }
         if official else _require_github_org(dict(values))
     )
+    shared = {"WEB_UI_USERNAME": values.get("WEB_UI_USERNAME", ""), "WEB_UI_PASSWORD": values.get("WEB_UI_PASSWORD", "")}
     environment = _render_host_env(
-        {"WEB_UI_USERNAME": values.get("WEB_UI_USERNAME", ""), "WEB_UI_PASSWORD": values.get("WEB_UI_PASSWORD", "")},
-        image_env,
-        settings,
+        {**shared, **resolve_staging_web_ui_credentials(values)}, image_env, settings,
     ).encode("utf-8")
     if not official:
         _registry_login(cfg, values)

@@ -31,7 +31,7 @@ from sandbox._dashboard_env import (
 from sandbox.app_deploy._caddy import ensure_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
 from sandbox.deployments._progress import WaitingCheckpoint
-from sandbox.host_api import DEFAULT_HOST_API_LABEL, PREVIEW_API_LABEL, validate_host_api_origin
+from sandbox.host_api import DEFAULT_HOST_API_LABEL, PREVIEW_API_LABEL, render_preview_api_route, validate_host_api_origin
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
 from sandbox.vercel._alias import AliasResult
 
@@ -114,14 +114,32 @@ def _detail(response: httpx.Response) -> str:
 
 
 def preview_basic_auth(values: Mapping[str, str]) -> tuple[str, str]:
-    """The Basic Auth pair the Preview Factory accepts: its own STAGING_WEB_UI_* pair, else the shared WEB_UI_* pair.
+    """The Basic Auth pair the Preview Factory is checked and written with: its own STAGING_WEB_UI_* pair, only.
 
-    Each field falls back on its own, as the staging deploy resolves its pair, so the release authenticates with the same
-    pair the Preview backend and its staging gate were written with.
+    The shared WEB_UI_* pair is never a fallback (ADR 0212, decision 7; operator decision 2 of #765). A missing or half
+    pair raises before any Preview step runs, so the Preview backend cannot be written with the shared Factory pair.
     """
-    username = str(values.get("STAGING_WEB_UI_USERNAME") or values.get("WEB_UI_USERNAME") or "")
-    password = str(values.get("STAGING_WEB_UI_PASSWORD") or values.get("WEB_UI_PASSWORD") or "")
+    username = str(values.get("STAGING_WEB_UI_USERNAME") or "")
+    password = str(values.get("STAGING_WEB_UI_PASSWORD") or "")
+    if not username or not password:
+        raise RuntimeError(
+            "The Preview Factory needs STAGING_WEB_UI_USERNAME and STAGING_WEB_UI_PASSWORD in the Deployment Backend "
+            "configuration; the shared Factory pair is not used for Preview. Refresh the configuration with both set."
+        )
     return (username, password)
+
+
+def staging_route_snippet(fqdn: str, backend: str, base_domain: str, *, web_upstream: str | None) -> str:
+    """The managed snippet for the staging host: its browser route, then the Preview API host (ADR 0184).
+
+    While the Preview web container runs, browser pages proxy to web_upstream. After retirement web_upstream is None and
+    browser pages redirect to the Preview origin. The Preview API host rides in both forms, so no write drops it.
+    """
+    if web_upstream is None:
+        browser = render_dashboard_split_route(fqdn, backend, None, browser_redirect_origin=PREVIEW_DASHBOARD_ORIGIN)
+    else:
+        browser = render_dashboard_split_route(fqdn, backend, web_upstream)
+    return browser + "\n" + render_preview_api_route(base_domain)
 
 
 class HostPreviewPlatform:
@@ -196,7 +214,8 @@ def retire_preview_web(vps_config: VpsSshConfig, base_domain: str) -> None:
     )
     fqdn = f"{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
     backend = f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000"
-    route = render_dashboard_split_route(fqdn, backend, None, browser_redirect_origin=PREVIEW_DASHBOARD_ORIGIN)
+    # The whole managed snippet is written, Preview API host included: a browser-only route drops preview-api (#765).
+    route = staging_route_snippet(fqdn, backend, base_domain, web_upstream=None)
     route_ok, route_msg = ensure_app_caddy_route(
         target, DEFAULT_STAGING_APP_SLUG, fqdn, backend,
         base_domain=base_domain, route_content=route, bootstrap_wildcard=False,

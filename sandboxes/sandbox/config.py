@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
@@ -198,6 +199,23 @@ def resolve_web_ui_credentials(
         )
 
     return credentials
+
+
+STAGING_WEB_UI_KEYS = ("STAGING_WEB_UI_USERNAME", "STAGING_WEB_UI_PASSWORD")
+
+
+def resolve_staging_web_ui_credentials(env: Mapping[str, str]) -> dict[str, str]:
+    """The Preview Factory's own Basic-auth pair when the environment sets it, else {} (ADR 0212, decision 7).
+
+    The shared WEB_UI_* pair is not returned here. A half pair is refused, so a Factory Host file or a configuration
+    snapshot is never written with one name of the pair.
+    """
+    pair = {key: str(env.get(key) or "") for key in STAGING_WEB_UI_KEYS}
+    if not any(pair.values()):
+        return {}
+    if not all(pair.values()):
+        raise ValueError("Set STAGING_WEB_UI_USERNAME and STAGING_WEB_UI_PASSWORD together, or leave both unset.")
+    return pair
 
 
 def default_org() -> str:
