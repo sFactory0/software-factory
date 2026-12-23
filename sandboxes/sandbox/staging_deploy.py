@@ -29,6 +29,7 @@ from sandbox._dashboard_env import (
 )
 from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
+from sandbox.host_api import render_preview_api_route
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
 from sandbox.deployments._artifact_resolution import checkout_stack_plan, prepare_deployment_artifacts
 from sandbox.deployments._configuration import configuration
@@ -86,7 +87,10 @@ def deploy_staging(
         _root: Path,
     ) -> tuple[bool, str]:
         fqdn = f"{DEFAULT_STAGING_SUBDOMAIN}.{resolved_base}"
-        content = render_dashboard_split_route(fqdn, upstream, STAGING_TARGET.upstream)
+        # The Preview API host (preview-api.<base>) rides in the same managed snippet as the Preview browser route.
+        content = render_dashboard_split_route(fqdn, upstream, STAGING_TARGET.upstream) + "\n" + (
+            render_preview_api_route(resolved_base)
+        )
         ok, msg = ensure_app_caddy_route(
             target_cfg,
             DEFAULT_STAGING_APP_SLUG,
