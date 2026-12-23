@@ -9,12 +9,22 @@ revoked at the same time.
 
 from __future__ import annotations
 
+import logging
 import os
 
 from ._client import GitHubAppError, credentials, mint_repository_token, revoke_token
 from ._store import GitHubLaunchStore, LaunchCredential, default_github_launch_store
 
 TOKEN_PATH = "/api/device-access/github-token"
+logger = logging.getLogger(__name__)
+
+
+def prune_spent_records(repo_store: GitHubLaunchStore) -> None:
+    """Delete spent launch rows (ADR 0202). A cleanup failure is logged and never blocks a revocation or startup."""
+    try:
+        repo_store.prune()
+    except Exception:  # noqa: BLE001 - cleanup must not stop a revocation or the backend from starting
+        logger.warning("GitHub launch record cleanup failed", exc_info=True)
 
 
 class CapabilityError(GitHubAppError):
@@ -100,10 +110,12 @@ def revoke_launch(
 
     A GitHub failure is never hidden: the credential is marked `cleanup_pending` and the
     message says access remains valid until revocation succeeds or the token expires.
+    Expired and retired token rows are pruned first, so an expired token is never sent to GitHub.
     """
     if store is None and os.environ.get("FACTORY_BACKEND_LOCAL") != "1":
         return _remote_revoke(sandbox_id)
     repo_store = store or default_github_launch_store()
+    prune_spent_records(repo_store)
     credentials_for_launch = repo_store.for_sandbox(sandbox_id)
     revoked = 0
     pending = 0
@@ -135,7 +147,7 @@ def _revoke_tokens(repo_store: GitHubLaunchStore, credential: LaunchCredential) 
         except GitHubAppError as exc:
             failure = str(exc)
             continue
-        repo_store.mark_token_revoked(credential.id, token)
+        repo_store.delete_token(credential.id, token)
     if failure is None:
         return None
     return (

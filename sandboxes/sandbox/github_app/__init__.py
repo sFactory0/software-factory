@@ -13,7 +13,7 @@ from ._client import (
     revoke_token,
     verify_credentials,
 )
-from ._launch import exchange, issue_for_launch, revoke_launch, token_endpoint
+from ._launch import exchange, issue_for_launch, prune_spent_records, revoke_launch, token_endpoint
 from ._runtime import (
     complete_install_callback,
     complete_manifest_callback,
@@ -50,6 +50,7 @@ __all__ = [
     "mint_repository_token",
     "mint_runtime_token",
     "remove_connection",
+    "prune_spent_records",
     "revoke_launch",
     "revoke_token",
     "runtime_installation_token",
