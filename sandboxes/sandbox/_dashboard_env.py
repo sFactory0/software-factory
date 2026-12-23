@@ -37,9 +37,11 @@ DEFAULT_STAGING_BACKEND_CONTAINER = "factory-staging-backend"
 DEFAULT_STAGING_COMPOSE_PROJECT = "factory-staging"
 DEFAULT_STAGING_APP_SLUG = "factory-staging"
 DEFAULT_STAGING_SUBDOMAIN = "staging"
-# The Vercel alias the Preview dashboard is served from (Hobby plan: no custom domain under the App Base Domain). The
-# Preview backend allows it for CORS and uses it as the origin its Agent Session login links point to.
-PREVIEW_DASHBOARD_ORIGIN = "https://sf-factory-preview.vercel.app"
+# The Vercel alias the Preview dashboard is served from. Hobby cannot attach a custom subdomain under the App Base
+# Domain (#765), so the Preview job aliases, verifies and redirects to this host. The Preview backend allows its origin
+# for CORS and uses it as the origin its Agent Session login links point to.
+PREVIEW_DASHBOARD_HOST = "sf-factory-preview.vercel.app"
+PREVIEW_DASHBOARD_ORIGIN = f"https://{PREVIEW_DASHBOARD_HOST}"
 # One Factory Host compose file serves both stacks; each stack's COMPOSE_PROFILES selects its services (issue #765).
 FACTORY_STACK_COMPOSE_FILE = "docker-compose.stack.yml"
 DEFAULT_STAGING_COMPOSE_FILE = FACTORY_STACK_COMPOSE_FILE

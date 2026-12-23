@@ -128,10 +128,9 @@ def _recover_resources(record, values, outcome):
 
 def _recover_staging(record, values, outcome):
     """A staging job has no rollback: finalize it at its commit, or record it failed while another revision serves."""
-    domain = resolve_apps_base_domain(None, dotenv=values)
     expected = record.commit
     validate_commit(expected)
-    live = staging_revision(domain)
+    live = staging_revision()
     if outcome == "finalized":
         if live != expected:
             raise RuntimeError(f"Staging Factory reports {live or 'no commit'}; expected {expected}.")

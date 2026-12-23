@@ -1,10 +1,10 @@
 """Deploy Preview Factory's saved steps, Vercel Preview calls, and web retirement (ADR 0212; issue #765).
 
 The staging job releases the Factory Dashboard's Preview environment in saved steps: the Preview role and commit
-writes, `vercel deploy --environment=preview`, and `vercel alias set` to preview.<APPS_BASE_DOMAIN>. The Vercel
-connection lives in the Factory Backend's factory.db, so the Vercel steps run there through the authenticated host
-API (ADR 0200), as the production dashboard release does. This module holds the job's state, its checkpoint, the
-HTTP platform, and the Factory Host steps that retire the Preview web container.
+writes, `vercel deploy --environment=preview`, and `vercel alias set` to the Preview alias
+sf-factory-preview.vercel.app. The Vercel connection lives in the Factory Backend's factory.db, so the Vercel steps
+run there through the authenticated host API (ADR 0200), as the production dashboard release does. This module holds
+the job's state, its checkpoint, the HTTP platform, and the Factory Host steps that retire the Preview web container.
 """
 
 from __future__ import annotations
@@ -26,13 +26,14 @@ from sandbox._dashboard_env import (
     DEFAULT_STAGING_CONTAINER,
     DEFAULT_STAGING_REMOTE_DIR,
     DEFAULT_STAGING_SUBDOMAIN,
+    PREVIEW_DASHBOARD_ORIGIN,
 )
 from sandbox.app_deploy._caddy import ensure_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
 from sandbox.deployments._progress import WaitingCheckpoint
-from sandbox.host_api import DEFAULT_HOST_API_LABEL, validate_host_api_origin
+from sandbox.host_api import DEFAULT_HOST_API_LABEL, PREVIEW_API_LABEL, validate_host_api_origin
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
-from sandbox.vercel._alias import PREVIEW_LABEL, AliasResult
+from sandbox.vercel._alias import AliasResult
 
 PROJECT_KEY = "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"
 PREVIEW_ENVIRONMENT = "preview"
@@ -72,21 +73,17 @@ class PreviewPlatform(Protocol):
     def alias(self, deployment_url: str) -> AliasResult: ...
 
 
-def preview_domain(base_domain: str) -> str:
-    """The Preview origin, https://preview.<APPS_BASE_DOMAIN>."""
-    return f"https://{PREVIEW_LABEL}.{base_domain}"
-
-
-def preview_backend_origin(base_domain: str) -> str:
-    """The Preview backend's own origin, https://staging.<APPS_BASE_DOMAIN>, which its Caddy route serves (ADR 0184)."""
-    return f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+def preview_api_host_origin(base_domain: str) -> str:
+    """The Preview backend's host API origin, https://preview-api.<APPS_BASE_DOMAIN> (ADR 0184; #773)."""
+    return f"https://{PREVIEW_API_LABEL}.{base_domain}"
 
 
 def preview_api_origin(values: Mapping[str, str], domain: str) -> str:
     """The origin the Preview Vercel steps call (#779). It is never the generic host API, which is Production.
 
     An explicit FACTORY_HOST_API_ORIGIN or HOST_API_ORIGIN in the Preview configuration is used unless it names the
-    Production host API, api.<APPS_BASE_DOMAIN>. Without one, the Preview backend's own origin is used.
+    Production host API, api.<APPS_BASE_DOMAIN>. Without one, the Preview backend's host API origin
+    (preview-api.<APPS_BASE_DOMAIN>) is used.
     """
     try:
         base = resolve_apps_base_domain(domain or None, dotenv=dict(values))
@@ -97,7 +94,7 @@ def preview_api_origin(values: Mapping[str, str], domain: str) -> str:
         explicit = str(values.get(name) or "").strip()
         if explicit:
             break
-    origin = validate_host_api_origin(explicit or preview_backend_origin(base))
+    origin = validate_host_api_origin(explicit or preview_api_host_origin(base))
     production_host = f"{DEFAULT_HOST_API_LABEL}.{base}"
     if urlsplit(origin).hostname == production_host:
         raise RuntimeError(f"The Preview origin must not be the Production host API origin ({production_host}).")
@@ -199,7 +196,7 @@ def retire_preview_web(vps_config: VpsSshConfig, base_domain: str) -> None:
     )
     fqdn = f"{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
     backend = f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000"
-    route = render_dashboard_split_route(fqdn, backend, None, browser_redirect_origin=preview_domain(base_domain))
+    route = render_dashboard_split_route(fqdn, backend, None, browser_redirect_origin=PREVIEW_DASHBOARD_ORIGIN)
     route_ok, route_msg = ensure_app_caddy_route(
         target, DEFAULT_STAGING_APP_SLUG, fqdn, backend,
         base_domain=base_domain, route_content=route, bootstrap_wildcard=False,
@@ -233,7 +230,7 @@ def verify_preview_backend(
     """
     from sandbox.deployments._usage_canary import UsageIngressError, verify_public_usage
 
-    origin = preview_backend_origin(base_domain)
+    origin = preview_api_host_origin(base_domain)
     auth = (username, password)
     deadline = time.monotonic() + timeout
     last_error = "no response"

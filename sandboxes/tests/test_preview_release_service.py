@@ -129,15 +129,15 @@ def test_a_release_needs_a_full_commit_and_a_connection(monkeypatch):
 def test_the_backend_alias_reports_the_alias_record(monkeypatch):
     seen: dict = {}
 
-    def fake_alias(deployment, domain, token, *, scope=None, **_kw):
-        seen.update(deployment=deployment, domain=domain, token=token, scope=scope)
-        return AliasResult(alias="preview.apps.example.com", deployment=deployment, state="aliased")
+    def fake_alias(deployment, token, *, scope=None, **_kw):
+        seen.update(deployment=deployment, token=token, scope=scope)
+        return AliasResult(alias="sf-factory-preview.vercel.app", deployment=deployment, state="aliased")
 
     monkeypatch.setattr(backend_release, "set_preview_alias", fake_alias)
     record = _service([]).alias("https://factory-dashboard-9.vercel.app")
-    assert record == {"alias": "preview.apps.example.com", "deployment": "https://factory-dashboard-9.vercel.app",
+    assert record == {"alias": "sf-factory-preview.vercel.app", "deployment": "https://factory-dashboard-9.vercel.app",
                       "state": "aliased", "detail": None}
-    assert seen == {"deployment": "https://factory-dashboard-9.vercel.app", "domain": "apps.example.com",
+    assert seen == {"deployment": "https://factory-dashboard-9.vercel.app",
                     "token": "tok", "scope": "team_abc"}
 
 
@@ -165,7 +165,7 @@ class FakePreviews:
 
     def alias(self, url):
         self.calls.append(("alias", url))
-        return {"alias": "preview.apps.example.com", "deployment": url, "state": "aliased", "detail": None}
+        return {"alias": "sf-factory-preview.vercel.app", "deployment": url, "state": "aliased", "detail": None}
 
 
 def _client(previews):
@@ -211,7 +211,7 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
     replies = iter([
         Response(200, {"deployment_id": "dpl_9", "url": "factory-dashboard-9.vercel.app", "state": "BUILDING"}),
         Response(200, {"deployment_id": "dpl_9", "state": "READY"}),
-        Response(200, {"alias": "preview.apps.example.com", "deployment": "x", "state": "aliased", "detail": None}),
+        Response(200, {"alias": "sf-factory-preview.vercel.app", "deployment": "x", "state": "aliased", "detail": None}),
         Response(503, {"detail": "Vercel sign-in expired."}),
     ])
 
@@ -221,7 +221,7 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
 
     values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com"}
     platform = HostPreviewPlatform(values, "apps.example.com", request=request)
-    assert platform.origin == "https://staging.apps.example.com"
+    assert platform.origin == "https://preview-api.apps.example.com"
 
     release = platform.release(COMMIT)
     assert release == PreviewRelease(deployment_id="dpl_9", url="factory-dashboard-9.vercel.app", state="BUILDING")
@@ -230,9 +230,9 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
     with pytest.raises(RuntimeError, match=r"HTTP 503\): Vercel sign-in expired"):
         platform.deployment_state("dpl_9")
 
-    assert sent[0] == ("POST", "https://staging.apps.example.com/api/vercel/preview/release",
+    assert sent[0] == ("POST", "https://preview-api.apps.example.com/api/vercel/preview/release",
                        ("operator", "secret-pair"), {"commit": COMMIT})
-    assert sent[1][1] == "https://staging.apps.example.com/api/vercel/preview/deployments/dpl_9"
+    assert sent[1][1] == "https://preview-api.apps.example.com/api/vercel/preview/deployments/dpl_9"
     assert sent[2][3] == {"url": "factory-dashboard-9.vercel.app"}
 
 
@@ -278,7 +278,7 @@ def _answering(sent: list[str]):
             return _Reply({"deployment_id": "dpl_9", "url": "factory-dashboard-9.vercel.app", "state": "BUILDING"})
         if "/api/vercel/preview/deployments/" in url:
             return _Reply({"state": "READY"})
-        return _Reply({"alias": "preview.apps.example.com", "deployment": "x", "state": "aliased"})
+        return _Reply({"alias": "sf-factory-preview.vercel.app", "deployment": "x", "state": "aliased"})
 
     return request
 
@@ -287,14 +287,14 @@ def test_without_an_explicit_origin_the_preview_steps_reach_the_preview_backend_
     monkeypatch.delenv("FACTORY_HOST_API_ORIGIN", raising=False)
     sent: list[str] = []
     platform = HostPreviewPlatform(dict(PREVIEW_VALUES), "apps.example.com", request=_answering(sent))
-    assert platform.origin == "https://staging.apps.example.com"
+    assert platform.origin == "https://preview-api.apps.example.com"
 
     platform.release(COMMIT)
     platform.deployment_state("dpl_9")
     platform.alias("factory-dashboard-9.vercel.app")
 
     assert len(sent) == 3
-    assert all(url.startswith("https://staging.apps.example.com/api/vercel/preview/") for url in sent)
+    assert all(url.startswith("https://preview-api.apps.example.com/api/vercel/preview/") for url in sent)
     assert not any(url.startswith("https://api.apps.example.com") for url in sent)
 
 
@@ -348,6 +348,25 @@ def test_the_release_state_and_alias_steps_all_use_one_origin(entry):
     assert {url.split("/api/", 1)[0] for url in sent} == {platform.origin}
 
 
+def test_the_preview_backend_is_verified_at_preview_api_not_staging(monkeypatch):
+    """#773: the backend the job confirms is the one preview-api serves, the same origin the Vercel Preview calls."""
+    from sandbox import preview_release
+    from sandbox.deployments import _usage_canary
+
+    seen: list[str] = []
+
+    class Healthy:
+        def raise_for_status(self):
+            return None
+
+    monkeypatch.setattr(preview_release.httpx, "get", lambda url, **_kw: (seen.append(url), Healthy())[1])
+    monkeypatch.setattr(_usage_canary, "verify_public_usage", lambda origin, auth, timeout: seen.append(origin))
+
+    preview_release.verify_preview_backend("apps.example.com", "factory-preview", "preview-only", timeout=5)
+
+    assert seen == ["https://preview-api.apps.example.com/health", "https://preview-api.apps.example.com"]
+
+
 # --- Web retirement: one targeted remove, then a check that it is gone -------------------------------------
 
 
@@ -399,7 +418,7 @@ def test_the_retirement_route_redirects_browser_pages_and_keeps_the_backend_path
 
     content = routes[0]["route_content"]
     assert "path /api/* /launch /snapshot /health\n" in content
-    assert "redir https://preview.apps.example.com{uri} 302" in content
+    assert "redir https://sf-factory-preview.vercel.app{uri} 302" in content
     assert "factory-staging-web" not in content
 
 
