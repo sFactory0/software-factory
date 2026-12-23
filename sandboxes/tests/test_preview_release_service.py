@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from sandbox import preview_release
-from sandbox.preview_release import HostPreviewPlatform, PreviewRelease
+from sandbox.preview_release import HostPreviewPlatform, PreviewRelease, preview_basic_auth
 from sandbox.vercel import _preview_release as backend_release
 from sandbox.vercel._alias import AliasResult
 from sandbox.vercel._client import VercelApiError
@@ -425,3 +425,20 @@ def test_a_retirement_that_leaves_the_container_is_an_error(monkeypatch):
     cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
     with pytest.raises(RuntimeError, match="Could not retire factory-staging-web"):
         preview_release.retire_preview_web(cfg, "apps.example.com")
+
+
+def test_preview_basic_auth_prefers_the_staging_pair_and_falls_back_per_field():
+    shared = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "shared"}
+    assert preview_basic_auth(shared) == ("operator", "shared")
+    preview_only = {
+        **shared,
+        "STAGING_WEB_UI_USERNAME": "factory-preview",
+        "STAGING_WEB_UI_PASSWORD": "preview-only",
+    }
+    assert preview_basic_auth(preview_only) == ("factory-preview", "preview-only")
+    half = {**shared, "STAGING_WEB_UI_USERNAME": "factory-preview"}
+    assert preview_basic_auth(half) == ("factory-preview", "shared")
+    platform = HostPreviewPlatform(
+        {**preview_only, "APPS_BASE_DOMAIN": "apps.example.com"}, "apps.example.com", request=lambda *a, **k: None,
+    )
+    assert platform.auth == ("factory-preview", "preview-only")

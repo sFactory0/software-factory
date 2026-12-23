@@ -104,9 +104,9 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Shared Basic-auth user for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
         "Resources Dashboard.",
         location="Factory-root `.env`; `/opt/*/.env` on the Factory Host; the Vercel dashboard project's Production "
-        "and Preview targets. The Preview target has its own user, kept in `/opt/factory-preview/web-ui.env` (mode 600).",
-        holders="Factory Host and the Vercel dashboard project (Production and Preview targets). Never a Development "
-        "Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
+        "target.",
+        holders="Factory Host and the Vercel Production target only. Never a Development Sandbox or a project's deployed "
+        "runtime; a sandbox receives a repository-scoped Factory API credential instead.",
     ),
     Credential(
         group=GROUPS[1],
@@ -114,24 +114,24 @@ CREDENTIALS: tuple[Credential, ...] = (
         purpose="Shared Basic-auth password for the Factory Dashboard, Deployment Dashboard, Factory Backend and "
         "Resources Dashboard.",
         location="Factory-root `.env`; `/opt/*/.env` on the Factory Host; the Vercel dashboard project's Production "
-        "and Preview targets (encrypted). The Preview target has its own password, kept in `/opt/factory-preview/web-ui.env` (mode 600).",
-        holders="Factory Host and the Vercel dashboard project (Production and Preview targets). Never a Development "
-        "Sandbox or a project's deployed runtime; a sandbox receives a repository-scoped Factory API credential instead.",
+        "target (encrypted).",
+        holders="Factory Host and the Vercel Production target only. Never a Development Sandbox or a project's deployed "
+        "runtime; a sandbox receives a repository-scoped Factory API credential instead.",
     ),
     Credential(
         group=GROUPS[1],
         names=("STAGING_WEB_UI_USERNAME",),
-        purpose="Optional Basic-auth user for the Staging Factory; falls back to `WEB_UI_USERNAME`.",
-        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot.",
-        holders="Factory Host only. Never a project's deployed runtime.",
+        purpose="Basic-auth user for the Preview Factory (the staging stack); falls back to `WEB_UI_USERNAME`.",
+        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot; the Vercel dashboard project's Preview target. Preview-only values; the Factory Host keeps a copy in `/opt/factory-preview/web-ui.env` (mode 600).",
+        holders="Factory Host and the Vercel Preview target. Never a project's deployed runtime.",
         note="optional; staging-specific override",
     ),
     Credential(
         group=GROUPS[1],
         names=("STAGING_WEB_UI_PASSWORD",),
-        purpose="Optional Basic-auth password for the Staging Factory; falls back to `WEB_UI_PASSWORD`.",
-        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot.",
-        holders="Factory Host only. Never a project's deployed runtime.",
+        purpose="Basic-auth password for the Preview Factory (the staging stack); falls back to `WEB_UI_PASSWORD`.",
+        location="Factory-root `.env`; copied into `/opt/factory-staging/.env` on the Factory Host and into the Deployment Backend's protected configuration snapshot; the Vercel dashboard project's Preview target. Preview-only values; the Factory Host keeps a copy in `/opt/factory-preview/web-ui.env` (mode 600).",
+        holders="Factory Host and the Vercel Preview target. Never a project's deployed runtime.",
         note="optional; staging-specific override",
     ),
     Credential(
