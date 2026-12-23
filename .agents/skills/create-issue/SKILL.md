@@ -25,7 +25,7 @@ For **decision issues**, preserve the canonical schema and routing in [recorded 
 
 - Preserve `<!-- complete-pending-work:follow-up -->`, explicit `Originating PR: #<n>` or `Originating issue: #<n>` links, and `Status: pending`, `Status: answered` or `Status: resolved-by-agent` as applicable. Each block retains its numbered question, origin, Mermaid diagram, recommended answer, consequences, links and required outcomes; separate blocks with `---`.
 - Only an actual unambiguous operator answer yields `answered`. Agent resolutions retain their attribution, date, choice and rationale/evidence; they are never operator answers. Pending blocks contain no invented answer.
-- Honor caller batching: one issue for a Complete Pending Work run's new pending questions, or one for new PR-origin answers in a Create Pending Work run. Return existing canonical blocks instead of duplicating them. New issue-origin answers belong in the originating issue's `<!-- complete-pending-work:recorded-answer -->` section; return that destination for the caller to update. No clear answer or no new questions means no new decision issue.
+- Honor caller batching: one issue for a Complete Pending Work run's new pending questions, or one for new PR-origin answers in a Create Pending Work run. Return existing canonical blocks instead of duplicating them. New issue-origin answers belong in the originating issue's `<!-- complete-pending-work:recorded-answer -->` section; return that destination for the caller to update. Create no answered issue without clear new PR-origin answers, and no pending issue without new unanswered questions.
 
 ## Publish, label and return
 
