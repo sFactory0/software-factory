@@ -86,11 +86,15 @@ def test_the_state_database_resolves_only_from_the_declared_data_directory(tmp_p
     assert _sqlite.resolve_cli_db_path() == tmp_path / "declared" / "factory.db"
 
 
-def test_the_state_database_ignores_an_existing_old_production_directory(tmp_path, monkeypatch):
-    # No existence-based default: an unset FACTORY_DATA_DIR never selects the old Production path (acceptance 8).
-    monkeypatch.delenv("FACTORY_STATE_DB_PATH", raising=False)
-    monkeypatch.delenv("FACTORY_STATE_DIR", raising=False)
-    monkeypatch.delenv("FACTORY_DATA_DIR", raising=False)
-    resolved = _sqlite.resolve_cli_db_path()
-    assert resolved != Path("/opt/sandbox-dashboard/.data/factory.db")
-    assert resolved == _sqlite.resolve_state_paths()[1]
+def test_the_state_database_refuses_to_pick_a_directory_that_exists(tmp_path, monkeypatch):
+    # No existence-based default (acceptance 8): with no declared directory, directories on disk never select a factory.
+    for name in ("FACTORY_STATE_DB_PATH", "FACTORY_STATE_DIR", "FACTORY_DATA_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    container_dir = tmp_path / "app-data"
+    local_dir = tmp_path / "home-state"
+    container_dir.mkdir()
+    local_dir.mkdir()
+    monkeypatch.setattr(_sqlite, "CONTAINER_DATA_DIR", container_dir)
+    monkeypatch.setattr(_sqlite, "LOCAL_STATE_FALLBACK_DIR", local_dir)
+    with pytest.raises(RuntimeError, match="FACTORY_DATA_DIR"):
+        _sqlite.resolve_cli_db_path()

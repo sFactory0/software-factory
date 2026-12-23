@@ -160,10 +160,16 @@ def resolve_state_paths(
 def resolve_cli_db_path(explicit: str | Path | None = None) -> Path:
     """The database a host-side CLI command edits: the explicit path, else FACTORY_STATE_* or FACTORY_DATA_DIR.
 
-    No existence-based default: a directory on disk never selects a factory (issue #765, acceptance 8).
+    No existence-based default: a directory on disk never selects a factory (issue #765, acceptance 8). With none of
+    those set, the command refuses rather than falling back to a directory that exists.
     """
     if explicit:
         return Path(explicit)
+    if not any(os.environ.get(name) for name in ("FACTORY_STATE_DB_PATH", "FACTORY_STATE_DIR", "FACTORY_DATA_DIR")):
+        raise RuntimeError(
+            "Refusing to pick a factory database: set FACTORY_DATA_DIR to this stack's .data directory "
+            "(or FACTORY_STATE_DIR / FACTORY_STATE_DB_PATH)."
+        )
     return resolve_state_paths()[1]
 
 
