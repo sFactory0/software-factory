@@ -2,7 +2,7 @@
 
 Toolkit for provisioning, managing, and snapshotting isolated Development Sandboxes on Modal or OpenShell, paired with stateful persistence infrastructure (PostgreSQL 16, SeaweedFS S3, and control console). Read [VISION.md](VISION.md) before design work or when a request pulls the factory in a new direction.
 
-The subsystems (Execution Plane, Factory Dashboard, Deployment Backend, Deployment Dashboard, Resource Plane, App Template) are listed in [`system-map/entry-points.yaml`](system-map/entry-points.yaml).
+The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deployment Dashboard, Resource Plane, App Template) are listed in [`system-map/entry-points.yaml`](system-map/entry-points.yaml).
 
 ## Find it before you search
 

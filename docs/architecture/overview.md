@@ -2,7 +2,7 @@
 
 Software Factory partitions cloud execution environments, the Factory Dashboard, persistent database and storage infrastructure, and the App Template (see [ADR 0081](../adr/0081-monorepo-architecture-for-execution-and-resource-planes.md), [ADR 0087](../adr/0087-app-template-and-scaffolder-integration.md), and [ADR 0096](../adr/0096-nextjs-sandbox-dashboard-and-bff.md)):
 
-1. **Execution Plane (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes running on [Modal](https://modal.com) with OpenSSH, Cloudflare ingress, integrated AI developer tooling, and the Python App Scaffolder (`create-app`), coordinated by the **Factory Backend** built with FastAPI (`sandboxes/sandbox/web.py` and `sandboxes/sandbox/server.py`) running on the Factory Host.
+1. **Sandbox Engine (`sandboxes/`)**: Standard Sandboxes and VM Sandboxes running on [Modal](https://modal.com) with OpenSSH, Cloudflare ingress, integrated AI developer tooling, and the Python App Scaffolder (`create-app`), coordinated by the **Factory Backend** built with FastAPI (`sandboxes/sandbox/web.py` and `sandboxes/sandbox/server.py`) running on the Factory Host.
 2. **Factory Dashboard (`dashboard/`)**: Modular Next.js 16 + React 19 browser interface and same-origin Basic-Auth BFF proxy (`dashboard/apps/web`) served from Vercel at `https://<APPS_BASE_DOMAIN>` and calling the authenticated host API at `https://api.<APPS_BASE_DOMAIN>`. The Factory Host keeps the Factory Backend and host API/CLI routes in `/opt/sandbox-dashboard`, with no host dashboard web fallback.
 3. **Deployment Backend (`deployment-backend/`, `sandboxes/sandbox/deployment_host/`)**: Independent Factory Host deployment API and workers with durable SQLite jobs and protected configuration snapshots; see [deployment operations](../guides/deployment-backend.md).
 4. **Deployment Dashboard (`dashboard-deployer/`)**: Separate browser interface hosted on Vercel at `https://deploy.<APPS_BASE_DOMAIN>` for Factory Dashboard, Resources Dashboard, and Factory Docs upgrades through Deployment Backend, with no host web fallback.
@@ -27,7 +27,7 @@ flowchart TD
         Deployment["Deployment Backend<br/>(private HTTP + workers + separate SQLite)"]
     end
 
-    subgraph ExecutionPlane["Execution Plane (Modal Cloud Infrastructure)"]
+    subgraph SandboxEngine["Sandbox Engine (Modal Cloud Infrastructure)"]
         Launcher["Unified Launcher<br/>(sandboxes/sandbox/launcher.py)"]
         ImageBuilder["Image Factory<br/>(sandboxes/shared/image/)"]
         ProfileManager["Modal Profile Manager<br/>(sandboxes/sandbox/profiles.py)"]
@@ -76,7 +76,7 @@ flowchart TD
 
 ## Architectural Subsystems
 
-### 1. Execution Plane (`sandboxes/`)
+### 1. Sandbox Engine (`sandboxes/`)
 
 Every new Development Sandbox includes T3 Code on port `3775`; its SSH alias is the instance name, and usage records persist on the **Factory Host** (`<state_root>/t3-usage/`), including for `--testing` launches, which sync usage like any other launch ([snapshots](snapshots.md#persistent-volumes)). The store keeps usage records only, not conversation history, so sandboxes across Modal profiles share combined history. Factory Settings → Backup & Transfer can keep daily age-encrypted usage snapshots in Google Drive and restore them through a validated preview ([ADR 0172](../adr/0172-off-host-t3-usage-backups-in-google-drive.md)). Restores preserve the saved image, so a snapshot made without T3 remains without it and the launch log reports that state. See [ADR 0152](../adr/0152-t3-code-is-part-of-every-development-sandbox.md), [ADR 0156](../adr/0156-the-t3-code-persistent-storage-volume-keeps-usage-records-not-conversations.md), and [ADR 0169](../adr/0169-t3-usage-records-stored-on-factory-host.md).
 
