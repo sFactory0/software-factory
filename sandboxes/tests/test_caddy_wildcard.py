@@ -31,6 +31,12 @@ from sandbox.caddy_wildcard import (
 from sandbox.infra_deploy import VpsSshConfig
 
 
+def _handle_body(rendered: str, matcher: str) -> str:
+    """The text of one `handle @<matcher> { ... }` block in a rendered Caddy snippet."""
+    start = rendered.index(f"handle @{matcher} {{")
+    return rendered[start:rendered.index("\n\t}\n", start)]
+
+
 class TestCaddyWildcard(unittest.TestCase):
     """Tests for APPS_BASE_DOMAIN, Cloudflare DNS-01 token resolution, and wildcard Caddy setup."""
 
@@ -279,6 +285,48 @@ class TestCaddyWildcard(unittest.TestCase):
         self.assertIn("reverse_proxy http://factory-staging-backend:8000", rendered)
         self.assertIn("reverse_proxy factory-staging-web:3000", rendered)
         self.assertLess(rendered.index("factory_staging_cli"), rendered.index("factory_staging_web"))
+
+    def test_staging_route_before_retirement_has_no_browser_redirect(self):
+        rendered = render_dashboard_split_route(
+            "staging.apps.example.com",
+            "http://factory-staging-backend:8000",
+            "factory-staging-web:3000",
+        )
+        self.assertNotIn("redir", rendered)
+        self.assertNotIn("/api/*", rendered)
+
+    def test_retired_staging_route_keeps_api_paths_and_redirects_browser_pages(self):
+        rendered = render_dashboard_split_route(
+            "staging.apps.example.com",
+            "http://factory-staging-backend:8000",
+            None,
+            browser_redirect_origin="https://preview.apps.example.com",
+        )
+        cli_handle = _handle_body(rendered, "factory_staging_cli")
+        web_handle = _handle_body(rendered, "factory_staging_web")
+        self.assertIn("path /api/* /launch /snapshot /health\n", rendered)
+        self.assertIn("reverse_proxy http://factory-staging-backend:8000", cli_handle)
+        self.assertIn("redir https://preview.apps.example.com{uri} 302", web_handle)
+        self.assertNotIn("reverse_proxy", web_handle)
+        self.assertNotIn("factory-staging-web", rendered)
+        self.assertLess(rendered.index("factory_staging_cli"), rendered.index("factory_staging_web"))
+
+    def test_the_route_takes_exactly_one_browser_target(self):
+        with self.assertRaises(ValueError):
+            render_dashboard_split_route("staging.apps.example.com", "http://factory-staging-backend:8000", None)
+        with self.assertRaises(ValueError):
+            render_dashboard_split_route(
+                "staging.apps.example.com", "http://factory-staging-backend:8000", "factory-staging-web:3000",
+                browser_redirect_origin="https://preview.apps.example.com",
+            )
+
+    def test_the_redirect_target_must_be_an_https_origin_without_a_path(self):
+        for origin in ("http://preview.apps.example.com", "https://preview.apps.example.com/x", "preview.apps.example.com"):
+            with self.subTest(origin=origin), self.assertRaises(ValueError):
+                render_dashboard_split_route(
+                    "staging.apps.example.com", "http://factory-staging-backend:8000", None,
+                    browser_redirect_origin=origin,
+                )
 
 
 if __name__ == "__main__":

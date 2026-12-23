@@ -22,6 +22,8 @@ DEFAULT_FACTORY_BACKEND_CONTAINER = "factory-backend"
 DEFAULT_DASHBOARD_COMPOSE_PROJECT = "sandbox-dashboard"
 DEFAULT_INTERNAL_CONTROL_PLANE_URL = f"http://{DEFAULT_FACTORY_BACKEND_UPSTREAM}"
 DEFAULT_INTERNAL_DEPLOYMENT_BACKEND_URL = "http://deployment-backend-api:8000"
+# The Factory Dashboard's Vercel project, which the Preview release (ADR 0212) and the Preview backend share by name.
+PREVIEW_PROJECT_KEY = "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"
 
 DEFAULT_LEGACY_STAGING_REMOTE_DIR = "/opt/sandbox-dashboard-staging"
 DEFAULT_LEGACY_STAGING_CONTAINER = "sandbox-dashboard-staging-web"
@@ -326,6 +328,19 @@ def build_staging_remote_env(
         val = (env_map.get(key) or collected.get(key) or os.environ.get(key) or "").strip()
         if val:
             env_vars[key] = val
+    # The Preview release reads its Vercel project from this backend's environment (ADR 0212). Never a default id.
+    project_id = (
+        env_map.get(PREVIEW_PROJECT_KEY)
+        or collected.get(PREVIEW_PROJECT_KEY)
+        or os.environ.get(PREVIEW_PROJECT_KEY)
+        or ""
+    ).strip()
+    if not project_id:
+        raise ValueError(
+            f"Missing {PREVIEW_PROJECT_KEY}: the Preview Factory needs the Factory Dashboard Vercel project id "
+            "before its backend deploy. Set it in the Preview Factory configuration."
+        )
+    env_vars[PREVIEW_PROJECT_KEY] = project_id
 
     prov = resolve_host_software_factory_provenance(root)
     resolved_full = (full_commit or prov.get("SOFTWARE_FACTORY_COMMIT") or "").strip()
