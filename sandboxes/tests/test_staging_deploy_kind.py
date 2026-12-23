@@ -149,28 +149,28 @@ def test_a_database_with_the_legacy_kind_check_is_rebuilt_once_and_keeps_its_his
 
 
 def test_staging_revision_requires_the_staging_role(monkeypatch):
-    monkeypatch.setattr(staging_deploy, "read_staging_health", lambda _domain: {"instance_role": "live"})
+    monkeypatch.setattr(staging_deploy, "read_staging_health", lambda: {"instance_role": "live"})
     try:
-        staging_deploy.staging_revision("apps.example.com")
+        staging_deploy.staging_revision()
     except RuntimeError as exc:
         assert "instance_role='live'" in str(exc)
     else:
         raise AssertionError("a non-staging health must not verify")
 
     monkeypatch.setattr(staging_deploy, "read_staging_health",
-                        lambda _domain: {"instance_role": "staging", "dashboard_commit": COMMIT})
-    assert staging_deploy.staging_revision("apps.example.com") == COMMIT
+                        lambda: {"instance_role": "staging", "dashboard_commit": COMMIT})
+    assert staging_deploy.staging_revision() == COMMIT
 
 
 def test_staging_recovery_finalizes_at_its_commit_or_fails_at_another(monkeypatch):
     record = SimpleNamespace(commit=COMMIT)
     values = {"APPS_BASE_DOMAIN": "apps.example.com"}
-    monkeypatch.setattr(_recovery, "staging_revision", lambda _domain: COMMIT)
+    monkeypatch.setattr(_recovery, "staging_revision", lambda: COMMIT)
     assert _recovery._recover_staging(record, values, "finalized") == "finalized"
     with pytest.raises(RuntimeError, match="different revision"):
         _recovery._recover_staging(record, values, "failed")
 
-    monkeypatch.setattr(_recovery, "staging_revision", lambda _domain: NEXT)
+    monkeypatch.setattr(_recovery, "staging_revision", lambda: NEXT)
     assert _recovery._recover_staging(record, values, "failed") == "failed"
     with pytest.raises(RuntimeError, match="expected"):
         _recovery._recover_staging(record, values, "finalized")

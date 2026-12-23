@@ -272,7 +272,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `POST` | `/api/vercel/dashboards/refresh` | Basic | Explicitly check the requested deployment states and the public production domains' commits; optional JSON `kinds` scopes the check and leaves other saved records untouched; only ready deployments serving the recorded commit mark the release complete |
 | `POST` | `/api/vercel/preview/release` | Basic | Deploy Preview Factory's Vercel release: write the Preview role and pinned commit to the Preview environment, then upload that full commit with `vercel deploy --environment=preview`; only the staging job calls this |
 | `GET` | `/api/vercel/preview/deployments/{deployment_id}` | Basic | Read one Preview deployment's Vercel ready state; never writes and never sets an alias |
-| `POST` | `/api/vercel/preview/alias` | Basic | Point `preview.<APPS_BASE_DOMAIN>` at one Preview deployment with `vercel alias set`; reports `aliased`, `failed`, or `uncertain` |
+| `POST` | `/api/vercel/preview/alias` | Basic | Point `sf-factory-preview.vercel.app` at one Preview deployment with `vercel alias set`; reports `aliased`, `failed`, or `uncertain` |
 | `GET` | `/api/projects/{repo}/vercel` | Basic | Read the Project Store Vercel link and the latest deployment facts; never contacts Vercel |
 | `PUT` | `/api/projects/{repo}/vercel` | Basic | Link the project to a Vercel project connected to the same GitHub repository |
 | `DELETE` | `/api/projects/{repo}/vercel` | Basic | Remove the Vercel link and its latest deployment facts; the Vercel project is untouched |

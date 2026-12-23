@@ -75,7 +75,7 @@ class FakePreview:
         self.events.append("alias")
         failed = self.alias_state != "aliased"
         return AliasResult(
-            alias="preview.apps.example.com", deployment=deployment_url, state=self.alias_state,
+            alias="sf-factory-preview.vercel.app", deployment=deployment_url, state=self.alias_state,
             detail="Vercel said no" if failed else None,
         )
 
@@ -86,7 +86,7 @@ def _run(store, deploy_id, events, platform, *, deploy_code=0, revision="same", 
         kwargs["log_cb"]("Using token ghp_super_secret_token for the pull")
         return deploy_code
 
-    def revision_fn(_domain):
+    def revision_fn():
         events.append("revision")
         if revision == "same":
             return COMMIT
@@ -162,7 +162,7 @@ def test_refresh_advances_one_saved_step_at_a_time_and_never_resubmits(store):
 
     ready = _resume(store, job.deploy_id, events, platform)
     assert ready.status == "ready"
-    assert ready.target_url == "https://preview.apps.example.com"
+    assert ready.target_url == "https://sf-factory-preview.vercel.app"
     assert _pv(ready).web_retired is True
     assert events == [
         "backend", f"release:{COMMIT[:7]}",

@@ -3,7 +3,8 @@
 Only the process that holds the Vercel connection can use it (ADR 0200), so the Deployment Backend's staging job calls
 these operations through the authenticated host API. This service runs the existing Vercel modules there, in order:
 the FACTORY_INSTANCE_ROLE and NEXT_PUBLIC_DASHBOARD_COMMIT writes to the preview target (before any upload), then
-`vercel deploy --environment=preview`, then `vercel alias set` to preview.<APPS_BASE_DOMAIN>. Reads never write.
+`vercel deploy --environment=preview`, then `vercel alias set` to the Preview alias (sf-factory-preview.vercel.app).
+Reads never write.
 """
 
 from __future__ import annotations
@@ -57,12 +58,6 @@ class PreviewReleaseService:
             raise VercelError(f"{PROJECT_KEY} is not set on this Factory Backend.", status=503)
         return project
 
-    def _domain(self) -> str:
-        domain = (self.env.get("APPS_BASE_DOMAIN") or "").strip()
-        if not domain:
-            raise VercelError("APPS_BASE_DOMAIN is not set on this Factory Backend.", status=503)
-        return domain
-
     def release(self, commit: str) -> dict[str, Any]:
         """Write the Preview role and commit, then upload one pinned commit. A refused write creates no deployment."""
         if not _COMMIT.fullmatch(commit or ""):
@@ -91,9 +86,9 @@ class PreviewReleaseService:
         return {"deployment_id": deployment_id, "state": state}
 
     def alias(self, deployment_url: str) -> dict[str, Any]:
-        """Point preview.<APPS_BASE_DOMAIN> at one Preview deployment and report aliased, failed, or uncertain."""
+        """Point the Preview alias at one Preview deployment and report aliased, failed, or uncertain."""
         token, team, _ = self._session()
-        return set_preview_alias(deployment_url, self._domain(), token, scope=team).as_record()
+        return set_preview_alias(deployment_url, token, scope=team).as_record()
 
 
 def _factory_root() -> Path:

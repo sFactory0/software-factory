@@ -24,6 +24,7 @@ from sandbox._dashboard_env import (
     DEFAULT_STAGING_CONTAINER,
     DEFAULT_STAGING_REMOTE_DIR,
     DEFAULT_STAGING_SUBDOMAIN,
+    PREVIEW_DASHBOARD_ORIGIN,
     STAGING_TARGET,
     emit_log,
 )
@@ -49,7 +50,6 @@ from sandbox.preview_release import (
     PreviewState,
     failed_deployment_state,
     preview_checkpoint,
-    preview_domain,
     retire_preview_web,
     verify_preview_backend,
 )
@@ -231,18 +231,18 @@ class StagingDeployStatusResponse(BaseModel):
     deploy: StagingDeployRecord | None = None
 
 
-def read_staging_health(base_domain: str, *, timeout: float = 15.0) -> dict[str, Any]:
+def read_staging_health(*, timeout: float = 15.0) -> dict[str, Any]:
     """The public /api/health of the Preview Factory, served by Vercel. Raises when it cannot be read."""
-    response = httpx.get(f"{preview_domain(base_domain)}/api/health", timeout=timeout, follow_redirects=False)
+    response = httpx.get(f"{PREVIEW_DASHBOARD_ORIGIN}/api/health", timeout=timeout, follow_redirects=False)
     response.raise_for_status()
     payload = response.json()
     return payload if isinstance(payload, dict) else {}
 
 
-def staging_revision(base_domain: str) -> str:
+def staging_revision() -> str:
     """The commit the Preview Factory reports, after confirming its role. Empty when it reports none."""
     try:
-        payload = read_staging_health(base_domain)
+        payload = read_staging_health()
     except (httpx.HTTPError, ValueError) as exc:
         raise RuntimeError(f"Preview Factory health could not be read: {exc}") from exc
     if payload.get("instance_role") != "staging":
@@ -260,7 +260,7 @@ def execute_staging_deploy(
     ssh_check_fn: Callable[[VpsSshConfig], bool] = check_ssh_connection,
     docker_check_fn: Callable[[VpsSshConfig], tuple[bool, str]] = check_remote_docker,
     deploy_fn: Callable[..., int] = deploy_staging,
-    revision_fn: Callable[[str], str] = staging_revision,
+    revision_fn: Callable[[], str] = staging_revision,
     ensure_images_fn: Callable[..., dict[str, str]] | None = None,
     preview_fn: Callable[[Mapping[str, str], str], PreviewPlatform] = HostPreviewPlatform,
     retire_fn: Callable[[VpsSshConfig, str], None] = retire_preview_web,
@@ -332,7 +332,7 @@ def execute_staging_deploy(
                 else:
                     raise RuntimeError("Deploy Preview Factory supports only a saved build or deployment checkpoint.")
         domain = resolve_apps_base_domain(values["APPS_BASE_DOMAIN"], dotenv=values)
-        target_url = preview_domain(domain)
+        target_url = PREVIEW_DASHBOARD_ORIGIN
         update(status="cloning", target_url=target_url, current_label=f"Checking out {record.commit_short}")
 
         with tempfile.TemporaryDirectory(prefix="staging-deploy-") as tmp_dir:
@@ -410,7 +410,7 @@ def execute_staging_deploy(
                     raise wait_for(f"Waiting for the Vercel Preview build ({deployment_state}) — Refresh deployment status")
                 log(f"✓ Vercel Preview deployment {state.deployment_id} is READY.")
 
-            # Step 3: alias preview.<APPS_BASE_DOMAIN> to the ready deployment. Any outcome but `aliased` stops the job.
+            # Step 3: alias the Preview alias to the ready deployment. Any outcome but `aliased` stops the job.
             if state.alias is None:
                 if not state.deployment_url:
                     raise RuntimeError("Vercel did not report the Preview deployment URL; no alias was set.")
@@ -429,7 +429,7 @@ def execute_staging_deploy(
                 if not refreshing_deployment:
                     raise wait_for(f"Alias set — Refresh deployment status to verify {target_url}")
                 try:
-                    live = revision_fn(domain)
+                    live = revision_fn()
                     reason = ""
                 except (httpx.HTTPError, ValueError, RuntimeError) as exc:
                     live, reason = "", str(exc)
