@@ -6,13 +6,15 @@ from collections.abc import Callable, Mapping
 import base64
 import hashlib
 import os
+from pathlib import Path
 from typing import Any
 
 import httpx
 
-from shared.image._dockerfile import DOCKER_HUB
+from shared.image._dockerfile import DOCKER_HUB, resolve_owner
 from shared.image._registry import RegistryError, published_digest as docker_hub_digest
 
+from ._artifacts import plan_from_checkout, stack_plan
 from ._ghcr import (
     IMAGES_WORKFLOW_FILE, _STACK_IMAGE_VARS, build_stack_images, _dispatch_workflow,
     _parse_ghcr_image_ref, resolve_ghcr_coordinates,
@@ -168,7 +170,11 @@ def pinned_reference(reference: str, digest: str) -> str:
 
 
 def build_stack_plan(stack: str, commit: str, *, env: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """A minimal artifact plan for one declared GHCR image stack (Resources, Staging, deployment stack)."""
+    """A minimal artifact plan for one declared GHCR image stack, referencing `sha-<commit>` tags.
+
+    Selective images.yml builds (the mode prepare_deployment_artifacts dispatches) push only `input-<fingerprint>`
+    tags, so this plan cannot be satisfied by one. Deploy Preview Factory uses checkout_stack_plan instead (#776).
+    """
     env_map = env or {}
     owner, repo = resolve_ghcr_coordinates(env_map)
     images = build_stack_images(stack, commit, env=env_map, owner=owner, repo=repo)
@@ -183,6 +189,29 @@ def build_stack_plan(stack: str, commit: str, *, env: Mapping[str, str] | None =
     }
     return {"version": 1, "owner": owner, "repo": repo, "commit": commit, "components": components,
             "groups": {}, "markers": {}}
+
+
+def checkout_stack_plan(stack: str, commit: str, checkout_root: Path, *,
+                        env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """The input-addressed plan for one declared GHCR image stack, computed by the checkout at `commit` (ADR 0215).
+
+    Each component references the `input-<fingerprint>` tag that its own inputs name, the tag selective builds push
+    and reuse. A component the checkout does not plan fails closed: no `sha-<commit>` reference stands in for it.
+    """
+    if stack not in _STACK_IMAGE_VARS:
+        raise ValueError(f"Unsupported GHCR image stack: {stack}")
+    env_map = env or {}
+    owner, repo = resolve_ghcr_coordinates(env_map)
+    plan = plan_from_checkout(checkout_root, owner=owner, repo=repo, dockerhub_owner=resolve_owner(env_map))
+    if plan.get("commit") != commit:
+        raise RuntimeError(
+            f"Pinned checkout is at {plan.get('commit') or 'no commit'}, not {commit}; refusing its artifact plan."
+        )
+    names = tuple(name for _env_var, name in _STACK_IMAGE_VARS[stack])
+    absent = [name for name in names if name not in (plan.get("components") or {})]
+    if absent:
+        raise RuntimeError(f"Pinned checkout's artifact plan has no component(s): {', '.join(absent)}")
+    return stack_plan(plan, names, ())
 
 
 def _missing_components(plan: Mapping[str, Any], *, manifest_token: str | None,

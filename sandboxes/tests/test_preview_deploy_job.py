@@ -303,3 +303,41 @@ def test_a_preview_stack_without_its_own_role_and_data_directory_refuses_to_depl
 
 def test_the_declared_preview_identity_is_accepted():
     require_preview_identity({"FACTORY_INSTANCE_ROLE": "staging", "FACTORY_DATA_DIR": "/opt/factory-preview/.data"})
+
+
+def test_the_preview_backend_plans_its_images_from_the_pinned_checkout(store, monkeypatch):
+    """The backend's images come from the checkout it deploys, as input-addressed references (ADR 0215, #776)."""
+    plan = {"components": {}, "commit": COMMIT}
+    planned: list[tuple] = []
+    resolved: list[tuple] = []
+
+    def fake_plan(stack, commit, checkout_root, *, env=None):
+        planned.append((stack, commit, Path(checkout_root)))
+        return plan
+
+    def fake_prepare(artifact_plan, **kwargs):
+        resolved.append((artifact_plan, kwargs["stack"]))
+        return {"image_vars": {"FACTORY_BACKEND_IMAGE": "ghcr.io/acme/software-factory-factory-backend:input-x"}}
+
+    monkeypatch.setattr(staging_deploy, "checkout_stack_plan", fake_plan)
+    monkeypatch.setattr(staging_deploy, "prepare_deployment_artifacts", fake_prepare)
+    images: dict[str, str] = {}
+
+    def deploy(_cfg, **kwargs):
+        images.update(kwargs["ensure_images_fn"]("dashboard", COMMIT, gh_token="ghp_tok", env={}, log=print))
+        return 0
+
+    job = store.enqueue("staging", commit=COMMIT)
+    events: list[str] = []
+    staging_deploy.execute_staging_deploy(
+        job.deploy_id, store,
+        config_fn=_config, checkout_fn=_checkout,
+        ssh_check_fn=lambda _cfg: True, docker_check_fn=lambda _cfg: (True, "Docker OK"),
+        deploy_fn=deploy, revision_fn=lambda _domain: COMMIT,
+        preview_fn=lambda _values, _domain: FakePreview(events), retire_fn=lambda _cfg: None,
+    )
+
+    assert [(stack, commit) for stack, commit, _root in planned] == [("dashboard", COMMIT)]
+    assert planned[0][2].name == "release"
+    assert resolved == [(plan, "dashboard")]
+    assert images == {"FACTORY_BACKEND_IMAGE": "ghcr.io/acme/software-factory-factory-backend:input-x"}
