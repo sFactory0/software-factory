@@ -204,6 +204,16 @@ class VercelDashboardsService:
         if not to_upload:
             self.snapshots.save_success(DATASET, SCOPE, payload, _now())
             return self.status()
+        # A release (`vercel deploy --prod`) targets production only. Every role is declared before the first
+        # deployment, so a refused write for one project leaves no dashboard deployment behind (issue #765).
+        for kind in to_upload:
+            try:
+                api.set_instance_role(ids[kind], "production")
+            except Exception as exc:  # noqa: BLE001 - any failed role write stops the release before a deployment
+                message = (f"Could not set FACTORY_INSTANCE_ROLE on the {kind} Vercel project's production scope; "
+                           f"no deployment was created. {str(exc).strip() or type(exc).__name__}")
+                self.snapshots.save_failure(DATASET, SCOPE, message, _now())
+                raise VercelError(message, status=getattr(exc, "status", None) or 502) from None
         try:
             for kind in to_upload:
                 # The project keeps the marker, so a later build without --build-env still names its commit.

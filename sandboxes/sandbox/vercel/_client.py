@@ -10,6 +10,8 @@ from sandbox.vercel._device import Transport, http_transport
 API_BASE = "https://api.vercel.com"
 # Vercel environments a dashboard build variable can be scoped to (Hobby has no custom environments).
 ENV_TARGETS = ("production", "preview")
+# The FACTORY_INSTANCE_ROLE each Vercel environment's dashboard declares; it fails closed without one (issue #765).
+INSTANCE_ROLES = {"production": "live", "preview": "staging"}
 
 
 class VercelApiError(RuntimeError):
@@ -111,6 +113,14 @@ class VercelApi:
             f"/v10/projects/{urllib.parse.quote(project_id, safe='')}/env",
             params={"upsert": "true"},
             payload={"key": key, "value": value, "type": "plain", "target": [target]},
+        )
+
+    def set_instance_role(self, project_id: str, environment: str) -> dict[str, Any]:
+        """Declare the Factory role a dashboard runs as in one Vercel environment (ADR 0184; issue #765)."""
+        if environment not in INSTANCE_ROLES:
+            raise ValueError(f"Unknown Vercel environment '{environment}' for the instance role.")
+        return self.set_project_env(
+            project_id, "FACTORY_INSTANCE_ROLE", INSTANCE_ROLES[environment], target=environment,
         )
 
     def deployments(self, project_id: str, *, limit: int = 20, target: str = "production") -> list[dict[str, Any]]:
