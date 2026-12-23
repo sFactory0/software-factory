@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from types import SimpleNamespace
+import json
 import subprocess
 
 import pytest
@@ -15,6 +16,19 @@ MARKER = "e" * 64
 RELEASE_MARK = "dashboards_vercel_cli --deploy --kind deployer"
 
 
+def _status(**data) -> str:
+    """The JSON that `dashboards --deploy --kind deployer` prints once the deployer submission is recorded."""
+    record = {
+        "commit": COMMIT,
+        "target_kinds": ["deployer"],
+        "submitted_at": "2026-12-23T10:00:00Z",
+        "deployments": {"deployer": {"id": "dpl_deployer", "url": "https://deploy.example.test"}},
+        "input_fingerprints": {"deployer": MARKER},
+    }
+    record.update(data)
+    return json.dumps({"available": True, "data": record}, indent=2, sort_keys=True)
+
+
 @pytest.fixture
 def host(tmp_path, monkeypatch):
     """Replaces every SSH, Docker, and provider call of the upgrade with a recorder."""
@@ -22,12 +36,13 @@ def host(tmp_path, monkeypatch):
     monkeypatch.delenv("FACTORY_DEPLOYMENT_CHANNEL", raising=False)
     monkeypatch.delenv("FACTORY_BACKEND_CONTAINER_NAME", raising=False)
     calls: list[str] = []
-    state = {"release_code": 0, "release_stderr": "", "marker_calls": 0, "marker": {"deployer": MARKER}}
+    state = {"release_code": 0, "release_stdout": _status(), "release_stderr": "",
+             "marker_calls": 0, "marker": {"deployer": MARKER}}
 
     def fake_run(args, **_kwargs):
         calls.append(args)
         if RELEASE_MARK in args:
-            return subprocess.CompletedProcess(args, state["release_code"], "", state["release_stderr"])
+            return subprocess.CompletedProcess(args, state["release_code"], state["release_stdout"], state["release_stderr"])
         return subprocess.CompletedProcess(args, 0, "", "")
 
     def fake_markers(root, env, commit):
@@ -93,6 +108,7 @@ def test_deploy_action_leaves_the_deployer_alone(host):
 
 def test_a_failed_deployer_release_is_reported_after_the_backend_was_replaced(host, capsys):
     host.state["release_code"] = 1
+    host.state["release_stdout"] = ""
     host.state["release_stderr"] = "Vercel is not connected."
 
     assert _upgrade() == 1
@@ -101,3 +117,68 @@ def test_a_failed_deployer_release_is_reported_after_the_backend_was_replaced(ho
     err = capsys.readouterr().err
     assert "the Deployment Backend was upgraded" in err
     assert "Vercel is not connected." in err
+
+
+def _stub_release(monkeypatch, *, stdout="", returncode=0, stderr="", timed_out=False):
+    """Replaces the SSH-wrapped `docker exec` of `_release_deployer` with one fixed outcome."""
+    def fake_run(args, **kwargs):
+        if timed_out:
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+        return subprocess.CompletedProcess(args, returncode, stdout, stderr)
+
+    monkeypatch.setattr(_infra.subprocess, "run", fake_run)
+    monkeypatch.setattr(_infra, "build_ssh_cmd", lambda _config, command: command)
+
+
+def _release():
+    return _infra._release_deployer(None, {}, COMMIT, MARKER)
+
+
+UNRECORDED_STDOUT = [
+    pytest.param("", id="empty-stdout"),
+    pytest.param("Vercel is not connected.", id="plain-text"),
+    pytest.param("[]", id="json-not-an-object"),
+    pytest.param(json.dumps({"available": False, "data": None}), id="no-saved-release"),
+    pytest.param(_status(target_kinds=["dashboard"]), id="dashboard-only-submission"),
+    pytest.param(_status(commit="b" * 40), id="saved-release-for-another-commit"),
+    pytest.param(_status(submitted_at=""), id="no-submission-time"),
+    pytest.param(_status(deployments={}), id="no-deployment-recorded"),
+    pytest.param(_status(deployments={"deployer": {"id": ""}}), id="deployment-without-id"),
+    pytest.param(_status(input_fingerprints={}), id="input-marker-not-saved"),
+    pytest.param(_status(input_fingerprints={"deployer": "f" * 64}), id="different-input-marker"),
+]
+
+
+@pytest.mark.parametrize("stdout", UNRECORDED_STDOUT)
+def test_release_refuses_unless_the_saved_release_records_the_deployer_submission(monkeypatch, capsys, stdout):
+    _stub_release(monkeypatch, stdout=stdout)
+
+    with pytest.raises(RuntimeError) as error:
+        _release()
+
+    assert "submission was not recorded" in str(error.value)
+    assert "the Deployment Backend was already upgraded" in str(error.value)
+    assert "submitted at" not in capsys.readouterr().out
+
+
+def test_release_prints_the_success_line_only_for_a_recorded_submission(monkeypatch, capsys):
+    _stub_release(monkeypatch, stdout=_status())
+
+    _release()
+
+    assert (f"Vercel Deployment Dashboard submitted at {COMMIT[:12]} with its input marker recorded"
+            in capsys.readouterr().out)
+
+
+def test_release_reports_a_timeout_after_the_backend_was_replaced(monkeypatch):
+    _stub_release(monkeypatch, timed_out=True)
+
+    with pytest.raises(RuntimeError, match="timed out; the Deployment Backend was upgraded"):
+        _release()
+
+
+def test_release_reports_a_nonzero_exit_with_its_output(monkeypatch):
+    _stub_release(monkeypatch, returncode=1, stderr="Vercel is not connected.")
+
+    with pytest.raises(RuntimeError, match="failed; the Deployment Backend was upgraded. Vercel is not connected."):
+        _release()

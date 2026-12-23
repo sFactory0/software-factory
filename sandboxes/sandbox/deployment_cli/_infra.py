@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -58,6 +59,28 @@ def _deployer_marker(root: Path, env: dict[str, str], commit: str) -> str:
     return marker
 
 
+def _recorded_deployer_submission(stdout: str, commit: str, marker: str) -> bool:
+    """True when the CLI's JSON status shows this commit's deployer submission saved with its input marker."""
+    try:
+        status = json.loads(stdout)
+    except ValueError:
+        return False
+    data = status.get("data") if isinstance(status, dict) else None
+    if not isinstance(data, dict):
+        return False
+    targets = data.get("target_kinds")
+    deployments = data.get("deployments") if isinstance(data.get("deployments"), dict) else {}
+    deployer = deployments.get("deployer") if isinstance(deployments.get("deployer"), dict) else {}
+    markers = data.get("input_fingerprints") if isinstance(data.get("input_fingerprints"), dict) else {}
+    return (
+        data.get("commit") == commit
+        and isinstance(targets, list) and "deployer" in targets
+        and bool(data.get("submitted_at"))
+        and bool(deployer.get("id"))
+        and markers.get("deployer") == marker
+    )
+
+
 def _release_deployer(config, env: dict[str, str], commit: str, marker: str) -> None:
     """Submits the Deployment Dashboard through the Factory Backend, which saves the marker (as the Core Deployment Stack)."""
     container = env.get("FACTORY_BACKEND_CONTAINER_NAME") or FACTORY_BACKEND_CONTAINER
@@ -73,6 +96,12 @@ def _release_deployer(config, env: dict[str, str], commit: str, marker: str) -> 
     if result.returncode:
         detail = (result.stdout or result.stderr or "").strip()[-500:]
         raise RuntimeError(f"The Vercel Deployment Dashboard release failed; {upgraded}. {detail}")
+    # Exit 0 alone is not proof: the CLI must print the saved release recording this submission (issue #775).
+    if not _recorded_deployer_submission(result.stdout or "", commit, marker):
+        raise RuntimeError(
+            f"The Vercel Deployment Dashboard submission was not recorded for {commit[:12]}; "
+            "the Deployment Backend was already upgraded. Run `modal-sandbox infra dashboards --status` to read the saved release."
+        )
     print(
         f"Vercel Deployment Dashboard submitted at {commit[:12]} with its input marker recorded. "
         "Run `modal-sandbox infra dashboards --refresh` until the deployer reports verified."

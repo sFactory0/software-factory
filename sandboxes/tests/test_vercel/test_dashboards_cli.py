@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+
 import pytest
 
 from sandbox import dashboards_vercel_cli as cli
 
 COMMIT = "a" * 40
+
+
+def test_python_m_runs_main_and_its_exit_status_reaches_the_caller(tmp_path):
+    """`python -m` must call main: --recover without --deploy is refused by argument parsing, before any service loads."""
+    result = subprocess.run(
+        [sys.executable, "-m", "sandbox.dashboards_vercel_cli", "--status", "--recover"],
+        cwd=tmp_path, env={"PATH": os.environ.get("PATH", "")}, capture_output=True, text=True,
+        timeout=120, check=False,
+    )
+
+    assert result.returncode == 2
+    assert "--recover requires --deploy." in result.stderr
 
 
 class FakeDashboards:
