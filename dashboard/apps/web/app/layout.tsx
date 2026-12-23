@@ -7,6 +7,7 @@ import { DashboardShell } from "@/components/dashboard-shell";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
 import { loadWorkspaceEnv } from "@/lib/env";
 import { buildFactoryExternalLinks } from "@/lib/factory-links";
+import { resolveInstanceRole } from "@/lib/instance-role";
 import "./globals.css";
 
 export const dynamic = "force-dynamic";
@@ -37,10 +38,13 @@ export default function RootLayout({
 }) {
   loadWorkspaceEnv();
   const externalLinks = buildFactoryExternalLinks(process.env.APPS_BASE_DOMAIN);
-  const instanceRole =
-    process.env.FACTORY_INSTANCE_ROLE?.trim().toLowerCase() === "staging"
-      ? "staging"
-      : "live";
+  // Fail closed (ADR 0184): a dashboard without a declared Factory role refuses to render.
+  const instanceRole = resolveInstanceRole();
+  if (!instanceRole) {
+    throw new Error(
+      "FACTORY_INSTANCE_ROLE must be set to live or staging. The dashboard does not assume a Factory role.",
+    );
+  }
 
   return (
     <html lang="en" className="h-full bg-canvas text-ink">

@@ -8,6 +8,8 @@ from typing import Any
 from sandbox.vercel._device import Transport, http_transport
 
 API_BASE = "https://api.vercel.com"
+# Vercel environments a dashboard build variable can be scoped to (Hobby has no custom environments).
+ENV_TARGETS = ("production", "preview")
 
 
 class VercelApiError(RuntimeError):
@@ -95,17 +97,20 @@ class VercelApi:
             payload=payload,
         )
 
-    def set_project_env(self, project_id: str, key: str, value: str) -> dict[str, Any]:
-        """Create or update one plain production build variable.
+    def set_project_env(self, project_id: str, key: str, value: str, *, target: str = "production") -> dict[str, Any]:
+        """Create or update one plain build variable scoped to ``production`` (default) or ``preview``.
 
         Vercel has no per-deployment environment body for a Git deployment, so a
         build-time revision marker must be written to the project before submission.
+        A Preview build reads only the ``preview`` scope (ADR 0203; issue #765).
         """
+        if target not in ENV_TARGETS:
+            raise ValueError(f"Unknown Vercel environment target '{target}'.")
         return self._call(
             "POST",
             f"/v10/projects/{urllib.parse.quote(project_id, safe='')}/env",
             params={"upsert": "true"},
-            payload={"key": key, "value": value, "type": "plain", "target": ["production"]},
+            payload={"key": key, "value": value, "type": "plain", "target": [target]},
         )
 
     def deployments(self, project_id: str, *, limit: int = 20, target: str = "production") -> list[dict[str, Any]]:
