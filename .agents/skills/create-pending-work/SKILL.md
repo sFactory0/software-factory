@@ -22,6 +22,8 @@ Take open non-draft PRs targeting `main` and open issues as one list, newest `cr
 
 For each selected work item, a read-only child applies the shared [classification brief](../../../docs/agents/pending-work.md#classification-brief) and returns a triage report: pending blocks, routine choices, reserved operator decisions, external blockers, live gates, and whether it is already fixed or outdated. Reconcile existing pending blocks first; settle routine ones in place as `Status: resolved-by-agent` with rationale and evidence. Close a selected issue verified fully fixed or outdated per [issue maintenance](../../../docs/agents/pending-work.md#issue-maintenance).
 
+Persist new routine choices under [decision reconciliation](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing). For PR-origin choices, reuse a linked normal issue, or use [`create-issue`](../create-issue/SKILL.md) for the ordinary work record when none exists. This records agent rationale and remaining outcomes, not an operator answer or decision issue; update existing records yourself.
+
 ## 3. Ask
 
 Ask every answerable reserved decision in one [`detailed-questions`](../detailed-questions/SKILL.md) round, separating questions with `---`. The helper owns question formatting and answer interpretation, including `Yes`; this caller owns decision authority, scope, and any action authorization. Look up every fact you can find yourself. Never turn an external blocker or a credential that cannot be supplied in chat into a question. Partial or ambiguous replies leave their questions open.
