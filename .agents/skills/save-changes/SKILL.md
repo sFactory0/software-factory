@@ -6,7 +6,9 @@ disable-model-invocation: true
 
 # Save Changes
 
-Land the work already in this worktree; no planning, implementation, or review.
+Land the work already in this worktree; no planning, implementation, or review. Standalone invocation remains supported.
+
+When called by [`implement-work`](../implement-work/SKILL.md), steps 1–4 may run separately as delivery preparation in an isolated writing-child worktree. Return the branch, PR URL, checks and missing evidence, choices, and blockers to the caller; children never merge, edit issues, or start children. The caller coordinator owns independent review, the shared [merge gate](../../../docs/agents/pending-work.md#merge-gate), sequential merges, and feedback once after its final merge, including repairs. Follow the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs); preparation does not authorize a child to run steps 5–6.
 
 **Workflow files.** The one-repository installation token exchanged from the
 Launch Capability may write `.github/workflows/`, so workflow-file changes can
@@ -22,12 +24,16 @@ landing it.
    `main`: report "nothing to save" and stop.
 
 2. **Sync.** Run `git fetch origin && git merge origin/main`. Resolve only
-   **mechanical** conflicts — the diff decides (formatting, imports,
-   non-overlapping additions, lockfiles) — regenerate generated files, and
-   conclude the merge. On a **semantic** conflict — intent decides (behaviour,
-   schema, API contract, test expectation) — capture the hunks, run
-   `git merge --abort`, and ask one numbered question per conflict with your
-   recommendation. Stop.
+   mechanical conflicts and compatible routine semantic choices under shared
+   [decision authority](../../../docs/agents/pending-work.md#decision-authority),
+   honoring accepted ADRs and recorded decisions. Regenerate generated files,
+   record rationale and evidence for routine choices, and conclude the merge.
+   A semantic conflict alone does not require operator judgment. When resolution
+   needs a reserved decision, capture the hunks and run `git merge --abort`.
+   In a coordinated run, return the conflict and recommendation to the caller
+   without asking a chat question. Standalone, use
+   [`detailed-questions`](../detailed-questions/SKILL.md) for each reserved conflict
+   and stop dependent work until answered.
 
 3. **Verify.** Run `pnpm check --regular --on-demand`, or the complete
    `pnpm check` when the change is broad (shared config, the check runner, or an
@@ -47,10 +53,13 @@ landing it.
    Otherwise report the gap and leave the PR unmerged.
 
 6. **Feedback.** After a confirmed merge into `main`, submit the Agent Feedback
-   batch collected during this run, as the `agent-feedback` skill
-   (`sandboxes/shared/skills/agent-feedback/SKILL.md`) describes. The API files
+   batch collected during this run once, as the `agent-feedback` skill
+   (`sandboxes/shared/skills/agent-feedback/SKILL.md`) describes. In a coordinated
+   run, only the caller submits it after the final merge, including repairs. The API files
    one GitHub issue per report. Report each created issue URL, or the failure
-   and the batch file path. Do not submit an empty batch. A failed submission
+   and the batch file path. Do not submit an empty batch or blindly resend a
+   possibly partial submission. Ordinary bugs already published by the caller
+   are not submitted again as feedback. A failed submission
    never undoes the merge.
 
 **Done when** the PR is merged and feedback is filed or its failure is

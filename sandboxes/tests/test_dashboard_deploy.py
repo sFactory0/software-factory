@@ -149,6 +149,7 @@ class TestDashboardDeploy(unittest.TestCase):
             "STAGING_WEB_UI_PASSWORD": "staging-secret",
             "WEB_UI_USERNAME": "live-user",
             "WEB_UI_PASSWORD": "live-secret",
+            "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": "prj-dashboard",
         }
         with patch.dict(os.environ, dotenv, clear=True):
             code = deploy_staging(
@@ -179,6 +180,8 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertIn("T3_HOST_STATE_DIR=/opt/factory-staging/.t3-host", written_env)
         self.assertIn("WEB_UI_USERNAME=staging-user", written_env)
         self.assertIn("WEB_UI_PASSWORD=staging-secret", written_env)
+        # The Preview release reads its Vercel project from the Preview backend's environment (issue #774).
+        self.assertIn("FACTORY_DASHBOARD_VERCEL_PROJECT_ID=prj-dashboard", written_env)
         self.assertNotIn("STAGING_WEB_UI_USERNAME", written_env)
         self.assertNotIn("DEPLOYMENT_BACKEND_URL", written_env)
         self.assertNotIn("with_testing_worker", mock_exec.call_args.kwargs)
@@ -217,7 +220,8 @@ class TestDashboardDeploy(unittest.TestCase):
         env = build_staging_remote_env(
             self.tmp_path,
             {"APPS_BASE_DOMAIN": "apps.example.com", "GH_TOKEN": "gh", "GH_ORG_NAME": "org",
-             "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run"},
+             "DEPLOYMENT_BACKEND_URL": "https://deployment.modal.run",
+             "FACTORY_DASHBOARD_VERCEL_PROJECT_ID": "prj-dashboard"},
             base_domain="apps.example.com",
             username="staging-user",
             password="staging-secret",
@@ -229,6 +233,71 @@ class TestDashboardDeploy(unittest.TestCase):
         self.assertNotIn("DEPLOYMENT_BACKEND_URL", env)
         self.assertEqual(env["GH_TOKEN"], "gh")
         self.assertEqual(env["GH_ORG_NAME"], "org")
+        self.assertEqual(env["FACTORY_DASHBOARD_VERCEL_PROJECT_ID"], "prj-dashboard")
+
+    def test_staging_env_refuses_a_missing_or_blank_project_id_by_name(self):
+        for project_id in (None, "", "   "):
+            with self.subTest(project_id=project_id), patch.dict(os.environ, {}, clear=True):
+                env_map = {"APPS_BASE_DOMAIN": "apps.example.com"}
+                if project_id is not None:
+                    env_map["FACTORY_DASHBOARD_VERCEL_PROJECT_ID"] = project_id
+                with self.assertRaisesRegex(ValueError, "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"):
+                    build_staging_remote_env(
+                        self.tmp_path,
+                        env_map,
+                        base_domain="apps.example.com",
+                        username="staging-user",
+                        password="staging-secret",
+                        dashboard_commit="d" * 40,
+                    )
+
+    def test_a_staging_deploy_without_the_project_id_stops_before_the_backend_starts(self):
+        dotenv = {
+            "APPS_BASE_DOMAIN": "apps.example.com",
+            "CLOUDFLARE_DNS_API_TOKEN": "cf-tok",
+            "STAGING_WEB_UI_USERNAME": "staging-user",
+            "STAGING_WEB_UI_PASSWORD": "staging-secret",
+        }
+        with (
+            patch.dict(os.environ, dotenv, clear=True),
+            patch("sandbox.dashboard_stack_deploy.caddy_preflight", return_value=None),
+            patch("sandbox.dashboard_stack_deploy.check_ssh_connection", return_value=True),
+            patch("sandbox.dashboard_stack_deploy.check_remote_docker", return_value=(True, "Docker ok")),
+            patch("sandbox.staging_deploy.sync_dashboard_to_vps", return_value=True) as mock_sync,
+            patch("sandbox.dashboard_stack_deploy._write_remote_b64") as mock_write,
+            patch("sandbox.dashboard_stack_deploy.execute_remote_dashboard_deploy") as mock_exec,
+            patch("sandbox.staging_deploy.ensure_app_caddy_route") as mock_route,
+            patch("sandbox.staging_deploy.verify_preview_backend") as mock_verify,
+        ):
+            code = deploy_staging(
+                self.vps_config,
+                factory_root=self.tmp_path,
+                dotenv=dotenv,
+                dashboard_commit="c" * 40,
+                ensure_images_fn=lambda *_a, **_kw: {},
+                stream=False,
+            )
+        self.assertEqual(code, 1)
+        mock_write.assert_not_called()
+        mock_exec.assert_not_called()
+        mock_route.assert_not_called()
+        mock_verify.assert_not_called()
+        self.assertTrue(mock_sync.called)
+
+    def test_the_production_env_does_not_require_the_project_id(self):
+        with patch.dict(os.environ, {}, clear=True):
+            env = build_factory_backend_remote_env(
+                self.tmp_path,
+                {"APPS_BASE_DOMAIN": "apps.example.com"},
+                base_domain="apps.example.com",
+                control_plane_url="http://factory-backend:8000",
+                username="admin",
+                password="secret",
+                dashboard_commit="a" * 40,
+                image_vars={},
+            )
+        self.assertNotIn("FACTORY_DASHBOARD_VERCEL_PROJECT_ID", env)
+        self.assertEqual(env["FACTORY_INSTANCE_ROLE"], "live")
 
     @patch("sandbox.staging_deploy.remove_app_caddy_route", return_value=(True, "Removed"))
     @patch("sandbox.staging_deploy.subprocess.run")

@@ -15,23 +15,28 @@ import shlex
 import subprocess
 import time
 from typing import Any, Protocol
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from pydantic import BaseModel
 
 from sandbox._dashboard_env import (
+    DEFAULT_STAGING_APP_SLUG,
+    DEFAULT_STAGING_BACKEND_CONTAINER,
     DEFAULT_STAGING_CONTAINER,
     DEFAULT_STAGING_REMOTE_DIR,
     DEFAULT_STAGING_SUBDOMAIN,
 )
+from sandbox.app_deploy._caddy import ensure_app_caddy_route
+from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
 from sandbox.deployments._progress import WaitingCheckpoint
-from sandbox.host_api import resolve_host_api_origin
+from sandbox.host_api import DEFAULT_HOST_API_LABEL, validate_host_api_origin
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
 from sandbox.vercel._alias import PREVIEW_LABEL, AliasResult
 
 PROJECT_KEY = "FACTORY_DASHBOARD_VERCEL_PROJECT_ID"
 PREVIEW_ENVIRONMENT = "preview"
+_EXPLICIT_ORIGIN_NAMES = ("FACTORY_HOST_API_ORIGIN", "HOST_API_ORIGIN")
 _FAILED_STATES = frozenset({"ERROR", "CANCELED", "CANCELLED"})
 
 
@@ -72,6 +77,33 @@ def preview_domain(base_domain: str) -> str:
     return f"https://{PREVIEW_LABEL}.{base_domain}"
 
 
+def preview_backend_origin(base_domain: str) -> str:
+    """The Preview backend's own origin, https://staging.<APPS_BASE_DOMAIN>, which its Caddy route serves (ADR 0184)."""
+    return f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+
+
+def preview_api_origin(values: Mapping[str, str], domain: str) -> str:
+    """The origin the Preview Vercel steps call (#779). It is never the generic host API, which is Production.
+
+    An explicit FACTORY_HOST_API_ORIGIN or HOST_API_ORIGIN in the Preview configuration is used unless it names the
+    Production host API, api.<APPS_BASE_DOMAIN>. Without one, the Preview backend's own origin is used.
+    """
+    try:
+        base = resolve_apps_base_domain(domain or None, dotenv=dict(values))
+    except ValueError as exc:
+        raise RuntimeError(f"The Preview origin cannot be determined: {exc}") from exc
+    explicit = ""
+    for name in _EXPLICIT_ORIGIN_NAMES:
+        explicit = str(values.get(name) or "").strip()
+        if explicit:
+            break
+    origin = validate_host_api_origin(explicit or preview_backend_origin(base))
+    production_host = f"{DEFAULT_HOST_API_LABEL}.{base}"
+    if urlsplit(origin).hostname == production_host:
+        raise RuntimeError(f"The Preview origin must not be the Production host API origin ({production_host}).")
+    return origin
+
+
 def _detail(response: httpx.Response) -> str:
     try:
         body = response.json()
@@ -88,7 +120,7 @@ class HostPreviewPlatform:
     """The Preview Vercel steps, run by the Factory Backend that holds the connection, through the host API."""
 
     def __init__(self, values: Mapping[str, str], domain: str, *, request: Callable[..., httpx.Response] | None = None):
-        self.origin = resolve_host_api_origin(domain, dotenv=dict(values)).rstrip("/")
+        self.origin = preview_api_origin(values, domain)
         self.auth = (str(values.get("WEB_UI_USERNAME") or ""), str(values.get("WEB_UI_PASSWORD") or ""))
         self.request = request or httpx.request
 
@@ -142,16 +174,27 @@ def preview_checkpoint(*, commit: str, state: PreviewState, provider_state: str,
     )
 
 
-def retire_preview_web(vps_config: VpsSshConfig) -> None:
-    """Remove the Preview host web container after its Vercel alias is verified (ADR 0212, decision 7).
+def retire_preview_web(vps_config: VpsSshConfig, base_domain: str) -> None:
+    """Retire the Preview host web container after its Vercel alias is verified (ADR 0212, decision 7; issue #774).
 
-    The compose file no longer defines the service, and the backend deploy starts only its own service, so no later
-    deploy brings the container back. Nothing here touches the Caddy route, which still serves the backend paths.
+    The staging route stops proxying browser pages first: they redirect to the Preview origin with the same path, and
+    the backend keeps /api/ and the CLI paths. Only then is the container removed, so the route never points at a
+    missing container. The compose file no longer defines the service, and the backend deploy starts only its own
+    service, so no later deploy brings the container back.
     """
     target = VpsSshConfig(
         host=vps_config.host, user=vps_config.user, port=vps_config.port,
         key_path=vps_config.key_path, remote_dir=DEFAULT_STAGING_REMOTE_DIR,
     )
+    fqdn = f"{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+    backend = f"http://{DEFAULT_STAGING_BACKEND_CONTAINER}:8000"
+    route = render_dashboard_split_route(fqdn, backend, None, browser_redirect_origin=preview_domain(base_domain))
+    route_ok, route_msg = ensure_app_caddy_route(
+        target, DEFAULT_STAGING_APP_SLUG, fqdn, backend,
+        base_domain=base_domain, route_content=route, bootstrap_wildcard=False,
+    )
+    if not route_ok:
+        raise RuntimeError(f"Could not redirect browser pages on {fqdn} to the Preview origin: {route_msg}")
     name = shlex.quote(DEFAULT_STAGING_CONTAINER)
     present = shlex.quote(f"name=^{DEFAULT_STAGING_CONTAINER}$")
     script = (
@@ -179,7 +222,7 @@ def verify_preview_backend(
     """
     from sandbox.deployments._usage_canary import UsageIngressError, verify_public_usage
 
-    origin = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+    origin = preview_backend_origin(base_domain)
     auth = (username, password)
     deadline = time.monotonic() + timeout
     last_error = "no response"

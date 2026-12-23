@@ -221,7 +221,7 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
 
     values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com"}
     platform = HostPreviewPlatform(values, "apps.example.com", request=request)
-    assert platform.origin == "https://api.apps.example.com"
+    assert platform.origin == "https://staging.apps.example.com"
 
     release = platform.release(COMMIT)
     assert release == PreviewRelease(deployment_id="dpl_9", url="factory-dashboard-9.vercel.app", state="BUILDING")
@@ -230,9 +230,9 @@ def test_the_host_platform_posts_each_step_with_the_shared_pair_and_reports_fail
     with pytest.raises(RuntimeError, match=r"HTTP 503\): Vercel sign-in expired"):
         platform.deployment_state("dpl_9")
 
-    assert sent[0] == ("POST", "https://api.apps.example.com/api/vercel/preview/release",
+    assert sent[0] == ("POST", "https://staging.apps.example.com/api/vercel/preview/release",
                        ("operator", "secret-pair"), {"commit": COMMIT})
-    assert sent[1][1] == "https://api.apps.example.com/api/vercel/preview/deployments/dpl_9"
+    assert sent[1][1] == "https://staging.apps.example.com/api/vercel/preview/deployments/dpl_9"
     assert sent[2][3] == {"url": "factory-dashboard-9.vercel.app"}
 
 
@@ -251,29 +251,177 @@ def test_an_unreadable_alias_reply_is_treated_as_uncertain():
     assert platform.alias("factory-dashboard-9.vercel.app").state == "uncertain"
 
 
+# --- The Preview origin (#779): the Preview backend's own origin, never the Production host API -------------
+
+PREVIEW_VALUES = {
+    "WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com",
+}
+
+
+class _Reply:
+    status_code = 200
+
+    def __init__(self, body):
+        self._body = body
+        self.text = str(body)
+
+    def json(self):
+        return self._body
+
+
+def _answering(sent: list[str]):
+    """Answers each Preview step with a success reply and records the URL it was sent to."""
+
+    def request(_method, url, **_kwargs):
+        sent.append(url)
+        if url.endswith("/api/vercel/preview/release"):
+            return _Reply({"deployment_id": "dpl_9", "url": "factory-dashboard-9.vercel.app", "state": "BUILDING"})
+        if "/api/vercel/preview/deployments/" in url:
+            return _Reply({"state": "READY"})
+        return _Reply({"alias": "preview.apps.example.com", "deployment": "x", "state": "aliased"})
+
+    return request
+
+
+def test_without_an_explicit_origin_the_preview_steps_reach_the_preview_backend_not_production(monkeypatch):
+    monkeypatch.delenv("FACTORY_HOST_API_ORIGIN", raising=False)
+    sent: list[str] = []
+    platform = HostPreviewPlatform(dict(PREVIEW_VALUES), "apps.example.com", request=_answering(sent))
+    assert platform.origin == "https://staging.apps.example.com"
+
+    platform.release(COMMIT)
+    platform.deployment_state("dpl_9")
+    platform.alias("factory-dashboard-9.vercel.app")
+
+    assert len(sent) == 3
+    assert all(url.startswith("https://staging.apps.example.com/api/vercel/preview/") for url in sent)
+    assert not any(url.startswith("https://api.apps.example.com") for url in sent)
+
+
+def test_an_explicit_preview_origin_is_used_for_every_step():
+    sent: list[str] = []
+    values = {**PREVIEW_VALUES, "FACTORY_HOST_API_ORIGIN": "https://preview-api.apps.example.com"}
+    platform = HostPreviewPlatform(values, "apps.example.com", request=_answering(sent))
+    assert platform.origin == "https://preview-api.apps.example.com"
+
+    platform.release(COMMIT)
+    assert sent == ["https://preview-api.apps.example.com/api/vercel/preview/release"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"FACTORY_HOST_API_ORIGIN": "https://api.apps.example.com"},
+        {"HOST_API_ORIGIN": "api.apps.example.com"},
+        {"FACTORY_HOST_API_ORIGIN": "https://api.apps.example.com:443"},
+    ],
+    ids=["factory-origin-name", "alias-origin-name", "explicit-default-port"],
+)
+def test_an_explicit_production_origin_is_refused_before_any_call(entry):
+    sent: list[str] = []
+    with pytest.raises(RuntimeError, match="Production host API origin"):
+        HostPreviewPlatform({**PREVIEW_VALUES, **entry}, "apps.example.com", request=_answering(sent))
+    assert sent == []
+
+
+def test_an_undeterminable_preview_origin_raises_before_any_call(monkeypatch):
+    monkeypatch.delenv("APPS_BASE_DOMAIN", raising=False)
+    monkeypatch.delenv("FACTORY_HOST_API_ORIGIN", raising=False)
+    sent: list[str] = []
+    values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "secret-pair"}
+    with pytest.raises(RuntimeError, match="Preview origin cannot be determined"):
+        HostPreviewPlatform(values, "", request=_answering(sent))
+    assert sent == []
+
+
+@pytest.mark.parametrize("entry", [{}, {"FACTORY_HOST_API_ORIGIN": "https://preview-api.apps.example.com"}],
+                         ids=["derived-origin", "explicit-origin"])
+def test_the_release_state_and_alias_steps_all_use_one_origin(entry):
+    sent: list[str] = []
+    platform = HostPreviewPlatform({**PREVIEW_VALUES, **entry}, "apps.example.com", request=_answering(sent))
+
+    platform.release(COMMIT)
+    platform.deployment_state("dpl_9")
+    platform.alias("factory-dashboard-9.vercel.app")
+
+    assert len(sent) == 3
+    assert {url.split("/api/", 1)[0] for url in sent} == {platform.origin}
+
+
 # --- Web retirement: one targeted remove, then a check that it is gone -------------------------------------
+
+
+def _route_writer(monkeypatch, events: list, *, ok=True):
+    """Records each staging route write instead of reaching the Factory Host's Caddy."""
+    routes: list = []
+
+    def fake_route(_cfg, slug, fqdn, upstream, **kwargs):
+        events.append("route")
+        routes.append({"slug": slug, "fqdn": fqdn, "upstream": upstream, **kwargs})
+        return ok, "Configured" if ok else "Caddy reload failed"
+
+    monkeypatch.setattr(preview_release, "ensure_app_caddy_route", fake_route)
+    return routes
 
 
 def test_the_retirement_removes_only_the_preview_web_container(monkeypatch):
     commands: list = []
+    events: list = []
+    routes = _route_writer(monkeypatch, events)
 
     def fake_run(cmd, **_kwargs):
         commands.append(" ".join(cmd))
+        events.append("docker")
         return SimpleNamespace(returncode=0, stdout="PREVIEW_WEB_RETIRED\n", stderr="")
 
     monkeypatch.setattr(preview_release.subprocess, "run", fake_run)
     cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
-    preview_release.retire_preview_web(cfg)
+    preview_release.retire_preview_web(cfg, "apps.example.com")
     assert len(commands) == 1
     assert "docker rm -f factory-staging-web" in commands[0]
     assert "factory-staging-backend" not in commands[0]
+    # The browser redirect is in place before the container it used to reach is removed (issue #774).
+    assert events == ["route", "docker"]
+    assert routes[0]["fqdn"] == "staging.apps.example.com"
+    assert routes[0]["upstream"] == "http://factory-staging-backend:8000"
+    assert routes[0]["bootstrap_wildcard"] is False
+
+
+def test_the_retirement_route_redirects_browser_pages_and_keeps_the_backend_paths(monkeypatch):
+    events: list = []
+    routes = _route_writer(monkeypatch, events)
+    monkeypatch.setattr(
+        preview_release.subprocess, "run",
+        lambda *_a, **_k: SimpleNamespace(returncode=0, stdout="PREVIEW_WEB_RETIRED\n", stderr=""),
+    )
+    cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
+    preview_release.retire_preview_web(cfg, "apps.example.com")
+
+    content = routes[0]["route_content"]
+    assert "path /api/* /launch /snapshot /health\n" in content
+    assert "redir https://preview.apps.example.com{uri} 302" in content
+    assert "factory-staging-web" not in content
+
+
+def test_a_failed_route_switch_keeps_the_web_container(monkeypatch):
+    events: list = []
+    _route_writer(monkeypatch, events, ok=False)
+    monkeypatch.setattr(
+        preview_release.subprocess, "run",
+        lambda *_a, **_k: SimpleNamespace(returncode=0, stdout="PREVIEW_WEB_RETIRED\n", stderr=""),
+    )
+    cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
+    with pytest.raises(RuntimeError, match="Could not redirect browser pages on staging.apps.example.com"):
+        preview_release.retire_preview_web(cfg, "apps.example.com")
+    assert events == ["route"]
 
 
 def test_a_retirement_that_leaves_the_container_is_an_error(monkeypatch):
+    _route_writer(monkeypatch, [])
     monkeypatch.setattr(
         preview_release.subprocess, "run",
         lambda *_a, **_k: SimpleNamespace(returncode=1, stdout="WEB_STILL_PRESENT\n", stderr=""),
     )
     cfg = SimpleNamespace(host="203.0.113.10", user="root", port=22, key_path=Path("/tmp/k"))
     with pytest.raises(RuntimeError, match="Could not retire factory-staging-web"):
-        preview_release.retire_preview_web(cfg)
+        preview_release.retire_preview_web(cfg, "apps.example.com")
