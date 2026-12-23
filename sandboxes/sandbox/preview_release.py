@@ -31,6 +31,7 @@ from sandbox._dashboard_env import (
 from sandbox.app_deploy._caddy import ensure_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
 from sandbox.deployments._progress import WaitingCheckpoint
+from sandbox.deployments._source import source_archive
 from sandbox.host_api import DEFAULT_HOST_API_LABEL, PREVIEW_API_LABEL, validate_host_api_origin
 from sandbox.infra_deploy import VpsSshConfig, build_ssh_cmd
 from sandbox.vercel._alias import AliasResult
@@ -127,10 +128,28 @@ def preview_basic_auth(values: Mapping[str, str]) -> tuple[str, str]:
 class HostPreviewPlatform:
     """The Preview Vercel steps, run by the Factory Backend that holds the connection, through the host API."""
 
-    def __init__(self, values: Mapping[str, str], domain: str, *, request: Callable[..., httpx.Response] | None = None):
+    def __init__(
+        self, values: Mapping[str, str], domain: str, *,
+        request: Callable[..., httpx.Response] | None = None,
+        archive: Callable[[str], bytes] | None = None,
+    ):
         self.origin = preview_api_origin(values, domain)
         self.auth = preview_basic_auth(values)
         self.request = request or httpx.request
+        # The pinned commit's archive, which the Preview backend exports before it uploads (issue #782).
+        self.archive = archive if archive is not None else (lambda commit: source_archive(commit, values))
+
+    def _upload(self, commit: str) -> None:
+        response = self.request(
+            "PUT",
+            f"{self.origin}/api/vercel/source/{commit}",
+            auth=self.auth,
+            content=self.archive(commit),
+            headers={"Content-Type": "application/x-tar"},
+            timeout=600,
+        )
+        if response.status_code >= 400:
+            raise RuntimeError(f"Preview step source upload failed (HTTP {response.status_code}): {_detail(response)}")
 
     def _call(self, method: str, path: str, *, timeout: float, json: dict[str, Any] | None = None) -> dict[str, Any]:
         response = self.request(method, f"{self.origin}{path}", auth=self.auth, json=json, timeout=timeout)
@@ -142,6 +161,7 @@ class HostPreviewPlatform:
         return body
 
     def release(self, commit: str) -> PreviewRelease:
+        self._upload(commit)
         body = self._call("POST", "/api/vercel/preview/release", timeout=900, json={"commit": commit})
         deployment_id = str(body.get("deployment_id") or "").strip()
         if not deployment_id:
