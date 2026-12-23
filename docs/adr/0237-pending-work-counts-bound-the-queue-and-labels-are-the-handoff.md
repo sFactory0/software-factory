@@ -31,6 +31,19 @@ flowchart TD
     P -->|Bug found| I[New issue labeled ready-for-agent or blocked]
 ```
 
+## Amendment: shared design-to-delivery skills (2026-12-23)
+
+Accepted by the operator through the Align Design discussion: the shared implementation includes merging; `implement-work` and `create-issue` are the two new skills; the existing three entry points and their direct helpers are aligned together. The operator also accepted explicit action choice, coordinator-owned sequential merges and once-per-run feedback, caller-specific blocker routing, and repeatable handoffs that preserve acceptance evidence.
+
+1. **Align Design offers a handoff after explicit design agreement.** The operator chooses Create GitHub issue or Implement now, or ends at agreement. Honor an existing explicit action request without asking again. Agreement alone authorizes neither publication nor implementation.
+2. **`create-issue` owns publication.** It deduplicates ordinary design/bug issues and pending/answered decision issues, preserves the existing schemas and decision markers, and applies the canonical labels. Callers supply scope, evidence and publication authority and retain existing-record maintenance. A ready design issue enters Complete Pending Work directly through `ready-for-agent`; no separate triage approval is needed. An unresolved decision or prerequisite still makes it `blocked`.
+3. **`implement-work` owns settled delivery through merging.** Both Align Design and Complete Pending Work use the same implementation, repair, check, review and merge procedure. Writing children prepare independent changes in isolated worktrees and never merge or edit issues. The coordinator reviews the actual changes and merges sequentially, with feedback once after the final merge including bounded repairs. Existing PRs are repaired on their own branches.
+4. **The caller retains orchestration and authority.** Complete Pending Work retains its fixed selection, classification, repair limits, live-verification threshold/budgets and final issue updates. Align Design can deliver directly from the agreed design without first filing an issue. Its implementation choice grants no deployment or unrelated issue-publication authority. Shared calls never reset limits or start another invocation.
+5. **Dependencies own their procedures.** `detailed-questions` owns decision-question format and answer interpretation; `pr` owns PR evidence; `save-changes` owns landing mechanics; `deploy-core-factory-stack` retains deployment acceptance and budgets. The [pending-work contract](../agents/pending-work.md#skill-handoffs) owns shared handoff and policy rules. Each skill references those owners instead of maintaining a parallel procedure.
+6. **Failures return to the caller.** Complete Pending Work records newly reserved decisions without asking in chat. Align Design resumes discussion for a new design decision. External prerequisites and failed gates are reported as blockers; independently safe work proceeds within the authorized scope. Reuse matching artifacts and preserve actual answers; a merge does not satisfy a required live gate.
+
+This amendment extends decision 4's implementation entry points and clarifies the shared procedure behind decisions 3 and 6. It changes no queue count, label meaning, deployment authorization, operational limit or live-evidence requirement. ADR 0236's decision-authority boundary continues to apply.
+
 ## Trade-offs
 
 - A `blocked` item older than the newest `count` stays blocked until a larger `count` reaches it, and a ready item outside the window waits the same way. The operator controls the cost of a run instead of every run sweeping the repository.
