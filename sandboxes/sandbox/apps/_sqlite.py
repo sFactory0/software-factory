@@ -22,7 +22,6 @@ _TModel = TypeVar("_TModel", bound=BaseModel)
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 LOCAL_STATE_FALLBACK_DIR = Path.home() / ".software-factory"
 CONTAINER_DATA_DIR = Path("/app/.data")
-HOST_CLI_DB_PATH = Path("/opt/sandbox-dashboard/.data/factory.db")
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS apps (
@@ -159,13 +158,12 @@ def resolve_state_paths(
 
 
 def resolve_cli_db_path(explicit: str | Path | None = None) -> Path:
-    """The database a host-side CLI command edits: explicit, env, then the live host data directory."""
+    """The database a host-side CLI command edits: the explicit path, else FACTORY_STATE_* or FACTORY_DATA_DIR.
+
+    No existence-based default: a directory on disk never selects a factory (issue #765, acceptance 8).
+    """
     if explicit:
         return Path(explicit)
-    if os.environ.get("FACTORY_STATE_DB_PATH") or os.environ.get("FACTORY_STATE_DIR"):
-        return resolve_state_paths()[1]
-    if HOST_CLI_DB_PATH.parent.is_dir():
-        return HOST_CLI_DB_PATH
     return resolve_state_paths()[1]
 
 

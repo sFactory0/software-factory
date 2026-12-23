@@ -60,6 +60,12 @@ def test_an_unknown_scope_is_rejected_with_the_valid_choices():
     [
         ("/opt/sandbox-dashboard/.data/factory.db", "live"),
         ("/opt/factory-staging/.data/factory.db", "staging"),
+        # The Production Factory's cutover path maps to live before the old directory is retired (issue #765).
+        ("/opt/factory-production/.data/factory.db", "live"),
+        # The Preview Factory's data directory (issue #765, decision 9) is staging.
+        ("/opt/factory-preview/.data/factory.db", "staging"),
+        ("/opt/factory-preview/.data/../../sandbox-dashboard/.data/factory.db", "live"),
+        ("/opt/factory-preview-backup/.data/factory.db", None),
         # Normalization must not let a path escape its factory's directory.
         ("/opt/factory-staging/.data/../../sandbox-dashboard/.data/factory.db", "live"),
         ("/opt/factory-staging/../other/factory.db", None),

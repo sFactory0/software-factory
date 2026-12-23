@@ -10,8 +10,12 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 
-LIVE_STATE_DB = Path("/opt/sandbox-dashboard/.data/factory.db")
-STAGING_STATE_ROOT = Path("/opt/factory-staging")
+from sandbox.factory_instance import PREVIEW_DATA_DIR, PRODUCTION_CUTOVER_DATA_DIR, PRODUCTION_DATA_DIR
+
+# The Production Factory's factory.db, before and after its cutover (issue #765).
+LIVE_STATE_DBS = frozenset({Path(PRODUCTION_DATA_DIR) / "factory.db", Path(PRODUCTION_CUTOVER_DATA_DIR) / "factory.db"})
+# The Preview Factory's data directory, and its install directory, which holds a pre-move copy of its data.
+STAGING_STATE_ROOTS = (Path(PREVIEW_DATA_DIR), Path("/opt/factory-staging"))
 
 
 @dataclass(frozen=True)
@@ -56,8 +60,8 @@ def deploy_kind_scope(kind: str) -> str | None:
 def scope_for_factory_db(path: str | os.PathLike[str]) -> str | None:
     """The factory a Factory Host state database belongs to, or None for a Local Factory or any other path."""
     normalized = Path(os.path.normpath(os.fspath(path)))
-    if normalized == LIVE_STATE_DB:
+    if normalized in LIVE_STATE_DBS:
         return "live"
-    if STAGING_STATE_ROOT in normalized.parents:
+    if any(root in normalized.parents for root in STAGING_STATE_ROOTS):
         return "staging"
     return None

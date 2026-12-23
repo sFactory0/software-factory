@@ -101,7 +101,7 @@ For the Device Sign-in browser workflow check, run `pnpm --dir dashboard/apps/we
 
 ## Staging Factory
 
-A Factory Host can also serve a second, isolated **Staging Factory** at `https://staging.<APPS_BASE_DOMAIN>` (ADR 0184). It runs `/opt/factory-staging/docker-compose.staging.yml`, which mirrors the Factory Backend and Staging dashboard web services under unique `factory-staging-*` service names and a `factory-staging-private` network, so Docker DNS aliases cannot shadow `factory-backend` on `dbhost-network`. The staging stack keeps its own `.data/factory.db`, `t3-usage`, and an empty `.t3-host` directory. The Staging Factory is the remaining reason the `dashboard-web` image is built for host containers.
+A Factory Host can also serve a second, isolated **Staging Factory** at `https://staging.<APPS_BASE_DOMAIN>` (ADR 0184). It runs `/opt/factory-staging/docker-compose.stack.yml` with the `staging` profile, which mirrors the Factory Backend and Staging dashboard web services under unique `factory-staging-*` service names and a `factory-staging-private` network, so Docker DNS aliases cannot shadow `factory-backend` on `dbhost-network`. The staging stack keeps its own `.data/factory.db`, `t3-usage`, and an empty `.t3-host` directory. The Staging Factory is the remaining reason the `dashboard-web` image is built for host containers.
 
 ```bash
 # Deploy uncommitted working-tree changes, or a specific prebuilt commit
@@ -119,7 +119,7 @@ Staging environment variables that differ from the live stack:
 | --- | --- |
 | `FACTORY_INSTANCE_ROLE=staging` | Disables host-wide Quota Refresher, Drive Backup, and T3 Connect workers unless `FACTORY_STAGING_BACKGROUND_WORKERS=1`; `/api/health` reports the role and the UI shows the Staging badge and banner. |
 | `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` | Optional Basic-auth override written into the staging `.env`; falls back to `WEB_UI_*`. |
-| `FACTORY_COMPOSE_FILE` / `FACTORY_COMPOSE_BUILD_FILE` | Select `docker-compose.staging.yml` and its build overlay; live deployments keep the production files. |
+| `FACTORY_COMPOSE_FILE` / `FACTORY_COMPOSE_BUILD_FILE` | Select `docker-compose.stack.yml` and its build overlay `docker-compose.build.yml`; `COMPOSE_PROFILES` (set from `FACTORY_INSTANCE_ROLE`) picks the stack's services. |
 | `MODAL_SANDBOX_ENDPOINT_URL=https://staging.<APPS_BASE_DOMAIN>` | Sandboxes launched from staging call back to staging. |
 
 Staging never receives `DEPLOYMENT_BACKEND_URL`, the Factory Host T3 state directory, or a copy of the Live `factory.db`. Connections and Sign-ins are entered in the staging dashboard, imported through Settings Export and an explicit Credentials Transfer, or supplied by staging-scoped Modal Profiles.

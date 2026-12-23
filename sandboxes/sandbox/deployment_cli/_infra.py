@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 from sandbox import host_ssh
+from sandbox.factory_instance import PRODUCTION_DATA_DIR
 from sandbox.factory_reservations import ReservationError
 from sandbox.factory_reservations._remote import report_refusal, reserve_scope
 from sandbox.infra_deploy import build_ssh_cmd, resolve_vps_ssh_config
@@ -96,6 +97,8 @@ def _render_host_env(credentials: dict[str, str], images: dict[str, str], settin
             + ", ".join(unusable)
         )
     safe_values = {key: values[key] for key in required}
+    # The docs worker mounts the Production data directory; the rendered env names it explicitly (issue #765).
+    safe_values["FACTORY_DATA_DIR"] = values.get("FACTORY_DATA_DIR") or PRODUCTION_DATA_DIR
     for name in ("DEPLOYMENT_BACKEND_FINGERPRINT", "DEPLOYMENT_BACKEND_REVISION", "GH_ORG_NAME",
                  "FACTORY_DEPLOYMENT_CHANNEL", "FACTORY_RELEASE_MANIFEST_URL"):
         if values.get(name):
@@ -167,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("Deployment Backend images require a full 40-character commit SHA.")
         # Resolved before anything is replaced, so an unknown marker fails the upgrade with the old stack still running.
         deployer_marker = _deployer_marker(root, env, commit) if args.action == "upgrade" else None
+        # The Production Factory's .data, which the docs worker reads; FACTORY_DATA_DIR overrides it (issue #765).
+        data_dir = (env.get("FACTORY_DATA_DIR") or "").strip() or PRODUCTION_DATA_DIR
         preflight = f"docker info >/dev/null && mkdir -p {shlex.quote(REMOTE_DIR)} && chmod 700 {shlex.quote(REMOTE_DIR)}"
         subprocess.run(build_ssh_cmd(config, preflight), check=True)
         source, official_images, cleanup = _deployment_source(root, commit, env, official)
@@ -177,8 +182,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             remote = (
                 f"cd {shlex.quote(REMOTE_DIR)} && "
-                "mkdir -p .data/state .data/snapshots ../sandbox-dashboard/.data && "
-                "chmod 700 .data .data/state .data/snapshots ../sandbox-dashboard/.data && "
+                f"mkdir -p .data/state .data/snapshots {shlex.quote(data_dir)} && "
+                f"chmod 700 .data .data/state .data/snapshots {shlex.quote(data_dir)} && "
                 + NETWORK_PREFLIGHT
                 + "umask 077 && cat > .env && chmod 600 .env && "
             )
