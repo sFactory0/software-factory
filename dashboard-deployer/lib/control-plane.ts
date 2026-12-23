@@ -320,8 +320,8 @@ export async function fetchLiveResourcesHealth(
 }
 
 /**
- * The Staging Factory reports the same `dashboard_commit` on /api/health as the Live Factory, so its
- * probe is the Factory Dashboard probe pointed at the staging origin.
+ * The Preview Factory reports the same `dashboard_commit` on /api/health as the Production Factory, so its
+ * probe is the Factory Dashboard probe pointed at the Preview Factory origin.
  */
 export function fetchLiveStagingHealth(
   stagingTargetUrl: string | null,
@@ -447,7 +447,7 @@ export async function gatherDeployerStatus(
   if (docsResult?.ok) {
     latestDocsDeploy = DocsDeployStatusResponseSchema.safeParse(await docsResult.json().catch(() => null)).data?.deploy ?? null;
   } else if (deployOrigin) { deploymentError ??= "Deployment Backend documentation status is unavailable."; }
-  // A 404 means a Deployment Backend that predates the Staging Factory kind; nothing is deployable there.
+  // A 404 means a Deployment Backend that predates the Preview Factory kind; nothing is deployable there.
   if (stagingResult?.ok) {
     latestStagingDeploy = StagingDeployStatusResponseSchema.safeParse(await stagingResult.json().catch(() => null)).data?.deploy ?? null;
   }

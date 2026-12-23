@@ -4,7 +4,7 @@ entries:
   - id: store-factory-state-db
     name: Factory State Store
     kind: sqlite
-    summary: "The Factory Backend's SQLite database, factory.db, with one copy for the Live Factory and one for the Staging Factory on the Factory Host, and one in each Local Factory's data directory."
+    summary: "The Factory Backend's SQLite database, factory.db, with one copy for the Production Factory and one for the Preview Factory on the Factory Host, and one in each Local Factory's data directory."
     code:
       - "sandboxes/sandbox/factory_db.py"
       - "sandboxes/sandbox/apps/_sqlite.py"
@@ -15,7 +15,7 @@ entries:
       - "docs/guides/control-plane.md"
       - "docs/architecture/secrets.md"
     adrs: ["0111", "0112", "0130", "0131", "0145", "0156", "0169", "0172", "0173", "0175", "0185", "0199", "0200", "0203", "0211", "0215", "0217", "0219", "0218", "0220", "0221", "0225", "0226", "0233"]
-    terms: ["Factory State Store", "Live Factory", "Staging Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
+    terms: ["Factory State Store", "Production Factory", "Preview Factory", "Local Factory", "Connection", "Sandbox Termination Evidence"]
     related: ["store-project-store", "store-deployment-backend-db"]
 
   - id: store-agent-sessions
@@ -173,7 +173,7 @@ entries:
       - "docs/guides/deployment-backend.md"
       - "docs/guides/control-plane.md"
     adrs: ["0112", "0184", "0185", "0188", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226"]
-    terms: ["Factory Reservation", "Live Factory", "Staging Factory", "Factory Host"]
+    terms: ["Factory Reservation", "Production Factory", "Preview Factory", "Factory Host"]
     related: ["store-deployment-backend-db"]
 
   - id: store-resource-plane-system-db

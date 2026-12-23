@@ -219,26 +219,26 @@ describe("deployment blockers", () => {
     expect(getDeploymentBlockers("docs", deployStatus, recovering)).toEqual([]);
   });
 
-  it("shares the VPS slot with the Staging Factory in both directions", () => {
+  it("shares the VPS slot with the Preview Factory in both directions", () => {
     const deployStatus = status();
     const stagingActive = latest({ staging: stagingRecord({ status: "deploying" }) });
     expect(getDeploymentBlockers("dashboard", deployStatus, stagingActive)).toContain(
-      "A Staging Factory deployment is already running.",
+      "A Preview Factory deployment is already running.",
     );
     expect(getDeploymentBlockers("resources", deployStatus, stagingActive)).toContain(
-      "A Staging Factory deployment is already running.",
+      "A Preview Factory deployment is already running.",
     );
     expect(getDeploymentBlockers("staging", deployStatus, stagingActive)).toContain(
-      "A Staging Factory deployment is already running.",
+      "A Preview Factory deployment is already running.",
     );
     expect(getDeploymentBlockers("docs", deployStatus, stagingActive)).toEqual([]);
 
     const recovering = latest({ staging: stagingRecord({ recovery_required: true }) });
     expect(getDeploymentBlockers("dashboard", deployStatus, recovering)).toContain(
-      "Staging Factory deployment requires recovery.",
+      "Preview Factory deployment requires recovery.",
     );
     expect(getDeploymentBlockers("staging", deployStatus, recovering)).toContain(
-      "Staging Factory deployment requires recovery.",
+      "Preview Factory deployment requires recovery.",
     );
     expect(getDeploymentBlockers("docs", deployStatus, recovering)).toEqual([]);
   });
@@ -325,7 +325,7 @@ describe("status view", () => {
     expect(view.targets.staging.deployable).toBe(false);
   });
 
-  it("reports the Staging Factory target beside the others", () => {
+  it("reports the Preview Factory target beside the others", () => {
     const view = buildStatusView(status(), NOW);
     expect(view.targets.staging).toMatchObject({
       target: "staging",

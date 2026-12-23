@@ -118,7 +118,7 @@ function ProjectsWorkspace({
   const { searchQuery } = useSearchQuery();
   const instanceRole = useInstanceRole();
   const factoryLinks = useFactoryLinks();
-  // The Deployment Dashboard link is hidden on a Staging Factory, as the shell hides it.
+  // The Deployment Dashboard link is hidden on a Preview Factory, as the shell hides it.
   const deploymentDashboard =
     instanceRole === "staging" ? null : (factoryLinks.find((item) => item.id === "deployer") ?? null);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(initialRepo);

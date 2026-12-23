@@ -30,3 +30,12 @@ Previously, **Factory Dashboard** on the **Factory Host** (`/opt/sandbox-dashboa
 - **Factory Dashboard** reads/writes and worker transitions run in-process against local WAL SQLite with sub-millisecond latency and zero Modal cold starts.
 - All VPS container stacks (`dashboard`, `resource-plane`, `dashboard-deployer`) deploy by pulling thin prebuilt GHCR images rather than running `pnpm install` / `next build` on the VPS, while `GH_TOKEN` requires `read:packages` and `actions:write`.
 - The `factory-backend` Docker image grows to include Node.js, `@openai/codex`, `antigravity`, `opencode`, and `sops`, and VPS `.env` holds `Factory Backend` runtime credentials synced by deploy tooling.
+
+## Amendment (2026-12-23, #765): one data directory per stack
+
+Each Factory Host stack owns its SQLite state under its own data directory, instead of one host-local path. The old `/opt/sandbox-dashboard/.data` is copied once at the Production cutover and then stays unmounted and unchanged. Tracked by #765.
+
+- **Data paths:** the Production Factory uses `/opt/factory-production/.data` and the Preview Factory uses `/opt/factory-preview/.data`. Each holds its own `factory.db` and `t3-usage/`, and each stack sets `FACTORY_DATA_DIR` explicitly with no existence-based default.
+- **Vercel:** one project, `factory-dashboard`, has a Production environment at the apex and a Preview environment aliased to `preview.<APPS_BASE_DOMAIN>` (`vercel deploy --environment=preview`, then `vercel alias set`). Custom environments are not used on the Hobby plan.
+- **Deploy Preview Factory and retirements:** the staging job becomes Deploy Preview Factory (backend deploy, then the Vercel Preview release and alias, with a saved checkpoint and explicit Refresh). Per-PR Preview Factories are retired, and `factory-staging-web` retires after the Preview move.
+- **Wire values kept:** `FACTORY_INSTANCE_ROLE=live` and `staging`, the `instance_role` field, the reservation scopes, `STAGING_WEB_UI_*`, `staging-worker`, the `stg-` job prefix, and the install directories `/opt/sandbox-dashboard` and `/opt/factory-staging`.

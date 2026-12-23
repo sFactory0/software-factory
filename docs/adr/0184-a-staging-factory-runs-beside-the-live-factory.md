@@ -25,3 +25,12 @@ Operators and AI agents can test uncommitted changes on a Local Factory, but the
 ## Verification
 
 Unit tests cover the staging target, environment builder, CLI dispatch, teardown scope, Compose service names, health role, server worker fencing, and automation container scoping. Live verification is `modal-sandbox infra dashboard --staging --local-build`, checking `/api/health` reports `instance_role: "staging"`, the usage routing canary passes, and the Live Factory stays reachable; `--staging --down` then leaves live state untouched.
+
+## Amendment (2026-12-23, #765): Preview Factory and Production Factory naming
+
+The Staging Factory is named the Preview Factory and the Live Factory the Production Factory, in prose only. The Preview dashboard moves to the Vercel Preview environment and calls the Preview backend at `preview-api.<APPS_BASE_DOMAIN>`, which is the origin the BFF exempts from its loop guard. Tracked by #765.
+
+- **Data paths:** the Production Factory uses `/opt/factory-production/.data` and the Preview Factory uses `/opt/factory-preview/.data`. Each holds its own `factory.db` and `t3-usage/`, and each stack sets `FACTORY_DATA_DIR` explicitly with no existence-based default.
+- **Vercel:** one project, `factory-dashboard`, has a Production environment at the apex and a Preview environment aliased to `preview.<APPS_BASE_DOMAIN>` (`vercel deploy --environment=preview`, then `vercel alias set`). Custom environments are not used on the Hobby plan.
+- **Deploy Preview Factory and retirements:** the staging job becomes Deploy Preview Factory (backend deploy, then the Vercel Preview release and alias, with a saved checkpoint and explicit Refresh). Per-PR Preview Factories are retired, and `factory-staging-web` retires after the Preview move.
+- **Wire values kept:** `FACTORY_INSTANCE_ROLE=live` and `staging`, the `instance_role` field, the reservation scopes, `STAGING_WEB_UI_*`, `staging-worker`, the `stg-` job prefix, and the install directories `/opt/sandbox-dashboard` and `/opt/factory-staging`.

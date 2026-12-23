@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Submits a Staging Factory deploy of main. The browser sends only the explicit supersede
+ * Submits a Preview Factory deploy of main. The browser sends only the explicit supersede
  * option; Deployment Backend pins the commit itself.
  */
 export async function POST(request: Request) {

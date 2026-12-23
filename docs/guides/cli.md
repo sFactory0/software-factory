@@ -666,7 +666,7 @@ modal-sandbox agent-session end <workflow_id>
 
 ## Factory Reservations (`modal-sandbox reservation`)
 
-A Factory Reservation holds the Live Factory, the Staging Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so the Factory Host and every factory-repository Development Sandbox with Factory Host SSH access see the same reservations. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md).
+A Factory Reservation holds the Production Factory, the Preview Factory, or the whole Factory Host while work changes it. The ledger lives in the Deployment Backend state volume on the Factory Host, so the Factory Host and every factory-repository Development Sandbox with Factory Host SSH access see the same reservations. See [ADR 0188](../adr/0188-factory-reservations-serialize-live-staging-and-host-work.md).
 
 | Command | Purpose |
 | :--- | :--- |
@@ -678,12 +678,12 @@ A Factory Reservation holds the Live Factory, the Staging Factory, or the whole 
 
 Exit status 3 means another holder owns the scope; nothing ran. Exit status 1 means the Factory Host ledger did not answer, and the command did not run either. Exit status 2 is a usage error. A Factory Host where the Deployment Backend is not installed has no ledger yet. `infra deployment-backend bootstrap`, `deploy`, and `upgrade` create it and run with a warning. Every other guarded command is refused with exit status 1 until the backend is bootstrapped.
 
-The commands below reserve automatically for their own duration. A session reservation passed through `FACTORY_RESERVATION_ID` and `FACTORY_RESERVATION_TOKEN` is checked against the scope the command needs, so a staging session cannot run a live deploy.
+The commands below reserve automatically for their own duration. A session reservation passed through `FACTORY_RESERVATION_ID` and `FACTORY_RESERVATION_TOKEN` is checked against the scope the command needs, so a Preview Factory session cannot run a Production Factory deploy.
 
 | Scope | Commands |
 | :--- | :--- |
-| `live` | `infra dashboard`; `state migrate` and `restore` on the Live Factory database; Deployment Backend `dashboard` (Core Factory Stack) jobs; `deployment recover dashboard`. |
-| `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Staging database; Deployment Backend `staging` jobs; `deployment recover staging`. |
+| `live` | `infra dashboard`; `state migrate` and `restore` on the Production Factory database; Deployment Backend `dashboard` (Core Factory Stack) jobs; `deployment recover dashboard`. |
+| `staging` | `infra dashboard --staging` and `--staging --down`; `state` writes on the Preview Factory database; Deployment Backend `staging` jobs; `deployment recover staging`. |
 | `host` | `infra deploy`, `caddy` (including `caddy restore`), `deployment-backend`, and `t3-host`; `deployment restore` and `import`; Deployment Backend `resources` jobs; `deployment recover resources`. The retired `infra deployer` command refuses before taking a reservation. |
 
 Backups, status, logs, docs deployments, sandbox launches, and a Local Factory database take no reservation.
@@ -713,7 +713,7 @@ Then, in order:
 1. `modal-sandbox infra deployment-backend bootstrap --commit <40-character-commit>` creates the shared Docker network `dbhost-network` when it is missing, then installs the Deployment Backend, which holds the Factory Reservation ledger. It runs first because every other host stack needs the network, and every later guarded command needs the ledger. Until it finishes, guarded host commands are refused with exit status 1 and told to run this step.
 2. `modal-sandbox infra deploy --check-only`, then `modal-sandbox infra deploy`, deploys the Resource Plane (PostgreSQL, SeaweedFS, and the Resources Dashboard). **Enforced:** refused until step 1 has installed the backend. `--check-only` runs without a reservation. Resources Dashboard deploys and `create-db`/`create-s3` need the Resource Plane `.env` that this step writes.
 3. `modal-sandbox infra caddy --bootstrap --wildcard` starts the Host Ingress Proxy at `/opt/caddy` on ports 80 and 443 with the wildcard certificate. **Enforced:** refused until step 1 has installed the backend. **Documented:** needs the network from step 1 and `CLOUDFLARE_DNS_API_TOKEN`. Steps 4 to 6 and hosted-app routes need Caddy running.
-4. `modal-sandbox infra dashboard` deploys Factory Backend and host API/CLI routes at the apex and `api.` origins without a host dashboard web fallback; the Factory and Deployment Dashboards are served from Vercel at the apex and `deploy.` origins. **Enforced:** refused until step 1 has installed the backend, and refused before it changes the host until step 3 has run ("Caddy is not running"). `modal-sandbox infra dashboard --staging` adds the Staging Factory ([ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md)) and also needs step 3.
+4. `modal-sandbox infra dashboard` deploys Factory Backend and host API/CLI routes at the apex and `api.` origins without a host dashboard web fallback; the Factory and Deployment Dashboards are served from Vercel at the apex and `deploy.` origins. **Enforced:** refused until step 1 has installed the backend, and refused before it changes the host until step 3 has run ("Caddy is not running"). `modal-sandbox infra dashboard --staging` adds the Preview Factory ([ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md)) and also needs step 3.
 5. `modal-sandbox infra t3-host` deploys the Factory Host T3 Code Server at `t3.<APPS_BASE_DOMAIN>`. **Enforced:** refused until step 1 has installed the backend, and refused before it changes the host until step 3 has run.
 
 Steps 3 to 5 configure independent host services. `modal-sandbox infra deployer` is retired and refused with guidance. Hosted apps (`deploy-app`, `create-app --deploy`) come after step 3, and databases and buckets (`create-db`, `create-s3`) come after step 2.
@@ -760,14 +760,14 @@ modal-sandbox infra dashboard
 # Upload local sandboxes/, dashboard/, app-template/ and build on the VPS
 modal-sandbox infra dashboard --local-build
 
-# Deploy the isolated Staging Factory to https://staging.<APPS_BASE_DOMAIN>
+# Deploy the isolated Preview Factory to https://staging.<APPS_BASE_DOMAIN>
 modal-sandbox infra dashboard --staging --local-build
 
-# Stop the Staging Factory, keeping its .data directory
+# Stop the Preview Factory, keeping its .data directory
 modal-sandbox infra dashboard --staging --down
 ```
 
-`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the staging backend; browser traffic to the staging web container). It never changes `/opt/sandbox-dashboard`, the Live Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md). The Deployment Dashboard's **Deploy Staging Factory** card runs the same stack path through the Deployment Backend from the latest `main` commit ([ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md)).
+`--staging` deploys a second stack to `/opt/factory-staging` with its own `factory.db`, state directories, Docker labels, and Caddy split route (`/api/t3-usage/*` and the CLI paths go to the Preview backend; browser traffic to the Preview web container, which retires under #765). It never changes `/opt/sandbox-dashboard`, the Production Factory containers, or apex routing. `STAGING_WEB_UI_USERNAME` / `STAGING_WEB_UI_PASSWORD` override the shared Basic-auth pair for staging. `--down` stops the stack and `--purge-data` also deletes its state. See [ADR 0184](../adr/0184-a-staging-factory-runs-beside-the-live-factory.md). The Deployment Dashboard's **Deploy Preview Factory** card runs the same stack path through the Deployment Backend from the latest `main` commit ([ADR 0212](../adr/0212-staging-factory-deploys-from-the-deployment-dashboard.md)).
 
 #### `infra dashboard` Options
 
@@ -775,9 +775,9 @@ modal-sandbox infra dashboard --staging --down
 | :--- | :--- | :--- | :--- |
 | `--local-build` | flag | `False` | Upload sources and build Docker images directly on the VPS instead of pulling prebuilt GHCR images. |
 | `--commit` | string | local `HEAD` | Deploy images for a specific Git commit SHA. |
-| `--staging` | flag | `False` | Deploy the isolated Staging Factory to `/opt/factory-staging` instead of the Live Factory. |
+| `--staging` | flag | `False` | Deploy the isolated Preview Factory to `/opt/factory-staging` instead of the Production Factory. |
 | `--down` | flag | `False` | With `--staging`, stop the stack and remove its Caddy route. |
-| `--purge-data` | flag | `False` | With `--staging --down`, also remove the staging state directories. |
+| `--purge-data` | flag | `False` | With `--staging --down`, also remove the Preview Factory state directories. |
 
 ### `modal-sandbox infra deployer`
 
@@ -846,7 +846,7 @@ Operates the independent Deployment Backend over SSH. Global `--host`, `--user`,
 | `backup <archive> --recipient <age-recipient>` | Save encrypted state and configuration outside the Factory Host. |
 | `restore <archive> --identity <identity-file>` | Validate and restore a backup, leaving execution disabled. |
 | `import <archive> --env-file <file>` | Import verified migration state and activate the new host configuration; execution remains disabled. |
-| `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, docs, or staging job after inspecting target state. Staging takes `finalized` or `failed`. |
+| `recover <kind> <deploy-id> --outcome <verified-outcome>` | Explicitly reconcile an interrupted dashboard, resources, docs, or Preview Factory (`staging`) job after inspecting target state. The `staging` kind takes `finalized` or `failed`. |
 | `accept dashboard <deploy-id> --evidence <file>` | Record a ready Core Factory Stack deployment as the Accepted Core Factory Stack Deployment, but only when the evidence JSON reports every Core Factory Stack Acceptance Checklist item as `passed` ([ADR 0233](../adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md)). |
 | `rollback dashboard <candidate-deploy-id>` | Restore the Accepted Core Factory Stack Deployment after a release-caused checklist regression, keeping bug-fix commits in `main`. Refuses before any host change when no accepted deployment exists or the Factory Backend schema changed after acceptance; a failed restore records recovery required. |
 | `export-modal --output <archive> --recipient <recipient> --identity <file>` | Export drained legacy Modal deployment history and actual configuration snapshot contents, encrypted for migration. |
@@ -970,7 +970,7 @@ modal-sandbox create-app my-app --github --provision-db
 | `--base-domain` | string | `APPS_BASE_DOMAIN` | Override `APPS_BASE_DOMAIN` when used with `--deploy`. |
 | `--skip-migrate` | flag | `False` | Skip the compose `migrate` service when used with `--deploy`; the deploy prints that it skipped. |
 
-`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck and build checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and staging health on the Factory Host or from a factory-repository Development Sandbox through the Factory Host; project sandboxes are refused. Verification does not run project tests, the Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md), and Docker is no longer required. `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
+`create-app` adopts Factory Features as release-tarball dependencies under `@repo/*` aliases (`web` and `styling` always, `database`, `auth`, `mobile` and `agent-skills` per the options above) and, with `--github`, records locally verified `web`, `styling`, `mobile` and `agent-skills` entries with their Feature Version and the pushed commit after install, package version/URL, payload, typecheck and build checks. Database and authentication remain pending until the printed `projects verify` command passes deployment and Preview Factory health on the Factory Host or from a factory-repository Development Sandbox through the Factory Host; project sandboxes are refused. Verification does not run project tests, the Clean-Room Run is frozen by [ADR 0144](../adr/0144-a-factory-project-carries-a-portable-core-and-runs-without-the-factory.md), and Docker is no longer required. `--deploy` alone does not record them. See [Application creation](applications.md#factory-packages).
 
 ---
 

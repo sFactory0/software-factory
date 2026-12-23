@@ -119,8 +119,8 @@ else
 fi
 
 HEALTH_CONTAINERS=("${BACKEND_CONTAINER}")
-# Only stacks that define the web service (Staging Factory) have a dashboard web container to verify;
-# the Live Factory host stack has no host web fallback.
+# Only stacks that define the web service (Preview Factory) have a dashboard web container to verify;
+# the Production Factory host stack has no host web fallback.
 compose_services="$(docker compose -p "${COMPOSE_PROJECT}" -f "${COMPOSE_FILE}" config --services 2>/dev/null || true)"
 if printf '%s\n' "${compose_services}" | grep -qx 'factory-staging-web'; then
 	HEALTH_CONTAINERS+=("${CONTAINER_NAME}")
