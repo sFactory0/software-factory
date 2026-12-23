@@ -21,7 +21,7 @@ export function FactoryLinksProvider({
   return <FactoryLinksContext.Provider value={links}>{children}</FactoryLinksContext.Provider>;
 }
 
-/** The unfiltered Factory service links. A page applies the Staging rule itself, as the shell does. */
+/** The unfiltered Factory service links. A page applies the Preview Factory rule itself, as the shell does. */
 export function useFactoryLinks(): FactoryExternalLink[] {
   return useContext(FactoryLinksContext);
 }

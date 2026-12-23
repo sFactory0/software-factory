@@ -39,7 +39,7 @@ For each selected non-Modal T3 Connect host, select that host in T3 Code and use
 
 ## Unknowns and limits
 
-The follow-up [Factory connection trace](t3-device-management-connection.md) identifies the relay bootstrap and target scope-narrowing sequence that was unresolved in this initial authentication-only trace. This establishes a source-supported integration route, not a live Factory verification.
+The follow-up [Factory connection trace](t3-device-management-connection.md) identifies the relay bootstrap and target scope-narrowing sequence that was unresolved in this initial authentication-only trace. This establishes a source-supported integration route, not a Production Factory verification.
 
 - The provider auth RPC's `providers:manage` scope is verified, but upstream code reviewed here does not establish how T3 Connect issues or narrows a target credential to that scope.
 - The handoff source shows the transferred profile is returned through the RPC stream and then imported by the client; this review did not establish transport encryption, logging behavior for profile payloads, or a network trace.

@@ -25,7 +25,7 @@ const WORKER_LABELS: Record<DeploymentTarget, string> = {
   dashboard: "Core Factory Stack",
   resources: "Resources Dashboard",
   docs: "Factory Docs",
-  staging: "Staging Factory",
+  staging: "Preview Factory",
 };
 
 /** Targets that share the VPS host slot (ADR 0151, ADR 0184, ADR 0212): one runs at a time. */
@@ -83,7 +83,7 @@ function deployIsActive(target: DeploymentTarget, latest: LatestDeployments): bo
  * The single source of truth for whether a deploy button is disabled, shared by
  * the console and the read-only WebMCP status view. The rules mirror the
  * Deployment Backend's own conflict rules: Core Factory Stack, Resources Dashboard
- * and Staging Factory share the VPS host slot, while Factory Docs is independent.
+ * and Preview Factory share the VPS host slot, while Factory Docs is independent.
  */
 export function getDeploymentBlockers(
   target: DeploymentTarget,

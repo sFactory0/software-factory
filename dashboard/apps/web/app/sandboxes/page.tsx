@@ -680,7 +680,7 @@ export default function SandboxesPage() {
           <h2 className="text-sm font-semibold text-ink">Factory Host</h2>
           <p className="mt-0.5 text-xs text-muted">
             {instanceRole === "staging"
-              ? "Factory Host T3 is managed by the Live Factory and is disabled in the Staging Factory."
+              ? "Factory Host T3 is managed by the Production Factory and is disabled in the Preview Factory."
               : "T3 Code Server for host administration. View or generate its pairing links."}
           </p>
         </div>

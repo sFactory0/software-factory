@@ -225,10 +225,10 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
                   <span className="truncate">Factory Dashboard</span>
                   {isStaging && (
                     <span
-                      title="Staging Factory: isolated control plane for pre-production testing"
+                      title="Preview Factory: isolated control plane for pre-production testing"
                       className="inline-flex text-[11px] px-2 py-0.5 rounded-full bg-warning/20 text-warning font-semibold uppercase tracking-wide"
                     >
-                      Staging
+                      Preview
                     </span>
                   )}
                   <span className="hidden lg:inline-flex text-xs px-2 py-0.5 rounded-full bg-primary/15 text-primary-active font-mono">
@@ -483,14 +483,14 @@ function ShellFrame({ children, externalLinks = [] }: DashboardShellProps) {
       {isStaging && (
         <div
           role="status"
-          aria-label="Staging Factory notice"
+          aria-label="Preview Factory notice"
           className="border-b border-warning/30 bg-warning/10 text-ink"
         >
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 text-xs sm:text-sm">
-            <span className="font-semibold text-warning">Staging Factory.</span>{" "}
-            Changes here never touch the Live Factory. Host-wide background workers (Quota
+            <span className="font-semibold text-warning">Preview Factory.</span>{" "}
+            Changes here never touch the Production Factory. Host-wide background workers (Quota
             Refresher, Drive Backup, T3 Connect), the Factory Host T3 server, and the Deployment
-            Dashboard are disabled in staging.
+            Dashboard are disabled in the Preview Factory.
           </div>
         </div>
       )}

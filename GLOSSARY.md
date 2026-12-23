@@ -28,10 +28,10 @@ The shared backend for the Factory Dashboard and Modal Sandbox CLI, responsible 
 _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashboard Backend, unqualified control plane
 
 **Deployment Backend**:
-The backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory, with deployment progress and outcomes retained independently of the services it deploys. It is part of the Core Deployment Stack.
+The backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Preview Factory, with deployment progress and outcomes retained independently of the services it deploys. It is part of the Core Deployment Stack.
 
 **Core Factory Stack**:
-The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Staging Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
+The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Preview Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
 _Avoid_: Factory stack (unqualified), production stack
 
 **Core Factory Stack Acceptance Checklist**:
@@ -43,11 +43,11 @@ The most recent Core Factory Stack deployment whose Core Factory Stack Acceptanc
 _Avoid_: known-good deployment, rollback target
 
 **Core Deployment Stack**:
-The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and staging workers, with its SQLite state and snapshots preserved), the Vercel Deployment Dashboard release, the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit; the Factory Host dashboard web fallback is retired.
+The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and Preview Factory workers, with its SQLite state and snapshots preserved), the Vercel Deployment Dashboard release, the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit; the Factory Host dashboard web fallback is retired.
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
 
 **Official Release Channel**:
-The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 9 required public images by `sha256` digest: seven GHCR stack images and both Docker Hub environment variants. The 9-image manifest and CI list retain `dashboard-web` for Staging and Installed Local Factory, and `deployer-web` publication remains a separate future decision. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 9 required public images by `sha256` digest: seven GHCR stack images and both Docker Hub environment variants. The 9-image manifest and CI list retain `dashboard-web` for the Installed Local Factory only (#765), and `deployer-web` publication remains a separate future decision. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
 _Avoid_: latest build, release branch, self-built release
 
 **Consumer Deployment Mode**:
@@ -61,7 +61,7 @@ The loopback-only local page and API started by `modal-sandbox onboard` before a
 _Avoid_: Factory Dashboard setup page, Local Factory `/setup`
 
 **Deploy Kind**:
-One entry of the table of deployment jobs the Deployment Backend runs (the Core Factory Stack through the `dashboard` kind, the Factory Docs, the Resources Dashboard, and the Staging Factory). It declares the job's record, identifier prefix, host slot and status once, so adding a deploy target is one entry and one executor (ADR 0151, ADR 0212).
+One entry of the table of deployment jobs the Deployment Backend runs (the Core Factory Stack through the `dashboard` kind, the Factory Docs, the Resources Dashboard, and the Preview Factory). It declares the job's record, identifier prefix, host slot and status once, so adding a deploy target is one entry and one executor (ADR 0151, ADR 0212).
 _Avoid_: Deploy type, Deploy target (for the table entry)
 
 **Factory Dashboard**:
@@ -83,7 +83,7 @@ _Avoid_: Preferences, Config page
 The factory's command-line interface for provisioning and managing Development Sandboxes.
 
 **Deployment Dashboard**:
-The browser interface to the Deployment Backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory. It is hosted on Vercel at `deploy.<APPS_BASE_DOMAIN>` with no Factory Host web fallback (`modal-sandbox infra deployer` is retired and refused). Its **Deploy Core Factory Stack** button deploys only the Core Factory Stack and refuses in preflight when Deployment Backend or Deployment Dashboard inputs changed, comparing the verified Factory Backend's saved deployer Vercel release marker and naming the Factory Dashboard's **Deploy Core Deployment Stack** button and the CLI upgrade fallback.
+The browser interface to the Deployment Backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Preview Factory. It is hosted on Vercel at `deploy.<APPS_BASE_DOMAIN>` with no Factory Host web fallback (`modal-sandbox infra deployer` is retired and refused). Its **Deploy Core Factory Stack** button deploys only the Core Factory Stack and refuses in preflight when Deployment Backend or Deployment Dashboard inputs changed, comparing the verified Factory Backend's saved deployer Vercel release marker and naming the Factory Dashboard's **Deploy Core Deployment Stack** button and the CLI upgrade fallback.
 _Avoid_: Dashboard Deployer, deployer dashboard, staging dashboard, self-deploy UI
 
 **Factory Docs**:
@@ -127,16 +127,16 @@ The read-only view of the Factory Host's `factory.db` on the Factory Dashboard's
 _Avoid_: SQL Scratchpad, database console, Resource Plane database
 
 **Factory Host**:
-The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Live Factory, Staging Factory, Deployment Backend, and Hosted Apps; the Deployment Dashboard is hosted on Vercel and reaches Deployment Backend through the host API origin.
+The persistent VPS hosting the Resource Plane, Host Ingress Proxy, Production Factory, Preview Factory, Deployment Backend, and Hosted Apps; the Deployment Dashboard is hosted on Vercel and reaches Deployment Backend through the host API origin.
 _Avoid_: resources VPS server, db-host, Resource Plane VPS
 
-**Live Factory**:
-The Factory Backend and host-wide background work that serve the host API/CLI routes on the Factory Host while the Vercel-hosted Factory Dashboard calls the host API. It owns host-wide background work (Quota Refresher, Google Drive backup, T3 Connect, the Factory Host T3 server) and the Deployment Backend it drives, with no host dashboard web fallback.
-_Avoid_: production factory, main factory, primary instance
+**Production Factory**:
+The Factory Backend and host-wide background work that serve the host API/CLI routes on the Factory Host while the Vercel-hosted Factory Dashboard calls the host API. It owns host-wide background work (Quota Refresher, Google Drive backup, T3 Connect, the Factory Host T3 server) and the Deployment Backend it drives, with no host dashboard web fallback. Its `factory.db` and `t3-usage/` sit in `/opt/factory-production/.data` after the #765 cutover, separate from the Preview Factory's.
+_Avoid_: main factory, primary instance
 
-**Staging Factory**:
-An isolated copy of the Factory Dashboard, Factory Backend, and workers at `staging.<APPS_BASE_DOMAIN>` on the same Factory Host, with its own `factory.db`, state directories, Docker labels, and Caddy route. It exists to test a candidate change against the real host environment without touching the Live Factory. It deploys from the CLI (`modal-sandbox infra dashboard --staging`) or the Deployment Dashboard's Deploy Staging Factory card, which deploys the latest `main` commit through the Deployment Backend (ADR 0212). A Staging Factory is not a Factory Project's **Staging Environment**.
-_Avoid_: staging dashboard, preview factory, staging environment (for this host-level stack)
+**Preview Factory**:
+The isolated Factory Backend and workers on the same Factory Host as the Production Factory, with their own `factory.db`, `t3-usage/`, state directories, Docker labels, and data directory `/opt/factory-preview/.data` (#765). Its Factory Dashboard is the Preview environment of the one Vercel `factory-dashboard` project, served at `preview.<APPS_BASE_DOMAIN>` through a Vercel alias and calling the Preview backend's `preview-api.<APPS_BASE_DOMAIN>` origin. A Deploy Preview Factory job runs the backend deploy, then the Vercel Preview release and alias (#765). Until that rehearsal is verified, the host-served `staging.<APPS_BASE_DOMAIN>` container still runs. It exists to test a candidate change against the real host environment without touching the Production Factory. It deploys from the CLI (`modal-sandbox infra dashboard --staging`) or the Deployment Dashboard's Deploy Preview Factory card, which deploys the latest `main` commit through the Deployment Backend (ADR 0212). A Preview Factory is not a Factory Project's **Staging Environment**.
+_Avoid_: staging dashboard, staging environment (for this host-level stack)
 
 **Local Factory**:
 The Factory Dashboard and Factory Backend running on an operator's own machine, with saved settings and credentials kept in that operator's data directory. It launches Development Sandboxes on Modal like a Factory Host does, but hosts no Resources Dashboard, Deployment Dashboard, Deployment Backend, or Hosted Apps. The **installed** Local Factory comes from the Factory Installer and runs the Factory Host images under Docker; the **contributor** Local Factory is the `pnpm run dev` checkout of ADR 0131.
@@ -147,7 +147,7 @@ The one-command installer and `software-factory` launcher that installs, starts,
 _Avoid_: Setup wizard, bootstrap script, local CLI
 
 **Factory Reservation**:
-A time-limited, token-protected claim on one part of the Factory Host: the Live Factory, the Staging Factory, or the whole Factory Host. An agent or operator holds it while it deploys, verifies, restores, or changes that part. Live and Staging reservations coexist; a Factory Host reservation conflicts with both. A reservation whose heartbeat has lapsed is **stale**: it still blocks other work until its previous work is confirmed stopped and it is taken over.
+A time-limited, token-protected claim on one part of the Factory Host: the Production Factory, the Preview Factory, or the whole Factory Host. An agent or operator holds it while it deploys, verifies, restores, or changes that part. Production and Preview reservations coexist; a Factory Host reservation conflicts with both. A reservation whose heartbeat has lapsed is **stale**: it still blocks other work until its previous work is confirmed stopped and it is taken over.
 _Avoid_: Lock (unqualified), Factory lock, Session lease, Deployment lock (for this coordination; a deployment lock serializes one target's remote commands)
 
 **Setup Checklist**:
@@ -270,7 +270,7 @@ A durable Factory SQLite record of one exact GitHub or Vercel dataset scope, hol
 _Avoid_: cache entry, live data
 
 **Vercel Hosting**:
-A Factory Project's web app deployed to Vercel on request, instead of to a Staging Environment on the Factory Host. The Factory Dashboard shows its Vercel URL, deployment status, and deployed commit; commits, pull requests, and merges start no Vercel build. It is not the Staging Factory, the Live Factory, or the Factory Dashboard's own URL.
+A Factory Project's web app deployed to Vercel on request, instead of to a Staging Environment on the Factory Host. The Factory Dashboard shows its Vercel URL, deployment status, and deployed commit; commits, pull requests, and merges start no Vercel build. It is not the Preview Factory, the Production Factory, or the Factory Dashboard's own URL.
 _Avoid_: production environment, Factory Host production, Vercel deploy
 
 **Local Environment**:

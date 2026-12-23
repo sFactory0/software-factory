@@ -109,7 +109,7 @@ describe("Projects page", () => {
     expect(html).toContain("1.2.0");
   });
 
-  it("links the Deployment Dashboard from the project workspace, and hides it on a Staging Factory", () => {
+  it("links the Deployment Dashboard from the project workspace, and hides it on a Preview Factory", () => {
     const deployer: FactoryExternalLink = {
       id: "deployer",
       label: "Deployer",

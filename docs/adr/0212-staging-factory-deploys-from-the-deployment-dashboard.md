@@ -25,3 +25,12 @@ Operators deploy the Live Factory, the Resources Dashboard, and Factory Docs fro
 - A staging submission is the only Deployment Backend submission that contacts GitHub (to resolve `main`). Reading the saved Commit Comparison still never does.
 - A release that predates this ADR cannot read `staging` job rows. Roll back only after the staging jobs are archived or finished.
 - Not covered: Factory Project Staging Environments, Vercel staging releases, and Per-PR Preview Factories, which [ADR 0184](0184-a-staging-factory-runs-beside-the-live-factory.md) still defers. Dashboard and web-route reservations remain as [ADR 0188](0188-factory-reservations-serialize-live-staging-and-host-work.md) left them.
+
+## Amendment (2026-12-23, #765): the staging job becomes Deploy Preview Factory
+
+The `staging` Deploy Kind is shown as **Deploy Preview Factory** and extended to release the Vercel Preview environment and alias after the backend deploy. Its wire names (the `staging` kind, the `staging` reservation scope, and `staging` checkpoints) are unchanged. Tracked by #765.
+
+- **Data paths:** the Production Factory uses `/opt/factory-production/.data` and the Preview Factory uses `/opt/factory-preview/.data`. Each holds its own `factory.db` and `t3-usage/`, and each stack sets `FACTORY_DATA_DIR` explicitly with no existence-based default.
+- **Vercel:** one project, `factory-dashboard`, has a Production environment at the apex and a Preview environment aliased to `preview.<APPS_BASE_DOMAIN>` (`vercel deploy --environment=preview`, then `vercel alias set`). Custom environments are not used on the Hobby plan.
+- **Deploy Preview Factory and retirements:** the staging job becomes Deploy Preview Factory (backend deploy, then the Vercel Preview release and alias, with a saved checkpoint and explicit Refresh). Per-PR Preview Factories are retired, and `factory-staging-web` retires after the Preview move.
+- **Wire values kept:** `FACTORY_INSTANCE_ROLE=live` and `staging`, the `instance_role` field, the reservation scopes, `STAGING_WEB_UI_*`, `staging-worker`, the `stg-` job prefix, and the install directories `/opt/sandbox-dashboard` and `/opt/factory-staging`.

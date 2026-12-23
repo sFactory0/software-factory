@@ -58,7 +58,7 @@ entries:
     code: ["sandboxes/sandbox/web.py", "sandboxes/sandbox/server.py", "dashboard/docker-compose.prod.yml"]
     docs: ["docs/architecture/overview.md", "docs/guides/deployment-backend.md"]
     adrs: ["0112", "0185", "0211", "0215", "0218", "0220", "0221", "0225", "0226", "0232"]
-    terms: ["Factory Backend", "Live Factory"]
+    terms: ["Factory Backend", "Production Factory"]
     related: ["run-live-factory", "run-deployment-backend", "reg-launch-stages", "reg-launch-failure-rules"]
 
   - id: run-deployment-backend
@@ -192,22 +192,22 @@ entries:
     terms: ["OpenCode Provider"]
     related: ["run-t3-code-server", "reg-provider-registry"]
   - id: run-live-factory
-    name: Live Factory
+    name: Production Factory
     kind: factory-host-service
     summary: "The Factory Backend and host-wide background work on the Factory Host that serve the host API/CLI routes and the Vercel-hosted Factory Dashboard; no Factory Dashboard web fallback runs on the host."
     code: ["dashboard/docker-compose.prod.yml", "sandboxes/sandbox/server.py"]
     docs: ["docs/guides/cli.md"]
     adrs: ["0111", "0112", "0131", "0156", "0169", "0184", "0185", "0188", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
-    terms: ["Live Factory"]
+    terms: ["Production Factory"]
     related: ["run-factory-backend", "run-factory-dashboard-vercel", "run-staging-factory"]
   - id: run-staging-factory
-    name: Staging Factory
+    name: Preview Factory
     kind: factory-host-service
-    summary: "An isolated copy of the Factory Dashboard, Factory Backend and workers on the same Factory Host, deployed and torn down by its own tool so a candidate change runs against the real host."
+    summary: "An isolated Factory Backend and workers on the same Factory Host, with the Factory Dashboard on the Vercel Preview environment under #765, deployed and torn down by its own tool so a candidate change runs against the real host."
     code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml", "sandboxes/sandbox/staging_deploy.py"]
     docs: ["docs/guides/cli.md"]
     adrs: ["0184", "0188", "0212", "0225", "0226"]
-    terms: ["Staging Factory"]
+    terms: ["Preview Factory"]
     related: ["run-live-factory", "run-factory-backend"]
   - id: run-installed-local-factory
     name: Installed Local Factory

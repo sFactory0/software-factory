@@ -938,18 +938,18 @@ export function DeployerConsole() {
         />
         <DeployStackSection
           eyebrowIcon={<FlaskConical className="w-3.5 h-3.5" />}
-          eyebrow="Target Staging Factory Stack"
-          title="Staging Factory"
+          eyebrow="Target Preview Factory Stack"
+          title="Preview Factory"
           description={
             <>
-              Deploys the isolated Staging Factory from the latest{" "}
+              Deploys the isolated Preview Factory from the latest{" "}
               <span className="font-mono text-ink">main</span> commit to{" "}
               <span className="font-mono text-ink">{stagingDomain}</span>. Its own data and factory.db
-              are kept, and the Live Factory is not touched. Factory Dashboard and Resources Dashboard
+              are kept, and the Production Factory is not touched. Factory Dashboard and Resources Dashboard
               wait while it runs.
             </>
           }
-          buttonLabel="Deploy Staging Factory"
+          buttonLabel="Deploy Preview Factory"
           buttonDisabled={deploymentBlockers("staging").length > 0}
           deployRunning={stagingDeployRunning}
           activeDeploy={activeStagingDeploy}
@@ -959,18 +959,18 @@ export function DeployerConsole() {
           domainTileLabel="Staging Domain"
           domainText={status?.apps_base_domain ? stagingDomain : null}
           targetUrl={stagingTargetUrl}
-          liveCommitLabel="Live Staging Commit"
+          liveCommitLabel="Live Preview Commit"
           liveCommit={status?.live_staging_commit ?? null}
           liveReachable={status?.live_staging_reachable ?? false}
           loading={loading}
           latestTitle="Latest Staging Deployment"
           emptyText="No staging deployments recorded yet."
-          openLabel="Open Staging Factory"
+          openLabel="Open Preview Factory"
           commitPanel={
             status ? (
               <CommitComparisonPanel
                 target="staging"
-                targetLabel="Staging Factory"
+                targetLabel="Preview Factory"
                 liveCommit={status.live_staging_commit}
                 liveReachable={status.live_staging_reachable}
                 reloadSignal={status}
@@ -1000,7 +1000,7 @@ export function DeployerConsole() {
                   : confirmTarget === "resources"
                     ? "Deploy Resources Dashboard"
                     : confirmTarget === "staging"
-                      ? "Deploy Staging Factory"
+                      ? "Deploy Preview Factory"
                     : confirmTarget === "retry"
                       ? "Retry Core Factory Stack"
                       : "Deploy Core Factory Stack"}
@@ -1029,8 +1029,8 @@ export function DeployerConsole() {
                 <>Deploy Resources Dashboard and Resources API from main to {resourcesDomain}?
                   Existing .env and .data/ persistence stay intact; Factory Backend remains online.</>
               ) : confirmTarget === "staging" ? (
-                <>Deploy main to the Staging Factory at {stagingDomain}? Its containers are replaced; its own
-                  .data and factory.db stay. The Live Factory is not touched.</>
+                <>Deploy main to the Preview Factory at {stagingDomain}? Its containers are replaced; its own
+                  .data and factory.db stay. The Production Factory is not touched.</>
               ) : (
                 <>Build Factory Docs from main and publish to {docsDomain}?</>
               )}

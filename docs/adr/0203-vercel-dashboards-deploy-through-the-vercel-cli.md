@@ -47,3 +47,12 @@ ADR 0200's live cutover used the Vercel CLI because the connected Vercel account
 ## Amendment (2026-12-16): each project releases through its own stack
 
 The two projects keep their unlinked Vercel CLI source-upload procedure, but automatic releases are split. The Core Factory Stack job releases `factory-dashboard` (`kinds: ["dashboard"]`), and the Core Deployment Stack action releases `factory-deployer` (`kinds: ["deployer"]`) after the host Deployment Dashboard fallback is verified. The manual `modal-sandbox infra dashboards --deploy`, `--record`, and `--refresh` commands remain the explicit manual path for both projects. The 2026-12-15 amendment to [ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md) is superseded where it describes one job releasing both dashboards.
+
+## Amendment (2026-12-23, #765): one Factory Dashboard project with a Preview environment
+
+The Factory Dashboard stays one unlinked Vercel project; Preview is an environment of that project, not a second project. Preview releases use `--environment=preview` rather than `--target`. Tracked by #765.
+
+- **Data paths:** the Production Factory uses `/opt/factory-production/.data` and the Preview Factory uses `/opt/factory-preview/.data`. Each holds its own `factory.db` and `t3-usage/`, and each stack sets `FACTORY_DATA_DIR` explicitly with no existence-based default.
+- **Vercel:** one project, `factory-dashboard`, has a Production environment at the apex and a Preview environment aliased to `preview.<APPS_BASE_DOMAIN>` (`vercel deploy --environment=preview`, then `vercel alias set`). Custom environments are not used on the Hobby plan.
+- **Deploy Preview Factory and retirements:** the staging job becomes Deploy Preview Factory (backend deploy, then the Vercel Preview release and alias, with a saved checkpoint and explicit Refresh). Per-PR Preview Factories are retired, and `factory-staging-web` retires after the Preview move.
+- **Wire values kept:** `FACTORY_INSTANCE_ROLE=live` and `staging`, the `instance_role` field, the reservation scopes, `STAGING_WEB_UI_*`, `staging-worker`, the `stg-` job prefix, and the install directories `/opt/sandbox-dashboard` and `/opt/factory-staging`.

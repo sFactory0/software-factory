@@ -428,7 +428,7 @@ describe("independent deployment status and recovery", () => {
     ]);
     expect(getHostHealthWarnings(status, "docs")).toEqual([]);
     expect(getHostHealthWarnings(status, "staging")).toEqual([
-      expect.stringContaining("Staging Factory worker is not running"),
+      expect.stringContaining("Preview Factory worker is not running"),
       expect.stringContaining("2.0 GiB free"),
     ]);
 

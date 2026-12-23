@@ -45,7 +45,7 @@ entries:
   - id: deployment-dashboard
     name: Deployment Dashboard
     kind: subsystem
-    summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory; hosted on Vercel at the deploy subdomain. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
+    summary: "Next.js 16 and React 19 console with a same-origin proxy that triggers and watches Deployment Backend jobs for the Core Factory Stack, Resources Dashboard, Factory Docs, and Preview Factory; hosted on Vercel at the deploy subdomain. Its Deploy Core Factory Stack button deploys only the Core Factory Stack and refuses when Deployment Backend or Deployment Dashboard inputs changed."
     code: ["dashboard-deployer"]
     docs: ["dashboard-deployer/README.md", "docs/guides/vercel-dashboards.md"]
     adrs: ["0099", "0107", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
@@ -364,14 +364,14 @@ entries:
     code: ["sandboxes/sandbox/deployment_host/_worker.py", "sandboxes/sandbox/deployment_host/_execution.py", "deployment-backend/Dockerfile"]
     docs: ["deployment-backend/README.md", "docs/guides/deployment-backend.md"]
     adrs: ["0111", "0112", "0151", "0185", "0188", "0199", "0200", "0203", "0211", "0215", "0218", "0220", "0221", "0131", "0156", "0169", "0225", "0226", "0233"]
-    terms: ["Deploy Kind", "Factory Reservation", "Staging Factory", "Core Factory Stack", "Waiting Checkpoint"]
+    terms: ["Deploy Kind", "Factory Reservation", "Preview Factory", "Core Factory Stack", "Waiting Checkpoint"]
     related: ["deployment-backend", "deployment-backend-stack"]
 
 
   - id: t3-connect-worker
     name: T3 Connect worker
     kind: worker
-    summary: "In-process reconciliation thread that the Factory Backend starts on the Live Factory to drive durable T3 Connect operations."
+    summary: "In-process reconciliation thread that the Factory Backend starts on the Production Factory to drive durable T3 Connect operations."
     code: ["sandboxes/sandbox/t3_connect/_worker.py"]
     docs: ["docs/guides/control-plane.md"]
     adrs: ["0114", "0167"]
@@ -389,7 +389,7 @@ entries:
   - id: drive-backup-worker
     name: Drive backup worker
     kind: worker
-    summary: "In-process timer thread on the Live Factory that wakes the Google Drive scheduler every minute, which then decides whether a T3 Usage Backup is due."
+    summary: "In-process timer thread on the Production Factory that wakes the Google Drive scheduler every minute, which then decides whether a T3 Usage Backup is due."
     code: ["sandboxes/sandbox/drive_backup/_worker.py", "sandboxes/sandbox/drive_backup/_backup.py"]
     docs: ["docs/guides/control-plane.md"]
     adrs: ["0169", "0172"]
@@ -407,7 +407,7 @@ entries:
   - id: quota-refresher-worker
     name: Quota Refresher
     kind: worker
-    summary: "In-process timer thread on the Live Factory that wakes the Quota Refresher every five minutes."
+    summary: "In-process timer thread on the Production Factory that wakes the Quota Refresher every five minutes."
     code: ["sandboxes/sandbox/quotas/_scheduler.py"]
     docs: ["docs/guides/control-plane.md"]
     adrs: ["0104", "0127", "0131"]
@@ -607,23 +607,23 @@ entries:
     related: ["factory-backend-api", "factory-dashboard", "factory-installer"]
 
   - id: live-factory-stack
-    name: Live Factory stack
+    name: Production Factory stack
     kind: compose-stack
-    summary: "Compose project for the Live Factory: the Factory Backend only. The Factory Dashboard and Deployment Dashboard are hosted on Vercel, and no host web fallback containers run."
+    summary: "Compose project for the Production Factory: the Factory Backend only. The Factory Dashboard and Deployment Dashboard are hosted on Vercel, and no host web fallback containers run."
     code: ["dashboard/docker-compose.prod.yml", "dashboard/docker-compose.build.yml"]
     docs: ["dashboard/README.md", "docs/guides/control-plane.md"]
     adrs: ["0105", "0111", "0112", "0131", "0156", "0169", "0184", "0185", "0199", "0200", "0203", "0211", "0212", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]
-    terms: ["Live Factory"]
+    terms: ["Production Factory"]
     related: ["factory-backend-api", "factory-dashboard"]
 
   - id: staging-factory-stack
-    name: Staging Factory stack
+    name: Preview Factory stack
     kind: compose-stack
-    summary: "Compose project for the Staging Factory, a separate copy of the same services with its own state and Docker labels."
+    summary: "Compose project for the Preview Factory, a separate copy of the same services with its own state and Docker labels."
     code: ["dashboard/docker-compose.staging.yml", "dashboard/docker-compose.staging.build.yml"]
     docs: ["dashboard/README.md"]
     adrs: ["0131", "0184", "0212", "0225", "0226"]
-    terms: ["Staging Factory"]
+    terms: ["Preview Factory"]
 
   - id: deployment-backend-stack
     name: Deployment Backend stack
@@ -675,7 +675,7 @@ entries:
   - id: factory-dashboard-web
     name: Factory Dashboard web app
     kind: web-app
-    summary: "Next.js 16 and React 19 app hosted on Vercel at the App Base Domain as part of the Core Factory Stack; the dashboard-web image remains for Staging Factory and Installed Local Factory."
+    summary: "Next.js 16 and React 19 app hosted on Vercel at the App Base Domain as part of the Core Factory Stack; the dashboard-web image remains for the Installed Local Factory only."
     code: ["dashboard/apps/web"]
     docs: ["dashboard/README.md"]
     adrs: ["0096", "0111", "0112", "0131", "0156", "0169", "0185", "0199", "0200", "0203", "0211", "0213", "0215", "0218", "0220", "0221", "0225", "0226", "0233"]

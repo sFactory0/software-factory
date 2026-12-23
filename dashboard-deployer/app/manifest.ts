@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Deployment Dashboard",
     short_name: "Deployment",
     description:
-      "Software Factory deployment console for the Core Factory Stack, Resources Dashboard, Factory Docs, and Staging Factory",
+      "Software Factory deployment console for the Core Factory Stack, Resources Dashboard, Factory Docs, and Preview Factory",
     start_url: "/",
     scope: "/",
     display: "standalone",

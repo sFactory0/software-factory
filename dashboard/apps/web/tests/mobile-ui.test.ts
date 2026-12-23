@@ -83,7 +83,7 @@ describe("mobile-friendly Factory Dashboard UI", () => {
     expect(html.match(/id="nav-tab-/g)).toHaveLength(8);
   });
 
-  it("marks a Staging Factory and fences the Deployment Dashboard link", () => {
+  it("marks a Preview Factory and fences the Deployment Dashboard link", () => {
     const Shell = DashboardShell as unknown as ComponentType<{
       externalLinks?: FactoryExternalLink[];
       children?: ReactNode;
@@ -106,9 +106,9 @@ describe("mobile-friendly Factory Dashboard UI", () => {
       ),
       dashboardWith(true),
     );
-    expect(html).toContain(">Staging<");
-    expect(html).toContain("Staging Factory notice");
-    expect(html).toContain("disabled in staging");
+    expect(html).toContain(">Preview<");
+    expect(html).toContain("Preview Factory notice");
+    expect(html).toContain("disabled in the Preview Factory");
     expect(html).not.toContain("Deployer");
     expect(html).toContain("Docs");
   });

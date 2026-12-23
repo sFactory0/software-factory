@@ -57,7 +57,7 @@ snapshot directory so `POST /api/config/connection` can merge a Factory Host
 connection activated in Factory Settings into the active snapshot; it receives the
 SSH material only in that authenticated request and holds no Docker socket or other
 host-management credentials. The `docs-worker` alone also mounts
-`/opt/sandbox-dashboard/.data` at `/factory-state` and sets `FACTORY_STATE_DB_PATH`
+`/opt/sandbox-dashboard/.data` (moving to `/opt/factory-production/.data` at the #765 Production cutover) at `/factory-state` and sets `FACTORY_STATE_DB_PATH`
 to its `factory.db`, so Factory Docs can read and refresh the shared Vercel
 connection while the Factory Backend is stopped. No Vercel token is copied into a
 snapshot.
@@ -77,7 +77,7 @@ Recovery requires `deployment recover KIND JOB_ID --outcome VERIFIED_OUTCOME`;
 for Factory Docs, inspect the Vercel deployment and the public
 `https://docs.<APPS_BASE_DOMAIN>/deploy-info.json` (or the temporary Cloudflare
 Pages host during rollback) before selecting `published` or `not_published`. For
-the Staging Factory, select `finalized` only when its public health reports the
+the Preview Factory, select `finalized` only when its public health reports the
 pinned commit, and `failed` only when it reports another healthy commit.
 
 If the Factory Host is unavailable, use SSH or the VPS provider console to
