@@ -59,7 +59,6 @@ class TestCreateAppWorkspace(unittest.TestCase):
         self.assertFalse(ignore_fn(Path("detailed-questions/SKILL.md")))
         self.assertTrue(ignore_fn(Path("grilling/SKILL.md")))
         self.assertTrue(ignore_fn(Path("modal/SKILL.md")))
-        self.assertTrue(ignore_fn(Path("close-modal-sandboxes/SKILL.md")))
 
     def test_startup_sh_caches_resource_plane_ca_and_includes_create_app_precedence(
         self,

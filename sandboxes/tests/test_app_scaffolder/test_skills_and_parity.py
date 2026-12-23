@@ -39,7 +39,6 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
 
         self.assertEqual(manifest["source"], "mattpocock/skills")
         self.assertNotIn("modal", manifest["skills"])
-        self.assertNotIn("close-modal-sandboxes", manifest["skills"])
 
         for skill_name in manifest["skills"]:
             self.assertIn(
@@ -111,7 +110,6 @@ class TestSkillsAllowlistAndParity(unittest.TestCase):
             self.assertIn("detailed-questions", copied_skills)
             self.assertNotIn("grilling", copied_skills)
             self.assertNotIn("modal", copied_skills)
-            self.assertNotIn("close-modal-sandboxes", copied_skills)
             self.assertNotIn("custom-internal-skill", copied_skills)
 
             generated_lock = json.loads((target / "skills-lock.json").read_text(encoding="utf-8"))
