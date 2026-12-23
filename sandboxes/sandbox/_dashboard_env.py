@@ -37,6 +37,9 @@ DEFAULT_STAGING_BACKEND_CONTAINER = "factory-staging-backend"
 DEFAULT_STAGING_COMPOSE_PROJECT = "factory-staging"
 DEFAULT_STAGING_APP_SLUG = "factory-staging"
 DEFAULT_STAGING_SUBDOMAIN = "staging"
+# The Vercel alias the Preview dashboard is served from (Hobby plan: no custom domain under the App Base Domain). The
+# Preview backend allows it for CORS and uses it as the origin its Agent Session login links point to.
+PREVIEW_DASHBOARD_ORIGIN = "https://sf-factory-preview.vercel.app"
 # One Factory Host compose file serves both stacks; each stack's COMPOSE_PROFILES selects its services (issue #765).
 FACTORY_STACK_COMPOSE_FILE = "docker-compose.stack.yml"
 DEFAULT_STAGING_COMPOSE_FILE = FACTORY_STACK_COMPOSE_FILE
@@ -302,7 +305,10 @@ def build_staging_remote_env(
     # The Staging Factory is host-served; it must not send browser bulk traffic to the Live host API.
     env_vars["FACTORY_HOST_API_ORIGIN"] = ""
     env_vars["NEXT_PUBLIC_FACTORY_HOST_API_ORIGIN"] = ""
-    env_vars["FACTORY_DASHBOARD_ORIGINS"] = f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}"
+    env_vars["FACTORY_DASHBOARD_ORIGINS"] = ",".join(
+        (f"https://{DEFAULT_STAGING_SUBDOMAIN}.{base_domain}", PREVIEW_DASHBOARD_ORIGIN)
+    )
+    env_vars["FACTORY_PUBLIC_URL"] = PREVIEW_DASHBOARD_ORIGIN
     env_vars.update(
         {
             "FACTORY_INSTANCE_ROLE": "staging",

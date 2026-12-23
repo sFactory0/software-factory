@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from sandbox.caddy_wildcard import normalize_base_domain
+
 from ._origin import host_api_domain, validate_host_api_origin
 
 HOST_API_APP_SLUG = "factory-host-api"
 DEPLOYMENT_API_PREFIX = "/deployment-api"
+PREVIEW_API_LABEL = "preview-api"
+PREVIEW_API_UPSTREAM = "factory-staging-backend:8000"
 
 
 def render_host_api_route(
@@ -42,6 +46,32 @@ def render_host_api_route(
         "\t\tflush_interval -1\n"
         "\t}\n"
         "}\n"
+        f"handle @{matcher} {{\n"
+        '\trespond "Not Found" 404\n'
+        "}\n"
+    )
+
+
+def render_preview_api_route(base_domain: str, *, upstream: str = PREVIEW_API_UPSTREAM) -> str:
+    """Render the Preview backend's API host, ``preview-api.<App Base Domain>`` (ADR 0184).
+
+    The Preview dashboard on Vercel calls this origin, and an agent's Agent Session login exchange and validation
+    go through it. It serves the same paths as the Production host API and carries no Basic Auth gate: the backend's
+    own bearer and session checks guard it. The browser pages stay behind the dashboard's Basic Auth gate.
+    """
+    host = f"{PREVIEW_API_LABEL}.{normalize_base_domain(base_domain)}"
+    matcher = "factory_preview_api"
+    return (
+        f"@{matcher}_factory {{\n"
+        f"\thost {host}\n"
+        "\tpath /api/* /launch* /snapshot* /health\n"
+        "}\n"
+        f"handle @{matcher}_factory {{\n"
+        f"\treverse_proxy {upstream.strip()} {{\n"
+        "\t\tflush_interval -1\n"
+        "\t}\n"
+        "}\n"
+        f"@{matcher} host {host}\n"
         f"handle @{matcher} {{\n"
         '\trespond "Not Found" 404\n'
         "}\n"

@@ -6,7 +6,7 @@ is public, so only bounded control responses belong there; bulk bytes use the sa
 origin with a short-lived, path-scoped grant (see ``_grants``).
 """
 
-from ._caddy import HOST_API_APP_SLUG, render_host_api_route
+from ._caddy import HOST_API_APP_SLUG, render_host_api_route, render_preview_api_route
 from ._grants import (
     DEFAULT_GRANT_TTL_SECONDS,
     MAX_GRANT_TTL_SECONDS,
@@ -33,6 +33,7 @@ __all__ = [
     "grant_secret",
     "mint_grant",
     "render_host_api_route",
+    "render_preview_api_route",
     "resolve_host_api_origin",
     "resolve_host_api_public_url",
     "validate_host_api_origin",
