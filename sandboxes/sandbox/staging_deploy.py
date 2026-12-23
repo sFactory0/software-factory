@@ -30,7 +30,7 @@ from sandbox._dashboard_env import (
 from sandbox.app_deploy._caddy import ensure_app_caddy_route, remove_app_caddy_route
 from sandbox.caddy_wildcard import render_dashboard_split_route, resolve_apps_base_domain
 from sandbox.dashboard_self_deploy import ensure_headless_ssh_config
-from sandbox.deployments._artifact_resolution import build_stack_plan, prepare_deployment_artifacts
+from sandbox.deployments._artifact_resolution import checkout_stack_plan, prepare_deployment_artifacts
 from sandbox.deployments._configuration import configuration
 from sandbox.deployments._progress import ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider
 from sandbox.deployments._source import checkout, validate_commit
@@ -360,7 +360,8 @@ def execute_staging_deploy(
                     return dict(pre_resolution["image_vars"])
                 if ensure_images_fn is not None:
                     return ensure_images_fn(stack, target_sha, **kwargs)
-                plan = build_stack_plan(stack, target_sha or record.commit, env=values)
+                # The checkout being deployed plans its own input-addressed images (ADR 0215; #776).
+                plan = checkout_stack_plan(stack, target_sha or record.commit, source, env=values)
                 resolution = prepare_deployment_artifacts(
                     plan, kind="staging", stack=stack, gh_token=values["GH_TOKEN"],
                     env=values, log=log,
