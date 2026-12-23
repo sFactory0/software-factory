@@ -24,6 +24,14 @@ def _response(status: int = 200, payload: dict | None = None) -> httpx.Response:
     return httpx.Response(status, json=payload, request=httpx.Request("GET", "https://api.example"))
 
 
+ARCHIVE = b"pinned-source-archive"
+
+
+def _upload(status: int = 200):
+    """The archive upload that a submission sends before it asks the Factory Backend to deploy (issue #782)."""
+    return (f"/api/vercel/source/{COMMIT}", _response(status=status, payload={"commit": COMMIT, "bytes": len(ARCHIVE)}))
+
+
 def _fake_sequence(script):
     calls = []
 
@@ -57,6 +65,7 @@ def _run(script, *, kinds=None, checkpoint=None):
         checkpoint=checkpoint,
         request=send,
         verify_usage=verify,
+        source_archive=lambda: ARCHIVE,
     )
     return data, calls, logs, verified
 
@@ -70,6 +79,7 @@ def _waiting(script, *, kinds=None):
 def test_submission_persists_a_checkpoint_without_polling_or_refreshing():
     checkpoint = _waiting([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
+        _upload(),
         ("/api/vercel/dashboards/deploy", _response(payload={
             "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
                      "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT}},
@@ -88,6 +98,7 @@ def test_submission_persists_a_checkpoint_without_polling_or_refreshing():
 def test_explicit_refresh_queries_only_the_requested_kind_once_and_verifies_completion():
     base = _waiting([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
+        _upload(),
         ("/api/vercel/dashboards/deploy", _response(payload={
             "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
                      "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT}},
@@ -113,6 +124,7 @@ def test_explicit_refresh_queries_only_the_requested_kind_once_and_verifies_comp
 def test_refresh_that_is_still_building_stays_waiting_without_automatic_calls():
     base = _waiting([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
+        _upload(),
         ("/api/vercel/dashboards/deploy", _response(payload={
             "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
                      "deployment_commits": {"dashboard": COMMIT, "deployer": COMMIT}},
@@ -136,6 +148,7 @@ def test_refresh_that_is_still_building_stays_waiting_without_automatic_calls():
 def test_terminal_provider_failure_becomes_a_checkpoint_failure_for_partial_retry():
     base = _waiting([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
+        _upload(),
         ("/api/vercel/dashboards/deploy", _response(payload={
             "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
                      "deployment_commits": {"dashboard": COMMIT}},
@@ -177,6 +190,7 @@ def test_previous_failed_release_is_submitted_again_until_explicit_refresh():
             "data": {"commit": COMMIT, "complete": False, "deployments": failed,
                      "deployment_commits": {"dashboard": COMMIT}},
         })),
+        _upload(),
         ("/api/vercel/dashboards/deploy", _response(payload={
             "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
                      "deployment_commits": {"dashboard": COMMIT}},
@@ -189,6 +203,7 @@ def test_submission_http_error_names_the_action_and_provider_detail():
     with pytest.raises(VercelReleaseError, match=r"HTTP 401.*Vercel sign-in expired"):
         _run([
             ("/api/vercel/dashboards", _response(payload={"data": None})),
+            _upload(),
             ("/api/vercel/dashboards/deploy", _response(
                 status=401, payload={"detail": "Vercel sign-in expired. Reconnect in Settings."},
             )),
@@ -198,6 +213,7 @@ def test_submission_http_error_names_the_action_and_provider_detail():
 def test_refresh_query_error_is_recorded_without_automatic_calls():
     base = _waiting([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
+        _upload(),
         ("/api/vercel/dashboards/deploy", _response(payload={
             "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
                      "deployment_commits": {"dashboard": COMMIT}},
@@ -214,6 +230,7 @@ def test_refresh_query_error_is_recorded_without_automatic_calls():
 def test_completed_other_dashboard_does_not_complete_requested_kind():
     base = _waiting([
         ("/api/vercel/dashboards", _response(payload={"data": None})),
+        _upload(),
         ("/api/vercel/dashboards/deploy", _response(payload={
             "data": {"commit": COMMIT, "complete": False, "deployments": DEPLOYMENTS_BUILDING,
                      "deployment_commits": {"dashboard": COMMIT, "deployer": "b" * 40}},

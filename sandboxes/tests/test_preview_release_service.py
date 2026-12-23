@@ -83,7 +83,7 @@ def test_the_preview_role_and_commit_are_written_before_the_upload(monkeypatch):
             return SimpleNamespace(id="dpl_9", url="factory-dashboard-9.vercel.app", state="BUILDING")
 
     monkeypatch.setattr(backend_release, "VercelCliSource", FakeSource)
-    monkeypatch.setattr(backend_release, "_source_exporter", lambda root, env: (lambda c, d: None))
+    monkeypatch.setattr(backend_release, "release_exporter", lambda root, env, sources: (lambda c, d: None))
     result = _service(events).release(COMMIT)
 
     assert [event[0] for event in events] == ["role", "env", "upload-init", "upload"]
@@ -106,7 +106,7 @@ def test_a_refused_role_write_creates_no_deployment(monkeypatch):
             raise AssertionError("no deployment may be created after a refused role write")
 
     monkeypatch.setattr(backend_release, "VercelCliSource", FakeSource)
-    monkeypatch.setattr(backend_release, "_source_exporter", lambda root, env: (lambda c, d: None))
+    monkeypatch.setattr(backend_release, "release_exporter", lambda root, env, sources: (lambda c, d: None))
     service = _service(events, role_error=VercelApiError("Vercel refused the request", status=403))
     with pytest.raises(VercelError, match="no deployment was created") as refused:
         service.release(COMMIT)
@@ -212,6 +212,7 @@ def test_the_host_platform_posts_each_step_with_the_staging_pair_and_reports_fai
             return self._body
 
     replies = iter([
+        Response(200, {"commit": COMMIT, "bytes": len(ARCHIVE)}),
         Response(200, {"deployment_id": "dpl_9", "url": "factory-dashboard-9.vercel.app", "state": "BUILDING"}),
         Response(200, {"deployment_id": "dpl_9", "state": "READY"}),
         Response(200, {"alias": "sf-factory-preview.vercel.app", "deployment": "x", "state": "aliased", "detail": None}),
@@ -222,12 +223,9 @@ def test_the_host_platform_posts_each_step_with_the_staging_pair_and_reports_fai
         sent.append((method, url, kwargs["auth"], kwargs.get("json")))
         return next(replies)
 
-    values = {
-        "WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "shared-pair",
-        "STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "secret-pair",
-        "APPS_BASE_DOMAIN": "apps.example.com",
-    }
-    platform = HostPreviewPlatform(values, "apps.example.com", request=request)
+    values = {"WEB_UI_USERNAME": "operator", "WEB_UI_PASSWORD": "shared-pair", "APPS_BASE_DOMAIN": "apps.example.com",
+              "STAGING_WEB_UI_USERNAME": "factory-preview", "STAGING_WEB_UI_PASSWORD": "secret-pair"}
+    platform = HostPreviewPlatform(values, "apps.example.com", request=request, archive=lambda _commit: ARCHIVE)
     assert platform.origin == "https://preview-api.apps.example.com"
 
     release = platform.release(COMMIT)
@@ -237,10 +235,12 @@ def test_the_host_platform_posts_each_step_with_the_staging_pair_and_reports_fai
     with pytest.raises(RuntimeError, match=r"HTTP 503\): Vercel sign-in expired"):
         platform.deployment_state("dpl_9")
 
-    assert sent[0] == ("POST", "https://preview-api.apps.example.com/api/vercel/preview/release",
+    assert sent[0] == ("PUT", f"https://preview-api.apps.example.com/api/vercel/source/{COMMIT}",
+                       ("factory-preview", "secret-pair"), None)
+    assert sent[1] == ("POST", "https://preview-api.apps.example.com/api/vercel/preview/release",
                        ("factory-preview", "secret-pair"), {"commit": COMMIT})
-    assert sent[1][1] == "https://preview-api.apps.example.com/api/vercel/preview/deployments/dpl_9"
-    assert sent[2][3] == {"url": "factory-dashboard-9.vercel.app"}
+    assert sent[2][1] == "https://preview-api.apps.example.com/api/vercel/preview/deployments/dpl_9"
+    assert sent[3][3] == {"url": "factory-dashboard-9.vercel.app"}
 
 
 def test_an_unreadable_alias_reply_is_treated_as_uncertain():
@@ -263,6 +263,7 @@ def test_an_unreadable_alias_reply_is_treated_as_uncertain():
 PREVIEW_VALUES = {
     "STAGING_WEB_UI_USERNAME": "operator", "STAGING_WEB_UI_PASSWORD": "secret-pair", "APPS_BASE_DOMAIN": "apps.example.com",
 }
+ARCHIVE = b"source-archive-for-the-pinned-commit"
 
 
 class _Reply:
@@ -293,26 +294,31 @@ def _answering(sent: list[str]):
 def test_without_an_explicit_origin_the_preview_steps_reach_the_preview_backend_not_production(monkeypatch):
     monkeypatch.delenv("FACTORY_HOST_API_ORIGIN", raising=False)
     sent: list[str] = []
-    platform = HostPreviewPlatform(dict(PREVIEW_VALUES), "apps.example.com", request=_answering(sent))
+    platform = HostPreviewPlatform(dict(PREVIEW_VALUES), "apps.example.com", request=_answering(sent),
+                                   archive=lambda _commit: ARCHIVE)
     assert platform.origin == "https://preview-api.apps.example.com"
 
     platform.release(COMMIT)
     platform.deployment_state("dpl_9")
     platform.alias("factory-dashboard-9.vercel.app")
 
-    assert len(sent) == 3
-    assert all(url.startswith("https://preview-api.apps.example.com/api/vercel/preview/") for url in sent)
+    assert len(sent) == 4
+    assert all(url.startswith("https://preview-api.apps.example.com/api/vercel/") for url in sent)
     assert not any(url.startswith("https://api.apps.example.com") for url in sent)
 
 
 def test_an_explicit_preview_origin_is_used_for_every_step():
     sent: list[str] = []
     values = {**PREVIEW_VALUES, "FACTORY_HOST_API_ORIGIN": "https://preview-api.apps.example.com"}
-    platform = HostPreviewPlatform(values, "apps.example.com", request=_answering(sent))
+    platform = HostPreviewPlatform(values, "apps.example.com", request=_answering(sent),
+                                   archive=lambda _commit: ARCHIVE)
     assert platform.origin == "https://preview-api.apps.example.com"
 
     platform.release(COMMIT)
-    assert sent == ["https://preview-api.apps.example.com/api/vercel/preview/release"]
+    assert sent == [
+        f"https://preview-api.apps.example.com/api/vercel/source/{COMMIT}",
+        "https://preview-api.apps.example.com/api/vercel/preview/release",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -345,13 +351,14 @@ def test_an_undeterminable_preview_origin_raises_before_any_call(monkeypatch):
                          ids=["derived-origin", "explicit-origin"])
 def test_the_release_state_and_alias_steps_all_use_one_origin(entry):
     sent: list[str] = []
-    platform = HostPreviewPlatform({**PREVIEW_VALUES, **entry}, "apps.example.com", request=_answering(sent))
+    platform = HostPreviewPlatform({**PREVIEW_VALUES, **entry}, "apps.example.com", request=_answering(sent),
+                                   archive=lambda _commit: ARCHIVE)
 
     platform.release(COMMIT)
     platform.deployment_state("dpl_9")
     platform.alias("factory-dashboard-9.vercel.app")
 
-    assert len(sent) == 3
+    assert len(sent) == 4
     assert {url.split("/api/", 1)[0] for url in sent} == {platform.origin}
 
 

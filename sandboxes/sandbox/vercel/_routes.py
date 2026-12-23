@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from sandbox.projects._manifest import ProjectManifestError, validate_repo_name
 from sandbox.vercel._models import VercelRecordError
 from sandbox.vercel._client import VercelApiError
 from sandbox.vercel._service import VercelError, VercelService
+from sandbox.vercel._source_store import SourceArchiveStore, read_upload
 
 
 class TeamBody(BaseModel):
@@ -62,12 +64,13 @@ def _read(fn):
 
 
 def create_router(store_or_getter, hosting, *, owner_token=None, transport=None, github=None, clock=None,
-                  usage=None, dashboards=None, previews=None):
+                  usage=None, dashboards=None, previews=None, sources: SourceArchiveStore | None = None):
     get_store = store_or_getter if callable(store_or_getter) else (lambda: store_or_getter)
     get_hosting = hosting if callable(hosting) else (lambda: hosting)
     get_usage = None if usage is None else (usage if callable(usage) else (lambda: usage))
     get_dashboards = None if dashboards is None else (dashboards if callable(dashboards) else (lambda: dashboards))
     get_previews = None if previews is None else (previews if callable(previews) else (lambda: previews))
+    get_sources = None if sources is None else (lambda: sources)
 
     def service() -> VercelService:
         options = {} if clock is None else {"clock": clock}
@@ -101,6 +104,17 @@ def create_router(store_or_getter, hosting, *, owner_token=None, transport=None,
         if get_dashboards is None:
             return {"available": False, "configured": False, "data": None}
         return get_dashboards().status()
+
+    @router.put("/api/vercel/source/{commit}")
+    async def upload_source(commit: str, request: Request):
+        # The caller uploads one pinned commit's archive before a dashboard or Preview release exports it (ADR 0203; #782).
+        if get_sources is None:
+            raise HTTPException(status_code=503, detail="Vercel source archive upload is not configured.")
+        try:
+            data = await read_upload(request.stream())
+            return await run_in_threadpool(get_sources().stage, commit, data)
+        except VercelError as exc:
+            raise _error(exc) from None
 
     @router.post("/api/vercel/dashboards/deploy")
     def dashboards_deploy(body: DeployBody):

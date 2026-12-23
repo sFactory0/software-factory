@@ -418,5 +418,15 @@ class DeploymentRuntime:
             auth=self.auth,
             commit=commit,
             log=self.log,
+            source_archive=lambda: self._release_archive(commit),
             **kwargs,
         )
+
+    def _release_archive(self, commit: str) -> bytes:
+        """The pinned commit's upload for the Factory Backend's release, from a checkout of that commit (issue #782)."""
+        from ._source import commit_archive
+
+        with tempfile.TemporaryDirectory(prefix="factory-source-archive-") as temporary:
+            source = Path(temporary) / "source"
+            self.checkout(source, commit)
+            return commit_archive(source, commit, official=self._official)
