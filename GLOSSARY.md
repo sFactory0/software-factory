@@ -7,8 +7,9 @@ Resource-specific terms are defined in the [Resource Plane glossary](https://git
 
 ### Factory and interfaces
 
-**Execution Plane**:
+**Sandbox Engine**:
 The factory subsystem for provisioning and managing Development Sandboxes and their development tooling.
+_Avoid_: Execution Plane
 
 **Resource Plane**:
 The factory subsystem for persistent application databases, object storage, and their management interfaces.
