@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from sandbox.provider_snapshots import ProviderSnapshotStore
-from sandbox.vercel._client import VercelApiError
+from sandbox.vercel._client import INSTANCE_ROLES, VercelApiError
 from sandbox.vercel._dashboards import DATASET, SCOPE, VercelDashboardsService, basic_auth
 from sandbox.vercel._service import VercelError
 from sandbox.vercel._source import SourceDeployment
@@ -31,6 +31,9 @@ class FakeApi:
 
     def set_project_env(self, project_id, key, value):
         self.env_sets.append((project_id, key, value))
+
+    def set_instance_role(self, project_id, environment):
+        self.env_sets.append((project_id, "FACTORY_INSTANCE_ROLE", INSTANCE_ROLES[environment]))
 
     def deployments(self, project_id, *, limit=20, target="production"):
         self.deployments_calls.append(project_id)
@@ -150,7 +153,9 @@ def test_deploy_uploads_the_pinned_commit_for_both_unlinked_projects(tmp_path):
 
     assert harness.source.calls == [(COMMIT, PROJECTS["dashboard"]), (COMMIT, PROJECTS["deployer"])]
     assert sorted(harness.api.env_sets) == [
+        ("prj-dashboard", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-dashboard", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
+        ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
     ]
     assert harness.api.project_calls == 0
@@ -399,7 +404,10 @@ def test_partial_release_preserves_unchanged_dashboard_and_verifies_per_kind_com
         (COMMIT, PROJECTS["deployer"]),
     ]
     assert sorted(harness.api.env_sets) == [
+        ("prj-dashboard", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-dashboard", "NEXT_PUBLIC_DASHBOARD_COMMIT", OTHER),
+        ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
+        ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
         ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
         ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", OTHER),
     ]
@@ -417,7 +425,10 @@ def test_an_explicit_kind_release_only_touches_that_dashboard_when_no_record_exi
     saved = harness.service.deploy(COMMIT, kinds=["deployer"])
 
     assert harness.source.calls == [(COMMIT, PROJECTS["deployer"])]
-    assert harness.api.env_sets == [("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT)]
+    assert harness.api.env_sets == [
+        ("prj-deployer", "FACTORY_INSTANCE_ROLE", "live"),
+        ("prj-deployer", "NEXT_PUBLIC_DASHBOARD_COMMIT", COMMIT),
+    ]
     assert set(saved["data"]["deployments"]) == {"deployer"}
     assert saved["data"]["deployment_commits"] == {"deployer": COMMIT}
 

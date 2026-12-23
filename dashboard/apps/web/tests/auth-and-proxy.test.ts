@@ -141,6 +141,20 @@ describe("Control Plane BFF proxy", () => {
     ).toThrow(/origin without path/);
   });
 
+  it("exempts only the exact Preview host API origin from the loop guard", () => {
+    const env = { APPS_BASE_DOMAIN: "apps.example.com" } as unknown as NodeJS.ProcessEnv;
+    const resolve = (url: string) =>
+      resolveControlPlaneOrigin({ ...env, SANDBOX_CONTROL_PLANE_URL: url } as unknown as NodeJS.ProcessEnv);
+
+    expect(resolve("https://preview-api.apps.example.com")).toBe("https://preview-api.apps.example.com");
+
+    // Siblings, the Preview dashboard itself, other schemes, and ports stay rejected.
+    expect(() => resolve("https://preview.apps.example.com")).toThrow(/proxy loop guard/);
+    expect(() => resolve("https://x.preview-api.apps.example.com")).toThrow(/proxy loop guard/);
+    expect(() => resolve("http://preview-api.apps.example.com")).toThrow(/proxy loop guard/);
+    expect(() => resolve("https://preview-api.apps.example.com:8443")).toThrow(/proxy loop guard/);
+  });
+
   it("rejects path traversal segments", () => {
     expect(() => buildUpstreamApiUrl("https://ws.modal.run", ["..", "secret"], "")).toThrow();
   });
