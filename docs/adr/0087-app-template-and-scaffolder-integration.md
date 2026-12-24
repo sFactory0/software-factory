@@ -51,3 +51,7 @@ New web and mobile applications in the factory were previously scaffolded from a
 ## Amendment (2026-12-09): `--cloud` and the launch flags are removed
 
 The `--cloud` shorthand is removed. `create-app` requires the explicit `--github`, `--provision-db`, `--provision-s3` and `--deploy` flags, and `--github` is the only way to connect the generated repository to the Central Config Store. `--launch`, `--vm` and `--profile` are removed from `create-app` as well: the scaffolder materializes a workspace and never launches a sandbox. Development environments are created by the Builder or by an existing sandbox launch, and `create-project` runs in that environment. The one-command cloud outcome remains available by passing the explicit flags together.
+
+## Amendment (2026-12-24): close-modal-sandboxes is not on main
+
+Decision 3's example list (line 28) names `close-modal-sandboxes` as a factory-specific skill. That skill is not present on `main`, so there is nothing to propagate under that name. The allowlist rule of decision 3 is unchanged. [ADR 0238](0238-agents-never-terminate-sandboxes-they-did-not-create.md) records the same reference correction.
