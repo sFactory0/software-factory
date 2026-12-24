@@ -162,7 +162,7 @@ export const PREREQUISITES = Object.freeze({
   "python-venv":
     "the repository `.venv` with pytest and pytest-xdist (Development Sandbox worktree: `repo-bootstrap --include python`; contributor host: `python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt`)",
   zensical:
-    "the documentation builder in `.venv` (Development Sandbox worktree: `repo-bootstrap --include python`; contributor host: `.venv/bin/python -m pip install -e '.[docs]'` after `python3 -m venv .venv` if `.venv` is missing)",
+    "the documentation builder in `.venv` (Development Sandbox worktree: `repo-bootstrap --include python`; contributor host: `.venv/bin/python -m pip install -e '.[docs]'` after `python3 -m venv .venv` if `.venv` is missing; in a uv-created `.venv` that has no pip, `uv pip install --python .venv/bin/python -r requirements.txt`)",
   "dashboard-dependencies": "Factory Dashboard dependencies (`pnpm install` at the repository root)",
   "dashboard-deployer-dependencies": "Deployment Dashboard dependencies (`pnpm install` at the repository root)",
   "resource-plane-dependencies": "Resource Plane dependencies (`pnpm install` at the repository root)",

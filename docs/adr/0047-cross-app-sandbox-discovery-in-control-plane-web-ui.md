@@ -36,3 +36,7 @@ Consequently:
 - All lifecycle management actions in the UI (Snapshot capture, SSH connection copying, and Sandbox termination) function uniformly across all sandbox types.
 - CLI scripts (`scripts/manage_sandboxes.py`) preserve backwards compatibility, maintaining scoped filtering by default unless `--all-apps` is explicitly specified.
 - All modified modules strictly adhere to the universal <= 500 lines budget ratchet (ADR 0027 / AGENTS.md).
+
+## Amendment (2026-12-24): static index path does not exist
+
+`sandbox/static/index.html` (cited in the opening paragraph and in the Decision 2 heading) is not in the tree: `sandboxes/sandbox/static/` does not exist. `GET /` in `sandboxes/sandbox/web.py` serves a minimal status page, not a static file. [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) retired the legacy page, and the historical-path note in the [ADR index](index.md) applies to the citation. Those citations are kept as historical text. The decision text is unchanged.

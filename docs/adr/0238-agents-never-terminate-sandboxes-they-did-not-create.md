@@ -1,6 +1,6 @@
 # Agents Never Terminate Sandboxes They Did Not Create
 
-**Status**: Accepted (operator decision, 2026-12-22); implemented in AGENTS.md, the pending-work contract and the deploy skill.
+**Status**: Accepted (operator decision, 2026-12-22); implemented in AGENTS.md, the pending-work contract and the deploy skill; amended 2026-12-24: the cited `close-modal-sandboxes` skill is not on main (see Amendment).
 
 Builds on [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md). Cross-references [ADR 0232](0232-agent-sessions-for-autonomous-factory-dashboard-testing.md) decision 4 and [ADR 0121](0121-explicit-sandbox-selection-replaces-prime-sandbox.md) decision 6, which stay unchanged.
 
@@ -32,3 +32,14 @@ flowchart TD
 - The operator terminates sandboxes that agents did not create, for example from the Factory Dashboard. Agents never clean them up.
 - A server-side creator check, or any change to what Agent Session terminations are permitted to do, is a separate decision with its own record.
 - Existing sandboxes whose creator is unknown stay in place until the operator decides on each one.
+
+## Amendment (2026-12-24): close-modal-sandboxes skill removed
+
+The `close-modal-sandboxes` skill cited at lines 11 and 31 is not present on `main`: no skill directory or tracked file of that name exists. Those citations are kept as historical text.
+
+Sandboxes are terminated on `main` through these paths:
+
+- `POST /api/sandboxes/{sandbox_id}/terminate` in `sandboxes/sandbox/web.py`, the Factory Dashboard termination endpoint.
+- `manage_sandboxes.py --terminate` in `sandboxes/scripts/manage_sandboxes.py`.
+
+Decisions 1–4 and the Consequences rule are unchanged.
