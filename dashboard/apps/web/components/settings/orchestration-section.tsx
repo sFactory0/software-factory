@@ -552,6 +552,7 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
                     defaultSelected={String(config.default_document.writing_model?.selected ?? "")}
                     entrySchema={activeSchema.schema.properties?.writing?.items ?? {}}
                     definitions={activeSchema.schema.$defs ?? {}}
+                    reappeared={config.models_reappeared ?? []}
                     busy={saving}
                     canReset={canReset}
                     onChange={(next) => change([active, "writing"], next)}
