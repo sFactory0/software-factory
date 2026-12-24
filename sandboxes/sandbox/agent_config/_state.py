@@ -16,16 +16,21 @@ def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -
     """Convert a stored full models copy into the per-entry delta, once (ADR 0235 decision 4).
 
     Matching IDs that differ become overrides and unknown IDs become additions. Built-in IDs missing
-    from the stored copy follow the new default, so an older removal may reappear once and can be hidden.
+    from the stored copy follow the new default, so an older removal may reappear once and can be hidden;
+    those IDs are recorded in models_reappeared until the next models save.
     The Builder catalog stays a section-level record, kept only when it differs from the default.
     """
     sections = dict(record.sections)
     writing_delta = record.writing_delta
+    models_reappeared = record.models_reappeared
     stored = sections.get("models")
     if stored is not None:
         content = stored.content
         if isinstance(content.get("writing"), list):
-            writing_delta = WritingDelta(**migrate_writing_entries(content["writing"], defaults["models"]["writing"]))
+            entries, built_in = content["writing"], defaults["models"]["writing"]
+            # Built-in IDs absent from the stored copy: the migration brings each back once (ADR 0235 decision 4).
+            models_reappeared = writing_delta_from(entries, built_in)["hidden"]
+            writing_delta = WritingDelta(**migrate_writing_entries(entries, built_in))
         builder = content.get("builder", defaults["models"]["builder"])
         if canonical(builder) != canonical(defaults["models"]["builder"]):
             sections["models"] = CustomizedSection(
@@ -36,7 +41,12 @@ def _migrate_entry_deltas(record: AgentConfigRecord, defaults: dict[str, Any]) -
         else:
             sections.pop("models")
     return record.model_copy(
-        update={"sections": sections, "writing_delta": writing_delta, "entry_deltas_migrated": True}
+        update={
+            "sections": sections,
+            "writing_delta": writing_delta,
+            "models_reappeared": models_reappeared,
+            "entry_deltas_migrated": True,
+        }
     )
 
 
@@ -176,6 +186,15 @@ class AgentConfigStateMixin:
             effective["writing_model"] = normalized
         return effective, statuses
 
+    def get_models_reappeared(self) -> list[str]:
+        """Built-in models.writing IDs that the one-time migration brought back, until the next models save."""
+        with self._tx(read_only=True) as conn:
+            state = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
+        if state is None or not state.entry_deltas_migrated:
+            with self._tx() as conn:
+                state = self._ensure_agent_config(conn)
+        return list(state.models_reappeared)
+
     def save_agent_config(self, sections: dict[str, Any], *, replace: bool = False, writing_delta: dict[str, Any] | None = None):
         """Save sections. An explicit ``writing_delta`` (a validated import) is stored as given, never derived from the catalog."""
         sections = without_retired(sections)
@@ -201,9 +220,11 @@ class AgentConfigStateMixin:
                     candidate["writing_model"] = defaults["writing_model"]
             parsed = validate_document(candidate)
             known = {entry["id"] for entry in parsed["models"]["writing"]}
+            # Any save that changes the catalog (a models save, a replace, or an explicit import delta) is a models save.
+            saves_models = replace or "models" in sections or writing_delta is not None
             if writing_delta is not None:
                 delta = WritingDelta(**writing_delta)
-            elif replace or "models" in sections:
+            elif saves_models:
                 pinned = frozenset(row["id"] for row in dumped["writing_delta"]["overrides"])
                 delta = WritingDelta(**writing_delta_from(parsed["models"]["writing"], defaults["models"]["writing"], pinned))
             else:
@@ -230,6 +251,9 @@ class AgentConfigStateMixin:
                 opencode_model_added=state.opencode_model_added,
                 entry_deltas_migrated=True,
                 writing_delta=delta,
+                # A models save shows the operator the catalog, so it clears the notice. A hide is a models save, so it
+                # drops the hidden ID from the notice too. A refused save raised above and keeps the list.
+                models_reappeared=[] if saves_models else state.models_reappeared,
                 sections=records,
             )
             self._db_put_singleton(conn, _KEY, state)
@@ -239,11 +263,14 @@ class AgentConfigStateMixin:
         with self._tx() as conn:
             state = self._ensure_agent_config(conn)
             clears_delta = name == "models" and state.writing_delta != WritingDelta()
-            if name not in state.sections and not clears_delta:
+            clears_reappeared = name == "models" and bool(state.models_reappeared)
+            if name not in state.sections and not clears_delta and not clears_reappeared:
                 return False
             state.sections.pop(name, None)
             if name == "models":
                 state.writing_delta = WritingDelta()
+                # The reappeared notice describes entries this reset just removed from the stored state.
+                state.models_reappeared = []
             self._db_put_singleton(conn, _KEY, state)
         return True
 

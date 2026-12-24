@@ -61,6 +61,8 @@ def _response(document, sections):
         "default_document": defaults,
         "section_yaml": {name: yaml_text({name: value}) for name, value in document.items()},
         "default_section_yaml": {name: yaml_text({name: value}) for name, value in defaults.items()},
+        # Built-in writing entries the one-time migration brought back; the dashboard shows a notice until the next models save.
+        "models_reappeared": _store().get_models_reappeared(),
     }
 
 

@@ -1,10 +1,13 @@
 """Per-entry merge of models.writing, the Writing Model fallback and the one-time migration (ADR 0235)."""
 
 import copy
+import json
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-from sandbox.agent_config import _state
+from sandbox.agent_config import _routes, _state
 from sandbox.agent_config._core import load_default, merge_writing, resolve_writing_entry, writing_delta_from
 from sandbox.agent_config._models import AgentConfigRecord, CustomizedSection
 from sandbox.apps._store import FactoryStateStore
@@ -266,6 +269,157 @@ def test_reset_clears_every_writing_delta(tmp_path):
     effective, statuses = store.get_agent_config()
     assert effective["models"]["writing"] == load_default()["models"]["writing"]
     assert statuses["models"]["state"] == "following"
+
+
+def _legacy_copy() -> list:
+    """An older host's stored copy: claude-haiku overridden, a custom entry added, codex-luna and opencode-go-deepseek absent."""
+    return [
+        _entry("antigravity-helium"),
+        _entry("claude-haiku", label="Mine"),
+        {**_entry("codex-luna"), "id": "custom", "model": "custom-model"},
+    ]
+
+
+def _legacy_full_copy(store, writing: list, *, marker: bool = False) -> None:
+    """Store models.writing as one full copy, as before the per-entry delta (ADR 0235 decision 4)."""
+    content = {"builder": load_default()["models"]["builder"], "writing": writing}
+    record = AgentConfigRecord(
+        migrated=True,
+        entry_deltas_migrated=marker,
+        sections={"models": CustomizedSection(content=content, default_hash="old", saved_at="2026-01-01T00:00:00Z")},
+    )
+    with store._tx() as conn:
+        store._db_put_singleton(conn, "agent_config", record)
+
+
+# Built-in IDs absent from _legacy_copy(); the one-time migration brings these back.
+REAPPEARED = ["codex-luna", "opencode-go-deepseek"]
+
+
+def test_migration_records_exactly_the_built_in_ids_that_reappeared(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+
+    effective, _ = store.get_agent_config()
+
+    # claude-haiku was present (overridden) and custom is an addition, so neither reappears.
+    assert store.get_models_reappeared() == REAPPEARED
+    assert [row["id"] for row in effective["models"]["writing"]] == [
+        "antigravity-helium", "codex-luna", "claude-haiku", "opencode-go-deepseek", "custom",
+    ]
+
+
+def test_a_built_in_id_absent_from_both_the_stored_copy_and_the_new_default_does_not_reappear(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    _upgrade(monkeypatch, lambda d: d["models"].__setitem__("writing", _without("opencode-go-deepseek")))
+
+    store.get_agent_config()
+
+    assert store.get_models_reappeared() == ["codex-luna"]
+
+
+def test_the_migration_marker_makes_a_second_run_a_no_op(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    store.get_agent_config()
+    migrated = _stored(store).model_dump()
+
+    store.get_agent_config()
+
+    assert _stored(store).model_dump() == migrated
+    assert store.get_models_reappeared() == REAPPEARED
+    # A stale copy stored again behind a set marker is never converted, so it records and re-adds nothing.
+    _legacy_full_copy(store, [_entry("antigravity-helium")], marker=True)
+    effective, _ = store.get_agent_config()
+    assert store.get_models_reappeared() == []
+    assert [row["id"] for row in effective["models"]["writing"]] == [row["id"] for row in load_default()["models"]["writing"]]
+
+
+def test_the_settings_export_does_not_carry_the_reappeared_list(tmp_path):
+    from sandbox.settings_transfer._orchestration import export
+
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    store.get_agent_config()
+    assert store.get_models_reappeared() == REAPPEARED
+
+    payload = export(store)
+
+    # A store with no reappeared list defines the export shape; the notice adds no key and no value to it.
+    fresh = FactoryStateStore(db_path=tmp_path / "fresh.db")
+    assert set(payload) == set(export(fresh))
+    assert "models_reappeared" not in json.dumps(payload)
+
+
+def test_a_models_save_clears_the_reappeared_list_and_other_saves_keep_it(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    shown = store.get_agent_config()[0]["models"]["writing"]
+    assert store.get_models_reappeared() == REAPPEARED
+
+    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Operator prompt"}})
+    assert store.get_models_reappeared() == REAPPEARED
+
+    # A refused models save changes nothing, so the notice stays.
+    with pytest.raises(ValueError, match="cannot be removed"):
+        _save_writing(store, _without("antigravity-helium"))
+    assert store.get_models_reappeared() == REAPPEARED
+
+    _save_writing(store, shown)
+    assert store.get_models_reappeared() == []
+
+
+def test_a_models_reset_clears_the_reappeared_list(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    assert store.get_models_reappeared() == REAPPEARED
+
+    assert store.reset_agent_config_section("models") is True
+
+    assert store.get_models_reappeared() == []
+    effective, _ = store.get_agent_config()
+    assert effective["models"]["writing"] == load_default()["models"]["writing"]
+
+
+def test_hiding_a_reappeared_entry_removes_it_from_the_list_and_it_stays_hidden(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    shown = store.get_agent_config()[0]["models"]["writing"]
+    assert "codex-luna" in [row["id"] for row in shown]
+
+    _save_writing(store, [row for row in shown if row["id"] != "codex-luna"])
+
+    assert "codex-luna" not in store.get_models_reappeared()
+    assert _stored(store).writing_delta.hidden == ["codex-luna"]
+    # A later save of another section, and a later catalog save, keep the hide.
+    store.save_agent_config({"prompts": {"issue_improvement_prompt": "Another prompt"}})
+    effective, _ = store.save_agent_config(_models_save(store.get_agent_config()[0]["models"]["writing"]))
+    assert "codex-luna" not in [row["id"] for row in effective["models"]["writing"]]
+    assert store.get_models_reappeared() == []
+
+
+def test_the_agent_config_view_exposes_the_reappeared_list(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    monkeypatch.setattr(_routes, "_store", lambda: store)
+    app = FastAPI()
+    app.include_router(_routes.router)
+    client = TestClient(app)
+
+    body = client.get("/api/agent-config").json()
+
+    assert body["models_reappeared"] == REAPPEARED
+    # The response keeps its existing keys; the reappeared list is the only addition.
+    assert set(body) == {
+        "yaml", "sections", "document", "default_yaml", "default_document", "section_yaml", "default_section_yaml",
+        "models_reappeared",
+    }
+    saved = client.put("/api/agent-config", json={"sections": {
+        "models": {"builder": body["document"]["models"]["builder"], "writing": body["document"]["models"]["writing"]},
+    }})
+    assert saved.status_code == 200
+    assert saved.json()["models_reappeared"] == []
 
 
 def test_a_pinned_override_stays_an_override_across_a_full_save(tmp_path, monkeypatch):
