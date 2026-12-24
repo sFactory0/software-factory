@@ -15,6 +15,7 @@ import {
   type WritingCatalogRow,
 } from "@/lib/agent-config";
 import { SchemaField, setAtPath } from "./orchestration-schema-field";
+import { WritingReappearedNotice, type ReappearedWritingEntry } from "./writing-reappeared-notice";
 
 const ACTION_LABELS: Record<WritingCatalogAction, string> = {
   override: "Override",
@@ -58,6 +59,7 @@ export function WritingCatalogTable({
   defaultSelected,
   entrySchema,
   definitions,
+  reappeared = [],
   busy = false,
   canReset,
   onChange,
@@ -69,6 +71,8 @@ export function WritingCatalogTable({
   defaultSelected: string;
   entrySchema: JsonSchema;
   definitions: Record<string, JsonSchema>;
+  /** Built-in IDs the one-time migration brought back (ADR 0235 decision 4); the notice names them above the table. */
+  reappeared?: string[];
   busy?: boolean;
   canReset: boolean;
   onChange: (next: WritingCatalogEntry[]) => void;
@@ -77,6 +81,16 @@ export function WritingCatalogTable({
   const [editor, setEditor] = useState<Editor | null>(null);
   const rows = deriveWritingCatalogRows({ entries, builtIn, selected, defaultSelected });
   const itemSchema = resolveSchemaRef(entrySchema, definitions);
+  // Each reappeared entry's Hide runs the same row action as the table's own Hide button.
+  const reappearedEntries = reappeared.map((id): ReappearedWritingEntry => {
+    const row = rows.find((item) => item.id === id);
+    return {
+      id,
+      label: row?.label ?? id,
+      onHide: row?.actions.includes("hide") ? () => act(row, "hide") : undefined,
+      hideDisabledReason: row?.disabled.hide,
+    };
+  });
 
   function openEditor(mode: Editor["mode"], draft: WritingCatalogEntry) {
     setEditor({ mode, draft: JSON.parse(JSON.stringify(draft)) as WritingCatalogEntry, error: "" });
@@ -135,6 +149,8 @@ export function WritingCatalogTable({
           </button>
         </div>
       </div>
+
+      <WritingReappearedNotice entries={reappearedEntries} busy={busy} />
 
       <div className="overflow-x-auto rounded-xl border border-hairline">
         <table aria-label="Writing Model catalog" className="w-full min-w-[40rem] text-left text-sm">

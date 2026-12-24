@@ -16,6 +16,7 @@ import { ApplyResultsList } from "./orchestration-section";
 import { GENERAL_SECTION_ID, SettingsSection } from "./section-nav";
 import { settingsSectionMeta } from "./sections";
 import { useOptionalSettingsDrafts, type GeneralDraft } from "./settings-drafts";
+import { WritingReappearedNotice } from "./writing-reappeared-notice";
 
 const field =
   "w-full bg-canvas border border-hairline focus:border-primary rounded-lg px-3 py-2.5 sm:py-2 text-base sm:text-sm text-ink focus:outline-none";
@@ -99,6 +100,7 @@ export function GeneralSettingsSection() {
   const [localDraft, setLocalDraft] = useState<GeneralDraft>({});
   const [localSpecWritingModel, setLocalSpecWritingModel] = useState<string | null>(null);
   const [localSpecWritingEffort, setLocalSpecWritingEffort] = useState<string | null>(null);
+  const [localReappeared, setLocalReappeared] = useState<string[]>([]);
   const [localResults, setLocalResults] = useState<AgentConfigApplyResult[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -110,6 +112,7 @@ export function GeneralSettingsSection() {
       void fetchAgentConfig()
         .then((spec) => {
           if (!active) return;
+          setLocalReappeared(spec.models_reappeared ?? []);
           const selected = spec.document.writing_model?.selected;
           if (typeof selected === "string") {
             setLocalSpecWritingModel(selected);
@@ -286,6 +289,12 @@ export function GeneralSettingsSection() {
                 this choice, or pick another model above.
               </p>
             )}
+            <WritingReappearedNotice
+              entries={localReappeared.map((id) => ({
+                id,
+                label: options.find((option) => option.id === id)?.label ?? id,
+              }))}
+            />
             <ul className="space-y-1.5" aria-label="Provider readiness for Scratchpad Issues">
               {options.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-baseline gap-x-2 text-xs sm:text-sm">

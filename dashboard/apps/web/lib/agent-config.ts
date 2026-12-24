@@ -50,6 +50,11 @@ export interface AgentConfigResponse {
   default_document: Record<string, Record<string, unknown>>;
   section_yaml: Record<string, string>;
   default_section_yaml: Record<string, string>;
+  /**
+   * Built-in Writing Model IDs the one-time catalog migration brought back (ADR 0235 decision 4).
+   * Cleared by any models save, including a hide, and by Reset. Absent on older responses.
+   */
+  models_reappeared?: string[];
 }
 
 export interface AgentConfigApplyResult {
