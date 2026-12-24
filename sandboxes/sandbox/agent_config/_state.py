@@ -258,11 +258,14 @@ class AgentConfigStateMixin:
         with self._tx() as conn:
             state = self._ensure_agent_config(conn)
             clears_delta = name == "models" and state.writing_delta != WritingDelta()
-            if name not in state.sections and not clears_delta:
+            clears_reappeared = name == "models" and bool(state.models_reappeared)
+            if name not in state.sections and not clears_delta and not clears_reappeared:
                 return False
             state.sections.pop(name, None)
             if name == "models":
                 state.writing_delta = WritingDelta()
+                # The reappeared notice describes entries this reset just removed from the stored state.
+                state.models_reappeared = []
             self._db_put_singleton(conn, _KEY, state)
         return True
 

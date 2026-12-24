@@ -370,6 +370,18 @@ def test_a_models_save_clears_the_reappeared_list_and_other_saves_keep_it(tmp_pa
     assert store.get_models_reappeared() == []
 
 
+def test_a_models_reset_clears_the_reappeared_list(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _legacy_full_copy(store, _legacy_copy())
+    assert store.get_models_reappeared() == REAPPEARED
+
+    assert store.reset_agent_config_section("models") is True
+
+    assert store.get_models_reappeared() == []
+    effective, _ = store.get_agent_config()
+    assert effective["models"]["writing"] == load_default()["models"]["writing"]
+
+
 def test_hiding_a_reappeared_entry_removes_it_from_the_list_and_it_stays_hidden(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     _legacy_full_copy(store, _legacy_copy())
