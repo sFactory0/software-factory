@@ -243,10 +243,13 @@ def test_a_failed_import_rolls_back_and_the_next_start_imports_everything_once(t
         db.execute("CREATE TABLE IF NOT EXISTS singletons (name TEXT PRIMARY KEY, updated_at TEXT NOT NULL, "
                    "data_json TEXT NOT NULL)")
         db.execute("INSERT INTO singletons(name, updated_at, data_json) VALUES('antigravity_accounts', 'x', '{broken')")
+    tables_before = _rows(path, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+    legacy_before = _rows(path, "SELECT COUNT(*) FROM host_signins")
     with pytest.raises(ValueError):
         SignIns(path)
-    assert _rows(path, "SELECT COUNT(*) FROM sign_ins") == [(0,)]
-    assert _rows(path, "SELECT COUNT(*) FROM sign_in_settings WHERE key='migration'") == [(0,)]
+    # The schema script and the import share one transaction (ADR 0202, issue #835): a failed start leaves no new table.
+    assert _rows(path, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name") == tables_before
+    assert _rows(path, "SELECT COUNT(*) FROM host_signins") == legacy_before
 
     with sqlite3.connect(path) as db:
         db.execute("UPDATE singletons SET data_json=? WHERE name='antigravity_accounts'",

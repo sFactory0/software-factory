@@ -62,8 +62,10 @@ def _migrate_mint_counts(connection: sqlite3.Connection) -> None:
     missing = [definition for name, definition in additions.items() if name not in columns]
     if not missing:
         return
-    # register_schema's executescript has already committed, so this transaction is the migration's own.
-    connection.execute("BEGIN IMMEDIATE")
+    # register_schema already holds the transaction; a direct caller opens its own.
+    owns = not connection.in_transaction
+    if owns:
+        connection.execute("BEGIN IMMEDIATE")
     try:
         for definition in missing:
             connection.execute(f"ALTER TABLE github_launch_credentials ADD COLUMN {definition}")
@@ -77,9 +79,11 @@ def _migrate_mint_counts(connection: sqlite3.Connection) -> None:
             "WHERE t.credential_id = github_launch_credentials.id)"
         )
     except BaseException:
-        connection.rollback()
+        if owns:
+            connection.rollback()
         raise
-    connection.commit()
+    if owns:
+        connection.commit()
 
 
 def utc_now() -> datetime:

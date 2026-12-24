@@ -74,19 +74,21 @@ class FactoryDatabase:
         """Create this store's tables once, then remember the registration.
 
         ``migrate`` runs after the idempotent schema script for databases created by
-        an older release (for example, dropping a retired column).
+        an older release (for example, dropping a retired column). The script and the
+        migration share one transaction: any failure or interruption rolls back both.
         """
         with self._lock:
             if name in self._schemas:
                 return
             conn = self._open_connection()
             try:
-                conn.execute("BEGIN IMMEDIATE")
-                conn.executescript(sql)
+                # executescript commits a transaction that is already open when it starts,
+                # so BEGIN IMMEDIATE is the script's first statement and stays open for the migration.
+                conn.executescript(f"BEGIN IMMEDIATE;\n{sql}")
                 if migrate is not None:
                     migrate(conn)
                 conn.commit()
-            except Exception:
+            except BaseException:
                 conn.rollback()
                 raise
             finally:
