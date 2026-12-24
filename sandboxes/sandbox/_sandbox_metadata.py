@@ -129,13 +129,19 @@ def resolve_sandbox_connection_info(sb: modal.Sandbox) -> tuple[str | None, str 
     return ssh_command, t3_pair_url
 
 
-def resolve_instance_name(sb: modal.Sandbox) -> str | None:
-    """Attempts to resolve the instance name configured inside the sandbox container."""
+def resolve_instance_name(sb: modal.Sandbox, allow_exec: bool = True) -> str | None:
+    """Attempts to resolve the instance name configured inside the sandbox container.
+
+    The tags are read for any sandbox. The exec probes run only when allow_exec is true,
+    because a finished sandbox cannot exec.
+    """
     tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
     if "instance_name" in tags:
         return tags["instance_name"]
     if "name" in tags:
         return tags["name"]
+    if not allow_exec:
+        return None
 
     try:
         proc = sb.exec("cat", "/tmp/agy-remote-control.log")
