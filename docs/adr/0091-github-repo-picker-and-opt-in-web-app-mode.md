@@ -40,3 +40,7 @@ Developers also needed to open existing GitHub repositories from the Builder wit
 - Opening an existing repository from the Builder takes only clone + dependency install time inside an active **Prime Sandbox** and produces zero tracked Git changes.
 - Dashboard loads never trigger GitHub API rate limits or latency unless the operator clicks the repo Refresh button.
 - Cloned repositories inside a shared **Prime Sandbox** share container CPU/RAM and lifetime with sibling apps in that container.
+
+## Amendment (2026-12-24): static index path does not exist
+
+`sandboxes/sandbox/static/index.html` (cited in the opening paragraph) is not in the tree: `sandboxes/sandbox/static/` does not exist. `GET /` in `sandboxes/sandbox/web.py` serves a minimal status page, not a static file. [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) retired the legacy page, and the historical-path note in the [ADR index](index.md) applies to the citation. Those citations are kept as historical text. The decision text is unchanged.

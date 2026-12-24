@@ -31,3 +31,7 @@ At the same time, the Control Plane API on Modal owns `factory-state-v1` (`Facto
 - Python Control Plane routes, Zod schemas (`@dashboard/types`), and React views evolve together in single PRs.
 - `modal-sandbox --remote` and `codexprofile` remain unaffected across staging and apex cutover.
 - UI logic, Launch Request observation lifetimes, Basic Auth middleware, and SSE streaming are verified directly with Vitest alongside Python `pytest` suites.
+
+## Amendment (2026-12-24): static index path does not exist
+
+The legacy page this record retires is not in the tree on `main`: `sandboxes/sandbox/static/` (including `index.html` and `launch-observer.js`) does not exist. `GET /` in `sandboxes/sandbox/web.py` serves the minimal status page that Decisions item 3 describes. This note records the tree state only and does not verify the live apex cutover. The citations in the opening paragraph, Context, and Decisions item 3 are kept as historical text. The decision text is unchanged.

@@ -66,3 +66,7 @@ Finally, developers often work across multiple Modal accounts and workspace prof
 - Captured snapshots are permanently indexed and searchable by description and tags, preventing lost image identifiers.
 - Multi-workspace switching is seamless locally, while cloud deployments operate reliably under ambient authentication.
 - All modules remain strictly within the universal <= 500 lines budget ratchet (ADR 0027 / AGENTS.md).
+
+## Amendment (2026-12-24): static index path does not exist
+
+`sandbox/static/index.html` (cited under Considered Options and in Architecture & Components) is not in the tree: `sandboxes/sandbox/static/` does not exist. `GET /` in `sandboxes/sandbox/web.py` serves a minimal status page, not a static file. [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) retired the legacy page, and the historical-path note in the [ADR index](index.md) applies to the citation. Those citations are kept as historical text. The decision text is unchanged.

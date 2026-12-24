@@ -59,3 +59,7 @@ Maintaining separate `--herdr`, `--pi`, `--opencode`, and `--agy` launch flags c
 - **Zero Port Collisions on 4096**: Port 4096 is completely freed and eliminates port conflict checks.
 - **Unified Agent Surface**: All agent interaction is channeled through T3 Code's cohesive native experience.
 - **Strict Universal Line Budget**: All modified files remain $\le 500$ physical lines.
+
+## Amendment (2026-12-24): static index path does not exist
+
+`sandbox/static/index.html` (cited in Decisions, where the Web UI flags are removed) is not in the tree: `sandboxes/sandbox/static/` does not exist. `GET /` in `sandboxes/sandbox/web.py` serves a minimal status page, not a static file. [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) retired the legacy page, and the historical-path note in the [ADR index](index.md) applies to the citation. Those citations are kept as historical text. The decision text is unchanged.
