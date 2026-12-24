@@ -98,3 +98,16 @@ Rejected alternatives: keeping an empty `subagents` section (it still invites a 
 The shared agent configuration of the retired shared-config record survives as compiled output, and only as compiled output. The repository ships one Built-in Default, `sandboxes/shared/agent-config.yaml`; the backend compiles the Codex `config.toml`, the Claude managed instructions, the T3 defaults and the non-secret `opencode.json` at every launch and restore (decision 7). Decision 5 deletes the per-harness copies, so no sandbox reads a second configuration file or keeps one beside the compiled output.
 
 No credential is baked into an image, a config file, or a build layer. The Antigravity, Codex, Claude, and OpenCode credentials are Connections or Sign-ins in Host Configuration ([ADR 0130](0130-host-configuration-in-the-factory-dashboard.md) decisions 3 and 4), delivered at launch; the spec may only name them as `{env:NAME}` references (decision 12), and the retired arrangement of decrypting an encrypted token staged into every sandbox image is gone.
+
+## Amendment: One Models table for model catalogs (2026-12-24)
+
+**Status**: Accepted and implemented under [ADR 0235](0235-per-entry-model-catalog-merge.md) decision 8 (operator decision Q6 on #411). Amends decision 10 for the model catalogs only: the `models.writing` catalog is edited as one table, not through the section-level **Keep current copy** and **Reset to default** drift controls. Decision 10 otherwise stands, including the raw YAML editor and the drift controls of every other section. The body above is unchanged.
+
+Orchestration → Models shows the Writing Model catalog as one table of delta rows, backed by the stored `writing_delta` (ADR 0235 decision 2):
+
+1. **Built-in rows** are read-only and follow the Built-in Default. **Override** saves an edited copy, which the catalog keeps as an override; **Hide** removes the entry, which the catalog keeps as an explicit hide. A hidden row offers **Show again**, and an overridden row offers **Edit** and **Revert to default**. The Built-in Default Writing Model cannot be hidden. Hiding the selected Writing Model falls back to the Built-in Default with a notice, as [ADR 0235](0235-per-entry-model-catalog-merge.md) decision 5 provides.
+2. **Custom rows** are operator-only entries. **Edit** changes one, and **Remove** deletes it; removing the selected one falls back as in item 1.
+3. **Reset to default** clears every Writing Model delta: all overrides, custom entries and hides. The backend resets the `models` record as one unit, so the same reset also clears a customized Builder catalog, and its confirmation names both.
+4. The table saves through the section's **Save section** action. The full catalog reaches the backend, and the backend converts it into the delta. The Builder catalog keeps its section-level drift notice (ADR 0235 decision 1), and that notice compares Builder entries only.
+
+The reappearance notice that ADR 0235 decision 4 calls for is not part of this amendment; it remains an open slice of #411.

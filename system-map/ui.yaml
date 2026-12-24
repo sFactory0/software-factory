@@ -399,6 +399,7 @@ entries:
       - "dashboard/apps/web/components/settings/host-defaults-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-section.tsx"
       - "dashboard/apps/web/components/settings/orchestration-schema-field.tsx"
+      - "dashboard/apps/web/components/settings/writing-catalog-table.tsx"
       - "dashboard/apps/web/components/settings/issue-improvement-section.tsx"
       - "dashboard/apps/web/components/settings/quota-refresher-section.tsx"
       - "dashboard/apps/web/components/settings/providers-section.tsx"
