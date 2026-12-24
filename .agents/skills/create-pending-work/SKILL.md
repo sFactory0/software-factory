@@ -36,7 +36,7 @@ Record each clear answer per the [answer-recording contract](../../../docs/agent
 
 Every open PR and issue carries exactly one of `blocked` or `ready-for-agent`, never both. Relabel each selected work item, the issue or PR it is paired with, and the direct origin of each decision answered or resolved in this run even if older than the selection ([Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)):
 
-- **`ready-for-agent`** when no unanswered operator decision and no external prerequisite remains, so an agent can safely proceed. Remove `blocked` and `needs-decision`. A live check an agent can run does not block; keep `needs-live-verification` as a tag.
+- **`ready-for-agent`** when no unanswered operator decision and no external prerequisite remains, so an agent can safely proceed. Remove `blocked` and `needs-decision`. A live check or Core Factory Stack deployment an agent can run through the Factory Host does not block (Workstation Context `factory_host` available, no missing credential or open decision; [Labels](../../../docs/agents/pending-work.md#labels-and-live-gates)), so reclassify an issue body that calls such a deploy an operator action; keep `needs-live-verification` as a tag.
 - **`blocked`** otherwise, with `needs-decision` while an operator decision is open, and `needs-live-verification` for a live gate that cannot run. Record the missing prerequisite.
 
 Comment each change with its evidence. Report the selected work items, label changes, agent resolutions, questions asked or left open, issues updated or closed, decision issue URL or none, and blockers. Then stop; a later `$complete-pending-work` run implements.
