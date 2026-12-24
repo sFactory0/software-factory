@@ -205,11 +205,13 @@ class AgentConfigStateMixin:
                 delta = WritingDelta(**dumped["writing_delta"])
             if defaults["writing_model"]["selected"] in delta.hidden:
                 raise ValueError("models.writing: the Built-in Default Writing Model cannot be removed")
-            # A new selection must name a catalog entry. A raw or imported document may keep the selection
-            # already saved even after its built-in entry left the catalog; it then falls back (ADR 0235).
+            # A new selection must name a catalog entry. The saved selection may stay while this save removes its
+            # entry: a raw or imported document (replace), or a models save that names no selection. It then falls
+            # back with a notice (ADR 0235 decisions 5-6). An explicit unknown selection is still refused.
             selected = parsed["writing_model"]["selected"]
             saved_selection = (stored.get("writing_model") or {}).get("content", {}).get("selected")
-            if selected not in known and (not replace or selected != saved_selection):
+            carries_saved_selection = replace or ("models" in sections and "writing_model" not in sections)
+            if selected not in known and not (carries_saved_selection and selected == saved_selection):
                 raise ValueError("writing_model.selected: must name a catalog entry")
             records = {} if replace else dict(stored)
             for name in parsed if replace else sections:
