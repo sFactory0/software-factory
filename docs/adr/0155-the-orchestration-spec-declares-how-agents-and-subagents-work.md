@@ -105,8 +105,8 @@ No credential is baked into an image, a config file, or a build layer. The Antig
 
 Orchestration → Models shows the Writing Model catalog as one table of delta rows, backed by the stored `writing_delta` (ADR 0235 decision 2):
 
-1. **Built-in rows** are read-only and follow the Built-in Default. **Override** saves an edited copy, which the catalog keeps as an override; **Hide** removes the entry, which the catalog keeps as an explicit hide. A hidden row offers **Show again**, and an overridden row offers **Edit** and **Revert to default**. The Built-in Default Writing Model cannot be hidden, and the selected Writing Model must be changed before it is hidden.
-2. **Custom rows** are operator-only entries. **Edit** changes one, and **Remove** deletes it, with the same rule for the selected Writing Model.
+1. **Built-in rows** are read-only and follow the Built-in Default. **Override** saves an edited copy, which the catalog keeps as an override; **Hide** removes the entry, which the catalog keeps as an explicit hide. A hidden row offers **Show again**, and an overridden row offers **Edit** and **Revert to default**. The Built-in Default Writing Model cannot be hidden. Hiding the selected Writing Model falls back to the Built-in Default with a notice, as [ADR 0235](0235-per-entry-model-catalog-merge.md) decision 5 provides.
+2. **Custom rows** are operator-only entries. **Edit** changes one, and **Remove** deletes it; removing the selected one falls back as in item 1.
 3. **Reset to default** clears every Writing Model delta: all overrides, custom entries and hides. The backend resets the `models` record as one unit, so the same reset also clears a customized Builder catalog, and its confirmation names both.
 4. The table saves through the section's **Save section** action. The full catalog reaches the backend, and the backend converts it into the delta. The Builder catalog keeps its section-level drift notice (ADR 0235 decision 1), and that notice compares Builder entries only.
 

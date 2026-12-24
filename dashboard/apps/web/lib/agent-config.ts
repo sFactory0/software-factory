@@ -307,8 +307,6 @@ export interface WritingCatalogRow {
 }
 
 const DEFAULT_SELECTION_HIDE = "The Built-in Default Writing Model cannot be hidden.";
-const SELECTED_HIDE = "Choose another Writing Model before hiding this one.";
-const SELECTED_REMOVE = "Choose another Writing Model before removing this one.";
 
 function copyEntry<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -363,8 +361,7 @@ export function deriveWritingCatalogRows({
     let actions: WritingCatalogAction[] = ["override", "hide"];
     if (kind === "hidden") actions = ["show"];
     if (kind === "overridden") actions = ["edit", "revert", "hide"];
-    const hideReason =
-      base.id === defaultSelected ? DEFAULT_SELECTION_HIDE : isSelected ? SELECTED_HIDE : undefined;
+    // Hiding the selected Writing Model is allowed: the backend falls back to the Built-in Default with a notice (ADR 0235 decision 5).
     return {
       id: base.id,
       kind,
@@ -373,24 +370,21 @@ export function deriveWritingCatalogRows({
       entry: current,
       builtIn: base,
       actions,
-      disabled: kind !== "hidden" && hideReason ? { hide: hideReason } : {},
+      disabled: kind !== "hidden" && base.id === defaultSelected ? { hide: DEFAULT_SELECTION_HIDE } : {},
     };
   });
   const customRows = entries
     .filter((entry) => !builtInIds.has(entry.id))
-    .map((entry): WritingCatalogRow => {
-      const isSelected = entry.id === selected;
-      return {
-        id: entry.id,
-        kind: "custom",
-        label: String(entry.label ?? entry.id),
-        selected: isSelected,
-        entry,
-        builtIn: null,
-        actions: ["edit", "remove"],
-        disabled: isSelected ? { remove: SELECTED_REMOVE } : {},
-      };
-    });
+    .map((entry): WritingCatalogRow => ({
+      id: entry.id,
+      kind: "custom",
+      label: String(entry.label ?? entry.id),
+      selected: entry.id === selected,
+      entry,
+      builtIn: null,
+      actions: ["edit", "remove"],
+      disabled: {},
+    }));
   return [...builtInRows, ...customRows];
 }
 

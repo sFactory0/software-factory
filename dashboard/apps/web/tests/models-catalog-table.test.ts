@@ -81,10 +81,10 @@ describe("Orchestration → Models table rows", () => {
     expect(rows[1]?.disabled.hide).toBeUndefined();
   });
 
-  it("blocks hiding the selected Writing Model until another is chosen", () => {
+  it("keeps Hide available for the selected Writing Model, which the backend falls back from with a notice", () => {
     const rows = rowsFor(BUILT_IN, "codex-luna");
-    expect(rows[1]?.disabled.hide).toBe("Choose another Writing Model before hiding this one.");
-    expect(rows[2]?.disabled.hide).toBeUndefined();
+    expect(rows[1]).toMatchObject({ selected: true, kind: "built_in" });
+    expect(rows[1]?.disabled).toEqual({});
   });
 
   it("marks a built-in entry with changed fields as overridden, and a missing one as hidden", () => {
@@ -105,9 +105,10 @@ describe("Orchestration → Models table rows", () => {
     expect(custom?.disabled).toEqual({});
   });
 
-  it("blocks removing the selected operator-only Writing Model", () => {
+  it("keeps Remove available for the selected operator-only Writing Model", () => {
     const rows = rowsFor([...BUILT_IN, LOCAL], "local-model");
-    expect(rows.at(-1)?.disabled.remove).toBe("Choose another Writing Model before removing this one.");
+    expect(rows.at(-1)).toMatchObject({ selected: true });
+    expect(rows.at(-1)?.disabled).toEqual({});
   });
 });
 
