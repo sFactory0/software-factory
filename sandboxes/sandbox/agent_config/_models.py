@@ -118,6 +118,8 @@ class AgentConfigRecord(StrictModel):
     # One-time conversion of a stored full models.writing copy into writing_delta (ADR 0235 decision 4).
     entry_deltas_migrated: bool = False
     writing_delta: WritingDelta = Field(default_factory=WritingDelta)
+    # Built-in models.writing IDs that the one-time migration brought back, shown until the next models save (ADR 0235 decision 4).
+    models_reappeared: list[str] = Field(default_factory=list)
     sections: dict[str, CustomizedSection] = Field(default_factory=dict)
 
 

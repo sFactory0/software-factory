@@ -160,9 +160,16 @@ def writing_delta_from(entries: list[dict[str, Any]], default_entries: list[dict
     }
 
 
-def migrate_writing_entries(entries: list[dict[str, Any]], default_entries: list[dict[str, Any]]) -> dict[str, Any]:
-    """Convert a stored full catalog once (ADR 0235 decision 4). Missing built-in IDs follow the new default."""
-    return {**writing_delta_from(entries, default_entries), "hidden": []}
+def migrate_writing_entries(
+    entries: list[dict[str, Any]], default_entries: list[dict[str, Any]]
+) -> tuple[dict[str, Any], list[str]]:
+    """Convert a stored full catalog once (ADR 0235 decision 4). Missing built-in IDs follow the new default.
+
+    Returns the delta and the built-in IDs that reappear: absent from the stored catalog, so the new default
+    brings each back once. The migration reports them until the next models save.
+    """
+    delta = writing_delta_from(entries, default_entries)
+    return {**delta, "hidden": []}, delta["hidden"]
 
 
 def merge_writing(default_entries: list[dict[str, Any]], delta: dict[str, Any]) -> list[dict[str, Any]]:
