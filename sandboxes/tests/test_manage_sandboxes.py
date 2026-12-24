@@ -212,6 +212,34 @@ class TestManageSandboxes(TestCase):
         self.assertEqual(results[1]["name"], "resumed-snapshot-abc")
         self.assertEqual(results[1]["app_name"], "resumed-snapshot")
 
+    @patch("modal.Sandbox.list")
+    def test_get_sandboxes_all_apps_stopped_uses_tagged_app_name(self, mock_list):
+        # The spec mirrors a real Sandbox handle: the App id is only on _app_id.
+        sb_stopped = MagicMock(spec=["object_id", "poll", "get_tags", "exec", "_app_id"])
+        sb_stopped.object_id = "sb-resumed"
+        sb_stopped.poll.return_value = 0
+        sb_stopped._app_id = "ap-1"
+        sb_stopped.get_tags.return_value = {"instance_name": "resumed-sandbox-abc", "app_name": "resumed-sandbox"}
+        mock_list.return_value = [sb_stopped]
+
+        results = get_sandboxes(all_apps=True)
+        self.assertFalse(results[0]["running"])
+        self.assertEqual(results[0]["app_name"], "resumed-sandbox")
+        sb_stopped.exec.assert_not_called()
+
+    @patch("modal.Sandbox.list")
+    def test_get_sandboxes_all_apps_stopped_untagged_falls_back_to_app_id(self, mock_list):
+        sb_stopped = MagicMock(spec=["object_id", "poll", "get_tags", "exec", "_app_id"])
+        sb_stopped.object_id = "sb-untagged"
+        sb_stopped.poll.return_value = 0
+        sb_stopped._app_id = "ap-2"
+        sb_stopped.get_tags.return_value = {"instance_name": "legacy-sandbox-xyz"}
+        mock_list.return_value = [sb_stopped]
+
+        results = get_sandboxes(all_apps=True)
+        self.assertEqual(results[0]["app_name"], "ap-2")
+        sb_stopped.exec.assert_not_called()
+
     def test_resolve_sandbox_connection_info_caching(self):
         sb = MagicMock()
         sb.object_id = "sb-cache-test"
