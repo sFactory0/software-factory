@@ -56,3 +56,7 @@ This amendment extends decision 4's implementation entry points and clarifies th
 
 - The skills shrink to select, classify, decide or implement, label and report; details live in [the pending-work contract](../agents/pending-work.md) and [triage labels](../agents/triage-labels.md).
 - `save-changes` opens PRs with `ready-for-agent`; `issue-tracker.md` documents labels at creation. No runtime behavior, Factory state field, dashboard surface or automatic workflow changes ([ADR 0179](0179-github-workflows-run-only-by-manual-dispatch.md)).
+
+## Amendment: deploy-only waits do not block (2026-12-24)
+
+Operator decisions (2026-12-24): a wait for a Core Factory Stack deployment is not an external blocker when the Factory Host is reachable from a factory-repository Development Sandbox ([ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). `create-pending-work` labels such an item `ready-for-agent` with `needs-live-verification`, and the label is the permission for the rollout `complete-pending-work` runs through `deploy-core-factory-stack`. The five-task threshold of ADR 0230 and ADR 0233 (checklist failures alone authorize redeploys, attempt limits, budgets, rollback) are unchanged, so a larger `count` is still how the operator asks for a rollout. Triage never deploys. Missing Host access, credentials, or an open operator decision still keep the item `blocked`, and destructive steps keep confirmation at deletion time.
