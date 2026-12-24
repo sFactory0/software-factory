@@ -43,6 +43,16 @@ modal-sandbox deployment refresh-config --env-file .env
 modal-sandbox deployment status
 ```
 
+`deployment status` prints the control block, the job count, and the most recent jobs without their log lines; `log_lines` gives each job's count. Pass `--all` for every job with its log lines.
+
+The Factory Host SSH variables hold inline values, not file paths. `FACTORY_HOST_SSH_HOST` is the address, `FACTORY_HOST_SSH_PRIVATE_KEY` is the private key text, and `FACTORY_HOST_KNOWN_HOSTS` is the pinned known-hosts lines, one `<host> <key-type> <base64>` entry per line. To run `ssh` directly with a strict host-key check, write the last two to files first, then pass them to `ssh`:
+
+```bash
+printf '%s\n' "$FACTORY_HOST_SSH_PRIVATE_KEY" > "$KEYFILE" && chmod 600 "$KEYFILE"
+printf '%s\n' "$FACTORY_HOST_KNOWN_HOSTS" > "$KNOWN_HOSTS"
+ssh -p "$FACTORY_HOST_SSH_PORT" -i "$KEYFILE" -o UserKnownHostsFile="$KNOWN_HOSTS" -o StrictHostKeyChecking=yes "$FACTORY_HOST_SSH_USER@$FACTORY_HOST_SSH_HOST" true
+```
+
 The stack starts with job execution and submissions disabled. Bootstrap the other stacks through their existing CLI commands if necessary, verify configuration and workers, then explicitly enable deployment jobs:
 
 ```bash

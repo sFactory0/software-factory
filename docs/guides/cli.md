@@ -839,7 +839,7 @@ Operates the independent Deployment Backend over SSH. Global `--host`, `--user`,
 
 | Operation | Purpose |
 | :--- | :--- |
-| `status` | Show controller settings and durable job outcomes. |
+| `status [--all]` | Show controller settings, the job count, and the most recent jobs with their log counts. `--all` prints every job with its log lines. |
 | `pause` / `resume` | Explicitly pause or enable job submissions and execution. |
 | `refresh-config --env-file <file>` | Create and activate a protected immutable snapshot for newly queued jobs. |
 | `refresh <kind> <job-id> --action build\|deployment` | Queue one explicit kind-scoped Refresh continuation for a waiting Deployment Backend job. |
