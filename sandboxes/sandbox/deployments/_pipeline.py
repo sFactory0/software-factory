@@ -7,6 +7,7 @@ import tempfile
 import time
 import uuid
 
+from ._drift import RevisionRefused, require_running_revision
 from ._progress import (
     DeploymentProgress, ProviderWaitFailed, WaitingCheckpoint, WaitingForProvider,
 )
@@ -245,7 +246,14 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                 progress.outcome("factory-backend", "unchanged", detail="verified backend retained")
             else:
                 old_values = runtime.previous_configuration()
-                previous = runtime.version()
+                try:
+                    previous = runtime.version()
+                except Exception as exc:
+                    raise RevisionRefused(
+                        "Refused before any Factory Host change: the running Factory Backend revision could not be "
+                        f"read from /api/version ({exc}). Restore Factory Backend reachability, then resubmit {deploy_id}."
+                    ) from exc
+                require_running_revision(store, deploy_id, previous["commit"])
                 previous_secret = runtime.snapshot(old_values)
                 new_secret = runtime.snapshot(runtime.values)
                 update(
