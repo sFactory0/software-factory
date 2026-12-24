@@ -275,6 +275,7 @@ def _query_profile_sandboxes(
     profile_name: str,
     app_name: str | None,
     all_apps: bool,
+    lookup_failures: list[dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Queries sandboxes for a single profile client."""
     target_app = app_name
@@ -287,9 +288,9 @@ def _query_profile_sandboxes(
             app = modal.App.lookup(target_app, client=client)
             app_id = app.app_id
         except Exception as exc:
-            logger.debug(
-                "App '%s' not found for profile '%s': %s", target_app, profile_name, exc
-            )
+            logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
+            if lookup_failures is not None:
+                lookup_failures.append({"profile": profile_name, "app": target_app, "error": str(exc)})
             return []
 
     try:
@@ -322,6 +323,7 @@ def get_sandboxes(
     app_name: str | None = "software-factory",
     all_apps: bool = False,
     profile: str | None = None,
+    lookup_failures: list[dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Fetches and inspects active Modal sandboxes scoped or aggregated across profiles."""
     if profile == "all":
@@ -332,11 +334,9 @@ def get_sandboxes(
         def _query_one(item: tuple[str, modal.Client]) -> list[dict[str, Any]]:
             prof_name, client = item
             try:
-                return _query_profile_sandboxes(client, prof_name, app_name, all_apps)
+                return _query_profile_sandboxes(client, prof_name, app_name, all_apps, lookup_failures)
             except Exception as exc:
-                logger.warning(
-                    "Error aggregating sandboxes for profile '%s': %s", prof_name, exc
-                )
+                logger.warning("Error aggregating sandboxes for profile '%s': %s", prof_name, exc)
                 return []
 
         items = list(all_clients.items())
@@ -351,7 +351,7 @@ def get_sandboxes(
     target_profile = profile or get_active_profile_name()
     try:
         client = get_client_for_profile(target_profile)
-        return _query_profile_sandboxes(client, target_profile or "default", app_name, all_apps)
+        return _query_profile_sandboxes(client, target_profile or "default", app_name, all_apps, lookup_failures)
     except Exception as exc:
         logger.error("Failed to query sandboxes for profile '%s': %s", target_profile, exc)
         return []

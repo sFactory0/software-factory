@@ -36,6 +36,33 @@ __all__ = [
 ]
 
 
+def _scope_note(
+    app: str,
+    all_apps: bool,
+    widened: bool,
+    lookup_failures: list[dict[str, str]],
+) -> tuple[str, list[str]]:
+    """Describes which Apps a listing covers, and any App lookup that failed and hid sandboxes."""
+    if all_apps:
+        scope = "Scope: all Apps in this environment (--all-apps); sandboxes under every App are included."
+    elif widened:
+        scope = (
+            f"Scope: all Apps in this environment, widened because the --terminate/--keep targets are not under "
+            f"App '{app}'; sandboxes under every App are included."
+        )
+    else:
+        scope = (
+            f"Scope: App '{app}' only; sandboxes under other Apps are excluded. "
+            "Pass --all-apps to list every App in this environment."
+        )
+    warnings = [
+        f"Warning: App '{f['app']}' lookup failed for profile '{f['profile']}' ({f['error']}); "
+        "its sandboxes are missing from this listing."
+        for f in lookup_failures
+    ]
+    return scope, warnings
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="List, inspect, and terminate Modal sandboxes by ID or instance name across profiles."
@@ -72,10 +99,14 @@ def main() -> int:
         print(json.dumps(result, indent=2))
         return 2 if result["status"] == "inconclusive" else 0
 
-    sandboxes = get_sandboxes(app_name=args.app, all_apps=args.all_apps, profile=args.profile)
+    lookup_failures: list[dict[str, str]] = []
+    sandboxes = get_sandboxes(
+        app_name=args.app, all_apps=args.all_apps, profile=args.profile, lookup_failures=lookup_failures
+    )
     running_sandboxes = [s for s in sandboxes if s["running"]]
 
     targets = (args.terminate or []) + (args.keep or [])
+    widened = False
     if targets and not args.all_apps and args.app == "software-factory":
         known = {s["id"] for s in running_sandboxes} | {s["name"] for s in running_sandboxes if s["name"]}
         if not any(t in known for t in targets):
@@ -85,6 +116,14 @@ def main() -> int:
             if any(t in known_all for t in targets):
                 sandboxes = all_sandboxes
                 running_sandboxes = all_running
+                widened = True
+                lookup_failures = []
+
+    scope, warnings = _scope_note(args.app, args.all_apps, widened, lookup_failures)
+    if args.json:
+        # --json stdout stays a bare list; only a failed App lookup is reported, on stderr.
+        for line in warnings:
+            print(line, file=sys.stderr)
 
     if args.list or (not args.terminate and not args.keep):
         if args.json:
@@ -92,6 +131,7 @@ def main() -> int:
         else:
             profile_label = f" [Profile: {args.profile}]" if args.profile else " [All Profiles]"
             print(f"Active Sandboxes{profile_label} ({len(running_sandboxes)} running / {len(sandboxes)} total):")
+            print("\n".join((scope, *warnings)))
             for sb in sandboxes:
                 status = "RUNNING" if sb["running"] else f"STOPPED (exit {sb['exit_code']})"
                 name_str = f" [{sb['name']}]" if sb.get("name") else ""
@@ -122,6 +162,7 @@ def main() -> int:
             print(json.dumps({"action": "none", "message": "No matching sandboxes to terminate.", "running": running_sandboxes}, indent=2))
         else:
             print("No matching sandboxes to terminate.")
+            print("\n".join((scope, *warnings)))
             print("Running sandboxes:")
             for sb in running_sandboxes:
                 prof_str = f" ({sb['profile']})" if sb.get("profile") else ""
@@ -151,6 +192,7 @@ def main() -> int:
         for sb in to_keep:
             name_label = f" ({sb['name']})" if sb["name"] else ""
             print(f"  {sb['id']}{name_label}")
+        print("\n".join((scope, *warnings)))
 
     return 0
 
