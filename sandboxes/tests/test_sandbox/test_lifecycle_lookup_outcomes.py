@@ -137,17 +137,18 @@ def test_explicit_profile_names_the_owner_in_another_profile_and_terminates_noth
     assert workspaces.terminated == []
 
 
-def test_default_lookup_names_an_owner_in_another_profile_and_terminates_nothing(workspaces):
+def test_default_lookup_finds_the_owner_in_another_profile_and_terminates_there(workspaces):
     workspaces.holds["ak-beta"] = {"sb-4"}
 
     sandbox, profile, error = lookup_sandbox("sb-4")
     result = terminate_sandbox("sb-4")
 
-    assert sandbox is None
-    assert profile is None
-    assert "owned by profile 'beta'" in error
-    assert result["status"] == "error"
-    assert workspaces.terminated == []
+    assert sandbox is not None
+    assert profile == "beta"
+    assert error is None
+    assert result["status"] == "terminated"
+    assert result["profile"] == "beta"
+    assert workspaces.terminated == [("ak-beta", "sb-4")]
 
 
 def test_absent_everywhere_is_not_found_once_every_profile_answered(workspaces):
@@ -179,10 +180,9 @@ def test_failing_preferred_profile_does_not_hide_the_owner(workspaces):
 
     sandbox, profile, error = lookup_sandbox("sb-6b")
 
-    assert sandbox is None
-    assert profile is None
-    assert "owned by profile 'beta'" in error
-    assert "alpha (ok): error: timeout" in error
+    assert sandbox is not None
+    assert profile == "beta"
+    assert error is None
 
 
 def test_profile_that_cannot_build_a_client_is_reported_with_its_error(workspaces):
@@ -251,11 +251,11 @@ def test_termination_still_acts_on_a_sandbox_in_the_preferred_profile(workspaces
     assert workspaces.terminated == [("ak-alpha", "sb-12")]
 
 
-def test_termination_refuses_when_the_preferred_profile_cannot_be_checked(workspaces):
+def test_termination_refuses_when_the_named_profile_cannot_be_checked(workspaces):
     workspaces.poll_errors["ak-alpha"] = RuntimeError("timeout")
     workspaces.holds["ak-beta"] = {"sb-13"}
 
-    result = terminate_sandbox("sb-13")
+    result = terminate_sandbox("sb-13", profile="alpha")
 
     assert result["status"] == "error"
     assert workspaces.terminated == []

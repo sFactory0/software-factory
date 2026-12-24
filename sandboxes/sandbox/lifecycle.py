@@ -282,10 +282,10 @@ def lookup_sandbox(
     sandbox_id: str,
     profile: str | None = None,
 ) -> tuple[modal.Sandbox | None, str | None, str | None]:
-    """Resolves a sandbox handle; only the preferred profile (the named one, else the active one) supplies it.
+    """Resolves a sandbox handle. A named profile is exclusive: other owners are named in the error, never returned.
 
-    Other profiles are asked read-only so the error can name the owner. They never supply a handle, so the reach of
-    termination stays with the preferred profile. A profile that cannot be checked is reported, never read as absence.
+    With no profile named, the active profile is asked first, then the others, and the first owner found supplies the
+    handle. Every profile is checked with a read-only poll(); one that cannot be checked is reported, never read as absence.
     """
     named = profile if profile and profile != "all" else None
     candidates = _lookup_candidates(named or get_active_profile_name())
@@ -295,7 +295,7 @@ def lookup_sandbox(
         probes.append(probe)
         if probe["outcome"] == "error":
             logger.warning("Sandbox %s lookup failed under profile %s: %s", sandbox_id, candidate.profile, probe["error"])
-        if index == 0 and probe["outcome"] == "found":
+        if (index == 0 or named is None) and probe["outcome"] == "found":
             if candidate.status != PROFILE_OK:
                 logger.warning(
                     "Sandbox %s was found through the environment client under profile %s (%s)",
