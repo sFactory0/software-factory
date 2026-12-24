@@ -33,7 +33,7 @@ Do not report a normal gate. "Project sandboxes are refused", "awaiting operator
 
 ## Recurring problems
 
-If the problem is likely to happen again in the factory, ask in the `detailed-questions` format, with its origin, Mermaid diagram, recommended answer, and both consequence sections. For example:
+If the problem is likely to happen again in the factory, ask in plain chat text in the `detailed-questions` format (never the AskUserQuestion tool), with its origin, Mermaid diagram, recommended answer, and both consequence sections. For example:
 
 > **Origin:** <the failing step and why the same problem will recur, with its file or rule citation>
 >

@@ -113,6 +113,8 @@ Apply these rules in both skills, using current `main`, accepted ADR amendments,
 
 Of the two queue skills, only `create-pending-work` asks the operator. Use [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) for question formatting, the answerable frontier, and interpretation of replies. Align Design also uses that helper for design decisions while retaining its own agreement and next-action flow. `complete-pending-work` never asks; it records unanswered decisions through pending-question issues and skips the affected work. Shared helpers and writing children return new decisions to their caller rather than starting a conversation.
 
+Ask operator questions in plain chat text, in the format below. Never use the AskUserQuestion tool or any other multiple-choice question tool: the operator cannot read its dialog in the mobile app, so the question is lost.
+
 Only operator-owned decisions under [decision authority](#decision-authority) go to the operator; look up every fact the environment or codebase can answer. Identify the concrete consequence or rule requiring judgment in each question. Record only unambiguous answers. Never turn external blockers or credentials that cannot be supplied in chat into questions.
 
 ## Pending-question issues

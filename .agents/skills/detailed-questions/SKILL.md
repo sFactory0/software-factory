@@ -9,6 +9,10 @@ Own the formatting of operator decision questions and interpretation of their an
 
 Ask only decisions the operator owns; investigate facts the codebase or environment can answer. In each round, ask all questions whose prerequisites are settled, defer dependent questions, and wait for answers before the next round. Question diagrams below are required for each question; any wider discussion diagrams follow the caller's rules.
 
+## How to ask
+
+Ask operator questions in plain chat text, in the format below. Never use the AskUserQuestion tool or any other multiple-choice question tool: the operator cannot read its dialog in the mobile app, so the question is lost.
+
 ## Format every question
 
 Use this order for every question. Separate question blocks with `---`, only between blocks.

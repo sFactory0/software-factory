@@ -25,4 +25,6 @@ With no conflicts or only mechanical ones, push the merge commit and run `gh pr 
 
 With any semantic conflict, merge nothing further. Ask the operator one numbered question per conflict (principle 9), naming the files, both sides' intent, the candidate resolutions, and your recommended answer.
 
+Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
+
 **Done when** every open PR targeting `main` is either merged or blocked on an operator answer.
