@@ -146,16 +146,25 @@ def stored_view(name: str, section: dict[str, Any]) -> dict[str, Any]:
     return {"builder": section["builder"]} if name == "models" else section
 
 
-def writing_delta_from(entries: list[dict[str, Any]], default_entries: list[dict[str, Any]]) -> dict[str, Any]:
+def writing_delta_from(
+    entries: list[dict[str, Any]], default_entries: list[dict[str, Any]], pinned_ids: frozenset[str] = frozenset()
+) -> dict[str, Any]:
     """Store a merged Writing Model catalog as a delta against the Built-in Default (ADR 0235 decision 2).
 
     A built-in ID that is absent from the catalog is an explicit hide. Reordering is not stored.
+    ``pinned_ids`` are overrides whose built-in entry a later default removed (decision 3); they stay overrides.
     """
     built_in = {entry["id"]: entry for entry in default_entries}
     present = {entry["id"] for entry in entries}
+
+    def is_override(entry: dict[str, Any]) -> bool:
+        if entry["id"] in built_in:
+            return canonical(entry) != canonical(built_in[entry["id"]])
+        return entry["id"] in pinned_ids
+
     return {
-        "overrides": [e for e in entries if e["id"] in built_in and canonical(e) != canonical(built_in[e["id"]])],
-        "additions": [e for e in entries if e["id"] not in built_in],
+        "overrides": [e for e in entries if is_override(e)],
+        "additions": [e for e in entries if e["id"] not in built_in and e["id"] not in pinned_ids],
         "hidden": [entry_id for entry_id in built_in if entry_id not in present],
     }
 
