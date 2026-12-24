@@ -127,7 +127,7 @@ test("actionable prerequisites name the exact setup command", () => {
   for (const command of ["repo-bootstrap --include python", "python3 -m venv .venv", ".venv/bin/python -m pip install -r requirements.txt"]) {
     assert.ok(PREREQUISITES["python-venv"].includes(command), `python-venv must name ${command}`);
   }
-  for (const command of ["repo-bootstrap --include python", ".venv/bin/python -m pip install -e '.[docs]'", "python3 -m venv .venv"]) {
+  for (const command of ["repo-bootstrap --include python", ".venv/bin/python -m pip install -e '.[docs]'", "uv pip install --python .venv/bin/python -r requirements.txt", "python3 -m venv .venv"]) {
     assert.ok(PREREQUISITES.zensical.includes(command), `zensical must name ${command}`);
   }
   for (const key of ["dashboard-dependencies", "dashboard-deployer-dependencies", "resource-plane-dependencies"]) {
