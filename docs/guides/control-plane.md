@@ -403,7 +403,7 @@ The API retains its existing `/api/apps` routes and `app_id` fields for Factory 
 | `POST` | `/api/factory-host/test` | Basic | Test the saved connection without changing it. |
 | `GET` | `/api/host-config/modal-profiles` | Basic | List the stored Modal Profiles and the default one, with masked token hints only; the token secret is never returned. |
 | `POST` | `/api/host-config/modal-profiles` | Basic | Add a Modal Profile from a name, token ID, token secret, and optional environment, after Modal confirms the token without spend; nothing is stored when it does not. |
-| `POST` | `/api/host-config/modal-profiles/login` | Basic | Start a 15-minute Modal Token Flow for `mode: add` or `replace`, returning its ID, modal.com URL, and status; one attempt may wait at a time and the token pair is never returned. |
+| `POST` | `/api/host-config/modal-profiles/login` | Basic | Start a 15-minute Modal Token Flow for `mode: add` or `replace`, returning its ID, modal.com URL, the short confirmation code (`user_code`), and status; one attempt may wait at a time and the token pair is never returned. |
 | `GET` | `/api/host-config/modal-profiles/login/{attempt_id}` | Basic | Poll a browser sign-in attempt; success means the verified profile is already stored, and failure, cancellation, or expiry leaves the previous credentials unchanged. |
 | `POST` | `/api/host-config/modal-profiles/login/{attempt_id}/cancel` | Basic | Cancel a waiting browser sign-in attempt, fencing late Token Flow results. |
 | `PUT` | `/api/host-config/modal-profiles/{name}/token` | Basic | Replace a profile's token ID and secret after Modal confirms them; the name and environment never change. |

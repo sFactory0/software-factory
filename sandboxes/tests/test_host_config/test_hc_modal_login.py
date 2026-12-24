@@ -67,6 +67,31 @@ def test_browser_login_adds_a_profile_and_keeps_the_token_out_of_the_response(
         assert secret not in repr(started) + repr(finished) + caplog.text
 
 
+def test_the_attempt_carries_the_confirmation_code_and_no_credential(profiles, verifier):
+    flow = FakeLoginFlow(Token(OTHER_ID, OTHER_SECRET, "acme"), code="ABCD-1234")
+    logins = ModalLogins(flow)
+
+    started = logins.start(profiles, "work", None)
+    assert started["user_code"] == "ABCD-1234"
+    assert set(started) == {
+        "id",
+        "name",
+        "mode",
+        "status",
+        "url",
+        "error",
+        "expires_at",
+        "workspace",
+        "user_code",
+    }
+    flow.release.set()
+    finished = wait_for(logins, started["id"], "success")
+
+    assert finished["user_code"] == "ABCD-1234"
+    for secret in (OTHER_ID, OTHER_SECRET, *EVERY_SECRET):
+        assert secret not in repr(started) + repr(finished)
+
+
 def test_reconnect_replaces_only_the_token(profiles, verifier):
     profiles.add("work", ID, SECRET, "dev")
     flow = FakeLoginFlow(Token(THIRD_ID, THIRD_SECRET, "acme"))

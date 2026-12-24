@@ -6,7 +6,8 @@ callback, so it works when the Factory Backend runs on a Factory Host and the br
 
 Attempts live in memory in the single Factory Backend process. A restart interrupts them, which is the
 documented behaviour: the previous stored profile is untouched and the operator starts again. Credentials
-are never put on the attempt object or in a response; only the web URL and a fixed status are published.
+are never put on the attempt object or in a response; only the web URL, the short confirmation code and a
+fixed status are published.
 """
 
 from __future__ import annotations
@@ -48,13 +49,14 @@ class Token:
 
 
 class Flow(Protocol):
-    """One Modal Token Flow. ``run`` publishes the web URL, then blocks until it completes, stops, or times out."""
+    """One Modal Token Flow. ``run`` publishes the web URL and any confirmation code, then blocks until it ends."""
 
     def run(
         self,
         publish_url: Callable[[str], None],
         stop: Callable[[], bool],
         timeout: float,
+        publish_code: Callable[[str], None] | None = None,
     ) -> Token | None: ...
 
 
@@ -66,14 +68,16 @@ class ModalTokenFlow:
         publish_url: Callable[[str], None],
         stop: Callable[[], bool],
         timeout: float,
+        publish_code: Callable[[str], None] | None = None,
     ) -> Token | None:
-        return asyncio.run(self._run(publish_url, stop, timeout))
+        return asyncio.run(self._run(publish_url, stop, timeout, publish_code))
 
     async def _run(
         self,
         publish_url: Callable[[str], None],
         stop: Callable[[], bool],
         timeout: float,
+        publish_code: Callable[[str], None] | None,
     ) -> Token | None:
         import modal
         from modal.client import _Client
@@ -89,6 +93,10 @@ class ModalTokenFlow:
                     expires_in_seconds=0,
                 )
             )
+            # The confirmation code is not a credential: Modal's CLI prints it for the same confirmation step. It is
+            # published first, because the attempt turns "waiting" (and start() returns) only when the URL is published.
+            if publish_code is not None and created.code:
+                publish_code(created.code)
             publish_url(created.web_url)
             while not stop():
                 remaining = deadline - time.monotonic()
@@ -130,6 +138,7 @@ class Attempt:
     url: str | None = None
     error: str | None = None
     workspace: str | None = None
+    user_code: str | None = None
 
 
 class ModalLogins:
@@ -263,6 +272,7 @@ class ModalLogins:
                 lambda url: self._publish(attempt, url),
                 lambda: self._stopped(attempt),
                 max(0.0, (attempt.expires_at - self.now()).total_seconds()),
+                publish_code=lambda code: self._publish_code(attempt, code),
             )
         except Exception:
             self._finish(
@@ -291,6 +301,11 @@ class ModalLogins:
             if attempt.status == "starting":
                 attempt.url, attempt.status = url, "waiting"
                 attempt.ready.set()
+
+    def _publish_code(self, attempt: Attempt, code: str) -> None:
+        with attempt.lock:
+            if attempt.status == "starting":
+                attempt.user_code = code
 
     def _stopped(self, attempt: Attempt) -> bool:
         with attempt.lock:
@@ -349,6 +364,7 @@ class ModalLogins:
             "mode": "replace" if attempt.replace else "add",
             "status": attempt.status,
             "url": attempt.url,
+            "user_code": attempt.user_code,
             "error": attempt.error,
             "expires_at": attempt.expires_at.astimezone(timezone.utc)
             .replace(microsecond=0)

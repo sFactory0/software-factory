@@ -19,8 +19,9 @@ class FakeClient:
 
 
 class Stub:
-    def __init__(self, waits):
+    def __init__(self, waits, code="ABCD-1234"):
         self.waits = list(waits)
+        self.code = code
         self.create_calls = []
         self.wait_calls = []
 
@@ -30,6 +31,7 @@ class Stub:
             web_url="https://modal.com/token-flow/tf-test",
             token_flow_id="tf-test",
             wait_secret="wait-secret",
+            code=self.code,
         )
 
     async def TokenFlowWait(self, request, **kwargs):
@@ -61,11 +63,16 @@ def test_the_adapter_publishes_the_url_and_returns_the_waited_token(monkeypatch)
         ]
     )
     servers = install(monkeypatch, stub)
-    urls = []
+    urls, codes = [], []
 
-    token = ModalTokenFlow().run(urls.append, lambda: False, 60)
+    token = ModalTokenFlow().run(
+        urls.append, lambda: False, 60, publish_code=codes.append
+    )
 
     assert urls == ["https://modal.com/token-flow/tf-test"]
+    assert codes == ["ABCD-1234"]
+    published = repr(urls) + repr(codes)
+    assert not any(value in published for value in ("wait-secret", "as-test", "ak-test"))
     assert (token.token_id, token.token_secret, token.workspace) == (
         "ak-test",
         "as-test",
@@ -79,6 +86,27 @@ def test_the_adapter_publishes_the_url_and_returns_the_waited_token(monkeypatch)
         "wait-secret",
     )
     assert first_request.timeout > 0 and first_kwargs["retry"] is None
+
+
+def test_an_absent_code_is_not_published(monkeypatch):
+    stub = Stub(
+        [
+            SimpleNamespace(
+                timeout=False,
+                token_id="ak-test",
+                token_secret="as-test",
+                workspace_username="acme",
+            )
+        ],
+        code="",
+    )
+    install(monkeypatch, stub)
+    urls, codes = [], []
+
+    ModalTokenFlow().run(urls.append, lambda: False, 60, publish_code=codes.append)
+
+    assert urls == ["https://modal.com/token-flow/tf-test"]
+    assert codes == []
 
 
 def test_an_empty_completion_is_an_error_not_an_empty_token(monkeypatch):
