@@ -173,11 +173,18 @@ def resolve_instance_name(sb: modal.Sandbox) -> str | None:
     return None
 
 
-def resolve_app_name(sb: modal.Sandbox, fallback: str | None = None) -> str | None:
-    """Attempts to resolve the logical Modal App name or ID for a sandbox."""
+def resolve_app_name(sb: modal.Sandbox, fallback: str | None = None, allow_exec: bool = True) -> str | None:
+    """Attempts to resolve the logical Modal App name or ID for a sandbox.
+
+    The tag is read for any sandbox. The printenv exec runs only when allow_exec is true,
+    because a finished sandbox cannot exec.
+    """
     tags = sb.get_tags() if hasattr(sb, "get_tags") else {}
     if "app_name" in tags:
         return tags["app_name"]
+
+    if not allow_exec:
+        return fallback
 
     try:
         proc = sb.exec("printenv", "MODAL_APP_NAME")

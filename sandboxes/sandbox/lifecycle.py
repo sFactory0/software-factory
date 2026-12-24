@@ -95,7 +95,7 @@ def _inspect_sandbox(
     app_id_fallback = getattr(sb, "app_id", getattr(sb, "_app_id", None))
     app_label = target_app
     if all_apps or not app_label:
-        resolved = resolve_app_name(sb, fallback=app_id_fallback) if is_running else app_id_fallback
+        resolved = resolve_app_name(sb, fallback=app_id_fallback, allow_exec=is_running)
         app_label = resolved or target_app
     return {
         "id": sb.object_id,
