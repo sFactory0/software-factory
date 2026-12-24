@@ -261,10 +261,10 @@ def execute(deploy_id, store, *, runtime_factory=DeploymentRuntime, clock=time.m
                     config_secret=new_secret, control_plane_url=runtime.origin,
                 )
                 previous_source = runtime.checkout(root / "previous", previous["commit"])
-                for directory in (source, previous_source):
+                for directory, rollback_baseline in ((source, False), (previous_source, True)):
                     if not (directory / "sandboxes/sandbox/server.py").is_file():
                         raise RuntimeError("Pinned backend deployment definition is missing.")
-                    runtime.preflight_backend(directory)
+                    runtime.preflight_backend(directory, rollback_baseline=rollback_baseline)
                 if _supports(runtime, "ensure_images"):
                     if _supports(runtime, "require_free_space"):
                         progress.phase("storage-check", runtime.require_free_space)
