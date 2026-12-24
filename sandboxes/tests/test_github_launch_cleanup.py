@@ -146,30 +146,58 @@ def test_the_mint_count_survives_pruning_of_its_token_rows(store):
     assert fields["last_minted_at"] == iso(NOW - timedelta(hours=1))
 
 
+LEGACY_SCHEMA_WITH_ROWS = """
+CREATE TABLE github_launch_credentials (
+    id TEXT PRIMARY KEY, digest TEXT NOT NULL, repository TEXT NOT NULL,
+    sandbox_id TEXT NOT NULL, backend TEXT NOT NULL, expires_at TEXT NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0, cleanup_pending INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE github_launch_tokens (
+    credential_id TEXT NOT NULL, token TEXT NOT NULL, expires_at TEXT NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (credential_id, token)
+);
+INSERT INTO github_launch_credentials (id, digest, repository, sandbox_id, backend, expires_at, created_at)
+    VALUES ('cred-1', 'unused', 'example-org/app', 'sb-1', 'modal', '2026-12-30T00:00:00Z', '2026-12-20 10:00:00');
+INSERT INTO github_launch_tokens (credential_id, token, expires_at, created_at) VALUES
+    ('cred-1', 'ghs_a', '2026-12-21T10:00:00Z', '2026-12-21 09:00:00'),
+    ('cred-1', 'ghs_b', '2026-12-22T16:30:00Z', '2026-12-22 15:30:00');
+"""
+MINT_COLUMNS = {"tokens_minted", "last_minted_at"}
+
+
+def make_legacy_database(path, *, add_tokens_minted: bool = False) -> None:
+    """A database from before the mint counters, with one credential holding two token rows.
+
+    With ``add_tokens_minted`` it is the state an interrupted migration left behind: the first ALTER
+    committed and the second never ran.
+    """
+    connection = sqlite3.connect(path)
+    try:
+        connection.executescript(LEGACY_SCHEMA_WITH_ROWS)
+        if add_tokens_minted:
+            connection.execute(
+                "ALTER TABLE github_launch_credentials ADD COLUMN tokens_minted INTEGER NOT NULL DEFAULT 0"
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def mint_columns_on_disk(path) -> set[str]:
+    connection = sqlite3.connect(path)
+    try:
+        names = {row[1] for row in connection.execute("PRAGMA table_info(github_launch_credentials)")}
+    finally:
+        connection.close()
+    return names & MINT_COLUMNS
+
+
 def test_a_database_from_before_the_counters_gains_them_once_from_its_rows(tmp_path):
     path = tmp_path / "factory.db"
-    with sqlite3.connect(path) as legacy:
-        legacy.executescript(
-            """
-            CREATE TABLE github_launch_credentials (
-                id TEXT PRIMARY KEY, digest TEXT NOT NULL, repository TEXT NOT NULL,
-                sandbox_id TEXT NOT NULL, backend TEXT NOT NULL, expires_at TEXT NOT NULL,
-                revoked INTEGER NOT NULL DEFAULT 0, cleanup_pending INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-            CREATE TABLE github_launch_tokens (
-                credential_id TEXT NOT NULL, token TEXT NOT NULL, expires_at TEXT NOT NULL,
-                revoked INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (credential_id, token)
-            );
-            INSERT INTO github_launch_credentials (id, digest, repository, sandbox_id, backend, expires_at, created_at)
-                VALUES ('cred-1', 'unused', 'example-org/app', 'sb-1', 'modal', '2026-12-30T00:00:00Z', '2026-12-20 10:00:00');
-            INSERT INTO github_launch_tokens (credential_id, token, expires_at, created_at) VALUES
-                ('cred-1', 'ghs_a', '2026-12-21T10:00:00Z', '2026-12-21 09:00:00'),
-                ('cred-1', 'ghs_b', '2026-12-22T16:30:00Z', '2026-12-22 15:30:00');
-            """
-        )
+    make_legacy_database(path)
 
     upgraded = GitHubLaunchStore(FactoryDatabase(path))
     assert credential_fields(upgraded, "cred-1")["tokens_minted"] == 2
@@ -179,6 +207,73 @@ def test_a_database_from_before_the_counters_gains_them_once_from_its_rows(tmp_p
     restarted = GitHubLaunchStore(FactoryDatabase(path))
     assert token_rows(restarted) == []
     assert credential_fields(restarted, "cred-1")["tokens_minted"] == 2
+
+
+def test_a_fresh_database_records_tokens_with_both_mint_columns(store):
+    credential_id, _ = store.issue("example-org/app", "sandbox", now=NOW)
+
+    store.record_token(credential_id, "ghs_one", iso(NOW + timedelta(hours=1)), now=NOW)
+
+    fields = credential_fields(store, credential_id)
+    assert fields["tokens_minted"] == 1
+    assert fields["last_minted_at"] == iso(NOW)
+
+
+def test_a_crash_between_the_two_alters_is_repaired_and_record_token_works(tmp_path):
+    path = tmp_path / "factory.db"
+    make_legacy_database(path, add_tokens_minted=True)
+
+    upgraded = GitHubLaunchStore(FactoryDatabase(path))
+
+    assert mint_columns_on_disk(path) == MINT_COLUMNS
+    assert credential_fields(upgraded, "cred-1")["tokens_minted"] == 2
+    upgraded.record_token("cred-1", "ghs_new", iso(NOW + timedelta(hours=1)), now=NOW)
+    fields = credential_fields(upgraded, "cred-1")
+    assert fields["tokens_minted"] == 3
+    assert fields["last_minted_at"] == iso(NOW)
+
+
+@pytest.mark.parametrize(
+    "failing_statement",
+    [
+        "ADD COLUMN last_minted_at",  # a crash between the two ALTERs
+        "SET tokens_minted",  # a crash before the backfill
+        "SET last_minted_at",  # a crash part-way through the backfill
+    ],
+)
+def test_a_failed_migration_leaves_no_partial_columns_and_a_retry_completes(
+    monkeypatch, tmp_path, failing_statement
+):
+    path = tmp_path / "factory.db"
+    make_legacy_database(path)
+    failure = {"statement": failing_statement}
+    open_real_connection = FactoryDatabase._open_connection
+
+    class FailingStatement:
+        """Delegates to the real connection and raises on the one statement under test."""
+
+        def __init__(self, connection):
+            self._connection = connection
+
+        def execute(self, sql, *params):
+            if failure["statement"] and failure["statement"] in sql:
+                raise sqlite3.OperationalError(f"injected failure: {failure['statement']}")
+            return self._connection.execute(sql, *params)
+
+        def __getattr__(self, name):
+            return getattr(self._connection, name)
+
+    monkeypatch.setattr(
+        FactoryDatabase, "_open_connection", lambda self: FailingStatement(open_real_connection(self))
+    )
+    with pytest.raises(sqlite3.OperationalError, match="injected failure"):
+        GitHubLaunchStore(FactoryDatabase(path))
+    assert mint_columns_on_disk(path) == set()
+
+    failure["statement"] = None
+    retried = GitHubLaunchStore(FactoryDatabase(path))
+    assert mint_columns_on_disk(path) == MINT_COLUMNS
+    assert credential_fields(retried, "cred-1")["tokens_minted"] == 2
 
 
 def test_backend_start_prunes_spent_token_rows(monkeypatch, tmp_path):
