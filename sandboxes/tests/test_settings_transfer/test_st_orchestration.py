@@ -123,3 +123,60 @@ def test_a_following_models_section_cannot_carry_a_writing_delta(target, make_tr
     file = {"kind": KIND, "schema_version": 4, "sections": {ORCHESTRATION: spec}}
     with pytest.raises(InvalidFile):
         make_transfer(target).preview(file)
+
+
+# --- A saved Writing Model that a catalog edit removes: the export keeps the saved choice (ADR 0235 decision 5) ----
+
+def _without(writing_id: str) -> list:
+    return [row for row in load_default()["models"]["writing"] if row["id"] != writing_id]
+
+
+def _save_then_remove_selection(store) -> None:
+    """Save codex-luna at high effort, then drop its entry from the catalog: the effective selection falls back."""
+    store.save_agent_config({"writing_model": {"selected": "codex-luna", "effort": "high"}})
+    store.save_agent_config({"models": {"builder": load_default()["models"]["builder"], "writing": _without("codex-luna")}})
+    assert store.get_agent_config()[1]["writing_model"]["fallback"]["removed"] == "codex-luna"
+    assert store.get_agent_config()[0]["writing_model"]["selected"] == "antigravity-helium"
+
+
+def test_export_writes_the_saved_writing_model_when_a_catalog_edit_falls_it_back(store, make_transfer):
+    _save_then_remove_selection(store)
+
+    spec = make_transfer(store).export()["sections"][ORCHESTRATION]
+
+    assert spec["customized"]["writing_model"] == {"selected": "codex-luna", "effort": "high"}
+    assert "writing_model" not in spec["following"]
+
+
+def test_a_re_import_of_a_fallen_back_export_keeps_the_saved_writing_model(store, make_transfer):
+    _save_then_remove_selection(store)
+    exported = make_transfer(store).export()
+
+    make_transfer(store).apply(exported, [ORCHESTRATION])
+
+    assert store.get_saved_writing_model() == {"selected": "codex-luna", "effort": "high"}
+    assert store.get_agent_config()[1]["writing_model"]["fallback"]["removed"] == "codex-luna"
+
+
+def test_export_of_a_saved_writing_model_that_still_resolves_is_unchanged(store, make_transfer):
+    store.save_agent_config({"writing_model": {"selected": "codex-luna", "effort": "high"}})
+
+    spec = make_transfer(store).export()["sections"][ORCHESTRATION]
+
+    assert spec["customized"]["writing_model"] == {"selected": "codex-luna", "effort": "high"}
+    assert store.get_agent_config()[1]["writing_model"]["fallback"] is None
+
+
+def test_a_re_import_that_changes_another_section_keeps_the_saved_writing_model(store, make_transfer):
+    _save_then_remove_selection(store)
+    exported = make_transfer(store).export()
+    spec = exported["sections"][ORCHESTRATION]
+    spec["customized"]["prompts"] = {**load_default()["prompts"], "issue_improvement_prompt": "Another prompt."}
+    spec["following"] = [name for name in spec["following"] if name != "prompts"]
+
+    result = make_transfer(store).apply(exported, [ORCHESTRATION])
+
+    assert _section(result, ORCHESTRATION)["outcome"] == "applied"
+    assert store.get_agent_config()[0]["prompts"]["issue_improvement_prompt"] == "Another prompt."
+    assert store.get_saved_writing_model() == {"selected": "codex-luna", "effort": "high"}
+    assert store.get_agent_config()[1]["writing_model"]["fallback"]["removed"] == "codex-luna"
