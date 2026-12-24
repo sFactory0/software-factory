@@ -41,3 +41,7 @@ Per ADR 0025, machine-to-machine endpoints (`POST /launch`, `POST /snapshot`) us
 - Operators can launch fresh repository-backed and standalone sandboxes entirely within the Web Dashboard across all configured Modal workspace profiles.
 - Strict separation of authentication schemes (ADR 0025) is maintained: Web UI endpoints use HTTP Basic Auth, while headless machine-to-machine routes retain Bearer token authentication.
 - All Python modules remain strictly under the universal <= 500 lines physical budget ratchet (ADR 0027 / AGENTS.md).
+
+## Amendment (2026-12-24): static index path does not exist
+
+`sandbox/static/index.html` (cited in the opening paragraph and in Decisions item 2) is not in the tree: `sandboxes/sandbox/static/` does not exist. `GET /` in `sandboxes/sandbox/web.py` serves a minimal status page, not a static file. [ADR 0096](0096-nextjs-sandbox-dashboard-and-bff.md) retired the legacy page, and the historical-path note in the [ADR index](index.md) applies to the citation. Those citations are kept as historical text. The decision text is unchanged.

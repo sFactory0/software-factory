@@ -48,7 +48,7 @@ elif [[ -f "/root/software-factory/.venv/bin/mkdocs" ]]; then
 elif command -v mkdocs >/dev/null 2>&1; then
     DOCS_BUILDER="$(command -v mkdocs)"
 else
-    echo "❌ Error: Neither zensical nor mkdocs found. Please install docs dependencies with: pip install '.[docs]'" >&2
+    echo "❌ Error: Neither zensical nor mkdocs found. Please install docs dependencies with: pip install '.[docs]' or, in a uv-created .venv without pip, uv pip install --python .venv/bin/python -r requirements.txt" >&2
     exit 1
 fi
 
