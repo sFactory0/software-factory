@@ -47,27 +47,39 @@ CREDENTIAL_RETENTION = timedelta(days=7)
 
 
 def _migrate_mint_counts(connection: sqlite3.Connection) -> None:
-    """Add the per-credential mint counters to a database created before them, once.
+    """Add the per-credential mint counters to a database created before them, atomically.
 
-    The counters start from the token rows still recorded, so the count is right for tokens minted before
-    the upgrade. Later starts see the columns and change nothing, so pruned rows are never counted back.
+    Each column is added only when it is absent. The additions and the backfill run in one transaction, so an
+    interrupted start leaves the old shape or the complete new one, and the next start finishes the job. The
+    counters start from the token rows still recorded, so the count is right for tokens minted before the
+    upgrade. Once both columns exist, later starts change nothing, so pruned rows are never counted back.
     """
     columns = {row[1] for row in connection.execute("PRAGMA table_info(github_launch_credentials)")}
-    if "tokens_minted" in columns:
+    additions = {
+        "tokens_minted": "tokens_minted INTEGER NOT NULL DEFAULT 0",
+        "last_minted_at": "last_minted_at TEXT",
+    }
+    missing = [definition for name, definition in additions.items() if name not in columns]
+    if not missing:
         return
-    connection.execute(
-        "ALTER TABLE github_launch_credentials ADD COLUMN tokens_minted INTEGER NOT NULL DEFAULT 0"
-    )
-    connection.execute("ALTER TABLE github_launch_credentials ADD COLUMN last_minted_at TEXT")
-    connection.execute(
-        "UPDATE github_launch_credentials SET tokens_minted = "
-        "(SELECT COUNT(*) FROM github_launch_tokens t WHERE t.credential_id = github_launch_credentials.id)"
-    )
-    connection.execute(
-        "UPDATE github_launch_credentials SET last_minted_at = "
-        "(SELECT replace(MAX(t.created_at), ' ', 'T') || 'Z' FROM github_launch_tokens t "
-        "WHERE t.credential_id = github_launch_credentials.id)"
-    )
+    # register_schema's executescript has already committed, so this transaction is the migration's own.
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        for definition in missing:
+            connection.execute(f"ALTER TABLE github_launch_credentials ADD COLUMN {definition}")
+        connection.execute(
+            "UPDATE github_launch_credentials SET tokens_minted = "
+            "(SELECT COUNT(*) FROM github_launch_tokens t WHERE t.credential_id = github_launch_credentials.id)"
+        )
+        connection.execute(
+            "UPDATE github_launch_credentials SET last_minted_at = "
+            "(SELECT replace(MAX(t.created_at), ' ', 'T') || 'Z' FROM github_launch_tokens t "
+            "WHERE t.credential_id = github_launch_credentials.id)"
+        )
+    except BaseException:
+        connection.rollback()
+        raise
+    connection.commit()
 
 
 def utc_now() -> datetime:

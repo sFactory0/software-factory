@@ -77,3 +77,13 @@ An OpenShell launch could start a sandbox only when its repository was readable 
 5. **Source-side token reuse is deferred.** Each Git or `gh` request still mints a token (decision 3 and the helper's per-request exchange). The helper process ends after each request and must never write a token to disk, so reuse needs a new design decision.
 
 **Verification.** `sandboxes/tests/test_github_launch_cleanup.py` covers deletion on successful revocation with the count kept, retention of rows after a failed revocation, pruning of revoked and expired rows, prune before revocation, the seven-day rule at real times, counts surviving pruning, the one-time counter backfill of an older database, the start prune, and tolerance of a prune failure at start and during revocation. `sandboxes/tests/test_github_app.py` pins the revocation flow with a future token expiry.
+
+## Amendment (2026-12-24): The Mint-Counter Migration Is One Transaction
+
+**Status**: Accepted (2026-12-24). Amends decision 2 of the 2026-12-23 amendment, which describes how an existing database gains its counters. Decisions 1, 3, 4, and 5 of that amendment are unchanged.
+
+1. **The migration is atomic.** The two columns are added and backfilled in one explicit transaction, and a failure rolls back all of it. Before this amendment each ALTER committed on its own. A crash between them left `tokens_minted` without `last_minted_at`; the next start skipped the migration, every mint failed on the missing column, and a credential row that lacked the column was read as absent. Authorization then refused every capability, and termination found no credential to revoke.
+2. **Each column is guarded separately.** A start adds only the columns that are absent, and backfills both counts from the token rows whenever it adds any. A database left half-migrated by the earlier release is repaired on its next start. The backfill is safe there because a mint needs both columns, so no count can have moved since the crash.
+3. **Once both columns exist, nothing changes.** Later starts return before any write, so pruned rows are still never counted back.
+
+**Verification.** `sandboxes/tests/test_github_launch_cleanup.py` covers a fresh database that mints with both columns, the repair of a database left with only `tokens_minted` followed by a mint, and a failure at each migration statement leaving no partial columns and a clean retry. The partial-state tests fail on the previous migration and pass on this one.
