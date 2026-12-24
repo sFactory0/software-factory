@@ -220,6 +220,32 @@ def get_sandboxes(
         return []
 
 
+def profile_listing_status(
+    sandboxes: list[dict[str, Any]],
+    lookup_failures: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    """Reports each profile the all-profiles listing asked: `ok`, or `error` with every failed step's message.
+
+    Names come from the configured profiles and from any profile that appears in the rows or the failures. A failed
+    profile contributes no rows, so its `error` status with zero `rows` tells a failure apart from an empty profile.
+    """
+    names = dict.fromkeys([
+        *load_profiles_config(),
+        *(failure["profile"] for failure in lookup_failures),
+        *(row["profile"] for row in sandboxes if row.get("profile")),
+    ])
+    statuses: list[dict[str, Any]] = []
+    for name in names:
+        errors = [failure["error"] for failure in lookup_failures if failure["profile"] == name]
+        statuses.append({
+            "profile": name,
+            "status": "error" if errors else "ok",
+            "error": "; ".join(errors) if errors else None,
+            "rows": sum(1 for row in sandboxes if row.get("profile") == name),
+        })
+    return statuses
+
+
 class _Candidate(NamedTuple):
     """One profile a lookup asks: its status, and the client it is asked with (None when none could be built)."""
 

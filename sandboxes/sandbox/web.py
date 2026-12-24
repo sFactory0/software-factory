@@ -32,7 +32,7 @@ from sandbox.deployments._admission import enabled as maintenance_tracking
 from sandbox.config import DEFAULT_METRO_PORT, DEFAULT_SNAPSHOT_TIMEOUT, DEFAULT_XFCE_PORT
 from sandbox.core import LaunchRequest, LaunchResponse, SnapshotResponse
 from sandbox.launch_options import build_snapshot_launch_request, factory_tooling_defaults, launch_values
-from sandbox.lifecycle import get_sandboxes, terminate_sandbox
+from sandbox.lifecycle import get_sandboxes, profile_listing_status, terminate_sandbox
 from sandbox.profiles import get_available_profiles
 from sandbox.provenance import resolve_host_software_factory_provenance
 from sandbox.t3_connect import auto_link_launch
@@ -133,20 +133,39 @@ def api_list_profiles() -> list[dict[str, Any]]:
         ) from exc
 
 
-@router.get("/api/sandboxes", response_model=list[dict[str, Any]])
+@router.get("/api/sandboxes", response_model=list[dict[str, Any]] | dict[str, Any])
 def api_list_sandboxes(
     app_name: str | None = Query(None, description="Filter by app name (defaults to all apps if omitted)"),
     all_apps: bool = Query(True, description="Scan environment-wide without scoping to an App"),
     profile: str | None = Query(None, description="Profile name or 'all' for aggregated across profiles"),
-) -> list[dict[str, Any]]:
-    """Lists existing Modal sandboxes with status, instance names, and owning profiles."""
+    include_profile_status: bool = Query(
+        False,
+        description="With profile 'all': return {'sandboxes': rows, 'profiles': per-profile status} instead of the rows",
+    ),
+) -> list[dict[str, Any]] | dict[str, Any]:
+    """Lists existing Modal sandboxes with status, instance names, and owning profiles.
+
+    With `profile=all` and `include_profile_status=true`, the response is an object: `sandboxes` holds the same rows,
+    and `profiles` gives each configured profile its status (`ok`, or `error` with its message) and row count. A
+    profile whose query failed reads as failed there, not as absent.
+    """
+    if include_profile_status and profile != "all":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="include_profile_status is reported for profile=all only.",
+        )
+    failures: list[dict[str, str]] = []
     try:
         effective_all_apps = all_apps if app_name is None else False
         store = get_default_store()
-        running = get_sandboxes(app_name=app_name, all_apps=effective_all_apps, profile=profile)
+        listing_options = {"lookup_failures": failures} if include_profile_status else {}
+        running = get_sandboxes(app_name=app_name, all_apps=effective_all_apps, profile=profile, **listing_options)
         scope_app = app_name if app_name is not None else (None if effective_all_apps else "software-factory")
         reconcile_terminations(store, running, profile=profile, app_name=scope_app)
-        return enrich_sandbox_listing(store, running, profile=profile)
+        rows = enrich_sandbox_listing(store, running, profile=profile)
+        if not include_profile_status:
+            return rows
+        return {"sandboxes": rows, "profiles": profile_listing_status(rows, failures)}
     except Exception as exc:
         logger.error("Failed to list sandboxes: %s", exc)
         raise HTTPException(
