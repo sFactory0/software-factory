@@ -2,6 +2,7 @@
 
 import pytest
 
+from sandbox.agent_config._core import load_default
 from sandbox.host_config import HostConfig, _state
 from sandbox.settings_transfer import InvalidFile
 from st_support import CREDENTIAL, catalog, document
@@ -233,6 +234,64 @@ def test_a_literal_secret_in_the_spec_is_skipped_without_echoing_it(target, make
     assert target.get_agent_config()[0]["opencode"] != opencode
 
 
+# --- Writing Model catalog: a version 3 file carries full copies (ADR 0235 decision 4) ----------------------------
+
+
+def _v3_spec(writing: list) -> dict:
+    default = load_default()
+    return {"kind": "software-factory-settings-export", "schema_version": 3, "sections": {ORCHESTRATION: {
+        "customized": {"models": {"builder": default["models"]["builder"], "writing": writing}},
+        "following": [name for name in default if name != "models"],
+    }}}
+
+
+@pytest.mark.parametrize("missing", [["codex-luna"], ["claude-haiku", "opencode-go-deepseek"]])
+def test_a_version_3_import_lets_built_in_entries_it_lacks_follow_the_default(target, make_transfer, missing):
+    default = load_default()
+    target.save_agent_config({"models": {"builder": default["models"]["builder"], "writing": [
+        {**default["models"]["writing"][0], "label": "Mine"}, *default["models"]["writing"][1:],
+    ]}})
+    incoming = [row for row in default["models"]["writing"] if row["id"] not in missing]
+
+    result = section(make_transfer(target).apply(_v3_spec(incoming), [ORCHESTRATION]), ORCHESTRATION)
+
+    assert result["outcome"] == "applied"
+    assert target.get_agent_config()[0]["models"]["writing"] == default["models"]["writing"]
+
+
+@pytest.mark.parametrize("missing", ["codex-luna", "opencode-go-deepseek"])
+def test_a_version_3_import_never_hides_a_built_in_entry_the_file_lacks(target, make_transfer, missing):
+    default = load_default()
+    incoming = [row for row in default["models"]["writing"] if row["id"] != missing]
+
+    make_transfer(target).apply(_v3_spec(incoming), [ORCHESTRATION])
+
+    assert missing in [row["id"] for row in target.get_agent_config()[0]["models"]["writing"]]
+    assert make_transfer(target).export()["sections"][ORCHESTRATION]["writing_delta"]["hidden"] == []
+
+
+def test_a_version_3_catalog_copy_that_does_not_validate_is_skipped_and_never_fatal(target, make_transfer):
+    plan = section(make_transfer(target).preview(_v3_spec([{"id": "broken"}])), ORCHESTRATION)
+
+    assert "Models" in skipped(plan)
+    assert plan["status"] == "unchanged"
+
+
+def test_an_import_cannot_hide_the_built_in_default_writing_model(target, make_transfer):
+    default = load_default()
+    spec = {"customized": {"models": {"builder": default["models"]["builder"]}},
+            "following": [name for name in default if name != "models"], "writing_delta": {
+        "overrides": [], "additions": [], "hidden": [default["writing_model"]["selected"]],
+    }}
+    file = {"kind": "software-factory-settings-export", "schema_version": 4, "sections": {ORCHESTRATION: spec}}
+
+    plan = section(make_transfer(target).apply(file, [ORCHESTRATION]), ORCHESTRATION)
+
+    assert plan["outcome"] == "unchanged"
+    assert "Built-in Default Writing Model cannot be removed" in skipped(plan)["Models"]
+    assert target.get_agent_config()[0]["models"] == default["models"]
+
+
 # --- Quota Refresher ---------------------------------------------------------------------------------------------
 
 POLICY = {"ping": {"codex": False, "claude": True, "antigravity": True, "opencode": True}, "interval_minutes": 60,
@@ -290,7 +349,7 @@ def test_selecting_nothing_or_an_absent_section_is_refused(target, make_transfer
 
 def test_a_newer_schema_version_is_refused_with_a_clear_message(target, make_transfer):
     file = {**document(), "schema_version": 99}
-    with pytest.raises(InvalidFile, match="schema version 99.*up to version 3.*Update this Factory"):
+    with pytest.raises(InvalidFile, match="schema version 99.*up to version 4.*Update this Factory"):
         make_transfer(target).preview(file)
     with pytest.raises(InvalidFile):
         make_transfer(target).apply(file, [HOST])

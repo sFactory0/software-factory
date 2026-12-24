@@ -6,7 +6,7 @@ from typing import Any
 
 from ._plan import InvalidFile
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 KIND = "software-factory-settings-export"
 MAX_DOCUMENT_BYTES = 1_000_000
 
@@ -67,8 +67,42 @@ def _migrate_v2(document: dict[str, Any]) -> dict[str, Any]:
     return {**document, "schema_version": 3, "sections": sections}
 
 
+def _migrate_v3(document: dict[str, Any]) -> dict[str, Any]:
+    """Turn a full ``models.writing`` copy into the version 4 per-entry delta (ADR 0235 decisions 4 and 7).
+
+    The copy is converted once by migrate_writing_entries, which never hides a built-in ID the copy lacks, so
+    that entry follows the new Built-in Default. A ``models`` record that is not a full copy is left for the reader.
+    """
+    from pydantic import ValidationError
+
+    from sandbox.agent_config._core import canonical, load_default, migrate_writing_entries
+    from sandbox.agent_config._models import ModelEntry
+
+    sections = dict(document["sections"])
+    spec = sections.get("orchestration_spec")
+    if isinstance(spec, dict) and isinstance(spec.get("customized"), dict) and isinstance(spec.get("following"), list):
+        defaults = load_default()["models"]
+        customized, following = dict(spec["customized"]), list(spec["following"])
+        delta = {"overrides": [], "additions": [], "hidden": []}
+        stored = customized.get("models")
+        try:
+            entries = [ModelEntry.model_validate(row).model_dump(mode="json") for row in stored["writing"]]
+        except (TypeError, KeyError, ValidationError):
+            entries = None  # not a full copy: the reader reports it as a skipped section
+        if entries is not None:
+            delta = migrate_writing_entries(entries, defaults["writing"])
+            builder = stored.get("builder", defaults["builder"])
+            del customized["models"]
+            if canonical(builder) != canonical(defaults["builder"]) or any(delta.values()):
+                customized["models"] = {"builder": builder}
+            else:
+                following.append("models")
+        sections["orchestration_spec"] = {**spec, "customized": customized, "following": following, "writing_delta": delta}
+    return {**document, "schema_version": 4, "sections": sections}
+
+
 # MIGRATIONS[n] turns a version-n document into version n+1.
-MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _migrate_v1, 2: _migrate_v2}
+MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {1: _migrate_v1, 2: _migrate_v2, 3: _migrate_v3}
 
 
 def build(sections: dict[str, dict]) -> dict:

@@ -1,6 +1,9 @@
 """Orchestration Spec section of a Settings Export: content changes, and what an older file may touch."""
 
+import pytest
+
 from sandbox.agent_config._core import load_default
+from sandbox.settings_transfer import InvalidFile
 
 ORCHESTRATION = "orchestration_spec"
 KIND = "software-factory-settings-export"
@@ -57,3 +60,66 @@ def test_an_older_file_without_the_moved_sections_gains_no_spec_or_factory_secti
     older = {"kind": KIND, "schema_version": 1, "sections": {"host_settings": {"git_name": "Ada"}}}
     result = make_transfer(target).preview(older)
     assert [item["id"] for item in result["sections"]] == ["host_settings"]
+
+
+# --- Version 4: the stored models.writing delta travels as a delta (ADR 0235 decision 7) -----------------------
+
+ALL_SECTIONS = ("t3", "models", "writing_model", "prompts", "opencode")
+
+
+def _delta_writing() -> list:
+    """The built-in catalog with one hidden entry, one override and one addition."""
+    writing = [row for row in load_default()["models"]["writing"] if row["id"] != "opencode-go-deepseek"]
+    writing = [{**row, "label": "Mine"} if row["id"] == "claude-haiku" else row for row in writing]
+    return [*writing, {**writing[0], "id": "custom", "model": "custom-model"}]
+
+
+def test_a_version_4_export_carries_the_delta_and_round_trips_exactly(store, target, make_transfer):
+    builder = load_default()["models"]["builder"]
+    store.save_agent_config({"models": {"builder": builder, "writing": _delta_writing()}})
+
+    exported = make_transfer(store).export()
+    spec = exported["sections"][ORCHESTRATION]
+
+    assert exported["schema_version"] == 4
+    assert spec["writing_delta"]["hidden"] == ["opencode-go-deepseek"]
+    assert [row["id"] for row in spec["writing_delta"]["overrides"]] == ["claude-haiku"]
+    assert [row["id"] for row in spec["writing_delta"]["additions"]] == ["custom"]
+    assert spec["customized"]["models"] == {"builder": builder}
+
+    result = make_transfer(target).apply(exported, [ORCHESTRATION])
+
+    assert _section(result, ORCHESTRATION)["outcome"] == "applied"
+    assert target.get_agent_config()[0]["models"] == store.get_agent_config()[0]["models"]
+    assert make_transfer(target).export()["sections"][ORCHESTRATION] == spec
+    assert _section(make_transfer(target).preview(exported), ORCHESTRATION)["status"] == "unchanged"
+
+
+def test_a_version_4_import_applies_the_delta_without_hiding_anything_else(store, target, make_transfer):
+    store.save_agent_config({"models": {"builder": load_default()["models"]["builder"], "writing": _delta_writing()}})
+    exported = make_transfer(store).export()
+
+    make_transfer(target).apply(exported, [ORCHESTRATION])
+
+    ids = [row["id"] for row in target.get_agent_config()[0]["models"]["writing"]]
+    assert ids == ["antigravity-helium", "codex-luna", "claude-haiku", "custom"]
+
+
+@pytest.mark.parametrize("delta", [
+    {"overrides": [], "additions": [], "hidden": [], "order": []},
+    {"overrides": [], "additions": []},
+])
+def test_a_writing_delta_with_unknown_or_missing_keys_is_refused(target, make_transfer, delta):
+    spec = {"customized": {}, "following": list(ALL_SECTIONS), "writing_delta": delta}
+    file = {"kind": KIND, "schema_version": 4, "sections": {ORCHESTRATION: spec}}
+    with pytest.raises(InvalidFile):
+        make_transfer(target).preview(file)
+
+
+def test_a_following_models_section_cannot_carry_a_writing_delta(target, make_transfer):
+    spec = {"customized": {}, "following": list(ALL_SECTIONS), "writing_delta": {
+        "overrides": [], "additions": [], "hidden": ["codex-luna"],
+    }}
+    file = {"kind": KIND, "schema_version": 4, "sections": {ORCHESTRATION: spec}}
+    with pytest.raises(InvalidFile):
+        make_transfer(target).preview(file)

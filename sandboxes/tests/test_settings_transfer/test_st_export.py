@@ -35,10 +35,11 @@ def test_export_contains_no_credential_however_the_store_is_filled(store, make_t
 def test_export_lists_exactly_the_stored_non_secret_settings(store, make_transfer):
     fill_everything(store)
     exported = make_transfer(store).export()
-    assert exported["kind"] == "software-factory-settings-export" and exported["schema_version"] == 3
+    assert exported["kind"] == "software-factory-settings-export" and exported["schema_version"] == 4
     assert set(exported["sections"]) == {"host_settings", "factory_settings", "orchestration_spec", "quota_refresher"}
     assert exported["sections"]["host_settings"] == {"git_name": "Ada Lovelace", "timezone": "Europe/Berlin"}
     assert exported["sections"]["orchestration_spec"]["customized"] == {"writing_model": {"selected": "codex-luna"}}
+    assert exported["sections"]["orchestration_spec"]["writing_delta"] == {"overrides": [], "additions": [], "hidden": []}
     assert "model_fallback" not in exported["sections"]
     assert exported["sections"]["factory_settings"]["default_repository"] is None  # saved as "no preselection"
 
