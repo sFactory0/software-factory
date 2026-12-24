@@ -83,9 +83,9 @@ _TERMINAL_LEGACY = {
 # Migration --------------------------------------------------------------------------------------
 
 def migrate_legacy(conn: sqlite3.Connection) -> None:
-    """Import the legacy rows once. ``register_schema`` calls this after the DDL script.
+    """Import the legacy rows once. ``register_schema`` calls this after the DDL script, inside its transaction.
 
-    ``executescript`` commits any open transaction, so this opens its own unless the caller already did.
+    It opens its own transaction only when a caller invokes it directly outside one.
     """
     owns = not conn.in_transaction
     if owns:
