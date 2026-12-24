@@ -403,5 +403,69 @@ class TestCheckFlag(TestCase):
         probe.assert_not_called()
 
 
+def _sb(object_id):
+    return {"id": object_id, "name": None, "running": True, "exit_code": None, "profile": "alpha", "app_name": "x"}
+
+
+def _run_cli(argv, *listings, terminated=()):
+    """Runs the CLI with the listing queries and termination stubbed; returns (stdout, stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    with patch("sys.argv", ["manage_sandboxes.py", *argv]), \
+            patch("scripts.manage_sandboxes.get_sandboxes", side_effect=list(listings) or [[]]), \
+            patch("scripts.manage_sandboxes.terminate_sandboxes", return_value=list(terminated)), \
+            redirect_stdout(out), redirect_stderr(err):
+        manage_main()
+    return out.getvalue(), err.getvalue()
+
+
+def _run_listing_with_failed_app_lookup(argv):
+    """Runs the real listing query with every App lookup failing; returns (stdout, stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    with patch("sys.argv", ["manage_sandboxes.py", *argv]), \
+            patch("sandbox.lifecycle.get_active_profile_name", return_value="alpha"), \
+            patch("sandbox.lifecycle.get_client_for_profile", return_value=MagicMock()), \
+            patch("modal.App.lookup", side_effect=RuntimeError("App not found")), \
+            redirect_stdout(out), redirect_stderr(err):
+        manage_main()
+    return out.getvalue(), err.getvalue()
+
+
+class TestListingScope(TestCase):
+    def test_default_text_listing_names_the_app_and_excludes_other_apps(self):
+        out, err = _run_cli(["--list"], [_sb("sb-a")])
+        self.assertIn("Scope: App 'software-factory' only; sandboxes under other Apps are excluded.", out)
+        self.assertIn("--all-apps to list every App", out)
+        self.assertEqual(err, "")
+
+    def test_all_apps_text_listing_names_the_environment_wide_scope(self):
+        out, _ = _run_cli(["--list", "--all-apps"], [_sb("sb-a")])
+        self.assertIn("Scope: all Apps in this environment (--all-apps)", out)
+        self.assertNotIn("excluded", out)
+
+    def test_terminate_fallback_that_widens_to_all_apps_says_so(self):
+        out, _ = _run_cli(
+            ["--terminate", "sb-other"], [], [_sb("sb-other")],
+            terminated=[{"id": "sb-other", "status": "terminated"}],
+        )
+        self.assertIn("widened because the --terminate/--keep targets are not under App 'software-factory'", out)
+
+    def test_failed_app_lookup_is_named_in_the_text_listing(self):
+        out, err = _run_listing_with_failed_app_lookup(["--list"])
+        self.assertIn("Warning: App 'software-factory' lookup failed for profile 'alpha' (App not found)", out)
+        self.assertIn("its sandboxes are missing from this listing", out)
+        self.assertEqual(err, "")
+
+    def test_json_listing_stays_a_bare_list_and_is_quiet_without_a_failure(self):
+        out, err = _run_cli(["--json", "--all-apps"], [_sb("sb-a")])
+        self.assertEqual(json.loads(out), [_sb("sb-a")])
+        self.assertEqual(err, "")
+
+    def test_json_listing_stays_a_bare_list_and_reports_a_failed_lookup_on_stderr_only(self):
+        out, err = _run_listing_with_failed_app_lookup(["--json"])
+        self.assertEqual(json.loads(out), [])
+        self.assertIn("lookup failed for profile 'alpha'", err)
+        self.assertNotIn("Scope:", err)
+
+
 if __name__ == "__main__":
     main()
