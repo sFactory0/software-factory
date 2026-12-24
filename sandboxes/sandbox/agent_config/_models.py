@@ -93,6 +93,12 @@ class Models(StrictModel):
     writing: list[ModelEntry] = Field(description="Writing Model catalog entries.")
 
 
+class BuilderCatalog(StrictModel):
+    """The Settings Export content of a customized ``models`` section: the Builder catalog only (ADR 0235 decision 7)."""
+
+    builder: list[BuilderModel] = Field(description="Maintainer-curated Builder model catalog.")
+
+
 class WritingModel(StrictModel):
     selected: str = Field(description="ID of the selected Writing Model catalog entry.")
     effort: str | None = Field(default=None, description="Thinking effort for the selected Writing Model.")

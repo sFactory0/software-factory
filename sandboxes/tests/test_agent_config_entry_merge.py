@@ -346,7 +346,9 @@ def test_the_settings_export_does_not_carry_the_reappeared_list(tmp_path):
 
     payload = export(store)
 
-    assert set(payload) == {"customized", "following"}
+    # A store with no reappeared list defines the export shape; the notice adds no key and no value to it.
+    fresh = FactoryStateStore(db_path=tmp_path / "fresh.db")
+    assert set(payload) == set(export(fresh))
     assert "models_reappeared" not in json.dumps(payload)
 
 
@@ -406,3 +408,20 @@ def test_the_agent_config_view_exposes_the_reappeared_list(tmp_path, monkeypatch
     }})
     assert saved.status_code == 200
     assert saved.json()["models_reappeared"] == []
+
+
+def test_a_pinned_override_stays_an_override_across_a_full_save(tmp_path, monkeypatch):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    _save_writing(store, [_entry("codex-luna", label="Pinned") if row["id"] == "codex-luna" else row
+                          for row in load_default()["models"]["writing"]])
+    _upgrade(monkeypatch, lambda changed: changed["models"].update(
+        writing=[row for row in changed["models"]["writing"] if row["id"] != "codex-luna"]))
+    effective, _ = store.get_agent_config()
+    assert effective["models"]["writing"][-1]["id"] == "codex-luna"
+
+    store.save_agent_config({"models": effective["models"]})
+
+    stored = _stored(store)
+    assert [row.id for row in stored.writing_delta.overrides] == ["codex-luna"]
+    assert stored.writing_delta.additions == []
+    assert store.get_agent_config()[0]["models"] == effective["models"]

@@ -146,30 +146,32 @@ def stored_view(name: str, section: dict[str, Any]) -> dict[str, Any]:
     return {"builder": section["builder"]} if name == "models" else section
 
 
-def writing_delta_from(entries: list[dict[str, Any]], default_entries: list[dict[str, Any]]) -> dict[str, Any]:
+def writing_delta_from(
+    entries: list[dict[str, Any]], default_entries: list[dict[str, Any]], pinned_ids: frozenset[str] = frozenset()
+) -> dict[str, Any]:
     """Store a merged Writing Model catalog as a delta against the Built-in Default (ADR 0235 decision 2).
 
     A built-in ID that is absent from the catalog is an explicit hide. Reordering is not stored.
+    ``pinned_ids`` are overrides whose built-in entry a later default removed (decision 3); they stay overrides.
     """
     built_in = {entry["id"]: entry for entry in default_entries}
     present = {entry["id"] for entry in entries}
+
+    def is_override(entry: dict[str, Any]) -> bool:
+        if entry["id"] in built_in:
+            return canonical(entry) != canonical(built_in[entry["id"]])
+        return entry["id"] in pinned_ids
+
     return {
-        "overrides": [e for e in entries if e["id"] in built_in and canonical(e) != canonical(built_in[e["id"]])],
-        "additions": [e for e in entries if e["id"] not in built_in],
+        "overrides": [e for e in entries if is_override(e)],
+        "additions": [e for e in entries if e["id"] not in built_in and e["id"] not in pinned_ids],
         "hidden": [entry_id for entry_id in built_in if entry_id not in present],
     }
 
 
-def migrate_writing_entries(
-    entries: list[dict[str, Any]], default_entries: list[dict[str, Any]]
-) -> tuple[dict[str, Any], list[str]]:
-    """Convert a stored full catalog once (ADR 0235 decision 4). Missing built-in IDs follow the new default.
-
-    Returns the delta and the built-in IDs that reappear: absent from the stored catalog, so the new default
-    brings each back once. The migration reports them until the next models save.
-    """
-    delta = writing_delta_from(entries, default_entries)
-    return {**delta, "hidden": []}, delta["hidden"]
+def migrate_writing_entries(entries: list[dict[str, Any]], default_entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Convert a stored full catalog once (ADR 0235 decision 4). Missing built-in IDs follow the new default."""
+    return {**writing_delta_from(entries, default_entries), "hidden": []}
 
 
 def merge_writing(default_entries: list[dict[str, Any]], delta: dict[str, Any]) -> list[dict[str, Any]]:
