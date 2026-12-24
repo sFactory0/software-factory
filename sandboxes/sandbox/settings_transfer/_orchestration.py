@@ -109,9 +109,12 @@ def plan(store, incoming: dict) -> SectionPlan:
         except Exception as exc:
             skipped.append(Skipped(_LABELS[name], _reason(exc)))
 
-    # An imported Writing Model must name an entry of the incoming catalog; a removed built-in
-    # selection never arrives in an import, so the current value stays (ADR 0132 decision 3).
-    if target["writing_model"]["selected"] not in {entry["id"] for entry in target["models"]["writing"]}:
+    # An imported Writing Model must name an entry of the incoming catalog, or repeat the saved selection, which then
+    # falls back with its notice (ADR 0235 decisions 5-6, as save_agent_config accepts a replace). Any other unknown ID
+    # keeps the current value (ADR 0132 decision 3).
+    saved = store.get_saved_writing_model()
+    selected = target["writing_model"]["selected"]
+    if selected not in {entry["id"] for entry in target["models"]["writing"]} and selected != (saved or {}).get("selected"):
         skipped.append(Skipped(_LABELS["writing_model"], "The selected Writing Model is not in the catalog."))
         target["writing_model"] = current["writing_model"]
 
