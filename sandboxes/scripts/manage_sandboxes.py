@@ -42,7 +42,7 @@ def _scope_note(
     widened: bool,
     lookup_failures: list[dict[str, str]],
 ) -> tuple[str, list[str]]:
-    """Describes which Apps a listing covers, and any App lookup that failed and hid sandboxes."""
+    """Describes which Apps a listing covers, and any listing step that failed and hid sandboxes."""
     if all_apps:
         scope = "Scope: all Apps in this environment (--all-apps); sandboxes under every App are included."
     elif widened:
@@ -56,7 +56,7 @@ def _scope_note(
             "Pass --all-apps to list every App in this environment."
         )
     warnings = [
-        f"Warning: App '{f['app']}' lookup failed for profile '{f['profile']}' ({f['error']}); "
+        f"Warning: {f['step']} failed for profile '{f['profile']}' ({f['error']}); "
         "its sandboxes are missing from this listing."
         for f in lookup_failures
     ]
@@ -110,14 +110,15 @@ def main() -> int:
     if targets and not args.all_apps and args.app == "software-factory":
         known = {s["id"] for s in running_sandboxes} | {s["name"] for s in running_sandboxes if s["name"]}
         if not any(t in known for t in targets):
-            all_sandboxes = get_sandboxes(all_apps=True, profile=args.profile)
+            widened_failures: list[dict[str, str]] = []
+            all_sandboxes = get_sandboxes(all_apps=True, profile=args.profile, lookup_failures=widened_failures)
             all_running = [s for s in all_sandboxes if s["running"]]
             known_all = {s["id"] for s in all_running} | {s["name"] for s in all_running if s["name"]}
             if any(t in known_all for t in targets):
                 sandboxes = all_sandboxes
                 running_sandboxes = all_running
                 widened = True
-                lookup_failures = []
+                lookup_failures = widened_failures
 
     scope, warnings = _scope_note(args.app, args.all_apps, widened, lookup_failures)
     if args.json:

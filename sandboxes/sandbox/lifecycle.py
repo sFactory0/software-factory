@@ -85,7 +85,7 @@ def _inspect_sandbox(
                 )
                 cached_meta["ssh_config"] = ssh_config
     else:
-        name = None
+        name = resolve_instance_name(sb, allow_exec=False)
         ssh_command = None
         ssh_config = None
         t3_pair_url = None
@@ -113,6 +113,12 @@ def _inspect_sandbox(
     }
 
 
+def _record_failure(lookup_failures: list[dict[str, str]] | None, profile: str, step: str, error: str) -> None:
+    """Names a failed listing step (App lookup, client creation, Sandbox.list) for the caller, when it asked."""
+    if lookup_failures is not None:
+        lookup_failures.append({"profile": profile, "step": step, "error": error})
+
+
 def _query_profile_sandboxes(
     client: modal.Client,
     profile_name: str,
@@ -132,8 +138,7 @@ def _query_profile_sandboxes(
             app_id = app.app_id
         except Exception as exc:
             logger.debug("App '%s' not found for profile '%s': %s", target_app, profile_name, exc)
-            if lookup_failures is not None:
-                lookup_failures.append({"profile": profile_name, "app": target_app, "error": str(exc)})
+            _record_failure(lookup_failures, profile_name, f"App '{target_app}' lookup", str(exc))
             return []
 
     try:
@@ -147,6 +152,7 @@ def _query_profile_sandboxes(
         logger.warning(
             "Failed listing sandboxes under profile '%s': %s", profile_name, exc
         )
+        _record_failure(lookup_failures, profile_name, "sandbox listing", str(exc))
         return []
 
     if len(raw_sandboxes) <= 1:
@@ -171,6 +177,12 @@ def get_sandboxes(
     """Fetches and inspects active Modal sandboxes scoped or aggregated across profiles."""
     if profile == "all":
         all_clients = get_all_clients()
+        if lookup_failures is not None:
+            # get_all_clients omits a profile whose client cannot be built; name each omitted profile here.
+            for name in load_profiles_config():
+                if name not in all_clients:
+                    error = get_profile_status(name).error or "client could not be built"
+                    _record_failure(lookup_failures, name, "client creation", error)
         if not all_clients:
             return []
 
@@ -180,6 +192,7 @@ def get_sandboxes(
                 return _query_profile_sandboxes(client, prof_name, app_name, all_apps, lookup_failures)
             except Exception as exc:
                 logger.warning("Error aggregating sandboxes for profile '%s': %s", prof_name, exc)
+                _record_failure(lookup_failures, prof_name, "sandbox query", str(exc))
                 return []
 
         items = list(all_clients.items())
@@ -192,11 +205,18 @@ def get_sandboxes(
         return aggregated
 
     target_profile = profile or get_active_profile_name()
+    profile_label = target_profile or "default"
     try:
         client = get_client_for_profile(target_profile)
-        return _query_profile_sandboxes(client, target_profile or "default", app_name, all_apps, lookup_failures)
     except Exception as exc:
-        logger.error("Failed to query sandboxes for profile '%s': %s", target_profile, exc)
+        logger.error("Failed to create client for profile '%s': %s", profile_label, exc)
+        _record_failure(lookup_failures, profile_label, "client creation", str(exc))
+        return []
+    try:
+        return _query_profile_sandboxes(client, profile_label, app_name, all_apps, lookup_failures)
+    except Exception as exc:
+        logger.error("Failed to query sandboxes for profile '%s': %s", profile_label, exc)
+        _record_failure(lookup_failures, profile_label, "sandbox query", str(exc))
         return []
 
 
