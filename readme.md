@@ -150,6 +150,14 @@ T3 Code setup defaults new threads to isolated Git worktrees when `defaultThread
 
 See [setup](docs/getting-started/prerequisites.md), [quickstart](docs/getting-started/quickstart.md), and the [CLI reference](docs/guides/cli.md).
 
+## Check a sandbox by ID
+
+```bash
+python sandboxes/scripts/manage_sandboxes.py --check <sandbox-id>
+```
+
+`--check` is read-only. It asks every configured Modal Profile about the one sandbox ID, using only that profile's credentials, and prints JSON with `found`, `absent` (only when every profile reports the ID not found), or `inconclusive`. An empty container listing is never absence, and the check never terminates a sandbox ([ADR 0238](docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). The exit status is `0` for found or absent and `2` for inconclusive. See the [CLI reference](docs/guides/cli.md#sandbox-check-by-id).
+
 ## Snapshots
 
 ```bash
