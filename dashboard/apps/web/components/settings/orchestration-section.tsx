@@ -14,6 +14,8 @@ import {
   saveAgentConfigSections,
   saveAgentConfigYaml,
   validateAgentConfigYaml,
+  builderSectionYaml,
+  writingCatalogEntries,
   type AgentConfigApplyResult,
   type AgentConfigResponse,
   type AgentConfigValidationResult,
@@ -24,6 +26,7 @@ import { SchemaField, setAtPath } from "./orchestration-schema-field";
 import { SettingsSection } from "./section-nav";
 import { settingsSectionMeta, type SettingsPanelProps } from "./sections";
 import { useOptionalSettingsDrafts } from "./settings-drafts";
+import { WritingCatalogTable } from "./writing-catalog-table";
 
 export { SchemaField };
 export { diffLines as diff };
@@ -32,6 +35,9 @@ const button =
   "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50";
 const field =
   "w-full rounded-lg border border-hairline bg-surface-card px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none";
+/** One Reset clears every model catalog delta and the Builder catalog record; the backend resets `models` as one record. */
+const MODEL_RESET_MESSAGE =
+  "Reset the model catalogs to the Built-in Default? This clears every Writing Model override, custom entry and hide, and any Builder catalog customization.";
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -370,8 +376,8 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
     }
   }
 
-  async function resetSection(name: string) {
-    if (!window.confirm(`Reset ${name} to the Built-in Default? This removes any customizations.`)) return;
+  async function resetSection(name: string, message = `Reset ${name} to the Built-in Default? This removes any customizations.`) {
+    if (!window.confirm(message)) return;
     setSaving(true);
     setError("");
     try {
@@ -417,8 +423,12 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
   }
 
   const activeSchema = schemas.find((section) => section.name === active);
-  const currentYaml = config?.section_yaml?.[active] ?? "";
-  const defaultYaml = config?.default_section_yaml?.[active] ?? "";
+  const isModels = active === "models";
+  const sectionYaml = config?.section_yaml?.[active] ?? "";
+  const defaultSectionYaml = config?.default_section_yaml?.[active] ?? "";
+  // The models drift notice covers Builder catalogs only; Writing Model entries are per-entry deltas (ADR 0235).
+  const currentYaml = isModels ? builderSectionYaml(sectionYaml) : sectionYaml;
+  const defaultYaml = isModels ? builderSectionYaml(defaultSectionYaml) : defaultSectionYaml;
   const sectionStatus = config?.sections[active];
   const drift = Boolean(sectionStatus?.default_changed);
   const sectionDirty = drafts
@@ -519,19 +529,47 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
                   defaultYaml={defaultYaml}
                   busy={saving}
                   onKeep={() => void keepSection(active)}
-                  onReset={() => void resetSection(active)}
+                  onReset={() => void resetSection(active, isModels ? MODEL_RESET_MESSAGE : undefined)}
                 />
               )}
 
-              <SchemaField
-                name={activeSchema.name}
-                schema={activeSchema.schema}
-                value={document[active]}
-                path={[active]}
-                definitions={activeSchema.schema.$defs ?? {}}
-                isRoot
-                onChange={change}
-              />
+              {isModels ? (
+                <>
+                  {activeSchema.schema.properties?.builder && (
+                    <SchemaField
+                      name="builder"
+                      schema={activeSchema.schema.properties.builder}
+                      value={document[active]?.builder}
+                      path={[active, "builder"]}
+                      definitions={activeSchema.schema.$defs ?? {}}
+                      onChange={change}
+                    />
+                  )}
+                  <WritingCatalogTable
+                    entries={writingCatalogEntries(document[active]?.writing)}
+                    builtIn={writingCatalogEntries(config.default_document[active]?.writing)}
+                    selected={String(document.writing_model?.selected ?? "")}
+                    defaultSelected={String(config.default_document.writing_model?.selected ?? "")}
+                    entrySchema={activeSchema.schema.properties?.writing?.items ?? {}}
+                    definitions={activeSchema.schema.$defs ?? {}}
+                    reappeared={config.models_reappeared ?? []}
+                    busy={saving}
+                    canReset={canReset}
+                    onChange={(next) => change([active, "writing"], next)}
+                    onReset={() => void resetSection(active, MODEL_RESET_MESSAGE)}
+                  />
+                </>
+              ) : (
+                <SchemaField
+                  name={activeSchema.name}
+                  schema={activeSchema.schema}
+                  value={document[active]}
+                  path={[active]}
+                  definitions={activeSchema.schema.$defs ?? {}}
+                  isRoot
+                  onChange={change}
+                />
+              )}
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -543,14 +581,16 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
                   {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                   Save section
                 </button>
-                <button
-                  type="button"
-                  disabled={saving || !canReset}
-                  className={`${button} border border-hairline bg-surface-card text-ink hover:bg-canvas`}
-                  onClick={() => void resetSection(active)}
-                >
-                  Reset to default
-                </button>
+                {!isModels && (
+                  <button
+                    type="button"
+                    disabled={saving || !canReset}
+                    className={`${button} border border-hairline bg-surface-card text-ink hover:bg-canvas`}
+                    onClick={() => void resetSection(active)}
+                  >
+                    Reset to default
+                  </button>
+                )}
                 {sectionDirty && !saving && (
                   <span className="text-xs text-muted">Unsaved changes</span>
                 )}

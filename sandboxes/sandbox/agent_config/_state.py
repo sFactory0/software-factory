@@ -147,8 +147,7 @@ class AgentConfigStateMixin:
         self._db_put_singleton(conn, _KEY, state)
         return state
 
-    def get_agent_config(self):
-        defaults = load_default()
+    def _current_record(self) -> AgentConfigRecord:
         with self._tx(read_only=True) as conn:
             state = self._db_get_singleton(conn, _KEY, AgentConfigRecord)
         if state is None or _has_retired_keys(state) or not state.entry_deltas_migrated:
@@ -157,14 +156,28 @@ class AgentConfigStateMixin:
         if "t3" in state.sections:
             with self._tx() as conn:
                 state = self._amend_opencode_catalog(conn, state)
-        dumped = state.model_dump(mode="json")
+        return state
+
+    def get_writing_delta(self) -> dict[str, Any]:
+        """The stored ``models.writing`` delta as written (ADR 0235 decision 2), for the Settings Export."""
+        return self._current_record().writing_delta.model_dump(mode="json")
+
+    def get_saved_writing_model(self) -> dict[str, Any] | None:
+        """The stored ``writing_model`` section as saved, which a removed selection keeps (ADR 0235 decision 5)."""
+        section = self._current_record().sections.get("writing_model")
+        return None if section is None else dict(section.content)
+
+    def get_agent_config(self):
+        defaults = load_default()
+        dumped = self._current_record().model_dump(mode="json")
         effective, statuses = resolve(defaults, dumped["sections"], dumped["writing_delta"])
         normalized = normalize_legacy_writing_model(effective["writing_model"], effective["models"]["writing"])
         if normalized != effective["writing_model"]:
             effective["writing_model"] = normalized
         return effective, statuses
 
-    def save_agent_config(self, sections: dict[str, Any], *, replace: bool = False):
+    def save_agent_config(self, sections: dict[str, Any], *, replace: bool = False, writing_delta: dict[str, Any] | None = None):
+        """Save sections. An explicit ``writing_delta`` (a validated import) is stored as given, never derived from the catalog."""
         sections = without_retired(sections)
         defaults = load_default()
         unknown = set(sections) - set(defaults)
@@ -188,17 +201,22 @@ class AgentConfigStateMixin:
                     candidate["writing_model"] = defaults["writing_model"]
             parsed = validate_document(candidate)
             known = {entry["id"] for entry in parsed["models"]["writing"]}
-            if replace or "models" in sections:
-                writing_delta = WritingDelta(**writing_delta_from(parsed["models"]["writing"], defaults["models"]["writing"]))
+            if writing_delta is not None:
+                delta = WritingDelta(**writing_delta)
+            elif replace or "models" in sections:
+                pinned = frozenset(row["id"] for row in dumped["writing_delta"]["overrides"])
+                delta = WritingDelta(**writing_delta_from(parsed["models"]["writing"], defaults["models"]["writing"], pinned))
             else:
-                writing_delta = WritingDelta(**dumped["writing_delta"])
-            if defaults["writing_model"]["selected"] in writing_delta.hidden:
+                delta = WritingDelta(**dumped["writing_delta"])
+            if defaults["writing_model"]["selected"] in delta.hidden:
                 raise ValueError("models.writing: the Built-in Default Writing Model cannot be removed")
-            # A new selection must name a catalog entry. A raw or imported document may keep the selection
-            # already saved even after its built-in entry left the catalog; it then falls back (ADR 0235).
+            # A new selection must name a catalog entry. The saved selection may stay while this save removes its
+            # entry: a raw or imported document (replace), or a models save that names no selection. It then falls
+            # back with a notice (ADR 0235 decisions 5-6). An explicit unknown selection is still refused.
             selected = parsed["writing_model"]["selected"]
             saved_selection = (stored.get("writing_model") or {}).get("content", {}).get("selected")
-            if selected not in known and (not replace or selected != saved_selection):
+            carries_saved_selection = replace or ("models" in sections and "writing_model" not in sections)
+            if selected not in known and not (carries_saved_selection and selected == saved_selection):
                 raise ValueError("writing_model.selected: must name a catalog entry")
             records = {} if replace else dict(stored)
             for name in parsed if replace else sections:
@@ -211,7 +229,7 @@ class AgentConfigStateMixin:
                 migrated=True,
                 opencode_model_added=state.opencode_model_added,
                 entry_deltas_migrated=True,
-                writing_delta=writing_delta,
+                writing_delta=delta,
                 sections=records,
             )
             self._db_put_singleton(conn, _KEY, state)

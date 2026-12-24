@@ -50,6 +50,11 @@ export interface AgentConfigResponse {
   default_document: Record<string, Record<string, unknown>>;
   section_yaml: Record<string, string>;
   default_section_yaml: Record<string, string>;
+  /**
+   * Built-in Writing Model IDs the one-time catalog migration brought back (ADR 0235 decision 4).
+   * Cleared by any models save, including a hide, and by Reset. Absent on older responses.
+   */
+  models_reappeared?: string[];
 }
 
 export interface AgentConfigApplyResult {
@@ -278,4 +283,173 @@ export async function savePromptsViaSpec({
   await reloadSettings();
   notify("Prompts saved.", "success");
   return saved;
+}
+
+/** One Writing Model catalog entry as the Orchestration Spec stores it (ADR 0235). */
+export interface WritingCatalogEntry {
+  id: string;
+  [field: string]: unknown;
+}
+
+/** How a Writing Model row resolves: its Built-in Default entry, changed, hidden, or operator-only. */
+export type WritingCatalogRowKind = "built_in" | "overridden" | "hidden" | "custom";
+
+export type WritingCatalogAction = "override" | "edit" | "revert" | "hide" | "show" | "remove";
+
+export interface WritingCatalogRow {
+  id: string;
+  kind: WritingCatalogRowKind;
+  label: string;
+  selected: boolean;
+  /** The effective entry; null while a built-in entry is hidden. */
+  entry: WritingCatalogEntry | null;
+  /** The Built-in Default entry with this ID; null for an operator-only entry. */
+  builtIn: WritingCatalogEntry | null;
+  /** Actions the row offers, in display order. */
+  actions: WritingCatalogAction[];
+  /** The reason each offered action is unavailable. */
+  disabled: Partial<Record<WritingCatalogAction, string>>;
+}
+
+const DEFAULT_SELECTION_HIDE = "The Built-in Default Writing Model cannot be hidden.";
+
+function copyEntry<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** The catalog entries of a `models.writing` value, ignoring anything that is not an entry. */
+export function writingCatalogEntries(value: unknown): WritingCatalogEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (item): item is WritingCatalogEntry =>
+      Boolean(item) && typeof item === "object" && typeof (item as { id?: unknown }).id === "string",
+  );
+}
+
+/** Orders a catalog as the Built-in Default lists it, with operator-only entries after (ADR 0235 decision 1). */
+export function orderWritingCatalog(
+  entries: WritingCatalogEntry[],
+  builtIn: WritingCatalogEntry[],
+): WritingCatalogEntry[] {
+  const present = new Map(entries.map((entry) => [entry.id, entry]));
+  const builtInIds = new Set(builtIn.map((entry) => entry.id));
+  const ordered = builtIn.flatMap((entry) => {
+    const current = present.get(entry.id);
+    return current ? [current] : [];
+  });
+  return [...ordered, ...entries.filter((entry) => !builtInIds.has(entry.id))];
+}
+
+/**
+ * Derives the one Orchestration → Models table from the effective catalog (`document`) and the
+ * Built-in Default (`default_document`). A built-in ID missing from the effective catalog is hidden;
+ * one that differs from its default is overridden; any other ID is operator-only (ADR 0235 decision 2).
+ */
+export function deriveWritingCatalogRows({
+  entries,
+  builtIn,
+  selected,
+  defaultSelected,
+}: {
+  entries: WritingCatalogEntry[];
+  builtIn: WritingCatalogEntry[];
+  selected: string;
+  defaultSelected: string;
+}): WritingCatalogRow[] {
+  const present = new Map(entries.map((entry) => [entry.id, entry]));
+  const builtInIds = new Set(builtIn.map((entry) => entry.id));
+  const builtInRows = builtIn.map((base): WritingCatalogRow => {
+    const current = present.get(base.id) ?? null;
+    const isSelected = base.id === selected;
+    const kind: WritingCatalogRowKind =
+      current === null ? "hidden" : canonicalEqual(current, base) ? "built_in" : "overridden";
+    let actions: WritingCatalogAction[] = ["override", "hide"];
+    if (kind === "hidden") actions = ["show"];
+    if (kind === "overridden") actions = ["edit", "revert", "hide"];
+    // Hiding the selected Writing Model is allowed: the backend falls back to the Built-in Default with a notice (ADR 0235 decision 5).
+    return {
+      id: base.id,
+      kind,
+      label: String((current ?? base).label ?? base.id),
+      selected: isSelected,
+      entry: current,
+      builtIn: base,
+      actions,
+      disabled: kind !== "hidden" && base.id === defaultSelected ? { hide: DEFAULT_SELECTION_HIDE } : {},
+    };
+  });
+  const customRows = entries
+    .filter((entry) => !builtInIds.has(entry.id))
+    .map((entry): WritingCatalogRow => ({
+      id: entry.id,
+      kind: "custom",
+      label: String(entry.label ?? entry.id),
+      selected: entry.id === selected,
+      entry,
+      builtIn: null,
+      actions: ["edit", "remove"],
+      disabled: {},
+    }));
+  return [...builtInRows, ...customRows];
+}
+
+/** Puts a Built-in Default entry back: a Show after a hide, or a Revert of an override. */
+export function restoreWritingEntry(
+  entries: WritingCatalogEntry[],
+  builtIn: WritingCatalogEntry[],
+  id: string,
+): WritingCatalogEntry[] {
+  const base = builtIn.find((entry) => entry.id === id);
+  const others = entries.filter((entry) => entry.id !== id);
+  return orderWritingCatalog(base ? [...others, copyEntry(base)] : others, builtIn);
+}
+
+/** Removes an entry: a Hide for a built-in ID, or a Remove for an operator-only one. */
+export function removeWritingEntry(
+  entries: WritingCatalogEntry[],
+  builtIn: WritingCatalogEntry[],
+  id: string,
+): WritingCatalogEntry[] {
+  return orderWritingCatalog(entries.filter((entry) => entry.id !== id), builtIn);
+}
+
+/** Replaces the entry with the same ID, or appends it. A built-in ID stays in its place as an Override. */
+export function upsertWritingEntry(
+  entries: WritingCatalogEntry[],
+  builtIn: WritingCatalogEntry[],
+  entry: WritingCatalogEntry,
+): WritingCatalogEntry[] {
+  const next = entries.some((item) => item.id === entry.id)
+    ? entries.map((item) => (item.id === entry.id ? copyEntry(entry) : item))
+    : [...entries, copyEntry(entry)];
+  return orderWritingCatalog(next, builtIn);
+}
+
+/** The first reason a Writing Model entry cannot be saved, or null. Adding also requires a new ID. */
+export function writingEntryProblem(
+  entry: WritingCatalogEntry,
+  entries: WritingCatalogEntry[],
+  builtIn: WritingCatalogEntry[],
+  adding: boolean,
+): string | null {
+  const id = String(entry.id ?? "").trim();
+  if (!id) return "Enter an ID.";
+  if (adding && builtIn.some((item) => item.id === id)) {
+    return `"${id}" is a built-in ID. Show it again or override it instead.`;
+  }
+  if (adding && entries.some((item) => item.id === id)) return `"${id}" is already in the catalog.`;
+  for (const field of ["provider", "model", "label"]) {
+    if (!String(entry[field] ?? "").trim()) return `Enter a ${field}.`;
+  }
+  return null;
+}
+
+/**
+ * The `builder` half of a `models` section's YAML. The drift notice compares Builder catalogs only,
+ * because Writing Model entries are per-entry deltas (ADR 0235). The backend writes the section with
+ * `builder` first and `writing` after, so the Builder text ends before the top-level `writing:` key.
+ */
+export function builderSectionYaml(sectionYaml: string): string {
+  const index = sectionYaml.search(/^  writing:$/m);
+  return index < 0 ? sectionYaml : sectionYaml.slice(0, index).trimEnd();
 }
