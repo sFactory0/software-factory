@@ -162,6 +162,11 @@ class AgentConfigStateMixin:
         """The stored ``models.writing`` delta as written (ADR 0235 decision 2), for the Settings Export."""
         return self._current_record().writing_delta.model_dump(mode="json")
 
+    def get_saved_writing_model(self) -> dict[str, Any] | None:
+        """The stored ``writing_model`` section as saved, which a removed selection keeps (ADR 0235 decision 5)."""
+        section = self._current_record().sections.get("writing_model")
+        return None if section is None else dict(section.content)
+
     def get_agent_config(self):
         defaults = load_default()
         dumped = self._current_record().model_dump(mode="json")

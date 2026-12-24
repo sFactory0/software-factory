@@ -28,6 +28,9 @@ def export(store) -> dict:
         elif name == "models":
             # models.writing travels as writing_delta, so this record holds only the Builder catalog.
             customized[name] = {"builder": effective[name]["builder"]}
+        elif name == "writing_model" and states[name]["fallback"]:
+            # A removed selection falls back only in effective resolution; the export carries the saved choice (ADR 0235 decision 5).
+            customized[name] = store.get_saved_writing_model()
         else:
             customized[name] = effective[name]
     return {"customized": customized, "following": following, "writing_delta": store.get_writing_delta()}
@@ -73,6 +76,9 @@ def plan(store, incoming: dict) -> SectionPlan:
     custom, following, incoming_delta = _read(incoming)
     defaults = load_default()
     current, current_states = store.get_agent_config()
+    if current_states["writing_model"]["fallback"]:
+        # A removed selection keeps its saved value through an import; the fallback is never written back (ADR 0235 decision 5).
+        current = {**current, "writing_model": store.get_saved_writing_model()}
     current_delta = store.get_writing_delta()
     target = dict(current)
     delta = current_delta
