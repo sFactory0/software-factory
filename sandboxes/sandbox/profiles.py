@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 import re
 import tomllib
-from typing import Any
+from typing import Any, NamedTuple
 
 import modal
 
@@ -227,6 +227,41 @@ def get_all_clients(
             logger.warning("Could not initialize default modal client: %s", exc)
 
     return clients
+
+
+PROFILE_OK = "ok"
+PROFILE_UNKNOWN = "unknown"
+PROFILE_CREDENTIAL_LESS = "credential-less"
+PROFILE_ERROR = "error"
+
+
+class ProfileStatus(NamedTuple):
+    """An explicit outcome for one named profile; ``error`` explains every outcome except ``ok``."""
+
+    outcome: str
+    error: str | None
+
+
+def get_profile_status(
+    profile_name: str,
+    config_path: Path | str | None = None,
+    use_cache: bool = True,
+) -> ProfileStatus:
+    """Reports whether a named profile can be used with its own credentials, never falling back to the environment.
+
+    get_client_for_profile keeps its environment fallback for launch and billing callers. Callers that must not
+    act through the environment client read this status instead of silently receiving it.
+    """
+    creds = load_profiles_config(config_path).get(profile_name)
+    if creds is None:
+        return ProfileStatus(PROFILE_UNKNOWN, f"profile '{profile_name}' is not configured")
+    if not (creds.get("token_id") and creds.get("token_secret")):
+        return ProfileStatus(PROFILE_CREDENTIAL_LESS, f"profile '{profile_name}' has no token credentials")
+    try:
+        get_client_for_profile(profile_name, config_path=config_path, use_cache=use_cache)
+    except Exception as exc:
+        return ProfileStatus(PROFILE_ERROR, str(exc))
+    return ProfileStatus(PROFILE_OK, None)
 
 
 def clear_client_cache() -> None:
