@@ -65,6 +65,8 @@ Add a separate current-state diagram when comparing existing and proposed behavi
 
 ### 6. Ask for the next decisions
 
+Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
+
 Settle routine engineering choices under [decision authority](../../../docs/agents/pending-work.md#decision-authority), with concise rationale and evidence. Ask only decisions the user owns and can resolve now; defer questions that depend on unanswered choices. Use [detailed-questions](../detailed-questions/SKILL.md) for question format and answer interpretation rather than defining a second protocol here. Its question diagrams supplement the complete current design diagram required in every round.
 
 Wait for answers before resolving reserved choices. Carry settled decisions forward, incorporate corrections, recheck affected facts and ADRs, and update the understanding and diagram. Silence, partial answers, and agreement with one recommendation do not confirm the entire design.

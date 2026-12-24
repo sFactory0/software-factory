@@ -16,7 +16,7 @@ exact-text confirmation, and the same Project Store.
 - **Integration-only mode.** The launching prompt says `Mode: integration-only` or `Dashboard
   prerequisites complete (confirmed adoption sha256 ...)`, or the prompt already contains the confirmed feature list. Skip steps
   1–5 and start at step 6. Do not re-run `connect`, `detect`, `provision`, or `verify` in this sandbox.
-- **Guided mode.** Any other invocation. Ask the operator for the inputs below and execute the steps in order.
+- **Guided mode.** Any other invocation. Ask the operator for the inputs below and execute the steps in order. Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
   Never infer confirmation from the adoption request or from silence.
 
 The seven steps are the same as the table at the bottom of the Factory Dashboard's Projects page:

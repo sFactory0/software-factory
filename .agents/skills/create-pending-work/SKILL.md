@@ -28,6 +28,8 @@ Persist new routine choices under [decision reconciliation](../../../docs/agents
 
 Ask every answerable reserved decision in one [`detailed-questions`](../detailed-questions/SKILL.md) round, separating questions with `---`. The helper owns question formatting and answer interpretation, including `Yes`; this caller owns decision authority, scope, and any action authorization. Look up every fact you can find yourself. Never turn an external blocker or a credential that cannot be supplied in chat into a question. Partial or ambiguous replies leave their questions open.
 
+Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
+
 ## 4. Record
 
 Record each clear answer per the [answer-recording contract](../../../docs/agents/pending-work.md#answer-recording). Update existing pending blocks and new issue-origin answers in place yourself. Only when that contract requires a new decision issue for PR-origin answers, call [`create-issue`](../create-issue/SKILL.md) once with all clear new PR-origin answers, their complete question records, origins, required outcomes, relevant deduplication context, and state/cause labels. Follow the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs); retain ownership of decisions, content, authorization, and existing issue maintenance. Do not create a second record for an existing canonical answer or create an issue when no new PR-origin answer requires one.

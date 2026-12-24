@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Implement the newest `count` `ready-for-agent` work items (PRs and issues) in one repository, including the decisions [`create-pending-work`](../create-pending-work/SKILL.md) recorded. Follow the delegation rules in [`AGENTS.md`](../../../AGENTS.md): keep orchestrator context to metadata, triage reports, PR links, check results and decisions; run independent work in parallel; give writing children isolated worktrees; name ADRs and an exit criterion in every brief; children start no nested subagents. Every rule below is detailed in the shared [pending-work contract](../../../docs/agents/pending-work.md).
 
-Agents settle routine engineering choices themselves under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and implement them in this run. Never ask the operator a question; record only reserved decisions, in step 7.
+Agents settle routine engineering choices themselves under [decision authority](../../../docs/agents/pending-work.md#decision-authority) and implement them in this run. Never ask the operator a question, in chat or with the AskUserQuestion tool or any other question tool; record only reserved decisions, in step 7.
 
 ## Invocation
 

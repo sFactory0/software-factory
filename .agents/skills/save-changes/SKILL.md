@@ -33,6 +33,7 @@ landing it.
    In a coordinated run, return the conflict and recommendation to the caller
    without asking a chat question. Standalone, use
    [`detailed-questions`](../detailed-questions/SKILL.md) for each reserved conflict
+   Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
    and stop dependent work until answered.
 
 3. **Verify.** Run `pnpm check --regular --on-demand`, or the complete
