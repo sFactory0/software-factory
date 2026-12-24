@@ -291,13 +291,22 @@ class DeploymentRuntime:
             if res.returncode != 0:
                 raise RuntimeError(f"Failed stopping factory-backend on VPS: {res.stderr.strip()}")
 
-    def preflight_backend(self, root: Path) -> None:
+    def preflight_backend(self, root: Path, *, rollback_baseline: bool = False) -> None:
+        """Validate a Factory Backend checkout before any Factory Host change.
+
+        The pinned target must carry every required file, including dashboard/docker-compose.stack.yml. With
+        rollback_baseline=True the checkout is the previous live release, which may predate that compose file, so only
+        the compose file is waived (operator decision, run 10, option 1; ADR 0215 amendment 2026-12-24). The server,
+        host routes, Dockerfile and maintenance-route import check apply to both. The waiver ends when a Core Factory
+        Stack rollout's accepted record names the pinned commit.
+        """
         required = (
             "sandboxes/sandbox/server.py",
             "sandboxes/sandbox/_host_routes.py",
             "sandboxes/Dockerfile",
-            "dashboard/docker-compose.stack.yml",
         )
+        if not rollback_baseline:
+            required = (*required, "dashboard/docker-compose.stack.yml")
         missing = [rel for rel in required if not (root / rel).is_file()]
         if missing:
             raise RuntimeError("Pinned commit missing Factory Backend files: " + ", ".join(missing))

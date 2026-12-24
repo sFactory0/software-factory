@@ -24,6 +24,7 @@ class FakeRuntime:
         self.error = error
         self.checked_out = {}
         self.events = []
+        self.preflights = []
 
     def checkout(self, path, commit):
         (path / "sandboxes" / "sandbox").mkdir(parents=True)
@@ -42,8 +43,9 @@ class FakeRuntime:
     def snapshot(self, values):
         return "snapshot-id"
 
-    def preflight_backend(self, root):
+    def preflight_backend(self, root, rollback_baseline=False):
         self.events.append("preflight")
+        self.preflights.append((root.name, rollback_baseline))
 
     def stop_backend(self):
         self.events.append("stop")
@@ -101,6 +103,16 @@ def test_matching_revisions_proceed_unchanged(store):
     assert result.status == "ready"
     assert runtime.events == ["preflight", "preflight", "stop", "deploy", "verify", "vercel"]
     assert result.previous_commit == EARLIER
+
+
+def test_previous_release_is_preflighted_as_the_rollback_baseline(store):
+    _record_earlier(store, EARLIER)
+    job = _submit(store)
+    runtime = FakeRuntime(running=EARLIER)
+
+    _run(store, job, runtime)
+
+    assert runtime.preflights == [("release", False), ("previous", True)]
 
 
 def test_unchanged_earlier_backend_is_read_from_its_previous_commit(store):

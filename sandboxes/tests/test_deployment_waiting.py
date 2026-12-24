@@ -210,7 +210,7 @@ class PipelineRuntime:
     def snapshot(self, values):
         return "snap"
 
-    def preflight_backend(self, root):
+    def preflight_backend(self, root, rollback_baseline=False):
         self.events.append(("preflight",))
 
     def close_maintenance(self, owner):
