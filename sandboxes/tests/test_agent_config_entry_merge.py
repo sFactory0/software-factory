@@ -165,6 +165,63 @@ def test_an_unknown_selection_is_refused_but_a_saved_one_survives_a_raw_replace(
     assert statuses["writing_model"]["fallback"] == FALLBACK
 
 
+def _models_save(writing: list) -> dict:
+    """The payload the Orchestration models save sends: a partial save that carries only the models section."""
+    return {"models": {"builder": load_default()["models"]["builder"], "writing": writing}}
+
+
+def test_a_partial_models_save_removing_the_saved_writing_model_falls_back_with_a_notice(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    store.save_agent_config({"writing_model": {"selected": "opencode-go-deepseek", "effort": "high"}})
+    saved_before = _stored(store).sections["writing_model"]
+
+    effective, statuses = store.save_agent_config(_models_save(_without("opencode-go-deepseek")))
+
+    assert _stored(store).writing_delta.hidden == ["opencode-go-deepseek"]
+    assert statuses["writing_model"]["fallback"] == FALLBACK
+    assert effective["writing_model"] == {"selected": "antigravity-helium", "effort": "low"}
+    # The Factory Settings view carries the same notice (ADR 0235 decision 5).
+    from sandbox.writing_model._routes import _view
+
+    assert _view(store)["writing_model_fallback"] == FALLBACK
+    # The saved writing_model section is not rewritten, only the effective resolution falls back.
+    assert _stored(store).sections["writing_model"] == saved_before
+    # No runtime provider or model fallback (ADR 0115 decision 1): the compiled entry is the Built-in Default.
+    assert resolve_writing_entry(effective) == resolve_writing_entry(load_default())
+
+
+def test_a_later_partial_models_save_keeps_the_fallback_active(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    store.save_agent_config({"writing_model": {"selected": "opencode-go-deepseek", "effort": "high"}})
+    store.save_agent_config(_models_save(_without("opencode-go-deepseek")))
+
+    effective, statuses = store.save_agent_config(
+        _models_save([*_without("opencode-go-deepseek"), {**_entry("codex-luna"), "id": "custom"}])
+    )
+
+    assert statuses["writing_model"]["fallback"] == FALLBACK
+    assert effective["writing_model"]["selected"] == "antigravity-helium"
+    assert _stored(store).sections["writing_model"].content == {"selected": "opencode-go-deepseek", "effort": "high"}
+
+
+def test_a_partial_save_still_refuses_an_explicit_unknown_selection(tmp_path):
+    store = FactoryStateStore(db_path=tmp_path / "factory.db")
+    store.save_agent_config({"writing_model": {"selected": "opencode-go-deepseek", "effort": "high"}})
+
+    # A partial models save may carry the saved selection forward, but an explicit unknown selection is refused.
+    with pytest.raises(ValueError, match="writing_model.selected"):
+        store.save_agent_config({
+            **_models_save(_without("opencode-go-deepseek")),
+            "writing_model": {"selected": "retired-model"},
+        })
+    with pytest.raises(ValueError, match="writing_model.selected"):
+        store.save_agent_config({"writing_model": {"selected": "retired-model"}})
+
+    # A refused save leaves the catalog and the saved selection exactly as they were.
+    assert _stored(store).writing_delta.hidden == []
+    assert _stored(store).sections["writing_model"].content == {"selected": "opencode-go-deepseek", "effort": "high"}
+
+
 def test_a_stored_full_catalog_migrates_once_into_a_delta(tmp_path):
     store = FactoryStateStore(db_path=tmp_path / "factory.db")
     default = load_default()
