@@ -152,10 +152,26 @@ def test_a_re_import_of_a_fallen_back_export_keeps_the_saved_writing_model(store
     _save_then_remove_selection(store)
     exported = make_transfer(store).export()
 
-    make_transfer(store).apply(exported, [ORCHESTRATION])
+    result = make_transfer(store).apply(exported, [ORCHESTRATION])
 
+    # The saved selection that still names the removed entry is not a skip (ADR 0235 decision 6).
+    assert _section(result, ORCHESTRATION)["skipped"] == []
     assert store.get_saved_writing_model() == {"selected": "codex-luna", "effort": "high"}
     assert store.get_agent_config()[1]["writing_model"]["fallback"]["removed"] == "codex-luna"
+
+
+def test_an_import_naming_an_unknown_writing_model_other_than_the_saved_one_is_still_skipped(store, make_transfer):
+    _save_then_remove_selection(store)
+    exported = make_transfer(store).export()
+    exported["sections"][ORCHESTRATION]["customized"]["writing_model"] = {"selected": "unknown-model", "effort": "high"}
+
+    result = make_transfer(store).apply(exported, [ORCHESTRATION])
+
+    assert _section(result, ORCHESTRATION)["skipped"] == [
+        {"field": "Writing Model", "reason": "The selected Writing Model is not in the catalog."},
+    ]
+    assert store.get_saved_writing_model() == {"selected": "codex-luna", "effort": "high"}
+    assert store.get_agent_config()[0]["writing_model"]["selected"] == "antigravity-helium"
 
 
 def test_export_of_a_saved_writing_model_that_still_resolves_is_unchanged(store, make_transfer):

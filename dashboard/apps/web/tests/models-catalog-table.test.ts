@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { WritingCatalogTable } from "@/components/settings/writing-catalog-table";
+import { WritingReappearedNotice } from "@/components/settings/writing-reappeared-notice";
 import {
   builderSectionYaml,
   deriveWritingCatalogRows,
@@ -234,5 +235,77 @@ describe("Orchestration → Models table markup", () => {
       onReset: vi.fn(),
     }));
     expect(html).toMatch(/disabled=""[^>]*>Reset to default</);
+  });
+});
+
+describe("Orchestration → Models reappearance notice", () => {
+  const tableProps = {
+    entries: BUILT_IN,
+    builtIn: BUILT_IN,
+    selected: "codex-luna",
+    defaultSelected: DEFAULT_SELECTED,
+    entrySchema: { type: "object", properties: { id: { type: "string" } } },
+    definitions: {},
+    canReset: true,
+    onChange: vi.fn(),
+    onReset: vi.fn(),
+  };
+  const hideButtons = (html: string) => html.match(/>Hide<\/button>/g)?.length ?? 0;
+
+  it("names reappeared entries by label, above the table", () => {
+    const html = renderToStaticMarkup(createElement(WritingCatalogTable, { ...tableProps, reappeared: ["codex-luna"] }));
+
+    expect(html).toContain("Now in the Built-in Default");
+    expect(html).toContain("Codex · GPT-6 Luna");
+    expect(html.indexOf("Now in the Built-in Default")).toBeLessThan(html.indexOf('aria-label="Writing Model catalog"'));
+  });
+
+  it("falls back to the ID for a reappeared entry the table has no row for", () => {
+    const html = renderToStaticMarkup(createElement(WritingCatalogTable, { ...tableProps, reappeared: ["retired-model"] }));
+
+    expect(html).toContain("Now in the Built-in Default");
+    expect(html).toContain("retired-model");
+  });
+
+  it("shows no notice when the reappeared list is empty or absent", () => {
+    const empty = renderToStaticMarkup(createElement(WritingCatalogTable, { ...tableProps, reappeared: [] }));
+    const absent = renderToStaticMarkup(createElement(WritingCatalogTable, tableProps));
+
+    expect(empty).not.toContain("Now in the Built-in Default");
+    expect(absent).not.toContain("Now in the Built-in Default");
+    expect(hideButtons(absent)).toBe(hideButtons(empty));
+  });
+
+  it("gives each reappeared entry a Hide action through the table's own row action", () => {
+    const withoutNotice = renderToStaticMarkup(createElement(WritingCatalogTable, tableProps));
+    const withNotice = renderToStaticMarkup(createElement(WritingCatalogTable, { ...tableProps, reappeared: ["claude-haiku"] }));
+
+    // The notice adds one Hide button for the reappeared entry, on top of the row's own Hide.
+    expect(hideButtons(withNotice)).toBe(hideButtons(withoutNotice) + 1);
+  });
+
+  it("disables a reappeared Built-in Default Hide and names the reason", () => {
+    const html = renderToStaticMarkup(createElement(WritingCatalogTable, { ...tableProps, reappeared: [DEFAULT_SELECTED] }));
+
+    expect(html).toMatch(/disabled=""[^>]*title="The Built-in Default Writing Model cannot be hidden\."[^>]*>Hide<\/button>/);
+  });
+
+  it("renders one Hide per entry in the notice and words its state as the Built-in Default, never hidden", () => {
+    const html = renderToStaticMarkup(createElement(WritingReappearedNotice, {
+      entries: [
+        { id: "codex-luna", label: "Codex · GPT-6 Luna", onHide: vi.fn() },
+        { id: "claude-haiku", label: "Claude · Haiku 5.5", onHide: vi.fn() },
+      ],
+    }));
+
+    expect(hideButtons(html)).toBe(2);
+    expect(html).toContain("Now in the Built-in Default");
+    expect(html).toContain("Codex · GPT-6 Luna");
+    expect(html).toContain("Claude · Haiku 5.5");
+    expect(html).not.toMatch(/hidden/i);
+  });
+
+  it("renders no notice body when no entries are passed", () => {
+    expect(renderToStaticMarkup(createElement(WritingReappearedNotice, { entries: [] }))).toBe("");
   });
 });
