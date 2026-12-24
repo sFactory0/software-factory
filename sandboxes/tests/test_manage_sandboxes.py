@@ -1,11 +1,16 @@
 """Unit tests for Modal sandbox management script."""
 
+import io
 import json
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import TestCase, main
 from unittest.mock import MagicMock, patch
 
+import modal
+
 from sandbox.lifecycle import (
     clear_sandbox_metadata_cache,
+    probe_sandbox_by_id,
     resolve_app_name,
     resolve_sandbox_connection_info,
 )
@@ -14,6 +19,7 @@ from scripts.manage_sandboxes import (
     resolve_instance_name,
     terminate_sandboxes,
 )
+from scripts.manage_sandboxes import main as manage_main
 
 
 class TestManageSandboxes(TestCase):
@@ -240,6 +246,162 @@ class TestManageSandboxes(TestCase):
         cmd, url = resolve_sandbox_connection_info(sb)
         self.assertEqual(cmd, "modal shell sb-no-tunnels")
         self.assertIsNone(url)
+
+
+PROFILES = {
+    "alpha": {"token_id": "ak-alpha", "token_secret": "as-alpha"},
+    "beta": {"token_id": "ak-beta", "token_secret": "as-beta"},
+}
+
+
+class _FakeClient:
+    def __init__(self, token_id):
+        self.token_id = token_id
+
+
+def _not_found():
+    return modal.exception.NotFoundError("Sandbox not found")
+
+
+def _run_probe(profiles, outcomes, client_errors=None):
+    """Runs the probe with fake clients; outcomes maps a token_id to a poll() result or an exception."""
+    client_errors = client_errors or {}
+
+    def from_credentials(token_id, token_secret):
+        if token_id in client_errors:
+            raise client_errors[token_id]
+        return _FakeClient(token_id)
+
+    handles = {}
+
+    def from_id(sandbox_id, client):
+        handle = MagicMock()
+        outcome = outcomes[client.token_id]
+        if isinstance(outcome, BaseException):
+            handle.poll.side_effect = outcome
+        else:
+            handle.poll.return_value = outcome
+        handles[client.token_id] = handle
+        return handle
+
+    with patch("sandbox.lifecycle.load_profiles_config", return_value=profiles), \
+            patch("modal.Client.from_credentials", side_effect=from_credentials) as creds, \
+            patch("modal.Client.from_env") as from_env, \
+            patch("modal.Sandbox.from_id", side_effect=from_id):
+        result = probe_sandbox_by_id("sb-probe-1")
+    return result, {"handles": handles, "from_credentials": creds, "from_env": from_env}
+
+
+class TestProbeSandboxById(TestCase):
+    def test_running_in_owning_profile_is_found(self):
+        result, m = _run_probe(PROFILES, {"ak-alpha": None, "ak-beta": _not_found()})
+        self.assertEqual(result["status"], "found")
+        self.assertEqual(result["owner_profile"], "alpha")
+        self.assertEqual(result["creator"], "unresolved")
+        self.assertEqual(result["profiles"][0], {"profile": "alpha", "outcome": "running", "exit_code": None})
+        self.assertEqual(result["profiles"][1], {"profile": "beta", "outcome": "not_found"})
+        m["handles"]["ak-alpha"].terminate.assert_not_called()
+        m["handles"]["ak-beta"].terminate.assert_not_called()
+        m["from_env"].assert_not_called()
+
+    def test_exited_sandbox_reports_its_exit_code(self):
+        result, _ = _run_probe(PROFILES, {"ak-alpha": 137, "ak-beta": _not_found()})
+        self.assertEqual(result["status"], "found")
+        self.assertEqual(result["owner_profile"], "alpha")
+        self.assertEqual(result["profiles"][0], {"profile": "alpha", "outcome": "exited", "exit_code": 137})
+
+    def test_not_found_in_every_profile_is_absent(self):
+        result, _ = _run_probe(PROFILES, {"ak-alpha": _not_found(), "ak-beta": _not_found()})
+        self.assertEqual(result["status"], "absent")
+        self.assertIsNone(result["owner_profile"])
+        self.assertIsNone(result["creator"])
+
+    def test_not_found_raised_by_the_lookup_itself_is_absent(self):
+        # modal 1.6.4 performs the server lookup inside from_id, so NotFound can surface there.
+        with patch("sandbox.lifecycle.load_profiles_config", return_value=PROFILES), \
+                patch("modal.Client.from_credentials", side_effect=lambda token_id, secret: _FakeClient(token_id)), \
+                patch("modal.Sandbox.from_id", side_effect=_not_found()):
+            result = probe_sandbox_by_id("sb-probe-1")
+        self.assertEqual(result["status"], "absent")
+
+    def test_generic_error_in_one_profile_makes_result_inconclusive_not_absent(self):
+        result, _ = _run_probe(PROFILES, {"ak-alpha": _not_found(), "ak-beta": RuntimeError("auth unavailable")})
+        self.assertEqual(result["status"], "inconclusive")
+        self.assertIsNone(result["owner_profile"])
+        self.assertEqual(result["profiles"][1]["outcome"], "inconclusive")
+        self.assertIn("auth unavailable", result["profiles"][1]["error"])
+
+    def test_empty_profile_listing_is_inconclusive_and_never_uses_the_environment(self):
+        result, m = _run_probe({}, {})
+        self.assertEqual(result["status"], "inconclusive")
+        self.assertEqual(result["profiles"], [{"profile": None, "outcome": "inconclusive", "error": "no configured profiles"}])
+        m["from_credentials"].assert_not_called()
+        m["from_env"].assert_not_called()
+
+    def test_profile_without_secret_is_inconclusive_with_no_from_env_fallback(self):
+        profiles = {"alpha": {"token_id": "ak-alpha"}, "beta": PROFILES["beta"]}
+        result, m = _run_probe(profiles, {"ak-beta": _not_found()})
+        self.assertEqual(result["status"], "inconclusive")
+        self.assertEqual(
+            result["profiles"][0],
+            {"profile": "alpha", "outcome": "inconclusive", "error": "no credentials"},
+        )
+        m["from_credentials"].assert_called_once_with("ak-beta", "as-beta")
+        m["from_env"].assert_not_called()
+
+    def test_failing_profile_client_is_reported_not_dropped(self):
+        result, m = _run_probe(
+            PROFILES,
+            {"ak-beta": None},
+            client_errors={"ak-alpha": RuntimeError("bad token")},
+        )
+        self.assertEqual(result["status"], "found")
+        self.assertEqual(result["owner_profile"], "beta")
+        self.assertEqual([p["profile"] for p in result["profiles"]], ["alpha", "beta"])
+        self.assertEqual(result["profiles"][0]["outcome"], "inconclusive")
+        self.assertIn("bad token", result["profiles"][0]["error"])
+        m["from_env"].assert_not_called()
+
+    def test_failing_profile_client_without_a_hit_is_inconclusive(self):
+        result, _ = _run_probe(
+            PROFILES,
+            {"ak-beta": _not_found()},
+            client_errors={"ak-alpha": RuntimeError("bad token")},
+        )
+        self.assertEqual(result["status"], "inconclusive")
+        self.assertEqual(result["profiles"][0]["outcome"], "inconclusive")
+
+
+class TestCheckFlag(TestCase):
+    def test_check_prints_json_and_never_lists_sandboxes(self):
+        report = {"id": "sb-probe-1", "status": "absent", "owner_profile": None, "creator": None, "profiles": []}
+        out = io.StringIO()
+        with patch("sys.argv", ["manage_sandboxes.py", "--check", "sb-probe-1"]), \
+                patch("scripts.manage_sandboxes.probe_sandbox_by_id", return_value=report) as probe, \
+                patch("scripts.manage_sandboxes.get_sandboxes") as listing, \
+                redirect_stdout(out):
+            code = manage_main()
+        self.assertEqual(code, 0)
+        probe.assert_called_once_with("sb-probe-1")
+        listing.assert_not_called()
+        self.assertEqual(json.loads(out.getvalue())["status"], "absent")
+
+    def test_inconclusive_check_exits_2(self):
+        report = {"id": "sb-probe-1", "status": "inconclusive", "owner_profile": None, "creator": None, "profiles": []}
+        with patch("sys.argv", ["manage_sandboxes.py", "--check", "sb-probe-1"]), \
+                patch("scripts.manage_sandboxes.probe_sandbox_by_id", return_value=report), \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(manage_main(), 2)
+
+    def test_check_rejects_terminate_and_keep(self):
+        with patch("sys.argv", ["manage_sandboxes.py", "--check", "sb-1", "--terminate", "sb-1"]), \
+                patch("scripts.manage_sandboxes.probe_sandbox_by_id") as probe, \
+                redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as ctx:
+                manage_main()
+        self.assertEqual(ctx.exception.code, 2)
+        probe.assert_not_called()
+
 
 if __name__ == "__main__":
     main()

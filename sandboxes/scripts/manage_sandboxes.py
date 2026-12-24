@@ -20,6 +20,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from sandbox.lifecycle import (
     get_sandboxes,
+    probe_sandbox_by_id,
     resolve_instance_name,
     terminate_sandbox,
     terminate_sandboxes,
@@ -27,6 +28,7 @@ from sandbox.lifecycle import (
 
 __all__ = [
     "get_sandboxes",
+    "probe_sandbox_by_id",
     "resolve_instance_name",
     "terminate_sandbox",
     "terminate_sandboxes",
@@ -54,8 +56,21 @@ def main() -> int:
         help="Simulate the action without actually terminating any sandboxes",
     )
     parser.add_argument("--json", action="store_true", help="Output results in JSON format")
+    parser.add_argument(
+        "--check",
+        metavar="SANDBOX_ID",
+        help="Read-only per-ID check of one sandbox across configured profiles; prints JSON "
+        "(exit 0 when found or absent, 2 when inconclusive)",
+    )
 
     args = parser.parse_args()
+
+    if args.check:
+        if args.terminate or args.keep:
+            parser.error("--check is read-only and cannot be combined with --terminate or --keep")
+        result = probe_sandbox_by_id(args.check)
+        print(json.dumps(result, indent=2))
+        return 2 if result["status"] == "inconclusive" else 0
 
     sandboxes = get_sandboxes(app_name=args.app, all_apps=args.all_apps, profile=args.profile)
     running_sandboxes = [s for s in sandboxes if s["running"]]

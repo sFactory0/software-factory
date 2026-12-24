@@ -15,7 +15,7 @@ from typing import Any
 
 import modal
 
-from sandbox.profiles import get_active_profile_name, get_all_clients, get_client_for_profile
+from sandbox.profiles import get_active_profile_name, get_all_clients, get_client_for_profile, load_profiles_config
 
 logger = logging.getLogger(__name__)
 
@@ -409,6 +409,38 @@ def lookup_sandbox(
 
     error_msg = str(last_error) if last_error else "Sandbox not found in any profile"
     return None, None, error_msg
+
+
+def probe_sandbox_by_id(sandbox_id: str) -> dict[str, Any]:
+    """Read-only per-ID probe: asks each configured profile, with only its own credentials, about one sandbox.
+
+    Never uses Client.from_env(), lists sandboxes or terminates. An empty listing is never absence.
+    """
+    outcomes: list[dict[str, Any]] = []
+    for name, creds in load_profiles_config().items():
+        if not (creds.get("token_id") and creds.get("token_secret")):
+            outcomes.append({"profile": name, "outcome": "inconclusive", "error": "no credentials"})
+            continue
+        try:
+            client = modal.Client.from_credentials(creds["token_id"], creds["token_secret"])
+            code = modal.Sandbox.from_id(sandbox_id, client=client).poll()
+            outcomes.append({"profile": name, "outcome": "running" if code is None else "exited", "exit_code": code})
+        except modal.exception.NotFoundError:
+            outcomes.append({"profile": name, "outcome": "not_found"})
+        except Exception as exc:
+            outcomes.append({"profile": name, "outcome": "inconclusive", "error": str(exc)})
+    if not outcomes:
+        outcomes.append({"profile": None, "outcome": "inconclusive", "error": "no configured profiles"})
+    hit = next((o for o in outcomes if o["outcome"] in ("running", "exited")), None)
+    absent = all(o["outcome"] == "not_found" for o in outcomes)
+    status = "found" if hit else "absent" if absent else "inconclusive"
+    return {
+        "id": sandbox_id,
+        "status": status,
+        "owner_profile": hit["profile"] if hit else None,
+        "creator": "unresolved" if hit else None,
+        "profiles": outcomes,
+    }
 
 
 def terminate_sandbox(sandbox_id: str, profile: str | None = None) -> dict[str, Any]:

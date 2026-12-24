@@ -1050,3 +1050,21 @@ modal-sandbox infra caddy restore --profile staging --prune --bootstrap
 | `--profile` | Host Ingress Proxy configuration profile folder under `caddy/` (defaults to `CADDY_STORE_PROFILE` / `default`). |
 | `--bootstrap` | With `restore`, provision `/opt/caddy` before restoring. |
 | `--prune` | With `restore`, remove extra configuration files while retaining the main Caddyfile. |
+
+---
+
+## Sandbox check by ID
+
+```bash
+python sandboxes/scripts/manage_sandboxes.py --check <sandbox-id>
+```
+
+`--check` looks up one named sandbox in every configured Modal Profile and prints JSON. It is read-only and never terminates a sandbox ([ADR 0238](../adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). It ignores `--profile`, `--app` and `--all-apps`, because it asks every profile. Each profile is asked with only its own credentials through `Sandbox.from_id(...).poll()`; a profile without credentials never falls back to the environment client.
+
+| `status` | Meaning |
+| :--- | :--- |
+| `found` | At least one profile returns the sandbox. `owner_profile` names the profile, `creator` is `unresolved`, and each profile entry reports `running` (with `exit_code` `null`) or `exited` (with `exit_code`). |
+| `absent` | Every configured profile reports the ID as not found. |
+| `inconclusive` | Anything else: a profile without credentials, a failing client or request, or no configured profile. An empty container listing is never absence. |
+
+The exit status is `0` for `found` or `absent` and `2` for `inconclusive`. `--check` cannot be combined with `--terminate` or `--keep`.
