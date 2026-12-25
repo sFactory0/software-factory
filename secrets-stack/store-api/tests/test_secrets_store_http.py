@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import time
 
 from fastapi.testclient import TestClient
 
@@ -141,6 +142,7 @@ def test_rotation_through_the_api_keeps_every_value_readable(client, operator_he
         headers=operator_headers,
     )
     fresh = client.post("/api/keys/pending", headers=operator_headers).json()
+    assert client.get("/api/backup", headers=operator_headers).status_code == 200
 
     rotated = client.post("/api/keys/rotate", json={"recipient": fresh["recipient"]}, headers=operator_headers)
 
@@ -150,6 +152,62 @@ def test_rotation_through_the_api_keeps_every_value_readable(client, operator_he
     assert reveal.json()["value"] == "before-rotation"
     reused = client.post("/api/keys/rotate", json={"recipient": fresh["recipient"]}, headers=operator_headers)
     assert reused.status_code == 409, "a confirmed key is consumed by one rotation"
+
+
+def test_rotation_through_the_api_without_a_backup_is_refused(client, operator_headers) -> None:
+    _activate_key(client, operator_headers)
+    fresh = client.post("/api/keys/pending", headers=operator_headers).json()
+
+    refused = client.post("/api/keys/rotate", json={"recipient": fresh["recipient"]}, headers=operator_headers)
+
+    assert refused.status_code == 409
+    assert "backup" in refused.json()["detail"]
+
+
+def test_variables_are_set_and_removed_in_place_without_showing_others(client, operator_headers) -> None:
+    _activate_key(client, operator_headers)
+    url = f"{REPO_PATH}/records/env/default.env"
+    client.put(url, json={"content": "# keep me\nTOKEN=old\nREGION=eu\n"}, headers=operator_headers)
+    variables = f"{REPO_PATH}/env/default.env/variables"
+
+    set_once = client.put(f"{variables}/TOKEN", json={"value": "new value", "expected_revision": 1}, headers=operator_headers)
+    assert set_once.json() == {"revision": 2}
+    reveal = client.post(f"{REPO_PATH}/env/default.env/reveal", json={"name": "TOKEN"}, headers=operator_headers)
+    assert reveal.json()["value"] == "new value"
+
+    removed = client.delete(f"{variables}/REGION?expected_revision=2", headers=operator_headers)
+    assert removed.json() == {"revision": 3}
+    names = client.get(f"{REPO_PATH}/records", headers=operator_headers).json()["records"][0]["variables"]
+    assert names == ["TOKEN"]
+    assert client.delete(f"{variables}/REGION?expected_revision=3", headers=operator_headers).status_code == 404
+
+
+def test_variable_edit_with_a_stale_revision_is_refused(client, operator_headers) -> None:
+    _activate_key(client, operator_headers)
+    client.put(f"{REPO_PATH}/records/env/default.env", json={"content": "A=1\n"}, headers=operator_headers)
+
+    stale = client.put(
+        f"{REPO_PATH}/env/default.env/variables/A", json={"value": "2", "expected_revision": 9}, headers=operator_headers
+    )
+
+    assert stale.status_code == 409 and stale.json()["current_revision"] == 1
+
+
+def test_backup_grant_downloads_without_the_login_and_only_for_its_path(client, operator_headers, settings) -> None:
+    _activate_key(client, operator_headers)
+    client.put(f"{REPO_PATH}/records/env/default.env", json={"content": "A=1\n"}, headers=operator_headers)
+    grant = client.post("/api/backup-grant", headers=operator_headers).json()["grant"]
+
+    downloaded = client.get(f"/api/backup?grant={grant}")
+    assert downloaded.status_code == 200 and "A=1" in downloaded.text
+    assert client.get("/api/backup?grant=forged.token").status_code == 401
+    assert client.get("/api/backup").status_code == 401
+
+    from secrets_store_api import _grants
+    expired = _grants.mint(settings.grant_secret, method="GET", path="/api/backup", now=0)
+    assert client.get(f"/api/backup?grant={expired}").status_code == 401
+    other_path = _grants.mint(settings.grant_secret, method="GET", path="/api/changes", now=time.time())
+    assert client.get(f"/api/backup?grant={other_path}").status_code == 401
 
 
 def test_backup_is_plain_text_and_not_cached(client, operator_headers) -> None:

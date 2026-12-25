@@ -9,6 +9,7 @@ operator copied recovers it.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 import threading
 import time
 from typing import Callable
@@ -20,6 +21,7 @@ from secrets_store_api._keyring import KeyRing
 from secrets_store_api._store import SecretsStore, append_change
 
 PENDING_TTL_SECONDS = 30 * 60
+BACKUP_WINDOW_SECONDS = 30 * 60
 
 
 class PendingKeyError(RuntimeError):
@@ -28,6 +30,10 @@ class PendingKeyError(RuntimeError):
 
 class KeyAlreadyActive(RuntimeError):
     """Activation is for the first key only; rotation replaces an active key."""
+
+
+class BackupRequired(RuntimeError):
+    """Rotation needs a backup taken within the last 30 minutes, so an interrupted rotation loses nothing."""
 
 
 class RotationFailed(RuntimeError):
@@ -88,6 +94,9 @@ def rotate(store: SecretsStore, keyring: KeyRing, identity: x25519.Identity, *, 
     new_recipient = _crypto.recipient_of(identity)
     with keyring.lock:
         old_identity = keyring.identity
+        last_backup = store.last_backup_at()
+        if last_backup is None or (datetime.now(UTC) - last_backup).total_seconds() > BACKUP_WINDOW_SECONDS:
+            raise BackupRequired("Download a backup in the last 30 minutes before rotating the key.")
         with store.database.transaction() as conn:
             rows = conn.execute(
                 "SELECT repository, kind, path, ciphertext FROM records ORDER BY repository, kind, path"

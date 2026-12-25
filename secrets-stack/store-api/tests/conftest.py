@@ -18,6 +18,7 @@ from secrets_store_api._store import SecretsStore
 OPERATOR_USER = "admin"
 OPERATOR_PASSWORD = "operator-password-for-tests"
 BUNDLE_TOKEN = "bundle-token-for-tests"
+GRANT_SECRET = b"grant-secret-for-tests"
 REPO = "acme/app"
 
 
@@ -29,6 +30,7 @@ def settings(tmp_path: Path) -> Settings:
         operator_username=OPERATOR_USER,
         operator_password=OPERATOR_PASSWORD,
         bundle_token=BUNDLE_TOKEN,
+        grant_secret=GRANT_SECRET,
     )
 
 

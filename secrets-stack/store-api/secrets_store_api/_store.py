@@ -131,6 +131,7 @@ class SecretsStore:
         expected_revision: int | None,
         actor: str,
         action: str = "update",
+        detail: str = "",
     ) -> int:
         """Store the plaintext encrypted to the recipient; `expected_revision` None means create only."""
         record_kind(kind)
@@ -165,7 +166,7 @@ class SecretsStore:
                 name=name,
                 action=action,
                 actor=actor,
-                detail=f"revision {revision}",
+                detail=f"revision {revision}" + (f"; {detail}" if detail else ""),
             )
         return revision
 
@@ -193,6 +194,13 @@ class SecretsStore:
             append_change(
                 conn, repository=repository, kind=kind, name=name, action=action, actor=actor, detail=detail
             )
+
+    def last_backup_at(self) -> datetime | None:
+        with self.database.read() as conn:
+            row = conn.execute(
+                "SELECT at FROM change_log WHERE action = 'backup' ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        return None if row is None else datetime.fromisoformat(row[0])
 
     def changes(self, limit: int) -> list[ChangeEntry]:
         with self.database.read() as conn:
