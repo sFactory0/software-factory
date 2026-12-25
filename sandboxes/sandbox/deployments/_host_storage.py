@@ -6,19 +6,13 @@ import re
 import shlex
 from typing import Iterable, Mapping
 
+from sandbox.stack_images import (
+    COMPONENTS_BY_NAME, FACTORY_CLEANUP_ENV_VARS, FACTORY_CLEANUP_PACKAGES,
+)
+
 from ._ghcr import build_stack_images
 
 MIN_FREE_BYTES = 8 * 1024**3
-
-# Images published by the dashboard stack's ``images.yml`` job. Other stacks (Resources Dashboard,
-# Deployment Backend, T3 host) keep their own tags and are deliberately outside this cleanup.
-FACTORY_STACK_PACKAGES = (
-    "factory-backend",
-    "dashboard-web",
-)
-STACK_IMAGE_ENV_VARS = (
-    "FACTORY_BACKEND_IMAGE",
-)
 
 _OUTPUT_RE = re.compile(r"^(?P<key>REMOVED|FREE_BYTES)=(?P<value>\d+)$", re.MULTILINE)
 
@@ -37,7 +31,7 @@ def keep_image_refs(
 
     if target_refs is None:
         target = build_stack_images("dashboard", commit, env=env)
-        refs = {clean(target[key]) for key in STACK_IMAGE_ENV_VARS if key in target}
+        refs = {clean(target[key]) for key in FACTORY_CLEANUP_ENV_VARS if key in target}
     else:
         refs = {clean(ref) for ref in target_refs if clean(ref)}
     for source in sources:
@@ -45,7 +39,7 @@ def keep_image_refs(
             continue
         refs.update(
             clean(source[key])
-            for key in STACK_IMAGE_ENV_VARS
+            for key in FACTORY_CLEANUP_ENV_VARS
             if source.get(key, "").strip()
         )
     return sorted(refs)
@@ -59,7 +53,7 @@ def factory_image_cleanup_script(keep_refs: Iterable[str]) -> str:
     ``local`` tags are always kept because they name the fallback and locally built stacks.
     """
     keep = " ".join(sorted({ref.strip() for ref in keep_refs if ref and ref.strip()}))
-    patterns = "|".join(f"ghcr.io/*/software-factory-{package}:*" for package in FACTORY_STACK_PACKAGES)
+    patterns = "|".join(f"ghcr.io/*/{COMPONENTS_BY_NAME[name].package}:*" for name in FACTORY_CLEANUP_PACKAGES)
     return f"""#!/bin/sh
 set -u
 keep={shlex.quote(keep)}

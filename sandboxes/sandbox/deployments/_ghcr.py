@@ -16,28 +16,17 @@ from ._workflow import (
     dispatch_workflow as _dispatch_workflow,
     wait_for_workflow_run as _wait_for_workflow_run,
 )
+from sandbox.stack_images import COMPONENTS_BY_NAME, GHCR_STACKS
 
 DEFAULT_GHCR_OWNER = "YoungMahesh"
 DEFAULT_GHCR_REPO = "software-factory"
 IMAGES_WORKFLOW_FILE = "images.yml"
 
+# stack -> (environment variable, image name) pairs, derived from the stack image table.
 _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
-    "dashboard": (
-        ("FACTORY_BACKEND_IMAGE", "factory-backend"),
-        ("T3_HOST_IMAGE", "t3-host"),
-    ),
-    "resource-plane": (
-        ("RESOURCES_WEB_IMAGE", "resources-web"),
-    ),
-    "deployment-backend": (
-        ("DEPLOYMENT_BACKEND_API_IMAGE", "deployment-backend-api"),
-        ("DEPLOYMENT_BACKEND_WORKER_IMAGE", "deployment-backend-worker"),
-    ),
+    stack: tuple((COMPONENTS_BY_NAME[name].env_var, name) for name in names)
+    for stack, names in GHCR_STACKS.items()
 }
-_STACK_IMAGE_VARS["factory"] = (
-    *_STACK_IMAGE_VARS["dashboard"],
-    *_STACK_IMAGE_VARS["deployment-backend"],
-)
 
 _MANIFEST_ACCEPT = ", ".join(
     (

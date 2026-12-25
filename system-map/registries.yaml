@@ -12,6 +12,16 @@ entries:
     terms: ["Official Release Channel", "Consumer Deployment Mode"]
     related: ["official-release-channel", "official-release-workflow", "reg-generated-blocks"]
 
+  - id: reg-stack-images
+    name: Stack image table
+    kind: factory-registry
+    summary: "The stdlib-only table of the Factory's stack images: each component's package, environment variable, build directory, Dockerfile and target, fingerprint inputs, GHCR stack membership, the Official Release set, core stacks, the images.yml job matrix and the Factory Host cleanup lists; read by the release channel, publisher, GHCR resolver and artifact planner."
+    code: ["sandboxes/sandbox/stack_images.py"]
+    docs: ["docs/guides/deployment-backend.md"]
+    adrs: ["0148", "0207", "0215", "0218", "0221", "0225", "0226"]
+    terms: ["Official Release Channel", "Core Factory Stack"]
+    related: ["reg-official-release-manifest", "reg-image-manifest", "reg-generated-blocks"]
+
   - id: reg-host-configuration
     name: Host Configuration registry
     kind: factory-registry

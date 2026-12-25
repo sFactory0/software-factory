@@ -5,16 +5,9 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from ._models import DeploymentPlan, OfficialReleaseManifest
+from sandbox.stack_images import ENVIRONMENT_COMPONENTS, IMAGE_ENV_VARS
 
-IMAGE_ENV_VARS: dict[str, str] = {
-    "factory-backend": "FACTORY_BACKEND_IMAGE",
-    "t3-host": "T3_HOST_IMAGE",
-    "deployment-backend-api": "DEPLOYMENT_BACKEND_API_IMAGE",
-    "deployment-backend-worker": "DEPLOYMENT_BACKEND_WORKER_IMAGE",
-    "resources-web": "RESOURCES_WEB_IMAGE",
-}
-ENVIRONMENT_COMPONENTS = ("environment-default", "environment-modal")
+from ._models import DeploymentPlan, OfficialReleaseManifest
 
 
 def _digest_hash(parts: list[str]) -> str:

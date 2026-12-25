@@ -50,12 +50,9 @@ IMAGE_MANIFEST_ACCEPT = ", ".join(
     )
 )
 
-from ._plan import ENVIRONMENT_COMPONENTS, IMAGE_ENV_VARS
-REQUIRED_RELEASE_IMAGES = tuple(IMAGE_ENV_VARS) + ENVIRONMENT_COMPONENTS
-CORE_FACTORY_IMAGES = (
-    "factory-backend", "environment-default", "environment-modal",
-)
-CORE_DEPLOYMENT_IMAGES = ("deployment-backend-api", "deployment-backend-worker")
+from sandbox.stack_images import ENVIRONMENT_COMPONENTS, OFFICIAL_RELEASE_IMAGES
+
+REQUIRED_RELEASE_IMAGES = OFFICIAL_RELEASE_IMAGES
 
 _VERSION_CORE = re.compile(r"^v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:[-+](.*))?$")
 _MAX_MANIFEST_BYTES = 2 * 1024 * 1024
