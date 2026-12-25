@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import sys
 from typing import Callable
@@ -82,7 +83,10 @@ def deploy_dashboard(
             cf_dns_token=resolved_cf,
             dashboard=True,
             dashboard_upstream=upstream,
-            host_api_route=render_host_api_route(host_api_origin),
+            host_api_route=render_host_api_route(
+                host_api_origin,
+                secrets_store_upstream=os.environ.get("SECRETS_STORE_UPSTREAM") or None,
+            ),
             dotenv=env_map,
             env_file_path=root / ".env",
             source_dir=root / "resource-plane" / "caddy",

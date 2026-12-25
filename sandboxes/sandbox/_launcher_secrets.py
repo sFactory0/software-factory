@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 import modal
 
-from sandbox import host_ssh
+from sandbox import host_ssh, secrets_store
+from sandbox.secrets_store import store_recipient
 from sandbox.config import is_file_accessible
 
 if TYPE_CHECKING:
@@ -231,7 +232,7 @@ def provider_launch_env(
         allowed.update(_FACTORY_REPOSITORY_ONLY_KEYS)
     # Derived before the scope filter below removes the private key from project sandboxes (ADR 0208 decision 2).
     on_host = host_config and os.environ.get("FACTORY_BACKEND_LOCAL") == "1"
-    recipient = _age_recipient(_configuration_age_key(raw, on_host=on_host))
+    recipient = store_recipient() if secrets_store.enabled() else _age_recipient(_configuration_age_key(raw, on_host=on_host))
     filtered = {k: v for k, v in raw.items() if k in allowed}
     for key in REGISTRY.keys:
         if key.launch_env and not launch_scope_allows(

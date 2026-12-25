@@ -29,10 +29,15 @@ from sandbox.factory_db import FactoryDatabase
 
 def sops_decryptor(legacy_keys: Sequence[str]):
     """Opens a Project Store file with the factory's SOPS helper, trying each legacy key in turn."""
+    from sandbox.env_map import is_encrypted_sops_payload
     from sandbox.env_store import decrypt_sops_payload
 
     def decrypt(name: str, ciphertext: bytes) -> bytes | None:
         text = ciphertext.decode("utf-8", errors="replace")
+        if name == "env.map" and not is_encrypted_sops_payload(text):
+            # The destination manifest is plain text by design (ADR 0182); it is kept as written. No other file
+            # passes through unopened.
+            return ciphertext
         for key in legacy_keys:
             try:
                 return decrypt_sops_payload(text, age_private_key=key, target_filename=name).encode("utf-8")

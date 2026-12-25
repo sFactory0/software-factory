@@ -88,6 +88,20 @@ The Factory Test User is one local-only sign-in identity that `run-project` sign
 
 The identity is revocable at any time. Turning its Enabled switch off makes the read route answer `{"enabled": false}`, and `run-project` skips sign-in on its next run. Removing the saved password has the same effect, because the route then answers 409. To revoke one sandbox's access, `DELETE /api/sandbox-credentials/{credential_id}` revokes that credential immediately, and the sandbox loses the action.
 
+### Core Secrets Stack
+
+These variables belong to the Core Secrets Stack ([ADR 0241](../adr/0241-core-secrets-stack-and-secrets-store.md)). This table is maintained by hand. A value is never a sandbox variable, except the write flag.
+
+| Credential | Purpose | Lives in | Who may hold it |
+| :--- | :--- | :--- | :--- |
+| `WEB_UI_USERNAME`, `WEB_UI_PASSWORD` | The operator login for the Secrets Dashboard and the Secrets Store API. The same values as the Factory Dashboard. | Vercel Production target for the Secrets Dashboard; the Store API's environment file on the Factory Host. | The Factory Host and the Secrets Dashboard's Vercel production target only. Never a sandbox. |
+| `SECRETS_API_ORIGIN`, `SECRETS_API_PUBLIC_ORIGIN` | Where the Secrets Dashboard reaches the Store API, and the origin the browser downloads a backup from. Not secret. | Vercel Production target. | The Secrets Dashboard only. |
+| `SECRETS_STORE_URL`, `SECRETS_STORE_TOKEN` | The Factory Backend's bearer token and address for the Store API. The token never reaches a sandbox. | The Factory Backend's environment on the Factory Host; the Store API's environment file. | The Factory Host only. |
+| `SECRETS_STORE_ENABLED` | The cutover flag: the Factory Host reads and writes env records in the Secrets Store. Not a secret. | The Factory Host's environment. | The Factory Host only. |
+| `SECRETS_STORE_WRITES` | Tells a sandbox's CLI to send env files as plain text over the Factory channel. Set by the launcher; not a secret. | A sandbox's environment, set by the launch when the Store is enabled. | Every sandbox launched after the cutover. |
+| `SECRETS_KEY_FILE` | The age private key, mode 0600, outside the Store's database. | The Factory Host's key file. | The Secrets Store API only. Never a sandbox, never Vercel. |
+| `SECRETS_GRANT_SECRET` | Signs the five-minute backup grants. | The Store API's environment file on the Factory Host. | The Secrets Store API only. |
+
 ## Where a credential may be used
 
 Never copy a Factory Host credential into a project's sandbox, repository or deployed runtime. `modal-sandbox projects verify` may run on the Factory Host or from a factory-repository Development Sandbox through the Factory Host; project sandboxes remain refused. Staged and Live deploys run only on the Factory Host or from a factory-repository Development Sandbox through the Factory Host ([ADR 0220](../adr/0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)).
