@@ -77,10 +77,14 @@ def _patched_modal(list_side_effect=_sandbox_list, client_errors=None):
             raise RuntimeError(client_errors[token_id])
         return _FakeClient(token_id)
 
+    # The unscoped (all-Apps) listing enumerates the Environment's live Apps first; one App stands in for them all.
+    environment = MagicMock()
+    environment.apps.list.return_value = [MagicMock(app_id="ap-1")]
     return [
         patch("sandbox.profiles.load_profiles_config", return_value=PROFILES),
         patch("sandbox.lifecycle.load_profiles_config", return_value=PROFILES),
         patch("modal.Client.from_credentials", side_effect=from_credentials),
+        patch("modal.Environment.from_context", return_value=environment),
         patch("modal.Sandbox.list", side_effect=list_side_effect),
     ]
 
