@@ -102,7 +102,7 @@ Never extend the deadline or budget within a run. When either is exhausted, reco
 6. **Decide.** When every item passes, go to step 8. When any item fails, record the failing evidence, classify the failure, and go to step 7.
 
 7. **Recover or repair.**
-   - **Release regression with an accepted target:** run `modal-sandbox deployment rollback dashboard <candidate-deploy-id>`, then repeat checklist item 1 on the restored deployment. A refused or failed rollback stops the run with recovery required.
+   - **Release regression with an accepted target:** run `modal-sandbox deployment rollback dashboard <candidate-deploy-id>`, then repeat checklist item 1 on the restored deployment. A refused or failed rollback stops the run with recovery required. After a verified restore, diagnose and repair as for a software defect ([ADR 0233](../../../docs/adr/0233-core-factory-stack-acceptance-drives-redeployment-and-rollback.md) decision 7).
    - **Software defect:** hand settled checklist repairs to [`implement-work`](../implement-work/SKILL.md) under the shared [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs).
      - Only PREPARE runs in isolated writing-subagent worktrees; the coordinator owns independent review and gated sequential merges.
      - Preserve this run's authorization, repair-pass limits, deadline, request budget, and attempt count; return new decisions or blockers to the caller.

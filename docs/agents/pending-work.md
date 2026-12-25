@@ -54,7 +54,7 @@ Each procedure has one owner; callers supply scope and authority rather than cop
 | Skill | Responsibility | Handoff |
 | --- | --- | --- |
 | [align-design](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/align-design/SKILL.md) | Discuss and confirm the design; obtain the next-action choice | Pass the confirmed design to `create-issue` or `implement-work` |
-| [create-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-pending-work/SKILL.md) | Select blocked work, classify, resolve decisions, record answers, and update readiness | Use `create-issue` for required new decision issues or ordinary PR-origin routine-choice records; update existing records in place |
+| [create-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/create-pending-work/SKILL.md) | Select work items, classify, resolve decisions, record answers, and update readiness | Use `create-issue` for required new decision issues or ordinary PR-origin routine-choice records; update existing records in place |
 | [complete-pending-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-pending-work/SKILL.md) | Select ready work, coordinate delivery, move pending live checks into a Live Verification Issue, and maintain final records | Use `implement-work` for delivery and bounded repairs; use `create-issue` for bug, decision and Live Verification Issues |
 | [complete-live-verification](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/complete-live-verification/SKILL.md) | Deploy, run pending live checks, and record results | Follow `deploy-core-factory-stack` for the rollout; use `create-issue` for bug and decision issues |
 | [implement-work](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/implement-work/SKILL.md) | Implement or repair, check, review, and merge assigned settled work | Use `pr` and follow `save-changes`; return evidence and remaining work to the caller |
@@ -342,8 +342,7 @@ A triage report with settled work, recorded answers, agent resolutions, or non-d
 
 **How to ask:**
 
-- Use [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) for question formatting, the answerable frontier, and interpretation of replies.
-- Operator questions follow the channel and format of [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md).
+- Use [detailed-questions](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/detailed-questions/SKILL.md) for question channel and formatting, the answerable frontier, and interpretation of replies.
 
 **What to ask:**
 
@@ -426,7 +425,7 @@ The labels and live check rules come from [`triage-labels.md`](triage-labels.md)
 - Direct design delivery uses the same state and live check meanings without selecting backlog work or modifying unrelated records.
 - `create-pending-work` labels each selected work item, and changes only the labels of the direct origin of a block it answers or resolves, even outside the selection. It flips a work item to `ready-for-agent` and removes `blocked` and `needs-decision` when nothing remains that blocks an agent (no unanswered operator decision, unresolved conflict or external prerequisite); otherwise it keeps or applies `blocked` with its cause labels.
 - `complete-pending-work` labels what it creates and handles.
-    - It opens PRs and bug issues as `ready-for-agent`, and a Live Verification Issue with the state its tasks give.
+    - It opens PRs and bug issues as `ready-for-agent` (a bug issue is `blocked` when something external prevents progress), and a Live Verification Issue with the state its tasks give.
     - It flips a handled item to `blocked` with a cause label when it finds an operator decision or external prerequisite, and a decision issue and each open origin of a new pending block carry `blocked` and `needs-decision`.
     - Independently safe settled slices of that item still proceed.
     - It never relabels outside the selection, except for items in a [conflict](#conflict-check).

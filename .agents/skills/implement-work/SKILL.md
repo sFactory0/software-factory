@@ -34,7 +34,8 @@ flowchart TD
     E -->|"Next PR"| E
     E -->|"Run's final merge"| F["Final feedback"]
     F --> G["Return the result to the caller"]
-    D --> G
+    D -->|"Something merged"| F
+    D -->|"Nothing merged"| G
 ```
 
 ## Establish the caller context

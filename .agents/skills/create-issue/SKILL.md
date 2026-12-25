@@ -85,7 +85,7 @@ Only Complete Pending Work requests these. Use the marker and task records of [L
 - Create with exactly one of `ready-for-agent` or `blocked`.
 - Add `needs-decision` for pending operator decisions, and `only-live-verification` only on a Live Verification Issue.
 - A pending post-merge live check does not block; missing access or another external prerequisite does.
-- Record each live check's check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
+- For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
 - Never infer completion from labels or a merge.
 - Create a missing canonical label (`gh label create`) before publishing.
 
