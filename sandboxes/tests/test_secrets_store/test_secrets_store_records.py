@@ -160,3 +160,35 @@ def test_a_sandbox_gets_the_plain_text_write_flag_only_when_the_store_is_enabled
     assert env_store.sandbox_env_flags() == {}
     monkeypatch.setenv("SECRETS_STORE_ENABLED", "1")
     assert env_store.sandbox_env_flags() == {"SECRETS_STORE_WRITES": "1"}
+
+
+def test_retiring_deletes_a_row_only_when_the_store_holds_it(monkeypatch) -> None:
+    monkeypatch.setenv("GH_ORG_NAME", "acme")
+    _use(monkeypatch, FakeStore(identity=None, records=[{"kind": "env", "name": "default.env", "revision": 1}]))
+    deleted: list[tuple[str, str]] = []
+
+    result = _records.retire_env_records(
+        ["env/app/default.env"],
+        store_read=lambda path: type("Stored", (), {"sha": "abc"})(),
+        store_delete=lambda path, sha, message: deleted.append((path, sha)),
+    )
+
+    assert result == {"retired": 1}
+    assert deleted == [("env/app/default.env", "abc")]
+
+
+def test_retiring_refuses_everything_when_one_row_has_no_store_record(monkeypatch) -> None:
+    monkeypatch.setenv("GH_ORG_NAME", "acme")
+    _use(monkeypatch, FakeStore(identity=None, records=[{"kind": "env", "name": "default.env", "revision": 1}]))
+    deleted: list[tuple[str, str]] = []
+
+    with pytest.raises(_records.RecordError) as refused:
+        _records.retire_env_records(
+            ["env/app/default.env", "env/app/web.env"],
+            store_read=lambda path: type("Stored", (), {"sha": "abc"})(),
+            store_delete=lambda path, sha, message: deleted.append((path, sha)),
+        )
+
+    assert refused.value.status == 409
+    assert "env/app/web.env" in refused.value.detail
+    assert deleted == []

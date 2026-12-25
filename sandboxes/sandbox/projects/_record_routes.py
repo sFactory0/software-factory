@@ -295,6 +295,25 @@ def delete_record(request: Request, path: str, payload: RecordDeletePayload) -> 
         raise _error(exc) from None
 
 
+@router.post("/api/project-records/retire-env")
+def retire_env_records(request: Request) -> dict:
+    """Operator only: deletes the Project Store's env rows after the Secrets Store holds each one (ADR 0241)."""
+    if sandbox_scope(request) is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the operator retires environment records.")
+    if not secrets_store.enabled():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The Secrets Store is not enabled.")
+    store = _store()
+    paths = [
+        entry["path"]
+        for entry in store.list_tree()
+        if entry.get("type") == "blob" and str(entry.get("path", "")).startswith("env/")
+    ]
+    try:
+        return secrets_store_records.retire_env_records(paths, store_read=store.read, store_delete=store.delete)
+    except secrets_store_records.RecordError as exc:
+        raise _store_error(exc) from None
+
+
 @router.post("/api/project-records/import")
 def import_records(request: Request) -> dict:
     _operator_only(request)
