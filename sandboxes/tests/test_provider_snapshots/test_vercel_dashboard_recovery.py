@@ -136,3 +136,75 @@ def test_a_failed_partial_release_preserves_the_unchanged_dashboard_record(tmp_p
     assert refreshed["data"]["complete"] is True
     assert refreshed["data"]["deployments"]["dashboard"]["health_commit"] == OTHER
     assert refreshed["data"]["deployments"]["deployer"]["health_commit"] == COMMIT
+
+
+def test_clear_absent_recovers_an_uncertain_attempt_when_vercel_lists_no_deployment(tmp_path):
+    failure = VercelError("No source archive was uploaded; the release stopped before Vercel.", status=409)
+    harness = Harness(tmp_path, states=READY, source_errors={PROJECTS["deployer"]: failure})
+    with pytest.raises(VercelError):
+        harness.service.deploy(COMMIT)
+    assert harness.service.status()["data"]["submission_attempts"]["deployer"]["state"] == "uncertain"
+
+    marker = {"deployer": "d" * 64}
+    recovered = harness.service.deploy(COMMIT, clear_absent=True, input_fingerprints=marker)
+
+    assert harness.source.calls == [
+        (COMMIT, PROJECTS["dashboard"]), (COMMIT, PROJECTS["deployer"]), (COMMIT, PROJECTS["deployer"]),
+    ]
+    assert recovered["data"]["submission_attempts"] == {}
+    assert recovered["data"]["input_fingerprints"]["deployer"] == marker["deployer"]
+    assert set(recovered["data"]["deployments"]) == {"dashboard", "deployer"}
+
+
+def test_clear_absent_adopts_a_matching_vercel_deployment_instead_of_resubmitting(tmp_path):
+    harness = Harness(tmp_path, states=READY)
+    harness.api.rows[PROJECTS["deployer"]] = [{
+        "uid": "dpl-adopted-deployer", "url": "adopted-deployer.vercel.app", "readyState": "READY",
+        "meta": {"factoryCommit": COMMIT},
+    }]
+    harness.api.states["dpl-adopted-deployer"] = {
+        "id": "dpl-adopted-deployer", "url": "adopted-deployer.vercel.app", "readyState": "READY",
+    }
+    harness.snapshots.save_success(DATASET, SCOPE, {
+        "commit": COMMIT,
+        "deployments": {},
+        "deployment_commits": {},
+        "complete": False,
+        "submitted_at": "2026-12-25T00:00:00+00:00",
+        "target_kinds": ["deployer"],
+        "submission_attempts": {
+            "deployer": {"commit": COMMIT, "project_id": PROJECTS["deployer"], "state": "uncertain", "error": "timeout"},
+        },
+    }, "2026-12-25T00:00:00+00:00")
+
+    saved = harness.service.deploy(COMMIT, kinds=["deployer"], clear_absent=True)
+
+    assert harness.source.calls == []
+    assert saved["data"]["deployments"]["deployer"]["id"] == "dpl-adopted-deployer"
+    assert saved["data"]["submission_attempts"] == {}
+
+
+def test_clear_absent_still_refuses_when_vercel_lists_a_deployment_for_the_earlier_attempt(tmp_path):
+    harness = Harness(tmp_path, states=READY)
+    harness.api.rows[PROJECTS["deployer"]] = [{
+        "uid": "dpl-earlier", "url": "earlier.vercel.app", "readyState": "READY",
+        "meta": {"factoryCommit": OTHER},
+    }]
+    harness.snapshots.save_success(DATASET, SCOPE, {
+        "commit": OTHER,
+        "deployments": {},
+        "deployment_commits": {},
+        "complete": False,
+        "submitted_at": "2026-12-25T00:00:00+00:00",
+        "target_kinds": ["deployer"],
+        "submission_attempts": {
+            "deployer": {"commit": OTHER, "project_id": PROJECTS["deployer"], "state": "uncertain", "error": "timeout"},
+        },
+    }, "2026-12-25T00:00:00+00:00")
+
+    with pytest.raises(VercelError) as blocked:
+        harness.service.deploy(COMMIT, clear_absent=True)
+
+    assert blocked.value.status == 409
+    assert "explicit recovery" in str(blocked.value)
+    assert harness.source.calls == []
