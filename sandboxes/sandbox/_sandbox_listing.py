@@ -1,8 +1,8 @@
-"""Lists Modal Sandboxes through App-scoped calls, which keep finished Sandboxes.
+"""Lists Modal Sandboxes through App-scoped calls, which exclude stopped Sandboxes.
 
-The environment-wide ``Sandbox.list()`` is deprecated (2026-08-10) and drops finished Sandboxes. An App-scoped call
-returns every kind, so an unscoped listing enumerates the live Apps of an Environment and asks for each App's
-Sandboxes. An App that Modal reports as stopped is not enumerated.
+The environment-wide ``Sandbox.list()`` is deprecated (2026-08-10) and sets ``include_finished=False``, so it drops
+stopped Sandboxes too. An unscoped listing enumerates the live Apps of an Environment and asks each App for its
+Sandboxes. An App that Modal reports as stopped is not enumerated, so its Sandboxes are not listed either.
 """
 
 from __future__ import annotations
