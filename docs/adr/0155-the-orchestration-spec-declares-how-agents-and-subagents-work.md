@@ -110,4 +110,4 @@ Orchestration → Models shows the Writing Model catalog as one table of delta r
 3. **Reset to default** clears every Writing Model delta: all overrides, custom entries and hides. The backend resets the `models` record as one unit, so the same reset also clears a customized Builder catalog, and its confirmation names both.
 4. The table saves through the section's **Save section** action. The full catalog reaches the backend, and the backend converts it into the delta. The Builder catalog keeps its section-level drift notice (ADR 0235 decision 1), and that notice compares Builder entries only.
 
-The reappearance notice that ADR 0235 decision 4 calls for is not part of this amendment; it remains an open slice of #411.
+The reappearance notice of ADR 0235 decision 4 was delivered by #806 and #815.
