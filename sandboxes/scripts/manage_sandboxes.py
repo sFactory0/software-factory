@@ -21,6 +21,7 @@ if str(_REPO_ROOT) not in sys.path:
 from sandbox.lifecycle import (
     get_sandboxes,
     probe_sandbox_by_id,
+    profile_scope,
     resolve_instance_name,
     terminate_sandbox,
     terminate_sandboxes,
@@ -63,11 +64,30 @@ def _scope_note(
     return scope, warnings
 
 
+def _refuse_unresolved(unresolved: list[str], scope: str, warnings: list[str], as_json: bool) -> int:
+    """Refuses a --terminate or --keep request that names a sandbox the listing does not return. Terminates nothing."""
+    message = (
+        f"Not terminated: no listed sandbox matches {', '.join(unresolved)}. Nothing was terminated. "
+        "Use --check <sandbox-id> for a read-only per-ID check across profiles, or widen the listing with "
+        "--profile all or --all-apps."
+    )
+    if as_json:
+        print(json.dumps({"action": "unresolved", "unresolved": unresolved, "message": message}, indent=2))
+    else:
+        print(message, file=sys.stderr)
+        print("\n".join((scope, *warnings)), file=sys.stderr)
+    return 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="List, inspect, and terminate Modal sandboxes by ID or instance name across profiles."
     )
-    parser.add_argument("--profile", default=None, help="Modal workspace profile (default: all)")
+    parser.add_argument(
+        "--profile",
+        default=None,
+        help="Modal workspace profile (default: the active profile; 'all' lists every configured profile)",
+    )
     parser.add_argument("--app", default="software-factory", help="Modal App name (default: software-factory)")
     parser.add_argument("--all-apps", action="store_true", help="Scan environment-wide without scoping to an App")
     parser.add_argument("--list", action="store_true", help="List all active sandboxes")
@@ -91,6 +111,12 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+
+    # Conflicting actions are refused before anything is listed or terminated, rather than one silently winning.
+    if args.list and (args.terminate or args.keep):
+        parser.error("--list cannot be combined with --terminate or --keep; nothing was terminated")
+    if args.terminate and args.keep:
+        parser.error("--terminate cannot be combined with --keep; nothing was terminated")
 
     if args.check:
         if args.terminate or args.keep:
@@ -130,15 +156,32 @@ def main() -> int:
         if args.json:
             print(json.dumps(sandboxes, indent=2))
         else:
-            profile_label = f" [Profile: {args.profile}]" if args.profile else " [All Profiles]"
+            queried, unqueried = profile_scope(args.profile)
+            profile_label = f" [Profile: {args.profile}]" if args.profile else f" [Active Profile: {queried}]"
             print(f"Active Sandboxes{profile_label} ({len(running_sandboxes)} running / {len(sandboxes)} total):")
-            print("\n".join((scope, *warnings)))
+            notes = []
+            if args.profile is None and unqueried is None:
+                notes.append(
+                    "Profiles: the configured profile list could not be read, so other profiles may not be queried. "
+                    "Pass --profile all to list every profile."
+                )
+            elif args.profile is None and unqueried:
+                notes.append(
+                    f"Profiles: active profile '{queried}' only; not queried: {', '.join(unqueried)}. "
+                    "Pass --profile all to list every profile."
+                )
+            print("\n".join((*notes, scope, *warnings)))
             for sb in sandboxes:
                 status = "RUNNING" if sb["running"] else f"STOPPED (exit {sb['exit_code']})"
                 name_str = f" [{sb['name']}]" if sb.get("name") else ""
                 prof_str = f" ({sb['profile']})" if sb.get("profile") else ""
                 print(f"  {sb['id']}{name_str}{prof_str}: {status}")
         return 0
+
+    listed = {s["id"] for s in sandboxes} | {s["name"] for s in sandboxes if s["name"]}
+    unresolved = [t for t in dict.fromkeys([*(args.terminate or []), *(args.keep or [])]) if t not in listed]
+    if unresolved:
+        return _refuse_unresolved(unresolved, scope, warnings, args.json)
 
     to_terminate: list[dict[str, Any]] = []
     to_keep: list[dict[str, Any]] = []
@@ -195,7 +238,11 @@ def main() -> int:
             print(f"  {sb['id']}{name_label}")
         print("\n".join((scope, *warnings)))
 
-    return 0
+    # A failed termination is reported by name and fails the command; the result list above keeps every status.
+    failed = [res for res in results if res["status"] == "error"]
+    for res in failed:
+        print(f"Termination failed for {res['id']}: {res.get('error', 'unknown error')}", file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

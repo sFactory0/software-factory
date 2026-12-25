@@ -15,6 +15,8 @@ from sandbox.config_store import (
     ConfigStoreError,
     ConfigStoreHTTPError,
 )
+from sandbox import secrets_store
+from sandbox.secrets_store import _records as secrets_store_records
 from sandbox.env_store import (
     fetch_vault_env_bundle,
     fetch_vault_git_identity,
@@ -96,6 +98,8 @@ def _operator_only(request: Request) -> None:
 
 
 def _error(exc: Exception) -> HTTPException:
+    if isinstance(exc, secrets_store_records.RecordError):
+        return HTTPException(status_code=exc.status, detail=exc.detail)
     if isinstance(exc, ConfigStoreHTTPError):
         return HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Project record changed."
@@ -186,7 +190,7 @@ def read_project_bundle(request: Request, repository: str | None = Query(default
     """
     own = _own_repository(request, repository)
     host_key = resolve_age_key()
-    if host_key is None:
+    if host_key is None and not secrets_store.enabled():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The Factory Host holds no configuration-store age key.",
@@ -243,7 +247,7 @@ def write_record(request: Request, path: str, payload: RecordWritePayload) -> di
         )
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
         raise _error(exc) from None
-    return {"path": stored.path, "sha": stored.sha, "size": stored.size}
+    return {"path": stored.path, "sha": stored.sha, "size": len(content)}
 
 
 @router.delete(
@@ -254,6 +258,27 @@ def delete_record(request: Request, path: str, payload: RecordDeletePayload) -> 
     try:
         _store().delete(path, payload.expected_sha, "Delete Project record")
     except Exception as exc:  # noqa: BLE001 - map every store failure to one API error
+        raise _error(exc) from None
+
+
+@router.post("/api/project-records/retire-env")
+def retire_env_records(request: Request) -> dict:
+    """Operator only: deletes the Project Store's env rows after the Secrets Store holds each one (ADR 0241)."""
+    if sandbox_scope(request) is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the operator retires environment records.")
+    if not secrets_store.enabled():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The Secrets Store is not enabled.")
+    store = _store()
+    paths = [
+        entry["path"]
+        for entry in store.list_tree()
+        if entry.get("type") == "blob" and str(entry.get("path", "")).startswith("env/")
+    ]
+    try:
+        return secrets_store_records.retire_env_records(
+            paths, store_read=store.read_legacy, store_delete=store.delete_legacy
+        )
+    except secrets_store_records.RecordError as exc:
         raise _error(exc) from None
 
 

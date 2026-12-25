@@ -18,6 +18,7 @@ export const SUBSYSTEMS = Object.freeze({
   "dashboard-deployer": "Deployment Dashboard tests, types and production build",
   "resource-plane": "Resource Plane console tests",
   "app-template": "App Template packages and integration suite (Docker and pnpm 12 required)",
+  "secrets-stack": "Core Secrets Stack: Secrets Store API tests, and the Secrets Dashboard tests, types and production build",
 });
 
 /**
@@ -36,6 +37,7 @@ export const SUBSYSTEM_ROOTS = Object.freeze({
   "dashboard-deployer": ["dashboard-deployer/"],
   "resource-plane": ["resource-plane/"],
   "app-template": ["app-template/"],
+  "secrets-stack": ["secrets-stack/"],
 });
 
 /** Changes that can alter every check. A change to one of them selects every on-demand check (the complete check is the wider net). */
@@ -166,6 +168,7 @@ export const PREREQUISITES = Object.freeze({
   "dashboard-dependencies": "Factory Dashboard dependencies (`pnpm install` at the repository root)",
   "dashboard-deployer-dependencies": "Deployment Dashboard dependencies (`pnpm install` at the repository root)",
   "resource-plane-dependencies": "Resource Plane dependencies (`pnpm install` at the repository root)",
+  "secrets-dashboard-dependencies": "Secrets Dashboard dependencies (`pnpm install` at the repository root)",
 });
 
 /**
@@ -395,10 +398,10 @@ export function developerChecks(repoRoot) {
       id: "docs:agent-skills",
       subsystem: "docs",
       tier: "regular",
-      label: "Agent skill Markdown frontmatter and relative links",
+      label: "Agent skill frontmatter, invocation settings and links, including the shipped skill bundles",
       requires: ["node"],
       steps: [{cwd: repoRoot, argv: [process.execPath, at("scripts", "checks", "agent-skills.mjs"), repoRoot]}],
-      paths: [".agents/skills/"],
+      paths: [".agents/skills/", "sandboxes/shared/skills/", "app-template/skills.json", "app-template/skills-starter/", "docs/agents/"],
     },
     {
       id: "dashboard:test",
@@ -459,6 +462,46 @@ export function developerChecks(repoRoot) {
       requires: ["pnpm", "dashboard-deployer-dependencies"],
       steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "dashboard-deployer", "build"]}],
       paths: ["dashboard-deployer/"],
+    },
+    {
+      id: "secrets-dashboard:test",
+      subsystem: "secrets-stack",
+      tier: "regular",
+      group: "secrets-stack",
+      label: "Secrets Dashboard tests (Basic login, route handlers and page rendering)",
+      requires: ["pnpm", "secrets-dashboard-dependencies"],
+      steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "secrets-stack/dashboard", "test"]}],
+      paths: ["secrets-stack/dashboard/"],
+    },
+    {
+      id: "secrets-dashboard:typecheck",
+      subsystem: "secrets-stack",
+      tier: "regular",
+      group: "secrets-stack",
+      label: "Secrets Dashboard typecheck",
+      requires: ["pnpm", "secrets-dashboard-dependencies"],
+      steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "secrets-stack/dashboard", "typecheck"]}],
+      paths: ["secrets-stack/dashboard/"],
+    },
+    {
+      id: "secrets-dashboard:build",
+      subsystem: "secrets-stack",
+      tier: "ondemand",
+      group: "secrets-stack",
+      label: "Secrets Dashboard production build",
+      requires: ["pnpm", "secrets-dashboard-dependencies"],
+      steps: [{cwd: repoRoot, argv: ["pnpm", "--dir", "secrets-stack/dashboard", "build"]}],
+      paths: ["secrets-stack/dashboard/"],
+    },
+    {
+      id: "secrets-store-api:test",
+      subsystem: "secrets-stack",
+      tier: "regular",
+      group: "secrets-stack",
+      label: "Secrets Store API tests (SQLite, age keys and the real HTTP routes)",
+      requires: ["python-venv"],
+      steps: [{cwd: repoRoot, argv: [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "secrets-stack/store-api/tests"]}],
+      paths: ["secrets-stack/store-api/"],
     },
     {
       id: "resource-plane:test",

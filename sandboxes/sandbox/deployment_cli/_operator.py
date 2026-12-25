@@ -17,10 +17,36 @@ from sandbox.deployments import _handoff
 from sandbox.factory_reservations import ReservationLedger
 
 
+STATUS_RECENT_JOBS = 5
+
+
+def _status_report(control: dict, records, *, full: bool) -> dict:
+    """The control block and the most recent jobs; ``full`` keeps every job with its log lines (``status --all``)."""
+    jobs = [record.model_dump() for record in records]
+    recovery = [job for job in jobs if job.get("recovery_required")]
+    if full:
+        return {"control": control, "jobs": jobs, "recovery_required": recovery}
+    return {
+        "control": control,
+        "jobs_total": len(jobs),
+        "jobs": [_without_log(job) for job in jobs[-STATUS_RECENT_JOBS:]],
+        "recovery_required": [_without_log(job) for job in recovery],
+        "full_history": "modal-sandbox deployment status --all",
+    }
+
+
+def _without_log(job: dict) -> dict:
+    """A job record without its log lines; ``log_lines`` keeps the count so a reader knows there is more."""
+    summary = {key: value for key, value in job.items() if key != "logs"}
+    summary["log_lines"] = len(job.get("logs") or [])
+    return summary
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="deployment-backend-operator")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("status")
+    status = commands.add_parser("status")
+    status.add_argument("--all", action="store_true", help="Print every job with its log lines, not the summary")
     commands.add_parser("pause")
     commands.add_parser("resume")
     refresh = commands.add_parser("refresh-config")
@@ -54,9 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     store, snapshots = DeploymentStore(), SnapshotStore()
     if args.command == "status":
-        jobs = [j.model_dump() for j in store.list_jobs()]
-        print(json.dumps({"control": store.control_status(), "jobs": jobs,
-                          "recovery_required": [job for job in jobs if job.get("recovery_required")]}, sort_keys=True))
+        print(json.dumps(_status_report(store.control_status(), store.list_jobs(), full=args.all), sort_keys=True))
     elif args.command == "pause":
         store.set_enabled(False)
         store.set_submissions(False)

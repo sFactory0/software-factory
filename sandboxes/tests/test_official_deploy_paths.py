@@ -22,7 +22,7 @@ KEY = "-----BEGIN TEST KEY-----\nabc\n-----END TEST KEY-----"
 def _manifest() -> OfficialReleaseManifest:
     images = {}
     for component in (
-        "factory-backend", "t3-host", "dashboard-web", "deployer-web",
+        "factory-backend", "t3-host",
         "deployment-backend-api", "deployment-backend-worker", "resources-web",
     ):
         repo = "ghcr.io/youngmahesh/software-factory-" + (

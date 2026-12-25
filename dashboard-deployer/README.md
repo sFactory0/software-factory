@@ -63,7 +63,7 @@ Use `DEPLOYMENT_BACKEND_URL=http://deployment-backend-api:8000` in production co
 pnpm --dir dashboard-deployer dev
 ```
 
-The container image installs from `dashboard-deployer/pnpm-lock.yaml` with `--frozen-lockfile`. After changing this package's dependencies, refresh that lockfile with `pnpm --dir dashboard-deployer install --lockfile-only`.
+Installs use `dashboard-deployer/pnpm-lock.yaml` with `--frozen-lockfile`. After changing this package's dependencies, refresh that lockfile with `pnpm --dir dashboard-deployer install --lockfile-only`.
 
 Run tests, typechecks, lint, and production build:
 
@@ -78,4 +78,4 @@ pnpm --dir dashboard-deployer build
 
 The Deployment Dashboard is hosted on Vercel at `https://deploy.<APPS_BASE_DOMAIN>`. The Factory Host web fallback at `/opt/dashboard-deployer` and the `modal-sandbox infra deployer` command are retired; the command is refused with guidance. Release and verify the Vercel project through the **Deploy Core Deployment Stack** action in **Factory Settings → Deployment** of the Factory Dashboard, or manually with `modal-sandbox infra dashboards --deploy --commit <sha>` and `--refresh`.
 
-Bootstrap Deployment Backend first and configure its origin. See [deployment operations](../docs/guides/deployment-backend.md) for configuration snapshots, independent service upgrades, and interrupted-job recovery. The `deployer-web` image remains in the 9-image Official Release manifest/CI list, and its publication/placement stays a separate future decision. See [Vercel dashboard releases](../docs/guides/vercel-dashboards.md) for how the dashboards are released to Vercel and which Vercel limits and quotas apply (verified 2026-12-13).
+Bootstrap Deployment Backend first and configure its origin. See [deployment operations](../docs/guides/deployment-backend.md) for configuration snapshots, independent service upgrades, and interrupted-job recovery. The `deployer-web` image is retired: it is neither built nor listed in the 7-image Official Release manifest (ADR 0200, ADR 0215, ADR 0221), and the Deployment Dashboard releases to Vercel from source. See [Vercel dashboard releases](../docs/guides/vercel-dashboards.md) for how the dashboards are released to Vercel and which Vercel limits and quotas apply (verified 2026-12-13).

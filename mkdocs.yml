@@ -298,6 +298,9 @@ nav:
     - '0238: Agents Never Terminate Sandboxes They Did Not Create': adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md
     - '0239: Retire Builder and Model Fallback From the Core Factory Stack': adr/0239-retire-builder-and-model-fallback-from-the-core-factory-stack.md
     - '0240: Gemini Helium Replaces Hydrogen as the Antigravity Default': adr/0240-gemini-helium-replaces-hydrogen-as-the-antigravity-default.md
+    - '0241: The Core Secrets Stack and the Secrets Store': adr/0241-core-secrets-stack-and-secrets-store.md
+    - '0242: Live Verification Is a Separate Operator-Invoked Skill': adr/0242-complete-live-verification-deploys-and-verifies.md
+    - '0243: Each Agent-Skill Rule Has One Owner, and Skill Checks Are Mechanical': adr/0243-one-owner-per-agent-skill-rule-and-mechanical-skill-checks.md
 - Agent Guidelines:
   - Domain Documentation: agents/domain.md
   - External Downloads: agents/downloads.md

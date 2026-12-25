@@ -1,0 +1,122 @@
+"""Command line for the claim helper. Skills call the helper through this entry point only."""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Callable
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from .claims import claim_named, walk
+from .github import GhClient
+from .locks import DEFAULT_LOCK_DIR, LOCK_FILES, run_with_merge_lock
+from .model import SELECTIONS, THREAD_ID, ClaimError, UsageError, parse_number_list
+from .releases import release_named, release_own
+
+
+def thread_status(thread_id: str, base_dir: str) -> str | None:
+    """The T3 status of a thread, or None when it cannot be read. Only an explicit `all` release asks."""
+    try:
+        proc = subprocess.run(
+            ["t3", "thread", "show", thread_id, "--base-dir", base_dir, "--json"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        return json.loads(proc.stdout)["thread"]["status"] if proc.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        return None
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="pending_work_claims", description="Claim and release pending-work items.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    walk_parser = commands.add_parser("walk", help="claim free work items")
+    walk_parser.add_argument("--repo", required=True)
+    walk_parser.add_argument("--select", required=True, choices=SELECTIONS)
+    walk_parser.add_argument("--count", type=int, help="newest items to claim (default 1)")
+    walk_parser.add_argument("--dry-run", action="store_true", help="report what would be claimed; write nothing")
+    for name, help_text in (("claim", "claim named items"), ("release-own", "release this thread's claims")):
+        named_parser = commands.add_parser(name, help=help_text)
+        named_parser.add_argument("--repo", required=True)
+        named_parser.add_argument("--issues", default="", help="comma-separated issue numbers")
+        named_parser.add_argument("--prs", default="", help="comma-separated pull request numbers")
+    release_parser = commands.add_parser("release-named", help="explicit user release: all, or issues:/prs: lists")
+    release_parser.add_argument("--repo", required=True)
+    release_parser.add_argument("request", nargs="+", help="`all` or `issues:<n,...> prs:<n,...>`")
+    merge_parser = commands.add_parser("with-merge-lock", help="run a command while holding the merge lock")
+    merge_parser.add_argument("command_args", nargs=argparse.REMAINDER)
+    return parser
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    environ: dict[str, str] | None = None,
+    gh_factory: Callable[[str], GhClient] = GhClient,
+    status_of: Callable[[str], str | None] | None = None,
+    lock_dir: Path | None = None,
+) -> int:
+    """Run one command. Exit 0 on success, 1 on a failure or a held lock, 2 on a usage error or refusal."""
+    args = build_parser().parse_args(argv)
+    env = dict(os.environ if environ is None else environ)
+    locks = lock_dir or DEFAULT_LOCK_DIR
+    try:
+        if args.command == "with-merge-lock":
+            command = [part for part in args.command_args if part != "--"]
+            if not command:
+                raise UsageError("with-merge-lock needs a command after --")
+            return run_with_merge_lock(command, lock_dir=locks)
+        thread_id = env.get("T3CODE_THREAD_ID", "")
+        if not THREAD_ID.fullmatch(thread_id):
+            raise UsageError("refused: T3CODE_THREAD_ID is missing or malformed; run this inside a T3 Code thread")
+        gh = gh_factory(args.repo)
+        claimed_at = datetime.now(timezone.utc)
+        lock_path = locks / LOCK_FILES["claim"]
+        if args.command == "walk":
+            result = walk(
+                gh,
+                thread_id=thread_id,
+                select=args.select,
+                count=args.count,
+                claimed_at=claimed_at,
+                lock_path=lock_path,
+                dry_run=args.dry_run,
+            )
+            print(json.dumps(result, indent=2))
+            return 1 if result["failed"] else 0
+        if args.command == "release-named":
+            lines = release_named(
+                gh,
+                request=" ".join(args.request),
+                lock_path=lock_path,
+                status_of=status_of or _status_reader(env),
+            )
+        else:
+            issues = parse_number_list(args.issues)
+            prs = parse_number_list(args.prs)
+            if args.command == "claim":
+                lines = claim_named(
+                    gh, thread_id=thread_id, issues=issues, prs=prs, claimed_at=claimed_at, lock_path=lock_path
+                )
+            else:
+                lines = release_own(gh, thread_id=thread_id, issues=issues, prs=prs, lock_path=lock_path)
+        for line in lines:
+            print(line)
+        return 1 if any(line.startswith("failed") for line in lines) else 0
+    except UsageError as error:
+        print(error, file=sys.stderr)
+        return 2
+    except ClaimError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+def _status_reader(env: dict[str, str]) -> Callable[[str], str | None]:
+    base_dir = env.get("T3CODE_HOME") or str(Path.home() / ".t3")
+    return lambda thread_id: thread_status(thread_id, base_dir)

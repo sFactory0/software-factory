@@ -31,7 +31,7 @@ _Avoid_: Hosted Sandbox Control Plane, Hosted Modal Control Plane, Factory Dashb
 The backend for deploying the Core Factory Stack, Resources Dashboard, Factory Docs, and Preview Factory, with deployment progress and outcomes retained independently of the services it deploys. It is part of the Core Deployment Stack.
 
 **Core Factory Stack**:
-The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, Factory Docs, Preview Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
+The deployable set of core services and artifacts that make a Factory Dashboard work: the Factory Backend, the Vercel Factory Dashboard release, both Development Sandbox Environment Image variants, and the Host Ingress Proxy route configuration for the apex CLI/API paths and the `api.` origin. The **Deploy Core Factory Stack** button deploys it from one pinned `main` commit. It excludes Deployment Backend, Deployment Dashboard, the Resource Plane and Resources Dashboard, the Core Secrets Stack, Factory Docs, Preview Factory, the Factory Host T3 server, and fresh-host commissioning (Docker and SSH setup, the host key pin, Deployment Backend bootstrap, Caddy wildcard TLS and DNS, and root `.env`). The Factory Host dashboard web fallback is retired.
 _Avoid_: Factory stack (unqualified), production stack
 
 **Core Factory Stack Acceptance Checklist**:
@@ -43,11 +43,11 @@ The most recent Core Factory Stack deployment whose Core Factory Stack Acceptanc
 _Avoid_: known-good deployment, rollback target
 
 **Core Deployment Stack**:
-The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and Preview Factory workers, with its SQLite state and snapshots preserved), the Vercel Deployment Dashboard release, the deployment images (`deployment-backend-api`, `deployment-backend-worker`, and `deployer-web`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit; the Factory Host dashboard web fallback is retired.
+The deployment machinery the Factory uses to deploy the Core Factory Stack and other targets: the Deployment Backend (its API and its dashboard, docs, resources, and Preview Factory workers, with its SQLite state and snapshots preserved), the Vercel Deployment Dashboard release, the deployment images (`deployment-backend-api` and `deployment-backend-worker`), and the Host Ingress Proxy route configuration for `deploy.` and `/deployment-api`. The **Deploy Core Deployment Stack** button in the Factory Dashboard's **Factory Settings → Deployment** section deploys it from one pinned `main` commit; the Factory Host dashboard web fallback is retired.
 _Avoid_: Core Deployment Control, Deployment Control Stack, Deployer Stack
 
 **Official Release Channel**:
-The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 9 required public images by `sha256` digest: seven GHCR stack images and both Docker Hub environment variants. The 9-image manifest and CI list retain `dashboard-web` for the Installed Local Factory only (#765), and `deployer-web` publication remains a separate future decision. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
+The maintainer-published Software Factory release stream. `.github/workflows/official-release.yml` (manual dispatch, ADR 0179) publishes an immutable version tag, a checksummed source archive, and an `official-release.json` manifest that pins all 7 required public images by `sha256` digest: five GHCR stack images (`factory-backend`, `t3-host`, `resources-web`, `deployment-backend-api`, `deployment-backend-worker`) and both Docker Hub environment variants. CI still publishes `dashboard-web` for the Installed Local Factory only, outside the manifest, and `deployer-web` is retired. Consumers resolve and verify a release anonymously and never need a GitHub credential, personal access token, organization name, GHCR login, or GitHub App for deployment (ADR 0218, ADR 0221).
 _Avoid_: latest build, release branch, self-built release
 
 **Consumer Deployment Mode**:
@@ -188,7 +188,7 @@ A repository registered through Project Adoption, or created by the App Scaffold
 _Avoid_: Unqualified project
 
 **Project Store**:
-The Factory Host's private record of each Factory Project's registration, Project Feature Manifest, Comparison Reports, and project environments, kept in `factory.db`. Encrypted environment files stay age ciphertext there; `env.map` stays a plaintext manifest.
+The Factory Host's private record of each Factory Project's registration, Project Feature Manifest and Comparison Reports, kept in `factory.db`. Repository environments moved to the Secrets Store (ADR 0241) and are not held here.
 _Avoid_: Project cache, project database, config store
 
 **Project Adoption Workflow**:
@@ -281,7 +281,7 @@ _Avoid_: Local Factory (the Factory Dashboard and Factory Backend on an operator
 The connection details for a Factory Project's Resource Plane resources, consumed only by its Staging Environment. They are not delivered to Development Sandboxes unless an operator explicitly pulls them, and a Local Environment never uses them.
 
 **Staging Key**:
-The age key that encrypts and decrypts a Factory Project's `staging.env`. Only the Factory Host and sandboxes launched for the factory's own repository hold it; every other sandbox holds just the age key for `default.env`, so it cannot read Staging Credentials even from the Project Store (ADR 0154).
+Retired by ADR 0241, which encrypts `staging.env` under the Secrets Store key. Until the cutover, it is the age key that encrypts and decrypts a Factory Project's `staging.env`, held only by the Factory Host and factory-repository sandboxes (ADR 0154).
 
 **Resource Provisioning**:
 Creating the Resource Plane resources a Factory Project needs and recording their Staging Credentials, the only way those credentials are recorded. It happens only for resources the operator has approved.
@@ -305,8 +305,11 @@ A tracked provisioning attempt to create or relaunch a Builder Workspace. Reconn
 **Live Verification Task**:
 One independently verifiable requirement that must be checked against a live environment before work is accepted. An issue may contain several tasks, and several issues may share one task.
 
+**Live Verification Issue**:
+A GitHub issue labeled `only-live-verification` that holds Live Verification Tasks for merged code. Complete Pending Work creates it; Complete Live Verification, which only the operator invokes, runs its tasks and closes it once all pass.
+
 **Pending Work Verification Batch**:
-The Live Verification Tasks that one Complete Pending Work live-verification phase selects, including retests of bug fixes. Complete Pending Work runs its eligible tasks after each checklist-triggered Core Factory Stack deployment, dependent tasks wait for their passing prerequisites, and no batch failure authorizes another deployment.
+The Live Verification Tasks that one Complete Live Verification run selects, including retests of bug fixes. The run executes its eligible tasks against the deployed revision, dependent tasks wait for their passing prerequisites, and no batch failure authorizes another deployment.
 _Avoid_: pending verification list
 
 **Developer Check**:
@@ -622,6 +625,33 @@ The account-wide compute usage and credits for the Docker account behind the Fac
 _Avoid_: Docker workspace usage, Docker Cloud Workspace
 
 ### Configuration and secrets
+**Core Secrets Stack**:
+The stack that stores repository secrets, prompts and scripts: the Secrets Dashboard on Vercel, the Secrets Store API on the Factory Host and the Secrets Store. It is outside the Core Factory Stack (ADR 0241).
+_Avoid_: Secrets Backend, secrets app, env store
+
+**Secrets Dashboard**:
+The single Next.js app on Vercel that shows and edits a Core Secrets Stack's repositories, reveals one value at a time, downloads the backup and rotates the age key (ADR 0241).
+_Avoid_: Secrets Backend, secrets console
+
+**Secrets Store**:
+The Core Secrets Stack's own SQLite file on the Factory Host, holding each repository's env files, mapped files, `env.map`, prompts and scripts as age ciphertext (ADR 0241).
+_Avoid_: Project Store, secrets database, vault
+
+**Secrets Store API**:
+The host-side service that owns the Secrets Store and the private key file. It performs encryption, reveal, rotation and backup for the Secrets Dashboard, and serves launch bundles to the Factory Backend. It has no UI (ADR 0241).
+_Avoid_: Secrets Backend
+
+**Repository Prompt**:
+A text prompt stored for one repository and injected into the instruction files of that repository's sandboxes, never into the repository's own `AGENTS.md` (ADR 0241).
+_Avoid_: Agent instructions, system prompt
+
+**Repository Script**:
+A script stored for one repository and placed on the PATH of that repository's sandbox terminals (ADR 0241).
+
+**Age Key Rotation**:
+The operation that decrypts every Secrets Store record with the active key, encrypts it under a newly confirmed key, verifies every record and then replaces the key file (ADR 0241).
+_Avoid_: Key reset
+
 
 **Bootstrap Configuration**:
 The deployment-time configuration (the root `.env` file): the dashboard login, App Base Domain, the Factory Host's SSH access, and deployment tokens. It holds no credential the running Factory Backend uses, and a Local Factory needs none. The Factory Host connection saved in the Dashboard becomes authoritative after activation; `.env` remains the first-install and explicit-recovery input.

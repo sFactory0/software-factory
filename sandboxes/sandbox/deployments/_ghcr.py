@@ -24,11 +24,7 @@ IMAGES_WORKFLOW_FILE = "images.yml"
 _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
     "dashboard": (
         ("FACTORY_BACKEND_IMAGE", "factory-backend"),
-        ("DASHBOARD_WEB_IMAGE", "dashboard-web"),
         ("T3_HOST_IMAGE", "t3-host"),
-    ),
-    "deployer": (
-        ("DEPLOYER_WEB_IMAGE", "deployer-web"),
     ),
     "resource-plane": (
         ("RESOURCES_WEB_IMAGE", "resources-web"),
@@ -41,7 +37,6 @@ _STACK_IMAGE_VARS: dict[str, tuple[tuple[str, str], ...]] = {
 _STACK_IMAGE_VARS["factory"] = (
     *_STACK_IMAGE_VARS["dashboard"],
     *_STACK_IMAGE_VARS["deployment-backend"],
-    *_STACK_IMAGE_VARS["deployer"],
 )
 
 _MANIFEST_ACCEPT = ", ".join(
@@ -73,7 +68,7 @@ def resolve_ghcr_coordinates(
 
 
 def build_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
+    stack: Literal["dashboard", "resource-plane", "deployment-backend", "factory"],
     commit: str,
     *,
     env: Mapping[str, str] | None = None,
@@ -163,7 +158,7 @@ def check_ghcr_manifest_exists(
 
 
 def ensure_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
+    stack: Literal["dashboard", "resource-plane", "deployment-backend", "factory"],
     commit: str,
     *,
     gh_token: str | None = None,
@@ -355,7 +350,7 @@ def ghcr_registry_env(
 
 
 def resolve_or_build_stack_images(
-    stack: Literal["dashboard", "deployer", "resource-plane", "deployment-backend", "factory"],
+    stack: Literal["dashboard", "resource-plane", "deployment-backend", "factory"],
     target_sha: str | None,
     *,
     env: Mapping[str, str] | None = None,

@@ -9,10 +9,17 @@ import {validateAgentSkills} from "./agent-skills.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
+// The other inputs the check reads, empty, so a case states only the files it is about.
+const BASE_FILES = {
+  "app-template/skills.json": JSON.stringify({skills: [], factorySkills: [], agentDocs: []}),
+  "app-template/skills-starter/AGENTS.md": "# Agents\n",
+  "sandboxes/shared/skills/contract.json": "{}\n",
+};
+
 function withRepo(files, run) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-skills-"));
   try {
-    for (const [file, text] of Object.entries(files)) {
+    for (const [file, text] of Object.entries({...BASE_FILES, ...files})) {
       const absolute = path.join(root, file);
       fs.mkdirSync(path.dirname(absolute), {recursive: true});
       fs.writeFileSync(absolute, text);
@@ -27,6 +34,7 @@ test("valid skill frontmatter and relative links pass, including block descripti
   withRepo(
     {
       ".agents/skills/example/SKILL.md": "---\nname: example\ndescription: >\n  A valid example.\ndisable-model-invocation: true\n---\n\nSee [guide](guide.md) and [outside](../other/SKILL.md#part).\n",
+      ".agents/skills/example/agents/openai.yaml": "policy:\n  allow_implicit_invocation: false\n",
       ".agents/skills/example/guide.md": "# Guide\n\nBack to [skill](SKILL.md).\n",
       ".agents/skills/other/SKILL.md": "---\nname: other\ndescription: Other skill.\n---\n\nBody.\n",
     },
@@ -72,9 +80,152 @@ test("fenced examples and third-party reference files are not checked as links",
   );
 });
 
+const skill = (name, body = "Body.\n", extra = "") => `---\nname: ${name}\ndescription: ${name} skill.\n${extra}---\n\n${body}`;
+const USER_ONLY = "disable-model-invocation: true\n";
+const CODEX_USER_ONLY = "interface:\n  display_name: \"Ship\"\npolicy:\n  allow_implicit_invocation: false\n";
+
+test("Claude and Codex invocation settings that agree pass, in both skill roots", () => {
+  withRepo(
+    {
+      ".agents/skills/ship/SKILL.md": skill("ship", "Body.\n", USER_ONLY),
+      ".agents/skills/ship/agents/openai.yaml": CODEX_USER_ONLY,
+      ".agents/skills/open/SKILL.md": skill("open"),
+      ".agents/skills/open/agents/openai.yaml": "policy:\n  allow_implicit_invocation: true\n",
+      "sandboxes/shared/skills/boot/SKILL.md": skill("boot", "Body.\n", USER_ONLY),
+      "sandboxes/shared/skills/boot/agents/openai.yaml": CODEX_USER_ONLY,
+    },
+    (root) => {
+      const result = validateAgentSkills(root);
+      assert.deepEqual(result.errors, []);
+      assert.deepEqual(result.userOnly, ["boot", "ship"]);
+    },
+  );
+});
+
+test("Claude and Codex invocation settings that disagree are named", () => {
+  withRepo(
+    {
+      ".agents/skills/claude-only/SKILL.md": skill("claude-only", "Body.\n", USER_ONLY),
+      ".agents/skills/codex-only/SKILL.md": skill("codex-only"),
+      ".agents/skills/codex-only/agents/openai.yaml": CODEX_USER_ONLY,
+      ".agents/skills/misplaced/SKILL.md": skill("misplaced"),
+      ".agents/skills/misplaced/agents/openai.yaml": "interface:\n  allow_implicit_invocation: false\n",
+      "sandboxes/shared/skills/boot/SKILL.md": skill("boot", "Body.\n", USER_ONLY),
+    },
+    (root) => {
+      const {errors} = validateAgentSkills(root);
+      assert.equal(errors.length, 4, errors.join("\n"));
+      assert.ok(errors.some((line) => line.startsWith(".agents/skills/claude-only/SKILL.md: disable-model-invocation: true needs")));
+      assert.ok(errors.some((line) => line.startsWith(".agents/skills/codex-only/SKILL.md: agents/openai.yaml forbids")));
+      assert.ok(errors.some((line) => line.startsWith(".agents/skills/misplaced/agents/openai.yaml: declare")));
+      assert.ok(errors.some((line) => line.startsWith("sandboxes/shared/skills/boot/SKILL.md: disable-model-invocation")));
+    },
+  );
+});
+
+const shipIsUserOnly = (body) => ({
+  ".agents/skills/ship/SKILL.md": skill("ship", "Invoke `ship` as `$ship`.\n", USER_ONLY),
+  ".agents/skills/ship/agents/openai.yaml": CODEX_USER_ONLY,
+  ".agents/skills/plan-it/SKILL.md": skill("plan-it", body),
+});
+
+test("an instruction to invoke a user-only skill is named with its line", () => {
+  for (const body of [
+    "Invoke `ship` with the branch.\n",
+    "Then use the `ship` skill.\n",
+    "Run $ship when the checks pass.\n",
+    "Call [`ship`](../ship/SKILL.md) after review.\n",
+    "When done, invoke [the delivery skill](../ship/SKILL.md).\n",
+    "Finish by using\n[ship](../ship/SKILL.md) steps 1-4.\n",
+    "Call the Skill tool once, for \"ship\".\n",
+    "Ask the operator, then run `ship`.\n",
+  ]) {
+    withRepo(shipIsUserOnly(body), (root) => {
+      const {errors} = validateAgentSkills(root);
+      assert.equal(errors.length, 1, `${body} -> ${errors.join("\n")}`);
+      assert.match(errors[0], /^\.agents\/skills\/plan-it\/SKILL\.md:\d+: tells the agent to invoke the user-only skill ship;/);
+    });
+  }
+});
+
+test("naming a user-only skill, following its file and the operator running it pass", () => {
+  for (const body of [
+    "Read and follow [`ship`](../ship/SKILL.md).\n",
+    "The operator runs `ship`; the `ship` skill merges.\n",
+    "The operator can run `ship` later.\n",
+    "Never invoke `ship` on your own.\n",
+    "Use `ship-status` to look, and use the shipment.\n",
+    "```bash\nrun ship\n```\n",
+  ]) {
+    withRepo(shipIsUserOnly(body), (root) => {
+      assert.deepEqual(validateAgentSkills(root).errors, [], body);
+    });
+  }
+});
+
+const shippedApp = (link) => ({
+  "app-template/skills.json": JSON.stringify({skills: ["copied"], factorySkills: ["owned"], agentDocs: ["labels.md"]}),
+  "app-template/skills-starter/AGENTS.md": "[labels](docs/agents/labels.md) and [skills](.agents/skills/)\n",
+  "docs/agents/labels.md": `[link](${link})\n`,
+  "docs/agents/unshipped.md": "# Not in the bundle\n",
+  ".agents/skills/copied/SKILL.md": skill("copied", "[owned](../owned/SKILL.md)\n"),
+  ".agents/skills/owned/SKILL.md": skill("owned", "[labels](../../../docs/agents/labels.md)\n"),
+  ".agents/skills/local/SKILL.md": skill("local"),
+});
+
+test("links that stay inside the generated-app bundle pass", () => {
+  for (const link of ["../../.agents/skills/owned/SKILL.md", "labels.md#part", "https://example.com/x"]) {
+    withRepo(shippedApp(link), (root) => {
+      const result = validateAgentSkills(root);
+      assert.deepEqual(result.errors, []);
+      assert.equal(result.bundleFiles, 4);
+    });
+  }
+});
+
+test("links to files the generated-app bundle does not carry are named, although the repository has them", () => {
+  for (const link of ["unshipped.md", "../../.agents/skills/local/SKILL.md", "../../../outside.md"]) {
+    withRepo(shippedApp(link), (root) => {
+      const {errors} = validateAgentSkills(root);
+      assert.ok(errors.includes(`docs/agents/labels.md: link does not resolve in the generated-app skill bundle: ${link}`), errors.join("\n"));
+    });
+  }
+});
+
+test("a manifest entry with nothing to copy is named", () => {
+  withRepo({
+    "app-template/skills.json": JSON.stringify({skills: ["gone"], agentDocs: ["gone.md"]}),
+    ".agents/skills/here/SKILL.md": skill("here"),
+  }, (root) => {
+    assert.deepEqual(validateAgentSkills(root).errors, [
+      "app-template/skills.json: .agents/skills/gone is missing",
+      "app-template/skills.json: docs/agents/gone.md is missing",
+    ]);
+  });
+});
+
+test("sandbox skills link within their own directory or by URL", () => {
+  const files = (link) => ({
+    ".agents/skills/here/SKILL.md": skill("here"),
+    "docs/guide.md": "# Guide\n",
+    "sandboxes/shared/skills/a/SKILL.md": skill("a", `[x](${link})\n`),
+    "sandboxes/shared/skills/b/SKILL.md": skill("b"),
+  });
+  for (const link of ["../b/SKILL.md", "https://github.com/example/repo/blob/main/docs/guide.md"]) {
+    withRepo(files(link), (root) => assert.deepEqual(validateAgentSkills(root).errors, []));
+  }
+  withRepo(files("../../../../docs/guide.md"), (root) => {
+    assert.deepEqual(validateAgentSkills(root).errors, [
+      "sandboxes/shared/skills/a/SKILL.md: link does not resolve in sandboxes/shared/skills/: ../../../../docs/guide.md",
+    ]);
+  });
+});
+
 test("the repository's agent skills pass the check", () => {
   const result = validateAgentSkills(repoRoot);
   assert.deepEqual(result.errors, []);
   assert.ok(result.skills > 0);
   assert.ok(result.files > result.skills);
+  assert.ok(result.userOnly.includes("save-changes"));
+  assert.ok(result.bundleFiles > 0);
 });

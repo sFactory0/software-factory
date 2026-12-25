@@ -33,15 +33,49 @@ export interface QuotaDraftState {
   setNotice: (next: string) => void;
 }
 
+export interface OrchestrationDraftState {
+  draft: Record<string, Record<string, unknown>> | null;
+  baseline: Record<string, Record<string, unknown>> | null;
+  writingBase: string | null;
+}
+
+/**
+ * The Orchestration drafts after the server reports its spec. Clean sections, and sections named for replacement,
+ * follow the server; a dirty section keeps the draft. A dirty models draft keeps the built-in writing catalog hash it
+ * was made against, so a later whole-catalog save is checked against that base (ADR 0235 decision 2).
+ */
+export function mergeOrchestrationServer(
+  prev: OrchestrationDraftState,
+  serverDoc: Record<string, Record<string, unknown>>,
+  replaceSections: string[],
+  serverWritingBase: string | null,
+): OrchestrationDraftState {
+  const nextBaseline = clone(serverDoc);
+  if (!prev.draft || !prev.baseline) {
+    return { draft: clone(serverDoc), baseline: nextBaseline, writingBase: serverWritingBase };
+  }
+  const replaceSet = new Set(replaceSections);
+  const mergedDraft: Record<string, Record<string, unknown>> = {};
+  for (const [name, serverSection] of Object.entries(nextBaseline)) {
+    const prevDirty = !canonicalEqual(prev.draft[name], prev.baseline[name]);
+    mergedDraft[name] = replaceSet.has(name) || !prevDirty ? clone(serverSection) : prev.draft[name];
+  }
+  const keepsModelsDraft = !replaceSet.has("models") && !canonicalEqual(prev.draft.models, prev.baseline.models);
+  return { draft: mergedDraft, baseline: nextBaseline, writingBase: keepsModelsDraft ? prev.writingBase : serverWritingBase };
+}
+
 export interface SettingsDraftsValue {
   orchestration: Record<string, Record<string, unknown>> | null;
   orchestrationBaseline: Record<string, Record<string, unknown>> | null;
   orchestrationDirtySections: Record<string, boolean>;
   orchestrationDirty: boolean;
+  /** The writing_base_hash the dirty models draft was made against; a whole-catalog save sends it (ADR 0235 decision 2). */
+  orchestrationWritingBase: string | null;
   setOrchestration: (value: Record<string, Record<string, unknown>> | null) => void;
   syncOrchestrationServer: (
     serverDoc: Record<string, Record<string, unknown>>,
     replaceSections?: string[],
+    serverWritingBase?: string | null,
   ) => void;
   orchestrationYaml: string | null;
   orchestrationYamlDirty: boolean;
@@ -98,7 +132,8 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   const [orchestrationState, setOrchestrationState] = useState<{
     draft: Record<string, Record<string, unknown>> | null;
     baseline: Record<string, Record<string, unknown>> | null;
-  }>({ draft: null, baseline: null });
+    writingBase: string | null;
+  }>({ draft: null, baseline: null, writingBase: null });
   const [orchestrationYamlState, setOrchestrationYamlState] = useState<{
     draft: string | null;
     baseline: string | null;
@@ -138,22 +173,8 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
   }, [quotaAttempt]);
 
   const syncOrchestrationServer = useCallback(
-    (serverDoc: Record<string, Record<string, unknown>>, replaceSections: string[] = []) => {
-      const replaceSet = new Set(replaceSections);
-      setOrchestrationState((prev) => {
-        const nextBaseline = clone(serverDoc);
-        if (!prev.draft || !prev.baseline) {
-          return { draft: clone(serverDoc), baseline: nextBaseline };
-        }
-        const mergedDraft: Record<string, Record<string, unknown>> = {};
-        for (const [name, serverSection] of Object.entries(nextBaseline)) {
-          const prevDirty = !canonicalEqual(prev.draft[name], prev.baseline[name]);
-          mergedDraft[name] = replaceSet.has(name) || !prevDirty
-            ? clone(serverSection)
-            : prev.draft[name];
-        }
-        return { draft: mergedDraft, baseline: nextBaseline };
-      });
+    (serverDoc: Record<string, Record<string, unknown>>, replaceSections: string[] = [], serverWritingBase: string | null = null) => {
+      setOrchestrationState((prev) => mergeOrchestrationServer(prev, serverDoc, replaceSections, serverWritingBase));
     },
     [],
   );
@@ -250,6 +271,7 @@ export function SettingsDraftsProvider({ children }: { children: ReactNode }) {
     orchestrationBaseline: orchestrationState.baseline,
     orchestrationDirtySections,
     orchestrationDirty: orchestrationStructuredDirty,
+    orchestrationWritingBase: orchestrationState.writingBase,
     setOrchestration,
     syncOrchestrationServer,
     orchestrationYaml: orchestrationYamlState.draft,

@@ -149,3 +149,7 @@ Both stacks use the shared durable `waiting` status and `WaitingCheckpoint` cont
 ## Amendment (2026-12-24, interim): previous-release preflight
 
 The previous-release preflight does not require the compose file; it ends when a Core Factory Stack rollout's accepted record names the pinned commit. The pinned target release keeps the compose-file requirement, and the server, host-route, Dockerfile and maintenance-route checks still apply to the previous release. Operator decision, run 10, option 1. This is an interim waiver, not a new decision. A rollback to a commit without the compose file is refused or needs recovery; that is the accepted interim risk.
+
+## Amendment (2026-12-25): the stack image lists drop retired and Vercel-released images
+
+The Core Factory Stack gates on `factory-backend` and both environment variants only; the Factory Dashboard is a Vercel source release, so `dashboard-web` is no longer a stack gate ([ADR 0200](0200-dashboards-use-an-authenticated-host-api-and-saved-provider-snapshots.md), 2026-12-25 amendment). The Core Deployment Stack gates on `deployment-backend-api` and `deployment-backend-worker`; `deployer-web` is retired. The `vercel-deployer` marker is the fingerprint of the `dashboard-deployer/` source tree in Source Deployment Mode, and the release commit in Consumer Deployment Mode, because no image is pinned for either Vercel dashboard. The one-time change of that marker means the first Core Factory Stack preflight after this change asks for a Core Deployment Stack upgrade before it proceeds.

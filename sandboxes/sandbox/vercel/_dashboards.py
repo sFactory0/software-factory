@@ -122,7 +122,10 @@ class VercelDashboardsService:
         }
 
     def deploy(self, commit: str, kinds: Iterable[str] | None = None, *,
-               recover: bool = False, input_fingerprints: Mapping[str, str] | None = None) -> dict[str, Any]:
+               recover: bool = False, input_fingerprints: Mapping[str, str] | None = None,
+               clear_absent: bool = False) -> dict[str, Any]:
+        # clear_absent is the Core Factory Stack's own recovery (no operator recover flag): an uncertain attempt is
+        # cleared only when Vercel's deployment list shows no deployment at that attempt's commit.
         clean = _valid_commit(commit)
         selected = _selected_kinds(kinds)
         provided_markers = validated_input_fingerprints(input_fingerprints)
@@ -170,18 +173,19 @@ class VercelDashboardsService:
             attempt = attempts.get(kind)
             if isinstance(attempt, dict):
                 attempt_commit = str(attempt.get("commit") or clean)
-                if attempt_commit == clean:
+                found = None
+                if attempt_commit == clean or clear_absent:
                     try:
-                        found = _matching_deployment(api.deployments(ids[kind]), clean)
+                        found = _matching_deployment(api.deployments(ids[kind]), attempt_commit)
                     except VercelApiError as exc:
                         raise VercelError(str(exc), status=exc.status or 502) from None
-                    if found is not None:
-                        deployments[kind] = _deployment_from_row(found)
-                        deployment_commits[kind] = clean
-                        attempts.pop(kind, None)
-                        resolved = True
-                        continue
-                if not recover:
+                if found is not None and attempt_commit == clean:
+                    deployments[kind] = _deployment_from_row(found)
+                    deployment_commits[kind] = clean
+                    attempts.pop(kind, None)
+                    resolved = True
+                    continue
+                if not (recover or (clear_absent and found is None)):
                     raise VercelError(
                         f"The Vercel dashboard submission for {kind} at "
                         f"{attempt_commit[:7] or 'an earlier commit'} has an uncertain outcome. "

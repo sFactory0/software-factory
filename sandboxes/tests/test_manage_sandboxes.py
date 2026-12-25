@@ -191,55 +191,6 @@ class TestManageSandboxes(TestCase):
         self.assertIsNone(results[1]["ssh_config"])
         self.assertIsNone(results[1]["t3_pair_url"])
 
-    @patch("modal.Sandbox.list")
-    def test_get_sandboxes_all_apps_includes_snapshots(self, mock_list):
-        sb_repo = MagicMock()
-        sb_repo.object_id = "sb-repo"
-        sb_repo.poll.return_value = None
-        sb_repo.get_tags.return_value = {"instance_name": "software-factory-123", "app_name": "software-factory"}
-
-        sb_snap = MagicMock()
-        sb_snap.object_id = "sb-snap"
-        sb_snap.poll.return_value = None
-        sb_snap.get_tags.return_value = {"instance_name": "resumed-snapshot-abc", "app_name": "resumed-snapshot"}
-
-        mock_list.return_value = [sb_repo, sb_snap]
-
-        results = get_sandboxes(all_apps=True)
-        self.assertEqual(len(results), 2)
-        self.assertEqual(results[0]["name"], "software-factory-123")
-        self.assertEqual(results[0]["app_name"], "software-factory")
-        self.assertEqual(results[1]["name"], "resumed-snapshot-abc")
-        self.assertEqual(results[1]["app_name"], "resumed-snapshot")
-
-    @patch("modal.Sandbox.list")
-    def test_get_sandboxes_all_apps_stopped_uses_tagged_app_name(self, mock_list):
-        # The spec mirrors a real Sandbox handle: the App id is only on _app_id.
-        sb_stopped = MagicMock(spec=["object_id", "poll", "get_tags", "exec", "_app_id"])
-        sb_stopped.object_id = "sb-resumed"
-        sb_stopped.poll.return_value = 0
-        sb_stopped._app_id = "ap-1"
-        sb_stopped.get_tags.return_value = {"instance_name": "resumed-sandbox-abc", "app_name": "resumed-sandbox"}
-        mock_list.return_value = [sb_stopped]
-
-        results = get_sandboxes(all_apps=True)
-        self.assertFalse(results[0]["running"])
-        self.assertEqual(results[0]["app_name"], "resumed-sandbox")
-        sb_stopped.exec.assert_not_called()
-
-    @patch("modal.Sandbox.list")
-    def test_get_sandboxes_all_apps_stopped_untagged_falls_back_to_app_id(self, mock_list):
-        sb_stopped = MagicMock(spec=["object_id", "poll", "get_tags", "exec", "_app_id"])
-        sb_stopped.object_id = "sb-untagged"
-        sb_stopped.poll.return_value = 0
-        sb_stopped._app_id = "ap-2"
-        sb_stopped.get_tags.return_value = {"instance_name": "legacy-sandbox-xyz"}
-        mock_list.return_value = [sb_stopped]
-
-        results = get_sandboxes(all_apps=True)
-        self.assertEqual(results[0]["app_name"], "ap-2")
-        sb_stopped.exec.assert_not_called()
-
     def test_resolve_sandbox_connection_info_caching(self):
         sb = MagicMock()
         sb.object_id = "sb-cache-test"
@@ -345,7 +296,7 @@ class TestProbeSandboxById(TestCase):
         self.assertIsNone(result["creator"])
 
     def test_not_found_raised_by_the_lookup_itself_is_absent(self):
-        # modal 1.6.4 performs the server lookup inside from_id, so NotFound can surface there.
+        # modal 1.7.1 from_id never asks the server; this case covers a NotFound raised by the lookup call itself.
         with patch("sandbox.lifecycle.load_profiles_config", return_value=PROFILES), \
                 patch("modal.Client.from_credentials", side_effect=lambda token_id, secret: _FakeClient(token_id)), \
                 patch("modal.Sandbox.from_id", side_effect=_not_found()):

@@ -17,7 +17,7 @@ COMMIT = "d" * 40
 def _manifest():
     images = {}
     for component in (
-        "factory-backend", "t3-host", "dashboard-web", "deployer-web",
+        "factory-backend", "t3-host",
         "deployment-backend-api", "deployment-backend-worker", "resources-web",
     ):
         repo = "ghcr.io/youngmahesh/software-factory-" + ("resources-web" if component == "resources-web" else component)
@@ -142,7 +142,8 @@ def test_release_runtime_plan_and_images_are_digest_pinned_and_recorded():
     assert plan["groups"]["deployment-backend"] == release_markers(release.manifest)["DEPLOYMENT_BACKEND_FINGERPRINT"]
     image_vars = _release_runtime.ensure_images(runtime, COMMIT, Path("/tmp/ignore"), plan)
     assert image_vars["FACTORY_BACKEND_IMAGE"].endswith("@sha256:" + "9" * 64)
-    assert image_vars["DASHBOARD_WEB_IMAGE"].endswith("@sha256:" + "9" * 64)
+    # The retired and Vercel-released images are not pinned into a Factory Host environment (ADR 0215 amendment).
+    assert not {"DASHBOARD_WEB_IMAGE", "DEPLOYER_WEB_IMAGE"} & set(image_vars)
     assert image_vars["FACTORY_BACKEND_FINGERPRINT"] == release_markers(release.manifest)["FACTORY_BACKEND_FINGERPRINT"]
     assert image_vars["FACTORY_DEPLOYER_VERCEL_FINGERPRINT"] == release_markers(
         release.manifest

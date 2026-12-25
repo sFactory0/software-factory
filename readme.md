@@ -35,6 +35,8 @@ flowchart LR
     App --> Resources
 ```
 
+The Core Secrets Stack (`secrets-stack/`) keeps each repository's env files, prompts and scripts outside the Core Factory Stack: a Vercel-hosted Secrets Dashboard, a host-side Secrets Store API and its own SQLite file. See [secrets-stack/README.md](secrets-stack/README.md) and [ADR 0241](docs/adr/0241-core-secrets-stack-and-secrets-store.md).
+
 ## Install on your computer
 
 Install a **Local Factory** on a Linux x64 computer with one command. It needs **Docker Engine with Compose v2** and internet; you need no Node, Python, Git, or `.env`:
@@ -150,13 +152,29 @@ T3 Code setup defaults new threads to isolated Git worktrees when `defaultThread
 
 See [setup](docs/getting-started/prerequisites.md), [quickstart](docs/getting-started/quickstart.md), and the [CLI reference](docs/guides/cli.md).
 
+## List sandboxes
+
+```bash
+python sandboxes/scripts/manage_sandboxes.py --list
+```
+
+With no action, or with `--list`, the script lists the sandboxes of the active Modal Profile under the `software-factory` App. A default listing prints a `Profiles:` line naming each configured profile it leaves out. Pass `--profile all` to list every configured profile, and `--all-apps` to list every live App in the environment. Finished sandboxes are included. See the [CLI reference](docs/guides/cli.md#sandbox-listing).
+
 ## Check a sandbox by ID
 
 ```bash
 python sandboxes/scripts/manage_sandboxes.py --check <sandbox-id>
 ```
 
-`--check` is read-only. It asks every configured Modal Profile about the one sandbox ID, using only that profile's credentials, and prints JSON with `found`, `absent` (only when every profile reports the ID not found), or `inconclusive`. An empty container listing is never absence, and the check never terminates a sandbox ([ADR 0238](docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). The exit status is `0` for found or absent and `2` for inconclusive. See the [CLI reference](docs/guides/cli.md#sandbox-check-by-id).
+`--check` is read-only. It asks every configured Modal Profile about the one sandbox ID, using only that profile's credentials, and prints JSON with `found`, `absent` (only when every profile reports the ID not found), or `inconclusive`. It never lists sandboxes, so only Modal's not-found answer to the per-ID lookup counts as absence; a profile list that cannot be loaded is inconclusive. The check never terminates a sandbox ([ADR 0238](docs/adr/0238-agents-never-terminate-sandboxes-they-did-not-create.md)). The exit status is `0` for found or absent and `2` for inconclusive. See the [CLI reference](docs/guides/cli.md#sandbox-check-by-id).
+
+## Terminate listed sandboxes
+
+```bash
+python sandboxes/scripts/manage_sandboxes.py --terminate <sandbox-id-or-name>
+```
+
+`--terminate` and `--keep` act only on sandboxes the listing returns, matched by sandbox ID or instance name. If any target is not in the listing, the command exits `1`, names it, and terminates nothing, so a listed target in the same command is not terminated either. A termination that fails exits `1` and names the failed target. `--list` cannot be combined with `--terminate` or `--keep`, and `--terminate` cannot be combined with `--keep`; such a combination exits `2` and terminates nothing. Use `--check` to ask every profile about one ID; `--check` never terminates. See the [CLI reference](docs/guides/cli.md#terminate-listed-sandboxes).
 
 ## Snapshots
 
@@ -353,7 +371,7 @@ For help choosing the right skill to create, adopt, run, inspect, modify, mainta
 
 [`align-design`](.agents/skills/align-design/SKILL.md) refines and confirms a design, then offers **Create GitHub issue** or **Implement now**. [`create-issue`](.agents/skills/create-issue/SKILL.md) publishes the agreed scope with queue labels, so unblocked designs enter pending work as `ready-for-agent`. [`implement-work`](.agents/skills/implement-work/SKILL.md) is the shared implementation, repair, check, review and merge procedure used by Align Design and Complete Pending Work. Design agreement alone starts neither action; merging does not satisfy a required live acceptance check.
 
-[`complete-pending-work`](.agents/skills/complete-pending-work/SKILL.md) accepts an optional positive count (default `1`) and takes only the newest `count` `ready-for-agent` PRs and issues; [`create-pending-work`](.agents/skills/create-pending-work/SKILL.md) takes the newest `count` `blocked` or unlabeled ones, records operator decisions, and flips each unblocked item to `ready-for-agent`. After its ordinary work and merges, `complete-pending-work` counts distinct pending live verification tasks on those selected items only. Five or more tasks trigger one verification phase with at most one coordinated rollout of the latest pinned `main`; required stack actions may run once each in dependency order. Fewer than five tasks are reported without a verification phase, and there is no override flag. Browser checks use the T3 Code shared browser. Settled bugs found live are fixed and merged in the same invocation, with bug issues and pending live retests recorded at the end; those fixes are not deployed again in that invocation. See the [pending-work contract](docs/agents/pending-work.md) and [ADR 0230](docs/adr/0230-complete-pending-work-batches-live-verification.md).
+[`complete-pending-work`](.agents/skills/complete-pending-work/SKILL.md) accepts an optional positive count (default `1`) and takes the newest `count` `ready-for-agent` PRs and issues that no live claim holds, and claims them first ([work claims](docs/agents/pending-work.md#work-claims)); [`create-pending-work`](.agents/skills/create-pending-work/SKILL.md) takes the newest `count` free ones in any state (`blocked`, unlabeled or ready), records operator decisions, and flips each unblocked item to `ready-for-agent`. Both check for conflicting work items: `create-pending-work` among its selection, `complete-pending-work` against every open ready item, filing one decision issue per conflict that needs the operator and continuing with the rest. Runs may overlap in one sandbox. [`release-claims`](.agents/skills/release-claims/SKILL.md) releases claims on named items, or on all of them, only when the operator asks. `complete-pending-work` implements, checks and merges; it never deploys or verifies live. Pending post-merge checks of items with nothing else left move into one issue labeled `only-live-verification`, and those items close. Both queue skills skip such issues. [`complete-live-verification`](.agents/skills/complete-live-verification/SKILL.md) takes no arguments and runs only when the operator invokes it: it claims every free one, deploys the latest `main` once (at most one coordinated rollout), runs the checks with the T3 Code shared browser for UI, and files a bug issue for each failure without fixing it (only Core Factory Stack Acceptance Checklist failures are repaired during the run). See the [pending-work contract](docs/agents/pending-work.md#live-verification) and [ADR 0242](docs/adr/0242-complete-live-verification-deploys-and-verifies.md).
 
 ## Verification and documentation
 

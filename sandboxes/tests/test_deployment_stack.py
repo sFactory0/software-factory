@@ -187,8 +187,8 @@ def test_default_vercel_release_submits_once_then_explicit_refresh_verifies():
     logs = []
 
     class FakeDashboards:
-        def deploy(self, commit, kinds=None, input_fingerprints=None):
-            calls.append(("deploy", commit, tuple(kinds or ()), input_fingerprints))
+        def deploy(self, commit, kinds=None, input_fingerprints=None, clear_absent=False):
+            calls.append(("deploy", commit, tuple(kinds or ()), input_fingerprints, clear_absent))
             return {"data": {
                 "commit": commit,
                 "deployments": {"deployer": {"id": "dpl-1", "state": "BUILDING", "verified": False}},
@@ -213,14 +213,14 @@ def test_default_vercel_release_submits_once_then_explicit_refresh_verifies():
     assert checkpoint.wait_kind == "deployment"
     assert checkpoint.kind == "deployer"
     assert checkpoint.deployment_ids == {"deployer": "dpl-1"}
-    assert calls == [("deploy", COMMIT, ("deployer",), marker)]
+    assert calls == [("deploy", COMMIT, ("deployer",), marker, True)]
 
     refreshed = _default_vercel_release(
         lambda: FakeDashboards(), COMMIT, logs.append, input_fingerprints=marker,
         checkpoint=checkpoint.touched(refresh_requested_at=_now_iso()),
     )
     assert refreshed == {"verified": True}
-    assert calls == [("deploy", COMMIT, ("deployer",), marker), ("refresh", ("deployer",))]
+    assert calls == [("deploy", COMMIT, ("deployer",), marker, True), ("refresh", ("deployer",))]
     assert any("verified" in line for line in logs)
 
 
@@ -229,9 +229,9 @@ def test_waiting_build_run_refreshes_once_and_continues_host_and_vercel(tmp_path
 
     checkpoint = WaitingCheckpoint.create(
         wait_kind="build", kind="deployer", stack="core-deployment", commit=COMMIT,
-        plan={"components": {"deployer-web": {"reference": "ghcr.io/acme/software-factory-deployer-web:input-abc"}}},
+        plan={"components": {"deployment-backend-worker": {"reference": "ghcr.io/acme/software-factory-deployment-backend-worker:input-abc"}}},
         workflow_file="images.yml", workflow_dispatched_at="2026-12-20T00:00:00Z",
-        artifact_components=["deployer-web"],
+        artifact_components=["deployment-backend-worker"],
     )
     calls = []
 

@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 from typing import Any
 
+from sandbox import secrets_store
+
 def resolve_age_recipient(recipient: str | None = None, *, age_key: str | None = None) -> str:
     """Resolve an Age recipient from an explicit value, environment, or private key."""
     if recipient and recipient.strip():
@@ -124,6 +126,11 @@ def write_project_record(
     return commit.commit_sha or commit.sha
 
 
+def copy_plaintext(src_path: Path, dst_path: Path, recipient: str, filename_override: str | None = None) -> None:
+    """The Secrets Store path: the file goes up as plain text over the Factory channel, which encrypts it (ADR 0241)."""
+    shutil.copyfile(src_path, dst_path)
+
+
 def _encrypt_and_commit(
     src_path: Path,
     owner: str,
@@ -136,7 +143,7 @@ def _encrypt_and_commit(
     commit_fn: Any = None,
     filename_override: str | None = None,
 ) -> str:
-    enc = encrypt_fn or run_sops_encrypt
+    enc = encrypt_fn or (copy_plaintext if secrets_store.writes_enabled() else run_sops_encrypt)
     com = commit_fn or write_project_record
     with tempfile.NamedTemporaryFile("w+", suffix=".env", delete=False) as tmp_enc:
         tmp_enc_path = Path(tmp_enc.name)

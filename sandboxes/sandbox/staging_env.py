@@ -187,11 +187,16 @@ def read_staging_env(
     store: CentralConfigStore, repo: str, *, age_key: str | None = None, decrypt: Decrypt | None = None,
 ) -> StagingEnv:
     """Read and decrypt ``env/<repo>/staging.env``; a missing file is an empty ``StagingEnv`` with ``sha=None``."""
-    from sandbox.env_store import parse_env_text
+    from sandbox import secrets_store
+    from sandbox.secrets_store._envtext import parse as parse_text
 
     stored = store.read(staging_env_path(repo))
     if stored is None:
         return StagingEnv({}, None)
+    if secrets_store.enabled():
+        return StagingEnv(parse_text(stored.content.decode("utf-8")), stored.sha)
+    from sandbox.env_store import parse_env_text
+
     ciphertext = ""
     recipient = None
     try:
@@ -219,10 +224,21 @@ def write_staging_env(
     encrypt: Encrypt | None = None, message: str | None = None,
 ) -> None:
     """Encrypt and write conditionally: ``expected_sha=None`` creates only, otherwise replaces that exact version."""
+    from sandbox import secrets_store
     from sandbox.env_store import is_encrypted_sops_payload, serialize_env_dict
 
     path = staging_env_path(repo)
     plaintext = serialize_env_dict(values)
+    if secrets_store.enabled():
+        # The Secrets Store encrypts on intake, so the Factory route receives plain text (ADR 0241).
+        try:
+            store.write(path, plaintext.encode("utf-8"), message or f"chore({repo}): update {STAGING_ENV_NAME}",
+                        expected_sha=expected_sha)
+        except ConfigStoreHTTPError as exc:
+            raise StagingEnvError(f"Could not write {STAGING_ENV_NAME} for {repo} (HTTP {exc.status}).") from None
+        except ConfigStoreError as exc:
+            raise StagingEnvError(f"Could not write {STAGING_ENV_NAME} for {repo}: {exc}") from None
+        return
     try:
         key, staging_recipient = resolve_staging_age_key(age_key)
         ciphertext = (encrypt or _sops_encrypt(staging_recipient, age_key=key))(plaintext)
@@ -276,6 +292,10 @@ def read_env_file_text(
         return None
     text = ""
     recipient = None
+    from sandbox import secrets_store
+
+    if secrets_store.enabled():
+        return stored.content.decode("utf-8")
     try:
         text = stored.content.decode("utf-8")
         if decrypt is not None:

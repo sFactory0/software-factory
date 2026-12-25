@@ -73,6 +73,13 @@ def _decode_file(
         if stored is None:
             return {}
         text = stored.content.decode("utf-8")
+        from sandbox import secrets_store
+
+        if secrets_store.enabled():
+            # The Secrets Store holds plain text (ADR 0241); the report names keys only.
+            from sandbox.secrets_store._envtext import parse as parse_text
+
+            return parse_text(text)
         if decrypt is not None:
             text = decrypt(text)
         else:

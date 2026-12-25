@@ -35,6 +35,8 @@ def _parser() -> argparse.ArgumentParser:
     for name in ("status", "pause", "resume", "refresh-config", "refresh", "backup", "restore", "import", "recover",
                  "export-modal", "handoff-status", "handoff-clear", "accept", "rollback"):
         command = commands.add_parser(name)
+        if name == "status":
+            command.add_argument("--all", action="store_true", help="Print every job with its log lines, not the summary")
         if name in {"accept", "rollback"}:
             command.add_argument("kind", choices=["dashboard"])
             command.add_argument("job_id")
@@ -126,7 +128,7 @@ def _run(args: argparse.Namespace, remote_dir: str) -> int:
         return 0
 
     if args.command == "status":
-        command = f"{compose} ps && " + worker_run + " status"
+        command = f"{compose} ps && " + worker_run + " status" + (" --all" if args.all else "")
     elif args.command in {"pause", "resume", "handoff-status", "handoff-clear"}:
         return operator(args.command).returncode
     elif args.command == "refresh-config":

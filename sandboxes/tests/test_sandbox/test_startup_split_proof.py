@@ -222,6 +222,11 @@ fi
         '"aliases": [f"{instance_id}-default", "gemini-4-hydrogen-xhigh"],\n',
         '"aliases": [f"{instance_id}-default"],\n',
     ),
+    # ADR 0241: prompts and scripts from the launch bundle are placed before the bundle variable is unset.
+    ('    unset VAULT_ENV_BUNDLE_B64 2>/dev/null || true\n',
+     '    # Prompts go into the agents\' instruction files and scripts onto PATH (ADR 0241); the repository\'s own AGENTS.md is untouched.\n'
+     '    python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/secrets_placement.py" 2>/dev/null || true\n'
+     '    unset VAULT_ENV_BUNDLE_B64 2>/dev/null || true\n'),
 ]
 CURRENT = OLD
 for _before, _after in POST_SPLIT_DELTAS:

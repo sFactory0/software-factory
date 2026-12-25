@@ -410,14 +410,14 @@ def test_the_agent_config_view_exposes_the_reappeared_list(tmp_path, monkeypatch
     body = client.get("/api/agent-config").json()
 
     assert body["models_reappeared"] == REAPPEARED
-    # The response keeps its existing keys; the reappeared list is the only addition.
+    # The response keeps its existing keys; the reappeared list, the writing base hash and the shadowed additions are the additions.
     assert set(body) == {
         "yaml", "sections", "document", "default_yaml", "default_document", "section_yaml", "default_section_yaml",
-        "models_reappeared",
+        "models_reappeared", "writing_base_hash", "writing_shadowed_additions",
     }
     saved = client.put("/api/agent-config", json={"sections": {
         "models": {"builder": body["document"]["models"]["builder"], "writing": body["document"]["models"]["writing"]},
-    }})
+    }, "base_writing_hash": body["writing_base_hash"]})
     assert saved.status_code == 200
     assert saved.json()["models_reappeared"] == []
 

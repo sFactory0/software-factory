@@ -17,15 +17,30 @@ def render_host_api_route(
     *,
     factory_upstream: str = "factory-backend:8000",
     deployment_upstream: str = "deployment-backend-api:8000",
+    secrets_store_upstream: str | None = None,
 ) -> str:
     """Render ``conf/apps/factory-host-api.caddy``.
 
     The route is host-matched so it is imported by the wildcard site and reuses
     that site's Cloudflare DNS-01 certificate. The Deployment Backend is reached
     through ``/deployment-api`` so one browser-facing origin serves both dashboards.
+    When ``secrets_store_upstream`` is set (ADR 0241), ``/secrets-api`` reaches the Secrets Store API
+    with the prefix stripped; the route is omitted otherwise, so the rendered file is unchanged.
     """
     host = host_api_domain(validate_host_api_origin(origin))
     matcher = "factory_host_api"
+    secrets_block = ""
+    if secrets_store_upstream and secrets_store_upstream.strip():
+        secrets_block = (
+            f"@{matcher}_secrets {{\n"
+            f"\thost {host}\n"
+            "\tpath /secrets-api/*\n"
+            "}\n"
+            f"handle @{matcher}_secrets {{\n"
+            "\turi strip_prefix /secrets-api\n"
+            f"\treverse_proxy {secrets_store_upstream.strip()}\n"
+            "}\n"
+        )
     return (
         "# Managed by modal-sandbox infra dashboard (authenticated host API).\n"
         f"@{matcher} host {host}\n"
@@ -46,7 +61,8 @@ def render_host_api_route(
         "\t\tflush_interval -1\n"
         "\t}\n"
         "}\n"
-        f"handle @{matcher} {{\n"
+        + secrets_block
+        + f"handle @{matcher} {{\n"
         '\trespond "Not Found" 404\n'
         "}\n"
     )

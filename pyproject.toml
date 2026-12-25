@@ -71,7 +71,7 @@ scripts = ["*"]
 [tool.pytest.ini_options]
 addopts = ["-n", "4", "--dist=worksteal"]
 testpaths = ["sandboxes/tests"]
-pythonpath = ["sandboxes", "."]
+pythonpath = ["sandboxes", ".", "secrets-stack/store-api"]
 # On-demand sections (ADR 0187 amendment). The regular run leaves these out; affected selection runs a section's reached
 # test files and `pnpm check --all` includes every section.
 markers = [

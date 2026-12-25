@@ -166,7 +166,11 @@ export function RawYamlEditor({
     <section id="settings-orchestration-yaml" className="space-y-3 border-t border-hairline pt-5">
       <div>
         <h3 className="text-lg font-semibold text-ink">Raw YAML editor</h3>
-        <p className="text-sm text-muted">This edits the same spec as the structured controls.</p>
+        <p className="text-sm text-muted">
+          This edits the same spec as the structured controls. <code>models.writing</code> is shown as its stored
+          delta: overrides, additions and hides. The merged Writing Model catalog is read-only here; edit it in the
+          Models table.
+        </p>
       </div>
       <textarea
         className={`${field} min-h-80 font-mono text-xs resize-y`}
@@ -260,6 +264,8 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
   const [schemas, setSchemas] = useState<SectionSchema[]>([]);
   const [config, setConfig] = useState<AgentConfigResponse | null>(null);
   const [localDoc, setLocalDoc] = useState<Record<string, Record<string, unknown>> | null>(null);
+  // The built-in writing catalog hash that localDoc was loaded against, used when no settings drafts are mounted.
+  const [localBase, setLocalBase] = useState<string | null>(null);
   const [localRaw, setLocalRaw] = useState("");
   const [validation, setValidation] = useState<AgentConfigValidationResult | null>(null);
   const [applyResults, setApplyResults] = useState<AgentConfigApplyResult[] | null>(null);
@@ -272,13 +278,16 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
   const document = drafts?.orchestration ?? localDoc ?? config?.document ?? null;
   const raw = drafts?.orchestrationYaml ?? localRaw;
   const active = schemas.find((section) => section.name === params?.schema)?.name ?? schemas[0]?.name ?? "";
+  // The built-in writing catalog hash the models edits were made against; a whole-catalog save sends it (ADR 0235 decision 2).
+  const writingBase = drafts ? drafts.orchestrationWritingBase : localBase;
 
   function applySpecSnapshot(body: AgentConfigResponse, replaceSections: string[] = [], forceRaw = false) {
     setConfig(body);
     setLocalDoc(clone(body.document));
+    setLocalBase(body.writing_base_hash ?? null);
     if (forceRaw) setLocalRaw(body.yaml);
     if (drafts) {
-      drafts.syncOrchestrationServer(body.document, replaceSections);
+      drafts.syncOrchestrationServer(body.document, replaceSections, body.writing_base_hash ?? null);
       drafts.syncOrchestrationYamlServer(body.yaml, forceRaw);
       const writingSelected = body.document.writing_model?.selected;
       if (typeof writingSelected === "string") drafts.setSpecWritingModel(writingSelected);
@@ -305,9 +314,10 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
     setSchemas(schemaBody.sections);
     setConfig(configBody);
     setLocalDoc((current) => current ?? clone(configBody.document));
+    setLocalBase((current) => current ?? configBody.writing_base_hash ?? null);
     setLocalRaw((current) => current || configBody.yaml);
     if (drafts) {
-      drafts.syncOrchestrationServer(configBody.document);
+      drafts.syncOrchestrationServer(configBody.document, [], configBody.writing_base_hash ?? null);
       drafts.syncOrchestrationYamlServer(configBody.yaml);
     } else {
       setLocalRaw(configBody.yaml);
@@ -336,7 +346,8 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
     setSaving(true);
     setError("");
     try {
-      const next = await saveAgentConfigSections({ [active]: document[active] });
+      const base = active === "models" ? writingBase ?? undefined : undefined;
+      const next = await saveAgentConfigSections({ [active]: document[active] }, false, base);
       applySpecSnapshot(next, [active]);
       refreshDashboardAdapters();
     } catch (reason) {
@@ -362,7 +373,7 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
     setSaving(true);
     setError("");
     try {
-      const body = await saveAgentConfigYaml(raw);
+      const body = await saveAgentConfigYaml(raw, writingBase ?? undefined);
       applySpecSnapshot(body, Object.keys(body.document), true);
       setValidation({ valid: true, errors: [] });
       refreshDashboardAdapters();
@@ -553,6 +564,7 @@ export function OrchestrationSection({ params, setParam }: SettingsPanelProps = 
                     entrySchema={activeSchema.schema.properties?.writing?.items ?? {}}
                     definitions={activeSchema.schema.$defs ?? {}}
                     reappeared={config.models_reappeared ?? []}
+                    shadowed={config.writing_shadowed_additions ?? []}
                     busy={saving}
                     canReset={canReset}
                     onChange={(next) => change([active, "writing"], next)}

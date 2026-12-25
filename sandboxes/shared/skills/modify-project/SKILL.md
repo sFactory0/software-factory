@@ -7,26 +7,48 @@ description: Make a requested change to an existing Factory Project using its pr
 
 **Instruction contract: 1.** Run `modal-sandbox projects status <repo> --dir .` before starting. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
 
-Use this skill when the operator asks to change an existing Factory Project. For new applications use `create-project`; for adopting an existing repository use `adopt-project`; for a deploy use `deploy-project`. See the [Factory Project workflow guide](../../../../docs/guides/project-workflows.md).
+Use this skill when the operator asks to change an existing Factory Project. Use instead:
+
+- `create-project` for new applications;
+- `adopt-project` for adopting an existing repository;
+- `deploy-project` for a deploy.
+
+See the [Factory Project workflow guide](https://github.com/YoungMahesh/software-factory/blob/main/docs/guides/project-workflows.md).
 
 ## Prepare the project
 
 1. Identify the target repository and requested outcome. If either is unclear, ask only for the missing decision.
-2. Inspect the current directory and Git status before changing files. If it is the requested repository, preserve its branch and every existing change. Never clean, reset, overwrite or switch a dirty checkout.
-3. If the checkout is absent and the repository is registered, use `run-project <repo>` in a running standalone Development Sandbox to prepare it. Continue in the checkout that skill opened. If it is not registered, use `adopt-project` first; never silently register or integrate it as part of a code change.
-4. Read the project's `README.md`, `AGENTS.md`, relevant package documentation, and available project skills. Follow its design and implementation workflow. Use `grill-with-docs` when requirements need clarification, then `plan` when the change warrants it. Keep the project's product logic here and Factory-Owned code in the factory.
-5. If a preview helps assess the change, use `run-app` from the current checkout. It preserves the checkout and respects the allocated port. Keep local environment values in untracked `.env`; never fetch Staging Credentials into the project sandbox.
+2. Inspect the current directory and Git status before changing files.
+   - If it is the requested repository, preserve its branch and every existing change.
+   - Never clean, reset, overwrite or switch a dirty checkout.
+3. If the checkout is absent and the repository is registered, read and follow [`run-project`](../run-project/SKILL.md) for `<repo>` in a running standalone Development Sandbox to prepare it. Continue in the checkout that skill opened.
+   - If it is not registered, use `adopt-project` first; never silently register or integrate it as part of a code change.
+4. Read the project's `README.md`, `AGENTS.md`, relevant package documentation, and available project skills. Follow its design and implementation workflow.
+   - When requirements need clarification or the change warrants an agreed plan, ask with [`detailed-questions`](../detailed-questions/SKILL.md) before editing.
+   - Record settled terms and decisions with the project's `domain-modeling` skill when it has one.
+   - Keep the project's product logic here and Factory-Owned code in the factory.
+5. If a preview helps assess the change, use `run-app` from the current checkout. It preserves the checkout and respects the allocated port.
+   - Keep local environment values in untracked `.env`.
+   - Never fetch Staging Credentials into the project sandbox.
 
 ## Check and hand off
 
 1. Run the checks relevant to the requested behavior, following the project's own instructions. Explain any unavailable service or check and what would resolve it.
 2. Review the diff for scope, generated files, secrets, and Factory-Owned files. Do not claim the change is complete while a relevant check fails.
-3. Summarize what changed and the check results. Use `create-pr` to open a pull request and report its URL. If the operator asked for local changes only or no GitHub remote is available, leave the branch ready for review and give the exact remaining command.
+3. Summarize what changed and the check results. Use `create-pr` to open a pull request and report its URL.
+   - If the operator asked for local changes only or no GitHub remote is available, leave the branch ready for review and give the exact remaining command.
 4. When the operator asks to put the change online, continue with `deploy-project <repo>` after the change is pushed and merged. Do not deploy from this skill.
 
 ## Report the result
 
-Report the change, the checks that ran and their results, skipped checks with reasons, the pull request URL, and the exact next command if a merge or deploy remains. Read recorded or deployed state back with `modal-sandbox projects status <repo> --dir .`; do not infer it from a successful local run.
+Report:
+
+- the change;
+- the checks that ran and their results, and skipped checks with reasons;
+- the pull request URL;
+- the exact next command if a merge or deploy remains.
+
+Read recorded or deployed state back with `modal-sandbox projects status <repo> --dir .`; do not infer it from a successful local run.
 
 ## Boundaries
 

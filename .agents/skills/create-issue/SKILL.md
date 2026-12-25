@@ -5,32 +5,102 @@ description: Publish an authorized design, bug, or decision record as a GitHub i
 
 # Create Issue
 
-Publish caller-supplied work or decision content under [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs). Accept the target repository, issue kind, agreed content/evidence, origin and dependency links, relevant deduplication scope, and explicit publication authorization. An explicit user request to create the issue supplies that authorization; design agreement alone does not. If authorization or required content is missing, return a draft and the gap without publishing.
+Publish caller-supplied work or decision content under [skill handoffs](../../../docs/agents/pending-work.md#skill-handoffs).
 
-Read [`issue-tracker.md`](../../../docs/agents/issue-tracker.md), [`triage-labels.md`](../../../docs/agents/triage-labels.md), the applicable glossary and ADRs, and the relevant sections of the shared [pending-work contract](../../../docs/agents/pending-work.md). This skill publishes records; it does not implement, merge, deploy, decide new scope, invent operator answers, close issues, or overwrite an existing record. Caller-specific selection and maintenance limits still apply.
+**Inputs:**
+
+- target repository;
+- issue kind;
+- agreed content/evidence;
+- origin and dependency links;
+- relevant deduplication scope;
+- explicit publication authorization.
+
+**Authorization:**
+
+- An explicit user request to create the issue supplies publication authorization; design agreement alone does not.
+- If authorization or required content is missing, return a draft and the gap without publishing.
+
+**Read first:** [`issue-tracker.md`](../../../docs/agents/issue-tracker.md), [`triage-labels.md`](../../../docs/agents/triage-labels.md), the applicable glossary and ADRs, and the relevant sections of the shared [pending-work contract](../../../docs/agents/pending-work.md).
+
+**Limits:**
+
+- This skill publishes records; it does not implement, merge, deploy, decide new scope, invent operator answers, close issues, or overwrite an existing record.
+- Caller-specific selection and maintenance limits still apply.
 
 ## Verify the destination and reuse existing records
 
-1. Inspect `git remote -v` and `gh repo view --json nameWithOwner` from the intended checkout. Verify that the destination is the user's own intended repository; a fork may default to its upstream. Use explicit `--repo <owner>/<repo>` for subsequent `gh` operations. If the verified destination differs from the authorized one or ownership remains uncertain, stop publication and return the discrepancy; follow the issue-tracker policy for resolving it.
-2. Read supplied origin, blocker and canonical decision records. Deduplicate within the target repository and the caller's relevant scope: direct links and searches for the same behavior, reproduction or decision. Do not triage, relabel or maintain unrelated issues, widen a pending-work selection, or sweep the backlog. Check a relevant closed match when it could already satisfy the work.
-3. For a matching ordinary issue, return its URL and **reused** outcome with remaining work or differences. For batched decisions, deduplicate each question block: return existing canonical references, and publish only the remaining new blocks within the caller's original batch limit. If every block already exists, return **reused** without publication. One matching question never suppresses other new questions. Preserve existing bodies, markers, author text and history; the caller performs any separately authorized update under its maintenance rules. Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills.
+1. Inspect `git remote -v` and `gh repo view --json nameWithOwner` from the intended checkout.
+   - Verify that the destination is the user's own intended repository; a fork may default to its upstream.
+   - Use explicit `--repo <owner>/<repo>` for subsequent `gh` operations.
+   - If the verified destination differs from the authorized one or ownership remains uncertain, stop publication and return the discrepancy; follow the issue-tracker policy for resolving it.
+2. Read supplied origin, blocker and canonical decision records.
+   - Deduplicate within the target repository and the caller's relevant scope: direct links and searches for the same behavior, reproduction or decision.
+   - Do not triage, relabel or maintain unrelated issues, widen a pending-work selection, or sweep the backlog.
+   - Check a relevant closed match when it could already satisfy the work.
+3. Reuse a match.
+   - For a matching ordinary issue, return its URL and **reused** outcome with remaining work or differences.
+   - For batched decisions, deduplicate each question block: return existing canonical references, and publish only the remaining new blocks within the caller's original batch limit.
+   - If every block already exists, return **reused** without publication. One matching question never suppresses other new questions.
+   - Preserve existing bodies, markers, author text and history; the caller performs any separately authorized update under its maintenance rules.
+   - Do not open another issue merely because a fix merged, a question was answered, or the caller changed skills; a Live Verification Issue is the one record a merge calls for.
 
 ## Prepare the record
 
-For **ordinary design/work issues**, include the problem and desired outcome, agreed scope and decisions, observable acceptance criteria, relevant diagram and code/ADR evidence, deferred details, dependencies, and remaining gates. Keep routine engineering choices compact with agent attribution, rationale/evidence and remaining outcomes under [decision authority](../../../docs/agents/pending-work.md#decision-authority); do not turn a new routine choice into a decision issue.
+### Ordinary design/work issues
 
-For **bug issues**, include expected and observed behavior, reproduction steps, evidence, origin links, and fix PR plus merged SHA or remaining repair scope/blocker. A live finding retains its exact observed deployed revision/component identity and explicit pending retest, including environment, steps, expected result and required revision/component. A merged fix does not satisfy that retest. Follow [bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run) for Complete Pending Work findings; file each distinct bug once, including bugs already repaired, and do not also submit it through Agent Feedback.
+- Include the problem and desired outcome, agreed scope and decisions, observable acceptance criteria, relevant diagram and code/ADR evidence, deferred details, dependencies, and remaining live checks and gates.
+- Keep routine engineering choices compact with agent attribution, rationale/evidence and remaining outcomes under [decision authority](../../../docs/agents/pending-work.md#decision-authority); do not turn a new routine choice into a decision issue.
 
-For **decision issues**, preserve the canonical schema and routing in [recorded answers and pending questions](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing), [pending-question issues](../../../docs/agents/pending-work.md#pending-question-issues), and [answer recording](../../../docs/agents/pending-work.md#answer-recording). Use the caller's complete questions and actual answers/resolutions; if incomplete, return the missing material to that caller rather than inventing it. In particular:
+### Bug issues
 
-- Preserve `<!-- complete-pending-work:follow-up -->`, explicit `Originating PR: #<n>` or `Originating issue: #<n>` links, and `Status: pending`, `Status: answered` or `Status: resolved-by-agent` as applicable. Each block retains its numbered question, origin, Mermaid diagram, recommended answer, consequences, links and required outcomes; separate blocks with `---`.
+- Include expected and observed behavior, reproduction steps, evidence, origin links, and fix PR plus merged SHA or remaining repair scope/blocker.
+- A live finding retains its exact observed deployed revision/component identity and explicit pending retest, including environment, steps, expected result and required revision/component. A merged fix does not satisfy that retest.
+- For Complete Pending Work findings, follow [bugs found during the run](../../../docs/agents/pending-work.md#bugs-found-during-the-run): file each distinct bug once, including bugs already repaired, and do not also submit it through Agent Feedback.
+
+### Live Verification Issues
+
+Only Complete Pending Work requests these. Use the marker and task records of [Live Verification Issues](../../../docs/agents/pending-work.md#live-verification-issues).
+
+### Decision issues
+
+- Preserve the canonical schema and routing in [recorded answers and pending questions](../../../docs/agents/pending-work.md#recorded-answers-pending-questions-and-routing), [pending decision issues](../../../docs/agents/pending-work.md#pending-question-issues), and [answer recording](../../../docs/agents/pending-work.md#answer-recording).
+- Use the caller's complete questions and actual answers/resolutions; if incomplete, return the missing material to that caller rather than inventing it.
+- Preserve `<!-- complete-pending-work:follow-up -->`, explicit `Originating PR: #<n>` or `Originating issue: #<n>` links, and `Status: pending`, `Status: answered` or `Status: resolved-by-agent` as applicable.
+- Each block retains its numbered question, origin, Mermaid diagram, recommended answer, consequences, links and required outcomes; separate blocks with `---`.
 - Only an actual unambiguous operator answer yields `answered`. Agent resolutions retain their attribution, date, choice and rationale/evidence; they are never operator answers. Pending blocks contain no invented answer.
-- Honor caller batching: one issue for a Complete Pending Work run's new pending questions, or one for new PR-origin answers in a Create Pending Work run. Return existing canonical blocks instead of duplicating them. New issue-origin answers belong in the originating issue's `<!-- complete-pending-work:recorded-answer -->` section; return that destination for the caller to update. Create no answered issue without clear new PR-origin answers, and no pending issue without new unanswered questions.
+- Honor caller batching:
+  - one issue per [conflict](../../../docs/agents/pending-work.md#conflict-check);
+  - one issue for a Complete Pending Work run's other new pending questions;
+  - or one for new PR-origin answers in a Create Pending Work run.
+- Return existing canonical blocks instead of duplicating them.
+- New issue-origin answers belong in the originating issue's `<!-- complete-pending-work:recorded-answer -->` section; return that destination for the caller to update.
+- Create no answered issue without clear new PR-origin answers, and no pending issue without new unanswered questions.
 
 ## Publish, label and return
 
-Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md). Create with exactly one of `ready-for-agent` or `blocked`; add `needs-decision` for pending operator decisions and `needs-live-verification` for live gates. Agent-runnable live work stays ready; missing access or another external prerequisite blocks it. Preserve the gate's check, environment/revision, expected result, clearing evidence, blocker and required action. Never infer completion from labels or a merge.
+**Labels:**
 
-Use `gh issue create` with an exact multiline body file (`--body-file`) and explicit repository and labels. Add supplied parent/dependency relations using native GitHub relationships or the documented `Part of` / `Blocked by:` fallback. Do not invent dependencies. For a pending decision, the caller reconciles the open origins and paired PR/issue labels under its authorized scope; creation alone does not finish that maintenance.
+- Derive labels from the body and [triage policy](../../../docs/agents/triage-labels.md).
+- Create with exactly one of `ready-for-agent` or `blocked`.
+- Add `needs-decision` for pending operator decisions, and `only-live-verification` only on a Live Verification Issue.
+- A pending post-merge live check does not block; missing access or another external prerequisite does.
+- For each live check, record the check, environment/revision, expected result, clearing evidence, blocker and required action in the body.
+- Never infer completion from labels or a merge.
+- Create a missing canonical label (`gh label create`) before publishing.
 
-Return **created**, **reused**, **blocked**, or **no issue needed**, with the issue URL or none, verified target repository, labels and dependencies, evidence or missing content, and any remaining caller maintenance. If a command's outcome is uncertain, inspect the relevant records before retrying; never blindly publish twice. Do not start implementation or another workflow after publication.
+**Publish:**
+
+- Use `gh issue create` with an exact multiline body file (`--body-file`) and explicit repository and labels.
+- Add supplied parent/dependency relations using native GitHub relationships or the documented `Part of` / `Blocked by:` fallback. Do not invent dependencies.
+- For a pending decision, the caller reconciles the open origins and paired PR/issue labels under its authorized scope; creation alone does not finish that maintenance.
+- If a command's outcome is uncertain, inspect the relevant records before retrying; never blindly publish twice.
+
+**Return:**
+
+- **created**, **reused**, **blocked**, or **no issue needed**;
+- the issue URL or none, verified target repository, labels and dependencies;
+- evidence or missing content;
+- any remaining caller maintenance.
+
+Do not start implementation or another workflow after publication.

@@ -10,8 +10,6 @@ from ._models import DeploymentPlan, OfficialReleaseManifest
 IMAGE_ENV_VARS: dict[str, str] = {
     "factory-backend": "FACTORY_BACKEND_IMAGE",
     "t3-host": "T3_HOST_IMAGE",
-    "dashboard-web": "DASHBOARD_WEB_IMAGE",
-    "deployer-web": "DEPLOYER_WEB_IMAGE",
     "deployment-backend-api": "DEPLOYMENT_BACKEND_API_IMAGE",
     "deployment-backend-worker": "DEPLOYMENT_BACKEND_WORKER_IMAGE",
     "resources-web": "RESOURCES_WEB_IMAGE",
@@ -32,8 +30,10 @@ def release_markers(manifest: OfficialReleaseManifest) -> dict[str, str]:
         "DEPLOYMENT_BACKEND_FINGERPRINT": _digest_hash(
             [component(name) for name in ("deployment-backend-api", "deployment-backend-worker")]
         ),
-        "FACTORY_DASHBOARD_VERCEL_FINGERPRINT": _digest_hash([component("dashboard-web")]),
-        "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": _digest_hash([component("deployer-web")]),
+        # The Vercel dashboards release from the verified source archive and pin no image (ADR 0218 amendment),
+        # so the release commit is their marker: every release re-releases them, never skipping a change.
+        "FACTORY_DASHBOARD_VERCEL_FINGERPRINT": _digest_hash([f"dashboard:{manifest.commit}"]),
+        "FACTORY_DEPLOYER_VERCEL_FINGERPRINT": _digest_hash([f"dashboard-deployer:{manifest.commit}"]),
     }
 
 

@@ -7,13 +7,20 @@ description: Show a Factory Project's deployed website as desktop and mobile scr
 
 **Instruction contract: 1.** Run `modal-sandbox projects status <repo> --json` before starting. If it reports incompatible instructions, use the refresh action it prints; if it reports a fact as unknown, do not guess it.
 
-Use this skill when the operator asks to see what a Factory Project's website looks like now. It captures the deployed site in two read-only screenshots and shows them in the conversation. It does not start a Local Environment, deploy, sign in, or change the project. A capture reflects the last deployment, not uncommitted work.
+Use this skill when the operator asks to see what a Factory Project's website looks like now.
 
-When a gate below blocks the capture, stop and ask one question in the `detailed-questions` format. Use plain chat text, never the AskUserQuestion tool (the operator cannot read its dialog in the mobile app).
+- It captures the deployed site in two read-only screenshots and shows them in the conversation.
+- It does not start a Local Environment, deploy, sign in, or change the project.
+- A capture reflects the last deployment, not uncommitted work.
+- When a gate below blocks the capture, stop and ask one question with [`detailed-questions`](../detailed-questions/SKILL.md), which owns the question channel and format.
 
 ## 1. Resolve the project and the website
 
-Accept a bare repository name in `GH_ORG_NAME` or `<owner>/<repo>`. Split an explicit owner into `--org <owner>` and pass the bare repository to every command. Also accept an optional absolute `http` or `https` URL and an optional page path. When a path is named, join it to the URL's origin; otherwise use the URL as given, or `/` for a URL from the status report.
+Accepted arguments:
+
+- A bare repository name in `GH_ORG_NAME`, or `<owner>/<repo>`. Split an explicit owner into `--org <owner>` and pass the bare repository to every command.
+- An optional absolute `http` or `https` URL.
+- An optional page path. When a path is named, join it to the URL's origin; otherwise use the URL as given, or `/` for a URL from the status report.
 
 Run:
 
@@ -33,13 +40,19 @@ Choose the URL in this order:
 2. The deployment section's `facts.url` for a Factory Host Hosted App.
 3. The deployment section's `facts.deployment.url` for a Vercel deployment.
 
-If the section is `absent`, the project has no deployment. Stop and name the next step: `deploy-project`, or an explicit URL for a local preview that is already running. If the section is `unknown`, stop and quote its error; a Vercel link read from a Development Sandbox says the latest deployment is recorded on the Factory Host. Ask for the URL or point the operator to the Factory Dashboard. Never try a guessed `*.vercel.app` host.
+Then, by the deployment section:
 
-Keep the source with the URL: `Hosted App` for a Factory Host deployment, `Vercel` for a Vercel deployment, or `operator-supplied` for a named URL. If the section is `degraded`, capture anyway and report its health failure; a screenshot is not a health claim.
+- `absent`: the project has no deployment. Stop and name the next step: `deploy-project`, or an explicit URL for a local preview that is already running.
+- `unknown`: stop and quote its error. A Vercel link read from a Development Sandbox says the latest deployment is recorded on the Factory Host. Ask for the URL or point the operator to the Factory Dashboard. Never try a guessed `*.vercel.app` host.
+- `degraded`: capture anyway and report its health failure; a screenshot is not a health claim.
+
+Keep the source with the URL: `Hosted App` for a Factory Host deployment, `Vercel` for a Vercel deployment, or `operator-supplied` for a named URL.
 
 ## 2. Capture the current website
 
-Use an isolated, signed-out browser context. Do not reuse the operator's tab, profile, cookies, or an existing signed-in session, and never enter credentials. If the only available tool cannot isolate the context, stop and say so instead of capturing the operator's session.
+- Use an isolated, signed-out browser context.
+- Do not reuse the operator's tab, profile, cookies, or an existing signed-in session, and never enter credentials.
+- If the only available tool cannot isolate the context, stop and say so instead of capturing the operator's session.
 
 1. Create a fresh run directory outside every checkout and keep it private:
 
@@ -57,13 +70,18 @@ Use an isolated, signed-out browser context. Do not reuse the operator's tab, pr
 5. Capture the full page only when the operator asks. If the available tool cannot do it, report that instead of silently substituting a viewport capture.
 6. If the site redirects to a sign-in page, capture that page and say the public view is gated. Never try to bypass it.
 
-Use the session's browser tools, for example T3 preview (`preview_open`, `preview_resize`, `preview_snapshot(save=true)`). When the T3 browser cannot make the capture and Docker is available, run the Playwright image named in the Workstation Context. If a tool writes its own file, copy it into the run directory so the artifact paths stay stable:
+Tools:
 
-```bash
-cp "<returned path>" "$run_dir/desktop.png"
-```
+- Use the session's browser tools, for example T3 preview (`preview_open`, `preview_resize`, `preview_snapshot(save=true)`).
+- When the T3 browser cannot make the capture and Docker is available, run the Playwright image named in the Workstation Context.
+- If a tool writes its own file, copy it into the run directory so the artifact paths stay stable:
 
-If one view fails, keep the other, report the exact error, and do not claim both succeeded. Close a preview tab you opened before replying.
+  ```bash
+  cp "<returned path>" "$run_dir/desktop.png"
+  ```
+
+- If one view fails, keep the other, report the exact error, and do not claim both succeeded.
+- Close a preview tab you opened before replying.
 
 ## 3. Show the result
 

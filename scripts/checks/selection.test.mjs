@@ -348,6 +348,20 @@ test("an agent skill change selects its lightweight check without widening, and 
   assert.equal(subsystemOf(".agents/skills/create-pending-work/SKILL.md"), "docs");
 });
 
+test("every input of the agent-skills check selects it", () => {
+  const checks = developerChecks(repoRoot);
+  for (const file of [
+    ".agents/skills/pr/agents/openai.yaml",
+    "sandboxes/shared/skills/run-project/SKILL.md",
+    "app-template/skills.json",
+    "app-template/skills-starter/AGENTS.md",
+    "docs/agents/triage-labels.md",
+  ]) {
+    const plan = selectAffected(checks, [file], {repoRoot});
+    assert.equal(plan.details.get("docs:agent-skills")?.full, true, `${file} must select docs:agent-skills`);
+  }
+});
+
 test("the real registry isolates dashboard, docs, backend and script changes", () => {
   const checks = developerChecks(repoRoot);
   const dashboard = selectAffected(checks, ["dashboard/apps/web/app/page.tsx"], {repoRoot});

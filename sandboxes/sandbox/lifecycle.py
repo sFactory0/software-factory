@@ -12,6 +12,7 @@ from typing import Any, NamedTuple
 
 import modal
 
+from sandbox._sandbox_listing import list_raw_sandboxes
 from sandbox._sandbox_metadata import (  # re-exported: callers import these from sandbox.lifecycle
     _METADATA_CACHE_LOCK,
     _SANDBOX_METADATA_CACHE,
@@ -142,12 +143,7 @@ def _query_profile_sandboxes(
             return []
 
     try:
-        sb_generator = (
-            modal.Sandbox.list(app_id=app_id, client=client)
-            if app_id
-            else modal.Sandbox.list(client=client)
-        )
-        raw_sandboxes = list(sb_generator)
+        raw_sandboxes = list_raw_sandboxes(client, app_id)
     except Exception as exc:
         logger.warning(
             "Failed listing sandboxes under profile '%s': %s", profile_name, exc
@@ -174,16 +170,36 @@ def get_sandboxes(
     profile: str | None = None,
     lookup_failures: list[dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Fetches and inspects active Modal sandboxes scoped or aggregated across profiles."""
+    """Fetches and inspects active Modal sandboxes scoped or aggregated across profiles.
+
+    An unreadable profile list is named in `lookup_failures` when given, and raises otherwise.
+    """
     if profile == "all":
-        all_clients = get_all_clients()
+        try:
+            all_clients = get_all_clients()
+        except Exception as exc:
+            if lookup_failures is None:
+                raise
+            _record_failure(lookup_failures, "all", "profile list", str(exc))
+            return []
         if lookup_failures is not None:
             # get_all_clients omits a profile whose client cannot be built; name each omitted profile here.
-            for name in load_profiles_config():
+            try:
+                configured = load_profiles_config()
+            except Exception as exc:
+                _record_failure(lookup_failures, "all", "profile list", str(exc))
+                configured = {}
+            for name in configured:
                 if name not in all_clients:
                     error = get_profile_status(name).error or "client could not be built"
                     _record_failure(lookup_failures, name, "client creation", error)
         if not all_clients:
+            if lookup_failures is not None:
+                # get_all_clients logs the environment client's failure and returns nothing; ask again to name it.
+                _, error = _client_or_error("default")
+                _record_failure(
+                    lookup_failures, "default", "client creation", error or "no Modal client could be built"
+                )
             return []
 
         def _query_one(item: tuple[str, modal.Client]) -> list[dict[str, Any]]:
@@ -204,7 +220,13 @@ def get_sandboxes(
                 aggregated.extend(chunk)
         return aggregated
 
-    target_profile = profile or get_active_profile_name()
+    try:
+        target_profile = profile or get_active_profile_name()
+    except Exception as exc:
+        if lookup_failures is None:
+            raise
+        _record_failure(lookup_failures, "default", "active profile lookup", str(exc))
+        return []
     profile_label = target_profile or "default"
     try:
         client = get_client_for_profile(target_profile)
@@ -218,6 +240,22 @@ def get_sandboxes(
         logger.error("Failed to query sandboxes for profile '%s': %s", profile_label, exc)
         _record_failure(lookup_failures, profile_label, "sandbox query", str(exc))
         return []
+
+
+def profile_scope(profile: str | None) -> tuple[str, list[str] | None]:
+    """The profile a listing with this selection shows, and the configured profiles it leaves out.
+
+    A default listing queries only the active profile; `all` queries every configured profile and leaves none out.
+    The leftover list is None when the profile list cannot be read, so the caller never reports that no others exist.
+    """
+    if profile == "all":
+        return "all", []
+    try:
+        active = profile or get_active_profile_name() or "default"
+        return active, [name for name in load_profiles_config() if name != active]
+    except Exception as exc:
+        logger.warning("Profile list could not be read for the listing scope: %s", exc)
+        return profile or "default", None
 
 
 def profile_listing_status(
@@ -296,14 +334,14 @@ def _probe_profile(sandbox_id: str, candidate: _Candidate) -> dict[str, Any]:
         sb = modal.Sandbox.from_id(sandbox_id, client=candidate.client)
         sb.poll()
     except modal.exception.NotFoundError:
-        return {**report, "outcome": "not-found"}
+        return {**report, "outcome": "not_found"}
     except Exception as exc:
         return {**report, "outcome": "error", "error": str(exc)}
     return {**report, "outcome": "found", "sandbox": sb}
 
 
 def _describe_probe(probe: dict[str, Any]) -> str:
-    detail = {"found": "found", "not-found": "not found"}.get(probe["outcome"]) or f"error: {probe['error']}"
+    detail = {"found": "found", "not_found": "not found"}.get(probe["outcome"]) or f"error: {probe['error']}"
     return f"{probe['profile']} ({_STATUS_LABELS[probe['status']]}): {detail}"
 
 
@@ -317,7 +355,7 @@ def _unresolved_message(sandbox_id: str, owner: str | None, probes: list[dict[st
         )
     if not probes:
         return f"Sandbox {sandbox_id} could not be checked: no Modal profile client is available."
-    if all(probe["outcome"] == "not-found" and probe["status"] == PROFILE_OK for probe in probes):
+    if all(probe["outcome"] == "not_found" and probe["status"] == PROFILE_OK for probe in probes):
         return f"Sandbox {sandbox_id} not found in any profile: {details}."
     return (
         f"Sandbox {sandbox_id} not found in the profiles that could be checked; absence is not proven: {details}."
@@ -334,7 +372,11 @@ def lookup_sandbox(
     handle. Every profile is checked with a read-only poll(); one that cannot be checked is reported, never read as absence.
     """
     named = profile if profile and profile != "all" else None
-    candidates = _lookup_candidates(named or get_active_profile_name())
+    try:
+        candidates = _lookup_candidates(named or get_active_profile_name())
+    except Exception as exc:
+        detail = f"the profile list could not be loaded ({exc}); absence is not proven"
+        return None, named, f"Sandbox {sandbox_id} could not be checked: {detail}."
     probes: list[dict[str, Any]] = []
     for index, candidate in enumerate(candidates):
         probe = _probe_profile(sandbox_id, candidate)
@@ -354,26 +396,38 @@ def lookup_sandbox(
     return None, named, _unresolved_message(sandbox_id, owner, probes)
 
 
+def _credential_probe(sandbox_id: str, name: str, creds: dict[str, Any]) -> dict[str, Any]:
+    """Asks one profile, with only its own credentials, whether it holds the sandbox. Never raises."""
+    try:
+        if not (creds.get("token_id") and creds.get("token_secret")):
+            return {"profile": name, "outcome": "inconclusive", "error": "no credentials"}
+        client = modal.Client.from_credentials(creds["token_id"], creds["token_secret"])
+        code = modal.Sandbox.from_id(sandbox_id, client=client).poll()
+    except modal.exception.NotFoundError:
+        return {"profile": name, "outcome": "not_found"}
+    except Exception as exc:
+        return {"profile": name, "outcome": "inconclusive", "error": str(exc)}
+    return {"profile": name, "outcome": "running" if code is None else "exited", "exit_code": code}
+
+
+def _credential_outcomes(sandbox_id: str) -> list[dict[str, Any]]:
+    """One outcome per configured profile. A profile list that cannot be loaded is one inconclusive outcome."""
+    try:
+        profiles = load_profiles_config()
+    except Exception as exc:
+        return [{"profile": None, "outcome": "inconclusive", "error": f"profiles could not be loaded: {exc}"}]
+    if not profiles:
+        return [{"profile": None, "outcome": "inconclusive", "error": "no configured profiles"}]
+    return [_credential_probe(sandbox_id, name, creds) for name, creds in profiles.items()]
+
+
 def probe_sandbox_by_id(sandbox_id: str) -> dict[str, Any]:
     """Read-only per-ID probe: asks each configured profile, with only its own credentials, about one sandbox.
 
-    Never uses Client.from_env(), lists sandboxes or terminates. An empty listing is never absence.
+    Never uses Client.from_env(), lists sandboxes or terminates. An empty listing is never absence, and a profile list
+    that cannot be loaded is inconclusive, never absent.
     """
-    outcomes: list[dict[str, Any]] = []
-    for name, creds in load_profiles_config().items():
-        if not (creds.get("token_id") and creds.get("token_secret")):
-            outcomes.append({"profile": name, "outcome": "inconclusive", "error": "no credentials"})
-            continue
-        try:
-            client = modal.Client.from_credentials(creds["token_id"], creds["token_secret"])
-            code = modal.Sandbox.from_id(sandbox_id, client=client).poll()
-            outcomes.append({"profile": name, "outcome": "running" if code is None else "exited", "exit_code": code})
-        except modal.exception.NotFoundError:
-            outcomes.append({"profile": name, "outcome": "not_found"})
-        except Exception as exc:
-            outcomes.append({"profile": name, "outcome": "inconclusive", "error": str(exc)})
-    if not outcomes:
-        outcomes.append({"profile": None, "outcome": "inconclusive", "error": "no configured profiles"})
+    outcomes = _credential_outcomes(sandbox_id)
     hit = next((o for o in outcomes if o["outcome"] in ("running", "exited")), None)
     absent = all(o["outcome"] == "not_found" for o in outcomes)
     status = "found" if hit else "absent" if absent else "inconclusive"

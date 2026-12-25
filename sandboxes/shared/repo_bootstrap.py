@@ -123,8 +123,23 @@ def run(directory: str | Path, *, include: tuple[str, ...] = ()) -> int:
     return 0
 
 
+USAGE = """usage: repo-bootstrap [--directory PATH] [--include NAME] [--version] [--help]
+
+Install the repository's dependencies from its manifest files. Node dependencies install by default.
+
+options:
+  --directory PATH  repository directory (default: current directory)
+  --include NAME    also run a named command, such as python (repeatable)
+  --version         print the version and exit
+  --help, -h        print this usage and exit without installing anything
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if "--help" in args or "-h" in args:
+        print(USAGE, end="")
+        return 0
     if "--version" in args:
         print(f"repo-bootstrap {VERSION}")
         return 0

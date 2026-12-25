@@ -393,12 +393,13 @@ def test_resource_plane_agent_docs_match_root_shared_templates():
 
 def test_triage_labels_use_the_canonical_gate_vocabulary():
     triage = (ROOT / "docs/agents/triage-labels.md").read_text()
-    for label in ("blocked", "needs-decision", "needs-live-verification", "ready-for-agent"):
+    for label in ("blocked", "needs-decision", "only-live-verification", "ready-for-agent"):
         assert f"`{label}`" in triage, f"triage-labels.md does not name `{label}`"
     for relative in (
         "docs/agents/pending-work.md",
         ".agents/skills/create-pending-work/SKILL.md",
         ".agents/skills/complete-pending-work/SKILL.md",
+        ".agents/skills/complete-live-verification/SKILL.md",
     ):
         assert "`blocked`" in (ROOT / relative).read_text(), f"{relative} does not name `blocked`"
     assert not (ROOT / ".agents/skills/next-issue").exists(), "next-issue was retired"
@@ -411,9 +412,41 @@ def test_triage_labels_use_the_canonical_gate_vocabulary():
     stale = [
         str(path.relative_to(ROOT))
         for path in agent_docs
-        if "needs-info" in path.read_text() or "next-issue" in path.read_text()
+        if any(retired in path.read_text() for retired in ("needs-info", "next-issue", "needs-live-verification"))
     ]
     assert not stale, f"stale label or retired skill names: {stale}"
+
+
+def test_question_tool_is_named_only_in_the_allowlisted_contracts():
+    """Restated channel rules drift from their owner, so only the owner, its sandbox copy and the never-ask caller
+    may name the tool."""
+    owner = ".agents/skills/detailed-questions/SKILL.md"
+    mirror = "sandboxes/shared/skills/detailed-questions/SKILL.md"
+    allowlist = {owner, mirror, ".agents/skills/complete-pending-work/SKILL.md"}
+    scanned = [
+        *(ROOT / ".agents/skills").rglob("*.md"),
+        *(ROOT / "sandboxes/shared/skills").rglob("*.md"),
+        *(ROOT / "docs/agents").glob("*.md"),
+    ]
+    naming_the_tool = {
+        path.relative_to(ROOT).as_posix() for path in scanned if "AskUserQuestion" in path.read_text()
+    }
+    stray = sorted(naming_the_tool - allowlist)
+    assert not stray, f"AskUserQuestion restated outside the allowlist; reference detailed-questions instead: {stray}"
+    assert owner in naming_the_tool, "detailed-questions no longer states the plain-chat channel rule"
+    missing = sorted(path for path in allowlist if not (ROOT / path).is_file())
+    assert not missing, f"allowlisted files are missing: {missing}"
+
+
+def test_sandbox_detailed_questions_is_the_owner_skill_plus_the_contract_line():
+    """Sandboxes install only sandboxes/shared/skills, so the owner is mirrored there (ADR 0243)."""
+    owner = (ROOT / ".agents/skills/detailed-questions/SKILL.md").read_bytes()
+    mirror = (ROOT / "sandboxes/shared/skills/detailed-questions/SKILL.md").read_bytes()
+    marker = b"**Instruction contract: 1.**\n\n"
+    assert mirror.count(marker) == 1, "the sandbox copy must state the instruction contract once"
+    assert mirror.replace(marker, b"") == owner, (
+        "sandboxes/shared/skills/detailed-questions drifted: copy the owner and keep the contract line"
+    )
 
 
 def test_control_plane_api_routes_match_openapi():

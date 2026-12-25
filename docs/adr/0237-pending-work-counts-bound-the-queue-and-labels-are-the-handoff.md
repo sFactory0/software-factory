@@ -1,6 +1,6 @@
 # Pending-Work Counts Bound the Queue and Labels Are the Handoff
 
-**Status**: Accepted (operator design decisions, 2026-12-22); implemented in the pending-work skills, shared contract, triage labels and VISION principle 13. Amends [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) (labels apply to PRs, `ready-for-agent` is the opposite of `blocked`, no repository-wide label sweep) and [ADR 0230](0230-complete-pending-work-batches-live-verification.md) (live tasks are counted only on the selected work items). Builds on [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md).
+**Status**: Accepted (operator design decisions, 2026-12-22); implemented in the pending-work skills, shared contract, triage labels and VISION principle 13. Amends [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) (labels apply to PRs, `ready-for-agent` is the opposite of `blocked`, no repository-wide label sweep) and [ADR 0230](0230-complete-pending-work-batches-live-verification.md) (live tasks are counted only on the selected work items). Builds on [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md). Amended by [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md): live verification is a separate skill.
 
 ## Context
 
@@ -60,3 +60,28 @@ This amendment extends decision 4's implementation entry points and clarifies th
 ## Amendment: deploy-only waits do not block (2026-12-24)
 
 Operator decisions (2026-12-24): a wait for a Core Factory Stack deployment is not an external blocker when the Factory Host is reachable from a factory-repository Development Sandbox ([ADR 0220](0220-live-verification-runs-from-factory-repository-sandboxes-through-the-factory-host.md)). `create-pending-work` labels such an item `ready-for-agent` with `needs-live-verification`, and the label is the permission for the rollout `complete-pending-work` runs through `deploy-core-factory-stack`. The five-task threshold of ADR 0230 and ADR 0233 (checklist failures alone authorize redeploys, attempt limits, budgets, rollback) are unchanged, so a larger `count` is still how the operator asks for a rollout. Triage never deploys. Missing Host access, credentials, or an open operator decision still keep the item `blocked`, and destructive steps keep confirmation at deletion time.
+
+## Amendment: work claims (2026-12-25)
+
+Operator decisions (2026-12-25, Align Design): invocations may overlap in one sandbox, and each takes disjoint work through claims. This withdraws the "one invocation at a time per target repository" rule and amends decision 1 for claim-time selection only.
+
+1. **Claim-time selection.** A run takes the newest `count` free work items. A claimed item is excluded before the first `count` is taken and takes no slot. Once claimed, the selection is fixed: an item that later proves fixed, duplicate or blocked still counts, and no older item replaces it.
+2. **Claim record.** A claim is the `claimed` label plus a claim comment that names the holding thread. The label is the held state. It never changes `blocked` or `ready-for-agent`, so every open item keeps exactly one of those states.
+3. **Only the holder or the operator releases.** The owning thread releases its own claim. An explicit operator request releases named items or every claim. No agent scans for or checks another thread's claim.
+4. **Atomic check inside one sandbox.** An exclusive file lock around each claim and release makes check-and-claim atomic. The lock files hold no data.
+
+Details live in [work claims](../agents/pending-work.md#work-claims) and [`release-claims`](https://github.com/YoungMahesh/software-factory/blob/main/.agents/skills/release-claims/SKILL.md).
+
+## Amendment: conflict check (2026-12-25)
+
+Operator decisions (2026-12-25, Align Design): a ready item can conflict with another ready item, and many are labeled ready at creation without any triage. This amends decisions 1, 3 and 4.
+
+1. **Create Pending Work selects every state.** `count` takes the newest free `blocked`, unlabeled and `ready-for-agent` items, and the run compares the selected items with each other. The operator chose this over a separate scan of all ready items, accepting that ready items use `count` slots and that a small `count` can reselect them without reaching older blocked ones.
+2. **Complete Pending Work checks against every open ready item** before implementing its claimed items. It may claim and maintain a conflicting item outside the selection, without implementing it.
+3. **Conflicts never stop a run.** Routine ones are settled under ADR 0236. Each one that needs the operator gets its own decision issue, its affected items become `blocked`, and unaffected work continues.
+
+The [conflict check](../agents/pending-work.md#conflict-check) owns the definition and procedure.
+
+## Amendment: live verification is separate (ADR 0242)
+
+[ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) amends decision 4 (`complete-pending-work` no longer verifies), decision 5 (there is no `needs-live-verification` label or threshold) and the deploy-only amendment (the operator's `complete-live-verification` invocation permits the rollout). Pending post-merge checks move to a Live Verification Issue, which `count` never selects. A pending post-merge check still does not block.

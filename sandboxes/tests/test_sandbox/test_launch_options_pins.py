@@ -6,6 +6,7 @@ launcher against fakes: no Modal object is created.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,11 +19,16 @@ from sandbox._launcher_secrets import LaunchSecrets
 from sandbox.cli import create_parser
 from sandbox.core import LaunchRequest
 from sandbox.launcher import SandboxLauncher
+from shared.image._dockerfile import resolve_owner
+from shared.image._playwright import playwright_reference
 
 pytestmark = pytest.mark.slow_sandbox
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "launch_options"
+MANIFEST = Path(__file__).resolve().parents[2] / "shared" / "image" / "manifest.yaml"
+# Derived from their sources rather than copied into the matrix, so one fact has one authority (ADR 0148, decision 2).
+DERIVED_ENV_KEYS = ("WORKSTATION_MANIFEST_DIGEST", "WORKSTATION_PLAYWRIGHT_IMAGE")
 BASE_ENV_KEYS = frozenset({
     "SSH_AUTHORIZED_KEY", "PORT", "HOSTNAME", "APP_NAME", "MODAL_APP_NAME", "SANDBOX_NAME",
     "TZ", "DEFAULT_TIMEZONE", "OPENCODE_ENV_PATH", "FACTORY_PROVIDER_PLAN_B64",
@@ -109,10 +115,32 @@ def run_case(kwargs: dict, *, launch_secrets: LaunchSecrets | None = None) -> di
     }
 
 
+def manifest_digest_of_source() -> str:
+    """The digest the launcher declares, computed from the manifest file's bytes when called.
+
+    It does not call manifest_digest(): a test that repeats the production calculation cannot catch a defect in it.
+    """
+    return hashlib.sha256(MANIFEST.read_bytes()).hexdigest()[:16]
+
+
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_launcher_computes_the_pinned_environment_ports_and_volumes(case):
     expected = json.loads((FIXTURES / "launcher_matrix.json").read_text())[case]
-    assert json.loads(json.dumps(run_case(CASES[case]))) == expected
+    computed = json.loads(json.dumps(run_case(CASES[case])))
+    computed["env"] = {k: v for k, v in computed["env"].items() if k not in DERIVED_ENV_KEYS}
+    assert computed == expected
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_launcher_declares_the_manifest_digest_and_playwright_image_of_their_sources(case):
+    env = run_case(CASES[case])["env"]
+    if "from_snapshot" in CASES[case]:
+        # A snapshot's image manifest is unknown, so the launcher declares neither value (_compiler.py).
+        assert not set(DERIVED_ENV_KEYS) & set(env)
+        return
+    assert env["WORKSTATION_MANIFEST_DIGEST"] == manifest_digest_of_source()
+    # An explicit owner keeps a developer's DOCKERHUB_OWNER out of the expectation.
+    assert env["WORKSTATION_PLAYWRIGHT_IMAGE"] == playwright_reference(resolve_owner({}))
 
 
 def test_the_pinned_matrix_covers_exactly_the_cases_listed_here():

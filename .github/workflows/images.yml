@@ -14,7 +14,6 @@ on:
         options:
           - all
           - dashboard
-          - deployer
           - resource-plane
           - deployment-backend
           - factory
@@ -130,11 +129,6 @@ jobs:
             dockerfile: sandboxes/Dockerfile
             target: api
             build_args: ""
-          - name: dashboard-web
-            context: dashboard
-            dockerfile: dashboard/Dockerfile
-            target: runner
-            build_args: NEXT_PUBLIC_DASHBOARD_COMMIT=${{ inputs.commit }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -189,65 +183,6 @@ jobs:
             org.sfactory.input-fingerprint=${{ steps.artifact.outputs.fingerprint }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
-
-  deployer:
-    if: ${{ inputs.stack == 'all' || inputs.stack == 'deployer' || inputs.stack == 'factory' || inputs.stack == 'core-deployment' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.commit }}
-          persist-credentials: false
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        run: echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
-      - name: Resolve artifact reference
-        id: artifact
-        shell: bash
-        env:
-          COMPONENT: deployer-web
-          OWNER: ${{ steps.meta.outputs.owner }}
-          SELECTIVE: ${{ inputs.selective }}
-          COMMIT: ${{ inputs.commit }}
-        run: |
-          set -euo pipefail
-          if [ "$SELECTIVE" = "true" ]; then
-            tag=$(python3 sandboxes/sandbox/deployments/_artifacts.py tag --root . --component "$COMPONENT")
-            fingerprint=$(python3 sandboxes/sandbox/deployments/_artifacts.py fingerprint --root . --component "$COMPONENT")
-          else
-            tag="sha-$COMMIT"
-            fingerprint="$tag"
-          fi
-          ref="ghcr.io/$OWNER/software-factory-$COMPONENT:$tag"
-          if [ "$SELECTIVE" = "true" ] && docker manifest inspect "$ref" >/dev/null 2>&1; then
-            exists=true
-          else
-            exists=false
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "exists=$exists" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
-        if: steps.artifact.outputs.exists != 'true'
-        with:
-          context: dashboard-deployer
-          file: dashboard-deployer/Dockerfile
-          target: runner
-          push: true
-          tags: ${{ steps.artifact.outputs.ref }}
-          build-args: NEXT_PUBLIC_DASHBOARD_COMMIT=${{ inputs.commit }}
-          labels: |
-            org.opencontainers.image.revision=${{ inputs.commit }}
-            org.sfactory.input-fingerprint=${{ steps.artifact.outputs.fingerprint }}
-          cache-from: type=gha,scope=deployer-web
-          cache-to: type=gha,mode=max,scope=deployer-web
 
   resource-plane:
     if: ${{ inputs.stack == 'all' || inputs.stack == 'resource-plane' }}

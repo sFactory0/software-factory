@@ -81,9 +81,22 @@ def test_stopped_untagged_sandbox_has_no_name_and_never_execs(mock_list):
     sb.exec.assert_not_called()
 
 
-def _run_cli_across_profiles(argv, list_fails_for=None, client_fails_for=None):
+def _environment(*app_ids, error=None):
+    """Stands in for the Environment: `apps.list()` returns one live App per id, or raises `error`."""
+    environment = MagicMock()
+    if error is not None:
+        environment.apps.list.side_effect = error
+    else:
+        environment.apps.list.return_value = [MagicMock(app_id=app_id) for app_id in app_ids]
+    return environment
+
+
+def _run_cli_across_profiles(
+    argv, list_fails_for=None, client_fails_for=None, apps=("ap-1",), alpha_sandboxes_by_app=None
+):
     """Runs the real CLI listing over two profiles; the alpha profile holds one running sandbox.
 
+    `alpha_sandboxes_by_app` maps each App id to the rows alpha lists under it, replacing that one sandbox.
     Returns (stdout, stderr).
     """
     running = _running_sandbox(
@@ -99,7 +112,13 @@ def _run_cli_across_profiles(argv, list_fails_for=None, client_fails_for=None):
     def sandbox_list(client=None, app_id=None):
         if client.token_id == list_fails_for:
             raise RuntimeError("listing unavailable")
-        return [running] if client.token_id == "ak-alpha" else []
+        if client.token_id != "ak-alpha":
+            return []
+        if alpha_sandboxes_by_app is None:
+            return [running]
+        if app_id is None:
+            raise AssertionError("the environment-wide Sandbox.list is deprecated and must not be called")
+        return alpha_sandboxes_by_app.get(app_id, [])
 
     out, err = io.StringIO(), io.StringIO()
     with patch("sys.argv", ["manage_sandboxes.py", *argv]), \
@@ -107,6 +126,7 @@ def _run_cli_across_profiles(argv, list_fails_for=None, client_fails_for=None):
             patch("sandbox.lifecycle.load_profiles_config", return_value=PROFILES), \
             patch("modal.Client.from_credentials", side_effect=from_credentials), \
             patch("modal.Client.from_env", return_value=FakeClient("env")), \
+            patch("modal.Environment.from_context", return_value=_environment(*apps)), \
             patch("modal.Sandbox.list", side_effect=sandbox_list), \
             redirect_stdout(out), redirect_stderr(err):
         manage_main()
@@ -148,3 +168,200 @@ def test_profile_whose_client_cannot_be_built_is_a_text_warning():
         "Warning: client creation failed for profile 'beta' (bad token); "
         "its sandboxes are missing from this listing."
     ) in out
+
+
+def test_no_profile_and_failing_environment_client_is_recorded_under_default():
+    failures = []
+    with patch("sandbox.profiles.load_profiles_config", return_value={}), \
+            patch("sandbox.lifecycle.load_profiles_config", return_value={}), \
+            patch("modal.Client.from_env", side_effect=RuntimeError("no Modal token")):
+        rows = get_sandboxes(profile="all", lookup_failures=failures)
+
+    assert rows == []
+    assert failures == [{"profile": "default", "step": "client creation", "error": "no Modal token"}]
+
+
+def test_no_profile_and_failing_environment_client_is_a_text_warning():
+    out = io.StringIO()
+    with patch("sys.argv", ["manage_sandboxes.py", "--profile", "all", "--list"]), \
+            patch("sandbox.profiles.load_profiles_config", return_value={}), \
+            patch("sandbox.lifecycle.load_profiles_config", return_value={}), \
+            patch("modal.Client.from_env", side_effect=RuntimeError("no Modal token")), \
+            redirect_stdout(out), redirect_stderr(io.StringIO()):
+        manage_main()
+
+    assert (
+        "Warning: client creation failed for profile 'default' (no Modal token); "
+        "its sandboxes are missing from this listing."
+    ) in out.getvalue()
+
+
+def test_default_listing_queries_only_the_active_profile_and_names_the_others(monkeypatch):
+    monkeypatch.delenv("MODAL_PROFILE", raising=False)
+    running_alpha = _running_sandbox(
+        "sb-alpha", {"instance_name": "software-factory-alpha", "app_name": "software-factory"}
+    )
+    running_beta = _running_sandbox(
+        "sb-beta", {"instance_name": "software-factory-beta", "app_name": "software-factory"}
+    )
+    queried = []
+
+    def sandbox_list(client=None, app_id=None):
+        queried.append(client.token_id)
+        return [running_alpha] if client.token_id == "ak-alpha" else [running_beta]
+
+    out = io.StringIO()
+    with patch("sys.argv", ["manage_sandboxes.py", "--list"]), \
+            patch("sandbox.profiles.load_profiles_config", return_value=PROFILES), \
+            patch("sandbox.lifecycle.load_profiles_config", return_value=PROFILES), \
+            patch("modal.Client.from_credentials", side_effect=lambda token_id, token_secret: FakeClient(token_id)), \
+            patch("modal.App.lookup", return_value=MagicMock(app_id="ap-1")), \
+            patch("modal.Sandbox.list", side_effect=sandbox_list), \
+            redirect_stdout(out), redirect_stderr(io.StringIO()):
+        manage_main()
+
+    text = out.getvalue()
+    assert "Active Sandboxes [Active Profile: alpha] (1 running / 1 total):" in text
+    assert "Profiles: active profile 'alpha' only; not queried: beta. Pass --profile all to list every profile." in text
+    assert "sb-beta" not in text
+    assert queried == ["ak-alpha"]
+
+
+def test_all_profiles_listing_names_no_unqueried_profile():
+    out, _ = _run_cli_across_profiles(["--profile", "all", "--all-apps", "--list"])
+
+    assert "not queried" not in out
+
+
+def test_all_apps_json_lists_each_live_app_and_keeps_a_stopped_sandbox_under_its_app_name():
+    running = _running_sandbox("sb-alpha", {"instance_name": "software-factory-alpha", "app_name": "software-factory"})
+    stopped = _stopped_sandbox("sb-stopped", {"instance_name": "resumed-sandbox-abc", "app_name": "resumed-sandbox"})
+
+    out, err = _run_cli_across_profiles(
+        ["--profile", "all", "--all-apps", "--json"],
+        apps=("ap-1", "ap-2"),
+        alpha_sandboxes_by_app={"ap-1": [running], "ap-2": [stopped]},
+    )
+
+    rows = {row["id"]: row for row in json.loads(out)}
+    assert rows["sb-alpha"]["running"] is True
+    assert rows["sb-stopped"]["running"] is False
+    assert rows["sb-stopped"]["app_name"] == "resumed-sandbox"
+    assert err == ""
+
+
+def test_failed_app_enumeration_is_recorded_as_a_sandbox_listing_failure(monkeypatch):
+    monkeypatch.delenv("MODAL_PROFILE", raising=False)
+    failures = []
+    with patch("sandbox.profiles.load_profiles_config", return_value=PROFILES), \
+            patch("modal.Client.from_credentials", side_effect=lambda token_id, token_secret: FakeClient(token_id)), \
+            patch("modal.Environment.from_context", return_value=_environment(error=RuntimeError("apps unavailable"))):
+        rows = get_sandboxes(all_apps=True, profile="alpha", lookup_failures=failures)
+
+    assert rows == []
+    assert failures == [{"profile": "alpha", "step": "sandbox listing", "error": "apps unavailable"}]
+
+
+@pytest.fixture
+def no_profile_environment(monkeypatch):
+    """No Modal Profile is configured: the environment client is used, and its Environment lists the App ap-1."""
+    monkeypatch.delenv("MODAL_PROFILE", raising=False)
+    with patch("sandbox.profiles.load_profiles_config", return_value={}), \
+            patch("modal.Client.from_env", return_value=FakeClient("env")), \
+            patch("modal.Environment.from_context", return_value=_environment("ap-1")):
+        yield
+
+
+@patch("modal.Sandbox.list")
+def test_get_sandboxes_all_apps_includes_snapshots(mock_list, no_profile_environment):
+    sb_repo = MagicMock()
+    sb_repo.object_id = "sb-repo"
+    sb_repo.poll.return_value = None
+    sb_repo.get_tags.return_value = {"instance_name": "software-factory-123", "app_name": "software-factory"}
+
+    sb_snap = MagicMock()
+    sb_snap.object_id = "sb-snap"
+    sb_snap.poll.return_value = None
+    sb_snap.get_tags.return_value = {"instance_name": "resumed-snapshot-abc", "app_name": "resumed-snapshot"}
+
+    mock_list.return_value = [sb_repo, sb_snap]
+
+    results = get_sandboxes(all_apps=True)
+    assert len(results) == 2
+    assert results[0]["name"] == "software-factory-123"
+    assert results[0]["app_name"] == "software-factory"
+    assert results[1]["name"] == "resumed-snapshot-abc"
+    assert results[1]["app_name"] == "resumed-snapshot"
+
+
+@patch("modal.Sandbox.list")
+def test_get_sandboxes_all_apps_stopped_uses_tagged_app_name(mock_list, no_profile_environment):
+    # The spec mirrors a real Sandbox handle: the App id is only on _app_id.
+    sb_stopped = MagicMock(spec=["object_id", "poll", "get_tags", "exec", "_app_id"])
+    sb_stopped.object_id = "sb-resumed"
+    sb_stopped.poll.return_value = 0
+    sb_stopped._app_id = "ap-1"
+    sb_stopped.get_tags.return_value = {"instance_name": "resumed-sandbox-abc", "app_name": "resumed-sandbox"}
+    mock_list.return_value = [sb_stopped]
+
+    results = get_sandboxes(all_apps=True)
+    assert results[0]["running"] is False
+    assert results[0]["app_name"] == "resumed-sandbox"
+    sb_stopped.exec.assert_not_called()
+
+
+@patch("modal.Sandbox.list")
+def test_get_sandboxes_all_apps_stopped_untagged_falls_back_to_app_id(mock_list, no_profile_environment):
+    sb_stopped = MagicMock(spec=["object_id", "poll", "get_tags", "exec", "_app_id"])
+    sb_stopped.object_id = "sb-untagged"
+    sb_stopped.poll.return_value = 0
+    sb_stopped._app_id = "ap-2"
+    sb_stopped.get_tags.return_value = {"instance_name": "legacy-sandbox-xyz"}
+    mock_list.return_value = [sb_stopped]
+
+    results = get_sandboxes(all_apps=True)
+    assert results[0]["app_name"] == "ap-2"
+    sb_stopped.exec.assert_not_called()
+
+
+@pytest.fixture
+def unreadable_profile_list(monkeypatch):
+    """The profile list cannot be read: every loader call raises, and no active profile comes from the store or the environment."""
+    monkeypatch.delenv("MODAL_PROFILE", raising=False)
+    unreadable = RuntimeError("profiles file unreadable")
+    with patch("sandbox.profiles._stored_profiles", return_value=None), \
+            patch("sandbox.profiles.load_profiles_config", side_effect=unreadable), \
+            patch("sandbox.lifecycle.load_profiles_config", side_effect=unreadable):
+        yield
+
+
+def _run_unreadable(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with patch("sys.argv", ["manage_sandboxes.py", *argv]), redirect_stdout(out), redirect_stderr(err):
+        code = manage_main()
+    return code, out.getvalue(), err.getvalue()
+
+
+@pytest.mark.parametrize(("argv", "code"), [
+    (["--list"], 0),
+    (["--list", "--json"], 0),
+    (["--profile", "all", "--list"], 0),
+    (["--profile", "all", "--json"], 0),
+    (["--terminate", "sb-1"], 1),
+])
+def test_an_unreadable_profile_list_is_a_named_failure_on_every_listing_path(argv, code, unreadable_profile_list):
+    result, out, err = _run_unreadable(argv)
+
+    assert result == code
+    assert "profiles file unreadable" in out + err
+    assert "Warning:" in out + err
+    if "--json" in argv:
+        assert json.loads(out) == []
+
+
+def test_text_listing_says_other_profiles_are_not_known_when_the_profile_list_cannot_be_read(unreadable_profile_list):
+    code, out, _ = _run_unreadable(["--list"])
+
+    assert code == 0
+    assert "Active Sandboxes [Active Profile: default] (0 running / 0 total):" in out
+    assert "the configured profile list could not be read" in out
