@@ -60,6 +60,7 @@ export function defaultProbes(repoRoot) {
     "dashboard-dependencies": present("dashboard", "apps", "web", "node_modules", "next", "package.json"),
     "dashboard-deployer-dependencies": present("dashboard-deployer", "node_modules", "next", "package.json"),
     "resource-plane-dependencies": present("resource-plane", "apps", "web", "node_modules", "next", "package.json"),
+    "secrets-dashboard-dependencies": present("secrets-stack", "dashboard", "node_modules", "next", "package.json"),
   };
 }
 

@@ -72,6 +72,16 @@ entries:
     terms: ["Secrets Store API", "Core Secrets Stack", "Secrets Store"]
     related: ["store-secrets-store"]
 
+  - id: secrets-dashboard-web
+    name: Secrets Dashboard web app
+    kind: web-app
+    summary: "Next.js 16 and React 19 app on Vercel for repositories, their env files, prompts, scripts, the age key, the change log and the backup download. Its route handlers call the Secrets Store API server-side with the operator login and mint backup grants so the archive downloads from the host."
+    code: ["secrets-stack/dashboard"]
+    docs: ["docs/adr/0241-core-secrets-stack-and-secrets-store.md"]
+    adrs: ["0241"]
+    terms: ["Secrets Dashboard", "Repository Prompt", "Repository Script", "Age Key Rotation"]
+    related: ["secrets-store-api"]
+
   - id: app-template
     name: App Template
     kind: subsystem

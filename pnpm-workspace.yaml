@@ -5,6 +5,7 @@ packages:
   - "dashboard/packages/*"
   - "dashboard/apps/*"
   - "dashboard-deployer"
+  - "secrets-stack/dashboard"
 
 # claude-code's postinstall copies the platform binary into place.
 onlyBuiltDependencies:
