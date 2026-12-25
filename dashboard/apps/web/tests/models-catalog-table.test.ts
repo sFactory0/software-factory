@@ -309,3 +309,33 @@ describe("Orchestration → Models reappearance notice", () => {
     expect(renderToStaticMarkup(createElement(WritingReappearedNotice, { entries: [] }))).toBe("");
   });
 });
+
+describe("Orchestration → Models addition notice (ADR 0235 decision 8)", () => {
+  const NEWCOMER = { id: "codex-next", provider: "codex", model: "gpt-next", label: "Codex · Next" };
+  const props = {
+    builtIn: [...BUILT_IN, NEWCOMER],
+    entries: [...BUILT_IN, { ...NEWCOMER, label: "My next" }],
+    selected: "codex-luna",
+    defaultSelected: DEFAULT_SELECTED,
+    entrySchema: { type: "object", properties: { id: { type: "string" } } },
+    definitions: {},
+    canReset: true,
+    onChange: vi.fn(),
+    onReset: vi.fn(),
+  };
+
+  it("names the custom entry a newly built-in ID now matches, by its ID and label, above the table", () => {
+    const html = renderToStaticMarkup(createElement(WritingCatalogTable, { ...props, shadowed: ["codex-next"] }));
+
+    expect(html).toContain("A custom entry now matches a built-in entry");
+    expect(html).toMatch(/role="status"[\s\S]*codex-next<\/span> · My next/);
+    expect(html.indexOf("A custom entry now matches a built-in entry")).toBeLessThan(html.indexOf('aria-label="Writing Model catalog"'));
+  });
+
+  it("shows no addition notice when no stored addition is shadowed", () => {
+    const html = renderToStaticMarkup(createElement(WritingCatalogTable, { ...props, shadowed: [] }));
+
+    expect(html).not.toContain("A custom entry now matches a built-in entry");
+    expect(html).not.toContain('role="status"');
+  });
+});

@@ -198,8 +198,10 @@ def resolve_effective_spec(config: dict[str, str] | None = None) -> tuple[dict[s
 
         response = httpx.get(endpoint + "/api/agent-config", auth=(user, password), timeout=15)
         response.raise_for_status()
-        from ._core import parse_yaml, validate_document
+        from ._core import parse_yaml, read_raw_document
 
-        return validate_document(parse_yaml(response.json()["yaml"])), None
+        # The raw view carries models.writing as its stored delta (#716 Q2), so it is read as the backend reads it.
+        document, _ = read_raw_document(parse_yaml(response.json()["yaml"]), load_default())
+        return document, None
     except Exception as exc:
         return load_default(), f"Factory Backend Orchestration Spec unavailable ({type(exc).__name__}); using the Built-in Default"

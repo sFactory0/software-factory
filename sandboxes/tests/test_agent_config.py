@@ -228,7 +228,8 @@ def test_noop_save_follows_default_and_hash_drift_is_reported(tmp_path, monkeypa
     assert store.get_agent_config()[1]["writing_model"]["default_changed"] is True
 
 
-def test_schema_and_validate_routes_are_registry_derived():
+def test_schema_and_validate_routes_are_registry_derived(tmp_path, monkeypatch):
+    monkeypatch.setattr(_routes, "_store", lambda: FactoryStateStore(db_path=tmp_path / "factory.db"))
     schema = {section["name"]: section for section in get_schema()["sections"]}
     assert list(schema) == list(load_default())
     assert "selected" in schema["writing_model"]["schema"]["properties"]

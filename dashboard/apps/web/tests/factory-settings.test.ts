@@ -131,6 +131,29 @@ describe("Factory Settings General section", () => {
     expect(html).not.toMatch(/id="settings-save-btn"[^>]*disabled=""/);
   });
 
+  it("shows a merged override ready under its merged label, and a fallback target that is not ready as needing attention", () => {
+    const [antigravity, codex] = settings.options;
+    const html = render({
+      ...settings,
+      writing_model: "antigravity-helium",
+      writing_model_fallback: {
+        removed: "opencode-go-deepseek",
+        to: "antigravity-helium",
+        reason: "removed_from_built_in_catalog",
+      },
+      options: [
+        { ...antigravity, label: "Antigravity · Team", issues_ready: false, issues_detail: "Antigravity signed out" },
+        { ...codex, label: "Codex · Mine", issues_ready: true, issues_detail: "Codex sign-in is ready" },
+      ],
+    });
+    const row = (label: string) => html.match(new RegExp(`<li\\b[^>]*>(?:(?!</li>).)*${label}(?:(?!</li>).)*</li>`, "s"))?.[0] ?? "";
+
+    expect(row("Codex · Mine")).toContain(">Ready<");
+    expect(row("Codex · Mine")).toContain("Codex sign-in is ready");
+    expect(row("Antigravity · Team")).toContain(">Needs attention<");
+    expect(html).toContain("Scratchpad Issues will fail with this model until its credentials are ready");
+  });
+
   it("explains defaults before anything is saved and keeps Save disabled until something changes", () => {
     const html = render({ ...settings, updated_at: null });
     expect(html).toContain("not saved yet — using defaults");

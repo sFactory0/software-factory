@@ -55,6 +55,13 @@ export interface AgentConfigResponse {
    * Cleared by any models save, including a hide, and by Reset. Absent on older responses.
    */
   models_reappeared?: string[];
+  /**
+   * Hash of the Built-in Default Writing Model catalog. A save of the whole catalog sends it back, and the backend
+   * refuses a stale one (409) so a new built-in entry is not hidden (ADR 0235 decision 2).
+   */
+  writing_base_hash?: string;
+  /** Stored additions whose IDs a later Built-in Default added; each now replaces that entry as an override (ADR 0235 decision 3). */
+  writing_shadowed_additions?: string[];
 }
 
 export interface AgentConfigApplyResult {
@@ -179,24 +186,29 @@ export async function validateAgentConfigYaml(yaml: string): Promise<AgentConfig
   return response.json() as Promise<AgentConfigValidationResult>;
 }
 
+/**
+ * Saves named sections. A save that carries the whole `models.writing` catalog must pass the
+ * `writing_base_hash` of the view it was edited from (the backend refuses it without one, or when stale).
+ */
 export async function saveAgentConfigSections(
   sections: Record<string, unknown>,
   replace = false,
+  baseWritingHash?: string,
 ): Promise<AgentConfigResponse> {
   const response = await fetch("/api/agent-config", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sections, replace }),
+    body: JSON.stringify({ sections, replace, base_writing_hash: baseWritingHash }),
   });
   if (!response.ok) return readErrorOrThrow(response, "Unable to save Orchestration Spec section.");
   return response.json() as Promise<AgentConfigResponse>;
 }
 
-export async function saveAgentConfigYaml(yaml: string): Promise<AgentConfigResponse> {
+export async function saveAgentConfigYaml(yaml: string, baseWritingHash?: string): Promise<AgentConfigResponse> {
   const response = await fetch("/api/agent-config", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ yaml }),
+    body: JSON.stringify({ yaml, base_writing_hash: baseWritingHash }),
   });
   if (!response.ok) return readErrorOrThrow(response, "The Orchestration Spec could not be saved.");
   return response.json() as Promise<AgentConfigResponse>;
