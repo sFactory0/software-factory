@@ -151,3 +151,12 @@ def test_the_cli_sends_plain_text_only_in_store_writes_mode(monkeypatch, tmp_pat
     _transport._encrypt_and_commit(source, "acme", "vault", "env/app/default.env", "t", "age1x", commit_fn=commit)
 
     assert sent == [b"TOKEN=cli-plain\n"]
+
+
+def test_a_sandbox_gets_the_plain_text_write_flag_only_when_the_store_is_enabled(monkeypatch) -> None:
+    from sandbox import env_store
+
+    monkeypatch.delenv("SECRETS_STORE_ENABLED", raising=False)
+    assert env_store.sandbox_env_flags() == {}
+    monkeypatch.setenv("SECRETS_STORE_ENABLED", "1")
+    assert env_store.sandbox_env_flags() == {"SECRETS_STORE_WRITES": "1"}
