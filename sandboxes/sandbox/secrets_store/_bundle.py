@@ -25,32 +25,33 @@ def kind_for_name(name: str) -> str:
 
 
 def is_empty(store_bundle: dict[str, Any]) -> bool:
-    return not any(store_bundle.get(kind) for kind in ("env", "map", "file"))
+    return not any(store_bundle.get(kind) for kind in ("env", "map", "file", "prompt", "script"))
 
 
 def launch_files(store_bundle: dict[str, Any]) -> dict[str, Any] | None:
-    """The env map, mappings and mapped file contents; None when the repository holds no env files."""
+    """The env map, mappings, mapped file contents, prompts and scripts; None when the repository holds nothing."""
+    if is_empty(store_bundle):
+        return None
     env = store_bundle.get("env") or {}
     mapped = store_bundle.get("file") or {}
-    maps = store_bundle.get("map") or {}
-    if not env and not mapped and not maps:
-        return None
-    raw_map = maps.get("env.map")
-    if raw_map is None:
-        if "default.env" not in env:
-            return None
+    raw_map = (store_bundle.get("map") or {}).get("env.map")
+    if raw_map is None and "default.env" in env:
         raw_map = DEFAULT_MAP
-    mappings = [(source, dest) for source, dest in parse_env_map(raw_map) if not is_staging_env_name(source)]
+    mappings: list[tuple[str, str]] = []
     files: dict[str, str] = {}
-    for source, _destination in mappings:
-        if source in env:
-            files[source] = env[source]
-        elif source in mapped:
-            files[source] = mapped[source]
+    if raw_map is not None:
+        mappings = [(source, dest) for source, dest in parse_env_map(raw_map) if not is_staging_env_name(source)]
+        for source, _destination in mappings:
+            if source in env:
+                files[source] = env[source]
+            elif source in mapped:
+                files[source] = mapped[source]
     return {
-        "env_map_content": env_map_without_staging(raw_map),
+        "env_map_content": env_map_without_staging(raw_map) if raw_map is not None else "",
         "mappings": mappings,
         "files": files,
+        "prompts": dict(store_bundle.get("prompt") or {}),
+        "scripts": dict(store_bundle.get("script") or {}),
     }
 
 
