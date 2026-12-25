@@ -1,6 +1,6 @@
 # Pending-Work Counts Bound the Queue and Labels Are the Handoff
 
-**Status**: Accepted (operator design decisions, 2026-12-22); implemented in the pending-work skills, shared contract, triage labels and VISION principle 13. Amends [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) (labels apply to PRs, `ready-for-agent` is the opposite of `blocked`, no repository-wide label sweep) and [ADR 0230](0230-complete-pending-work-batches-live-verification.md) (live tasks are counted only on the selected work items). Builds on [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md).
+**Status**: Accepted (operator design decisions, 2026-12-22); implemented in the pending-work skills, shared contract, triage labels and VISION principle 13. Amends [ADR 0228](0228-blocked-issues-carry-a-blocked-label.md) (labels apply to PRs, `ready-for-agent` is the opposite of `blocked`, no repository-wide label sweep) and [ADR 0230](0230-complete-pending-work-batches-live-verification.md) (live tasks are counted only on the selected work items). Builds on [ADR 0236](0236-routine-engineering-decisions-belong-to-agents.md). Amended by [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md): live verification is a separate skill.
 
 ## Context
 
@@ -81,3 +81,7 @@ Operator decisions (2026-12-25, Align Design): a ready item can conflict with an
 3. **Conflicts never stop a run.** Routine ones are settled under ADR 0236. Each one that needs the operator gets its own decision issue, its affected items become `blocked`, and unaffected work continues.
 
 The [conflict check](../agents/pending-work.md#conflict-check) owns the definition and procedure.
+
+## Amendment: live verification is separate (ADR 0242)
+
+[ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) amends decision 4 (`complete-pending-work` no longer verifies), decision 5 (there is no `needs-live-verification` label or threshold) and the deploy-only amendment (the operator's `complete-live-verification` invocation permits the rollout). Pending post-merge checks move to a Live Verification Issue, which `count` never selects. A pending post-merge check still does not block.

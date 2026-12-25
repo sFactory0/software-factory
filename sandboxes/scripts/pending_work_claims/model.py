@@ -9,7 +9,8 @@ import re
 
 CLAIM_LABEL = "claimed"
 READY_LABEL = "ready-for-agent"
-SELECTIONS = (READY_LABEL, "open")
+VERIFICATION_LABEL = "only-live-verification"  # marks a Live Verification Issue
+SELECTIONS = (READY_LABEL, "open", VERIFICATION_LABEL)
 THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,100}")
 CLAIM_MARKER = re.compile(r"<!-- pending-work:claim thread=([A-Za-z0-9-]{1,100}) claimed_at=(\S+) -->")
 LINKED_ISSUE = re.compile(r"(?<![\w/&])#(\d+)(?!\d)")
@@ -77,12 +78,17 @@ def claim_comment(thread_id: str, claimed_at: datetime) -> str:
 
 
 def group_members(item: Item, lookup: Callable[[int], Item | None]) -> list[Item]:
-    """A PR travels with the open issues its title or body names as a whole #n (ADR 0237 linked pair)."""
+    """A PR travels with the open issues its title or body names as a whole #n (ADR 0237 linked pair).
+
+    A Live Verification Issue never travels with a PR (ADR 0242).
+    """
     members = [item]
     if item.kind != "pr":
         return members
     for number in sorted({int(n) for n in LINKED_ISSUE.findall(f"{item.title}\n{item.body}")}):
         linked = lookup(number) if number != item.number else None
-        if linked is not None and linked.kind == "issue" and linked.state == "open":
+        if linked is None or linked.kind != "issue" or linked.state != "open":
+            continue
+        if VERIFICATION_LABEL not in linked.labels:
             members.append(linked)
     return members

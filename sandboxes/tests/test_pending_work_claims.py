@@ -139,7 +139,7 @@ def claim_comment_for(thread: str, number: int) -> tuple[int, str]:
     return (5000 + number, claim_comment(thread, CLAIMED_AT))
 
 
-def run_walk(gh: FakeGitHub, tmp_path: Path, *, thread: str = "t-me", select: str = "ready-for-agent", count: int = 1, **kwargs):
+def run_walk(gh: FakeGitHub, tmp_path: Path, *, thread: str = "t-me", select: str = "ready-for-agent", count: int | None = 1, **kwargs):
     return walk(
         gh,
         thread_id=thread,
@@ -186,6 +186,51 @@ def test_open_selection_takes_the_newest_items_whatever_their_state_label(tmp_pa
 
     assert [row["number"] for row in result["claimed"]] == [3, 2]
     assert result["held"] == [4]
+
+
+@pytest.mark.parametrize("select", ["ready-for-agent", "open"])
+def test_queue_selections_skip_live_verification_issues_and_never_link_them_to_a_pr(tmp_path, select):
+    gh = FakeGitHub(
+        [
+            make_item(20, labels=("ready-for-agent", "only-live-verification", CLAIM_LABEL), minutes=9),
+            make_item(21, labels=("ready-for-agent", "only-live-verification"), minutes=8),
+            make_item(50, kind="pr", minutes=5, body="Follows #20 and #21."),
+        ]
+    )
+
+    result = run_walk(gh, tmp_path, select=select, count=3)
+
+    assert [(row["number"], row["linked_issues"]) for row in result["claimed"]] == [(50, [])]
+    assert result["held"] == [], "a claimed verification issue holds neither the queue nor a PR naming it"
+    assert gh.claimed_numbers() == {20, 50}
+
+
+def test_live_verification_selection_claims_every_free_issue_ready_or_blocked(tmp_path):
+    gh = FakeGitHub(
+        [
+            make_item(1, labels=("ready-for-agent", "only-live-verification"), minutes=1),
+            make_item(2, labels=("blocked", "only-live-verification"), minutes=2),
+            make_item(3, labels=("blocked", "needs-decision", "only-live-verification"), minutes=3),
+            make_item(4, labels=("ready-for-agent", "only-live-verification", CLAIM_LABEL), minutes=4),
+            make_item(5, labels=("ready-for-agent", "only-live-verification"), state="closed", minutes=5),
+            make_item(6, minutes=6),
+        ]
+    )
+
+    result = run_walk(gh, tmp_path, select="only-live-verification", count=None)
+
+    assert [row["number"] for row in result["claimed"]] == [3, 2, 1]
+    assert result["held"] == [4]
+    assert gh.claimed_numbers() == {1, 2, 3, 4}
+
+
+def test_live_verification_selection_refuses_a_count(tmp_path):
+    gh = FakeGitHub([make_item(1, labels=("ready-for-agent", "only-live-verification"))])
+
+    with pytest.raises(UsageError, match="takes no --count"):
+        run_walk(gh, tmp_path, select="only-live-verification", count=1)
+
+    assert gh.writes() == []
 
 
 def test_claim_labels_before_commenting_and_undoes_the_label_when_the_comment_fails(tmp_path):

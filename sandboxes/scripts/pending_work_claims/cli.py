@@ -36,10 +36,10 @@ def thread_status(thread_id: str, base_dir: str) -> str | None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pending_work_claims", description="Claim and release pending-work items.")
     commands = parser.add_subparsers(dest="command", required=True)
-    walk_parser = commands.add_parser("walk", help="claim the newest free work items")
+    walk_parser = commands.add_parser("walk", help="claim free work items")
     walk_parser.add_argument("--repo", required=True)
     walk_parser.add_argument("--select", required=True, choices=SELECTIONS)
-    walk_parser.add_argument("--count", type=int, default=1)
+    walk_parser.add_argument("--count", type=int, help="newest items to claim (default 1)")
     walk_parser.add_argument("--dry-run", action="store_true", help="report what would be claimed; write nothing")
     for name, help_text in (("claim", "claim named items"), ("release-own", "release this thread's claims")):
         named_parser = commands.add_parser(name, help=help_text)

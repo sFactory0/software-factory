@@ -1,6 +1,6 @@
 # The Agent Feedback API Files GitHub Issues Directly
 
-**Status**: Accepted (operator decision, 2026-12-19; supersedes [ADR 0216](0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md) and preserves the `agent-feedback` credential action added to [ADR 0194](0194-sandbox-access-is-repository-scoped.md) decision 2 by ADR 0216). **Amended 2026-12-20**: issue creation requests only the report's `bug` or `enhancement` label when it exists; `needs-triage` is no longer applied because an AI agent evaluates issues while selecting work.
+**Status**: Accepted (operator decision, 2026-12-19; supersedes [ADR 0216](0216-agent-feedback-reports-are-submitted-through-a-sandbox-credential.md) and preserves the `agent-feedback` credential action added to [ADR 0194](0194-sandbox-access-is-repository-scoped.md) decision 2 by ADR 0216). **Amended 2026-12-20**: issue creation requests only the report's `bug` or `enhancement` label when it exists; `needs-triage` is no longer applied because an AI agent evaluates issues while selecting work. Amended by [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md) for verification findings.
 
 Agents working in Development Sandboxes report problems and improvement proposals about the factory. ADR 0216 stored those reports in `factory.db` and gave the operator a separate Agent Feedback Inbox to triage and delete them. That made the factory database and dashboard a second issue tracker. GitHub issues are the record operators already use, so the Agent Feedback API now creates GitHub issues directly and the local report store, Inbox and triage routes are removed.
 
@@ -19,6 +19,8 @@ Agents working in Development Sandboxes report problems and improvement proposal
 6. **The skill and save-changes step describe issue creation.** The shared `agent-feedback` skill keeps its report fields and provenance, submits after a merge into `main`, reports each created issue URL, and treats a network error or 502 as a possibly partial creation rather than blindly resending. `save-changes` step 6 reports created issue URLs instead of receipts and does not submit an empty batch.
 
 ### Complete Pending Work verification findings (2026-12-21)
+
+**Amended by [ADR 0242](0242-complete-live-verification-deploys-and-verifies.md)**: `complete-live-verification` files these findings, writing no fix, and `complete-pending-work` files the bugs it finds while implementing or testing.
 
 [ADR 0230](0230-complete-pending-work-batches-live-verification.md) adds a bounded workflow exception: at the end of a qualifying Complete Pending Work live verification phase, the orchestrator files distinct verification bugs directly in that invocation's target GitHub repository, or updates matching existing issues, even if the run merged nothing. Each issue records the live observation, any later fix, and pending live retest. The same finding is not submitted again through Agent Feedback. Other Agent Feedback keeps its post-merge submission contract; the API destination, permissions, validation, and runtime behavior are unchanged.
 
