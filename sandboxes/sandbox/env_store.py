@@ -381,7 +381,7 @@ def resolve_sandbox_bundle(
     raw_vault_env = None
     encoded_bundle = None
 
-    if bundle and bundle.get("files"):
+    if bundle and (bundle.get("files") or bundle.get("prompts") or bundle.get("scripts")):
         encoded_bundle = base64.b64encode(json.dumps(bundle).encode("utf-8")).decode("ascii")
         for content in bundle["files"].values():
             if isinstance(content, str):

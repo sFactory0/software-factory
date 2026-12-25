@@ -120,7 +120,16 @@ def test_launch_files_follow_the_env_map_and_drop_staging() -> None:
 
 def test_a_repository_with_only_default_env_maps_it_to_dotenv() -> None:
     launched = _bundle.launch_files({"env": {"default.env": "A=1\n"}})
-    assert launched == {"env_map_content": "default.env=.env\n", "mappings": [("default.env", ".env")], "files": {"default.env": "A=1\n"}}
+    assert launched is not None
+    assert launched["env_map_content"] == "default.env=.env\n"
+    assert launched["mappings"] == [("default.env", ".env")]
+    assert launched["files"] == {"default.env": "A=1\n"}
+    assert launched["prompts"] == {} and launched["scripts"] == {}
+
+
+def test_prompts_and_scripts_alone_make_a_bundle() -> None:
+    launched = _bundle.launch_files({"prompt": {"review": "Be terse."}, "script": {"seed.sh": "echo seed\n"}})
+    assert launched == {"env_map_content": "", "mappings": [], "files": {}, "prompts": {"review": "Be terse."}, "scripts": {"seed.sh": "echo seed\n"}}
 
 
 def test_an_empty_store_bundle_is_no_bundle() -> None:

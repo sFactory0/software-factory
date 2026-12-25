@@ -228,6 +228,8 @@ if bundle_b64:
     except Exception as e:
         print(f'Warning: Failed to unpack env bundle: {e}', file=sys.stderr)
 " "$TARGET_DIR" 2>/dev/null || true
+    # Prompts go into the agents' instruction files and scripts onto PATH (ADR 0241); the repository's own AGENTS.md is untouched.
+    python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/secrets_placement.py" 2>/dev/null || true
     unset VAULT_ENV_BUNDLE_B64 2>/dev/null || true
 fi
 
