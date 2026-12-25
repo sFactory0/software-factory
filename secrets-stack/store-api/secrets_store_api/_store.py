@@ -136,6 +136,56 @@ class SecretsStore:
         """Store the plaintext encrypted to the recipient; `expected_revision` None means create only."""
         record_kind(kind)
         record_name(name)
+        ciphertext = _crypto.encrypt(plaintext, recipient)
+        return self._write_ciphertext(
+            repository,
+            kind,
+            name,
+            ciphertext,
+            expected_revision=expected_revision,
+            actor=actor,
+            action=action,
+            detail=detail,
+        )
+
+    def write_ciphertext(
+        self,
+        repository: str,
+        kind: str,
+        name: str,
+        ciphertext: bytes,
+        *,
+        expected_revision: int | None,
+        actor: str,
+        action: str = "update",
+        detail: str = "",
+    ) -> int:
+        """Store ciphertext that a caller already encrypted. The caller must verify it opens with the active key."""
+        record_kind(kind)
+        record_name(name)
+        return self._write_ciphertext(
+            repository,
+            kind,
+            name,
+            ciphertext,
+            expected_revision=expected_revision,
+            actor=actor,
+            action=action,
+            detail=detail,
+        )
+
+    def _write_ciphertext(
+        self,
+        repository: str,
+        kind: str,
+        name: str,
+        ciphertext: bytes,
+        *,
+        expected_revision: int | None,
+        actor: str,
+        action: str,
+        detail: str,
+    ) -> int:
         now = _now()
         with self.database.transaction() as conn:
             row = conn.execute(
@@ -146,7 +196,6 @@ class SecretsStore:
             if current != expected_revision:
                 raise RevisionConflict(current)
             revision = (current or 0) + 1
-            ciphertext = _crypto.encrypt(plaintext, recipient)
             conn.execute(
                 "INSERT OR IGNORE INTO repositories (repository, created_at) VALUES (?, ?)", (repository, now)
             )

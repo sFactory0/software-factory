@@ -222,7 +222,52 @@ def test_backup_is_plain_text_and_not_cached(client, operator_headers) -> None:
     assert "A=1" in backup.text
 
 
-def test_health_reports_only_whether_a_key_is_active(client, operator_headers) -> None:
-    assert client.get("/health").json() == {"status": "ok", "active_key": False}
-    _activate_key(client, operator_headers)
-    assert client.get("/health").json() == {"status": "ok", "active_key": True}
+def test_health_reports_whether_a_key_is_active_and_its_public_recipient(client, operator_headers) -> None:
+    assert client.get("/health").json() == {"status": "ok", "active_key": False, "recipient": None}
+    activated = _activate_key(client, operator_headers)
+    body = client.get("/health").json()
+    assert body == {"status": "ok", "active_key": True, "recipient": activated["recipient"]}
+    assert "AGE-SECRET-KEY" not in client.get("/health").text
+
+
+def test_sandbox_ciphertext_is_stored_as_is_when_it_opens_with_the_active_key(client, operator_headers, bundle_headers) -> None:
+    from pyrage import x25519
+    from secrets_store_api import _crypto
+
+    activated = _activate_key(client, operator_headers)
+    ciphertext = _crypto.encrypt(b"TOKEN=from-a-sandbox\n", activated["recipient"])
+    intake = f"/internal/repositories/acme/app/records/env/default.env"
+
+    stored = client.put(
+        intake,
+        json={"ciphertext_b64": base64.b64encode(ciphertext).decode("ascii"), "expected_revision": None},
+        headers=bundle_headers,
+    )
+    assert stored.status_code == 200 and stored.json() == {"revision": 1}
+    reveal = client.post(f"{REPO_PATH}/env/default.env/reveal", json={"name": "TOKEN"}, headers=operator_headers)
+    assert reveal.json()["value"] == "from-a-sandbox"
+    actions = [entry["action"] for entry in client.get("/api/changes", headers=operator_headers).json()["changes"]]
+    assert "sandbox write" in actions
+
+    other = x25519.Identity.generate()
+    foreign = _crypto.encrypt(b"X=1\n", str(other.to_public()))
+    refused = client.put(
+        intake,
+        json={"ciphertext_b64": base64.b64encode(foreign).decode("ascii"), "expected_revision": 1},
+        headers=bundle_headers,
+    )
+    assert refused.status_code == 422
+
+
+def test_sandbox_ciphertext_intake_needs_the_bearer_token_a_revision_and_base64(client, operator_headers, bundle_headers) -> None:
+    from secrets_store_api import _crypto
+
+    activated = _activate_key(client, operator_headers)
+    ciphertext = base64.b64encode(_crypto.encrypt(b"A=1\n", activated["recipient"])).decode("ascii")
+    intake = "/internal/repositories/acme/app/records/env/default.env"
+
+    assert client.put(intake, json={"ciphertext_b64": ciphertext}).status_code == 401
+    assert client.put(intake, json={"ciphertext_b64": "not base64!!"}, headers=bundle_headers).status_code == 400
+    assert client.put(intake, json={"ciphertext_b64": ciphertext, "expected_revision": None}, headers=bundle_headers).status_code == 200
+    stale = client.put(intake, json={"ciphertext_b64": ciphertext, "expected_revision": 5}, headers=bundle_headers)
+    assert stale.status_code == 409 and stale.json()["current_revision"] == 1
