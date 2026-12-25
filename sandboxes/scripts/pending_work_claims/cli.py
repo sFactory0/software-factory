@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 from .claims import claim_named, walk
@@ -16,21 +15,6 @@ from .github import GhClient
 from .locks import DEFAULT_LOCK_DIR, LOCK_FILES, run_with_merge_lock
 from .model import SELECTIONS, THREAD_ID, ClaimError, UsageError, parse_number_list
 from .releases import release_named, release_own
-
-
-def thread_status(thread_id: str, base_dir: str) -> str | None:
-    """The T3 status of a thread, or None when it cannot be read. Only an explicit `all` release asks."""
-    try:
-        proc = subprocess.run(
-            ["t3", "thread", "show", thread_id, "--base-dir", base_dir, "--json"],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        return json.loads(proc.stdout)["thread"]["status"] if proc.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
-        return None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,7 +43,6 @@ def main(
     *,
     environ: dict[str, str] | None = None,
     gh_factory: Callable[[str], GhClient] = GhClient,
-    status_of: Callable[[str], str | None] | None = None,
     lock_dir: Path | None = None,
 ) -> int:
     """Run one command. Exit 0 on success, 1 on a failure or a held lock, 2 on a usage error or refusal."""
@@ -91,12 +74,7 @@ def main(
             print(json.dumps(result, indent=2))
             return 1 if result["failed"] else 0
         if args.command == "release-named":
-            lines = release_named(
-                gh,
-                request=" ".join(args.request),
-                lock_path=lock_path,
-                status_of=status_of or _status_reader(env),
-            )
+            lines = release_named(gh, request=" ".join(args.request), lock_path=lock_path)
         else:
             issues = parse_number_list(args.issues)
             prs = parse_number_list(args.prs)
@@ -115,8 +93,3 @@ def main(
     except ClaimError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-
-
-def _status_reader(env: dict[str, str]) -> Callable[[str], str | None]:
-    base_dir = env.get("T3CODE_HOME") or str(Path.home() / ".t3")
-    return lambda thread_id: thread_status(thread_id, base_dir)

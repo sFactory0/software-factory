@@ -332,7 +332,7 @@ def test_release_named_refuses_a_type_mismatch_without_changing_anything(tmp_pat
     )
 
     with pytest.raises(UsageError, match="#40 is a pull request, not an issue"):
-        release_named(gh, request="issues:12,40", lock_path=tmp_path / "claim.lock", status_of=lambda t: None)
+        release_named(gh, request="issues:12,40", lock_path=tmp_path / "claim.lock")
 
     assert gh.writes() == []
 
@@ -348,22 +348,22 @@ def test_release_named_removes_named_claims_of_any_owner_and_reports_unclaimed_i
     gh.comments_by_number[12] = [claim_comment_for("t-running", 12)]
     gh.comments_by_number[40] = [claim_comment_for("t-done", 40)]
 
-    lines = release_named(gh, request="issues: 12,7 prs:40", lock_path=tmp_path / "claim.lock", status_of=lambda t: "running")
+    lines = release_named(gh, request="issues: 12,7 prs:40", lock_path=tmp_path / "claim.lock")
 
     assert lines == ["released #12 (issue)", "not claimed #7", "released #40 (pr)"]
     assert gh.claimed_numbers() == set()
     assert gh.comments_by_number[12] == [] and gh.comments_by_number[40] == []
 
 
-def test_release_all_releases_finished_owners_and_keeps_live_unknown_and_unrecorded_claims(tmp_path):
-    statuses = {"t-done": "completed", "t-run": "running", "t-wait": "waiting"}
+def test_release_all_releases_every_claim_whatever_its_owner(tmp_path):
     gh = FakeGitHub(
         [
             make_item(1, labels=("ready-for-agent", CLAIM_LABEL), state="closed"),
             make_item(2, labels=("ready-for-agent", CLAIM_LABEL)),
-            make_item(3, labels=("ready-for-agent", CLAIM_LABEL)),
+            make_item(3, kind="pr", labels=("ready-for-agent", CLAIM_LABEL)),
             make_item(4, labels=("ready-for-agent", CLAIM_LABEL)),
             make_item(5, labels=("ready-for-agent", CLAIM_LABEL)),
+            make_item(6),
         ]
     )
     gh.comments_by_number[1] = [claim_comment_for("t-done", 1)]
@@ -371,21 +371,24 @@ def test_release_all_releases_finished_owners_and_keeps_live_unknown_and_unrecor
     gh.comments_by_number[3] = [claim_comment_for("t-wait", 3)]
     gh.comments_by_number[5] = [claim_comment_for("t-gone", 5)]
 
-    lines = release_named(
-        gh,
-        request="all",
-        lock_path=tmp_path / "claim.lock",
-        status_of=lambda thread: statuses.get(thread),
-    )
+    lines = release_named(gh, request="all", lock_path=tmp_path / "claim.lock")
 
     assert lines == [
         "released #1 (issue)",
-        "kept #2: owner thread t-run is running",
-        "kept #3: owner thread t-wait is waiting",
-        "kept #4: owner not recorded; release it by name",
-        "kept #5: owner thread t-gone is unknown",
+        "released #2 (issue)",
+        "released #3 (pr)",
+        "released #4 (issue)",
+        "released #5 (issue)",
     ]
-    assert gh.claimed_numbers() == {2, 3, 4, 5}
+    assert gh.claimed_numbers() == set()
+    assert all(gh.comments_by_number[number] == [] for number in (1, 2, 3, 5))
+
+
+def test_release_all_with_no_claims_changes_nothing(tmp_path):
+    gh = FakeGitHub([make_item(6)])
+
+    assert release_named(gh, request="all", lock_path=tmp_path / "claim.lock") == []
+    assert gh.writes() == []
 
 
 @pytest.mark.parametrize(

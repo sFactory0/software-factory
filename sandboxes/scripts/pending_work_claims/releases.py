@@ -1,12 +1,12 @@
 """Release claims: the owner's own release, and the operator's explicit named release or `all`.
 
 An owner removes only a claim comment that names its own thread. An explicit request removes the
-named claims whatever their owner. Both delete the claim comment first and the label last.
+claims it names, or every claim with `all`, whatever their owner. Both delete the claim comment
+first and the label last.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -14,8 +14,6 @@ import re
 from .github import GhClient, check_named
 from .locks import LOCK_POLL_SECONDS, LOCK_WAIT_SECONDS, exclusive_lock
 from .model import CLAIM_LABEL, USAGE, GhError, UsageError, claim_owner, parse_number_list
-
-LIVE_STATUSES = frozenset({"running", "waiting"})
 
 
 @dataclass(frozen=True)
@@ -83,14 +81,13 @@ def release_named(
     *,
     request: str,
     lock_path: Path,
-    status_of: Callable[[str], str | None],
     wait_seconds: float = LOCK_WAIT_SECONDS,
     poll_seconds: float = LOCK_POLL_SECONDS,
 ) -> list[str]:
-    """The operator's explicit release: named items whatever their owner, or `all` keeping live owners."""
+    """The operator's explicit release: the named items, or every claimed item with `all`, whatever their owner."""
     named = parse_release_arguments(request)
     if named.all:
-        return _release_all(gh, lock_path, status_of, wait_seconds, poll_seconds)
+        return _release_all(gh, lock_path, wait_seconds, poll_seconds)
     check_named(gh, named.issues, named.prs)
     lines = []
     with exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds):
@@ -111,28 +108,13 @@ def release_named(
 def _release_all(
     gh: GhClient,
     lock_path: Path,
-    status_of: Callable[[str], str | None],
     wait_seconds: float,
     poll_seconds: float,
 ) -> list[str]:
-    """Release every claim whose owners have all finished. Keep any claim with a live, unknown, or unrecorded owner."""
+    """Release every claimed item whatever its owner, as the named release does for each item it names."""
     lines = []
-    statuses: dict[str, str | None] = {}
     with exclusive_lock(lock_path, wait_seconds=wait_seconds, poll_seconds=poll_seconds):
         for item in sorted(gh.items_with_claim(), key=lambda row: row.number):
-            owners = sorted({owner for _, body in gh.comments(item.number) if (owner := claim_owner(body))})
-            if not owners:
-                lines.append(f"kept #{item.number}: owner not recorded; release it by name")
-                continue
-            busy = []
-            for owner in owners:
-                if owner not in statuses:
-                    statuses[owner] = status_of(owner)
-                if statuses[owner] is None or statuses[owner] in LIVE_STATUSES:
-                    busy.append(f"{owner} is {statuses[owner] or 'unknown'}")
-            if busy:
-                lines.append(f"kept #{item.number}: owner thread {'; '.join(busy)}")
-                continue
             try:
                 _remove_claim(gh, item.number)
             except GhError as error:
