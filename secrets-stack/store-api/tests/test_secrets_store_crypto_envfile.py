@@ -10,6 +10,7 @@ import pytest
 
 from sandbox.config import parse_env_file
 from secrets_store_api import _crypto, _envfile
+from secrets_store_api._envfile import parse
 
 
 def test_ciphertext_hides_plaintext_and_opens_only_with_its_identity() -> None:
@@ -74,3 +75,31 @@ def test_env_parse_never_reads_a_host_file_named_by_its_text(tmp_path: Path) -> 
     host_file.write_text("LEAK=from-the-host\n", encoding="utf-8")
 
     assert _envfile.parse(str(host_file)) == {}
+
+
+def test_set_and_remove_edit_one_variable_and_keep_every_other_line() -> None:
+    from secrets_store_api._envfile import remove_value, set_value
+    text = "# header\nexport A=1\nB=two\n"
+
+    edited = set_value(text, "A", "has space")
+    assert edited == "# header\nA='has space'\nB=two\n"
+    assert parse(edited) == {"A": "has space", "B": "two"}
+    assert set_value(text, "C", "3") == "# header\nexport A=1\nB=two\nC=3\n"
+    assert remove_value(text, "B") == ("# header\nexport A=1\n", True)
+    assert remove_value(text, "Z") == (text, False)
+
+
+@pytest.mark.parametrize("value", ["line\nbreak", "both ' and \" quotes"])
+def test_values_that_the_factory_format_cannot_hold_are_refused(value: str) -> None:
+    from secrets_store_api._envfile import set_value
+    from secrets_store_api._schema import InvalidName
+    with pytest.raises(InvalidName):
+        set_value("", "A", value)
+
+
+@pytest.mark.parametrize("name", ["1BAD", "has-dash", "a b", ""])
+def test_variable_names_follow_the_shell_rule(name: str) -> None:
+    from secrets_store_api._envfile import set_value
+    from secrets_store_api._schema import InvalidName
+    with pytest.raises(InvalidName):
+        set_value("", name, "x")

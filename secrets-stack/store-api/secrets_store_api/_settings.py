@@ -23,6 +23,7 @@ class Settings:
     operator_username: str | None
     operator_password: str | None
     bundle_token: str | None
+    grant_secret: bytes | None = None
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -33,4 +34,5 @@ class Settings:
             operator_username=env.get("WEB_UI_USERNAME") or None,
             operator_password=env.get("WEB_UI_PASSWORD") or None,
             bundle_token=env.get("SECRETS_STORE_TOKEN") or None,
+            grant_secret=(env.get("SECRETS_GRANT_SECRET") or "").encode("utf-8") or None,
         )

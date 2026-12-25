@@ -8,6 +8,7 @@ bearer token. Key material leaves only through the generate route, with a no-sto
 from __future__ import annotations
 
 from dataclasses import asdict
+import time
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -17,11 +18,14 @@ from pydantic import BaseModel, Field
 from sandbox.factory_db import FactoryDatabase
 
 from secrets_store_api import _archive, _envfile
+from secrets_store_api import _grants
 from secrets_store_api._auth import bundle_caller, operator_actor
 from secrets_store_api._crypto import KeyFileError, decrypt
+from secrets_store_api._envfile import remove_value, set_value, variable_name
 from secrets_store_api._keyring import KeyNotActive, KeyRing
 from secrets_store_api._rotation import (
     PENDING_TTL_SECONDS,
+    BackupRequired,
     KeyAlreadyActive,
     PendingKeyError,
     PendingKeys,
@@ -49,6 +53,11 @@ class RevealBody(BaseModel):
 
 class RecipientBody(BaseModel):
     recipient: str = Field(min_length=1, max_length=200)
+
+
+class VariableBody(BaseModel):
+    value: str = Field(max_length=8192)
+    expected_revision: int = Field(ge=1)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -103,6 +112,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(RotationIncomplete)
     def _rotation_incomplete(_: Request, exc: RotationIncomplete) -> JSONResponse:
         return problem(500, str(exc))
+
+    @app.exception_handler(BackupRequired)
+    def _backup_required(_: Request, exc: BackupRequired) -> JSONResponse:
+        return problem(409, str(exc))
 
     @app.exception_handler(KeyFileError)
     def _key_file(_: Request, exc: KeyFileError) -> JSONResponse:
@@ -188,6 +201,65 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store.log("reveal", actor, repository=repository, kind="env", name=name, detail=f"variable {body.name}")
         return JSONResponse({"name": body.name, "value": values[body.name]}, headers=NO_STORE)
 
+    @app.put("/api/repositories/{owner}/{repo}/env/{name}/variables/{variable}")
+    def set_variable(
+        owner: str, repo: str, name: str, variable: str, body: VariableBody, actor: str = Depends(operator)
+    ) -> dict[str, Any]:
+        repository = repository_id(owner, repo)
+        variable_name(variable)
+        with keyring.lock:
+            current = plaintext_of(repository, "env", name)
+            revision = store.write(
+                repository,
+                "env",
+                name,
+                set_value(current, variable, body.value).encode("utf-8"),
+                recipient=keyring.recipient,
+                expected_revision=body.expected_revision,
+                actor=actor,
+                action="set",
+                detail=f"variable {variable}",
+            )
+        return {"revision": revision}
+
+    @app.delete("/api/repositories/{owner}/{repo}/env/{name}/variables/{variable}")
+    def unset_variable(
+        owner: str,
+        repo: str,
+        name: str,
+        variable: str,
+        expected_revision: int = Query(ge=1),
+        actor: str = Depends(operator),
+    ) -> dict[str, Any]:
+        repository = repository_id(owner, repo)
+        variable_name(variable)
+        with keyring.lock:
+            stored = store.get(repository, "env", name)
+            if stored is None:
+                raise RecordNotFound(name)
+            remaining, removed = remove_value(decrypt(stored.ciphertext, keyring.identity).decode("utf-8"), variable)
+            if not removed:
+                raise HTTPException(status_code=404, detail="No such variable in this file.")
+            revision = store.write(
+                repository,
+                "env",
+                name,
+                remaining.encode("utf-8"),
+                recipient=keyring.recipient,
+                expected_revision=expected_revision,
+                actor=actor,
+                action="unset",
+                detail=f"variable {variable}",
+            )
+        return {"revision": revision}
+
+    @app.post("/api/backup-grant")
+    def mint_backup_grant(_: str = Depends(operator)) -> dict[str, Any]:
+        if not settings.grant_secret:
+            raise HTTPException(status_code=500, detail="The backup grant secret is not configured.")
+        token = _grants.mint(settings.grant_secret, method="GET", path=_grants.BACKUP_PATH, now=time.time())
+        return {"grant": token, "path": _grants.BACKUP_PATH, "expires_in_seconds": _grants.GRANT_TTL_SECONDS}
+
     @app.get("/api/changes")
     def list_changes(limit: int = Query(default=100, ge=1, le=500), _: str = Depends(operator)) -> dict[str, Any]:
         return {"changes": [asdict(entry) for entry in store.changes(limit)]}
@@ -211,7 +283,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"rotated_records": count, "recipient": keyring.recipient}
 
     @app.get("/api/backup")
-    def backup(actor: str = Depends(operator)) -> PlainTextResponse:
+    def backup(request: Request) -> PlainTextResponse:
+        grant = request.query_params.get("grant")
+        if grant is not None:
+            if not settings.grant_secret or not _grants.verify(
+                settings.grant_secret, grant, method="GET", path=_grants.BACKUP_PATH, now=time.time()
+            ):
+                raise HTTPException(status_code=401, detail="The backup grant is missing, expired or not valid.")
+            actor = "backup-grant"
+        else:
+            actor = operator_actor(request, settings)
         document = _archive.backup_document(store, keyring, actor=actor)
         headers = {**NO_STORE, "Content-Disposition": 'attachment; filename="secrets-store-backup.txt"'}
         return PlainTextResponse(document, headers=headers)
