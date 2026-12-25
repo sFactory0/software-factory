@@ -30,6 +30,7 @@ from fastapi import APIRouter, Query
 import modal
 from pydantic import BaseModel, Field
 
+from sandbox._sandbox_listing import list_raw_sandboxes
 from sandbox.apps._models import utc_now_iso
 from sandbox.profiles import get_active_profile_name, get_all_clients, get_client_for_profile
 
@@ -267,8 +268,7 @@ def _list_profile_sandboxes(
             return []
 
     try:
-        gen = modal.Sandbox.list(app_id=app_id, client=client) if app_id else modal.Sandbox.list(client=client)
-        return list(gen)
+        return list_raw_sandboxes(client, app_id)
     except Exception as exc:
         logger.warning("Failed listing sandboxes for cost lookup under profile '%s': %s", profile_name, exc)
         return []

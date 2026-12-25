@@ -322,3 +322,46 @@ def test_get_sandboxes_all_apps_stopped_untagged_falls_back_to_app_id(mock_list,
     results = get_sandboxes(all_apps=True)
     assert results[0]["app_name"] == "ap-2"
     sb_stopped.exec.assert_not_called()
+
+
+@pytest.fixture
+def unreadable_profile_list(monkeypatch):
+    """The profile list cannot be read: every loader call raises, and no active profile comes from the store or the environment."""
+    monkeypatch.delenv("MODAL_PROFILE", raising=False)
+    unreadable = RuntimeError("profiles file unreadable")
+    with patch("sandbox.profiles._stored_profiles", return_value=None), \
+            patch("sandbox.profiles.load_profiles_config", side_effect=unreadable), \
+            patch("sandbox.lifecycle.load_profiles_config", side_effect=unreadable):
+        yield
+
+
+def _run_unreadable(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with patch("sys.argv", ["manage_sandboxes.py", *argv]), redirect_stdout(out), redirect_stderr(err):
+        code = manage_main()
+    return code, out.getvalue(), err.getvalue()
+
+
+@pytest.mark.parametrize(("argv", "code"), [
+    (["--list"], 0),
+    (["--list", "--json"], 0),
+    (["--profile", "all", "--list"], 0),
+    (["--profile", "all", "--json"], 0),
+    (["--terminate", "sb-1"], 1),
+])
+def test_an_unreadable_profile_list_is_a_named_failure_on_every_listing_path(argv, code, unreadable_profile_list):
+    result, out, err = _run_unreadable(argv)
+
+    assert result == code
+    assert "profiles file unreadable" in out + err
+    assert "Warning:" in out + err
+    if "--json" in argv:
+        assert json.loads(out) == []
+
+
+def test_text_listing_says_other_profiles_are_not_known_when_the_profile_list_cannot_be_read(unreadable_profile_list):
+    code, out, _ = _run_unreadable(["--list"])
+
+    assert code == 0
+    assert "Active Sandboxes [Active Profile: default] (0 running / 0 total):" in out
+    assert "the configured profile list could not be read" in out

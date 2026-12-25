@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-from sandbox.lifecycle import probe_sandbox_by_id
+from sandbox.lifecycle import probe_sandbox_by_id, terminate_sandbox
 from scripts.manage_sandboxes import main as manage_main
 
 
@@ -129,3 +129,93 @@ def test_terminate_of_a_listed_but_stopped_sandbox_resolves_and_has_nothing_to_t
     assert code == 0
     assert "No matching sandboxes to terminate." in out
     term.assert_not_called()
+
+
+def _rejected(argv, listing=()):
+    """Runs the CLI where argparse must reject the combination; returns (exit code, stderr, terminate mock)."""
+    err = io.StringIO()
+    with patch("sys.argv", ["manage_sandboxes.py", *argv]), \
+            patch("scripts.manage_sandboxes.get_sandboxes", return_value=list(listing)), \
+            patch("scripts.manage_sandboxes.terminate_sandboxes") as term, \
+            redirect_stderr(err):
+        with pytest.raises(SystemExit) as raised:
+            manage_main()
+    return raised.value.code, err.getvalue(), term
+
+
+def test_list_with_terminate_is_rejected_by_name_and_terminates_nothing():
+    code, err, term = _rejected(["--list", "--terminate", "sb-listed"], listing=[_row("sb-listed")])
+
+    assert code != 0
+    assert "--list" in err and "--terminate" in err
+    term.assert_not_called()
+
+
+def test_list_with_keep_is_rejected_by_name_and_terminates_nothing():
+    code, err, term = _rejected(["--list", "--keep", "sb-listed"], listing=[_row("sb-listed")])
+
+    assert code != 0
+    assert "--list" in err and "--keep" in err
+    term.assert_not_called()
+
+
+def test_terminate_with_keep_is_rejected_so_no_unnamed_sandbox_is_terminated():
+    code, err, term = _rejected(
+        ["--terminate", "sb-a", "--keep", "sb-b"],
+        listing=[_row("sb-a"), _row("sb-b"), _row("sb-c")],
+    )
+
+    assert code != 0
+    assert "--terminate" in err and "--keep" in err
+    term.assert_not_called()
+
+
+def test_a_failed_termination_exits_1_and_names_the_target():
+    code, _, err, term = _run(
+        ["--terminate", "sb-listed"],
+        listing=[_row("sb-listed")],
+        terminated=[{"id": "sb-listed", "status": "error", "error": "Modal rejected the request"}],
+    )
+
+    assert code == 1
+    assert "sb-listed" in err and "Modal rejected the request" in err
+    term.assert_called_once()
+
+
+def test_json_failed_termination_exits_1_keeps_the_result_and_names_the_target_on_stderr():
+    code, out, err, _ = _run(
+        ["--json", "--terminate", "sb-listed"],
+        listing=[_row("sb-listed")],
+        terminated=[{"id": "sb-listed", "status": "error", "error": "Modal rejected the request"}],
+    )
+
+    assert code == 1
+    assert json.loads(out)["terminated"][0]["status"] == "error"
+    assert "sb-listed" in err
+
+
+def test_one_failed_termination_among_several_exits_1_and_names_only_the_failed_target():
+    code, _, err, _ = _run(
+        ["--terminate", "sb-good", "sb-bad"],
+        listing=[_row("sb-good"), _row("sb-bad")],
+        terminated=[{"id": "sb-good", "status": "terminated"}, {"id": "sb-bad", "status": "error", "error": "boom"}],
+    )
+
+    assert code == 1
+    assert "sb-bad" in err
+    assert "sb-good" not in err
+
+
+def test_terminate_with_an_unreadable_profile_list_fails_by_name_and_checks_no_handle(monkeypatch):
+    monkeypatch.delenv("MODAL_PROFILE", raising=False)
+    unreadable = RuntimeError("profiles file unreadable")
+    with patch("sandbox.profiles._stored_profiles", return_value=None), \
+            patch("sandbox.profiles.load_profiles_config", side_effect=unreadable), \
+            patch("sandbox.lifecycle.load_profiles_config", side_effect=unreadable), \
+            patch("modal.Sandbox.from_id") as from_id:
+        result = terminate_sandbox("sb-listed")
+
+    assert result["status"] == "error"
+    assert "profiles file unreadable" in result["error"]
+    assert "absence is not proven" in result["error"]
+    from_id.assert_not_called()

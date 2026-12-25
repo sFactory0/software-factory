@@ -1,6 +1,8 @@
 """Removal is blocked while a Builder Workspace, running sandbox, or working copy uses the profile, and says which."""
 
 
+from unittest.mock import MagicMock
+
 import modal
 import pytest
 
@@ -89,15 +91,39 @@ def test_a_workspace_created_while_modal_was_read_still_blocks_removal(two, prob
 
 # -- the Modal probe itself, against a fake SDK ---------------------------------------------------------------------
 
-def test_the_probe_lists_sandboxes_read_only_with_the_profiles_client_and_environment(two, monkeypatch):
-    calls = []
+def test_the_probe_counts_running_sandboxes_under_each_live_app_of_the_profiles_environment(two, monkeypatch):
+    """The fake takes modal 1.7.1's Sandbox.list keywords only, so an unsupported keyword fails as the SDK does."""
+    app_calls, environments = [], []
+    running_a, finished_a, running_b = _poll(None), _poll(0), _poll(None)
+    by_app = {"ap-1": [running_a, finished_a], "ap-2": [running_b]}
+
+    def sandbox_list(*, app_id=None, tags=None, client=None):
+        assert app_id is not None, "the deprecated environment-wide listing must not be used"
+        app_calls.append((app_id, client))
+        return iter(by_app[app_id])
+
+    environment = MagicMock()
+    environment.apps.list.return_value = [MagicMock(app_id="ap-1"), MagicMock(app_id="ap-2")]
+
+    def from_name(name, *, create_if_missing=False, client=None):
+        environments.append((name, client))
+        return environment
+
     monkeypatch.setattr("sandbox.profiles.get_client_for_profile", lambda name: f"client-{name}")
-    monkeypatch.setattr(modal.Sandbox, "list", staticmethod(lambda **kwargs: calls.append(kwargs) or iter([object(), object()])))
+    monkeypatch.setattr(modal.Sandbox, "list", staticmethod(sandbox_list))
+    monkeypatch.setattr(modal.Environment, "from_name", staticmethod(from_name))
     monkeypatch.setenv("FACTORY_BACKEND_LOCAL", "1")
     from sandbox.apps._store import set_default_store
     set_default_store(two.store)
     assert _modal_usage.ModalProbe().running_sandboxes("work") == 2
-    assert calls == [{"client": "client-work", "environment_name": "dev"}]
+    assert environments == [("dev", "client-work")]
+    assert app_calls == [("ap-1", "client-work"), ("ap-2", "client-work")]
+
+
+def _poll(exit_code):
+    sb = MagicMock()
+    sb.poll.return_value = exit_code
+    return sb
 
 
 def test_the_probe_lists_the_working_copies_the_factory_host_holds(two, monkeypatch):
