@@ -47,5 +47,5 @@ The subsystems (Sandbox Engine, Factory Dashboard, Deployment Backend, Deploymen
 
 All work runs in T3 Code threads. Children inherit the caller's model unless the operator or task names one; there is no factory-wide subagent model default (ADR 0155).
 
-- Coordinate, and delegate the legwork: fan independent work out as parallel children (`isolation:"worktree"` when they write). Each brief names its ADRs and exit criterion. Do a trivial one-step task yourself.
+- Coordinate, and delegate the legwork: fan independent work out as parallel children (`isolation:"worktree"` when they write). Each brief names its ADRs and exit criterion. Do a trivial one-step task yourself, except in a Complete Pending Work run: there every code change, including a one-line review fix, goes to a writing child's PREPARE ([merge gate](docs/agents/pending-work.md#merge-gate)).
 - Review each child's result against the code and its ADR before merging. The coordinator owns `VISION.md`, `GLOSSARY.md`, ADR numbers and merges. A child starts no further children.
