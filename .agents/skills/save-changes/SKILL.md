@@ -1,7 +1,6 @@
 ---
 name: save-changes
 description: Commit and land the current work: sync main, open a PR, and merge it.
-disable-model-invocation: true
 ---
 
 # Save Changes
